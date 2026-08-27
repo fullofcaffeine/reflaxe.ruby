@@ -373,10 +373,28 @@ structural construct, duplicate collisions, and why current-schema adoption is
 preferred for typed model contracts. The report rejects unsafe or unbounded
 files and never executes migration source.
 
-The future one-file translator is bounded by the
+One admitted Rails-owned migration can also be prepared for review without
+application writes:
+
+```bash
+bin/rails generate hxruby:adopt \
+  --migrations \
+  --from db/migrate/20260824000000_add_status_to_widgets.rb \
+  --dry-run
+
+bundle exec rake hxruby:gen:adopt \
+  MIGRATIONS=1 \
+  FROM=db/migrate/20260824000000_add_status_to_widgets.rb \
+  DRY_RUN=1
+```
+
+This command accepts only the closed grammar and operation catalog in the
 [`migration adoption authority contract`](railshx-migration-adoption-authority.md).
-It is not implemented yet. Until its dry-run and recovery stages pass, Rails
-files remain authoritative and discovery remains report-only.
+It renders Haxe, compiles it through the installed Ruby target in a temporary
+directory, reparses the generated Ruby, and requires exact normalized operation
+parity. It prints the Haxe source, byte identities, omissions, and Ruby diff.
+It does not run either migration, modify the application, or transfer ownership.
+Rails files remain authoritative.
 
 Ruby/ERB seams:
 

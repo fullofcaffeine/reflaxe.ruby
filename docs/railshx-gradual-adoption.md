@@ -245,8 +245,7 @@ is preserved as checked `@:railsColumn` metadata. Ambiguous associations are
 emitted as review comments instead of guessed `belongsTo` metadata, and
 unsupported DB types fail unless `--allow-dynamic` is explicit.
 
-Historical migrations can be inventoried, but RailsHx does not translate them
-by default:
+Historical migrations can be inventoried without translation:
 
 ```bash
 bin/rails generate hxruby:adopt --migrations --discover
@@ -260,11 +259,28 @@ non-regular files, oversized input, invalid UTF-8, and NUL bytes. It parses
 source without loading or running it. Prefer schema adoption for current model
 contracts; keep old Rails migrations as history.
 
-The future one-file translator must follow the
+For one migration in the admitted two-operation catalog, use the no-write
+compiler dry-run:
+
+```bash
+bin/rails generate hxruby:adopt \
+  --migrations \
+  --from db/migrate/20260824000000_add_status_to_widgets.rb \
+  --dry-run
+
+bundle exec rake hxruby:gen:adopt \
+  MIGRATIONS=1 \
+  FROM=db/migrate/20260824000000_add_status_to_widgets.rb \
+  DRY_RUN=1
+```
+
+The dry-run follows the
 [`migration adoption authority contract`](railshx-migration-adoption-authority.md).
-It cannot execute source Ruby or write application files during dry-run. The
-selected Ruby migration remains authoritative until a recoverable,
-digest-bound ownership transfer succeeds.
+It does not execute source Ruby. It renders Haxe, compiles it in a temporary
+directory, reparses the generated Ruby with the same closed grammar, and shows
+the verified Ruby diff. The application stays unchanged. The selected Ruby
+migration remains authoritative until a future recoverable, digest-bound
+ownership transfer succeeds.
 
 ## Generator Design
 

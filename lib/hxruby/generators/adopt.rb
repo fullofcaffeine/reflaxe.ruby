@@ -3,6 +3,7 @@
 require "optparse"
 require "ripper"
 require_relative "common"
+require_relative "migration_adoption_dry_run"
 require_relative "migration_inventory"
 require_relative "../rbs"
 
@@ -27,9 +28,10 @@ module HXRuby
           gems: [],
           schema: false,
           schema_models: [],
-          schema_from: "db/schema.rb",
+          from: nil,
           allow_dynamic: false,
           migrations: false,
+          dry_run: false,
           write: nil,
           locals: "",
           devise_hhx_views: false,
@@ -49,9 +51,10 @@ module HXRuby
           parser.on("--gem NAME") { |value| options[:gems].concat(Common.split_csv(value)) }
           parser.on("--schema") { options[:schema] = true }
           parser.on("--models LIST") { |value| options[:schema_models].concat(Common.split_csv(value)) }
-          parser.on("--from PATH") { |value| options[:schema_from] = value }
+          parser.on("--from PATH") { |value| options[:from] = value }
           parser.on("--allow-dynamic") { options[:allow_dynamic] = true }
           parser.on("--migrations") { options[:migrations] = true }
+          parser.on("--dry-run") { options[:dry_run] = true }
           parser.on("--write WHAT") { |value| options[:write] = value }
           parser.on("--locals FIELDS") { |value| options[:locals] = value }
           parser.on("--devise-hhx-views") { options[:devise_hhx_views] = true }
@@ -79,8 +82,28 @@ module HXRuby
         if options[:schema] && !options[:discover] && options[:schema_models].empty?
           raise Error, "--schema requires --discover or --models ModelName[,OtherModel]."
         end
-        if options[:migrations] && !options[:discover]
-          raise Error, "--migrations is a discover-only adoption report; use --migrations --discover."
+        if options[:dry_run] && !options[:migrations]
+          raise Error, "--dry-run is supported only with --migrations."
+        end
+        if options[:migrations] && options[:discover] && options[:dry_run]
+          raise Error, "Choose one migration mode: --discover or --dry-run."
+        end
+        if options[:migrations] && !options[:discover] && !options[:dry_run]
+          raise Error, "--migrations requires --discover or --dry-run."
+        end
+        if options[:migrations] && options[:dry_run] && options[:from].to_s.empty?
+          raise Error, "--migrations --dry-run requires --from db/migrate/<timestamp>_<name>.rb."
+        end
+        if options[:migrations] && options[:dry_run] && (
+          options[:schema] || options[:services].any? || options[:templates].any? ||
+          options[:service_sources].any? || options[:rbs_sources].any? || options[:yard_sources].any? ||
+          options[:extension_sources].any? || options[:extension_modules].any? || options[:gems].any? ||
+          options[:schema_models].any? || options[:allow_dynamic] || options[:write] ||
+          !options[:locals].empty? || options[:devise_hhx_views] || options[:force] ||
+          options[:package] != "interop"
+        )
+          raise Error,
+            "Migration --dry-run accepts only --output, --migrations, --from, and --dry-run."
         end
         if !options[:discover] && options[:services].empty? && options[:templates].empty? && options[:extension_sources].empty? && options[:gems].empty? && !options[:schema] && !options[:migrations]
           raise Error, "Provide at least one --service, --template, or --extension-source boundary to adopt."
@@ -102,9 +125,11 @@ module HXRuby
         @gems = options.fetch(:gems).map { |gem_name| checked_gem_name(gem_name) }
         @schema = options.fetch(:schema)
         @schema_models = options.fetch(:schema_models).map { |model| checked_schema_model_name(model) }
-        @schema_from = options.fetch(:schema_from)
+        @schema_from = options.fetch(:from) || "db/schema.rb"
         @allow_dynamic = options.fetch(:allow_dynamic)
         @migrations = options.fetch(:migrations)
+        @migration_from = options.fetch(:from)
+        @dry_run = options.fetch(:dry_run)
         @write_mode = options.fetch(:write)
         @locals = parse_locals(options.fetch(:locals))
         @devise_hhx_views = options.fetch(:devise_hhx_views)
@@ -117,6 +142,7 @@ module HXRuby
         discover_gems if @discover && @gems.any?
         discover_schema if @discover && @schema
         discover_migrations if @discover && @migrations
+        dry_run_migration if @dry_run && @migrations
         write_gem_contracts if @write_mode == "contracts"
         write_schema_models if @schema && @schema_models.any?
         @services.each { |service| write_service(service) }
@@ -229,6 +255,11 @@ module HXRuby
           puts "  collision: duplicate class #{class_name}: #{files.join(", ")}"
         end
         puts "  next: prefer --schema adoption for current model contracts; Rails-owned historical migrations are not translated."
+      end
+
+      def dry_run_migration
+        result = MigrationAdoptionDryRun.new(@output_dir).run(@migration_from)
+        puts result.report
       end
 
       def parse_locals(raw)

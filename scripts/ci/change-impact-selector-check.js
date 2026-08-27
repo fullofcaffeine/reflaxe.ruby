@@ -91,6 +91,13 @@ assert(
   "migration inventory borrowed evidence from another product surface"
 );
 
+const migrationDryRun = selectForPaths(manifest, ["lib/hxruby/generators/migration_adoption_dry_run.rb"]);
+assert(
+  !migrationDryRun.fullFallback && ids(migrationDryRun).has("rails-generators") &&
+    !ids(migrationDryRun).has("examples") && !ids(migrationDryRun).has("rails-runtime"),
+  "migration dry-run borrowed runtime or example evidence it does not execute"
+);
+
 const browser = selectForPaths(manifest, ["examples/todoapp_rails/src/client/Main.hx"]);
 assert(ids(browser).has("rails-browser") && ids(browser).has("rails-runtime"), "browser vertical owner mapping drifted");
 

@@ -184,6 +184,19 @@ begin
   adopt.adopt_boundaries
   assert(File.exist?(File.join(adopt_root, "src_haxe", "interop", "LegacyPriceFormatter.hx")), "adopt did not write service wrapper")
   assert(File.exist?(File.join(adopt_root, "src_haxe", "interop", "templates", "LegacyBadgeTemplate.hx")), "adopt did not write template wrapper")
+
+  forwarded = nil
+  HXRuby::Generators::Adopt.define_singleton_method(:run) { |args| forwarded = args }
+  dry_run = Hxruby::AdoptGenerator.new([], {
+    "migrations" => true,
+    "from" => "db/migrate/20260824000000_add_status_to_widgets.rb",
+    "dry_run" => true
+  })
+  dry_run.destination_root = adopt_root
+  dry_run.adopt_boundaries
+  assert(forwarded.include?("--migrations"), "adopt generator did not forward migration mode")
+  assert(forwarded.include?("--dry-run"), "adopt generator did not forward dry-run mode")
+  assert(forwarded.include?("db/migrate/20260824000000_add_status_to_widgets.rb"), "adopt generator did not forward selected migration")
 ensure
   FileUtils.remove_entry(temp) if temp && File.exist?(temp)
 end

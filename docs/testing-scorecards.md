@@ -44,13 +44,13 @@ Passing one card never changes another card's status.
 | Owner | `ruby.*` facades, block/keyword ABI, extension contracts, generators, Haxelib ZIP, gem, and clean consumers |
 | Claim | Documented Ruby-shaped APIs remain typed for Haxe authors and consumable as ordinary Ruby/gem/package artifacts. |
 | Inputs / outputs | Typed native contracts and package metadata -> direct Ruby calls, normal blocks/keywords/modules, ZIP/gem artifacts, and consumer installs |
-| Focused owners | native mapping, call shapes, interop, extensions, RBS, facade, generator, manifest, and package contract tests |
-| Vertical/runtime owners | `test:ruby-callable-abi-example`, `test:rubyhx-cli`, Rails runtime seams, `test:haxelib-package`, `test:public-install-official`, `test:gem-package`, public-upgrade rehearsal |
+| Focused owners | native mapping, call shapes, interop, extensions, RBS, facade, generator, migration parser/dry-run, manifest, and package contract tests |
+| Vertical/runtime owners | `test:ruby-callable-abi-example`, `test:rubyhx-cli`, the no-write migration compiler tracer, Rails runtime seams, `test:haxelib-package`, `test:public-install-official`, `test:gem-package`, public-upgrade rehearsal |
 | Oracle | MRI/gem behavior, handwritten Ruby consumers, package manifests, independent embedded hashes, and reviewed Ruby/Rails contracts |
 | Examples | Ruby-native and package entries in `test/example-contracts.json` |
 | Backstop / release | Full local contract, package/security jobs, cold exact-SHA release rebuild |
 | Last clean proof | CI [`30741233313`](https://github.com/fullofcaffeine/reflaxe.ruby/actions/runs/30741233313) and independently verified immutable `v1.22.1` package assets |
-| Residual risk | Package success does not prove general Haxe conformance; Rails/gem success remains limited to documented, executed seams. |
+| Residual risk | Package success does not prove general Haxe conformance. The migration dry-run proves a static compiler round trip only; it does not prove database behavior or ownership transfer. Rails/gem success remains limited to documented, executed seams. |
 
 ## Official, adapted, and repository-authored fixture provenance
 

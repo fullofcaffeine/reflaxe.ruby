@@ -1,11 +1,12 @@
 # RailsHx migration adoption authority
 
-Status: accepted contract. The bounded report-only inventory and private closed
-parser are implemented. The dry-run translator, database parity proof, and
-ownership transfer are not implemented yet.
+Status: accepted contract. The bounded inventory, private closed parser, and
+no-write compiler dry-run are implemented. Database parity proof and ownership
+transfer are not implemented.
 
-This contract defines how RailsHx can later adopt one Rails-owned migration.
-It does not authorize broad migration import or history inference.
+This contract defines how RailsHx can inspect and prepare one Rails-owned
+migration for review. It does not authorize broad migration import, history
+inference, or ownership transfer.
 
 ## Source authority
 
@@ -114,7 +115,7 @@ RailsHx supports every Rails 7.1 migration form.
 
 | Profile | Initial role | Publication state |
 | --- | --- | --- |
-| ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.3.1 and SQLite `sqlite3` 2.9.6 | Static round trip and first behavioral oracle | Not qualified until the SQLite tracer passes |
+| ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.3.1 and SQLite `sqlite3` 2.9.6 | Static round trip and first behavioral oracle | Static dry-run qualified; database behavior is not qualified until the SQLite tracer passes |
 | ActiveRecord migration 7.1 with PostgreSQL | Later adapter oracle | Disabled and unclaimed |
 | ActiveRecord migration 7.1 with MySQL | Later adapter oracle | Disabled and unclaimed |
 
@@ -129,6 +130,15 @@ ownership transfer has independent tests. The existing
 `hxruby:adopt --migrations --discover` command remains an inventory report. It
 does not translate migrations.
 
+One explicit source can use the no-write review command:
+
+```bash
+bin/rails generate hxruby:adopt \
+  --migrations \
+  --from db/migrate/20260824000000_add_status_to_widgets.rb \
+  --dry-run
+```
+
 The inventory reads each top-level `.rb` entry under `db/migrate` once as
 bounded UTF-8 source data. It reports the safe relative path, SHA-256 digest,
 timestamp, class names, migration version, transaction marker, body form,
@@ -137,7 +147,7 @@ rejects links, non-regular files, NUL bytes, invalid UTF-8, and files over 1
 MiB. It uses Ruby's syntax tree for structural facts and never loads or runs
 the migration source.
 
-A future dry run must:
+The implemented dry-run does all of the following:
 
 1. Read and parse one selected Ruby file without execution.
 2. Build one private immutable candidate from admitted source facts.
@@ -149,6 +159,13 @@ A future dry run must:
 
 Dry-run must not modify the application, migration file, ownership manifest,
 or generated-output tree.
+
+The report includes the selected source and candidate identities, exact source,
+Haxe, and generated-Ruby digests, parser and catalog identities, the Haxe
+compiler version, the generated Haxe source, comment omissions, normalized
+operation parity, and a complete-file Ruby diff. It fails before printing a
+candidate if input admission, Haxe compilation, generated-output parsing, or
+normalized parity fails.
 
 ## Candidate and provenance
 
@@ -163,7 +180,8 @@ The private parser candidate records only facts needed for later translation:
   parser identity, and catalog identity.
 
 The parser candidate does not contain generated Haxe, generated Ruby, compiler,
-or adapter hashes. The dry-run record in the next task owns those facts. A
+or adapter hashes. The dry-run result owns the Haxe source, generated Ruby,
+compiler version, and their digests. A
 rejection returns one located diagnostic and no partial candidate. The
 candidate is not a public general-purpose migration representation.
 
@@ -216,8 +234,10 @@ applies even when the Haxe source and original candidate digest did not change.
 
 ## Claim boundary
 
-This contract and the focused parser evidence justify one private, closed,
-non-executing parser. They do not claim that migration adoption works today.
+The focused parser and real compiler tracer justify one private, closed grammar
+and one deterministic no-write dry-run for the two-operation catalog. They do
+not prove database behavior, adapter parity, recoverable ownership transfer, or
+broad migration adoption.
 
 Public documentation must avoid broad phrases such as "infer migration
 history" or "import Rails migrations." Each future claim must name its exact

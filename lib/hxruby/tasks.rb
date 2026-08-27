@@ -253,7 +253,7 @@ module HXRuby
             HXRuby::Generators::Scaffold.run(args)
           end
 
-          desc "Adopt existing Ruby/ERB boundaries through typed Haxe wrappers"
+          desc "Adopt Rails boundaries or review one migration through a no-write compiler dry-run"
           task :adopt do
             args = []
             args += ["--output", ENV["OUTPUT"]] if ENV["OUTPUT"]
@@ -273,6 +273,7 @@ module HXRuby
             args += ["--from", ENV["FROM"]] if ENV["FROM"]
             args << "--allow-dynamic" if truthy?(ENV["ALLOW_DYNAMIC"])
             args << "--migrations" if truthy?(ENV["MIGRATIONS"])
+            args << "--dry-run" if truthy?(ENV["DRY_RUN"])
             args += ["--locals", ENV["LOCALS"]] if ENV["LOCALS"]
             args << "--force" if truthy?(ENV["FORCE"])
             HXRuby::Generators::Adopt.run(args)
