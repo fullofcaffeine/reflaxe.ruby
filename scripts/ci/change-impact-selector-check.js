@@ -54,6 +54,7 @@ for (const remoteOwner of [
   "Haxe formatter",
   "Node.js compatibility",
   "Ruby 3.3/3.4/4.0 full matrix",
+  "Interpreter-vs-Ruby differential",
   "RailsHx runtime integration",
   "RailsHx browser sentinel",
   "RailsHx production dogfood",

@@ -6,238 +6,238 @@
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Assignment to a field of a typed anonymous structure is emitted as a setter call on a Ruby Hash and raises NoMethodError.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.5"
     },
     {
       "fixture": "anon_to_string",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "An anonymous structure prints as Ruby Hash inspect text, not as {a: 1}.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_arr_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Array gaps: a negative index counts from the end, join and + print null elements as empty, indexOf and == compare by value, and an unstable sort gives another order.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.17"
     },
     {
       "fixture": "area_evalorder_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "In mk(\"A\").x = mk(\"B\").x + f(\"C\", 1) the left object is evaluated before the right side; the interpreter evaluates the right side first.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.21"
     },
     {
       "fixture": "area_exc_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Exception gaps: catch of a haxe.Exception subclass, ValueException, native, previous, rethrow, throw from a closure, toString, and stack fail or give other values.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.6"
     },
     {
       "fixture": "area_map_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A Map prints as Ruby Hash inspect text, not as [a => 1].",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_misc_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Misc gaps: trace joins arguments with \", \", a whole-number Float prints as 7.0, % is floor modulo under ruby_first, and haxe.Json.stringify raises on a Float.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_names_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Name gaps: members named like Ruby Object methods (initialize, send, hash) break, fooBar and foo_bar locals get one Ruby name, and structure fields named length, size, or keys read Hash methods.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "area_null_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Null gaps: a skipped optional argument before a default gives null, local-function defaults raise ArgumentError, an optional structure field cannot be assigned, and a whole-number Float prints as 3.0.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.8"
     },
     {
       "fixture": "area_num_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Number gaps: Int results are not wrapped at 32 bits, >>> 0 on a negative Int is unsigned, Float text differs (1.0, NaN, Infinity, exponents), and % differs under ruby_first.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_reflect_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Reflection gaps: getInstanceFields lists methods, Type.typeof and class or enum text differ, a field of a Reflect.copy cannot be assigned, an invalid cast does not throw, and a structure function field cannot be called.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.20"
     },
     {
       "fixture": "area_str_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "String gaps: indexOf of an empty needle past the end, split drops empty parts, toUpperCase of ß, charCodeAt on a non-BMP character, concatenation with null raises, and urlEncode gives + for a space.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.16"
     },
     {
       "fixture": "array_equality_identity",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "indexOf, contains, and remove find an equal array by value, and == on two structures compares by value; Haxe compares by identity.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.15"
     },
     {
       "fixture": "array_negative_index",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A read at a negative array index counts from the end as in Ruby; Haxe gives null.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.17"
     },
     {
       "fixture": "cast_checked_failure",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "cast(value, Type) with a value of a wrong type does not throw.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.17"
     },
     {
       "fixture": "closure_loop_local_capture",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Closures made in a while-loop body all see the last value of a body-local variable, not the value of their iteration.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.2"
     },
     {
       "fixture": "closure_loop_variable_capture",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Closures made in a for loop over a call result (array, range bound, Array.map callback, Map of handlers) all see the last loop value.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.2"
     },
     {
       "fixture": "compound_assign_side_effects",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Compound assignment and increment on c().f, a[k++], and a Dynamic field evaluate the target more than one time or give the wrong value.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.10"
     },
     {
       "fixture": "date_tools_format",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "DateTools.format calls itself until the stack overflows (SystemStackError).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "ex_o05_loops",
       "profiles": ["ruby_first", "portable"],
       "status": "COMPILE-FAIL",
       "reason": "The compiler refuses continue inside a switch in a for loop (TWhile reached value lowering).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.11"
     },
     {
       "fixture": "ex_o09_residual",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "rethrowEx: a catch of haxe.Exception by class refers to the missing constant Haxe::Exception_.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.6"
     },
     {
       "fixture": "ex_p13_closures",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "fns: closures made in a loop all see the last value of the captured loop local.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.2"
     },
     {
       "fixture": "ex_r13_static_init",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "staticFn and staticLam: a call of a function stored in a static field throws.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.4"
     },
     {
       "fixture": "ex_r16_keys_loop_pairs",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "captured: a closure made in a map-keys loop sees the last key, not the key of its iteration.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.2"
     },
     {
       "fixture": "ex_r19_loop_branch_assign",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "copyInClosure: a closure made in a loop sees the last value of a body-local copy.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.2"
     },
     {
       "fixture": "ex_r20_null_guard_short_circuit",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "condFieldIncr: v.a++ on a field of an anonymous structure throws (setter call on a Ruby Hash).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.5"
     },
     {
       "fixture": "exception_message",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A catch of haxe.Exception by class refers to the missing constant Haxe::Exception_.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.6"
     },
     {
       "fixture": "exception_previous",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "haxe.Exception.previous is not available on the runtime exception (NoMethodError get_previous).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.6"
     },
     {
       "fixture": "exception_subclass_fields",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A subclass of haxe.Exception with constructor arguments raises ArgumentError in its generated initialize.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.6"
     },
     {
       "fixture": "exception_wrap_thrown_value",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "haxe.Exception.stack is not available on the runtime exception (NoMethodError get_stack).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.6"
     },
     {
       "fixture": "float_literal_forms",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "The Float literals .5 and 5. are emitted as written, which is a Ruby syntax error.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.14"
     },
     {
       "fixture": "float_to_string",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A whole-number Float prints as 1.0; the interpreter prints 1.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "function_default_arguments",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Local functions and function expressions lose default and optional arguments (ArgumentError), and a skipped optional argument before a default one gives null.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.8"
     },
     {
       "fixture": "function_valued_fields",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A call of a function stored in a structure, instance, or static field is emitted as a Ruby method call and fails.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.4"
     },
     {
       "fixture": "int_modulo_sign",
@@ -260,175 +260,175 @@
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "do-while tests the condition before the first run of the body, and one do-while with continue and break stops at another count.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.3"
     },
     {
       "fixture": "loop_switch_break_continue",
       "profiles": ["ruby_first", "portable"],
       "status": "COMPILE-FAIL",
       "reason": "The compiler refuses break and continue inside a switch in a for loop (TWhile reached value lowering).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.11"
     },
     {
       "fixture": "loop_switch_break_continue_empty",
       "profiles": ["ruby_first", "portable"],
       "status": "COMPILE-FAIL",
       "reason": "The compiler refuses break and continue inside a switch in a for loop over a range (TWhile reached value lowering).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.11"
     },
     {
       "fixture": "loop_switch_return",
       "profiles": ["ruby_first", "portable"],
       "status": "COMPILE-FAIL",
       "reason": "The compiler refuses return inside a switch in a for loop (TReturn reached value lowering).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.11"
     },
     {
       "fixture": "names_case_and_underscore_collision",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Classes Foo_Bar and FooBar, fields userId and userID, and methods fooBar and foo_bar get the same Ruby names.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "names_inline_temp_collision",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A user local named out is overwritten by the temporary of an inlined StringTools.htmlEscape.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.14"
     },
     {
       "fixture": "names_leading_underscore",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Fields _x and x, __y and y, and methods _m, m, and m_ get the same Ruby names.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "names_method_initialize",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A Haxe method named initialize replaces the Ruby constructor: the field is not set and the call is private.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "names_ruby_core_class_collision",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A Haxe class named Comparable reopens Ruby's Comparable module and raises TypeError at load.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "names_ruby_object_fields",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A field named initialize is read through Ruby's private constructor, and a field named hash breaks Std.string and Reflect on the object.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "names_ruby_object_methods",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Haxe methods named like Ruby Object methods (send, method, hash) break Dynamic calls, Reflect, method closures, and Type.typeof.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "names_snake_case_collision",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Locals and members that differ only in camelCase and snake_case (fooBar, foo_bar) get the same Ruby name.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "names_underscore_static_method",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Static methods fmt and __fmt get the same Ruby name, so fmt calls itself until the stack overflows.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "static_init_forward_reference",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "A static initializer that reads a class declared later raises NameError at load; Haxe initializes the other class first.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.12"
     },
     {
       "fixture": "std_is_of_type_whole_float",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Std.isOfType(1.0, Int) is false; the interpreter, a dynamic target, gives true. The contract is not decided.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.20"
     },
     {
       "fixture": "string_concat_null_and_dynamic",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "String + null and + on Dynamic operands raise a Ruby TypeError; Haxe gives \"snull\" and chooses concatenation at run time.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.7"
     },
     {
       "fixture": "string_escape_literals",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "StringTools.urlEncode of a literal with NUL and escape characters gives a different length (80, not 82).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.20"
     },
     {
       "fixture": "string_split_edge_cases",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "String.split drops empty parts and treats a one-space delimiter as Ruby's whitespace split.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-d4ue.2"
     },
     {
       "fixture": "string_utf16_code_units",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "charAt, charCodeAt, substr, and indexOf on a string with a non-BMP character mix UTF-16 code units and characters.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.16"
     },
     {
       "fixture": "sys_exit_as_value",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Sys.exit used as a function value does not stop the program.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-d4ue.2"
     },
     {
       "fixture": "sys_functions_as_values",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Sys.time and Sys.getEnv used as function values, Sys.getCwd through Reflect, and Sys.cpuTime give wrong results (each check prints false).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-d4ue.2"
     },
     {
       "fixture": "sys_println_as_value",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Sys.println used as a function value prints nothing.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-d4ue.2"
     },
     {
       "fixture": "sys_system_name",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Sys.systemName() gives Ruby's platform string (for example arm64-darwin24), not Mac, Linux, Windows, or BSD.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-d4ue.2"
     },
     {
       "fixture": "target_static_define",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "#if static is true in the Ruby build, although Int, Float, and Bool default to null as on a dynamic target.",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.18"
     },
     {
       "fixture": "while_switch_break_continue",
       "profiles": ["ruby_first", "portable"],
       "status": "COMPILE-FAIL",
       "reason": "The compiler refuses break and continue inside a switch in a while loop (TWhile reached value lowering).",
-      "bead": "TBD"
+      "bead": "haxe_ruby-jlqg.11"
     }
   ]
 }
