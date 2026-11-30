@@ -13,11 +13,13 @@ class Main
     empty = MaybeInt.none()
     optional = MaybeInt.optional()
     puts(HXRuby.stringify("constructed"))
-    ((optional.__hx_index == 2) ? begin
+    if (optional.__hx_index == 2)
       g = optional.value
       value__hx1 = g
       puts(HXRuby.stringify((value__hx1 == nil)))
-    end : puts(HXRuby.stringify(false)))
+    else
+      puts(HXRuby.stringify(false))
+    end
   end
 end
 if __FILE__ == $PROGRAM_NAME

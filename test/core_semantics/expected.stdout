@@ -11,3 +11,7 @@ statement field call: count=1 calls=1
 value field call: old=1 now=1 count=1 calls=3
 postfix nested call: old=0 items=[1,0] calls=2
 direct forms: mixed=16 local=6 old=2 count=1 before=1.5 ratio=2.5
+loop switch break/continue: [1,-1]
+loop switch return: two end two
+while switch: 23 23
+diverging branch value: missing given!

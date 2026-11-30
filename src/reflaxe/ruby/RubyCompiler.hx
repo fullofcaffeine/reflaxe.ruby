@@ -2810,6 +2810,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		switch (expr.expr) {
 			case TBlock(exprs):
 				return RubyStatementSequence(compileStatementList(exprs));
+			// Haxe wraps a loop in `@:loopLabel` when a `switch` in its body uses
+			// `break`/`continue`. A wrapper must not move a statement to value lowering.
+			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _):
+				return compileStatement(inner);
 			case TVar(v, init):
 				if (isCapturedSelfAliasDeclaration(v, init)) {
 					markCapturedSelfAlias(v);
@@ -3025,8 +3029,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				unsupportedTypedValueExpr(expr, "TFor", "for loop reached value lowering");
 			case TWhile(_, _, _):
 				unsupportedTypedValueExpr(expr, "TWhile", "while loop reached value lowering");
-			case TReturn(_):
-				unsupportedTypedValueExpr(expr, "TReturn", "return reached value lowering");
+			case TReturn(value):
+				// A branch that leaves the function may stand where a value is expected,
+				// as in `var x = if (cond) return a else b`. `begin return a end` is a
+				// Ruby expression, so the other branch still yields the value.
+				RubyBegin([RubyReturn(value == null ? null : compileExpr(value))]);
 		}
 	}
 

@@ -10,6 +10,7 @@ class Main
   def self.main()
     DoWhileCases.run()
     IncrementCases.run()
+    LoopSwitchCases.run()
   end
 end
 if __FILE__ == $PROGRAM_NAME
