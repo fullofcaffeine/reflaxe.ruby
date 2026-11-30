@@ -97,6 +97,14 @@ class RubyASTPrinter {
 				lines.push(indent + "while " + renderExpr(cond));
 				writeBody(lines, body, indentLevel + 1);
 				lines.push(indent + "end");
+			case RubyDoWhileStmt(cond, body):
+				lines.push(indent + "begin");
+				writeBody(lines, body, indentLevel + 1);
+				var condLines = splitCodeLines(renderExpr(cond));
+				lines.push(indent + "end while " + condLines[0]);
+				for (line in condLines.slice(1)) {
+					lines.push(indent + line);
+				}
 		}
 	}
 

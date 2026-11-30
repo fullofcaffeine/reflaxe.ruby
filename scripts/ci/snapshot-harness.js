@@ -39,6 +39,13 @@ const cases = [
     ],
   },
   { name: "require_metadata", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
+  // Generated shapes for the wrong-code regressions that
+  // scripts/ci/core-subset-smoke.js also runs against the Haxe interpreter.
+  {
+    name: "core_semantics",
+    sourceRoot: "test/core_semantics/src_haxe",
+    files: ["do_while_cases.rb", "main.rb"],
+  },
   {
     // Forty chained String calls. Lowering the receiver more than once per
     // link makes this case exponential, so a regression stops the lane with a

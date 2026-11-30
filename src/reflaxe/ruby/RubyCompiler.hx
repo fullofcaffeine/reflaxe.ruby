@@ -2828,8 +2828,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				return RubyAssign(compileAssignable(inner), clampInt32Result(inner.t, RubyBinary("-", compileExpr(inner), RubyInt("1"))));
 			case TIf(cond, eThen, eElse):
 				return RubyIfStmt(compileExpr(cond), compileFunctionBody(eThen), eElse == null ? null : compileFunctionBody(eElse));
-			case TWhile(cond, body, _):
-				return RubyWhileStmt(compileExpr(cond), compileFunctionBody(body));
+			case TWhile(cond, body, normalWhile):
+				return RubyLoopLowering.compileWhile(compileExpr(cond), compileFunctionBody(body), normalWhile);
 			case TFor(v, iterable, body):
 				// Haxe normalizes many source loops to `TWhile` before Reflaxe runs,
 				// but macro-produced and otherwise unnormalized typed trees can retain

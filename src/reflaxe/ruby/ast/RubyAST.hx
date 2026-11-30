@@ -22,6 +22,15 @@ enum RubyStatement {
 	RubyReturn(?value:RubyExpr);
 	RubyIfStmt(cond:RubyExpr, thenBody:Array<RubyStatement>, ?elseBody:Array<RubyStatement>);
 	RubyWhileStmt(cond:RubyExpr, body:Array<RubyStatement>);
+
+	/**
+		A post-test loop, printed as `begin ... end while cond`.
+
+		Haxe `do { } while (cond)` runs the body before the first test. Ruby's
+		`begin/end while` modifier is the only native loop with that contract in
+		which `next` still re-evaluates the condition, as Haxe `continue` requires.
+	**/
+	RubyDoWhileStmt(cond:RubyExpr, body:Array<RubyStatement>);
 }
 
 enum RubyExpr {

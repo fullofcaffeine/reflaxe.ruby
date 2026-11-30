@@ -14,6 +14,20 @@ import reflaxe.ruby.ast.RubyAST.RubyStatement;
 	and that the loop variable is assigned before each body execution.
 **/
 class RubyLoopLowering {
+	/**
+		Builds a pre-test `while` or, for Haxe `do { } while (cond)`, a post-test
+		loop.
+
+		Haxe marks `do`/`while` with `normalWhile == false`. Its body runs once
+		before the first test, and `continue` re-evaluates the condition, so it
+		needs `RubyDoWhileStmt` (`begin ... end while cond`) and not a plain
+		`while` or a `loop do ... break unless cond` block, where `next` would
+		skip the test.
+	**/
+	public static function compileWhile(cond:RubyExpr, body:Array<RubyStatement>, normalWhile:Bool):RubyStatement {
+		return normalWhile ? RubyWhileStmt(cond, body) : RubyDoWhileStmt(cond, body);
+	}
+
 	/** Builds `iterator = source; while iterator.has_next; value = iterator.next_`. **/
 	public static function compileFor(iteratorName:String, variableName:String, iteratorExpr:RubyExpr, body:Array<RubyStatement>):RubyStatement {
 		var iterator = RubyLocal(iteratorName);

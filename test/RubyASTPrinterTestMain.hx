@@ -158,6 +158,12 @@ class RubyASTPrinterTestMain {
 			printStatement(RubyLoopLowering.compileFor("iterator__hx1", "value", RubyCall(null, "build_iterator", []),
 				[RubyExprStatement(RubyCall(null, "consume", [RubyLocal("value")]))])),
 			"iterator__hx1 = build_iterator()\nwhile iterator__hx1.has_next()\n  value = iterator__hx1.next_()\n  consume(value)\nend\n");
+		eq("post-test loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], false)),
+			"begin\n  work()\nend while more?()\n");
+		eq("pre-test loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true)),
+			"while more?()\n  work()\nend\n");
 		eq("structured case", RubyASTPrinter.printExpr(RubyCase(RubyLocal("value"), [
 			{
 				values: [RubyInt("1"), RubyInt("2")],

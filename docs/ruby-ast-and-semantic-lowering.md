@@ -85,6 +85,9 @@ Ordinary migrated syntax is structural:
 - statement and expression `TBreak`/`TContinue` use payload-free `RubyBreak`
   and `RubyNext`; and
 - residual `TFor` uses structural assignment, calls, and `RubyWhileStmt`;
+- `do { } while (cond)` uses `RubyDoWhileStmt` (`begin ... end while cond`), so
+  the body runs before the first test and `next` still re-evaluates the
+  condition;
 - `haxe.Int32` casts, arithmetic result clamps, and signed/unsigned shifts use
   nested `RubyBinary`/`RubyCall` expressions rather than rendered fragments;
   and

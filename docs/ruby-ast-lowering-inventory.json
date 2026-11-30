@@ -2366,7 +2366,7 @@
     {
       "id": "src/reflaxe/ruby/ast/RubyAST.hx::<module>::RubyRawExpr::1",
       "file": "src/reflaxe/ruby/ast/RubyAST.hx",
-      "line": 70,
+      "line": 79,
       "column": 2,
       "token": "RubyRawExpr",
       "function": "<module>",
@@ -2386,7 +2386,7 @@
     {
       "id": "src/reflaxe/ruby/ast/RubyASTChildren.hx::mapExprImmediate::RubyRawExpr::1",
       "file": "src/reflaxe/ruby/ast/RubyASTChildren.hx",
-      "line": 86,
+      "line": 90,
       "column": 16,
       "token": "RubyRawExpr",
       "function": "mapExprImmediate",
@@ -2406,7 +2406,7 @@
     {
       "id": "src/reflaxe/ruby/ast/RubyASTPrinter.hx::renderExpr::RubyRawExpr::1",
       "file": "src/reflaxe/ruby/ast/RubyASTPrinter.hx",
-      "line": 166,
+      "line": 174,
       "column": 9,
       "token": "RubyRawExpr",
       "function": "renderExpr",

@@ -51,6 +51,65 @@ if (!accepted.has(actual)) {
   process.exit(1);
 }
 
+runCoreSemanticsDifferential();
+
+// Wrong-code regressions (test/core_semantics): a snapshot can pin a shape that
+// is wrong, so this lane checks behavior. The Haxe interpreter is the oracle;
+// the committed expected.stdout must match it, and so must the generated Ruby
+// in both profiles.
+function runCoreSemanticsDifferential() {
+  const sourceRoot = join(root, "test", "core_semantics", "src_haxe");
+  const expectedSemantics = readFileSync(join(root, "test", "core_semantics", "expected.stdout"), "utf8");
+  const oracle = spawnSync("haxe", ["-main", "Main", "--interp"], { cwd: sourceRoot, encoding: "utf8" });
+  if (oracle.status !== 0) {
+    process.stderr.write(oracle.stdout + oracle.stderr);
+    process.exit(oracle.status ?? 1);
+  }
+  assertSameLines("core_semantics haxe --interp oracle", expectedSemantics, oracle.stdout);
+
+  const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
+  for (const profile of ["ruby_first", "portable"]) {
+    const semanticsOutputDir = join(root, "test", ".generated", "core_semantics", profile);
+    rmSync(semanticsOutputDir, { force: true, recursive: true });
+    run("haxe", [
+      "-D",
+      `ruby_output=${semanticsOutputDir}`,
+      "-D",
+      "reflaxe_runtime",
+      "-D",
+      `reflaxe_ruby_profile=${profile}`,
+      "-cp",
+      join(root, "src"),
+      "-cp",
+      sourceRoot,
+      "-cp",
+      reflaxeSrc,
+      "--macro",
+      "reflaxe.ruby.CompilerBootstrap.Start()",
+      "--macro",
+      "reflaxe.ruby.CompilerInit.Start()",
+      "-main",
+      "Main",
+    ]);
+    const ruby = run("ruby", [join(semanticsOutputDir, "run.rb")]).stdout;
+    assertSameLines(`core_semantics Ruby (${profile})`, expectedSemantics, ruby);
+  }
+}
+
+function assertSameLines(label, expectedText, actualText) {
+  if (actualText === expectedText) return;
+  const expectedLines = expectedText.split("\n");
+  const actualLines = actualText.split("\n");
+  console.error(`${label} stdout mismatch`);
+  for (let index = 0; index < Math.max(expectedLines.length, actualLines.length); index++) {
+    if (expectedLines[index] !== actualLines[index]) {
+      console.error(`line ${index + 1} expected: ${JSON.stringify(expectedLines[index])}`);
+      console.error(`line ${index + 1} actual:   ${JSON.stringify(actualLines[index])}`);
+    }
+  }
+  process.exit(1);
+}
+
 function compileWithFirstAvailableReflaxe() {
   for (const reflaxeSrc of reflaxeCandidates) {
     if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
