@@ -54,7 +54,7 @@ for (const expected of [
   /# Rebuild the typed Haxe keyword carrier because this method uses it as a value\./,
   /options = \{"requiredLabel" => required_label, "retries" => retry_count\}/,
   /options\["note"\] = optional_keywords\[:note_text\]/,
-  /def self\.mutate\(required_label:, retry_count:, \*\*optional_keywords\)(?:.|\n)*options\["requiredLabel"\] = \(options\["requiredLabel"\] \+ "!"\)/,
+  /def self\.mutate\(required_label:, retry_count:, \*\*optional_keywords\)(?:.|\n)*options\["requiredLabel"\] = \(\(options\["requiredLabel"\] \|\| "null"\) \+ "!"\)/,
   /def self\.transform\(required_label:, retry_count:, \*\*optional_keywords\)\n(?:.|\n)*return yield\(required_label\)/,
   /def self\.ready\?\(\)/,
   /def self\.save!\(value\)/,

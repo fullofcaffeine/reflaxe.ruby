@@ -14,6 +14,7 @@ class Main
     FunctionFieldCases.run()
     AnonFieldCases.run()
     HygieneCases.run()
+    StringConcatCases.run()
   end
 end
 if __FILE__ == $PROGRAM_NAME

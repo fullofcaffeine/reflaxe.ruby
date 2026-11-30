@@ -40,7 +40,7 @@ class Counter
     return Counter.value
   end
   def self.decorate(value)
-    return ("base:" + value)
+    return ("base:" + (value || "null"))
   end
   def self.__hx_dynamic_decorate_value()
     return @__hx_dynamic_decorate if instance_variable_defined?(:@__hx_dynamic_decorate)

@@ -160,7 +160,7 @@ const haxeAuthoredDecoratedRuby = readFileSync(join(outputDir, "haxe_authored_de
 for (const expected of [
   "module DecoratedFromHaxe",
   "def haxe_badge(value",
-  'return ("haxe-module:" + value',
+  'return ("haxe-module:" + (value || "null"))',
 ]) {
   if (!haxeAuthoredDecoratedRuby.includes(expected)) {
     console.error(`Expected Haxe-authored module output missing: ${expected}`);
@@ -176,7 +176,7 @@ const haxeAuthoredClassMethodsRuby = readFileSync(join(outputDir, "haxe_authored
 for (const expected of [
   "module ClassMethodsFromHaxe",
   "def haxe_class_badge(value",
-  'return ("haxe-class:" + value',
+  'return ("haxe-class:" + (value || "null"))',
 ]) {
   if (!haxeAuthoredClassMethodsRuby.includes(expected)) {
     console.error(`Expected Haxe-authored class-method module output missing: ${expected}`);

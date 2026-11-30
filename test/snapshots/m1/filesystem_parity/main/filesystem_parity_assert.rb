@@ -11,12 +11,12 @@ class Main
     end
     def self.equal(expected, actual, label)
       if (actual != expected)
-        raise HxException.wrap(((((("filesystem parity failed: " + label) + "; expected ") + HXRuby.stringify(expected)) + ", got ") + HXRuby.stringify(actual)))
+        raise HxException.wrap(((((("filesystem parity failed: " + (label || "null")) + "; expected ") + HXRuby.stringify(expected)) + ", got ") + HXRuby.stringify(actual)))
       end
     end
     def self.is_true(condition, label)
       if (!condition)
-        raise HxException.wrap(("filesystem parity failed: " + label))
+        raise HxException.wrap(("filesystem parity failed: " + (label || "null")))
       end
     end
     def self.is_false(condition, label)

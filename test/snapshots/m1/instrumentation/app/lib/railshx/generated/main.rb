@@ -10,7 +10,7 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
-    subscription = ActiveSupport::Notifications.subscribe("todo.shipped") { |event| puts(HXRuby.stringify(((event.payload[:list_id] + ":") + HXRuby.stringify(event.payload[:count])))) }
+    subscription = ActiveSupport::Notifications.subscribe("todo.shipped") { |event| puts(HXRuby.stringify((((event.payload[:list_id] || "null") + ":") + HXRuby.stringify(event.payload[:count])))) }
     label = ActiveSupport::Notifications.instrument("todo.shipped", {list_id: "open", count: 2}) { "instrumented" }
     puts(HXRuby.stringify(label))
     ActiveSupport::Notifications.unsubscribe(subscription)

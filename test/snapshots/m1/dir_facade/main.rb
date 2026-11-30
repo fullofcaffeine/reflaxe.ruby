@@ -19,7 +19,7 @@ class Main
     puts(HXRuby.stringify((HXRuby.array_index_of(Dir.children("std"), "ruby", nil) >= 0)))
     puts(HXRuby.stringify((Dir.glob("std/ruby/*.hx", 0).length > 0)))
     puts(HXRuby.stringify(Dir.chdir("std")))
-    puts(HXRuby.stringify((Dir.pwd() == (original + "/std"))))
+    puts(HXRuby.stringify((Dir.pwd() == ((original || "null") + "/std"))))
     puts(HXRuby.stringify(Dir.chdir(original)))
     puts(HXRuby.stringify((Dir.pwd() == original)))
   end

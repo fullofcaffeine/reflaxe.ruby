@@ -15,6 +15,6 @@ class NativeBlockChild < NativeBlockBase
     if (block == nil)
       raise(ArgumentError, "required block missing for transform!")
     end
-    return ("native:" + super((value + 1), &block))
+    return ("native:" + (super((value + 1), &block) || "null"))
   end
 end

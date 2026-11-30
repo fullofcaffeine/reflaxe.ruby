@@ -31,3 +31,12 @@ postfix on call result: old=1 builds=1
 dynamic field: old=7 now=9 n=9
 html escape: out=user-local escapedHtml=kept escaped=&lt;b title=&quot;x&quot;&gt;&amp;&#039; plain=&lt;i&gt;" chosen=&lt;&#039;&gt;&lt;'&gt;
 leading-dot float: 1.5 5.5
+null right: anull
+null left: nullb
+interpolated: xnully
+call result: snull!
+map miss: v=null array miss: e=null
+compound: anull
+other types: i=null l=null [null] ab
+present: RubyHx Ruby 3 1.5 true
+dynamic: s1 1s 3 snull snull

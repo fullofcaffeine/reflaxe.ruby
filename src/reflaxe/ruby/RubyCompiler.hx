@@ -52,6 +52,7 @@ import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
+import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.naming.RubyNaming;
@@ -265,6 +266,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		needsActiveRecordMaps = false;
 		hxrubyCallCount = 0;
 		localNameScope = null;
+		RubyStringConcatSemantics.reset();
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
@@ -2773,8 +2775,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileStatementList(exprs:Array<TypedExpr>):Array<RubyStatement> {
 		var out = new Array<RubyStatement>();
-		for (expr in exprs) {
-			out.push(compileStatement(expr));
+		for (index in 0...exprs.length) {
+			RubyStringConcatSemantics.declare(exprs, index);
+			out.push(compileStatement(exprs[index]));
 		}
 		return normalizeRubyStatements(out);
 	}
@@ -14312,10 +14315,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case OpMod if (activeBuildContext.isPortable()):
 				markCoreRuntimeUse();
 				RubyNumericLowering.remainder(compileExpr(lhs), compileExpr(rhs));
-			case OpAdd if (isStringExpr(lhs) && !isStringExpr(rhs)):
-				RubyBinary("+", compileExpr(lhs), compileRubyStringifyParam(rhs));
-			case OpAdd if (!isStringExpr(lhs) && isStringExpr(rhs)):
-				RubyBinary("+", compileRubyStringifyParam(lhs), compileExpr(rhs));
+			case OpAdd if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
+				RubyBinary("+", RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam),
+					RubyStringConcatSemantics.operand(rhs, compileExpr, compileRubyStringifyParam));
+			case OpAdd if (isDynamicExpr(lhs) || isDynamicExpr(rhs)):
+				hxrubyCall(RubyRuntimeHelper.DynamicAdd, [compileExpr(lhs), compileExpr(rhs)]);
 			// Haxe Int shifts use the low five count bits and a signed 32-bit left
 			// operand. Ruby accepts arbitrary counts and grows Integer precision, so
 			// direct `<<`/`>>` would silently diverge for counts such as 32 or 33.

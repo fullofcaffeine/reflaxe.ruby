@@ -4,7 +4,7 @@ require "action_mailer/railtie"
 class UserMailer < ActionMailer::Base
   def welcome(email, name, message)
     self.attachments()["welcome.txt"] = message
-    self.attachments().inline()["welcome.csv"] = {content: ((("name,message\n" + name) + ",") + message), mime_type: "text/csv"}
+    self.attachments().inline()["welcome.csv"] = {content: ((("name,message\n" + (name || "null")) + ",") + (message || "null")), mime_type: "text/csv"}
     locals_product_name = nil
     locals_name = nil
     locals_message = nil
@@ -21,7 +21,7 @@ class UserMailer < ActionMailer::Base
     name = params[:name]
     message = params[:message]
     self.attachments()["welcome.txt"] = message
-    self.attachments().inline()["welcome.csv"] = {content: ((("name,message\n" + name) + ",") + message), mime_type: "text/csv"}
+    self.attachments().inline()["welcome.csv"] = {content: ((("name,message\n" + (name || "null")) + ",") + (message || "null")), mime_type: "text/csv"}
     locals_product_name = nil
     locals_name = nil
     locals_message = nil

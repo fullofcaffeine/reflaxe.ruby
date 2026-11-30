@@ -8,6 +8,6 @@ module DecoratedFromHaxe
     {instance: ["haxeBadge"], static: []}
   end
   def haxe_badge(value)
-    return ("haxe-module:" + value)
+    return ("haxe-module:" + (value || "null"))
   end
 end

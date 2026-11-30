@@ -69,7 +69,7 @@ class Main
       keyword_options = haxe_args__hx5.delete_at(0)
       StaticCallables.label(prefix: keyword_options["prefix"], **(keyword_options.key?("suffix") ? {suffix: keyword_options["suffix"]} : {}))
     end
-    puts(HXRuby.stringify(("static-keyword:" + static_keyword.call({"prefix" => "one"}))))
+    puts(HXRuby.stringify(("static-keyword:" + (static_keyword.call({"prefix" => "one"}) || "null"))))
     optional_block = ->(*haxe_args__hx6) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
       callable_block__hx5 = ((haxe_args__hx6.length() > 1) ? haxe_args__hx6.pop() : nil)
@@ -83,7 +83,7 @@ class Main
       keyword_options__hx1 = haxe_args__hx7.delete_at(0)
       StaticCallables.compose(prefix: keyword_options__hx1["prefix"], **(keyword_options__hx1.key?("suffix") ? {suffix: keyword_options__hx1["suffix"]} : {}), &callable_block__hx6)
     end
-    puts(HXRuby.stringify(combined.call({"prefix" => "combined"}, ->(value__hx13) { ("combined-value:" + value__hx13) })))
+    puts(HXRuby.stringify(combined.call({"prefix" => "combined"}, ->(value__hx13) { ("combined-value:" + (value__hx13 || "null")) })))
     rest_value = StaticCallables.method(:join)
     puts(HXRuby.stringify(rest_value.call("rest:", 1, 2)))
     spread = [3, 4]

@@ -1,0 +1,146 @@
+package reflaxe.ruby.compiler;
+
+#if (macro || reflaxe_runtime)
+import haxe.macro.Type;
+import haxe.macro.Type.TypedExpr;
+import haxe.macro.TypeTools;
+import haxe.macro.TypedExprTools;
+import reflaxe.ruby.ast.RubyAST.RubyExpr;
+
+/**
+	Decides how each operand of a Haxe String `+` reaches Ruby `String#+`.
+
+	Haxe concatenation never fails on a missing value: `"a" + null` is `"anull"`.
+	Ruby `String#+` raises TypeError for nil. Haxe's `String` type also admits
+	null, so the static type alone cannot prove that an operand holds a value.
+
+	An operand is therefore lowered in one of three ways:
+
+	- a String that is known to hold a value is used directly;
+	- any other String is printed as `(operand || "null")`, which is plain Ruby
+	  and needs no runtime helper; and
+	- a value of another type goes through the caller's stringify lowering.
+
+	"Known to hold a value" is a structural proof only: a literal, the result of
+	a concatenation, a core String-producing call, or a local that is declared
+	with such a value and never assigned anything else. Parameters, fields, and
+	results of user functions are not proven, so they keep the fallback.
+**/
+class RubyStringConcatSemantics {
+	/** Locals proven to hold a String value, by the id of their typed variable. **/
+	static var presentLocals:Map<Int, Bool> = [];
+
+	/** Clears request-local proofs; variable ids are only unique in one compilation. **/
+	public static function reset():Void {
+		presentLocals = [];
+	}
+
+	/** Reports whether `lhs + rhs` is a String concatenation. **/
+	public static function isConcat(lhs:TypedExpr, rhs:TypedExpr):Bool {
+		return isStringType(lhs.t) || isStringType(rhs.t);
+	}
+
+	/** Lowers one operand of a String concatenation. **/
+	public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr):RubyExpr {
+		if (!isStringType(expr.t)) {
+			return stringify(expr);
+		}
+		return isPresent(expr) ? compile(expr) : RubyBinary("||", compile(expr), RubyString("null"));
+	}
+
+	/**
+		Records whether the local declared by `statements[index]` always holds a
+		String value.
+
+		A block-scoped local can only be written by the statements that follow its
+		declaration in the same block, closures included. The proof holds when the
+		initial value and every later assigned value are themselves proven.
+	**/
+	public static function declare(statements:Array<TypedExpr>, index:Int):Void {
+		switch (statements[index].expr) {
+			case TVar(variable, init) if (init != null && isStringType(variable.t) && isPresent(init)):
+				presentLocals.set(variable.id, true);
+				for (later in index + 1...statements.length) {
+					if (assignsUnproven(statements[later], variable.id)) {
+						presentLocals.remove(variable.id);
+						break;
+					}
+				}
+			case _:
+		}
+	}
+
+	static function assignsUnproven(expr:TypedExpr, variableId:Int):Bool {
+		var found = false;
+		function visit(current:TypedExpr):Void {
+			if (found) {
+				return;
+			}
+			switch (current.expr) {
+				case TBinop(OpAssign, {expr: TLocal(target)}, value) if (target.id == variableId && !isPresent(value)):
+					found = true;
+				case _:
+					TypedExprTools.iter(current, visit);
+			}
+		}
+		visit(expr);
+		return found;
+	}
+
+	static function isPresent(expr:TypedExpr):Bool {
+		// A value of another static type can hold anything at run time.
+		if (!isStringType(expr.t)) {
+			return false;
+		}
+		return switch (expr.expr) {
+			case TConst(TString(_)):
+				true;
+			case TLocal(variable):
+				presentLocals.exists(variable.id);
+			case TParenthesis(inner) | TMeta(_, inner):
+				isPresent(inner);
+			// The expression has a String type, so `+` and `+=` are concatenations
+			// here, and a concatenation always yields a String.
+			case TBinop(OpAdd | OpAssignOp(OpAdd), _, _):
+				true;
+			case TBinop(OpAssign, _, value):
+				isPresent(value);
+			case TIf(_, whenTrue, whenFalse) if (whenFalse != null): isPresent(whenTrue) && isPresent(whenFalse);
+			case TCall({expr: TField(_, FStatic(owner, field))}, _):
+				isStringProducer(owner.get(), field.get().name);
+			case TCall({expr: TField(_, FInstance(owner, _, field))}, _): // Every String method that yields a String, and `Array.join`, yield a value.
+				owner.get().pack.length == 0
+				&& (owner.get().name == "String" || (owner.get().name == "Array" && field.get().name == "join"));
+			case _:
+				false;
+		}
+	}
+
+	/** Core static calls whose String result is never null. **/
+	static function isStringProducer(owner:ClassType, field:String):Bool {
+		if (owner.pack.length != 0) {
+			return false;
+		}
+		return switch (owner.name) {
+			case "Std": field == "string";
+			case "String": field == "fromCharCode";
+			case "StringTools": true;
+			case _: false;
+		}
+	}
+
+	/** Reports a `String` type, also behind typedefs and `Null<String>`. **/
+	static function isStringType(type:Null<Type>):Bool {
+		if (type == null) {
+			return false;
+		}
+		return switch (TypeTools.follow(type)) {
+			case TInst(classRef, _): classRef.get().pack.length == 0 && classRef.get().name == "String";
+			case TAbstract(abstractRef, [inner]) if (abstractRef.get().pack.length == 0 && abstractRef.get().name == "Null"):
+				isStringType(inner);
+			case _:
+				false;
+		}
+	}
+}
+#end

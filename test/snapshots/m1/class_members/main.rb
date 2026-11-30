@@ -14,7 +14,7 @@ class Main
     puts(HXRuby.stringify(Counter.label))
     puts(HXRuby.stringify(Counter.decorate("static")))
     original_decorate = Counter.__hx_dynamic_decorate_value()
-    Counter.decorate = ->(value) { ("custom:" + value) }
+    Counter.decorate = ->(value) { ("custom:" + (value || "null")) }
     puts(HXRuby.stringify(Counter.decorate("static")))
     Counter.decorate = nil
     puts(HXRuby.stringify((Counter.__hx_dynamic_decorate_value() == nil)))

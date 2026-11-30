@@ -9,7 +9,7 @@ class TodosChannel < ActionCable::Channel::Base
       self.reject()
       return
     end
-    self.stream_from(("todos:" + list_id))
+    self.stream_from(("todos:" + (list_id || "null")))
   end
   def unsubscribed()
     self.stop_all_streams()
@@ -18,6 +18,6 @@ class TodosChannel < ActionCable::Channel::Base
     self.transmit({"title" => "pong", "completed" => false})
   end
   def self.announce(list_id, title)
-    ActionCable.server.broadcast(("todos:" + list_id), {"title" => title, "completed" => false})
+    ActionCable.server.broadcast(("todos:" + (list_id || "null")), {"title" => title, "completed" => false})
   end
 end

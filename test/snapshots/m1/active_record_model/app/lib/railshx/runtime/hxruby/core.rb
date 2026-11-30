@@ -78,6 +78,14 @@ module HXRuby
     end
   end
 
+  # Haxe `+` on operands without a static type concatenates when either operand
+  # is a String and adds numbers otherwise. Ruby `+` would raise for a mixed pair.
+  def dynamic_add(left, right)
+    return stringify(left) + stringify(right) if left.is_a?(String) || right.is_a?(String)
+
+    left + right
+  end
+
   def enum_string(value)
     tag = enum_tag(value)
     params = enum_parameters(value)

@@ -15,6 +15,6 @@ class BlockChild < BlockBase
     if (block == nil)
       raise(ArgumentError, "required block missing for visit")
     end
-    return ("child:" + super((value + 1), &block))
+    return ("child:" + (super((value + 1), &block) || "null"))
   end
 end

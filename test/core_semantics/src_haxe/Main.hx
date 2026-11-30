@@ -20,5 +20,6 @@ class Main {
 		FunctionFieldCases.run();
 		AnonFieldCases.run();
 		HygieneCases.run();
+		StringConcatCases.run();
 	}
 }

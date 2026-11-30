@@ -12,18 +12,18 @@ class Main
   def self.main()
     puts(HXRuby.stringify(("direct:" + HXRuby.stringify(OwnedBlocks.direct(5) { |value| (value + 1) }))))
     puts(HXRuby.stringify(("instance:" + HXRuby.stringify(OwnedBlocks.new().instance_direct(5) { |value__hx1| (value__hx1 + 2) }))))
-    puts(HXRuby.stringify(("optional:" + OwnedBlocks.optional(3))))
-    puts(HXRuby.stringify(("optional:" + OwnedBlocks.optional(4) { |value__hx2| ("value:" + HXRuby.stringify(value__hx2)) })))
+    puts(HXRuby.stringify(("optional:" + (OwnedBlocks.optional(3) || "null"))))
+    puts(HXRuby.stringify(("optional:" + (OwnedBlocks.optional(4) { |value__hx2| ("value:" + HXRuby.stringify(value__hx2)) } || "null"))))
     absent = nil
-    puts(HXRuby.stringify(("optional-null:" + OwnedBlocks.optional(4, &absent))))
+    puts(HXRuby.stringify(("optional-null:" + (OwnedBlocks.optional(4, &absent) || "null"))))
     optional_callback = ->(value__hx3) { ("stored:" + HXRuby.stringify(value__hx3)) }
-    puts(HXRuby.stringify(("optional-stored:" + OwnedBlocks.optional(4, &optional_callback))))
+    puts(HXRuby.stringify(("optional-stored:" + (OwnedBlocks.optional(4, &optional_callback) || "null"))))
     captured = OwnedBlocks.capture { |value__hx4| ("captured:" + HXRuby.stringify(value__hx4)) }
     puts(HXRuby.stringify(captured.call(5)))
     puts(HXRuby.stringify(OwnedBlocks.forward(6) { |value__hx5| ("forward:" + HXRuby.stringify(value__hx5)) }))
     puts(HXRuby.stringify(OwnedBlocks.nested(7) { |value__hx6| ("nested:" + HXRuby.stringify(value__hx6)) }))
     puts(HXRuby.stringify(("sum:" + HXRuby.stringify(OwnedBlocks.sum([1, 2, 3]) { |value__hx7| (value__hx7 * 2) }))))
-    puts(HXRuby.stringify(("zero:" + OwnedBlocks.zero { "zero" })))
+    puts(HXRuby.stringify(("zero:" + (OwnedBlocks.zero { "zero" } || "null"))))
     puts(HXRuby.stringify(("pair:" + HXRuby.stringify(OwnedBlocks.pair(3, 4) { |left, right| (left + right) }))))
     constructed = BlockConstructed.new(8) { |value__hx8| ("ctor:" + HXRuby.stringify(value__hx8)) }
     puts(HXRuby.stringify(constructed.rendered))
@@ -51,7 +51,7 @@ class Main
       haxe_thrown = (haxe_exception.is_a?(HxException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         error = haxe_thrown
-        puts(HXRuby.stringify(("throw:" + error)))
+        puts(HXRuby.stringify(("throw:" + (error || "null"))))
       else
         raise
       end

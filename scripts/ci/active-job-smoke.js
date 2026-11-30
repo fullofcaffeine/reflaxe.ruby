@@ -98,7 +98,7 @@ for (const expected of [
   /retry_on StandardError, wait: 5\.seconds, attempts: 3/,
   /discard_on ActiveJob::DeserializationError/,
   /def perform\(user_id(?:__hx\d+)?, email(?:__hx\d+)?\)/,
-  /payload(?:__hx\d+)? = \("welcome:" \+ email(?:__hx\d+)?\)/,
+  /payload(?:__hx\d+)? = \("welcome:" \+ \(email(?:__hx\d+)? \|\| "null"\)\)/,
 ]) {
   if (!expected.test(jobRuby)) {
     console.error(`ActiveJob output missing expected line: ${expected}`);
