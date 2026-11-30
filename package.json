@@ -64,6 +64,7 @@
     "test:enum-adt": "node scripts/ci/enum-adt-smoke.js",
     "test:switch-cases": "node scripts/ci/switch-cases-smoke.js",
     "test:exception-flow": "node scripts/ci/exception-flow-smoke.js",
+    "test:differential": "node scripts/ci/differential.js",
     "test:runtime-core": "node scripts/ci/runtime-core-smoke.js",
     "test:runtime-usage": "node scripts/ci/runtime-usage-check.js",
     "test:runtime-minitest": "node scripts/ci/runtime-minitest.js",

@@ -73,6 +73,18 @@
       "artifacts": ["test/.generated/test-loop/agent-smoke.json"]
     },
     {
+      "id": "differential",
+      "localCommand": "npm run test:differential",
+      "localScripts": ["test:differential"],
+      "remoteOwner": "Local lane; not hosted yet",
+      "ring": "R3",
+      "surfaces": ["compiler-conformance", "ruby-runtime-stdlib"],
+      "axes": ["compiler", "generated-ruby", "ruby-runtime", "haxe-interp-oracle"],
+      "profiles": ["ruby_first", "portable"],
+      "timeoutSeconds": 1800,
+      "artifacts": ["test/differential/known-differences.json", "test/.generated/differential"]
+    },
+    {
       "id": "examples",
       "localCommand": "npm run test:examples-compile",
       "localScripts": ["test:examples-compile"],
@@ -204,6 +216,14 @@
       ],
       "prefixes": ["scripts/ci/migration-inventory"],
       "select": ["rails-generators"]
+    },
+    {
+      "id": "differential-owned",
+      "owners": ["interp-vs-ruby-differential"],
+      "surfaces": ["compiler-conformance", "ruby-runtime-stdlib"],
+      "reason": "The change touches the interpreter-versus-Ruby differential fixtures, their known-differences list, or their runner.",
+      "prefixes": ["test/differential/", "scripts/ci/differential"],
+      "select": ["differential"]
     },
     {
       "id": "railshx-owned",
