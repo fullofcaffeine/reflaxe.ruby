@@ -16,6 +16,15 @@ const cases = [
   { name: "exception_flow", files: ["hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "run.rb"] },
   { name: "stdlib_mvp", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
   {
+    // Generated shape of the std classes whose behavior test:runtime-parity
+    // checks: the mutable-String StringBuf, the Sys method bodies behind
+    // function values, and the linear EReg.split/map scan.
+    name: "runtime_parity",
+    sourceRoot: "test/runtime_parity/src_haxe",
+    strictExamples: false,
+    files: ["e_reg.rb", "main.rb", "std.rb", "string_buf.rb", "sys.rb"],
+  },
+  {
     name: "filesystem_parity",
     sourceRoot: "test/filesystem_parity/src_haxe",
     strictExamples: false,

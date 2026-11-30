@@ -69,6 +69,9 @@ class UpstreamUnitStdMacro {
 			case EBinop(OpNotEq, left, right) if (isArrayLiteral(right)):
 				assertNotSameArray(right, left, expression, relativePath);
 
+			case EBinop(OpEq, left, right) if (isFloatComparison(left, right)):
+				assertFloatNear(left, right, expression, relativePath);
+
 			case EBinop(OpEq, left, right):
 				assertTrue({expr: EBinop(OpEq, left, right), pos: expression.pos}, expression, relativePath);
 
@@ -199,6 +202,41 @@ class UpstreamUnitStdMacro {
 
 	static function assertRaises(action:Expr, source:Expr, relativePath:String):Expr {
 		return macro unitstd_ruby.Assert.raises($action, $v{message(source, relativePath)});
+	}
+
+	/**
+		Mirrors `mkEq` of upstream `tests/unit/src/unit/UnitBuilder.hx`: a bare
+		`a == b` whose side is typed `Float`, or reads a `Math`/`math` field, is
+		checked as `feq(a, b)`, not as exact equality.
+
+		Upstream relies on this. `Math.sin(Math.PI) == 0.0` in `Math.unit.hx` is
+		1.2246e-16 in IEEE arithmetic on every target and passes only as an
+		approximate comparison. Without this rule the Ruby runtime had to round
+		trigonometric results near 0 and ±1, which made `Math.sin(1e-13)` return 0.
+
+		As upstream, a side that cannot be typed here (it uses a local of the
+		fixture) counts as not Float.
+	**/
+	static function isFloatComparison(left:Expr, right:Expr):Bool {
+		return isFloatExpr(left) || isFloatExpr(right) || isMathField(left) || isMathField(right);
+	}
+
+	static function isFloatExpr(expression:Expr):Bool {
+		return try {
+			switch Context.typeof(expression) {
+				case TAbstract(type, _): type.get().name == "Float";
+				case _: false;
+			}
+		} catch (_:haxe.Exception) {
+			false;
+		}
+	}
+
+	static function isMathField(expression:Expr):Bool {
+		return switch expression.expr {
+			case EField({expr: EConst(CIdent("Math" | "math"))}, _): true;
+			case _: false;
+		}
 	}
 
 	static function boolLiteralValue(expression:Expr):Null<Bool> {

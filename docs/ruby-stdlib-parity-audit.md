@@ -26,8 +26,8 @@ The guard checks that:
 
 | Classification | Count | Meaning |
 | --- | ---: | --- |
-| `covered-ruby-override` | 22 | Ruby owns the override, lowering, or runtime seam and current tests have direct evidence. |
-| `covered-upstream-fallback` | 25 | The Ruby lane covers the surface while using upstream Haxe std source, sometimes over lower-level Ruby-owned dependencies. |
+| `covered-ruby-override` | 23 | Ruby owns the override, lowering, or runtime seam and current tests have direct evidence. |
+| `covered-upstream-fallback` | 24 | The Ruby lane covers the surface while using upstream Haxe std source, sometimes over lower-level Ruby-owned dependencies. |
 | `upstream-fallback-candidate` | 1 | No Ruby override is indicated yet. Add a fixture or smoke before promoting to covered. |
 | `ruby-override-needed` | 18 | Ruby-owned lowering, runtime support, or `std/ruby/_std` replacement is needed or already exists but lacks upstream parity accounting. |
 | `unsupported-target-specific` | 6 | The fixture is not a Ruby runtime parity surface or is outside the current target contract. |
@@ -46,11 +46,12 @@ Unitstd status today:
 `covered-*` means the current repository has parity evidence for that surface.
 For example, `Array`, `Date`, `EReg`, `Float`, `haxe.Int32`, `haxe.Json`,
 `haxe.ds.IntMap`, `haxe.ds.ObjectMap`, `haxe.ds.StringMap`,
-`haxe.io.FPHelper`, `Lambda`, `Map`, `Math`, `Reflect`, `Std`, `StringTools`,
+`haxe.io.FPHelper`, `Lambda`, `Map`, `Math`, `Reflect`, `Std`, `StringBuf`,
+`StringTools`,
 `Type`, `haxe.zip.Compress`, `haxe.zip.Uncompress`, `sys.FileSystem`, and
 `sys.io.File` are Ruby-owned or compiler-lowered surfaces with upstream or
 provenance-backed broader-suite coverage. `DateTools`,
-`EvaluationOrder`, `IntIterator`, `List`, `String`, `StringBuf`,
+`EvaluationOrder`, `IntIterator`, `List`, `String`,
 `haxe.crypto.Base64`, `haxe.crypto.Crc32`, `haxe.crypto.Hmac`,
 `haxe.DynamicAccess`, `haxe.crypto.Md5`, `haxe.crypto.Sha1`,
 `haxe.crypto.Sha224`, `haxe.EnumFlags`, `haxe.Template`,

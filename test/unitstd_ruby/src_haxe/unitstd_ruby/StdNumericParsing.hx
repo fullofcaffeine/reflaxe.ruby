@@ -21,5 +21,14 @@ class StdNumericParsing {
 		Assert.inDelta(5.3, Std.parseFloat("5.3 1"), 0.00001, "Std.parseFloat stops after the float prefix");
 		Assert.inDelta(6.0, Std.parseFloat("6e"), 0.00001, "Std.parseFloat ignores incomplete exponents");
 		Assert.isTrue(Math.isNaN(Std.parseFloat("+-12.3")), "Std.parseFloat rejects invalid signs");
+
+		// Ruby `Float#to_i` raises FloatDomainError for these values. Haxe leaves
+		// the result unspecified but no target throws; this target returns 0.
+		// The differential lane (`test/runtime_parity`) cannot assert positive
+		// infinity because the Haxe interpreter returns 0 or -1 by CPU.
+		Assert.isTrue(Std.int(Math.NaN) == 0, "Std.int(NaN) returns 0 and does not throw");
+		Assert.isTrue(Std.int(Math.POSITIVE_INFINITY) == 0, "Std.int(+Infinity) returns 0 and does not throw");
+		Assert.isTrue(Std.int(Math.NEGATIVE_INFINITY) == 0, "Std.int(-Infinity) returns 0 and does not throw");
+		Assert.isTrue(Std.int(-1.9) == -1, "Std.int truncates toward zero");
 	}
 }

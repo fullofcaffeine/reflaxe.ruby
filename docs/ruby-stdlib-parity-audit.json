@@ -167,10 +167,11 @@
     {
       "module": "StringBuf",
       "source": "StringBuf.unit.hx",
-      "classification": "covered-upstream-fallback",
+      "classification": "covered-ruby-override",
       "unitstdStatus": "enabled",
-      "next": "Keep covered by npm run test:unitstd-ruby.",
-      "notes": "The upstream implementation executes through the Ruby target without a local override."
+      "owner": "std/ruby/_std/StringBuf.hx",
+      "next": "Keep covered by npm run test:unitstd-ruby, test:runtime-parity, and test:runtime-scaling.",
+      "notes": "One mutable Ruby String appended with <<, so append loops are linear; toString returns a copy so results stay immutable."
     },
     {
       "module": "StringTools",
