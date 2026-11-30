@@ -41,6 +41,11 @@ class ModuleTypeHelper {
 		memo only serves keys that occur exactly once among the module types
 		Haxe provided for this build; every other key, including keys of
 		types not in that list, takes the uncached path.
+
+		Entries are snapshots. Each `Ref.get()` copies the metadata list, so
+		code inside the window must not add or remove type-level metadata: a
+		cached entry would not see the change, and a write through it could
+		erase metadata added through another copy.
 	**/
 	static var commonDataCache: Null<Map<String, BaseType>> = null;
 

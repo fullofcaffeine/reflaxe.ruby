@@ -442,11 +442,19 @@ The window matters for two reasons:
   still changing. They stay on the uncached path.
 - A `haxe --wait` server keeps macro statics between builds. Each build starts
   with a new, empty memo, including the build that follows one that stopped
-  with a compiler error. No snapshot from an earlier build is served.
+  with a compiler error. No snapshot from an earlier build is served. A build
+  that stops with an error does not reach `endCommonDataCache`; the memo is
+  still dropped because Haxe resets macro statics that are not `@:persistent`
+  for each compilation.
 
 Callers receive the same `BaseType` value for repeated lookups in one build.
-`BaseType.meta` is a live accessor, so metadata added during compilation is
-still visible. The other `BaseType` values are fixed after typing.
+That value is a snapshot from the first lookup. On Haxe 4.3 each `Ref.get()`
+copies the metadata list, so a `meta.add` or `meta.remove` through one copy is
+not seen through another, and a write through a stale copy can erase entries
+added elsewhere. Nothing inside the window adds or removes type-level metadata
+today (the only type-level `meta.add` is in a build macro, which runs before
+the window), and code that runs inside the window must keep it that way. The
+other `BaseType` values are fixed after typing.
 The key is not always unique. Haxe prints the `@:native` path of an extern, so
 two externs mapped to one native name (`ruby.Time` and `ruby.TimeParsing` are
 both `@:native("Time")`) share a key, and so can type-parameter classes. A
