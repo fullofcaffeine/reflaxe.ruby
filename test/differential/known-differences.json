@@ -291,13 +291,6 @@
       "bead": "haxe_ruby-jlqg.20"
     },
     {
-      "fixture": "string_concat_null_and_dynamic",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "String + null and + on Dynamic operands raise a Ruby TypeError; Haxe gives \"snull\" and chooses concatenation at run time.",
-      "bead": "haxe_ruby-jlqg.7"
-    },
-    {
       "fixture": "string_escape_literals",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
