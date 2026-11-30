@@ -57,6 +57,21 @@ the owner's decision.
 | Docs and guidance `haxe_ruby-z3lb` | This plan, the review register, safe landing rules, repo `CLAUDE.md` | `z3lb.1`, `.2`, `.7` |
 | Migration adoption `haxe_ruby-w7fn` | `zsf.6` dry-run (branch `feat/migration-adoption-dry-run`), two small fixes before landing | `zsf.6` |
 
+Open pull requests, in the merge order that keeps every lane green (each one
+is stacked on the one before it where noted):
+
+1. #55 advisories (base for everything else).
+2. #57 compiler performance, #58 CI speed and hermetic compiles, #59 Rails
+   literal escaping: each stacked on #55 only.
+3. #62 differential lane (stacked on #55), then #63 runtime strings and #60
+   core wrong-code fixes (each stacked on #62), then #61 null concatenation
+   (stacked on #60; needs the owner's decision first).
+4. #56 this plan.
+
+Each fix PR removes the known-differences entries it resolves. If two of them
+merge in a different order, rebase the later one and rerun
+`npm run test:differential`.
+
 ## Next
 
 In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
