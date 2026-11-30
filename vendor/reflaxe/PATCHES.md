@@ -430,8 +430,9 @@ number of calls, so almost every call repeated work.
 
 `getCommonData` keeps a memo keyed by the declaration kind plus
 `Ref.toString()`, which prints the type path without encoding the declaration.
-`ReflectCompiler.useCompiler` calls `beginCommonDataCache()` before it reads
-any type and `endCommonDataCache()` after `onOutputComplete`. Outside that
+`ReflectCompiler.useCompiler` calls
+`beginCommonDataCache(haxeProvidedModuleTypes)` before it reads any type and
+`endCommonDataCache()` after `onOutputComplete`. Outside that
 window the memo is `null` and `getCommonData` reads through `Ref.get()` as
 before.
 
@@ -446,8 +447,15 @@ The window matters for two reasons:
 Callers receive the same `BaseType` value for repeated lookups in one build.
 `BaseType.meta` is a live accessor, so metadata added during compilation is
 still visible. The other `BaseType` values are fixed after typing.
-Type-parameter classes that have the same path share one entry; they differ
-only in `pos`.
+The key is not always unique. Haxe prints the `@:native` path of an extern, so
+two externs mapped to one native name (`ruby.Time` and `ruby.TimeParsing` are
+both `@:native("Time")`) share a key, and so can type-parameter classes. A
+first version served shared keys from the memo and returned the wrong
+declaration's metadata, which dropped a `@:rubyRequire("time")` require in the
+time/date facade build. `beginCommonDataCache` therefore counts the keys of
+all provided module types, and the memo serves only keys that occur exactly
+once; every other key, and any type outside that list, reads through
+`Ref.get()`. Counting uses `toString()` only, so it adds no encoding.
 
 The patch does not change generated output. The before and after outputs of
 `examples/hello_world`, `examples/rubyhx_cli` (`--dce full`), the todo app

@@ -248,7 +248,7 @@ class ReflectCompiler {
 		// `Ref.get()` until the output is written. Starting a new memo here
 		// also discards entries that a `haxe --wait` server kept from a build
 		// that stopped with an error.
-		ModuleTypeHelper.beginCommonDataCache();
+		ModuleTypeHelper.beginCommonDataCache(haxeProvidedModuleTypes);
 
 		// Copy over types provided by Haxe compiler
 		final moduleTypes = compiler.filterTypes(haxeProvidedModuleTypes != null ? haxeProvidedModuleTypes.copy() : []);
