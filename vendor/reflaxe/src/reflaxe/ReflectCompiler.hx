@@ -243,6 +243,13 @@ class ReflectCompiler {
 	}
 
 	static function useCompiler(compiler: BaseCompiler) {
+		// Typing is complete, so the `BaseType` values of a declaration no
+		// longer change and `ModuleTypeHelper.getCommonData` may memoize
+		// `Ref.get()` until the output is written. Starting a new memo here
+		// also discards entries that a `haxe --wait` server kept from a build
+		// that stopped with an error.
+		ModuleTypeHelper.beginCommonDataCache();
+
 		// Copy over types provided by Haxe compiler
 		final moduleTypes = compiler.filterTypes(haxeProvidedModuleTypes != null ? haxeProvidedModuleTypes.copy() : []);
 
@@ -276,6 +283,8 @@ class ReflectCompiler {
 		// Generate files
 		generateFiles(compiler);
 		compiler.onOutputComplete();
+
+		ModuleTypeHelper.endCommonDataCache();
 	}
 
 	/**
