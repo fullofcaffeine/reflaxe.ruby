@@ -11,6 +11,7 @@ class Main
     DoWhileCases.run()
     IncrementCases.run()
     LoopSwitchCases.run()
+    FunctionFieldCases.run()
   end
 end
 if __FILE__ == $PROGRAM_NAME

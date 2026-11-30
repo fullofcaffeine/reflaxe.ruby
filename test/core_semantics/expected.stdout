@@ -15,3 +15,9 @@ loop switch break/continue: [1,-1]
 loop switch return: two end two
 while switch: 23 23
 diverging branch value: missing given!
+anonymous field call: 1 6
+inferred field call: 3 6
+nested field call: deep
+instance variable call: 3 6
+static variable call: 6
+reassigned variable call: 1

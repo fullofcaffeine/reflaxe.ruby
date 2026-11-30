@@ -17,5 +17,6 @@ class Main {
 		DoWhileCases.run();
 		IncrementCases.run();
 		LoopSwitchCases.run();
+		FunctionFieldCases.run();
 	}
 }

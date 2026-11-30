@@ -44,7 +44,14 @@ const cases = [
   {
     name: "core_semantics",
     sourceRoot: "test/core_semantics/src_haxe",
-    files: ["do_while_cases.rb", "increment_cases.rb", "loop_switch_cases.rb", "main.rb"],
+    files: [
+      "do_while_cases.rb",
+      "function_field_cases.rb",
+      "function_field_holder.rb",
+      "increment_cases.rb",
+      "loop_switch_cases.rb",
+      "main.rb",
+    ],
   },
   {
     // Forty chained String calls. Lowering the receiver more than once per

@@ -2975,9 +2975,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				// existing reflective owner, then use the ordinary function-value call path;
 				// Ruby evaluates that receiver before arguments, preserving Haxe order.
 				compileFunctionValueCall(callee, params);
-			case TCall({expr: TField(target, access)}, params):
+			case TCall(callee = {expr: TField(target, access)}, params):
 				var special = compileSpecialCall({expr: TField(target, access), t: expr.t, pos: expr.pos}, params);
-				special == null ? RubyCall(compileExpr(target), fieldAccessName(access), [for (param in params) compileExpr(param)]) : special;
+				special != null ? special : RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,
+					params) : RubyCall(compileExpr(target), fieldAccessName(access), [for (param in params) compileExpr(param)]);
 			case TCall({expr: TConst(TSuper)}, params):
 				RubyCall(null, "super", [for (param in params) compileExpr(param)]);
 			case TCall(callee, params):

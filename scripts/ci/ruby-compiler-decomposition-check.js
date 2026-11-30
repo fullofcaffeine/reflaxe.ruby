@@ -181,6 +181,7 @@ for (const expected of [
   "RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType))",
   "import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;",
   "RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access))",
+  "RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,",
   "import reflaxe.ruby.rails.RailsStaticReferenceLowering;",
   "RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),",
   "import reflaxe.ruby.rails.RailsActiveRecordResultLowering;",
@@ -271,7 +272,12 @@ if (/\b(?:Dynamic|Any|cast)\b/.test(referenceLowering) || /\bReflect\s*\./.test(
   || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(referenceLowering)) {
   fail("RubyReferenceLowering introduced an unsafe broad type or raw/print boundary");
 }
-for (const expected of ["class RubyReflectiveFieldSemantics", "case FDynamic(_): true;", "TypeTools.follow(expression.t)"]) {
+for (const expected of [
+  "class RubyReflectiveFieldSemantics",
+  "case FDynamic(_): true;",
+  "TypeTools.follow(expression.t)",
+  "public static function holdsFunctionValue(access:FieldAccess):Bool",
+]) {
   if (!reflectiveFieldSemantics.includes(expected)) {
     fail(`RubyReflectiveFieldSemantics is missing owned Dynamic-field contract: ${expected}`);
   }
