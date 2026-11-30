@@ -252,7 +252,7 @@ function materializeRailsApp() {
   writeFile("Gemfile", `source "https://rubygems.org"
 
 gem "rails", ">= 7.0"
-gem "sqlite3", "~> 2.9", ">= 2.9.6"
+gem "sqlite3", "~> 2.10", ">= 2.10.2"
 gem "propshaft", ">= 0.9"
 `);
 

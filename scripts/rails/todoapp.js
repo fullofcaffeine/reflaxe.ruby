@@ -162,7 +162,7 @@ function materializeRailsApp() {
 
 gem "rails", ">= 7.0"
 gem "json", ">= 2.21.2"
-gem "sqlite3", "~> 2.9", ">= 2.9.6"
+gem "sqlite3", "~> 2.10", ">= 2.10.2"
 gem "puma", ">= 5.0"
 gem "propshaft", ">= 0.9"
 gem "importmap-rails", ">= 2.0"
