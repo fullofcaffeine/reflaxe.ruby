@@ -438,7 +438,7 @@ expectIncludes(
 );
 expectIncludes(
   compatibilityMatrix,
-  "| Rails runtime evidence | `8.1.3.1` | Exact locked lane |",
+  "| Rails runtime evidence | `8.1.4.1` | Exact locked lane |",
   "current Rails runtime evidence"
 );
 expectIncludes(
@@ -448,7 +448,7 @@ expectIncludes(
 );
 expectExcludes(compatibilityMatrix, "Rails 7+/8 style app shape", "Rails support wording");
 expectIncludes(productionReadiness, "verified RailsHx stable line is Rails `8.1`", "verified Rails line");
-expectIncludes(productionReadiness, "exercised at Rails `8.1.3.1`", "exact Rails evidence");
+expectIncludes(productionReadiness, "exercised at Rails `8.1.4.1`", "exact Rails evidence");
 expectIncludes(
   stableReviewReport,
   "This report records an independent review, not an automatically accepted product",
@@ -465,7 +465,7 @@ for (const [label, source] of railsPinnedRuntimeFixtures) {
   );
 }
 for (const [label, source] of sqliteRuntimeFixtures) {
-  expectIncludes(source, 'gem "sqlite3", "~> 2.9", ">= 2.9.6"', `${label} safe SQLite runtime range`);
+  expectIncludes(source, 'gem "sqlite3", "~> 2.10", ">= 2.10.2"', `${label} safe SQLite runtime range`);
 }
 for (const [label, source] of jsonRuntimeFixtures) {
   expectIncludes(source, 'gem "json", ">= 2.21.2"', `${label} safe JSON runtime floor`);
@@ -567,8 +567,8 @@ if (packageJson.devDependencies?.["semantic-release"] !== "25.0.8") {
 if (packageJson.devDependencies?.lix !== "17.0.3") {
   fail("the Haxe toolchain manager must pin the reviewed Lix 17.0.3 version");
 }
-if (packageJson.devDependencies?.["js-yaml"] !== "5.2.2") {
-  fail("release manifest parsing must pin the patched js-yaml 5.2.2 version");
+if (packageJson.devDependencies?.["js-yaml"] !== "5.5.0") {
+  fail("release manifest parsing must pin the patched js-yaml 5.5.0 version");
 }
 if (packageJson.devDependencies?.["@semantic-release/npm"] !== "file:scripts/release/semantic-release-npm-disabled") {
   fail("the unused npm registry publisher must resolve to the checked-in fail-closed replacement");
