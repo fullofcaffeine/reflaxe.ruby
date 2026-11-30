@@ -70,6 +70,10 @@ if (railsProbe.status !== 0) {
   }
 }
 
+// The exact-removal runtime contract loads migrations that the todoapp smoke compiles into
+// tmp/smoke/migration_exact_removal_out. Build only those fixtures here (three compiles), so this
+// lane does not depend on test:todoapp-rails having run earlier in the same job.
+stage("migration rollback fixtures", () => run(process.execPath, [join(root, "scripts", "ci", "todoapp-rails-smoke.js"), "--migration-rollback-safety-only"]));
 stage("exact migration rollback contract", () => run("bundle", ["exec", "ruby", join(root, "scripts", "ci", "migration-exact-removal-runtime.rb")], {
   cwd: appDir,
   env: { ...process.env, RAILS_ENV: "test" },
