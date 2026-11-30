@@ -18,5 +18,6 @@ class Main {
 		IncrementCases.run();
 		LoopSwitchCases.run();
 		FunctionFieldCases.run();
+		AnonFieldCases.run();
 	}
 }

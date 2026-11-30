@@ -2759,18 +2759,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	/**
-		Lowers a block whose value is used. A trailing `place++`/`place--` must
-		yield the value from before the update, which its statement form does not.
-		Haxe builds such a block when it binds the receiver of `call().field++`.
-	**/
+	/** Lowers a used block; a trailing postfix step keeps its value form (see RubyPlaceLowering.blockValue). **/
 	static function compileBlockValue(exprs:Array<TypedExpr>):Array<RubyStatement> {
 		var last = exprs.length == 0 ? null : exprs[exprs.length - 1];
 		return switch (last == null ? null : last.expr) {
 			case TUnop(OpIncrement | OpDecrement, true, _):
-				var body = [for (index in 0...exprs.length - 1) compileStatement(exprs[index])];
-				body.push(RubyExprStatement(compileExpr(last)));
-				normalizeRubyStatements(body);
+				RubyPlaceLowering.blockValue([for (index in 0...exprs.length - 1) compileStatement(exprs[index])], compileExpr(last));
 			case _:
 				compileStatementList(exprs);
 		}
@@ -2899,8 +2893,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TArray(target, index): RubyIndex(compileExpr(target), compileExpr(index));
 			case TArrayDecl(values): RubyArray([for (value in values) compileExpr(value)]);
 			case TObjectDecl(fields): RubyHash([for (field in fields) {key: field.name, value: compileExpr(field.expr)}]);
-			case TBinop(OpAssign, {expr: TField(target, access)}, rhs) if (isReflectiveFieldAccess(target, access)):
-				hxrubyCall(RubyRuntimeHelper.ReflectSetField, [compileExpr(target), RubyString(fieldAccessRawName(access)), compileExpr(rhs)]);
+			case TBinop(OpAssign, lhs = {expr: TField(target, access)}, rhs) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
+				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileExpr(rhs), hxrubyCall);
 			case TBinop(OpAssignOp(op), lhs, rhs):
 				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall);
 			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)):
@@ -3065,7 +3059,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (expr.expr) {
 			case TLocal(v): NativePlace(RubyLocal(isCapturedSelfAlias(v) ? "self" : localName(v)));
 			case TArray(target, index): NativePlace(RubyIndex(compileExpr(target), compileExpr(index)));
-			case TField(target, access) if (isReflectiveFieldAccess(target, access)):
+			// An anonymous structure is a Ruby Hash, so its fields are written the way
+			// they are read: through the hxruby field helpers, never `target.name = v`.
+			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				ReflectivePlace(compileExpr(target), fieldAccessRawName(access));
 			case TField(target, access): NativePlace(RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access)));
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compilePlace(inner);

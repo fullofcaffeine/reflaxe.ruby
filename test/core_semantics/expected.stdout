@@ -21,3 +21,11 @@ nested field call: deep
 instance variable call: 3 6
 static variable call: 6
 reassigned variable call: 1
+typed structure: x=6 y=3 old=3 now=3
+inferred structure: count=7 assigned=7
+optional field: limit=5 count=7
+through parameter: hash=42 object=42
+nested and indexed: value=8 x=108 y=3
+through object field: x=6 limit=3
+postfix on call result: old=1 builds=1
+dynamic field: old=7 now=9 n=9

@@ -12,6 +12,7 @@ class Main
     IncrementCases.run()
     LoopSwitchCases.run()
     FunctionFieldCases.run()
+    AnonFieldCases.run()
   end
 end
 if __FILE__ == $PROGRAM_NAME

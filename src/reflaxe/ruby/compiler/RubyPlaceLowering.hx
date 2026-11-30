@@ -112,6 +112,27 @@ class RubyPlaceLowering {
 		return RubyBegin(body);
 	}
 
+	/**
+		Builds the body of a block whose value is a trailing `place++`/`place--`.
+
+		Haxe builds such a block when it binds the receiver of `call().field++`.
+		The statement form of the step would yield the stored value, so the caller
+		lowers the step in value position and passes it as `last`. A step that is
+		itself a block is spliced in, which avoids a nested `begin`.
+	**/
+	public static function blockValue(leading:Array<RubyStatement>, last:RubyExpr):Array<RubyStatement> {
+		var body = [for (statement in leading) if (statement != RubyNoop) statement];
+		switch (last) {
+			case RubyBegin(inner):
+				for (statement in inner) {
+					body.push(statement);
+				}
+			case _:
+				body.push(RubyExprStatement(last));
+		}
+		return body;
+	}
+
 	static function stepped(current:RubyExpr, delta:Int, normalize:RubyExpr->RubyExpr):RubyExpr {
 		return normalize(RubyBinary(delta > 0 ? "+" : "-", current, RubyInt("1")));
 	}

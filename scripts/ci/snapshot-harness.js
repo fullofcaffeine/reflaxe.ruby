@@ -45,6 +45,7 @@ const cases = [
     name: "core_semantics",
     sourceRoot: "test/core_semantics/src_haxe",
     files: [
+      "anon_field_cases.rb",
       "do_while_cases.rb",
       "function_field_cases.rb",
       "function_field_holder.rb",

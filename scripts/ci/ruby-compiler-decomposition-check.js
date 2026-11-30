@@ -174,6 +174,7 @@ for (const expected of [
   "RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall)",
   "RubyPlaceLowering.stepStatement(compilePlace(inner),",
   "RubyPlaceLowering.stepValue(place, delta,",
+  "RubyPlaceLowering.blockValue([for (index in 0...exprs.length - 1) compileStatement(exprs[index])], compileExpr(last))",
   "import reflaxe.ruby.compiler.RubyReferenceLowering;",
   "RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
   "RubyReferenceLowering.iteratorFactory(iteratorExpr)",

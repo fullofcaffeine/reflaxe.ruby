@@ -263,6 +263,11 @@ class RubyASTPrinterTestMain {
 			"begin\n  step_index = next_index()\n  step_previous = values[step_index]\n  values[step_index] = (step_previous - 1)\n  step_previous\nend");
 		eq("prefix step yields the stored value", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(effectful, 1, keep, false, allocate, runtime)),
 			"begin\n  step_index = next_index()\n  values[step_index] = (values[step_index] + 1)\nend");
+		var bound = RubyAssign(RubyLocal("holder"), RubyCall(null, "build", []));
+		eq("value block splices a bound postfix step",
+			RubyASTPrinter.printExpr(RubyBegin(RubyPlaceLowering.blockValue([bound, RubyNoop],
+				RubyPlaceLowering.stepValue(ReflectivePlace(RubyLocal("holder"), "x"), 1, keep, true, allocate, runtime)))),
+			'begin\n  holder = build()\n  step_previous = HXRuby.reflect_field(holder, "x")\n  HXRuby.reflect_set_field(holder, "x", (step_previous + 1))\n  step_previous\nend');
 		var direct = NativePlace(RubyMember(RubyLocal("counter"), "count"));
 		eq("statement step keeps a direct target", printStatement(RubyPlaceLowering.stepStatement(direct, 1, keep, allocate, runtime)),
 			"counter.count = (counter.count + 1)\n");
