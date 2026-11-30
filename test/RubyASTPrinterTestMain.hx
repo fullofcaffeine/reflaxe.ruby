@@ -13,6 +13,7 @@ import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
+import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering.RailsActiveRecordGroupCountKeyKind;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 
@@ -166,6 +167,18 @@ class RubyASTPrinterTestMain {
 			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true)),
 			"while more?()\n  work()\nend\n");
 		testPlaceLowering();
+		eq("leading-dot float", RubyASTPrinter.printExpr(RubyFloat(".5")), "0.5");
+		eq("trailing-dot float", RubyASTPrinter.printExpr(RubyFloat("5.")), "5.0");
+		eq("plain float", RubyASTPrinter.printExpr(RubyFloat("1.5")), "1.5");
+		var escapeNames = (base:String) -> base;
+		eq("html escape without quotes", RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), null, escapeNames)),
+			'text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")');
+		eq("html escape with quotes",
+			RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), RubyBool(true), escapeNames)),
+			'text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;").gsub("\\"", "&quot;").gsub("\'", "&#039;")');
+		eq("html escape with a run-time flag",
+			RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), RubyLocal("quotes"), escapeNames)),
+			'begin\n  escaped_html = text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")\n  (quotes ? escaped_html.gsub("\\"", "&quot;").gsub("\'", "&#039;") : escaped_html)\nend');
 		eq("structured case", RubyASTPrinter.printExpr(RubyCase(RubyLocal("value"), [
 			{
 				values: [RubyInt("1"), RubyInt("2")],

@@ -403,7 +403,9 @@ class RubyASTPrinter {
 		if (value == null || value.length == 0) {
 			return "0.0";
 		}
-		return StringTools.endsWith(value, ".") ? value + "0" : value;
+		// Haxe accepts `.5` and `5.`; Ruby needs a digit on both sides of the point.
+		var literal = StringTools.startsWith(value, ".") ? "0" + value : value;
+		return StringTools.endsWith(literal, ".") ? literal + "0" : literal;
 	}
 
 	static function splitCodeLines(code:String):Array<String> {

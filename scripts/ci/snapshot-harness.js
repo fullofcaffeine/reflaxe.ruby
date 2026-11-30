@@ -49,6 +49,7 @@ const cases = [
       "do_while_cases.rb",
       "function_field_cases.rb",
       "function_field_holder.rb",
+      "hygiene_cases.rb",
       "increment_cases.rb",
       "loop_switch_cases.rb",
       "main.rb",

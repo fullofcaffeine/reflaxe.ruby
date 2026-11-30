@@ -19,5 +19,6 @@ class Main {
 		LoopSwitchCases.run();
 		FunctionFieldCases.run();
 		AnonFieldCases.run();
+		HygieneCases.run();
 	}
 }

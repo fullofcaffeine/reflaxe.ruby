@@ -13,6 +13,7 @@ class Main
     LoopSwitchCases.run()
     FunctionFieldCases.run()
     AnonFieldCases.run()
+    HygieneCases.run()
   end
 end
 if __FILE__ == $PROGRAM_NAME

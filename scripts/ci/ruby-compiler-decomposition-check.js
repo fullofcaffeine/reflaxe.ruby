@@ -10,6 +10,7 @@ const int32LoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "Ruby
 const loopLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyLoopLowering.hx");
 const placeLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyPlaceLowering.hx");
 const referenceLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReferenceLowering.hx");
+const stringLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringLowering.hx");
 const reflectiveFieldSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReflectiveFieldSemantics.hx");
 const railsCallArgumentPlanPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsCallArgumentPlan.hx");
 const railsActiveRecordResultLoweringPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsActiveRecordResultLowering.hx");
@@ -107,6 +108,19 @@ const int32Lowering = readFileSync(int32LoweringPath, "utf8");
 const loopLowering = readFileSync(loopLoweringPath, "utf8");
 const placeLowering = readFileSync(placeLoweringPath, "utf8");
 const referenceLowering = readFileSync(referenceLoweringPath, "utf8");
+if (!existsSync(stringLoweringPath)) {
+  fail("required String compiler service is missing: " + relative(root, stringLoweringPath));
+}
+const stringLowering = readFileSync(stringLoweringPath, "utf8");
+if (stringLowering.includes("reflaxe.ruby.RubyCompiler")) {
+  fail("RubyStringLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
+}
+for (const expected of ["class RubyStringLowering", "public static function htmlEscape(", 'allocate("escaped_html")']) {
+  if (!stringLowering.includes(expected)) fail(`RubyStringLowering is missing owned String contract: ${expected}`);
+}
+if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(stringLowering) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(stringLowering)) {
+  fail("RubyStringLowering introduced an unsafe broad type or raw/print boundary");
+}
 const reflectiveFieldSemantics = readFileSync(reflectiveFieldSemanticsPath, "utf8");
 const railsCallArgumentPlan = readFileSync(railsCallArgumentPlanPath, "utf8");
 const railsActiveRecordResultLowering = readFileSync(railsActiveRecordResultLoweringPath, "utf8");
@@ -181,6 +195,8 @@ for (const expected of [
   "RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access))",
   "RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType))",
   "import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;",
+  "import reflaxe.ruby.compiler.RubyStringLowering;",
+  "RubyStringLowering.htmlEscape(compileParam(params, 0),",
   "RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access))",
   "RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,",
   "import reflaxe.ruby.rails.RailsStaticReferenceLowering;",

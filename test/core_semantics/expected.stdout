@@ -29,3 +29,5 @@ nested and indexed: value=8 x=108 y=3
 through object field: x=6 limit=3
 postfix on call result: old=1 builds=1
 dynamic field: old=7 now=9 n=9
+html escape: out=user-local escapedHtml=kept escaped=&lt;b title=&quot;x&quot;&gt;&amp;&#039; plain=&lt;i&gt;" chosen=&lt;&#039;&gt;&lt;'&gt;
+leading-dot float: 1.5 5.5

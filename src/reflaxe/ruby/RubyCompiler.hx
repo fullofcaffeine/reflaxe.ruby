@@ -52,6 +52,7 @@ import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
+import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
@@ -3636,13 +3637,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function rubyStringToolsHtmlEscape(params:Array<TypedExpr>):RubyExpr {
-		var value = printParam(params, 0);
-		var quotes = params.length > 1 ? printParam(params, 1) : "false";
-		return RubyRawExpr("(begin out = "
-			+ value
-			+ ".to_s.gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;'); "
-			+ quotes
-			+ " ? out.gsub(34.chr, '&quot;').gsub(39.chr, '&#039;') : out end)");
+		return RubyStringLowering.htmlEscape(compileParam(params, 0), params.length > 1 ? compileParam(params, 1) : null, allocateSyntheticLocalName);
 	}
 
 	static function rubyStringToolsReplace(params:Array<TypedExpr>):RubyExpr {
