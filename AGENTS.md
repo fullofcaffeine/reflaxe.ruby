@@ -261,6 +261,8 @@ Rules:
 - Do not leave finished work only on a local branch. If a push fails, fix the
   cause and retry.
 - Parallel agents in separate worktrees share one Beads database through the
-  git hooks. To avoid races, only one agent writes Beads at a time; the others
-  commit with `git -c core.hooksPath=/dev/null commit ...` and never stage
-  `.beads/`. The coordinating agent commits the exported `.beads/issues.jsonl`.
+  git hooks. Do not bypass the hooks. Instead, one coordinating agent owns all
+  Beads writes and all commits. Worker agents stage their finished changes
+  and hand over proposed commit messages; the coordinator commits each slice
+  with the hooks enabled and commits the exported `.beads/issues.jsonl` on
+  one branch only.
