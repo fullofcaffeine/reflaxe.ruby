@@ -809,6 +809,11 @@ if (fullCompilerJob == null) {
   expectIncludes(fullCompilerJob, "timeout-minutes: 60", "CI full compiler timeout headroom");
 }
 expectIncludes(ciWorkflow, "npm run test:release-version-policy", "CI release policy step");
+// `npm test` does not repeat the release checks. The release-contracts and node-compatibility jobs own
+// them on every push and pull request, and the release job needs both, so these steps must stay.
+expectIncludes(ciWorkflow, "node scripts/ci/version-sync-check.js", "CI version sync step");
+expectIncludes(ciWorkflow, "npm run ci:version-sync", "CI Node compatibility version sync step");
+expectIncludes(ciWorkflow, "npm run ci:release-contracts", "CI release contracts step");
 expectIncludes(ciWorkflow, "RailsHx browser sentinel", "CI workflow");
 expectIncludes(ciWorkflow, "./node_modules/.bin/playwright install --with-deps chromium", "CI workflow");
 expectIncludes(ciWorkflow, "npm run test:todoapp-playwright", "CI workflow");
@@ -859,6 +864,7 @@ expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:action-cable", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:rails-integration", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:rails-interop", "package.json scripts");
+expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:scaffold-cli", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "test:action-controller-params", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "test:action-mailer", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "test:active-job", "package.json scripts");

@@ -3,17 +3,12 @@
 const { existsSync, mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "rails_engine");
 const engineRoot = "engines/blog/app/haxe_gen";
 const tempGeneratorRoot = mkdtempSync(join(tmpdir(), "railshx-engine-generator."));
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 rmSync(outputDir, { force: true, recursive: true });
 

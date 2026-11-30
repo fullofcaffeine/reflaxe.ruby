@@ -2,18 +2,12 @@
 
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const sourceDir = join(root, "test", ".generated", "rails_concern_src");
 const outputDir = join(root, "test", ".generated", "rails_concern");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 rmSync(sourceDir, { force: true, recursive: true });
 rmSync(outputDir, { force: true, recursive: true });

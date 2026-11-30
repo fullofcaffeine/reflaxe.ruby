@@ -2,16 +2,12 @@
 
 const { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "rails_adopt_generator");
 const existingErb = join(outputDir, "app", "views", "legacy", "_badge.html.erb");
-const reflaxeSrc = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-].find((candidate) => existsSync(join(candidate, "reflaxe", "ReflectCompiler.hx")));
+const reflaxeSrc = reflaxeCandidates.find((candidate) => existsSync(join(candidate, "reflaxe", "ReflectCompiler.hx")));
 
 if (!reflaxeSrc) {
   fail("Unable to find vendored Reflaxe source for Rails adoption generator smoke.");

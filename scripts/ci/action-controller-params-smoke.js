@@ -10,7 +10,7 @@ const {
   writeFileSync,
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_controller_params");
@@ -18,12 +18,6 @@ const runtimeAppDir = join(root, "test", ".generated", "action_controller_params
 const invalidSourceDir = join(root, "test", ".generated", "action_controller_params_invalid_src");
 const invalidOutputDir = join(root, "test", ".generated", "action_controller_params_invalid_out");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -476,6 +470,7 @@ function compileWithFirstAvailableReflaxe(options = {}) {
     if (result.status === 0 || options.allowFailure) {
       return result;
     }
+    reportHaxeFailure(result);
   }
   return null;
 }

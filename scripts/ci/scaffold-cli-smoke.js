@@ -10,18 +10,12 @@ const {
   writeFileSync,
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "scaffold_cli");
 const runtimeDir = join(root, "test", ".generated", "scaffold_cli_runtime");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 rmSync(outputDir, { force: true, recursive: true });
 
@@ -707,6 +701,7 @@ function compileWithFirstAvailableReflaxe(rubyOutput, options = {}) {
     if (result.status === 0 || options.allowFailure) {
       return result;
     }
+    reportHaxeFailure(result);
   }
   return null;
 }

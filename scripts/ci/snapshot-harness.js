@@ -2,16 +2,10 @@
 
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnBounded } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const update = process.env.UPDATE_SNAPSHOTS === "1";
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 const cases = [
   { name: "core_subset", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
@@ -354,38 +348,87 @@ if (!reflaxeSrc) {
   process.exit(1);
 }
 
-for (const testCase of cases) {
-  const outputDir = join(root, "test", ".generated", "snapshots", testCase.name);
-  const stabilityOutputDir = join(root, "test", ".generated", "snapshots_stability", testCase.name);
-  rmSync(outputDir, { force: true, recursive: true });
-  rmSync(stabilityOutputDir, { force: true, recursive: true });
-  compileCase(testCase, outputDir);
+// Cases are independent: each one writes only below its own two output directories. A small pool
+// therefore cuts wall time without changing what a case checks. The two compiles of one case still
+// run one after the other, so the determinism check compares two complete, separate compiler runs.
+const defaultWorkers = 3;
+const workersEnv = "SNAPSHOT_WORKERS";
 
-  for (const relativeFile of testCase.files) {
-    compareSnapshot(testCase.name, relativeFile, outputDir);
-  }
+// A failed check inside one case. It carries the text to print, so the pool can finish the other
+// cases and then report every failure in declaration order, whichever worker found it first.
+class SnapshotFailure extends Error {}
 
-  if (!update) {
-    compileCase(testCase, stabilityOutputDir);
-    for (const relativeFile of testCase.files) {
-      compareStableOutput(testCase.name, relativeFile, outputDir, stabilityOutputDir);
+const tasks = [
+  ...cases.map((testCase) => ({ testCase, produce: compileCase })),
+  ...routeGeneratorCases.map((testCase) => ({ testCase, produce: runRouteGeneratorCase })),
+];
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
+
+async function main() {
+  const workers = Math.min(workerCount(), tasks.length);
+  const startedAt = Date.now();
+  // One slot per case, in declaration order. Completion order never reaches the output.
+  const failures = new Array(tasks.length).fill(null);
+  let nextIndex = 0;
+
+  async function worker() {
+    while (nextIndex < tasks.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      try {
+        await runCase(tasks[index]);
+      } catch (error) {
+        if (!(error instanceof SnapshotFailure)) {
+          throw error;
+        }
+        failures[index] = error;
+      }
     }
   }
+
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+
+  const failed = failures.filter((failure) => failure != null);
+  for (const failure of failed) {
+    console.error(failure.message);
+  }
+  const seconds = Math.round((Date.now() - startedAt) / 1000);
+  if (failed.length > 0) {
+    console.error(`[snapshots] ${failed.length} of ${tasks.length} cases failed (${workers} workers, ${seconds}s)`);
+    process.exit(1);
+  }
+  console.log(`[snapshots] OK (${tasks.length} cases, ${workers} workers, ${seconds}s)`);
 }
 
-for (const testCase of routeGeneratorCases) {
+function workerCount() {
+  const raw = process.env[workersEnv];
+  if (raw == null || raw === "") {
+    return defaultWorkers;
+  }
+  if (!/^[1-9]\d*$/.test(raw)) {
+    console.error(`[snapshots] ${workersEnv} must be a positive integer; got ${JSON.stringify(raw)}.`);
+    process.exit(1);
+  }
+  return Number(raw);
+}
+
+async function runCase({ testCase, produce }) {
   const outputDir = join(root, "test", ".generated", "snapshots", testCase.name);
   const stabilityOutputDir = join(root, "test", ".generated", "snapshots_stability", testCase.name);
   rmSync(outputDir, { force: true, recursive: true });
   rmSync(stabilityOutputDir, { force: true, recursive: true });
-  runRouteGeneratorCase(testCase, outputDir);
+  await produce(testCase, outputDir);
 
   for (const relativeFile of testCase.files) {
     compareSnapshot(testCase.name, relativeFile, outputDir);
   }
 
   if (!update) {
-    runRouteGeneratorCase(testCase, stabilityOutputDir);
+    await produce(testCase, stabilityOutputDir);
     for (const relativeFile of testCase.files) {
       compareStableOutput(testCase.name, relativeFile, outputDir, stabilityOutputDir);
     }
@@ -427,25 +470,21 @@ function compileCase(testCase, outputDir) {
     args.push("--macro", 'haxe.macro.Compiler.keep("Main")', "--dce", "full");
   }
   args.push("-main", "Main");
-  run("haxe", args);
+  return run(testCase.name, "haxe", args);
 }
 
-function run(command, args) {
-  const result = spawnSync(command, args, {
-    cwd: root,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
+async function run(caseName, command, args) {
+  const result = await spawnBounded(command, args, { cwd: root });
   if (result.status !== 0) {
-    process.stdout.write(result.stdout);
-    process.stderr.write(result.stderr);
-    process.exit(result.status ?? 1);
+    throw new SnapshotFailure(
+      `${result.stdout}${result.stderr}Snapshot case ${caseName} failed: ${command} exited with ${result.status ?? result.signal ?? "no status"}`,
+    );
   }
   return result;
 }
 
 function runRouteGeneratorCase(testCase, outputDir) {
-  run("ruby", [
+  return run(testCase.name, "ruby", [
     "-I",
     join(root, "lib"),
     join(root, "scripts", "rails", "generate-routes.rb"),
@@ -464,8 +503,7 @@ function compareSnapshot(caseName, relativeFile, outputDir) {
   const actualPath = join(outputDir, relativeFile);
   const snapshotPath = join(root, "test", "snapshots", "m1", caseName, relativeFile);
   if (!existsSync(actualPath)) {
-    console.error(`Missing generated snapshot file: ${actualPath}`);
-    process.exit(1);
+    throw new SnapshotFailure(`Missing generated snapshot file: ${actualPath}`);
   }
 
   const actual = readFileSync(actualPath, "utf8");
@@ -477,16 +515,16 @@ function compareSnapshot(caseName, relativeFile, outputDir) {
   }
 
   if (!existsSync(snapshotPath)) {
-    console.error(`Missing snapshot: ${snapshotPath}`);
-    console.error("Run UPDATE_SNAPSHOTS=1 npm run test:snapshots to create it.");
-    process.exit(1);
+    throw new SnapshotFailure(
+      `Missing snapshot: ${snapshotPath}\nRun UPDATE_SNAPSHOTS=1 npm run test:snapshots to create it.`,
+    );
   }
 
   const expected = readFileSync(snapshotPath, "utf8");
   if (actual !== expected) {
-    console.error(`Snapshot mismatch: ${caseName}/${relativeFile}`);
-    console.error("Run UPDATE_SNAPSHOTS=1 npm run test:snapshots if this change is intentional.");
-    process.exit(1);
+    throw new SnapshotFailure(
+      `Snapshot mismatch: ${caseName}/${relativeFile}\nRun UPDATE_SNAPSHOTS=1 npm run test:snapshots if this change is intentional.`,
+    );
   }
 }
 
@@ -494,38 +532,32 @@ function compareStableOutput(caseName, relativeFile, firstOutputDir, secondOutpu
   const firstPath = join(firstOutputDir, relativeFile);
   const secondPath = join(secondOutputDir, relativeFile);
   if (!existsSync(secondPath)) {
-    console.error(`Missing second-pass generated snapshot file: ${secondPath}`);
-    process.exit(1);
+    throw new SnapshotFailure(`Missing second-pass generated snapshot file: ${secondPath}`);
   }
 
   const first = readFileSync(firstPath, "utf8");
   const second = readFileSync(secondPath, "utf8");
   assertStableText(`${caseName}/${relativeFile} second pass`, second);
   if (first !== second) {
-    console.error(`Non-deterministic snapshot output: ${caseName}/${relativeFile}`);
-    process.exit(1);
+    throw new SnapshotFailure(`Non-deterministic snapshot output: ${caseName}/${relativeFile}`);
   }
 }
 
 function assertStableText(label, content) {
   if (content.includes("\r")) {
-    console.error(`Snapshot contains CRLF/CR line endings: ${label}`);
-    process.exit(1);
+    throw new SnapshotFailure(`Snapshot contains CRLF/CR line endings: ${label}`);
   }
   if (!content.endsWith("\n")) {
-    console.error(`Snapshot is missing trailing newline: ${label}`);
-    process.exit(1);
+    throw new SnapshotFailure(`Snapshot is missing trailing newline: ${label}`);
   }
   if (content.includes(root)) {
-    console.error(`Snapshot contains workspace-local absolute path: ${label}`);
-    process.exit(1);
+    throw new SnapshotFailure(`Snapshot contains workspace-local absolute path: ${label}`);
   }
   const globalLookingTemp = content.match(/__hx\d{4,}/);
   if (globalLookingTemp) {
-    console.error(
-      `Snapshot contains global-looking Haxe temp suffix ${globalLookingTemp[0]}: ${label}`
+    throw new SnapshotFailure(
+      `Snapshot contains global-looking Haxe temp suffix ${globalLookingTemp[0]}: ${label}\n`
+        + "Temp locals should use deterministic per-scope suffixes like __hx0.",
     );
-    console.error("Temp locals should use deterministic per-scope suffixes like __hx0.");
-    process.exit(1);
   }
 }
