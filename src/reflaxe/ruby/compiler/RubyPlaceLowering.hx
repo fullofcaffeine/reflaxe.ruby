@@ -177,8 +177,7 @@ class RubyPlaceLowering {
 				true;
 			case RubyMember(receiver, _):
 				isRepeatable(receiver);
-			case RubyIndex(receiver, index):
-				isRepeatable(receiver) && isRepeatable(index);
+			case RubyIndex(receiver, index): isRepeatable(receiver) && isRepeatable(index);
 			case RubyRuntimeCall(use, [receiver, RubyString(_)]) if (use.helper == RubyRuntimeHelper.ReflectField):
 				isRepeatable(receiver);
 			case _:

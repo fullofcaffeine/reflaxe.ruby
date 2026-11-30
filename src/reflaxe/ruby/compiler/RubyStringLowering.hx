@@ -29,7 +29,10 @@ class RubyStringLowering {
 				escapeQuotes(escaped);
 			case _:
 				var work = RubyLocal(allocate("escaped_html"));
-				RubyBegin([RubyAssign(work, escaped), RubyExprStatement(RubyConditional(quotes, escapeQuotes(work), work))]);
+				RubyBegin([
+					RubyAssign(work, escaped),
+					RubyExprStatement(RubyConditional(quotes, escapeQuotes(work), work))
+				]);
 		}
 	}
 

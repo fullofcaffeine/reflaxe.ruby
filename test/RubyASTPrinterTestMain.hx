@@ -163,8 +163,7 @@ class RubyASTPrinterTestMain {
 		eq("post-test loop",
 			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], false)),
 			"begin\n  work()\nend while more?()\n");
-		eq("pre-test loop",
-			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true)),
+		eq("pre-test loop", printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true)),
 			"while more?()\n  work()\nend\n");
 		testPlaceLowering();
 		eq("leading-dot float", RubyASTPrinter.printExpr(RubyFloat(".5")), "0.5");
@@ -173,11 +172,9 @@ class RubyASTPrinterTestMain {
 		var escapeNames = (base:String) -> base;
 		eq("html escape without quotes", RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), null, escapeNames)),
 			'text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")');
-		eq("html escape with quotes",
-			RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), RubyBool(true), escapeNames)),
+		eq("html escape with quotes", RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), RubyBool(true), escapeNames)),
 			'text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;").gsub("\\"", "&quot;").gsub("\'", "&#039;")');
-		eq("html escape with a run-time flag",
-			RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), RubyLocal("quotes"), escapeNames)),
+		eq("html escape with a run-time flag", RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), RubyLocal("quotes"), escapeNames)),
 			'begin\n  escaped_html = text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")\n  (quotes ? escaped_html.gsub("\\"", "&quot;").gsub("\'", "&#039;") : escaped_html)\nend');
 		eq("structured case", RubyASTPrinter.printExpr(RubyCase(RubyLocal("value"), [
 			{
@@ -287,8 +284,7 @@ class RubyASTPrinterTestMain {
 		eq("value step leaves a direct target to the compiler", Std.string(RubyPlaceLowering.stepValue(direct, 1, keep, true, allocate, runtime) == null),
 			"true");
 		var reflective = ReflectivePlace(RubyLocal("options"), "limit");
-		eq("reflective write", printStatement(RubyPlaceLowering.assign(reflective, RubyInt("3"), runtime)),
-			'HXRuby.reflect_set_field(options, "limit", 3)\n');
+		eq("reflective write", printStatement(RubyPlaceLowering.assign(reflective, RubyInt("3"), runtime)), 'HXRuby.reflect_set_field(options, "limit", 3)\n');
 		eq("reflective prefix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, false, allocate, runtime)),
 			'HXRuby.reflect_set_field(options, "limit", (HXRuby.reflect_field(options, "limit") + 1))');
 		eq("reflective postfix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, true, allocate, runtime)),
