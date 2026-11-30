@@ -13542,9 +13542,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function fieldAccessRawName(access:haxe.macro.Type.FieldAccess):String {
-		// `Ref<ClassField>.toString()` returns the field name. `get().name` gives
-		// the same string but first encodes the whole field for the macro
-		// interpreter, and this function runs for most call and field lowerings.
+		// `Ref<ClassField>.toString()` is the field name; `get().name` would first encode the
+		// whole field for the macro interpreter, and this runs for most call/field lowerings.
 		return switch (access) {
 			case FInstance(_, _, field) | FStatic(_, field): field.toString();
 			case FAnon(fieldRef) | FClosure(_, fieldRef): fieldRef.toString();
