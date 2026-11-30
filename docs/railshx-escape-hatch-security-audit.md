@@ -56,6 +56,45 @@ Tracking gate: `haxe.ruby-bjv.4`.
 | `Dynamic` in app-facing APIs | Typed facades, generated externs, abstracts, and typed payload/locals/contracts. Generated route helpers use `RouteParam` so required segments are no longer advertised as `Dynamic`; relation-level ActiveRecord `find` uses typed scalar ID overloads instead of `Dynamic`; controller direct render/redirect status kwargs use `Status` through `RenderOptions`/`RedirectOptions`; request negotiation uses typed `RequestFormat` values for `format()`, `formats()`, and `contentMimeType()`; Turbo app code uses `EventTarget` targets and helpers such as `Turbo.addFetchRequestHeader(...)` instead of touching runtime fetch options directly; ActionCable client subscriptions require a typed `Consumer` handle and typed `Action<TData>` perform tokens; ActionMailer mail options use typed recipient/layout wrappers and typed attachment helpers; ActiveJob `performNow(...)` preserves the `perform(...)` return type and `performLater(...)` returns a typed job handle; ActiveSupport subscriptions use opaque handles without implicit `Dynamic` construction; ActiveStorage default `attach(...)` uses typed signed-id/blob and `Attachable`/`Attachables` values. | `Dynamic` only at real runtime interop boundaries, explicit Haxe escapes such as `attachUnchecked(...)`, `Attachable.unchecked(...)`, `Attachables.unchecked(...)`, `performUnchecked(...)`, `MailAddress.unchecked(...)`, `MailLayout.unchecked(...)`, `AttachmentValue.unchecked(...)`, or `attachments().addUnchecked(...)`, Rails model/object route params via `RouteParam.model(...)`, Rails-owned ActiveStorage blob metadata/direct-upload headers, broad Rails-owned render payloads such as `json`/`locals`, or generated review placeholders. | Some lower-level surfaces still use runtime-owned shapes: JS/Turbo fetch/response internals, controller render payload objects, ActiveStorage metadata/header hashes, generator-inferred unknown types, and explicit unchecked interop calls. Haxe's explicit `Dynamic` can still bypass ordinary static checks, so canonical APIs must not expose it casually. | Compatibility matrix, controller/Turbo/generator docs, `npm run test:todoapp-rails`, `npm run test:turbo`, `npm run test:routes-generator`, `npm run test:active-record-model`, `npm run test:action-cable`, `npm run test:action-mailer`, `npm run test:active-job`, `npm run test:instrumentation`, `npm run test:active-storage`. | `haxe.ruby-bjv.4.2`. |
 | Behavior-bearing DOM hooks and CSS strings | Typed constants/abstracts shared by HHX, Haxe JS, and Playwright. | Local styling-only class strings. | Todoapp centralizes IDs/selectors/data attrs/storage keys through `shared.TodoHooks` and exports them to Playwright. | `npm run test:todoapp-rails`; `npm run test:todoapp-playwright`. | `haxe.ruby-bjv.3.4`, `haxe.ruby-bjv.3.6` for broader component/Turbo coverage. |
 
+## Literal Escaping Contract
+
+A Haxe string literal is inert text in every RailsHx artifact. It is not an
+escape hatch, so the compiler must never let Ruby, ERB, or HTML interpret it.
+
+- **Ruby string literals.** Every emitter prints Ruby strings through
+  `reflaxe.ruby.ast.RubyStringLiteral.quote`. It escapes `\`, `"`, newline,
+  carriage return, tab, and the three interpolation prefixes `#{`, `#@`, and
+  `#$`. This applies to ERB expressions, migrations (`default:`, `execute`),
+  `config/routes.rb`, generated tests, and ordinary Ruby output. Do not add
+  another quoting helper.
+- **Ruby inside ERB tags.** Erubi (Rails) and stdlib ERB end a `<% ... %>` tag at
+  the first `%>`, even inside a Ruby string. `@:railsTemplateAst` lowering runs
+  inside `RubyStringLiteral.withErbTagSafety`, which prints `%>` as `%\>`. Ruby
+  reads that as `%>`, and the template scanner does not.
+- **Static HTML attribute values.** These are template text, not Ruby. A constant
+  Haxe value (`title=${CONST}`) gets `&`, `"`, `<`, and `>` replaced with
+  character references, so it cannot close the attribute or start an ERB tag
+  (`<%` becomes `&lt;%`). An attribute written as HHX markup (`alt="Tom &amp;
+  Jerry"`) gets the same treatment, but a well-formed character reference keeps
+  its `&`. The compiler always writes double quotes, so `'` stays as written.
+- **Static HHX text.** Text is markup source and stays as written, except that
+  `<%` becomes `&lt;%`.
+- **Element and attribute names.** Names are not escaped. A name with
+  whitespace, quotes, `<`, `>`, `/`, or `=` is a compile error.
+- **`@:railsTemplateAst` method bodies.** The body must be one `return` of HHX
+  markup. A statement before the `return` is a compile error, because it would
+  not exist in the generated ERB.
+
+Evidence: `npm run test:rails-literal-escaping` renders the generated ERB with
+stdlib ERB and Erubi, evaluates the generated migration, routes, and test
+against recording stubs, and compares each resulting string with the Haxe source
+text. The `rails_literal_escaping` snapshot records the escaped output.
+
+Runtime values are a separate subject. `<%= expr %>` output is escaped by Rails
+at render time. Helpers that Rails itself treats as raw sinks, such as
+`javascript_tag` content and `highlight` with `sanitize: false`, are not covered
+by this contract.
+
 ## Required Gates
 
 Run these when changing escape-hatch behavior:
@@ -63,6 +102,7 @@ Run these when changing escape-hatch behavior:
 ```bash
 npm run test:strict-boundaries
 npm run test:sql-string-policy
+npm run test:rails-literal-escaping
 npm run test:todoapp-rails
 npm run test:rails-interop
 npm run test:rails-adopt-generator

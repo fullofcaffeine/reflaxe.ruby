@@ -4,6 +4,7 @@ import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.ast.RubyASTPrinter;
+import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeIntent;
@@ -46,6 +47,24 @@ class RubyASTPrinterTestMain {
 		var globalInterpolation = "#" + "$" + "danger";
 		eq("non-interpolating global-variable symbol", RubyASTPrinter.printExpr(RubySymbol(globalInterpolation)), ":\"\\#" + "$" + "danger\"");
 		eq("non-interpolating string", RubyASTPrinter.printExpr(RubyString("#{danger}")), "\"\\#{danger}\"");
+		// The shared escaper is the single owner of Ruby string-literal quoting.
+		// Only interpolation prefixes are escaped, so a plain `#` stays idiomatic.
+		eq("shared escaper: interpolation prefixes", RubyStringLiteral.quote("a #{b} #@c #" + "$d # e"), "\"a \\#{b} \\#@c \\#" + "$d # e\"");
+		eq("shared escaper: quotes, backslash and control characters", RubyStringLiteral.quote("q\" b\\ n\n r\r t\t"), "\"q\\\" b\\\\ n\\n r\\r t\\t\"");
+		eq("shared escaper: null is the empty string", RubyStringLiteral.quote(null), "\"\"");
+		eq("shared escaper: %> is ordinary Ruby outside ERB", RubyStringLiteral.quote("100%>"), "\"100%>\"");
+		// Inside an ERB tag the first `%>` ends the tag, even in a Ruby string.
+		eq("shared escaper: %> is neutralized inside ERB tags", RubyStringLiteral.withErbTagSafety(() -> RubyStringLiteral.quote("100%> -%>")),
+			"\"100%\\> -%\\>\"");
+		eq("shared escaper: ERB scope covers the AST printer", RubyStringLiteral.withErbTagSafety(() -> RubyASTPrinter.printExpr(RubySymbol("a%>b"))),
+			":\"a%\\>b\"");
+		eq("shared escaper: ERB scope ends", RubyStringLiteral.inErbTag() ? "open" : "closed", "closed");
+		eq("html attribute: text value", RubyStringLiteral.escapeHtmlAttribute("\"q\" <b> & <%= x %> &amp;", false),
+			"&quot;q&quot; &lt;b&gt; &amp; &lt;%= x %&gt; &amp;amp;");
+		eq("html attribute: markup source keeps character references",
+			RubyStringLiteral.escapeHtmlAttribute("Tom &amp; Jerry &#39; &#x27; &bogus & \"q\" <%", true),
+			"Tom &amp; Jerry &#39; &#x27; &amp;bogus &amp; &quot;q&quot; &lt;%");
+		eq("markup text: ERB opener is neutralized", RubyStringLiteral.neutralizeErbInMarkupText("a <%= x %> <b>"), "a &lt;%= x %> <b>");
 		eq("structural Int32 clamp", RubyASTPrinter.printExpr(RubyInt32Lowering.clamp(RubyLocal("value"))),
 			"(((value + 0x80000000) % 0x100000000) - 0x80000000)");
 		eq("structural Int32 left shift", RubyASTPrinter.printExpr(RubyInt32Lowering.shiftLeft(RubyLocal("value"), RubyLocal("count"))),

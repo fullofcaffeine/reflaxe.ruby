@@ -108,7 +108,7 @@ class RailsTestArtifacts {
 					"require \"rails_helper\"",
 					"",
 					"RSpec.describe "
-					+ quoteRubyStringForCode(plan.className)
+					+ reflaxe.ruby.ast.RubyStringLiteral.quote(plan.className)
 					+ ", type: :"
 					+ (plan.kind == RequestTest ? "request" : "model")
 					+ " do"];
@@ -296,13 +296,6 @@ class RailsTestArtifacts {
 
 	static function fullTypeName(pack:Array<String>, name:String):String {
 		return pack == null || pack.length == 0 ? name : pack.concat([name]).join(".");
-	}
-
-	static function quoteRubyStringForCode(value:String):String {
-		var escaped = value == null ? "" : value;
-		escaped = StringTools.replace(escaped, "\\", "\\\\");
-		escaped = StringTools.replace(escaped, "\"", "\\\"");
-		return "\"" + escaped + "\"";
 	}
 }
 #end

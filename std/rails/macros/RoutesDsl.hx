@@ -552,7 +552,7 @@ class RoutesDsl {
 						"";
 				}
 			case EConst(CString(value, _)):
-				quoteRubyString(value);
+				reflaxe.ruby.ast.RubyStringLiteral.quote(value);
 			case EConst(CInt(value)) | EConst(CFloat(value)):
 				value;
 			case EConst(CIdent("true")):
@@ -592,12 +592,6 @@ class RoutesDsl {
 			Context.error(context + " regex constraints must not use absolute anchors such as \\A or \\z.", expr.pos);
 		}
 		return value;
-	}
-
-	static function quoteRubyString(value:String):String {
-		var escaped = StringTools.replace(value, "\\", "\\\\");
-		escaped = StringTools.replace(escaped, "\"", "\\\"");
-		return "\"" + escaped + "\"";
 	}
 
 	static function routePathLiteral(expr:Expr, context:String):String {

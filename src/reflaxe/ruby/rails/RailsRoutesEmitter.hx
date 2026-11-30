@@ -19,32 +19,36 @@ class RailsRoutesEmitter {
 		return switch (decl.kind) {
 			case "root":
 				decl.target == null ? [] : [
-					"root " + quoteRubyStringForCode(decl.target.controller + "#" + decl.target.action)
+					"root " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.target.controller + "#" + decl.target.action)
 				];
 			case "verb":
 				if (decl.target == null) {
 					[];
 				} else {
 					var parts = [
-						"to: " + quoteRubyStringForCode(decl.target.controller + "#" + decl.target.action)
+						"to: " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.target.controller + "#" + decl.target.action)
 					];
 					if (decl.name != "") {
 						parts.push("as: " + rubySymbolLiteral(decl.name));
 					}
-					[decl.verb + " " + quoteRubyStringForCode(decl.path) + ", " + parts.join(", ")];
+					[
+						decl.verb + " " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.path) + ", " + parts.join(", ")
+					];
 				}
 			case "match":
 				if (decl.target == null) {
 					[];
 				} else {
 					var parts = [
-						"to: " + quoteRubyStringForCode(decl.target.controller + "#" + decl.target.action),
+						"to: " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.target.controller + "#" + decl.target.action),
 						"via: [" + [for (verb in decl.verbs) rubySymbolLiteral(verb)].join(", ") + "]"
 					];
 					if (decl.name != "") {
 						parts.push("as: " + rubySymbolLiteral(decl.name));
 					}
-					["match " + quoteRubyStringForCode(decl.path) + ", " + parts.join(", ")];
+					[
+						"match " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.path) + ", " + parts.join(", ")
+					];
 				}
 			case "resources":
 				renderResourceDecl(decl, "resources");
@@ -59,22 +63,24 @@ class RailsRoutesEmitter {
 			case "namespace":
 				renderBlock("namespace " + rubySymbolLiteral(decl.name), renderChildren(decl.children));
 			case "scope":
-				var parts = ["scope " + quoteRubyStringForCode(decl.path)];
+				var parts = ["scope " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.path)];
 				if (decl.moduleName != "") {
-					parts.push("module: " + quoteRubyStringForCode(decl.moduleName));
+					parts.push("module: " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.moduleName));
 				}
 				if (decl.name != "") {
 					parts.push("as: " + rubySymbolLiteral(decl.name));
 				}
 				renderBlock(parts.join(", "), renderChildren(decl.children));
 			case "controller":
-				renderBlock("controller " + quoteRubyStringForCode(decl.controller), renderChildren(decl.children));
+				renderBlock("controller " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.controller), renderChildren(decl.children));
 			case "defaults":
 				renderBlock("defaults " + decl.options.join(", "), renderChildren(decl.children));
 			case "constraints":
 				renderBlock("constraints " + decl.options.join(", "), renderChildren(decl.children));
 			case "mount":
-				var parts = ["mount " + decl.controller + " => " + quoteRubyStringForCode(decl.path)];
+				var parts = [
+					"mount " + decl.controller + " => " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.path)
+				];
 				if (decl.name != "") {
 					parts.push("as: " + rubySymbolLiteral(decl.name));
 				}
@@ -91,7 +97,7 @@ class RailsRoutesEmitter {
 	static function renderResourceDecl(decl:RailsRouteDecl, keyword:String):Array<String> {
 		var parts = [
 			keyword + " " + rubySymbolLiteral(decl.name),
-			"controller: " + quoteRubyStringForCode(decl.controller)
+			"controller: " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.controller)
 		];
 		if (decl.only.length > 0) {
 			parts.push("only: [" + [for (action in decl.only) rubySymbolLiteral(action)].join(", ") + "]");
@@ -127,13 +133,7 @@ class RailsRoutesEmitter {
 	}
 
 	static function rubySymbolLiteral(value:String):String {
-		return ~/^[A-Za-z_][A-Za-z0-9_]*$/.match(value) ? ":" + value : quoteRubyStringForCode(value);
-	}
-
-	static function quoteRubyStringForCode(value:String):String {
-		var escaped = StringTools.replace(value, "\\", "\\\\");
-		escaped = StringTools.replace(escaped, "\"", "\\\"");
-		return "\"" + escaped + "\"";
+		return ~/^[A-Za-z_][A-Za-z0-9_]*$/.match(value) ? ":" + value : reflaxe.ruby.ast.RubyStringLiteral.quote(value);
 	}
 }
 #end

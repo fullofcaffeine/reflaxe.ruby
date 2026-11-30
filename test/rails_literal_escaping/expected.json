@@ -1,0 +1,21 @@
+{
+  "interpolation": "sum #{6 * 7} shell #{`echo PWNED`} ivar #@secret global #$0",
+  "erbClose": "erb <%= 6 * 7 %> tail %> -%> done",
+  "attribute": "say \"hi\" <b> & <%= 6 * 7 %> it's",
+  "control": "line one\nline two\ttabbed \\ backslash",
+  "concatPrefix": "hello ",
+  "concatSuffix": " #{6 * 7} %>",
+  "inline": "<%= 6 * 7 %>",
+  "staticText": "static #{6 * 7} %> -%> text",
+  "markupAttribute": "Tom & Jerry \"q\" a>b & c",
+  "migrationDefault": "price #{6 * 7} #@secret #$0 `echo PWNED`",
+  "migrationExecutes": [
+    "UPDATE hostile_notes\nSET body = '#{6 * 7}'\tWHERE body = '%>'",
+    "UPDATE hostile_notes SET body = '#@secret'",
+    "UPDATE hostile_notes SET body = '#$0'",
+    "UPDATE hostile_notes SET body = '#{`echo PWNED`}'"
+  ],
+  "routeDefault": "boot #{6 * 7} #{`echo PWNED`} #@secret #$0",
+  "testDescription": "describes #{6 * 7} and #{`echo PWNED`} #@secret #$0",
+  "testAssertEqual": ["body #{6 * 7} #@secret #$0", "body #{`echo PWNED`}"]
+}
