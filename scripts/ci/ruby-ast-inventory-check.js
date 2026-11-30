@@ -286,7 +286,7 @@ const railsStaticReferenceLowering = readFileSync(join(sourceRoot, "rails", "Rai
 for (const expected of [
 	"case TArray(target, index): RubyIndex(compileExpr(target), compileExpr(index));",
 	"return RubyStatementSequence(compileStatementList(exprs));",
-	"RubyBegin(compileStatementList(exprs));",
+	"RubyBegin(compileBlockValue(exprs));",
 	"RubyConditional(compileExpr(cond), compileExpr(eThen), eElse == null ? RubyNil : compileExpr(eElse));",
 	"return RubyExprStatement(compileSwitch(switchExpr, cases, edef));",
 	"return RubyCase(scrutinee, branches, edef == null ? null : compileFunctionBody(edef));",

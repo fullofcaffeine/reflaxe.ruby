@@ -2,3 +2,12 @@ do-while false first: index=11 passes=1
 do-while empty queue: body
 do-while break: step=4
 do-while continue: bodies=3 checks=3
+postfix index call: old=10 values=[11,20,30] calls=1
+prefix index call: now=12 values=[12,20,30] calls=1
+statement index call: values=[11,20,30] calls=1
+postfix index step: old=11 cursor=1 values=[12,20,30]
+index steps: now=29 cursor=3 values=[12,19,29]
+statement field call: count=1 calls=1
+value field call: old=1 now=1 count=1 calls=3
+postfix nested call: old=0 items=[1,0] calls=2
+direct forms: mixed=16 local=6 old=2 count=1 before=1.5 ratio=2.5

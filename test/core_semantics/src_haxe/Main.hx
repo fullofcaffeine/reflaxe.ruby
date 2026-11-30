@@ -15,5 +15,6 @@
 class Main {
 	static function main():Void {
 		DoWhileCases.run();
+		IncrementCases.run();
 	}
 }

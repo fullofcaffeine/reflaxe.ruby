@@ -49,6 +49,7 @@ import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
+import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
@@ -2758,6 +2759,23 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
+	/**
+		Lowers a block whose value is used. A trailing `place++`/`place--` must
+		yield the value from before the update, which its statement form does not.
+		Haxe builds such a block when it binds the receiver of `call().field++`.
+	**/
+	static function compileBlockValue(exprs:Array<TypedExpr>):Array<RubyStatement> {
+		var last = exprs.length == 0 ? null : exprs[exprs.length - 1];
+		return switch (last == null ? null : last.expr) {
+			case TUnop(OpIncrement | OpDecrement, true, _):
+				var body = [for (index in 0...exprs.length - 1) compileStatement(exprs[index])];
+				body.push(RubyExprStatement(compileExpr(last)));
+				normalizeRubyStatements(body);
+			case _:
+				compileStatementList(exprs);
+		}
+	}
+
 	static function compileStatementList(exprs:Array<TypedExpr>):Array<RubyStatement> {
 		var out = new Array<RubyStatement>();
 		for (expr in exprs) {
@@ -2806,26 +2824,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// without a target override, cast, or boxed compatibility object.
 			case TBinop(OpAssign, {expr: TField(target, access)}, rhs) if (fieldAccessRawName(access) == "length" && isArrayExpr(target)):
 				return RubyExprStatement(hxrubyCall(RubyRuntimeHelper.ArrayResize, [compileExpr(target), compileExpr(rhs)]));
-			case TBinop(OpAssign, {expr: TField(target, access)}, rhs) if (isReflectiveFieldAccess(target, access)):
-				return RubyExprStatement(hxrubyCall(RubyRuntimeHelper.ReflectSetField,
-					[compileExpr(target), RubyString(fieldAccessRawName(access)), compileExpr(rhs)]));
 			case TBinop(OpAssign, lhs, rhs):
-				return RubyAssign(compileAssignable(lhs), compileExpr(rhs));
+				return RubyPlaceLowering.assign(compilePlace(lhs), compileExpr(rhs), hxrubyCall);
 			case TBinop(OpAssignOp(op), lhs, rhs):
-				return switch (lhs.expr) {
-					case TField(target, access) if (isReflectiveFieldAccess(target, access)):
-						RubyExprStatement(hxrubyCall(RubyRuntimeHelper.ReflectSetField, [
-							compileExpr(target),
-							RubyString(fieldAccessRawName(access)),
-							compileBinaryOp(op, lhs, rhs, lhs.t)
-						]));
-					case _:
-						RubyAssign(compileAssignable(lhs), compileBinaryOp(op, lhs, rhs, lhs.t));
-				}
-			case TUnop(OpIncrement, _, inner):
-				return RubyAssign(compileAssignable(inner), clampInt32Result(inner.t, RubyBinary("+", compileExpr(inner), RubyInt("1"))));
-			case TUnop(OpDecrement, _, inner):
-				return RubyAssign(compileAssignable(inner), clampInt32Result(inner.t, RubyBinary("-", compileExpr(inner), RubyInt("1"))));
+				return RubyPlaceLowering.assign(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall);
+			case TUnop(op = (OpIncrement | OpDecrement), _, inner):
+				return RubyPlaceLowering.stepStatement(compilePlace(inner), op == OpIncrement ? 1 : -1, clampInt32Result.bind(inner.t),
+					allocateSyntheticLocalName, hxrubyCall);
 			case TIf(cond, eThen, eElse):
 				return RubyIfStmt(compileExpr(cond), compileFunctionBody(eThen), eElse == null ? null : compileFunctionBody(eElse));
 			case TWhile(cond, body, normalWhile):
@@ -2892,19 +2897,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TObjectDecl(fields): RubyHash([for (field in fields) {key: field.name, value: compileExpr(field.expr)}]);
 			case TBinop(OpAssign, {expr: TField(target, access)}, rhs) if (isReflectiveFieldAccess(target, access)):
 				hxrubyCall(RubyRuntimeHelper.ReflectSetField, [compileExpr(target), RubyString(fieldAccessRawName(access)), compileExpr(rhs)]);
-			case TBinop(OpAssignOp(op), lhs, rhs) if (isReflectiveAssignOp(lhs)):
-				switch (lhs.expr) {
-					case TField(target, access):
-						hxrubyCall(RubyRuntimeHelper.ReflectSetField, [
-							compileExpr(target),
-							RubyString(fieldAccessRawName(access)),
-							compileBinaryOp(op, lhs, rhs, lhs.t)
-						]);
-					case _:
-						compileBinaryOp(OpAssignOp(op), lhs, rhs, lhs.t);
-				}
 			case TBinop(OpAssignOp(op), lhs, rhs):
-				RubyNumericLowering.assignedResult(compileAssignable(lhs), compileBinaryOp(op, lhs, rhs, lhs.t));
+				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall);
 			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)):
 				RubyBinary(binopToRuby(op), hxrubyCall(RubyRuntimeHelper.StringCompare, [compileExpr(lhs), compileExpr(rhs)]), RubyInt("0"));
 			case TBinop(op, lhs, rhs): compileBinaryOp(op, lhs, rhs, expr.t);
@@ -2935,7 +2929,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					RubyCall(receiver, "new", [for (param in params) compileExpr(param)]);
 				}
 			case TBlock(exprs):
-				RubyBegin(compileStatementList(exprs));
+				RubyBegin(compileBlockValue(exprs));
 			case TIf(cond, eThen, eElse):
 				RubyConditional(compileExpr(cond), compileExpr(eThen), eElse == null ? RubyNil : compileExpr(eElse));
 			case TSwitch(switchExpr, cases, edef):
@@ -3054,20 +3048,23 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyNil;
 	}
 
-	static function compileAssignable(expr:TypedExpr):RubyExpr {
+	/** Classifies a typed assignment target as one of the RubyPlaceLowering place kinds. **/
+	static function compilePlace(expr:TypedExpr):RubyPlace {
 		var keywordCarrierTarget = compileActiveRubyKeywordCarrierField(expr);
 		if (keywordCarrierTarget != null) {
-			return keywordCarrierTarget;
+			return NativePlace(keywordCarrierTarget);
 		}
 		return switch (expr.expr) {
-			case TLocal(v): RubyLocal(isCapturedSelfAlias(v) ? "self" : localName(v));
-			case TArray(target, index): RubyIndex(compileExpr(target), compileExpr(index));
-			case TField(target, access): RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access));
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compileAssignable(inner);
+			case TLocal(v): NativePlace(RubyLocal(isCapturedSelfAlias(v) ? "self" : localName(v)));
+			case TArray(target, index): NativePlace(RubyIndex(compileExpr(target), compileExpr(index)));
+			case TField(target, access) if (isReflectiveFieldAccess(target, access)):
+				ReflectivePlace(compileExpr(target), fieldAccessRawName(access));
+			case TField(target, access): NativePlace(RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access)));
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compilePlace(inner);
 			case _:
 				Context.error("RubyHx cannot lower this typed expression as an assignment target. This is a compiler correctness error; use a local, field, or indexed value.",
 					expr.pos);
-				RubyNil;
+				NativePlace(RubyNil);
 		}
 	}
 
@@ -3159,7 +3156,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileIncrementExpr(inner:TypedExpr, delta:Int, postFix:Bool):RubyExpr {
-		var target = reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileAssignable(inner));
+		var place = compilePlace(inner);
+		var stepped = RubyPlaceLowering.stepValue(place, delta, clampInt32Result.bind(inner.t), postFix, allocateSyntheticLocalName, hxrubyCall);
+		if (stepped != null) {
+			return stepped;
+		}
+		// A target that is safe to repeat keeps the direct one-line form.
+		var target = reflaxe.ruby.ast.RubyASTPrinter.printExpr(RubyPlaceLowering.read(place, hxrubyCall));
 		var op = delta > 0 ? "+" : "-";
 		var amount = Std.string(delta > 0 ? delta : -delta);
 		var updated = RubyRawExpr(target + " " + op + " " + amount);
@@ -13588,15 +13591,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isReflectiveFieldAccess(target:TypedExpr, access:haxe.macro.Type.FieldAccess):Bool {
 		return RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access));
-	}
-
-	static function isReflectiveAssignOp(lhs:TypedExpr):Bool {
-		return switch (lhs.expr) {
-			case TField(target, access):
-				isReflectiveFieldAccess(target, access);
-			case _:
-				false;
-		}
 	}
 
 	static function isDynamicExpr(expr:TypedExpr):Bool {

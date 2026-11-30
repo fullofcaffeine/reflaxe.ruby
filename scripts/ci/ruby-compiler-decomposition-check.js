@@ -8,6 +8,7 @@ const compilerPath = join(root, "src", "reflaxe", "ruby", "RubyCompiler.hx");
 const exceptionLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyExceptionLowering.hx");
 const int32LoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyInt32Lowering.hx");
 const loopLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyLoopLowering.hx");
+const placeLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyPlaceLowering.hx");
 const referenceLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReferenceLowering.hx");
 const reflectiveFieldSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReflectiveFieldSemantics.hx");
 const railsCallArgumentPlanPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsCallArgumentPlan.hx");
@@ -83,6 +84,9 @@ if (!existsSync(int32LoweringPath)) {
 if (!existsSync(loopLoweringPath)) {
   fail("required loop compiler service is missing: " + relative(root, loopLoweringPath));
 }
+if (!existsSync(placeLoweringPath)) {
+  fail("required place compiler service is missing: " + relative(root, placeLoweringPath));
+}
 if (!existsSync(referenceLoweringPath)) {
   fail("required reference compiler service is missing: " + relative(root, referenceLoweringPath));
 }
@@ -101,6 +105,7 @@ if (!existsSync(railsStaticReferenceLoweringPath)) {
 const exceptionLowering = readFileSync(exceptionLoweringPath, "utf8");
 const int32Lowering = readFileSync(int32LoweringPath, "utf8");
 const loopLowering = readFileSync(loopLoweringPath, "utf8");
+const placeLowering = readFileSync(placeLoweringPath, "utf8");
 const referenceLowering = readFileSync(referenceLoweringPath, "utf8");
 const reflectiveFieldSemantics = readFileSync(reflectiveFieldSemanticsPath, "utf8");
 const railsCallArgumentPlan = readFileSync(railsCallArgumentPlanPath, "utf8");
@@ -140,6 +145,9 @@ if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(int32Lowering) || int32Lo
 if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(loopLowering) || loopLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyLoopLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
 }
+if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(placeLowering) || placeLowering.includes("reflaxe.ruby.RubyCompiler")) {
+  fail("RubyPlaceLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
+}
 if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(referenceLowering) || referenceLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyReferenceLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
 }
@@ -161,6 +169,11 @@ for (const expected of [
   "return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body));",
   "return RubyExprStatement(RubyBreak);",
   "return RubyExprStatement(RubyNext);",
+  "import reflaxe.ruby.compiler.RubyPlaceLowering;",
+  "RubyPlaceLowering.assign(compilePlace(lhs), compileExpr(rhs), hxrubyCall)",
+  "RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall)",
+  "RubyPlaceLowering.stepStatement(compilePlace(inner),",
+  "RubyPlaceLowering.stepValue(place, delta,",
   "import reflaxe.ruby.compiler.RubyReferenceLowering;",
   "RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
   "RubyReferenceLowering.iteratorFactory(iteratorExpr)",
@@ -226,6 +239,21 @@ for (const expected of [
 }
 if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(loopLowering) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(loopLowering)) {
   fail("RubyLoopLowering introduced an unsafe broad type or raw/print boundary");
+}
+for (const expected of [
+  "class RubyPlaceLowering",
+  "enum RubyPlace",
+  "NativePlace(target:RubyExpr);",
+  "ReflectivePlace(receiver:RubyExpr, field:String);",
+  "RubyRuntimeHelper.ReflectField",
+  "RubyRuntimeHelper.ReflectSetField",
+  "static function isRepeatable(expr:RubyExpr):Bool",
+  'allocate("step_previous")',
+]) {
+  if (!placeLowering.includes(expected)) fail(`RubyPlaceLowering is missing owned storage-place contract: ${expected}`);
+}
+if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(placeLowering) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(placeLowering)) {
+  fail("RubyPlaceLowering introduced an unsafe broad type or raw/print boundary");
 }
 for (const expected of [
   "class RubyReferenceLowering",

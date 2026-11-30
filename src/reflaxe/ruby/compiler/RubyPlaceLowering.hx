@@ -1,0 +1,167 @@
+package reflaxe.ruby.compiler;
+
+import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
+
+/**
+	A Haxe storage location after its receiver and index have been lowered.
+
+	`NativePlace` is a Ruby assignment target: a local, `receiver.name`, or
+	`receiver[index]`. `ReflectivePlace` is a field of a value whose Ruby class is
+	not known at compile time. An anonymous structure is a Ruby Hash, but the same
+	static type also accepts a class instance, so both its reads and its writes
+	must go through the hxruby field helpers and can never be `receiver.name = v`.
+**/
+enum RubyPlace {
+	NativePlace(target:RubyExpr);
+	ReflectivePlace(receiver:RubyExpr, field:String);
+}
+
+/** Builds a compiler-selected hxruby call and records its runtime use. **/
+typedef RubyPlaceRuntime = (helper:RubyRuntimeHelper, args:Array<RubyExpr>) -> RubyExpr;
+
+/**
+	Owns reads, writes, and in-place updates of a lowered storage location.
+
+	`RubyCompiler` classifies the typed Haxe target and lowers its children. This
+	service then guarantees two contracts that plain target printing cannot:
+
+	- a write to a reflective place reaches the stored value, and
+	- `++`/`--` evaluate the receiver and index of their target one time, and a
+	  postfix form yields the value from before the update.
+
+	A receiver or index that is not safe to evaluate again is bound to a compiler
+	local first. Locals, constants, literals, and plain field or element reads of
+	those are safe, so `count += 1`-style targets keep their direct Ruby form.
+**/
+class RubyPlaceLowering {
+	/** Reads the current value of a place. **/
+	public static function read(place:RubyPlace, runtime:RubyPlaceRuntime):RubyExpr {
+		return switch (place) {
+			case NativePlace(target): target;
+			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.ReflectField, [receiver, RubyString(field)]);
+		}
+	}
+
+	/** Stores a value in statement position. **/
+	public static function assign(place:RubyPlace, value:RubyExpr, runtime:RubyPlaceRuntime):RubyStatement {
+		return switch (place) {
+			case NativePlace(target): RubyAssign(target, value);
+			case ReflectivePlace(_, _): RubyExprStatement(assignedValue(place, value, runtime));
+		}
+	}
+
+	/** Stores a value and yields the stored value. **/
+	public static function assignedValue(place:RubyPlace, value:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
+		return switch (place) {
+			case NativePlace(target): RubyNumericLowering.assignedResult(target, value);
+			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.ReflectSetField, [receiver, RubyString(field), value]);
+		}
+	}
+
+	/**
+		Lowers `place++`/`place--` in statement position.
+
+		`delta` is 1 or -1. `normalize` applies the caller's result contract for
+		the target type, such as the fixed-width integer range.
+	**/
+	public static function stepStatement(place:RubyPlace, delta:Int, normalize:RubyExpr->RubyExpr, allocate:String->String,
+			runtime:RubyPlaceRuntime):RubyStatement {
+		var prelude:Array<RubyStatement> = [];
+		var stable = stabilize(place, prelude, allocate);
+		var write = assign(stable, stepped(read(stable, runtime), delta, normalize), runtime);
+		if (prelude.length == 0) {
+			return write;
+		}
+		prelude.push(write);
+		return RubyStatementSequence(prelude);
+	}
+
+	/**
+		Lowers `++place`, `place++`, and the `--` forms in value position.
+
+		Returns null for a native place that needs no binding. The caller keeps
+		its direct one-line form for that case, which this structural service
+		cannot print without an assignment expression node.
+	**/
+	public static function stepValue(place:RubyPlace, delta:Int, normalize:RubyExpr->RubyExpr, postFix:Bool, allocate:String->String,
+			runtime:RubyPlaceRuntime):Null<RubyExpr> {
+		var body:Array<RubyStatement> = [];
+		var stable = stabilize(place, body, allocate);
+		var isNative = switch (stable) {
+			case NativePlace(_): true;
+			case ReflectivePlace(_, _): false;
+		}
+		if (isNative && body.length == 0) {
+			return null;
+		}
+		if (!postFix) {
+			// A Ruby assignment and the hxruby setter both yield the stored value,
+			// so the write is also the value of the block.
+			body.push(assign(stable, stepped(read(stable, runtime), delta, normalize), runtime));
+			return switch (body) {
+				case [RubyExprStatement(stored)]: stored;
+				case _: RubyBegin(body);
+			}
+		}
+		var previous = RubyLocal(allocate("step_previous"));
+		body.push(RubyAssign(previous, read(stable, runtime)));
+		body.push(assign(stable, stepped(previous, delta, normalize), runtime));
+		body.push(RubyExprStatement(previous));
+		return RubyBegin(body);
+	}
+
+	static function stepped(current:RubyExpr, delta:Int, normalize:RubyExpr->RubyExpr):RubyExpr {
+		return normalize(RubyBinary(delta > 0 ? "+" : "-", current, RubyInt("1")));
+	}
+
+	/**
+		Rebuilds a place so that every part can be printed more than once.
+
+		The receiver is bound before the index, which keeps Haxe's left-to-right
+		evaluation order.
+	**/
+	static function stabilize(place:RubyPlace, prelude:Array<RubyStatement>, allocate:String->String):RubyPlace {
+		function bind(part:RubyExpr, base:String):RubyExpr {
+			if (isRepeatable(part)) {
+				return part;
+			}
+			var local = RubyLocal(allocate(base));
+			prelude.push(RubyAssign(local, part));
+			return local;
+		}
+		return switch (place) {
+			case NativePlace(RubyIndex(receiver, index)):
+				var boundReceiver = bind(receiver, "step_receiver");
+				NativePlace(RubyIndex(boundReceiver, bind(index, "step_index")));
+			case NativePlace(RubyMember(receiver, name)):
+				NativePlace(RubyMember(bind(receiver, "step_receiver"), name));
+			case NativePlace(_):
+				place;
+			case ReflectivePlace(receiver, field):
+				ReflectivePlace(bind(receiver, "step_receiver"), field);
+		}
+	}
+
+	/**
+		Reports whether evaluating an expression again has no visible effect.
+
+		Unknown shapes answer false, so a new expression kind is bound to a local
+		until it is proven safe here.
+	**/
+	static function isRepeatable(expr:RubyExpr):Bool {
+		return switch (expr) {
+			case RubyNil | RubyBool(_) | RubyInt(_) | RubyFloat(_) | RubyString(_) | RubySymbol(_) | RubyLocal(_) | RubyConstantPath(_):
+				true;
+			case RubyMember(receiver, _):
+				isRepeatable(receiver);
+			case RubyIndex(receiver, index):
+				isRepeatable(receiver) && isRepeatable(index);
+			case RubyRuntimeCall(use, [receiver, RubyString(_)]) if (use.helper == RubyRuntimeHelper.ReflectField):
+				isRepeatable(receiver);
+			case _:
+				false;
+		}
+	}
+}
