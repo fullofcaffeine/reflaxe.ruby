@@ -16,6 +16,11 @@ Future Ruby framework layers should reuse the same split: add typed std/macros/g
 
 ## Start Here
 
+- [Current Plan](plan.md): open epics in priority order, sequencing rules,
+  lifecycle calendar, and how the plan relates to Beads.
+- [Full Repository Review, 2026-11-29](reviews/2026-11-29-full-review.md):
+  multi-agent review of correctness, Rails safety, performance, runtime, CI,
+  and docs, with the finding register that seeded the plan.
 - [Why RubyHx](why-rubyhx.md): product thesis, Ruby-first and Haxe-first value,
   Ruby/JavaScript sharing boundaries, adoption modes, tradeoffs, maturity, and
   reusable pitch.
