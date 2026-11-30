@@ -382,39 +382,11 @@
       "bead": "haxe_ruby-jlqg.20"
     },
     {
-      "fixture": "string_split_edge_cases",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "String.split drops empty parts and treats a one-space delimiter as Ruby's whitespace split.",
-      "bead": "haxe_ruby-d4ue.2"
-    },
-    {
       "fixture": "string_utf16_code_units",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "charAt, charCodeAt, substr, and indexOf on a string with a non-BMP character mix UTF-16 code units and characters.",
       "bead": "haxe_ruby-jlqg.16"
-    },
-    {
-      "fixture": "sys_exit_as_value",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Sys.exit used as a function value does not stop the program.",
-      "bead": "haxe_ruby-d4ue.2"
-    },
-    {
-      "fixture": "sys_functions_as_values",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Sys.time and Sys.getEnv used as function values, Sys.getCwd through Reflect, and Sys.cpuTime give wrong results (each check prints false).",
-      "bead": "haxe_ruby-d4ue.2"
-    },
-    {
-      "fixture": "sys_println_as_value",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Sys.println used as a function value prints nothing.",
-      "bead": "haxe_ruby-d4ue.2"
     },
     {
       "fixture": "sys_system_name",
