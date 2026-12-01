@@ -77,14 +77,17 @@ function spawnSyncBounded(command, args, options = {}) {
 function spawnBounded(command, args, options = {}) {
   const timeout = isHaxeCommand(command) && options.timeout == null ? haxeTimeoutMs() : options.timeout;
   return new Promise((resolvePromise) => {
-    const child = spawn(command, args, { ...options, stdio: ["ignore", "pipe", "pipe"] });
+    // In CI `haxe` is the lix shim, a Node process that starts the real compiler. Killing only the
+    // shim leaves the compiler running with the pipes open, so `close` never fires. Start the child
+    // in its own process group and stop the whole group on timeout.
+    const child = spawn(command, args, { ...options, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
     let timedOut = false;
     let settled = false;
     const timer = timeout == null ? null : setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      killProcessGroup(child);
     }, timeout);
     const settle = (status, signal) => {
       if (settled) return;
@@ -107,7 +110,20 @@ function spawnBounded(command, args, options = {}) {
   });
 }
 
+function killProcessGroup(child) {
+  try {
+    if (process.platform !== "win32" && child.pid != null) {
+      process.kill(-child.pid, "SIGKILL");
+      return;
+    }
+  } catch (_error) {
+    // The group is already gone; fall back to the direct child.
+  }
+  child.kill("SIGKILL");
+}
+
 module.exports = {
+  killProcessGroup,
   haxeTimeoutMs,
   reflaxeCandidates,
   reportHaxeFailure,
