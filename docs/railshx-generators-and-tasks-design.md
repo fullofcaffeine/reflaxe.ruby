@@ -474,6 +474,7 @@ The adoption generator should support:
 bin/rails generate hxruby:adopt --schema --discover
 bin/rails generate hxruby:adopt --schema --models Todo,User
 bin/rails generate hxruby:adopt --migrations --discover
+bin/rails generate hxruby:adopt --migrations --from db/migrate/20260824000000_add_status_to_widgets.rb --dry-run
 bin/rails generate hxruby:adopt --template legacy/badge --locals label:String,tone:String
 bin/rails generate hxruby:adopt --service LegacyPriceFormatter --rbs sig/legacy_price_formatter.rbs
 ```
@@ -492,13 +493,15 @@ as `--allow-dynamic`.
 Migration-history discovery is deliberately report-only. It classifies
 Rails-owned and RailsHx-owned files, records bounded source and syntax facts,
 flags duplicate timestamps/classes, and points users back to current-schema
-adoption rather than translating old migrations. It never executes migration
-source. New `hxruby:migration --timestamp ...` runs must refuse timestamps
-and classes already present under `db/migrate`.
+adoption. The separate one-file dry-run accepts only the closed initial grammar.
+It renders Haxe, compiles it with the existing Ruby target in a temporary root,
+and requires the generated Ruby to parse to the same operations. Neither mode
+executes migration source or changes application files. New
+`hxruby:migration --timestamp ...` runs must refuse timestamps and classes
+already present under `db/migrate`.
 
-Broad schema-history inference, historical migration translation, and public
-migration DSL semantic expansion are blocked behind `haxe_ruby-zsf`, which
-requires a GPT 5.5 Pro review/planning pass before design or implementation.
+Broad schema-history inference, ownership transfer, and public migration DSL
+semantic expansion remain outside this bounded dry-run.
 
 ## PhoenixHx Comparison
 

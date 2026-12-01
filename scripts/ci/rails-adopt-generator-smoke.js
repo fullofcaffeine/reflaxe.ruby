@@ -597,7 +597,7 @@ expectGeneratorFailure("migrations without discovery", [
   "--output",
   outputDir,
   "--migrations",
-], "--migrations is a discover-only adoption report");
+], "--migrations requires --discover or --dry-run");
 
 const gemDiscover = run("ruby", [
   "-I",
