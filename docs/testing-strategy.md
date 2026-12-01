@@ -188,6 +188,29 @@ versions, stage durations, exit results, selected stages, and the important
 omitted evidence. `npm run test:agent-smoke-contract` executes a synthetic
 failure and proves the runner returns nonzero and does not execute later stages.
 
+## Interpreter-Versus-Ruby Differential Lane
+
+`npm run test:differential` runs each program in `test/differential/` on the
+Haxe interpreter (`haxe --interp`, the oracle) and as Ruby compiled under both
+profiles, and compares stdout and exit status. It finds a class of defect that
+snapshots accept: generated Ruby that loads and runs but computes a wrong
+value.
+
+- Programs that differ today are listed in
+  `test/differential/known-differences.json` with a one-line reason. The list is
+  shrink-only: the lane fails when an unlisted program differs, and also when a
+  listed program now matches, so a corrected bug must leave the list.
+- Documented profile contracts (for example Ruby's floor modulo for `%` under
+  `ruby_first`) are listed separately as intentional differences with a
+  document reference. They are not bugs.
+- The interpreter is one Haxe target, not the specification. Float text, Int
+  width, and unspecified ordering are oracle caveats, not automatic defects.
+
+The lane is a local command today. It is not part of `npm test` or of the
+hosted workflow until its duration is measured. How to add a fixture, the oracle
+caveats, and fixture provenance are in
+[`test/differential/README.md`](../test/differential/README.md).
+
 ## Current-State Gap Matrix
 
 Evidence labels mean: **Observed** was read or executed in this checkout;

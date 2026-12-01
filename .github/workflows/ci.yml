@@ -178,6 +178,45 @@ jobs:
       - name: Run full test suite
         run: npm test
 
+  differential:
+    name: Interpreter-vs-Ruby differential
+    runs-on: ubuntu-24.04
+    # Runs every test/differential fixture under `haxe --interp` (the oracle) and as
+    # compiled Ruby in both profiles, against the shrink-only known-differences list.
+    # Compiler semantics do not depend on the Ruby line, so one Ruby version owns it.
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@a30dfa457ad68707b8b910ac3a244714b61c0626 # v1.320.0
+        with:
+          ruby-version: "3.4"
+
+      - name: Install npm dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Install Haxe (pinned via lix)
+        run: |
+          set -euo pipefail
+          npx lix download
+          npx lix download haxe "${{ env.HAXE_VERSION }}"
+          npx lix use haxe "${{ env.HAXE_VERSION }}"
+          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
+          export PATH="$(pwd)/node_modules/.bin:$PATH"
+          haxe -version
+
+      - name: Run differential lane
+        env:
+          DIFFERENTIAL_JOBS: "4"
+        run: npm run test:differential
+
   rails-browser:
     name: RailsHx browser sentinel
     runs-on: ubuntu-24.04
@@ -341,6 +380,7 @@ jobs:
       - haxe-format
       - node-compatibility
       - test
+      - differential
       - rails-browser
       - rails-runtime
       - rails-production
@@ -385,6 +425,7 @@ jobs:
       - haxe-format
       - node-compatibility
       - test
+      - differential
       - rails-browser
       - rails-runtime
       - rails-production
@@ -403,6 +444,7 @@ jobs:
         && needs.haxe-format.result == 'success'
         && needs.node-compatibility.result == 'success'
         && needs.test.result == 'success'
+        && needs.differential.result == 'success'
         && needs.rails-browser.result == 'success'
         && needs.rails-runtime.result == 'success'
         && needs.rails-production.result == 'success'

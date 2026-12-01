@@ -17,6 +17,7 @@ const jobShardMap = Object.freeze({
   "haxe-format": "format",
   "node-compatibility": "node-compatibility",
   test: "full-suite",
+  differential: "differential",
   "rails-browser": "rails-browser",
   "rails-runtime": "rails-runtime",
   "rails-production": "rails-production",

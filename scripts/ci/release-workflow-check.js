@@ -19,6 +19,7 @@ const requiredNeeds = [
   "rails-production",
   "release-contracts",
   "change-impact-observation",
+  "differential",
 ];
 
 function requireMatch(text, pattern, message) {
