@@ -31,6 +31,7 @@ import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
 import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.ast.RubyASTPrinter;
+import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyBuildContext;
@@ -11027,7 +11028,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				Context.error("@:railsTemplateAst method must return a rails.action_view.HtmlNode expression.", field.field.pos);
 				return null;
 			}
-			return lowerTemplateNode(node, scope);
+			return RubyStringLiteral.withErbTagSafety(() -> lowerTemplateNode(node, scope));
 		}
 		Context.error('@:railsTemplateAst could not find static method "$methodName".', classType.pos);
 		return null;
@@ -11099,6 +11100,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (exprs == null || exprs.length == 0) {
 					null;
 				} else {
+					if (exprs.length > 1)
+						Context.error(RubyStringLiteral.TEMPLATE_AST_STATEMENT_ERROR, exprs[0].pos);
 					extractTemplateAstReturn(exprs[exprs.length - 1]);
 				}
 			case _: unwrapped;
@@ -11126,7 +11129,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							Context.error("HtmlNode.Text expects one argument.", node.pos);
 							"";
 						} else {
-							expectTemplateString(params[0], "HtmlNode.Text expects a string literal.");
+							RubyStringLiteral.neutralizeErbInMarkupText(expectTemplateString(params[0], "HtmlNode.Text expects a string literal."));
 						}
 					case "ExprText":
 						if (params.length != 1) {
@@ -11163,7 +11166,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							Context.error("HtmlNode.Element expects name, attrs, and children arguments.", node.pos);
 							"";
 						} else {
-							var name = expectTemplateString(params[0], "HtmlNode.Element name must be a string literal.");
+							var name = expectTemplateMarkupName(params[0], "HtmlNode.Element name");
 							var attrs = expectTemplateArray(params[1], "HtmlNode.Element attrs must be an array literal.");
 							var children = expectTemplateArray(params[2], "HtmlNode.Element children must be an array literal.");
 							lowerTemplateElement(name, attrs, children, scope);
@@ -11885,26 +11888,26 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							Context.error("HtmlAttr.Static expects name and value arguments.", attr.pos);
 							"";
 						} else {" "
-							+ expectTemplateString(params[0], "HtmlAttr.Static name must be a string literal.")
+							+ expectTemplateMarkupName(params[0], "HtmlAttr.Static name")
 							+ "="
-							+ quoteHtmlAttr(expectTemplateString(params[1], "HtmlAttr.Static value must be a string literal."));
+							+ RubyStringLiteral.quoteHtmlAttr(expectTemplateString(params[1], "HtmlAttr.Static value must be a string literal."), true);
 						}
 					case "Bool":
 						if (params.length != 1) {
 							Context.error("HtmlAttr.Bool expects one name argument.", attr.pos);
 							"";
 						} else {
-							" " + expectTemplateString(params[0], "HtmlAttr.Bool name must be a string literal.");
+							" " + expectTemplateMarkupName(params[0], "HtmlAttr.Bool name");
 						}
 					case "Expr":
 						if (params.length != 2) {
 							Context.error("HtmlAttr.Expr expects name and value arguments.", attr.pos);
 							"";
 						} else {
-							var name = expectTemplateString(params[0], "HtmlAttr.Expr name must be a string literal.");
+							var name = expectTemplateMarkupName(params[0], "HtmlAttr.Expr name");
 							var staticValue = templateStaticString(params[1]);
 							if (staticValue != null) {
-								" " + name + "=" + quoteHtmlAttr(staticValue);
+								" " + name + "=" + RubyStringLiteral.quoteHtmlAttr(staticValue, false);
 							} else {
 								" " + name + "=\"<%= " + printTemplateExpr(params[1], scope) + " %>\"";
 							}
@@ -12820,7 +12823,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateTurboFrame(id:TypedExpr, attrs:TypedExpr, childrenExpr:TypedExpr, scope:RailsTemplateScope):String {
 		var children = expectTemplateArray(childrenExpr, "HtmlNode.TurboFrame children must be an array literal.");
 		var staticId = templateStaticString(id);
-		var out = "<turbo-frame id=" + (staticId == null ? "\"<%= " + printTemplateExpr(id, scope) + " %>\"" : quoteHtmlAttr(staticId));
+		var out = "<turbo-frame id="
+			+ (staticId == null ? "\"<%= " + printTemplateExpr(id, scope) + " %>\"" : RubyStringLiteral.quoteHtmlAttr(staticId, false));
 		for (attr in expectTemplateArray(attrs, "HtmlNode.TurboFrame attrs must be an array literal.")) {
 			out += lowerTemplateAttr(attr, scope);
 		}
@@ -13076,6 +13080,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (value == null) {
 			Context.error(message, expr.pos);
 			return "";
+		}
+		return value;
+	}
+
+	static function expectTemplateMarkupName(expr:TypedExpr, label:String):String {
+		var value = expectTemplateString(expr, label + " must be a string literal.");
+		if (!RubyStringLiteral.isSafeMarkupName(value)) {
+			Context.error(label + " must be a non-empty HTML name without whitespace, quotes, `<`, `>`, `/`, `=` or `%`.", expr.pos);
 		}
 		return value;
 	}
@@ -13428,10 +13440,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return field.name == "content"
 			&& ((classType.pack.join(".") == "rails.action_view" && classType.name == "Slot")
 				|| (classType.pack.join(".") == "rails.action_view._Slot" && classType.name == "Slot_Impl_"));
-	}
-
-	static function quoteHtmlAttr(value:String):String {
-		return quoteRubyStringForCode(value);
 	}
 
 	static function helperKwargName(value:String):String {
@@ -14021,7 +14029,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (railsValidationRegex) {
 			pattern = railsValidationRegexPattern(pattern);
 		}
-		return "/" + pattern + "/" + flags;
+		return "/" + RubyStringLiteral.regexSource(pattern) + "/" + flags;
 	}
 
 	static function railsValidationRegexPattern(pattern:String):String {
@@ -14158,13 +14166,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function rubySymbolLiteral(value:String):String {
-		if (isSimpleRubySymbol(value)) {
-			return ":" + value;
-		}
-		var escaped = value == null ? "" : value;
-		escaped = StringTools.replace(escaped, "\\", "\\\\");
-		escaped = StringTools.replace(escaped, "\"", "\\\"");
-		return ":\"" + escaped + "\"";
+		return ":" + (isSimpleRubySymbol(value) ? value : quoteRubyStringForCode(value));
 	}
 
 	static function isRubyBangOrPredicateMethodName(value:String):Bool {
@@ -14468,10 +14470,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function quoteRubyStringForCode(value:String):String {
-		var escaped = value == null ? "" : value;
-		escaped = StringTools.replace(escaped, "\\", "\\\\");
-		escaped = StringTools.replace(escaped, "\"", "\\\"");
-		return "\"" + escaped + "\"";
+		return RubyStringLiteral.quote(value);
 	}
 
 	static function RubyNilStatement():RubyStatement {

@@ -4347,7 +4347,8 @@ function expectCheckedAttrHelpersOutput() {
     '<%= sms_to "8005551212", "Text sales", country_code: "1", body: "Need help" %>',
     '<%= pluralize 2, "task" %>',
     '<%= pluralize 3, "person", "people" %>',
-    '<%= simple_format "First line\nSecond line", class: "formatted-copy" %>',
+    // The Haxe newline escape stays a Ruby `\n` escape in the one-line literal.
+    '<%= simple_format "First line\\nSecond line", class: "formatted-copy" %>',
     '<%= simple_format "Inline copy", class: "inline-copy" %>',
     '<%= truncate "Ship the typed template helper surface", length: 12, omission: "..." %>',
     '<%= truncate "Inline helper copy", length: 10, omission: "..." %>',

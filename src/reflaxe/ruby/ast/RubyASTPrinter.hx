@@ -347,18 +347,7 @@ class RubyASTPrinter {
 	}
 
 	static function quoteRubyString(value:String):String {
-		var escaped = value == null ? "" : value;
-		escaped = StringTools.replace(escaped, "\\", "\\\\");
-		escaped = StringTools.replace(escaped, "\"", "\\\"");
-		escaped = StringTools.replace(escaped, "\n", "\\n");
-		escaped = StringTools.replace(escaped, "\r", "\\r");
-		escaped = StringTools.replace(escaped, "\t", "\\t");
-		// Ruby interpolates all three forms inside double-quoted strings. Escape
-		// only those prefixes so ordinary `#` characters remain idiomatic.
-		escaped = StringTools.replace(escaped, "#{", "\\#{");
-		escaped = StringTools.replace(escaped, "#@", "\\#@");
-		escaped = StringTools.replace(escaped, "#" + "$", "\\#" + "$");
-		return "\"" + escaped + "\"";
+		return RubyStringLiteral.quote(value);
 	}
 
 	static function rubySymbol(value:String):String {

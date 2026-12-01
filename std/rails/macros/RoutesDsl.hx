@@ -543,7 +543,9 @@ class RoutesDsl {
 			case ECall(callee, [arg]):
 				switch (unwrap(callee).expr) {
 					case EConst(CIdent("rx")) if (allowRegex):
-						"/" + routeRegexLiteral(arg, context) + "/";
+						// `regexSource` escapes a `#` that would start Ruby interpolation, so
+						// the `/.../` literal cannot run code when config/routes.rb loads.
+						"/" + reflaxe.ruby.ast.RubyStringLiteral.regexSource(routeRegexLiteral(arg, context)) + "/";
 					case EConst(CIdent("rx")):
 						Context.error(context + " does not accept rx(...); regex constraints are only valid in constraints(...).", expr.pos);
 						"";
@@ -552,7 +554,7 @@ class RoutesDsl {
 						"";
 				}
 			case EConst(CString(value, _)):
-				quoteRubyString(value);
+				reflaxe.ruby.ast.RubyStringLiteral.quote(value);
 			case EConst(CInt(value)) | EConst(CFloat(value)):
 				value;
 			case EConst(CIdent("true")):
@@ -591,13 +593,16 @@ class RoutesDsl {
 		if (value.indexOf("\\A") >= 0 || value.indexOf("\\z") >= 0 || value.indexOf("\\Z") >= 0) {
 			Context.error(context + " regex constraints must not use absolute anchors such as \\A or \\z.", expr.pos);
 		}
+		// An unpaired final backslash would escape the closing `/` of the Ruby
+		// literal, so the rest of the route line would become regex source.
+		var trailingBackslashes = 0;
+		while (trailingBackslashes < value.length && value.charAt(value.length - 1 - trailingBackslashes) == "\\") {
+			trailingBackslashes++;
+		}
+		if (trailingBackslashes % 2 == 1) {
+			Context.error(context + " regex must not end with an unpaired backslash.", expr.pos);
+		}
 		return value;
-	}
-
-	static function quoteRubyString(value:String):String {
-		var escaped = StringTools.replace(value, "\\", "\\\\");
-		escaped = StringTools.replace(escaped, "\"", "\\\"");
-		return "\"" + escaped + "\"";
 	}
 
 	static function routePathLiteral(expr:Expr, context:String):String {

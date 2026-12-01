@@ -1,0 +1,10 @@
+<section id="hostile" title="say &quot;hi&quot; &lt;b&gt; &amp; &lt;%= 6 * 7 %&gt; it's" data-interp="sum #{6 * 7} shell #{`echo PWNED`} ivar #@secret global #$0" data-markup="Tom &amp; Jerry &quot;q&quot; a&gt;b &amp; c">
+			<p id="interpolation"><%= "sum \#{6 * 7} shell \#{`echo PWNED`} ivar \#@secret global \#$0" %></p>
+			<p id="erb-close"><%= "erb <%= 6 * 7 %\> tail %\> -%\> done" %></p>
+			<p id="control"><%= "line one\nline two\ttabbed \\ backslash" %></p>
+			<p id="concat"><%= "hello " + name + " \#{6 * 7} %\>" %></p>
+			<p id="inline"><%= "<%= 6 * 7 %\>" %></p>
+			<p id="static-text">static #{6 * 7} %> -%> text</p>
+			<%= link_to "sum \#{6 * 7} shell \#{`echo PWNED`} ivar \#@secret global \#$0", "/hostile", title: "erb <%= 6 * 7 %\> tail %\> -%\> done" %>
+			<turbo-frame id="say &quot;hi&quot; &lt;b&gt; &amp; &lt;%= 6 * 7 %&gt; it's">frame</turbo-frame>
+		</section>

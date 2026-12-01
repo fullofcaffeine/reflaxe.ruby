@@ -308,6 +308,21 @@ const cases = [
 	    ],
 	  },
   {
+    // Hostile string literals in every RailsHx artifact kind. The snapshots are
+    // the escaping contract; test:rails-literal-escaping proves it in Ruby.
+    name: "rails_literal_escaping",
+    sourceRoot: "test/rails_literal_escaping/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/models/hostile_account.rb",
+      "app/views/hostile/_hand_built.html.erb",
+      "app/views/hostile/_literals.html.erb",
+      "config/routes.rb",
+      "db/migrate/20260201000000_create_hostile_notes.rb",
+      "test/generated/models/hostile_literal_haxe_test.rb",
+    ],
+  },
+  {
     name: "rails_test_adapters",
     defines: ["reflaxe_ruby_rails"],
     files: [
