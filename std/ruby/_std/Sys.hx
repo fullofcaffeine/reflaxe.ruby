@@ -17,8 +17,8 @@ package;
 	recursive call. `print` and `exit` are the exceptions: inside `class Sys` a
 	bare Ruby `print(...)` would resolve to `Sys.print` itself, so those bodies
 	name `Kernel` explicitly. Functions without a compiler lowering
-	(`environment`, `command`, `cpuTime`, `sleep`) are implemented here once and
-	serve both paths.
+	(`environment`, `systemName`, `command`, `cpuTime`, `sleep`) are implemented
+	here once and serve both paths.
 **/
 class Sys {
 	public static function print(value:Dynamic):Void {
@@ -55,8 +55,13 @@ class Sys {
 		Sys.setCwd(path);
 	}
 
+	/**
+		Returns "Windows", "Mac", "Linux", or "BSD", as on the other Haxe targets.
+		On another host system it returns Ruby's `host_os` text unchanged.
+	**/
 	public static function systemName():String {
-		return Sys.systemName();
+		return
+			untyped __ruby__('(require("rbconfig"); host_os = RbConfig::CONFIG["host_os"]; case host_os when /mswin|mingw|cygwin/ then "Windows" when /darwin/ then "Mac" when /bsd|dragonfly/ then "BSD" when /linux/ then "Linux" else host_os end)');
 	}
 
 	/**

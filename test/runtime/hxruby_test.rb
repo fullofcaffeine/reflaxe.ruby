@@ -309,6 +309,24 @@ class HXRubyRuntimeTest < Minitest::Test
     refute HXRuby.is_of_type(nil, Dynamic)
   end
 
+  # The other Haxe targets accept a whole-number Float as an Int when it fits
+  # in 32 bits. Ruby does not wrap Int, so an Integer of any size passes.
+  def test_is_of_type_accepts_whole_number_floats_in_int32_range_as_int
+    assert HXRuby.is_of_type(1.0, Int)
+    assert HXRuby.is_of_type(-0.0, Int)
+    assert HXRuby.is_of_type(2_147_483_647.0, Int)
+    assert HXRuby.is_of_type(-2_147_483_648.0, Int)
+    assert HXRuby.is_of_type(3_000_000_000, Int)
+    refute HXRuby.is_of_type(1.5, Int)
+    refute HXRuby.is_of_type(2_147_483_648.0, Int)
+    refute HXRuby.is_of_type(3e9, Int)
+    refute HXRuby.is_of_type(Float::NAN, Int)
+    refute HXRuby.is_of_type(Float::INFINITY, Int)
+    refute HXRuby.is_of_type(-Float::INFINITY, Int)
+    refute HXRuby.is_of_type("1", Int)
+    assert HXRuby.is_of_type(1.0, Float_)
+  end
+
   def test_type_get_class_distinguishes_haxe_instances_from_type_values
     assert_equal String, HXRuby.type_get_class("ruby")
     assert_equal Array, HXRuby.type_get_class([])

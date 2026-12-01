@@ -35,7 +35,7 @@ class Sys
     Dir.chdir(path)
   end
   def self.system_name()
-    return RUBY_PLATFORM
+    return (require("rbconfig"); host_os = RbConfig::CONFIG["host_os"]; case host_os when /mswin|mingw|cygwin/ then "Windows" when /darwin/ then "Mac" when /bsd|dragonfly/ then "BSD" when /linux/ then "Linux" else host_os end)
   end
   def self.command(cmd, args = nil)
     return (begin started = args.nil? ? Kernel.system(cmd) : Kernel.system([cmd, cmd], *args); started.nil? ? 127 : ($?.exitstatus || 1) end)
