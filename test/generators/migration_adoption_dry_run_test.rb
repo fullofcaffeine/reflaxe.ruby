@@ -71,6 +71,9 @@ class HXRubyMigrationAdoptionDryRunTest < Minitest::Test
     assert_includes first.report, "compiler-profile: ruby_first"
     assert_includes first.report, "round-trip: exact normalized operations (2)"
     assert_includes first.report, "--- HAXE ---"
+    # The path the report names must agree with the rendered package, so the
+    # Haxe compiles unchanged where the generators put migrations.
+    assert_includes first.report, "--- HAXE ---\n# src_haxe/migrations/AddStatusToWidgets.hx\npackage migrations;\n"
     assert_includes first.report, "--- RUBY DIFF ---"
     assert_includes first.ruby_diff, "--- original/#{SAFE_RELATIVE_PATH}"
     assert_includes first.ruby_diff, "+++ generated/#{SAFE_RELATIVE_PATH}"
@@ -203,6 +206,11 @@ class HXRubyMigrationAdoptionDryRunTest < Minitest::Test
     end
 
     assert_includes error.message, "generated Ruby failed the closed migration parser"
+    # The generated file shares the source's relative path; the message must
+    # name the generated side and not read as a rejection of the Rails source.
+    assert_includes error.message, "at generated/#{SAFE_RELATIVE_PATH}:"
+    assert_includes error.message, "The Rails source passed the same parser"
+    refute_includes error.message, "Migration parser rejected"
     assert_equal tree_before, tree_snapshot
   end
 
@@ -280,7 +288,7 @@ class HXRubyMigrationAdoptionDryRunTest < Minitest::Test
 
   def expected_haxe
     <<~HAXE
-      package migration_adoption;
+      package migrations;
 
       import rails.migration.Migration;
       import rails.migration.MigrationOperation;

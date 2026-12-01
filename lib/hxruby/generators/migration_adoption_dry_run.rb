@@ -31,7 +31,9 @@ module HXRuby
     # All authored and generated files stay under one disposable directory.
     class MigrationHaxeCompiler
       MAIN_CLASS = "MigrationAdoptionDryRunMain"
-      HAXE_PACKAGE = "migration_adoption"
+      # The package the migration generators and scaffold use, so the rendered
+      # Haxe compiles unchanged at the src_haxe/migrations path the report names.
+      HAXE_PACKAGE = "migrations"
       RUBY_PROFILE = "ruby_first"
 
       def initialize(application_root, haxe_command: ENV.fetch("HXRUBY_HAXE", "haxe"))
@@ -108,7 +110,7 @@ module HXRuby
     # It prints nothing and writes nothing in the application before all checks pass.
     class MigrationAdoptionDryRun
       HAXE_PACKAGE = MigrationHaxeCompiler::HAXE_PACKAGE
-      HAXE_OUTPUT_PATH = "src_haxe/migrations"
+      HAXE_OUTPUT_PATH = "src_haxe/#{HAXE_PACKAGE}"
 
       def initialize(application_root, compiler: nil)
         @application_root = File.expand_path(application_root)
@@ -163,11 +165,19 @@ module HXRuby
 
       private
 
+      # The generated file has the same relative path as the Rails source, so the
+      # parser's own message would read as a rejection of the source. Name the
+      # generated side explicitly, as the review diff does.
       def parse_generated(validated_source)
         MigrationParser.parse(validated_source)
       rescue MigrationParserError => error
+        diagnostic = error.diagnostic
+        span = diagnostic.span
         raise MigrationAdoptionDryRunError,
-          "Migration adoption dry-run generated Ruby failed the closed migration parser: #{error.message}"
+          "Migration adoption dry-run generated Ruby failed the closed migration parser at " \
+            "generated/#{diagnostic.relative_path}:#{span.start_line}:#{span.start_column} " \
+            "[#{diagnostic.code}]: #{diagnostic.message} The Rails source passed the same parser, " \
+            "so the compiler output or the migration grammar needs a fix, not the application."
       end
 
       def render_haxe(candidate)
