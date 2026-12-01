@@ -13087,7 +13087,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function expectTemplateMarkupName(expr:TypedExpr, label:String):String {
 		var value = expectTemplateString(expr, label + " must be a string literal.");
 		if (!RubyStringLiteral.isSafeMarkupName(value)) {
-			Context.error(label + " must be a non-empty HTML name without whitespace, quotes, `<`, `>`, `/` or `=`.", expr.pos);
+			Context.error(label + " must be a non-empty HTML name without whitespace, quotes, `<`, `>`, `/`, `=` or `%`.", expr.pos);
 		}
 		return value;
 	}
@@ -14029,7 +14029,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (railsValidationRegex) {
 			pattern = railsValidationRegexPattern(pattern);
 		}
-		return "/" + pattern + "/" + flags;
+		return "/" + RubyStringLiteral.regexSource(pattern) + "/" + flags;
 	}
 
 	static function railsValidationRegexPattern(pattern:String):String {

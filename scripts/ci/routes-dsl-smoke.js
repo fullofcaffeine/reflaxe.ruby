@@ -446,6 +446,25 @@ expectInvalidRouteDslFailure("anchored route regex", [
   "",
 ], "regex constraints must not use anchors");
 
+// A final unpaired backslash would escape the closing `/` of the emitted Ruby
+// regex literal and pull the rest of the route line into the regex.
+expectInvalidRouteDslFailure("route regex ending in a backslash", [
+  "package routes;",
+  "",
+  "import controllers.PostsController;",
+  "import rails.macros.RoutesDsl.*;",
+  "",
+  "@:railsRoutes",
+  "class AppRoutes {",
+  "\tstatic final routes = {",
+  "\t\tconstraints({id: rx(\"[0-9]+\\\\\")}, {",
+  "\t\t\tget(\"posts/:id\", to(PostsController, show));",
+  "\t\t});",
+  "\t};",
+  "}",
+  "",
+], "regex must not end with an unpaired backslash");
+
 expectInvalidRouteDslFailure("bad constraint key", [
   "package routes;",
   "",

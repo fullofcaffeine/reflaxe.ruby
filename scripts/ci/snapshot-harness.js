@@ -314,6 +314,8 @@ const cases = [
     sourceRoot: "test/rails_literal_escaping/src_haxe",
     defines: ["reflaxe_ruby_rails"],
     files: [
+      "app/models/hostile_account.rb",
+      "app/views/hostile/_hand_built.html.erb",
       "app/views/hostile/_literals.html.erb",
       "config/routes.rb",
       "db/migrate/20260201000000_create_hostile_notes.rb",

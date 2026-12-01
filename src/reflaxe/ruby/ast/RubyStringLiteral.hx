@@ -12,7 +12,9 @@ package reflaxe.ruby.ast;
 
 	What it escapes: backslash, double quote, newline, carriage return, tab and
 	the three interpolation prefixes. An ordinary `#` stays unescaped so the
-	output remains idiomatic Ruby.
+	output remains idiomatic Ruby. Ruby `/.../` regex literals interpolate the
+	same way; every emitter that prints one must pass the pattern through
+	`regexSource`.
 
 	ERB tags: Rails (Erubi) and Ruby's stdlib ERB both end a `<% ... %>` tag at
 	the first `%>`, including one inside a Ruby string literal. While
@@ -74,14 +76,49 @@ class RubyStringLiteral {
 		+ "Inline the expression into the markup, pass the value as a typed local, or move it to a static view helper.";
 
 	/**
+		Returns a regex pattern as the body of a Ruby `/.../` literal with the
+		same meaning and no live Ruby syntax.
+
+		A Ruby regex literal is not inert: `#{...}`, `#@ivar` and `#$global`
+		interpolate (so `/#{`cmd`}/` runs a shell command when the file loads),
+		and an unescaped `/` ends the literal. Each such `#` and `/` gets a
+		backslash. `\#` and `\/` match a literal `#` and `/`, so the pattern
+		still matches the same text. A character that a backslash already
+		escapes (an odd number of backslashes before it) is left as it is.
+
+		The Haxe lexer turns `\/` in a `~/.../` literal into a bare `/`, which is
+		why `/` is escaped here. A pattern must not end with an unpaired
+		backslash: it would escape the closing `/`. A Haxe regex literal cannot
+		end that way, and string-literal callers reject it.
+	**/
+	public static function regexSource(pattern:String):String {
+		var source = pattern == null ? "" : pattern;
+		var out = new StringBuf();
+		var backslashes = 0;
+		for (i in 0...source.length) {
+			var ch = source.charAt(i);
+			if (backslashes % 2 == 0 && (ch == "/" || (ch == "#" && startsInterpolation(source.charAt(i + 1))))) {
+				out.add("\\");
+			}
+			out.add(ch);
+			backslashes = ch == "\\" ? backslashes + 1 : 0;
+		}
+		return out.toString();
+	}
+
+	/**
 		True when `value` can be written into ERB as an element or attribute
-		name. A name is not escaped, so it must not be able to end the name:
-		empty names, whitespace, quotes, `<`, `>`, `/` and `=` (the characters
-		HTML forbids in attribute names) are rejected. HHX never produces such a
-		name; this guards a hand-built `HtmlNode`/`HtmlAttr` value.
+		name. A name is not escaped, so it must not be able to end the name or
+		start an ERB tag: empty names, whitespace, quotes, `<`, `>`, `/` and `=`
+		(the characters HTML forbids in attribute names) and `%` are rejected.
+		`%` is rejected because the printer writes `<` + name, so a name that
+		starts with `%` would open a `<% ... %>` tag and run Ruby. This is a
+		denylist so that framework attribute names such as `@click`, `:class`,
+		`x-on:click`, `data-*` and `aria-*` stay valid. HHX never produces an
+		unsafe name; this guards a hand-built `HtmlNode`/`HtmlAttr` value.
 	**/
 	public static function isSafeMarkupName(value:String):Bool {
-		return value != null && value != "" && !~/[\s"'<>\/=]/.match(value);
+		return value != null && value != "" && !~/[\s"'<>\/=%]/.match(value);
 	}
 
 	/**
@@ -131,9 +168,20 @@ class RubyStringLiteral {
 		Makes HHX static text safe as ERB template text. Static text is markup
 		source, so it stays as written, except that `<%` would start an ERB tag
 		and run Ruby. It becomes `&lt;%`, which a browser shows as `<%`.
+
+		The printer joins adjacent nodes with no separator, so a text node that
+		ends with `<` and a next node that starts with `%` would also make `<%`
+		(`Text("<")` + `Text("%= x %>")`). A trailing `<` is therefore written as
+		`&lt;` too. The browser shows the same character.
 	**/
 	public static function neutralizeErbInMarkupText(value:String):String {
-		return StringTools.replace(value == null ? "" : value, "<%", "&lt;%");
+		var text = StringTools.replace(value == null ? "" : value, "<%", "&lt;%");
+		return StringTools.endsWith(text, "<") ? text.substr(0, text.length - 1) + "&lt;" : text;
+	}
+
+	/** True for the characters that make a preceding `#` a Ruby interpolation. **/
+	static function startsInterpolation(next:String):Bool {
+		return next == "{" || next == "@" || next == "$";
 	}
 
 	static function startsCharacterReference(text:String, ampersandIndex:Int):Bool {

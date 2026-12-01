@@ -8,11 +8,12 @@
 //   1. `ruby -c` accepts every generated Ruby file.
 //   2. test/rails_literal_escaping/verify.rb renders the generated ERB (stdlib
 //      ERB, and Erubi when installed) and evaluates the generated migration,
-//      routes and test against recording stubs. Every string that Ruby produces
-//      must equal the Haxe source text, and no shell command may start.
+//      routes, model and test against recording stubs. Every string that Ruby
+//      produces must equal the Haxe source text, every regex must keep the
+//      Haxe pattern meaning, and no shell command may start.
 //   3. Negative fixtures: a `@:railsTemplateAst` method with a statement before
-//      its `return`, and a hand-built attribute with an unsafe name, must fail
-//      to compile with the documented diagnostic.
+//      its `return`, and a hand-built attribute or element with an unsafe name,
+//      must fail to compile with the documented diagnostic.
 
 const { existsSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -36,12 +37,13 @@ compile(outputDir, { classPath: join(fixtureDir, "src_haxe"), main: "Main" });
 const rubyFiles = [
   "app/controllers/notes_controller.rb",
   "app/lib/railshx/generated/main.rb",
+  "app/models/hostile_account.rb",
   "config/routes.rb",
   "db/migrate/20260201000000_create_hostile_notes.rb",
   "test/generated/models/hostile_literal_haxe_test.rb",
   "run.rb",
 ];
-for (const file of [...rubyFiles, "app/views/hostile/_literals.html.erb"]) {
+for (const file of [...rubyFiles, "app/views/hostile/_literals.html.erb", "app/views/hostile/_hand_built.html.erb"]) {
   if (!existsSync(join(outputDir, file))) {
     fail(`Expected literal-escaping output file missing: ${file}`);
   }
@@ -72,6 +74,12 @@ for (const negative of [
     main: "InvalidAttributeNameMain",
     diagnostic: /HtmlAttr\.Static name must be a non-empty HTML name without whitespace/,
     what: "an unsafe hand-built attribute name",
+  },
+  {
+    // `<` + a name that starts with `%` would open an ERB tag and run Ruby.
+    main: "InvalidElementNameMain",
+    diagnostic: /HtmlNode\.Element name must be a non-empty HTML name without whitespace, .* or `%`/,
+    what: "a hand-built element name with `%`",
   },
 ]) {
   const result = compile(invalidOutputDir, {

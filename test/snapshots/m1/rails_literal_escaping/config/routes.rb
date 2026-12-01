@@ -6,4 +6,7 @@ Rails.application.routes.draw do
   defaults note: "boot \#{6 * 7} \#{`echo PWNED`} \#@secret \#$0" do
     get "notes", to: "notes#index", as: :notes
   end
+  constraints id: /[0-9]+\#{`echo PWNED_ROUTE`}\#@secret/ do
+    get "notes/:id", to: "notes#index", as: :note
+  end
 end

@@ -65,6 +65,20 @@ class RubyASTPrinterTestMain {
 			RubyStringLiteral.escapeHtmlAttribute("Tom &amp; Jerry &#39; &#x27; &bogus & \"q\" <%", true),
 			"Tom &amp; Jerry &#39; &#x27; &amp;bogus &amp; &quot;q&quot; &lt;%");
 		eq("markup text: ERB opener is neutralized", RubyStringLiteral.neutralizeErbInMarkupText("a <%= x %> <b>"), "a &lt;%= x %> <b>");
+		// Adjacent nodes are joined, so a trailing `<` could meet a next node's `%`.
+		eq("markup text: trailing < is neutralized", RubyStringLiteral.neutralizeErbInMarkupText("a <"), "a &lt;");
+		eq("markup text: inner < stays markup", RubyStringLiteral.neutralizeErbInMarkupText("a < b"), "a < b");
+		// Ruby regex literals interpolate like double-quoted strings. `\#` and `\/`
+		// match a literal `#` and `/`, so escaping them keeps the pattern meaning.
+		eq("regex source: interpolation prefixes", RubyStringLiteral.regexSource("a#{b}#@c#" + "$|d # e#"), "a\\#{b}\\#@c\\#" + "$|d # e#");
+		eq("regex source: escaped # stays as written", RubyStringLiteral.regexSource("\\#{a}"), "\\#{a}");
+		eq("regex source: escaped backslash before #", RubyStringLiteral.regexSource("\\\\#{a}"), "\\\\\\#{a}");
+		eq("regex source: slash", RubyStringLiteral.regexSource("a/b\\/c\\\\/d"), "a\\/b\\/c\\\\\\/d");
+		eq("regex source: null is empty", RubyStringLiteral.regexSource(null), "");
+		// `%` would let `<` + name open an ERB tag; framework attribute names stay valid.
+		eq("markup name: % is rejected", Std.string(RubyStringLiteral.isSafeMarkupName("%`id`.display%")), "false");
+		var frameworkNames = ["@click", ":class", "x-on:click", "data-id", "aria-label"];
+		eq("markup name: framework attribute names are valid", frameworkNames.filter(RubyStringLiteral.isSafeMarkupName).join(" "), frameworkNames.join(" "));
 		eq("structural Int32 clamp", RubyASTPrinter.printExpr(RubyInt32Lowering.clamp(RubyLocal("value"))),
 			"(((value + 0x80000000) % 0x100000000) - 0x80000000)");
 		eq("structural Int32 left shift", RubyASTPrinter.printExpr(RubyInt32Lowering.shiftLeft(RubyLocal("value"), RubyLocal("count"))),

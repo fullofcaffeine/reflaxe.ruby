@@ -67,6 +67,13 @@ escape hatch, so the compiler must never let Ruby, ERB, or HTML interpret it.
   `#$`. This applies to ERB expressions, migrations (`default:`, `execute`),
   `config/routes.rb`, generated tests, and ordinary Ruby output. Do not add
   another quoting helper.
+- **Ruby regex literals.** Ruby interpolates `#{`, `#@`, and `#$` inside
+  `/.../` too, and an unescaped `/` ends the literal. Every emitter that prints
+  a `/.../` literal (`@:validates` format regexes, `rx(...)` route constraints)
+  passes the pattern through `RubyStringLiteral.regexSource`, which puts `\`
+  before each such `#` and `/`. `\#` and `\/` match a literal `#` and `/`, so
+  the regex keeps its meaning. An `rx(...)` pattern that ends with an unpaired
+  backslash is a compile error, because it would escape the closing `/`.
 - **Ruby inside ERB tags.** Erubi (Rails) and stdlib ERB end a `<% ... %>` tag at
   the first `%>`, even inside a Ruby string. `@:railsTemplateAst` lowering runs
   inside `RubyStringLiteral.withErbTagSafety`, which prints `%>` as `%\>`. Ruby
@@ -78,17 +85,24 @@ escape hatch, so the compiler must never let Ruby, ERB, or HTML interpret it.
   Jerry"`) gets the same treatment, but a well-formed character reference keeps
   its `&`. The compiler always writes double quotes, so `'` stays as written.
 - **Static HHX text.** Text is markup source and stays as written, except that
-  `<%` becomes `&lt;%`.
+  `<%` becomes `&lt;%`. A trailing `<` also becomes `&lt;`, because adjacent
+  nodes are printed with no separator: hand-built `Text("<")` followed by
+  `Text("%= x %>")` would otherwise make a live ERB tag.
 - **Element and attribute names.** Names are not escaped. A name with
-  whitespace, quotes, `<`, `>`, `/`, or `=` is a compile error.
+  whitespace, quotes, `<`, `>`, `/`, `=`, or `%` is a compile error. `%` is
+  rejected because `<` + name would otherwise open an ERB tag. The check is a
+  denylist, so names such as `@click`, `:class`, `x-on:click`, `data-*`, and
+  `aria-*` stay valid.
 - **`@:railsTemplateAst` method bodies.** The body must be one `return` of HHX
   markup. A statement before the `return` is a compile error, because it would
   not exist in the generated ERB.
 
 Evidence: `npm run test:rails-literal-escaping` renders the generated ERB with
-stdlib ERB and Erubi, evaluates the generated migration, routes, and test
+stdlib ERB and Erubi, evaluates the generated migration, routes, model, and test
 against recording stubs, and compares each resulting string with the Haxe source
-text. The `rails_literal_escaping` snapshot records the escaped output.
+text. Route and model regexes must have the expected source, match the literal
+Haxe text, and start no shell command. The `rails_literal_escaping` snapshot
+records the escaped output.
 
 Runtime values are a separate subject. `<%= expr %>` output is escaped by Rails
 at render time. Helpers that Rails itself treats as raw sinks, such as

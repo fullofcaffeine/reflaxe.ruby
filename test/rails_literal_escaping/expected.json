@@ -16,6 +16,11 @@
     "UPDATE hostile_notes SET body = '#{`echo PWNED`}'"
   ],
   "routeDefault": "boot #{6 * 7} #{`echo PWNED`} #@secret #$0",
+  "routeConstraintSource": "[0-9]+\\#{`echo PWNED_ROUTE`}\\#@secret",
+  "routeConstraintMatch": "42#{`echo PWNED_ROUTE`}#@secret",
+  "modelFormatSource": "\\A[a-z]+\\#{`echo PWNED_MODEL`}\\#@secret\\z",
+  "modelFormatMatch": "ada#{`echo PWNED_MODEL`}#@secret",
+  "handBuiltAdjacentText": "<%= 6 * 7 %>",
   "testDescription": "describes #{6 * 7} and #{`echo PWNED`} #@secret #$0",
   "testAssertEqual": ["body #{6 * 7} #@secret #$0", "body #{`echo PWNED`}"]
 }

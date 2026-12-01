@@ -6,9 +6,10 @@
 #
 # The snapshots show what the compiler prints. This script proves what Ruby does
 # with it: it renders the generated ERB and evaluates the generated migration,
-# routes and test files against small recording stubs, then compares every
-# string that Ruby produced with the Haxe source text in expected.json.
-# A value that differs means Ruby interpreted part of a Haxe literal.
+# routes, model and test files against small recording stubs, then compares
+# every string and regex that Ruby produced with the Haxe source text in
+# expected.json. A value that differs means Ruby interpreted part of a Haxe
+# literal.
 #
 # No Rails is needed. Erubi (the engine that Rails uses) is checked when the gem
 # is installed; set REQUIRE_ERUBI=1 to make a missing gem a failure.
@@ -29,20 +30,47 @@ def check(label, expected, actual)
   $failures << "#{label}\n    expected: #{expected.inspect}\n    actual:   #{actual.inspect}"
 end
 
+# Ruby keeps the `\` of `\#` in Regexp#source, so an expected regex source in
+# expected.json is the Haxe pattern with `\` before each `#` that would start
+# interpolation (plus the `\A`/`\z` anchors that RailsHx writes for validation
+# regexes). Matching the literal Haxe text proves that `\#` still matches `#`.
+def check_regex(label, expected_source, literal_text, regex)
+  check("#{label} regex source", expected_source, regex.is_a?(Regexp) ? regex.source : regex)
+  check("#{label} regex matches the literal Haxe text", true, regex.is_a?(Regexp) && regex.match?(literal_text))
+end
+
 # Any shell command that a literal starts is recorded here. The list must stay empty.
 SHELL_CALLS = []
 
-# The object whose binding renders the template. `@secret` and the backtick
-# override make an interpolated literal visible instead of silent.
+# Backticks in every generated file (template, routes block, model class body,
+# migration, test) call this method, so a shell command is recorded, not run.
+module Kernel
+  def `(command)
+    SHELL_CALLS << command
+    "SHELL_RAN"
+  end
+end
+
+# Loads a generated Ruby file whose `require` lines name libraries that this
+# script stubs. Each name in `stubs` becomes an empty file on the load path.
+def load_with_stub_requires(path, *stubs)
+  Dir.mktmpdir("railshx-literal-escaping") do |stub_dir|
+    stubs.each { |name| File.write(File.join(stub_dir, "#{name}.rb"), "") }
+    $LOAD_PATH.unshift(stub_dir)
+    begin
+      load path
+    ensure
+      $LOAD_PATH.delete(stub_dir)
+    end
+  end
+end
+
+# The object whose binding renders the template. `@secret` makes an
+# interpolated instance variable visible instead of silent.
 class RenderContext
   def initialize(escape_output)
     @secret = "LEAKED_IVAR"
     @escape_output = escape_output
-  end
-
-  def `(command)
-    SHELL_CALLS << command
-    "SHELL_RAN"
   end
 
   # Rails escapes helper arguments. This stand-in does the same so the helper
@@ -98,11 +126,21 @@ def check_rendered(engine, html, escapes_output)
   check("#{engine}: element count", 9, html.scan(/<(?:section|p|a|turbo-frame)[\s>]/).length)
 end
 
-erb_source = File.read(File.join(app_dir, "app/views/hostile/_literals.html.erb"))
+# Hand-built `HtmlNode` text is markup source, so the browser decodes it. The
+# two adjacent text nodes must not join into a live `<%= ... %>` tag.
+def check_hand_built(engine, html)
+  raw = element_text(html, "adjacent-text")
+  check("#{engine}: #adjacent-text markup", EXPECTED["handBuiltAdjacentText"], raw && CGI.unescapeHTML(raw))
+end
 
-stdlib_context = RenderContext.new(false)
-stdlib_html = ERB.new(erb_source, trim_mode: "-").result(stdlib_context.render_binding(NAME_LOCAL))
-check_rendered("stdlib ERB", stdlib_html, false)
+erb_source = File.read(File.join(app_dir, "app/views/hostile/_literals.html.erb"))
+hand_built_source = File.read(File.join(app_dir, "app/views/hostile/_hand_built.html.erb"))
+
+render_stdlib = lambda do |source|
+  ERB.new(source, trim_mode: "-").result(RenderContext.new(false).render_binding(NAME_LOCAL))
+end
+check_rendered("stdlib ERB", render_stdlib.call(erb_source), false)
+check_hand_built("stdlib ERB", render_stdlib.call(hand_built_source))
 
 begin
   require "erubi"
@@ -117,9 +155,12 @@ else
       value.is_a?(SafeHtml) ? value : CGI.escapeHTML(value.to_s)
     end
   end
-  erubi_ruby = Erubi::Engine.new(erb_source, escape: true, escapefunc: "EscapeUnlessSafe.h", trim: true).src
-  erubi_html = RenderContext.new(true).render_binding(NAME_LOCAL).eval(erubi_ruby)
-  check_rendered("Erubi", erubi_html, true)
+  render_erubi = lambda do |source|
+    erubi_ruby = Erubi::Engine.new(source, escape: true, escapefunc: "EscapeUnlessSafe.h", trim: true).src
+    RenderContext.new(true).render_binding(NAME_LOCAL).eval(erubi_ruby)
+  end
+  check_rendered("Erubi", render_erubi.call(erb_source), true)
+  check_hand_built("Erubi", render_erubi.call(hand_built_source))
   puts "[rails-literal-escaping] Erubi #{Erubi::VERSION} render checked"
 end
 
@@ -168,7 +209,7 @@ check("migration default:", [EXPECTED["migrationDefault"]], MIGRATION_LOG[:defau
 check("migration execute SQL", EXPECTED["migrationExecutes"], MIGRATION_LOG[:executes])
 
 # --- Routes: record what the route DSL receives at boot. ---
-ROUTE_LOG = { defaults: [], gets: [] }
+ROUTE_LOG = { defaults: [], constraints: [], gets: [] }
 
 class RouteRecorder
   def draw(&block)
@@ -177,6 +218,11 @@ class RouteRecorder
 
   def defaults(**options)
     ROUTE_LOG[:defaults] << options
+    yield
+  end
+
+  def constraints(**options)
+    ROUTE_LOG[:constraints] << options
     yield
   end
 
@@ -197,7 +243,28 @@ end
 
 load File.join(app_dir, "config/routes.rb")
 check("routes defaults", [{ note: EXPECTED["routeDefault"] }], ROUTE_LOG[:defaults])
-check("routes get", [["notes", { to: "notes#index", as: :notes }]], ROUTE_LOG[:gets])
+check("routes constraints keys", [[:id]], ROUTE_LOG[:constraints].map(&:keys))
+check_regex("routes constraint", EXPECTED["routeConstraintSource"], EXPECTED["routeConstraintMatch"],
+            ROUTE_LOG[:constraints].dig(0, :id))
+check("routes get", [["notes", { to: "notes#index", as: :notes }], ["notes/:id", { to: "notes#index", as: :note }]],
+      ROUTE_LOG[:gets])
+
+# --- Model: record what the validation DSL receives when the class loads. ---
+MODEL_LOG = { validates: [] }
+
+class ApplicationRecord
+  def self.table_name=(_name); end
+
+  def self.validates(*attributes, **options)
+    MODEL_LOG[:validates] << [attributes, options]
+  end
+end
+
+# The generated model starts with `require "active_record"`.
+load_with_stub_requires(File.join(app_dir, "app/models/hostile_account.rb"), "active_record")
+check("model validates attributes", [[:handle]], MODEL_LOG[:validates].map(&:first))
+check_regex("model format", EXPECTED["modelFormatSource"], EXPECTED["modelFormatMatch"],
+            MODEL_LOG[:validates].dig(0, 1, :format, :with))
 
 # --- Generated test: record the description and the assertion arguments. ---
 TEST_LOG = { descriptions: [], assert_equal: [] }
@@ -215,13 +282,8 @@ module ActiveSupport
   end
 end
 
-Dir.mktmpdir("railshx-literal-escaping") do |stub_dir|
-  # The generated test starts with `require "test_helper"`.
-  File.write(File.join(stub_dir, "test_helper.rb"), "")
-  $LOAD_PATH.unshift(stub_dir)
-  load File.join(app_dir, "test/generated/models/hostile_literal_haxe_test.rb")
-  $LOAD_PATH.delete(stub_dir)
-end
+# The generated test starts with `require "test_helper"`.
+load_with_stub_requires(File.join(app_dir, "test/generated/models/hostile_literal_haxe_test.rb"), "test_helper")
 check("test description", [EXPECTED["testDescription"]], TEST_LOG[:descriptions])
 check("test assert_equal arguments", [EXPECTED["testAssertEqual"]], TEST_LOG[:assert_equal])
 
@@ -232,4 +294,4 @@ unless $failures.empty?
   $failures.each { |failure| warn "  - #{failure}" }
   exit 1
 end
-puts "[rails-literal-escaping] Ruby checks passed: ERB render, migration, routes, generated test"
+puts "[rails-literal-escaping] Ruby checks passed: ERB render, hand-built markup, migration, routes, model, generated test"
