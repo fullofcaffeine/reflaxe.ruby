@@ -75,6 +75,10 @@ class RubyASTChildren {
 					elseBody == null ? null : mapStatements(elseBody, ExecutableBody, mapStatement));
 			case RubyWhileStmt(cond, body):
 				RubyWhileStmt(mapExpr(cond), mapStatements(body, ExecutableBody, mapStatement));
+			case RubyDoWhileStmt(cond, body):
+				// The body runs before the condition, so it is mapped first.
+				var mappedBody = mapStatements(body, ExecutableBody, mapStatement);
+				RubyDoWhileStmt(mapExpr(cond), mappedBody);
 		}
 	}
 

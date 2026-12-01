@@ -2,13 +2,6 @@
   "schemaVersion": 1,
   "entries": [
     {
-      "fixture": "anon_field_assign",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Assignment to a field of a typed anonymous structure is emitted as a setter call on a Ruby Hash and raises NoMethodError.",
-      "bead": "haxe_ruby-jlqg.5"
-    },
-    {
       "fixture": "anon_to_string",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -121,13 +114,6 @@
       "bead": "haxe_ruby-jlqg.2"
     },
     {
-      "fixture": "compound_assign_side_effects",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Compound assignment and increment on c().f, a[k++], and a Dynamic field evaluate the target more than one time or give the wrong value.",
-      "bead": "haxe_ruby-jlqg.10"
-    },
-    {
       "fixture": "date_tools_format",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -137,9 +123,9 @@
     {
       "fixture": "ex_o05_loops",
       "profiles": ["ruby_first", "portable"],
-      "status": "COMPILE-FAIL",
-      "reason": "The compiler refuses continue inside a switch in a for loop (TWhile reached value lowering).",
-      "bead": "haxe_ruby-jlqg.11"
+      "status": "DIFF",
+      "reason": "loopClosure: closures made in a loop all see the last value of the captured loop local (the switch break/continue refusal is fixed).",
+      "bead": "haxe_ruby-jlqg.2"
     },
     {
       "fixture": "ex_o09_residual",
@@ -156,13 +142,6 @@
       "bead": "haxe_ruby-jlqg.2"
     },
     {
-      "fixture": "ex_r13_static_init",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "staticFn and staticLam: a call of a function stored in a static field throws.",
-      "bead": "haxe_ruby-jlqg.4"
-    },
-    {
       "fixture": "ex_r16_keys_loop_pairs",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -175,13 +154,6 @@
       "status": "DIFF",
       "reason": "copyInClosure: a closure made in a loop sees the last value of a body-local copy.",
       "bead": "haxe_ruby-jlqg.2"
-    },
-    {
-      "fixture": "ex_r20_null_guard_short_circuit",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "condFieldIncr: v.a++ on a field of an anonymous structure throws (setter call on a Ruby Hash).",
-      "bead": "haxe_ruby-jlqg.5"
     },
     {
       "fixture": "exception_uncaught_exit_status",
@@ -219,13 +191,6 @@
       "bead": "haxe_ruby-jlqg.6"
     },
     {
-      "fixture": "float_literal_forms",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "The Float literals .5 and 5. are emitted as written, which is a Ruby syntax error.",
-      "bead": "haxe_ruby-jlqg.14"
-    },
-    {
       "fixture": "float_to_string",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -238,13 +203,6 @@
       "status": "DIFF",
       "reason": "Local functions and function expressions lose default and optional arguments (ArgumentError), and a skipped optional argument before a default one gives null.",
       "bead": "haxe_ruby-jlqg.8"
-    },
-    {
-      "fixture": "function_valued_fields",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A call of a function stored in a structure, instance, or static field is emitted as a Ruby method call and fails.",
-      "bead": "haxe_ruby-jlqg.4"
     },
     {
       "fixture": "int_modulo_sign",
@@ -263,46 +221,11 @@
       "reason": "Ordinary Haxe Int is not normalized to 32 bits; only haxe.Int32 results wrap."
     },
     {
-      "fixture": "loop_do_while",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "do-while tests the condition before the first run of the body, and one do-while with continue and break stops at another count.",
-      "bead": "haxe_ruby-jlqg.3"
-    },
-    {
-      "fixture": "loop_switch_break_continue",
-      "profiles": ["ruby_first", "portable"],
-      "status": "COMPILE-FAIL",
-      "reason": "The compiler refuses break and continue inside a switch in a for loop (TWhile reached value lowering).",
-      "bead": "haxe_ruby-jlqg.11"
-    },
-    {
-      "fixture": "loop_switch_break_continue_empty",
-      "profiles": ["ruby_first", "portable"],
-      "status": "COMPILE-FAIL",
-      "reason": "The compiler refuses break and continue inside a switch in a for loop over a range (TWhile reached value lowering).",
-      "bead": "haxe_ruby-jlqg.11"
-    },
-    {
-      "fixture": "loop_switch_return",
-      "profiles": ["ruby_first", "portable"],
-      "status": "COMPILE-FAIL",
-      "reason": "The compiler refuses return inside a switch in a for loop (TReturn reached value lowering).",
-      "bead": "haxe_ruby-jlqg.11"
-    },
-    {
       "fixture": "names_case_and_underscore_collision",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "Classes Foo_Bar and FooBar, fields userId and userID, and methods fooBar and foo_bar get the same Ruby names.",
       "bead": "haxe_ruby-jlqg.9"
-    },
-    {
-      "fixture": "names_inline_temp_collision",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A user local named out is overwritten by the temporary of an inlined StringTools.htmlEscape.",
-      "bead": "haxe_ruby-jlqg.14"
     },
     {
       "fixture": "names_leading_underscore",
@@ -401,13 +324,6 @@
       "status": "DIFF",
       "reason": "#if static is true in the Ruby build, although Int, Float, and Bool default to null as on a dynamic target.",
       "bead": "haxe_ruby-jlqg.18"
-    },
-    {
-      "fixture": "while_switch_break_continue",
-      "profiles": ["ruby_first", "portable"],
-      "status": "COMPILE-FAIL",
-      "reason": "The compiler refuses break and continue inside a switch in a while loop (TWhile reached value lowering).",
-      "bead": "haxe_ruby-jlqg.11"
     }
   ]
 }

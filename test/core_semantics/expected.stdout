@@ -1,0 +1,33 @@
+do-while false first: index=11 passes=1
+do-while empty queue: body
+do-while break: step=4
+do-while continue: bodies=3 checks=3
+postfix index call: old=10 values=[11,20,30] calls=1
+prefix index call: now=12 values=[12,20,30] calls=1
+statement index call: values=[11,20,30] calls=1
+postfix index step: old=11 cursor=1 values=[12,20,30]
+index steps: now=29 cursor=3 values=[12,19,29]
+statement field call: count=1 calls=1
+value field call: old=1 now=1 count=1 calls=3
+postfix nested call: old=0 items=[1,0] calls=2
+direct forms: mixed=16 local=6 old=2 count=1 before=1.5 ratio=2.5
+loop switch break/continue: [1,-1]
+loop switch return: two end two
+while switch: 23 23
+diverging branch value: missing given!
+anonymous field call: 1 6
+inferred field call: 3 6
+nested field call: deep
+instance variable call: 3 6
+static variable call: 6
+reassigned variable call: 1
+typed structure: x=6 y=3 old=3 now=3
+inferred structure: count=7 assigned=7
+optional field: limit=5 count=7
+through parameter: hash=42 object=42
+nested and indexed: value=8 x=108 y=3
+through object field: x=6 limit=3
+postfix on call result: old=1 builds=1
+dynamic field: old=7 now=9 n=9
+html escape: out=user-local escapedHtml=kept escaped=&lt;b title=&quot;x&quot;&gt;&amp;&#039; plain=&lt;i&gt;" chosen=&lt;&#039;&gt;&lt;'&gt;
+leading-dot float: 1.5 5.5

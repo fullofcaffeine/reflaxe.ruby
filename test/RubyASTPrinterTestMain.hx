@@ -12,6 +12,8 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeUse;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
+import reflaxe.ruby.compiler.RubyPlaceLowering;
+import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering.RailsActiveRecordGroupCountKeyKind;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 
@@ -158,6 +160,22 @@ class RubyASTPrinterTestMain {
 			printStatement(RubyLoopLowering.compileFor("iterator__hx1", "value", RubyCall(null, "build_iterator", []),
 				[RubyExprStatement(RubyCall(null, "consume", [RubyLocal("value")]))])),
 			"iterator__hx1 = build_iterator()\nwhile iterator__hx1.has_next()\n  value = iterator__hx1.next_()\n  consume(value)\nend\n");
+		eq("post-test loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], false)),
+			"begin\n  work()\nend while more?()\n");
+		eq("pre-test loop", printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true)),
+			"while more?()\n  work()\nend\n");
+		testPlaceLowering();
+		eq("leading-dot float", RubyASTPrinter.printExpr(RubyFloat(".5")), "0.5");
+		eq("trailing-dot float", RubyASTPrinter.printExpr(RubyFloat("5.")), "5.0");
+		eq("plain float", RubyASTPrinter.printExpr(RubyFloat("1.5")), "1.5");
+		var escapeNames = (base:String) -> base;
+		eq("html escape without quotes", RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), null, escapeNames)),
+			'text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")');
+		eq("html escape with quotes", RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), RubyBool(true), escapeNames)),
+			'text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;").gsub("\\"", "&quot;").gsub("\'", "&#039;")');
+		eq("html escape with a run-time flag", RubyASTPrinter.printExpr(RubyStringLowering.htmlEscape(RubyLocal("text"), RubyLocal("quotes"), escapeNames)),
+			'begin\n  escaped_html = text.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")\n  (quotes ? escaped_html.gsub("\\"", "&quot;").gsub("\'", "&#039;") : escaped_html)\nend');
 		eq("structured case", RubyASTPrinter.printExpr(RubyCase(RubyLocal("value"), [
 			{
 				values: [RubyInt("1"), RubyInt("2")],
@@ -233,6 +251,44 @@ class RubyASTPrinterTestMain {
 			"declaration reached an executable");
 		fails("invalid rescue constant", () -> RubyASTPrinter.printExpr(RubyBeginRescue([], [{exceptionClasses: ["bad"], binding: null, body: []}])),
 			"invalid rescue exception constant");
+	}
+
+	/**
+		`++`/`--` evaluate the receiver and index of their target one time. Parts
+		that are not safe to repeat are bound to compiler locals; a direct target
+		keeps the one-line form (null tells the compiler to print it).
+	**/
+	static function testPlaceLowering():Void {
+		var names = ["step_index", "step_previous", "step_receiver"];
+		var allocate = (base:String) -> {
+			eq("place local base", Std.string(names.indexOf(base) != -1), "true");
+			return base;
+		};
+		var runtime = (helper:RubyRuntimeHelper, args:Array<RubyExpr>) -> RubyRuntimeCall(RubyRuntimePlan.select(helper), args);
+		var keep = (value:RubyExpr) -> value;
+		var effectful = NativePlace(RubyIndex(RubyLocal("values"), RubyCall(null, "next_index", [])));
+		eq("statement step binds an effectful index", printStatement(RubyPlaceLowering.stepStatement(effectful, 1, keep, allocate, runtime)),
+			"step_index = next_index()\nvalues[step_index] = (values[step_index] + 1)\n");
+		eq("postfix step yields the previous value", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(effectful, -1, keep, true, allocate, runtime)),
+			"begin\n  step_index = next_index()\n  step_previous = values[step_index]\n  values[step_index] = (step_previous - 1)\n  step_previous\nend");
+		eq("prefix step yields the stored value", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(effectful, 1, keep, false, allocate, runtime)),
+			"begin\n  step_index = next_index()\n  values[step_index] = (values[step_index] + 1)\nend");
+		var bound = RubyAssign(RubyLocal("holder"), RubyCall(null, "build", []));
+		eq("value block splices a bound postfix step",
+			RubyASTPrinter.printExpr(RubyBegin(RubyPlaceLowering.blockValue([bound, RubyNoop],
+				RubyPlaceLowering.stepValue(ReflectivePlace(RubyLocal("holder"), "x"), 1, keep, true, allocate, runtime)))),
+			'begin\n  holder = build()\n  step_previous = HXRuby.reflect_field(holder, "x")\n  HXRuby.reflect_set_field(holder, "x", (step_previous + 1))\n  step_previous\nend');
+		var direct = NativePlace(RubyMember(RubyLocal("counter"), "count"));
+		eq("statement step keeps a direct target", printStatement(RubyPlaceLowering.stepStatement(direct, 1, keep, allocate, runtime)),
+			"counter.count = (counter.count + 1)\n");
+		eq("value step leaves a direct target to the compiler", Std.string(RubyPlaceLowering.stepValue(direct, 1, keep, true, allocate, runtime) == null),
+			"true");
+		var reflective = ReflectivePlace(RubyLocal("options"), "limit");
+		eq("reflective write", printStatement(RubyPlaceLowering.assign(reflective, RubyInt("3"), runtime)), 'HXRuby.reflect_set_field(options, "limit", 3)\n');
+		eq("reflective prefix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, false, allocate, runtime)),
+			'HXRuby.reflect_set_field(options, "limit", (HXRuby.reflect_field(options, "limit") + 1))');
+		eq("reflective postfix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, true, allocate, runtime)),
+			'begin\n  step_previous = HXRuby.reflect_field(options, "limit")\n  HXRuby.reflect_set_field(options, "limit", (step_previous + 1))\n  step_previous\nend');
 	}
 
 	static function printStatement(statement:RubyStatement):String {

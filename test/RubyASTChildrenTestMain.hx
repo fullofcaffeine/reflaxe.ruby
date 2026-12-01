@@ -129,6 +129,8 @@ class RubyASTChildrenTestMain {
 			["comment:if_then@executable", "comment:if_else@executable"]);
 		assertStatementImmediate("while", RubyWhileStmt(local("while_condition"), [RubyComment("while_body")]), ["local:while_condition"],
 			["comment:while_body@executable"]);
+		assertStatementImmediate("do while", RubyDoWhileStmt(local("do_while_condition"), [RubyComment("do_while_body")]), ["local:do_while_condition"],
+			["comment:do_while_body@executable"]);
 	}
 
 	static function testDeterministicPreorderAndRoles():Void {
@@ -262,6 +264,7 @@ class RubyASTChildrenTestMain {
 			case RubyReturn(_): "return";
 			case RubyIfStmt(_, _, _): "if";
 			case RubyWhileStmt(_, _): "while";
+			case RubyDoWhileStmt(_, _): "do-while";
 		}
 	}
 

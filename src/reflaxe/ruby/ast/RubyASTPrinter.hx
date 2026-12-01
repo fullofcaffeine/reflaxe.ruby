@@ -97,6 +97,14 @@ class RubyASTPrinter {
 				lines.push(indent + "while " + renderExpr(cond));
 				writeBody(lines, body, indentLevel + 1);
 				lines.push(indent + "end");
+			case RubyDoWhileStmt(cond, body):
+				lines.push(indent + "begin");
+				writeBody(lines, body, indentLevel + 1);
+				var condLines = splitCodeLines(renderExpr(cond));
+				lines.push(indent + "end while " + condLines[0]);
+				for (line in condLines.slice(1)) {
+					lines.push(indent + line);
+				}
 		}
 	}
 
@@ -395,7 +403,9 @@ class RubyASTPrinter {
 		if (value == null || value.length == 0) {
 			return "0.0";
 		}
-		return StringTools.endsWith(value, ".") ? value + "0" : value;
+		// Haxe accepts `.5` and `5.`; Ruby needs a digit on both sides of the point.
+		var literal = StringTools.startsWith(value, ".") ? "0" + value : value;
+		return StringTools.endsWith(literal, ".") ? literal + "0" : literal;
 	}
 
 	static function splitCodeLines(code:String):Array<String> {
