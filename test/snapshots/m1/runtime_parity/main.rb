@@ -33,7 +33,7 @@ class Main
     return parts.join("")
   end
   def self.show(label, parts)
-    puts(HXRuby.stringify((((((label + " ") + HXRuby.stringify(parts.length)) + " <") + parts.join("|")) + ">")))
+    puts(HXRuby.stringify(((((((label || "null") + " ") + HXRuby.stringify(parts.length)) + " <") + parts.join("|")) + ">")))
   end
   def self.character_access()
     subjects = ["", "abc", "héllo wörld", "яблоко", Main.repeat("ab", Main.count(200)), Main.repeat("éя", Main.count(200))]
@@ -78,7 +78,7 @@ class Main
   end
   def self.string_buffer()
     empty = StringBuf.new()
-    puts(HXRuby.stringify((((("empty " + HXRuby.stringify(empty.get_length())) + " <") + empty.to_string()) + ">")))
+    puts(HXRuby.stringify((((("empty " + HXRuby.stringify(empty.get_length())) + " <") + (empty.to_string() || "null")) + ">")))
     buffer = StringBuf.new()
     missing = nil
     g = 0
@@ -98,14 +98,14 @@ class Main
       buffer.add("|")
     end
     before = buffer.to_string()
-    puts(HXRuby.stringify((((((("buffer " + HXRuby.stringify(buffer.get_length())) + " ") + HXRuby.stringify((buffer.get_length() == before.length))) + " <") + before) + ">")))
+    puts(HXRuby.stringify((((((("buffer " + HXRuby.stringify(buffer.get_length())) + " ") + HXRuby.stringify((buffer.get_length() == before.length))) + " <") + (before || "null")) + ">")))
     buffer.add("tail")
     puts(HXRuby.stringify(((((("after append " + HXRuby.stringify(before.length)) + " ") + HXRuby.stringify(buffer.to_string().length)) + " ") + HXRuby.stringify(buffer.to_string().end_with?("tail")))))
     puts(HXRuby.stringify((("interpolated <" + HXRuby.stringify(buffer)) + ">")))
   end
   def self.describe_match(r)
     pos = r.matched_pos()
-    return (((((((((("[" + r.matched_left()) + "~") + r.matched(0)) + "~") + r.matched_right()) + "@") + HXRuby.stringify(HXRuby.reflect_field(pos, "pos"))) + "+") + HXRuby.stringify(HXRuby.reflect_field(pos, "len"))) + "]")
+    return (((((((((("[" + (r.matched_left() || "null")) + "~") + (r.matched(0) || "null")) + "~") + (r.matched_right() || "null")) + "@") + HXRuby.stringify(HXRuby.reflect_field(pos, "pos"))) + "+") + HXRuby.stringify(HXRuby.reflect_field(pos, "len"))) + "]")
   end
   def self.regex_split_and_map()
     ascii = ["", "a", "banana", "aaa", "xaax", "one, two,,three"]
@@ -121,13 +121,13 @@ class Main
         subject = g1__hx1[g__hx1]
         g__hx1 = (g__hx1 + 1)
         options = "g"
-        id = (((((("/" + pattern) + "/") + options) + " <") + subject) + ">")
+        id = (((((("/" + (pattern || "null")) + "/") + options) + " <") + (subject || "null")) + ">")
         Main.show(("split " + id), EReg.new(pattern, options).split(subject))
-        puts(HXRuby.stringify((((("map " + id) + " <") + EReg.new(pattern, options).map(subject, Main.method(:describe_match))) + ">")))
+        puts(HXRuby.stringify((((("map " + id) + " <") + (EReg.new(pattern, options).map(subject, Main.method(:describe_match)) || "null")) + ">")))
         options__hx1 = ""
-        id__hx1 = (((((("/" + pattern) + "/") + options__hx1) + " <") + subject) + ">")
+        id__hx1 = (((((("/" + (pattern || "null")) + "/") + options__hx1) + " <") + (subject || "null")) + ">")
         Main.show(("split " + id__hx1), EReg.new(pattern, options__hx1).split(subject))
-        puts(HXRuby.stringify((((("map " + id__hx1) + " <") + EReg.new(pattern, options__hx1).map(subject, Main.method(:describe_match))) + ">")))
+        puts(HXRuby.stringify((((("map " + id__hx1) + " <") + (EReg.new(pattern, options__hx1).map(subject, Main.method(:describe_match)) || "null")) + ">")))
       end
     end
     g__hx2 = 0
@@ -140,9 +140,9 @@ class Main
         subject__hx1 = ascii[g__hx3]
         g__hx3 = (g__hx3 + 1)
         options__hx2 = "g"
-        puts(HXRuby.stringify((((((((("map /" + pattern__hx1) + "/") + options__hx2) + " <") + subject__hx1) + "> <") + EReg.new(pattern__hx1, options__hx2).map(subject__hx1, Main.method(:describe_match))) + ">")))
+        puts(HXRuby.stringify((((((((("map /" + (pattern__hx1 || "null")) + "/") + options__hx2) + " <") + (subject__hx1 || "null")) + "> <") + (EReg.new(pattern__hx1, options__hx2).map(subject__hx1, Main.method(:describe_match)) || "null")) + ">")))
         options__hx3 = ""
-        puts(HXRuby.stringify((((((((("map /" + pattern__hx1) + "/") + options__hx3) + " <") + subject__hx1) + "> <") + EReg.new(pattern__hx1, options__hx3).map(subject__hx1, Main.method(:describe_match))) + ">")))
+        puts(HXRuby.stringify((((((((("map /" + (pattern__hx1 || "null")) + "/") + options__hx3) + " <") + (subject__hx1 || "null")) + "> <") + (EReg.new(pattern__hx1, options__hx3).map(subject__hx1, Main.method(:describe_match)) || "null")) + ">")))
       end
     end
     Main.show("split /a*/g <banana>", EReg.new("a*", "g").split("banana"))
@@ -152,7 +152,7 @@ class Main
     Main.show("split //g <>", EReg.new("", "g").split(""))
     Main.show("split /x*/ <>", EReg.new("x*", "").split(""))
     upper = EReg.new("(n)", "g")
-    puts(HXRuby.stringify(("map state " + upper.map("banana", ->(e) { e.matched(1).upcase() }))))
+    puts(HXRuby.stringify(("map state " + (upper.map("banana", ->(e) { e.matched(1).upcase() }) || "null"))))
   end
   def self.string_split()
     Main.show("space", HXRuby.string_split("a b  c", " "))
@@ -197,10 +197,10 @@ class Main
     put_env = Sys.method(:put_env)
     get_env = Sys.method(:get_env)
     put_env.call("HXRUBY_RUNTIME_PARITY", "set")
-    puts(HXRuby.stringify(((((("env " + HXRuby.stringify(get_env.call("HXRUBY_RUNTIME_PARITY"))) + " ") + HXRuby.stringify(ENV["HXRUBY_RUNTIME_PARITY"])) + " ") + HXRuby.stringify(begin
+    puts(HXRuby.stringify(((((("env " + (get_env.call("HXRUBY_RUNTIME_PARITY") || "null")) + " ") + (ENV["HXRUBY_RUNTIME_PARITY"] || "null")) + " ") + (begin
       this1 = Sys.environment()
       this1.get("HXRUBY_RUNTIME_PARITY")
-    end))))
+    end || "null"))))
     puts(HXRuby.stringify(("env missing " + HXRuby.stringify((get_env.call("HXRUBY_RUNTIME_PARITY_MISSING") == nil)))))
     cwd = Sys.method(:get_cwd)
     puts(HXRuby.stringify(((("cwd " + HXRuby.stringify((cwd.call() == Dir.pwd))) + " ") + HXRuby.stringify((cwd.call().length > 0)))))
