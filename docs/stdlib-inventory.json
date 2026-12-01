@@ -63,6 +63,14 @@
       "reason": "Ruby-backed string operations needed by common Haxe code."
     },
     {
+      "id": "std.string_buf",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/StringBuf.hx",
+      "surface": "StringBuf",
+      "reason": "One mutable Ruby String appended with <<; the upstream inline class lowered every append to a full copy (b = b + x)."
+    },
+    {
       "id": "std.array",
       "owner": "std/ruby/_std",
       "status": "implemented",

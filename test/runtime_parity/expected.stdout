@@ -1,0 +1,342 @@
+chars 0 0 true 0
+edge <> <> null null
+chars 3 294 true 5
+edge <> <> null null
+chars 11 1383 true 21
+edge <> <> null null
+chars 6 6513 true 11
+edge <> <> null null
+chars 400 39000 true 799
+edge <> <> null null
+chars 400 267200 true 799
+edge <> <> null null
+substr(0,2) <he>
+substr(1,100) <ello>
+substr(-3,2) <ll>
+substr(-100,2) <he>
+substr(2,0) <>
+substr(2,-1) <ll>
+substr(0,-100) <>
+substr(5,1) <>
+substr(100,1) <>
+substr(1) <ello> substr(-2) <lo>
+fast 101 true
+substr(0,2) <hé>
+substr(1,100) <éllo wörld>
+substr(-3,2) <rl>
+substr(-100,2) <hé>
+substr(2,0) <>
+substr(2,-1) <llo wörl>
+substr(0,-100) <>
+substr(5,1) < >
+substr(100,1) <>
+substr(1) <éllo wörld> substr(-2) <ld>
+fast 233 true
+empty 0 <>
+buffer 75 true <s0truenull[0,1]1.5Aééllo|s1truenull[1,2]1.5Bééllo|s2truenull[2,3]1.5Cééllo|>
+after append 75 79 true
+interpolated <s0truenull[0,1]1.5Aééllo|s1truenull[1,2]1.5Bééllo|s2truenull[2,3]1.5Cééllo|tail>
+split /a/g <> 1 <>
+map /a/g <> <>
+split /a/ <> 1 <>
+map /a/ <> <>
+split /a/g <a> 2 <|>
+map /a/g <a> <[~a~@0+1]>
+split /a/ <a> 2 <|>
+map /a/ <a> <[~a~@0+1]>
+split /a/g <banana> 4 <b|n|n|>
+map /a/g <banana> <b[b~a~nana@1+1]n[ban~a~na@3+1]n[banan~a~@5+1]>
+split /a/ <banana> 2 <b|nana>
+map /a/ <banana> <b[b~a~nana@1+1]nana>
+split /a/g <aaa> 4 <|||>
+map /a/g <aaa> <[~a~aa@0+1][a~a~a@1+1][aa~a~@2+1]>
+split /a/ <aaa> 2 <|aa>
+map /a/ <aaa> <[~a~aa@0+1]aa>
+split /a/g <xaax> 3 <x||x>
+map /a/g <xaax> <x[x~a~ax@1+1][xa~a~x@2+1]x>
+split /a/ <xaax> 2 <x|ax>
+map /a/ <xaax> <x[x~a~ax@1+1]ax>
+split /a/g <one, two,,three> 1 <one, two,,three>
+map /a/g <one, two,,three> <one, two,,three>
+split /a/ <one, two,,three> 1 <one, two,,three>
+map /a/ <one, two,,three> <one, two,,three>
+split /a/g <héllo wörld> 1 <héllo wörld>
+map /a/g <héllo wörld> <héllo wörld>
+split /a/ <héllo wörld> 1 <héllo wörld>
+map /a/ <héllo wörld> <héllo wörld>
+split /a/g <añana> 4 <|ñ|n|>
+map /a/g <añana> <[~a~ñana@0+1]ñ[añ~a~na@2+1]n[añan~a~@4+1]>
+split /a/ <añana> 2 <|ñana>
+map /a/ <añana> <[~a~ñana@0+1]ñana>
+split /a/g <я, ты,,мы> 1 <я, ты,,мы>
+map /a/g <я, ты,,мы> <я, ты,,мы>
+split /a/ <я, ты,,мы> 1 <я, ты,,мы>
+map /a/ <я, ты,,мы> <я, ты,,мы>
+split /,\s*/g <> 1 <>
+map /,\s*/g <> <>
+split /,\s*/ <> 1 <>
+map /,\s*/ <> <>
+split /,\s*/g <a> 1 <a>
+map /,\s*/g <a> <a>
+split /,\s*/ <a> 1 <a>
+map /,\s*/ <a> <a>
+split /,\s*/g <banana> 1 <banana>
+map /,\s*/g <banana> <banana>
+split /,\s*/ <banana> 1 <banana>
+map /,\s*/ <banana> <banana>
+split /,\s*/g <aaa> 1 <aaa>
+map /,\s*/g <aaa> <aaa>
+split /,\s*/ <aaa> 1 <aaa>
+map /,\s*/ <aaa> <aaa>
+split /,\s*/g <xaax> 1 <xaax>
+map /,\s*/g <xaax> <xaax>
+split /,\s*/ <xaax> 1 <xaax>
+map /,\s*/ <xaax> <xaax>
+split /,\s*/g <one, two,,three> 4 <one|two||three>
+map /,\s*/g <one, two,,three> <one[one~, ~two,,three@3+2]two[one, two~,~,three@8+1][one, two,~,~three@9+1]three>
+split /,\s*/ <one, two,,three> 2 <one|two,,three>
+map /,\s*/ <one, two,,three> <one[one~, ~two,,three@3+2]two,,three>
+split /,\s*/g <héllo wörld> 1 <héllo wörld>
+map /,\s*/g <héllo wörld> <héllo wörld>
+split /,\s*/ <héllo wörld> 1 <héllo wörld>
+map /,\s*/ <héllo wörld> <héllo wörld>
+split /,\s*/g <añana> 1 <añana>
+map /,\s*/g <añana> <añana>
+split /,\s*/ <añana> 1 <añana>
+map /,\s*/ <añana> <añana>
+split /,\s*/g <я, ты,,мы> 4 <я|ты||мы>
+map /,\s*/g <я, ты,,мы> <я[я~, ~ты,,мы@1+2]ты[я, ты~,~,мы@5+1][я, ты,~,~мы@6+1]мы>
+split /,\s*/ <я, ты,,мы> 2 <я|ты,,мы>
+map /,\s*/ <я, ты,,мы> <я[я~, ~ты,,мы@1+2]ты,,мы>
+split /(a)(n)?/g <> 1 <>
+map /(a)(n)?/g <> <>
+split /(a)(n)?/ <> 1 <>
+map /(a)(n)?/ <> <>
+split /(a)(n)?/g <a> 2 <|>
+map /(a)(n)?/g <a> <[~a~@0+1]>
+split /(a)(n)?/ <a> 2 <|>
+map /(a)(n)?/ <a> <[~a~@0+1]>
+split /(a)(n)?/g <banana> 4 <b|||>
+map /(a)(n)?/g <banana> <b[b~an~ana@1+2][ban~an~a@3+2][banan~a~@5+1]>
+split /(a)(n)?/ <banana> 2 <b|ana>
+map /(a)(n)?/ <banana> <b[b~an~ana@1+2]ana>
+split /(a)(n)?/g <aaa> 4 <|||>
+map /(a)(n)?/g <aaa> <[~a~aa@0+1][a~a~a@1+1][aa~a~@2+1]>
+split /(a)(n)?/ <aaa> 2 <|aa>
+map /(a)(n)?/ <aaa> <[~a~aa@0+1]aa>
+split /(a)(n)?/g <xaax> 3 <x||x>
+map /(a)(n)?/g <xaax> <x[x~a~ax@1+1][xa~a~x@2+1]x>
+split /(a)(n)?/ <xaax> 2 <x|ax>
+map /(a)(n)?/ <xaax> <x[x~a~ax@1+1]ax>
+split /(a)(n)?/g <one, two,,three> 1 <one, two,,three>
+map /(a)(n)?/g <one, two,,three> <one, two,,three>
+split /(a)(n)?/ <one, two,,three> 1 <one, two,,three>
+map /(a)(n)?/ <one, two,,three> <one, two,,three>
+split /(a)(n)?/g <héllo wörld> 1 <héllo wörld>
+map /(a)(n)?/g <héllo wörld> <héllo wörld>
+split /(a)(n)?/ <héllo wörld> 1 <héllo wörld>
+map /(a)(n)?/ <héllo wörld> <héllo wörld>
+split /(a)(n)?/g <añana> 4 <|ñ||>
+map /(a)(n)?/g <añana> <[~a~ñana@0+1]ñ[añ~an~a@2+2][añan~a~@4+1]>
+split /(a)(n)?/ <añana> 2 <|ñana>
+map /(a)(n)?/ <añana> <[~a~ñana@0+1]ñana>
+split /(a)(n)?/g <я, ты,,мы> 1 <я, ты,,мы>
+map /(a)(n)?/g <я, ты,,мы> <я, ты,,мы>
+split /(a)(n)?/ <я, ты,,мы> 1 <я, ты,,мы>
+map /(a)(n)?/ <я, ты,,мы> <я, ты,,мы>
+split /l+/g <> 1 <>
+map /l+/g <> <>
+split /l+/ <> 1 <>
+map /l+/ <> <>
+split /l+/g <a> 1 <a>
+map /l+/g <a> <a>
+split /l+/ <a> 1 <a>
+map /l+/ <a> <a>
+split /l+/g <banana> 1 <banana>
+map /l+/g <banana> <banana>
+split /l+/ <banana> 1 <banana>
+map /l+/ <banana> <banana>
+split /l+/g <aaa> 1 <aaa>
+map /l+/g <aaa> <aaa>
+split /l+/ <aaa> 1 <aaa>
+map /l+/ <aaa> <aaa>
+split /l+/g <xaax> 1 <xaax>
+map /l+/g <xaax> <xaax>
+split /l+/ <xaax> 1 <xaax>
+map /l+/ <xaax> <xaax>
+split /l+/g <one, two,,three> 1 <one, two,,three>
+map /l+/g <one, two,,three> <one, two,,three>
+split /l+/ <one, two,,three> 1 <one, two,,three>
+map /l+/ <one, two,,three> <one, two,,three>
+split /l+/g <héllo wörld> 3 <hé|o wör|d>
+map /l+/g <héllo wörld> <hé[hé~ll~o wörld@2+2]o wör[héllo wör~l~d@9+1]d>
+split /l+/ <héllo wörld> 2 <hé|o wörld>
+map /l+/ <héllo wörld> <hé[hé~ll~o wörld@2+2]o wörld>
+split /l+/g <añana> 1 <añana>
+map /l+/g <añana> <añana>
+split /l+/ <añana> 1 <añana>
+map /l+/ <añana> <añana>
+split /l+/g <я, ты,,мы> 1 <я, ты,,мы>
+map /l+/g <я, ты,,мы> <я, ты,,мы>
+split /l+/ <я, ты,,мы> 1 <я, ты,,мы>
+map /l+/ <я, ты,,мы> <я, ты,,мы>
+split /[^a]/g <> 1 <>
+map /[^a]/g <> <>
+split /[^a]/ <> 1 <>
+map /[^a]/ <> <>
+split /[^a]/g <a> 1 <a>
+map /[^a]/g <a> <a>
+split /[^a]/ <a> 1 <a>
+map /[^a]/ <a> <a>
+split /[^a]/g <banana> 4 <|a|a|a>
+map /[^a]/g <banana> <[~b~anana@0+1]a[ba~n~ana@2+1]a[bana~n~a@4+1]a>
+split /[^a]/ <banana> 2 <|anana>
+map /[^a]/ <banana> <[~b~anana@0+1]anana>
+split /[^a]/g <aaa> 1 <aaa>
+map /[^a]/g <aaa> <aaa>
+split /[^a]/ <aaa> 1 <aaa>
+map /[^a]/ <aaa> <aaa>
+split /[^a]/g <xaax> 3 <|aa|>
+map /[^a]/g <xaax> <[~x~aax@0+1]aa[xaa~x~@3+1]>
+split /[^a]/ <xaax> 2 <|aax>
+map /[^a]/ <xaax> <[~x~aax@0+1]aax>
+split /[^a]/g <one, two,,three> 16 <|||||||||||||||>
+map /[^a]/g <one, two,,three> <[~o~ne, two,,three@0+1][o~n~e, two,,three@1+1][on~e~, two,,three@2+1][one~,~ two,,three@3+1][one,~ ~two,,three@4+1][one, ~t~wo,,three@5+1][one, t~w~o,,three@6+1][one, tw~o~,,three@7+1][one, two~,~,three@8+1][one, two,~,~three@9+1][one, two,,~t~hree@10+1][one, two,,t~h~ree@11+1][one, two,,th~r~ee@12+1][one, two,,thr~e~e@13+1][one, two,,thre~e~@14+1]>
+split /[^a]/ <one, two,,three> 2 <|ne, two,,three>
+map /[^a]/ <one, two,,three> <[~o~ne, two,,three@0+1]ne, two,,three>
+split /[^a]/g <héllo wörld> 12 <|||||||||||>
+map /[^a]/g <héllo wörld> <[~h~éllo wörld@0+1][h~é~llo wörld@1+1][hé~l~lo wörld@2+1][hél~l~o wörld@3+1][héll~o~ wörld@4+1][héllo~ ~wörld@5+1][héllo ~w~örld@6+1][héllo w~ö~rld@7+1][héllo wö~r~ld@8+1][héllo wör~l~d@9+1][héllo wörl~d~@10+1]>
+split /[^a]/ <héllo wörld> 2 <|éllo wörld>
+map /[^a]/ <héllo wörld> <[~h~éllo wörld@0+1]éllo wörld>
+split /[^a]/g <añana> 3 <a|a|a>
+map /[^a]/g <añana> <a[a~ñ~ana@1+1]a[aña~n~a@3+1]a>
+split /[^a]/ <añana> 2 <a|ana>
+map /[^a]/ <añana> <a[a~ñ~ana@1+1]ana>
+split /[^a]/g <я, ты,,мы> 10 <|||||||||>
+map /[^a]/g <я, ты,,мы> <[~я~, ты,,мы@0+1][я~,~ ты,,мы@1+1][я,~ ~ты,,мы@2+1][я, ~т~ы,,мы@3+1][я, т~ы~,,мы@4+1][я, ты~,~,мы@5+1][я, ты,~,~мы@6+1][я, ты,,~м~ы@7+1][я, ты,,м~ы~@8+1]>
+split /[^a]/ <я, ты,,мы> 2 <|, ты,,мы>
+map /[^a]/ <я, ты,,мы> <[~я~, ты,,мы@0+1], ты,,мы>
+map //g <> <>
+map // <> <>
+map //g <a> <[~~a@0+0]a>
+map // <a> <[~~a@0+0]a>
+map //g <banana> <[~~banana@0+0]b[b~~anana@1+0]a[ba~~nana@2+0]n[ban~~ana@3+0]a[bana~~na@4+0]n[banan~~a@5+0]a>
+map // <banana> <[~~banana@0+0]banana>
+map //g <aaa> <[~~aaa@0+0]a[a~~aa@1+0]a[aa~~a@2+0]a>
+map // <aaa> <[~~aaa@0+0]aaa>
+map //g <xaax> <[~~xaax@0+0]x[x~~aax@1+0]a[xa~~ax@2+0]a[xaa~~x@3+0]x>
+map // <xaax> <[~~xaax@0+0]xaax>
+map //g <one, two,,three> <[~~one, two,,three@0+0]o[o~~ne, two,,three@1+0]n[on~~e, two,,three@2+0]e[one~~, two,,three@3+0],[one,~~ two,,three@4+0] [one, ~~two,,three@5+0]t[one, t~~wo,,three@6+0]w[one, tw~~o,,three@7+0]o[one, two~~,,three@8+0],[one, two,~~,three@9+0],[one, two,,~~three@10+0]t[one, two,,t~~hree@11+0]h[one, two,,th~~ree@12+0]r[one, two,,thr~~ee@13+0]e[one, two,,thre~~e@14+0]e>
+map // <one, two,,three> <[~~one, two,,three@0+0]one, two,,three>
+map /a*/g <> <>
+map /a*/ <> <>
+map /a*/g <a> <[~a~@0+1]>
+map /a*/ <a> <[~a~@0+1]>
+map /a*/g <banana> <[~~banana@0+0]b[b~a~nana@1+1][ba~~nana@2+0]n[ban~a~na@3+1][bana~~na@4+0]n[banan~a~@5+1]>
+map /a*/ <banana> <[~~banana@0+0]banana>
+map /a*/g <aaa> <[~aaa~@0+3]>
+map /a*/ <aaa> <[~aaa~@0+3]>
+map /a*/g <xaax> <[~~xaax@0+0]x[x~aa~x@1+2][xaa~~x@3+0]x>
+map /a*/ <xaax> <[~~xaax@0+0]xaax>
+map /a*/g <one, two,,three> <[~~one, two,,three@0+0]o[o~~ne, two,,three@1+0]n[on~~e, two,,three@2+0]e[one~~, two,,three@3+0],[one,~~ two,,three@4+0] [one, ~~two,,three@5+0]t[one, t~~wo,,three@6+0]w[one, tw~~o,,three@7+0]o[one, two~~,,three@8+0],[one, two,~~,three@9+0],[one, two,,~~three@10+0]t[one, two,,t~~hree@11+0]h[one, two,,th~~ree@12+0]r[one, two,,thr~~ee@13+0]e[one, two,,thre~~e@14+0]e>
+map /a*/ <one, two,,three> <[~~one, two,,three@0+0]one, two,,three>
+map /x*/g <> <>
+map /x*/ <> <>
+map /x*/g <a> <[~~a@0+0]a>
+map /x*/ <a> <[~~a@0+0]a>
+map /x*/g <banana> <[~~banana@0+0]b[b~~anana@1+0]a[ba~~nana@2+0]n[ban~~ana@3+0]a[bana~~na@4+0]n[banan~~a@5+0]a>
+map /x*/ <banana> <[~~banana@0+0]banana>
+map /x*/g <aaa> <[~~aaa@0+0]a[a~~aa@1+0]a[aa~~a@2+0]a>
+map /x*/ <aaa> <[~~aaa@0+0]aaa>
+map /x*/g <xaax> <[~x~aax@0+1][x~~aax@1+0]a[xa~~ax@2+0]a[xaa~x~@3+1]>
+map /x*/ <xaax> <[~x~aax@0+1]aax>
+map /x*/g <one, two,,three> <[~~one, two,,three@0+0]o[o~~ne, two,,three@1+0]n[on~~e, two,,three@2+0]e[one~~, two,,three@3+0],[one,~~ two,,three@4+0] [one, ~~two,,three@5+0]t[one, t~~wo,,three@6+0]w[one, tw~~o,,three@7+0]o[one, two~~,,three@8+0],[one, two,~~,three@9+0],[one, two,,~~three@10+0]t[one, two,,t~~hree@11+0]h[one, two,,th~~ree@12+0]r[one, two,,thr~~ee@13+0]e[one, two,,thre~~e@14+0]e>
+map /x*/ <one, two,,three> <[~~one, two,,three@0+0]one, two,,three>
+map /$/g <> <>
+map /$/ <> <>
+map /$/g <a> <a[a~~@1+0]>
+map /$/ <a> <a[a~~@1+0]>
+map /$/g <banana> <banana[banana~~@6+0]>
+map /$/ <banana> <banana[banana~~@6+0]>
+map /$/g <aaa> <aaa[aaa~~@3+0]>
+map /$/ <aaa> <aaa[aaa~~@3+0]>
+map /$/g <xaax> <xaax[xaax~~@4+0]>
+map /$/ <xaax> <xaax[xaax~~@4+0]>
+map /$/g <one, two,,three> <one, two,,three[one, two,,three~~@15+0]>
+map /$/ <one, two,,three> <one, two,,three[one, two,,three~~@15+0]>
+map /^/g <> <>
+map /^/ <> <>
+map /^/g <a> <[~~a@0+0]a>
+map /^/ <a> <[~~a@0+0]a>
+map /^/g <banana> <[~~banana@0+0]banana>
+map /^/ <banana> <[~~banana@0+0]banana>
+map /^/g <aaa> <[~~aaa@0+0]aaa>
+map /^/ <aaa> <[~~aaa@0+0]aaa>
+map /^/g <xaax> <[~~xaax@0+0]xaax>
+map /^/ <xaax> <[~~xaax@0+0]xaax>
+map /^/g <one, two,,three> <[~~one, two,,three@0+0]one, two,,three>
+map /^/ <one, two,,three> <[~~one, two,,three@0+0]one, two,,three>
+map /\b/g <> <>
+map /\b/ <> <>
+map /\b/g <a> <[~~a@0+0]a>
+map /\b/ <a> <[~~a@0+0]a>
+map /\b/g <banana> <[~~banana@0+0]banana[banana~~@6+0]>
+map /\b/ <banana> <[~~banana@0+0]banana>
+map /\b/g <aaa> <[~~aaa@0+0]aaa[aaa~~@3+0]>
+map /\b/ <aaa> <[~~aaa@0+0]aaa>
+map /\b/g <xaax> <[~~xaax@0+0]xaax[xaax~~@4+0]>
+map /\b/ <xaax> <[~~xaax@0+0]xaax>
+map /\b/g <one, two,,three> <[~~one, two,,three@0+0]one[one~~, two,,three@3+0], [one, ~~two,,three@5+0]two[one, two~~,,three@8+0],,[one, two,,~~three@10+0]three[one, two,,three~~@15+0]>
+map /\b/ <one, two,,three> <[~~one, two,,three@0+0]one, two,,three>
+map /(?=n)/g <> <>
+map /(?=n)/ <> <>
+map /(?=n)/g <a> <a>
+map /(?=n)/ <a> <a>
+map /(?=n)/g <banana> <ba[ba~~nana@2+0]na[bana~~na@4+0]na>
+map /(?=n)/ <banana> <ba[ba~~nana@2+0]nana>
+map /(?=n)/g <aaa> <aaa>
+map /(?=n)/ <aaa> <aaa>
+map /(?=n)/g <xaax> <xaax>
+map /(?=n)/ <xaax> <xaax>
+map /(?=n)/g <one, two,,three> <o[o~~ne, two,,three@1+0]ne, two,,three>
+map /(?=n)/ <one, two,,three> <o[o~~ne, two,,three@1+0]ne, two,,three>
+split /a*/g <banana> 7 <|b||n||n|>
+split /x*/g <xaax> 5 <||a|a|>
+split /$/g <banana> 2 <banana|>
+split /^/g <banana> 2 <|banana>
+split //g <> 1 <>
+split /x*/ <> 1 <>
+map state baNaNa
+space 4 <a|b||c>
+space edges 3 <|a|>
+space tab 2 <a	b|c>
+two spaces 2 <a|b>
+empty receiver 1 <>
+empty both 0 <>
+characters 3 <a|b|c>
+trailing 3 <a|b|>
+only separator 2 <|>
+pow(2,-1)==0.5 true
+pow(2,-1)*4 2
+pow(0,-1) infinite true
+pow(2,10) 1024
+pow(10,400) infinite true
+pow(-8,1/3) nan true
+sin(1e-13) nonzero true
+sin(1e-13) equals input true
+cos(1e-7) below one true
+sin(pi) nonzero true
+int(-1.9) -1
+int(nan) 0
+int(-inf) 0
+iter one
+iter two
+printed 12null
+time value true
+cpu time value true
+env set set set
+env missing true
+cwd true true
+args true
+command 3 0 4
+sleep true

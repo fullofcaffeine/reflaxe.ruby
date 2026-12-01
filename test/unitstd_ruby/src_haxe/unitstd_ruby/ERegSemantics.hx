@@ -29,5 +29,31 @@ class ERegSemantics {
 		});
 		Assert.isTrue(mapped == "aBC", "EReg.map should replace through callback output");
 		Assert.isTrue(seen == "bc:a:", "EReg.map callback should observe current match state");
+
+		// Empty matches in `split`. Haxe targets disagree here, so the Ruby rule
+		// is asserted in this Ruby-only lane and not against the interpreter
+		// (see the `split` documentation in `std/ruby/_std/EReg.hx`).
+		Assert.sameArray(["", "a", "b"], ~//g.split("ab"), "EReg.split keeps the character it steps over after an empty match");
+		Assert.sameArray(["", "ab"], ~//.split("ab"), "EReg.split without g splits once at an empty match");
+		Assert.sameArray(["ba", "na", "na"], ~/(?=n)/g.split("banana"), "EReg.split adds one boundary for each empty match");
+		Assert.sameArray([""], ~//g.split(""), "EReg.split of an empty string returns one empty field");
+		Assert.sameArray(["", "é", "я"], ~//g.split("éя"), "EReg.split steps over one whole non-ASCII character");
+
+		// `map` never searches at the end of the string, like Haxe's generic
+		// implementation: no callback for the empty match after the last character.
+		var calls = 0;
+		var spaced = ~//g.map("éя", function(e) {
+			calls++;
+			return "-";
+		});
+		Assert.isTrue(spaced == "-é-я", "EReg.map steps over one whole non-ASCII character after an empty match");
+		Assert.isTrue(calls == 2, "EReg.map does not match at the end of the string");
+
+		var positions:Array<Int> = [];
+		~/я/g.map("éяéя", function(e) {
+			positions.push(e.matchedPos().pos);
+			return e.matchedLeft().length + ":" + e.matchedRight().length;
+		});
+		Assert.sameArray([1, 3], positions, "EReg.map reports character positions for non-ASCII text");
 	}
 }

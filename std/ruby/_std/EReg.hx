@@ -58,15 +58,28 @@ class EReg {
 			s, pos, len);
 	}
 
+	/**
+		Splits `s` around the matches: the first one, or all with the `g` flag.
+
+		The scan is the one Haxe's generic `EReg.map` defines: search from the
+		current offset; after an empty match step over one character so the scan
+		always advances; never search at the end of the string. All positions are
+		byte offsets (`byteindex`, `byteoffset`, `byteslice`), which Ruby answers
+		without counting characters, so the whole split is linear.
+
+		Matches that consume text behave the same on every Haxe target. Fields
+		around an empty match are not portable between targets, so this target
+		keeps two rules: the skipped character stays in the next field (joining
+		the fields with the matched texts always rebuilds `s`), and an empty match
+		adds exactly one boundary. The Haxe interpreter differs in both:
+		`~//g.split("ab")` is `["", "a", ""]` there (the last character is lost)
+		and `["", "a", "b"]` here; `~/(?=n)/g.split("banana")` is
+		`["ba", "", "na", "", "na"]` there and `["ba", "na", "na"]` here, which is
+		also the JavaScript result.
+	**/
 	public function split(s:String):Array<String> {
-		if (!global) {
-			if (!match(s)) {
-				return [s];
-			}
-			return [matchedLeft(), matchedRight()];
-		}
 		return
-			cast untyped __ruby__("(begin parts = []; offset = 0; string = {0}; while offset <= string.length; match = @native_regex.match(string, offset); break if match.nil?; parts << string[offset...match.begin(0)].to_s; next_offset = match.end(0); if next_offset == offset; offset += 1; else offset = next_offset; end; end; parts << string[offset..].to_s; parts end)",
+			cast untyped __ruby__("(begin parts = []; string = {0}; limit = string.bytesize; search = 0; copy = 0; while search < limit; break if string.byteindex(@native_regex, search).nil?; start, finish = Regexp.last_match.byteoffset(0); parts << string.byteslice(copy, start - copy); if finish == start; copy = start; search = start + (start < limit ? string.byteslice(start, 8)[0].bytesize : 1); else; copy = finish; search = finish; end; break unless @global; end; parts << string.byteslice(copy, limit - copy); parts end)",
 			s);
 	}
 
@@ -77,9 +90,17 @@ class EReg {
 			s, by, limit);
 	}
 
+	/**
+		Replaces the first match, or all with the `g` flag, by the callback result.
+
+		This is Haxe's generic `EReg.map` scan (see `split`) on byte offsets, so it
+		is linear. Before each callback the match state is updated, so `matched`,
+		`matchedLeft`, `matchedRight` and `matchedPos` describe the current match
+		relative to the whole of `s`.
+	**/
 	public function map(s:String, f:EReg->String):String {
 		return
-			untyped __ruby__("(begin out = +''; offset = 0; string = {0}; while offset <= string.length; match = @native_regex.match(string, offset); break if match.nil?; @last_string = string; @last_offset = 0; @match = match; out << string[offset...match.begin(0)].to_s; out << {1}.call(self).to_s; if !@global; out << string[match.end(0)..].to_s; return out; end; if match.end(0) == offset; out << string[match.end(0), 1].to_s; offset = match.end(0) + 1; else offset = match.end(0); end; end; out << string[offset..].to_s; out end)",
+			untyped __ruby__("(begin out = +''; string = {0}; limit = string.bytesize; search = 0; copy = 0; while search < limit; break if string.byteindex(@native_regex, search).nil?; match = Regexp.last_match; start, finish = match.byteoffset(0); out << string.byteslice(copy, start - copy); @last_string = string; @last_offset = 0; @match = match; out << {1}.call(self).to_s; if finish == start; copy = start; search = start + (start < limit ? string.byteslice(start, 8)[0].bytesize : 1); else; copy = finish; search = finish; end; break unless @global; end; out << string.byteslice(copy, limit - copy); out end)",
 			s, f);
 	}
 

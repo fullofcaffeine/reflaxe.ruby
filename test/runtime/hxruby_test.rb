@@ -159,6 +159,14 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal -1, HXRuby.string_last_index_of("abc", "z")
     assert_equal ["a", "b", ""], HXRuby.string_split("a,b,", ",")
     assert_equal ["a", "b"], HXRuby.string_split("ab", "")
+    # Ruby's split(" ") is a whitespace mode; Haxe splits on each single space.
+    assert_equal ["a", "b", "", "c"], HXRuby.string_split("a b  c", " ")
+    assert_equal ["", "a", ""], HXRuby.string_split(" a ", " ")
+    assert_equal ["a\tb", "c"], HXRuby.string_split("a\tb c", " ")
+    assert_equal ["a", "b"], HXRuby.string_split("a  b", "  ")
+    # Ruby returns [] for an empty receiver; Haxe returns one empty field.
+    assert_equal [""], HXRuby.string_split("", ",")
+    assert_equal [], HXRuby.string_split("", "")
     assert_equal "bc", HXRuby.string_substring("abcd", 1, 3)
     assert_equal "bc", HXRuby.string_substring("abcd", 3, 1)
     assert_equal "ab", HXRuby.string_substring("abcd", -2, 2)
@@ -367,9 +375,15 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal 0, HXRuby.math_round(-0.5)
     assert_equal 1, HXRuby.math_round(0.5)
     assert_equal 3.0, HXRuby.math_unary(:sqrt, 9)
-    assert_equal 0.0, HXRuby.math_unary(:sin, Math::PI)
-    assert_equal 0.0, HXRuby.math_unary(:cos, Math::PI / 2)
+    # Results are the platform's IEEE values, as on every other Haxe target.
+    # They are not rounded to 0 or 1: sin(1e-13) is 1e-13, not 0.
+    assert_equal Math.sin(Math::PI), HXRuby.math_unary(:sin, Math::PI)
+    assert_in_delta 0.0, HXRuby.math_unary(:sin, Math::PI), 1.0e-15
+    assert_in_delta 0.0, HXRuby.math_unary(:cos, Math::PI / 2), 1.0e-15
     assert_equal(-1.0, HXRuby.math_unary(:sin, Math::PI * 3 / 2))
+    assert_equal 1.0e-13, HXRuby.math_unary(:sin, 1.0e-13)
+    assert_operator HXRuby.math_unary(:cos, 1.0e-7), :<, 1.0
+    assert_equal 1.0e-13, HXRuby.math_binary(:atan2, 1.0e-13, 1.0)
     assert HXRuby.math_nan?(HXRuby.math_unary(:sqrt, -1))
     assert HXRuby.math_nan?(Float::NAN)
     refute HXRuby.math_nan?(1)
@@ -385,5 +399,145 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal(-Float::INFINITY, HXRuby.math_ffloor(-Float::INFINITY))
     assert HXRuby.math_nan?(HXRuby.math_fceil(Float::NAN))
     assert_equal 2.0, HXRuby.math_fround(1.5)
+  end
+
+  def test_math_pow_is_float_arithmetic
+    # Ruby Integer#** returns a Rational for a negative exponent.
+    assert_equal 0.5, HXRuby.math_pow(2, -1)
+    assert_instance_of Float, HXRuby.math_pow(2, -1)
+    assert_instance_of Float, HXRuby.math_pow(2, 3)
+    assert_equal 8.0, HXRuby.math_pow(2, 3)
+    assert_equal Float::INFINITY, HXRuby.math_pow(0, -1)
+    assert_equal Float::INFINITY, HXRuby.math_pow(10, 400)
+    assert_in_delta 1.4142135623730951, HXRuby.math_pow(2, 0.5), 1.0e-15
+    assert HXRuby.math_nan?(HXRuby.math_pow(-8, 1.0 / 3))
+    assert HXRuby.math_nan?(HXRuby.math_pow(Float::NAN, 2))
+  end
+
+  # The walk that `string_char_at`, `string_char_code_at` and `string_substr`
+  # used before they got indexed fast paths. It is kept here as the reference:
+  # the fast paths must return exactly what the walk returns, for every string
+  # and every position, including the UTF-16 positions of characters outside
+  # the Basic Multilingual Plane.
+  module ReferenceStringWalk
+    module_function
+
+    def char_at(value, position)
+      index = position.to_i
+      return "" if index.negative?
+
+      value.to_s.each_char.with_index { |char, offset| return char if offset == index }
+      ""
+    end
+
+    def char_code_at(value, position)
+      target = position.to_i
+      return nil if target.negative?
+
+      offset = 0
+      value.to_s.each_char do |char|
+        code = char.ord
+        if code > 0xffff
+          return 0xd800 + ((code - 0x10000) >> 10) if offset == target
+          return 0xdc00 + ((code - 0x10000) & 0x3ff) if offset + 1 == target
+
+          offset += 2
+        else
+          return code if offset == target
+
+          offset += 1
+        end
+      end
+      nil
+    end
+
+    def substr(value, position, count = nil)
+      string = value.to_s
+      total_units = string.each_char.sum { |char| char.ord > 0xffff ? 2 : 1 }
+      start = position.to_i
+      start = total_units + start if start.negative?
+      start = 0 if start.negative?
+      return "" if start >= total_units
+
+      finish = nil
+      unless count.nil?
+        count_units = count.to_i
+        finish = count_units.negative? ? total_units + count_units : start + count_units
+      end
+      return "" if !finish.nil? && finish <= start
+
+      out = +""
+      offset = 0
+      string.each_char do |char|
+        units = char.ord > 0xffff ? 2 : 1
+        next_offset = offset + units
+        out << char if next_offset > start && (finish.nil? || offset < finish)
+        offset = next_offset
+      end
+      out
+    end
+  end
+
+  # Short strings and strings longer than the cache threshold, in each class
+  # the runtime treats differently: ASCII, Basic Multilingual Plane only, with
+  # characters outside it, and binary bytes.
+  def string_access_subjects
+    seeds = ["", "abc", "héllo wörld", "яблоко", "a😀b", "😀😀", "é😀я𠜎z", "\xC3\xA9\xFF".b]
+    long = seeds.reject(&:empty?).map { |seed| seed * (HXRuby::STRING_UNIT_CACHE_MIN_BYTES / seed.bytesize + 2) }
+    seeds + long
+  end
+
+  def test_string_access_fast_paths_match_the_reference_walk
+    string_access_subjects.each do |subject|
+      edge = subject.length * 2 + 2
+      positions = ((-3..7).to_a + ((edge - 6)..edge).to_a + [subject.length - 1, subject.length]).uniq
+      # Each subject is checked twice so the second pass reads the cached scan.
+      2.times do
+        positions.each do |position|
+          assert_equal ReferenceStringWalk.char_at(subject, position), HXRuby.string_char_at(subject, position),
+            "charAt(#{position}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
+          expected_code = ReferenceStringWalk.char_code_at(subject, position)
+          if expected_code.nil?
+            assert_nil HXRuby.string_char_code_at(subject, position)
+          else
+            assert_equal expected_code, HXRuby.string_char_code_at(subject, position),
+              "charCodeAt(#{position}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
+          end
+          [nil, -100, -2, -1, 0, 1, 2, 3, edge].each do |count|
+            assert_equal ReferenceStringWalk.substr(subject, position, count), HXRuby.string_substr(subject, position, count),
+              "substr(#{position}, #{count.inspect}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
+          end
+        end
+      end
+    end
+  end
+
+  def test_string_access_keeps_non_string_and_nil_inputs
+    assert_equal "", HXRuby.string_char_at(nil, 0)
+    assert_nil HXRuby.string_char_code_at(nil, 0)
+    assert_equal "", HXRuby.string_substr(nil, 0, 2)
+    assert_equal "2", HXRuby.string_char_at(123, 1)
+    assert_equal 50, HXRuby.string_char_code_at(123, 1)
+    assert_equal "23", HXRuby.string_substr(123, 1)
+    assert_equal "b", HXRuby.string_char_at("abc", 1.9)
+  end
+
+  def test_string_unit_cache_rescans_a_string_that_changed_size
+    text = +("é" * HXRuby::STRING_UNIT_CACHE_MIN_BYTES)
+    assert HXRuby.string_units_match_characters?(text)
+    assert_equal 233, HXRuby.string_char_code_at(text, 1)
+
+    # A native Ruby caller grows the same String object with an emoji, which
+    # takes two UTF-16 units. The cached answer must not be reused.
+    text.prepend("😀")
+    refute HXRuby.string_units_match_characters?(text)
+    assert_equal 0xDE00, HXRuby.string_char_code_at(text, 1)
+    assert_equal 233, HXRuby.string_char_code_at(text, 2)
+    assert_equal "é", HXRuby.string_substr(text, 2, 1)
+  end
+
+  def test_stringify_returns_strings_unchanged
+    text = "plain"
+    assert_same text, HXRuby.stringify(text)
   end
 end
