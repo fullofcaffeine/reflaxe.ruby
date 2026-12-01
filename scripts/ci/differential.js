@@ -117,7 +117,7 @@ function loadKnown(fixtureNames) {
       if (typeof entry.doc !== "string" || !existsSync(join(root, entry.doc.split("#")[0]))) throw new SetupError(`${label} is intentional and needs a doc reference to an existing file`);
     } else {
       if (entry.intentional !== undefined || entry.doc !== undefined) throw new SetupError(`${label}: only an entry with "intentional": true takes a doc reference`);
-      if (typeof entry.bead !== "string" || entry.bead.trim() === "") throw new SetupError(`${label} needs a bead id (or "TBD")`);
+      if (typeof entry.bead !== "string" || !/^(?:haxe_ruby-[a-z0-9]+(?:\.[0-9]+)*|TBD)$/.test(entry.bead)) throw new SetupError(`${label} needs a bead id such as haxe_ruby-jlqg.6 (or "TBD")`);
     }
     for (const profile of entry.profiles) {
       if (!profiles.includes(profile)) throw new SetupError(`${label} names unknown profile '${profile}'`);
@@ -135,10 +135,17 @@ function runProcess(command, args, { cwd, timeoutMs }) {
     const stdout = [];
     const stderr = [];
     let timedOut = false;
-    const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    // In CI `haxe` is the lix shim, a Node process that starts the real compiler. Killing only the
+    // shim leaves the compiler running with the pipes open, so `close` never fires. Start the child
+    // in its own process group and stop the whole group on timeout.
+    const child = spawn(command, args, { cwd, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill("SIGKILL");
+      try {
+        process.kill(process.platform === "win32" ? child.pid : -child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
     }, timeoutMs);
     child.stdout.on("data", (chunk) => stdout.push(chunk));
     child.stderr.on("data", (chunk) => stderr.push(chunk));
@@ -162,6 +169,22 @@ function runProcess(command, args, { cwd, timeoutMs }) {
  * Stdout plus a stable exit-status line, so both compare as one text. A
  * missing final newline is made visible instead of joining the marker line.
  */
+/** The message of the oracle's uncaught exception: `Main.hx:5: characters 3-8 : Uncaught exception MESSAGE`. */
+function oracleUncaughtMessage(stderr) {
+  const match = /: Uncaught exception (.*)$/m.exec(stderr);
+  return match ? match[1] : null;
+}
+
+/**
+ * The message of Ruby's uncaught exception, from the first stderr line
+ * `FILE:LINE:in 'METHOD': MESSAGE (CLASS)`. Later lines can quote the source line,
+ * which contains the literal message, so only the first line counts.
+ */
+function rubyUncaughtMessage(stderr) {
+  const match = /^.+?:\d+:in [`'][^']*': (.*) \(([A-Za-z0-9_:]+)\)$/.exec(stderr.split("\n", 1)[0]);
+  return match ? match[1] : null;
+}
+
 function observation(result) {
   const newline = result.stdout === "" || result.stdout.endsWith("\n") ? "" : "\n[no newline at end of stdout]\n";
   return `${result.stdout}${newline}[exit status ${result.status}]\n`;
@@ -233,6 +256,13 @@ async function runFixture(name, options) {
       result.status = "TIMEOUT";
       result.stage = "ruby";
       result.detail = stderrDetail;
+    } else if (actual === expected && oracleUncaughtMessage(oracle.stderr) !== null
+      && rubyUncaughtMessage(ruby.stderr) !== oracleUncaughtMessage(oracle.stderr)) {
+      // Same stdout and exit status, but the interpreter stopped on an uncaught exception and Ruby
+      // stopped on a different one (for example a NameError in the generated code), or on none.
+      result.status = "DIFF";
+      result.stage = "ruby";
+      result.detail = `--- uncaught exception: interp ${JSON.stringify(oracleUncaughtMessage(oracle.stderr))}, ruby ${JSON.stringify(rubyUncaughtMessage(ruby.stderr))}\n${stderrDetail}`;
     } else if (actual !== expected) {
       // 4. Compare the two observations byte for byte.
       const diff = spawnSync("diff", ["-u", "-L", "interp", "-L", `ruby (${profile})`, join(work, "oracle.out"), join(dir, "ruby.out")], { encoding: "utf8" });

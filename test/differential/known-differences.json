@@ -184,6 +184,13 @@
       "bead": "haxe_ruby-jlqg.5"
     },
     {
+      "fixture": "exception_uncaught_exit_status",
+      "profiles": ["ruby_first", "portable"],
+      "status": "DIFF",
+      "reason": "An uncaught haxe.Exception stops Ruby with a NameError for the missing constant Haxe::Exception_, not with the exception message.",
+      "bead": "haxe_ruby-jlqg.6"
+    },
+    {
       "fixture": "exception_message",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",

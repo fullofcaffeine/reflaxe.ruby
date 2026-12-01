@@ -7,7 +7,9 @@ runs every program two ways and compares the results:
 2. Compiled to Ruby by this compiler, once for each profile (`ruby_first` and
    `portable`), then run with `ruby run.rb`.
 
-The standard output and the exit status must be the same, byte for byte.
+The standard output and the exit status must be the same, byte for byte. When
+the interpreter stops on an uncaught exception, Ruby must also stop on an
+uncaught exception with the same message (the first line of Ruby's stderr).
 
 A compiler bug can produce Ruby that loads without an error and still computes
 a wrong value. Snapshot tests compare generated text, so they accept such code.
@@ -166,7 +168,8 @@ with these areas:
   `Sys.println`, so that an edit does not change the expected text.
 - **Interpreter exit status.** A fixture can exit with a status other than 0
   (`Sys.exit(3)`, an uncaught `throw`). A fixture that the interpreter cannot
-  compile is an `ORACLE-FAIL`.
+  compile is an `ORACLE-FAIL`. After an uncaught `throw`, the message must
+  match too, so a Ruby crash at the same point is not counted as a match.
 
 The lane does not prove these things: effects that the program does not print,
 stderr text, timing, and code that no fixture runs.
