@@ -2,7 +2,7 @@
 
 const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } = require("node:fs");
 const { delimiter, join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { tmpdir } = require("node:os");
 
 const root = resolve(__dirname, "..", "..");
@@ -12,12 +12,6 @@ const generatedSourceRoot = join(outputRoot, "src_haxe");
 const rubyOutput = join(outputRoot, "ruby");
 const script = join(root, "scripts", "rbs", "generate-extern.rb");
 const snapshot = join(root, "test", "snapshots", "m1", "rbs_generator", "generated", "rbs", "FixtureCatalog.hx");
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 function fail(message) {
   console.error(`[rbs-generator] ERROR: ${message}`);

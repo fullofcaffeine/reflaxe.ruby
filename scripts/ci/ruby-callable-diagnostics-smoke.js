@@ -2,16 +2,10 @@
 
 const { existsSync, mkdirSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const generatedRoot = join(root, "test", ".generated", "ruby_callable_diagnostics");
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
 
 if (!reflaxeSrc) {

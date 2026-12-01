@@ -2,19 +2,13 @@
 
 const { existsSync, readFileSync, readdirSync, rmSync, statSync } = require("node:fs");
 const { join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const exampleDir = join(root, "examples", "rubyhx_cli");
 const fixtureDir = join(root, "test", "fixtures", "rubyhx_cli");
 const outputDir = join(root, "test", ".generated", "rubyhx_cli");
 const invalidOutputDir = join(root, "test", ".generated", "rubyhx_cli_invalid");
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 function fail(message) {
   console.error(`[rubyhx-cli] ERROR: ${message}`);

@@ -2,15 +2,10 @@
 
 const { existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } = require("node:fs");
 const { join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "controller_generator");
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 rmSync(outputDir, { force: true, recursive: true });
 
@@ -186,6 +181,7 @@ function compileWithFirstAvailableReflaxe(rubyOutput) {
     if (result.status === 0) {
       return true;
     }
+    reportHaxeFailure(result);
   }
   return false;
 }

@@ -2,7 +2,7 @@
 
 const { existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const exampleDir = join(root, "examples", "shared_domain");
@@ -10,12 +10,6 @@ const outputRoot = join(root, "test", ".generated", "full_stack_shared_behavior"
 const rubyOutputDir = join(outputRoot, "ruby");
 const javascriptOutput = join(outputRoot, "javascript", "main.js");
 const expectedOutput = readFileSync(join(exampleDir, "expected.jsonl"), "utf8");
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -66,6 +60,7 @@ function compileRuby() {
     if (result.status === 0) {
       return;
     }
+    reportHaxeFailure(result);
   }
   fail("Unable to compile the Ruby vector runner through Reflaxe.");
 }

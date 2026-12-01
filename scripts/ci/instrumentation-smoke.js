@@ -2,7 +2,7 @@
 
 const { existsSync, mkdirSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "instrumentation");
@@ -11,11 +11,6 @@ const invalidSourceDir = join(root, "test", ".generated", "instrumentation_inval
 const invalidOutputDir = join(root, "test", ".generated", "instrumentation_invalid_out");
 const invalidSubscriptionSourceDir = join(root, "test", ".generated", "instrumentation_invalid_subscription_src");
 const invalidSubscriptionOutputDir = join(root, "test", ".generated", "instrumentation_invalid_subscription_out");
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(invalidSourceDir, { force: true, recursive: true });

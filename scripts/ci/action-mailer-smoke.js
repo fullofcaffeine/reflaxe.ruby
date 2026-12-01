@@ -10,7 +10,7 @@ const {
   writeFileSync,
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_mailer");
@@ -20,12 +20,6 @@ const invalidSourceDir = join(root, "test", ".generated", "action_mailer_invalid
 const invalidOutputDir = join(root, "test", ".generated", "action_mailer_invalid_out");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 let currentStage = "startup";
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {

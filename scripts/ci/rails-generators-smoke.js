@@ -2,7 +2,7 @@
 
 const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { tmpdir } = require("node:os");
 
 const root = resolve(__dirname, "..", "..");
@@ -261,11 +261,6 @@ function generatedMailerCompileSmoke() {
       ].join("\n"),
     );
 
-    const reflaxeCandidates = [
-      join(root, "vendor", "reflaxe", "src"),
-      join(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-      join(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-    ];
     const reflaxeSrc = reflaxeCandidates.find((candidate) => existsSync(join(candidate, "reflaxe", "ReflectCompiler.hx")));
     assert(reflaxeSrc, "unable to find vendored Reflaxe source for generated mailer compile smoke");
 
