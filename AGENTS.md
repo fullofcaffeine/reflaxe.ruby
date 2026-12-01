@@ -9,8 +9,29 @@ bd ready              # Find available work
 bd show <id>          # View issue details
 bd update <id> --status in_progress  # Claim work
 bd close <id>         # Complete work
-git push              # Share code plus auto-exported .beads/issues.jsonl changes
+git push -u origin <branch>  # Share a work branch (never push main: see Landing Work)
 ```
+
+The current plan is [`docs/plan.md`](docs/plan.md): it lists the open epics in
+priority order, and Beads owns the detail. The latest full review and its
+finding register are in
+[`docs/reviews/2026-11-29-full-review.md`](docs/reviews/2026-11-29-full-review.md).
+
+## Everyday Commands
+
+```bash
+npm run test:<owner>          # Smallest semantic-owner test for the change (R0)
+npm run test:change-impact-explain -- --path <path>   # Which owners a path affects
+npm run test:agent-smoke      # Fast repository canary (R1)
+npm run test:snapshots        # Generated-code contract (primary codegen gate)
+npm test                      # Full local matrix (long; CI runs it on every PR)
+```
+
+Compile one pure-Ruby fixture directory without npm (from the repo root):
+`haxe -D ruby_output=OUT -D reflaxe_runtime -cp src -cp FIXTURE -cp vendor/reflaxe/src --macro "reflaxe.ruby.CompilerBootstrap.Start()" --macro "reflaxe.ruby.CompilerInit.Start()" -main Main`, then `ruby OUT/run.rb`.
+Compare against the Haxe oracle with `haxe -main Main --interp` run inside the
+fixture directory. See `docs/development.md` for the repository map and
+`docs/testing-strategy.md` for feedback rings.
 
 `bd 1.0.4` is Dolt-backed locally; the ignored `.beads/embeddeddolt`/database files are the working store for CLI commands. This repo does not currently configure or require a Dolt remote. Instead, `bd` auto-exports issue state to the tracked `.beads/issues.jsonl`, and that JSONL file is the git-reviewed interchange artifact. Commit bead JSONL changes together with the code/docs they describe and share them through normal `git push`. Current `bd` versions do not provide a top-level `bd sync` command here; do not add it back. If local `bd` commands cannot see issues after a fresh clone or tool upgrade, hydrate the local ignored database from the tracked export with `bd bootstrap --yes` or `bd import .beads/issues.jsonl`.
 
@@ -52,13 +73,19 @@ When the hooks first run after a bd/tooling upgrade, `.beads/issues.jsonl` may b
   work no longer converges, or a critical plan/result needs a higher-quality
   independent challenge. Oracle may plan before implementation or review
   afterward; size and generic extra confidence alone are insufficient. Invoke
-  the globally installed `$oracle-review` skill and let its caf-oracle facade
-  own the ledger, agent provenance, checked evidence, browser dispatch,
-  recovery, response capture, disposition, and archive. Do not maintain a
-  parallel `/tmp/oracle` queue or manually upload and paste when the tool is
-  available. If `$show-me-your-work` is active, link its concise trail to the
-  caf-oracle request rather than duplicating artifacts. The evidence rules
-  above still govern every finding.
+  the globally installed `oracle-review` skill (Claude Code: the Skill tool;
+  Codex: `$oracle-review`) and let its caf-oracle facade own the ledger, agent
+  provenance, checked evidence, browser dispatch, recovery, response capture,
+  disposition, and archive. Do not maintain a parallel `/tmp/oracle` queue or
+  manually upload and paste when the tool is available. If a show-me-your-work
+  trail is active, link it to the caf-oracle request rather than duplicating
+  artifacts. The evidence rules above still govern every finding.
+- An Oracle or GPT Pro pass is advisory input, not a gate that only the owner
+  can open. Do not write it into a bead's acceptance criteria unless the owner
+  explicitly asks for that review; otherwise record the design decision and its
+  evidence in the bead and proceed. Independent multi-agent reviews (for
+  example several subagents on separate dimensions) follow the same evidence
+  rules: reproduce material claims before filing them as confirmed.
 
 ## Ruby Profile Contract
 
@@ -83,12 +110,12 @@ See `docs/profiles.md` before changing profile behavior.
 
 ## RailsHx Direction
 
-Rails work should follow `docs/railshx-roadmap.md`.
+Rails work should follow the current plan in `docs/plan.md`. `docs/railshx-roadmap.md` and `docs/railshx-post-core-roadmap.md` are historical design context; use them for rationale, not for what to do next.
 
 - Keep the product layering clear: `haxe.ruby`/RubyHx must remain a first-class pure Ruby compiler/runtime/interop target, and RailsHx is the first-class Rails layer built on top of it. Do not design APIs, docs, packaging, or examples as if Rails is the only consumer of generated Ruby. New Ruby framework layers should be able to reuse the compiler/std/runtime and add their own typed macros/generators either in this monorepo or in a separate repo that consumes `reflaxe.ruby`/`hxruby`.
 - RubyHx must also remain useful as a typed Ruby authoring layer for developers who intentionally skip Haxe std abstractions and use lower-level Ruby-shaped APIs directly. Typed `ruby.*` facades, externs, native Ruby module/class contracts, and Ruby-first helper APIs are valid public surfaces when they preserve Ruby behavior and improve type-checking/tooling. Do not force every RubyHx use case through Haxe std wrappers; provide both Haxe-semantics std surfaces and typed Ruby interop surfaces with clear ownership boundaries.
 - Treat RailsHx as the Rails-first layer on the existing Ruby compiler pipeline, not a separate backend.
-- Treat production readiness as an explicit tracked contract, not an informal vibe. Any gap that blocks real production Rails adoption must be filed under the `haxe.ruby-bjv` production-readiness epic or linked from `docs/railshx-production-readiness.md`; update that doc when adding, closing, or reclassifying production gates.
+- Treat production readiness as an explicit tracked contract, not an informal vibe. Any gap that blocks real production Rails adoption must be filed as a Bead under the matching open epic listed in `docs/plan.md` (the original `haxe.ruby-bjv` production-readiness epic is closed) and linked from `docs/railshx-production-readiness.md`; update that doc when adding, closing, or reclassifying production gates.
 - Scale performance evidence to the product claims being made. Prefer a few representative, repeatable viability workloads with machine-readable results and broad runaway-regression caps; do not build a benchmark service, a noisy version cross-product, or tight hosted-runner timing gates without a concrete performance promise that needs them. Existing runtime/browser/production lanes continue to own behavioral correctness, and comparative speed claims require their own purpose-built evidence.
 - Treat escape hatches as a production security surface. Before adding or widening raw Ruby, raw ERB, raw SQL/string fragments, unchecked template paths, app-facing `Dynamic`, or generator/LLM inference, update `docs/railshx-escape-hatch-security-audit.md`, add tests, and file/link the follow-up bead.
 - Public GitHub releases must include semantic-release-style change notes: version heading, compare link, categorized change bullets, and commit links. Do not publish manual beta releases with only prose summaries; if a tag was recreated or an earlier public tag was retired, use the previous public baseline commit as the compare start and still list the concrete changes.
@@ -167,8 +194,8 @@ Rails work should follow `docs/railshx-roadmap.md`.
 - Treat `examples/todoapp_rails` as the canonical RailsHx dogfood app and retroactive end-to-end compiler sentinel. It should be tested like a well-tested small Rails app: generated Rails model/unit tests for model behavior, controller/request tests for routing/params/render/redirect behavior, Rails integration/runtime gates for migrations/autoload/templates/assets, production smoke for deployable boot/precompile, and Playwright for user-visible browser/Turbo/importmap/Haxe-client behavior. When adding a canonical RailsHx compiler/framework feature, update the todoapp to exemplify it whenever it fits the app domain and would improve the example's teaching or regression value; also update the appropriate Rails-style test layer in the todoapp as part of the same task. Do not rely only on compiler smoke or snapshots.
 - RailsHx should support both vanilla target tests and typed Haxe-authored test layers per test. Ruby/Rails and TypeScript/JavaScript tests remain first-class because generated code should be idiomatic target code that Minitest/RSpec/Rails/Playwright/Vitest can consume normally. Haxe-authored tests are also a first-class RailsHx authoring path, not a novelty lane: generated RailsHx apps and scaffolds should default to Haxe-authored tests unless the user opts out, and the APIs should be ergonomic typed target facades over Rails/Playwright concepts. Use Haxe tests where they improve UX, reuse typed app contracts, reduce selector/string drift, exercise haxe.ruby/Genes, or preserve more portable app intent for future stack changes.
 - For Haxe-authored Rails tests, prefer the compiler-erased declaration host `@:railsTests static function define():Void { test("...", () -> { ... }); }` as the canonical API. Keep `@:test` methods as compatibility/fallback, but do not implicitly turn every helper method in an `@:railsTest` class into a test; tests must be explicit so helpers remain safe and generated output stays idiomatic Rails `test "..." do`.
-- RailsHx browser E2E should follow the PhoenixHx sentinel lesson, adapted to Rails: use `npm run test:todoapp-playwright` for a real browser gate that prepares the generated Rails app, boots Rails on a dedicated port, runs Playwright specs under `examples/todoapp_rails/e2e`, and tears down. Keep Playwright specs thin and user-visible; deeper compiler/framework behavior belongs in Haxe/Ruby smoke tests and Rails integration tests.
-- Haxe-authored browser E2E should be fully supported through Genes, while avoiding duplicate coverage. Keep vanilla TypeScript Playwright specs available as broadly recognizable target-native browser coverage, and use `examples/todoapp_rails/e2e_haxe` where Haxe types, shared hooks, route helpers, Turbo wrappers, payload contracts, or portability materially improve the test. If a Haxe E2E repeats a TypeScript scenario without adding typed-contract value, delete or narrow it.
+- RailsHx browser E2E should follow the PhoenixHx sentinel lesson, adapted to Rails: use `npm run test:todoapp-playwright` for a real browser gate that prepares the generated Rails app, boots Rails on a dedicated port, runs Playwright specs under `examples/todoapp_rails/src/e2e`, and tears down. Keep Playwright specs thin and user-visible; deeper compiler/framework behavior belongs in Haxe/Ruby smoke tests and Rails integration tests.
+- Haxe-authored browser E2E should be fully supported through Genes, while avoiding duplicate coverage. Keep vanilla TypeScript Playwright specs available as broadly recognizable target-native browser coverage, and use `examples/todoapp_rails/src/e2e_haxe` where Haxe types, shared hooks, route helpers, Turbo wrappers, payload contracts, or portability materially improve the test. If a Haxe E2E repeats a TypeScript scenario without adding typed-contract value, delete or narrow it.
 - RailsHx Haxe-authored JavaScript should emit modern, idiomatic browser code that fits Rails' current importmap/Turbo defaults. Before adding custom async/client-code lowering, inspect `../haxe.elixir.codex`'s PhoenixHx Genes integration and prefer reusing or adapting Genes plus `@:async`/`@:await` metadata when it gives cleaner ES module/async output than the stock Haxe JS target. Keep Turbo helpers typed and Rails-native; do not hide ordinary browser/Turbo behavior behind a parallel runtime.
 - Typed Turbo/Haxe client APIs should feel better than writing the same behavior in vanilla JS/TS. Prefer shared hook registries/constants used by HHX, Haxe JS, and Playwright; typed Turbo event/detail wrappers; typed behavior/controller helpers; checked selectors/targets; and generated boilerplate for common lifecycle binding. Genes-style ES module output should be the preferred modern client lane once wired, with plain Haxe JS kept as a minimal fallback. Do not make users manually repeat selector strings, event names, headers, or storage keys when Haxe types/macros/generators can centralize them.
 - When a RailsHx app pattern repeats or clearly improves vanilla Rails/Hotwire ergonomics, graduate it into a typed std/framework helper such as `rails.hotwire.*`, `rails.turbo.*`, `rails.dom.*`, or the relevant RailsHx macro layer. Canonical examples should consume those helpers instead of carrying app-local cleverness, and the helper should document the Rails primitive it preserves plus the Haxe type-safety/UX improvement it adds.
@@ -200,28 +227,42 @@ Rails work should follow `docs/railshx-roadmap.md`.
 - When a surface currently relies mostly on smoke/runtime checks for generated-output confidence, add snapshot coverage or file a bead explaining why the output cannot be snapshotted yet. ActionCable, Turbo, generators, and adoption surfaces should be audited with this rule as they harden.
 - Keep the testing pyramid aligned with `../haxe.elixir.codex`: snapshots first for compiler output, negative compile tests for type-safety boundaries, smoke tests for focused invariants, and runtime/browser/dogfood gates for target-framework consumption seams.
 
-## Landing the Plane (Session Completion)
+## Landing Work (Session Completion)
 
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
+**A push to `main` is a release event.** The final CI job publishes a GitHub
+release from every green `main` push whose Conventional Commits warrant one
+(`.github/workflows/ci.yml` `release` job). Never push directly to `main`, and
+never merge a pull request on your own initiative; the owner merges.
 
-**MANDATORY WORKFLOW:**
+When ending a work session:
 
-1. **File issues for remaining work** - Create issues for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **PUSH TO REMOTE** - This is MANDATORY:
+1. **File issues for remaining work** as Beads under the matching epic in
+   `docs/plan.md`.
+2. **Run quality gates** if code changed: the semantic-owner tests, then the
+   canary or snapshots as the change widens (see Everyday Commands).
+3. **Update issue status**: close finished work with the command or commit
+   that proves it, and append notes to in-progress items.
+4. **Push the work branch and open or update its pull request**:
    ```bash
-   git pull --rebase
-   git push
-   git status  # MUST show "up to date with origin"
+   git switch -c <type>/<short-name>   # if still on main
+   git push -u origin <branch>
+   gh pr create --base main            # or update the existing PR
    ```
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
-7. **Hand off** - Provide context for next session
+5. **Watch the PR's CI** and fix failures before starting another slice. A
+   slice is complete when its branch is pushed and its CI is green, not when
+   local gates pass.
+6. **Clean up**: remove finished worktrees and stray stashes.
+7. **Hand off**: say which PRs await review, which beads changed, and what is
+   next.
 
-**CRITICAL RULES:**
-- Work is NOT complete until `git push` succeeds
-- Commit and push frequently after each coherent task slice; do not accumulate multiple completed tasks locally before landing them.
-- NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
+Rules:
+- Commit and push the branch after each coherent slice; do not accumulate
+  several finished slices locally.
+- Do not leave finished work only on a local branch. If a push fails, fix the
+  cause and retry.
+- Parallel agents in separate worktrees share one Beads database through the
+  git hooks. Do not bypass the hooks. Instead, one coordinating agent owns all
+  Beads writes and all commits. Worker agents stage their finished changes
+  and hand over proposed commit messages; the coordinator commits each slice
+  with the hooks enabled and commits the exported `.beads/issues.jsonl` on
+  one branch only.

@@ -1,5 +1,9 @@
 # RailsHx Roadmap
 
+> **Historical design context.** This roadmap describes how RailsHx grew from an
+> MVP to the shipped stable `1.x` layer. The current plan is
+> [plan.md](plan.md); use this file for rationale, not for what to do next.
+
 RailsHx is the Rails-first layer for `reflaxe.ruby`: typed Haxe authoring that emits idiomatic Rails-shaped Ruby. It should grow from the current Rails MVP into a first-class framework integration comparable in architecture to `../haxe.elixir.codex`'s Phoenix/Ecto implementation.
 
 ## Current State

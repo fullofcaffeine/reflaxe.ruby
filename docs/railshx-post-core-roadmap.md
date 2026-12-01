@@ -1,5 +1,9 @@
 # RailsHx Post-Core Roadmap
 
+> **Historical design context.** Some items below have shipped (for example the
+> Haxe-owned `@:railsRoutes` DSL) and the deferred ones are tracked under
+> `haxe_ruby-5ef1`. The current plan is [plan.md](plan.md).
+
 Core RailsHx is the CRUD spine: models, queries, migrations, controllers,
 templates, routes, generators, and Rails runtime tests. Post-core RailsHx should
 grow outward only when the boundary is clear, typed, Rails-native, and testable.
