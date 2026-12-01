@@ -6,12 +6,12 @@ assignees, acceptance, dependencies, and evidence. This file lists only epic
 IDs and the few child IDs needed to explain sequencing. When the order or
 scope changes, update this file in the same change that updates the epics.
 
-Last revised 2026-11-30, when the review pull requests merged. The reasons are
+Last revised 2026-12-01, after the review pull requests merged. The reasons are
 in the [full repository review](reviews/2026-11-29-full-review.md).
 
 ## Where The Project Stands
 
-RubyHx and RailsHx are stable `1.x` (latest release `v1.25.1`). The shipped
+RubyHx and RailsHx are stable `1.x` (latest release `v1.25.3`). The shipped
 surface is described in the guides indexed by [docs/README.md](README.md):
 typed Ruby interop and std facades, the two profiles, typed ActiveRecord and
 relations, controllers and strong params, HHX templates, mailers, jobs,
@@ -55,7 +55,7 @@ Still in flight:
 
 | Epic | Work in flight | Beads |
 | --- | --- | --- |
-| Migration adoption `haxe_ruby-w7fn` | `zsf.6` dry-run (branch `feat/migration-adoption-dry-run`), two small fixes before it gets a pull request | `zsf.6` |
+| Migration adoption `haxe_ruby-w7fn` | `zsf.6` dry-run (branch `feat/migration-adoption-dry-run`), in review | `zsf.6` |
 
 ## Next
 
@@ -71,7 +71,11 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    - optional arguments (`jlqg.8`);
    - the follow-ups from the pre-merge review: a null anonymous-structure write
      that no longer raises (`jlqg.24`, a regression from #60) and a postfix
-     increment as a switch-branch value (`jlqg.25`).
+     increment as a switch-branch value (`jlqg.25`);
+   - small wrong-result bugs that fit between the classes above: `Sys.print`
+     and `Sys.exit` lowerings inside a user method of the same name (`jlqg.22`),
+     regex anchors that match at every line (`jlqg.23`), and `Sys.systemName`
+     (the rest of `d4ue.2`).
 
    Then make the three contract decisions: string index unit (`jlqg.16`), the
    static flag (`jlqg.18`), and the portable formatting contract (`jlqg.19`).
@@ -90,8 +94,11 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
 5. **Compiler performance `haxe_ruby-o91i` (P1).** Warm-server correctness
    (`o91i.2`), then the watcher server lane (`o91i.3`) and stage attribution
    (`o91i.5`).
-6. **Runtime and std `haxe_ruby-d4ue` (P1-P2).** Non-ASCII indexing (`d4ue.3`,
-   after the index-unit decision) and hot-path scaffolding (`d4ue.4`).
+6. **Runtime and std `haxe_ruby-d4ue` (P1-P2).** The std gaps from the #63
+   review (`d4ue.5`): `Bytes.ofString` keeps characters instead of UTF-8 bytes,
+   so Base64 and Md5 are wrong for non-ASCII text, and `haxe.Serializer` fails.
+   Then non-ASCII indexing (`d4ue.3`, after the index-unit decision) and
+   hot-path scaffolding (`d4ue.4`).
 7. **Generated Ruby shape `haxe_ruby-xq5l` (P1).** Stop reopening core `Math`
    (`xq5l.2`). Add the namespace root and usage-gated shells behind a define
    (`xq5l.1`).
