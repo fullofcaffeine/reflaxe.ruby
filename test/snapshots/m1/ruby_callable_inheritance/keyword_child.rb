@@ -17,6 +17,6 @@ class KeywordChild < KeywordBase
     if (!unknown_keywords.empty?())
       raise(ArgumentError, ("unknown keyword(s) for configure: " + unknown_keywords.inspect()))
     end
-    return ("child:" + super(prefix: prefix, **(optional_keywords.key?(:suffix) ? {suffix: optional_keywords[:suffix]} : {})))
+    return ("child:" + (super(prefix: prefix, **(optional_keywords.key?(:suffix) ? {suffix: optional_keywords[:suffix]} : {})) || "null"))
   end
 end

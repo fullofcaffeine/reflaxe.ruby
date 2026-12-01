@@ -10,7 +10,7 @@ module BlogEngine
         {instance: [], static: ["message"]}
       end
       def self.message(name)
-        return ("RailsHx engine says hello to " + name)
+        return ("RailsHx engine says hello to " + (name || "null"))
       end
     end
   end

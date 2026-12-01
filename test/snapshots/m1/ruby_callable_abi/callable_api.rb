@@ -26,6 +26,6 @@ class CallableApi
     return ((block == nil) ? value : block.call(value))
   end
   def self.decorate(value, prefix:, suffix:)
-    return yield(((prefix + value) + suffix))
+    return yield((((prefix || "null") + (value || "null")) + (suffix || "null")))
   end
 end

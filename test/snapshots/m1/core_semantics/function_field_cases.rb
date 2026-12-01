@@ -26,7 +26,7 @@ class FunctionFieldCases
     puts(HXRuby.stringify(((("inferred field call: " + HXRuby.stringify(inferred_plus_one.call(2))) + " ") + HXRuby.stringify(FunctionFieldCases.apply_to({"twice" => ->(value__hx1) { (value__hx1 * 2) }}, 3)))))
     nested_inner_label = nil
     nested_inner_label = ->() { "deep" }
-    puts(HXRuby.stringify(("nested field call: " + nested_inner_label.call())))
+    puts(HXRuby.stringify(("nested field call: " + (nested_inner_label.call() || "null"))))
     holder = FunctionFieldHolder.new()
     puts(HXRuby.stringify(((("instance variable call: " + HXRuby.stringify(holder.callback.call(2))) + " ") + HXRuby.stringify(holder.run_twice(2)))))
     puts(HXRuby.stringify(("static variable call: " + HXRuby.stringify(FunctionFieldHolder.triple.call(2)))))

@@ -12,10 +12,10 @@ class RestShapes
     self.values = values.dup()
   end
   def join_instance(prefix, *values)
-    return ((prefix + ":") + values.dup().join(","))
+    return (((prefix || "null") + ":") + values.dup().join(","))
   end
   def self.join(prefix, *values)
-    return ((prefix + ":") + values.dup().join(","))
+    return (((prefix || "null") + ":") + values.dup().join(","))
   end
   def self.forward(prefix, *values)
     return RestShapes.join(prefix, *values)

@@ -38,7 +38,7 @@ class Main
     puts(HXRuby.stringify((Std.random(10) >= 0)))
     parsed_json = Haxe::Json.parse("{\"name\":\"ruby\",\"count\":2,\"items\":[1,null,true]}")
     puts(HXRuby.stringify(HXRuby.reflect_field(parsed_json, "name")))
-    puts(HXRuby.stringify((HXRuby.reflect_field(parsed_json, "count") + 1)))
+    puts(HXRuby.stringify(HXRuby.dynamic_add(HXRuby.reflect_field(parsed_json, "count"), 1)))
     puts(HXRuby.stringify((HXRuby.reflect_field(parsed_json, "items")[1] == nil)))
     puts(HXRuby.stringify(Haxe::Json.stringify({"name" => "ruby", "count" => 2})))
     puts(HXRuby.stringify(Haxe::Json.stringify(["ruby", nil, true])))

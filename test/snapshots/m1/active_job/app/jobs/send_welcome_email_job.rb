@@ -6,7 +6,7 @@ class SendWelcomeEmailJob < ActiveJob::Base
   retry_on StandardError, wait: 5.seconds, attempts: 3
   discard_on ActiveJob::DeserializationError
   def perform(user_id, email)
-    payload = ("welcome:" + email)
+    payload = ("welcome:" + (email || "null"))
     Haxe::Log.trace(payload, {"fileName" => "jobs/SendWelcomeEmailJob.hx", "lineNumber" => 32, "className" => "jobs.SendWelcomeEmailJob", "methodName" => "perform"})
   end
 end

@@ -119,6 +119,16 @@ class TestReflectStatics
 end
 
 class HXRubyRuntimeTest < Minitest::Test
+  def test_dynamic_add_follows_haxe_untyped_plus
+    assert_equal "s1", HXRuby.dynamic_add("s", 1)
+    assert_equal "1s", HXRuby.dynamic_add(1, "s")
+    assert_equal "snull", HXRuby.dynamic_add("s", nil)
+    assert_equal "nulls", HXRuby.dynamic_add(nil, "s")
+    assert_equal "ab", HXRuby.dynamic_add("a", "b")
+    assert_equal 3, HXRuby.dynamic_add(1, 2)
+    assert_equal 1.5, HXRuby.dynamic_add(1, 0.5)
+  end
+
   def test_stringify_matches_haxe_basics
     assert_equal "null", HXRuby.stringify(nil)
     assert_equal "true", HXRuby.stringify(true)

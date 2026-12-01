@@ -59,7 +59,7 @@ class Main
       haxe_thrown = (haxe_exception.is_a?(HxException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         message = haxe_thrown
-        return ("string:" + message)
+        return ("string:" + (message || "null"))
       else
         if HXRuby.is_of_type(haxe_thrown, Int)
           number = haxe_thrown
@@ -81,7 +81,7 @@ class Main
       haxe_thrown = (haxe_exception.is_a?(HxException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         message = haxe_thrown
-        ("catch:" + message)
+        ("catch:" + (message || "null"))
       else
         raise
       end
@@ -147,7 +147,7 @@ class Main
       haxe_thrown = (haxe_exception.is_a?(HxException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         message = haxe_thrown
-        return ((("once:" + message) + ":") + HXRuby.stringify(Main.throw_evaluations))
+        return ((("once:" + (message || "null")) + ":") + HXRuby.stringify(Main.throw_evaluations))
       else
         raise
       end

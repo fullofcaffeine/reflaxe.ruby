@@ -14,6 +14,6 @@ class HaxeOwnedPost
     self.title = title
   end
   def display_title()
-    return ("title:" + self.title)
+    return ("title:" + (self.title || "null"))
   end
 end

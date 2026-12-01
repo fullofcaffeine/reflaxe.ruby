@@ -62,7 +62,7 @@ module Hxruby
             g = (g + 1)
             kind = Hxruby::Generators::Routes::ParityCore.hash_string(decl, "kind")
             if (!Hxruby::Generators::Routes::ParityCore.supported_declaration_kind(kind))
-              errors.push(("unknown Haxe-owned route manifest declaration kind " + HXRuby.stringify(((kind == nil) ? "(missing)" : kind)))).length()
+              errors.push(("unknown Haxe-owned route manifest declaration kind " + (((kind == nil) ? "(missing)" : kind) || "null"))).length()
             else
               errors = (errors + Hxruby::Generators::Routes::ParityCore.validate_declarations(Hxruby::Generators::Routes::ParityCore.children_of(decl)))
             end
@@ -96,7 +96,7 @@ module Hxruby
             scope = Hxruby::Generators::Routes::ParityCore.hash_string(expected, "name")
             mapping = (((mappings == nil) || (scope == nil)) ? nil : Ruby::NativeHash.get(mappings, scope))
             if (mapping == nil)
-              errors.push(((("missing Devise mapping " + Hxruby::Generators::Routes::ParityCore.quote(((scope == nil) ? "" : scope))) + " for ") + Hxruby::Generators::Routes::ParityCore.declaration_position(declaration))).length()
+              errors.push(((("missing Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(((scope == nil) ? "" : scope)) || "null")) + " for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null"))).length()
             else
               errors = (errors + Hxruby::Generators::Routes::ParityCore.compare_devise_mapping(scope, expected, mapping, declaration))
             end
@@ -127,11 +127,11 @@ module Hxruby
             g = (g + 1)
             actual_value = Hxruby::Generators::Routes::ParityCore.hash_string(mapping, field.name)
             if (actual_value != field.value)
-              errors.push(((((((((("wrong Devise mapping " + Hxruby::Generators::Routes::ParityCore.quote(scope)) + " ") + field.name) + " for ") + Hxruby::Generators::Routes::ParityCore.declaration_position(declaration)) + ": expected ") + Hxruby::Generators::Routes::ParityCore.quote(field.value)) + ", saw ") + Hxruby::Generators::Routes::ParityCore.quote(((actual_value == nil) ? "" : actual_value)))).length()
+              errors.push(((((((((("wrong Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(scope) || "null")) + " ") + (field.name || "null")) + " for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null")) + ": expected ") + (Hxruby::Generators::Routes::ParityCore.quote(field.value) || "null")) + ", saw ") + (Hxruby::Generators::Routes::ParityCore.quote(((actual_value == nil) ? "" : actual_value)) || "null"))).length()
             end
           end
           if (Hxruby::Generators::Routes::ParityCore.hash_value(mapping, "modelHasDevise") != true)
-            errors.push(((("Devise mapping " + Hxruby::Generators::Routes::ParityCore.quote(scope)) + " does not point at a model with Devise modules for ") + Hxruby::Generators::Routes::ParityCore.declaration_position(declaration))).length()
+            errors.push(((("Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(scope) || "null")) + " does not point at a model with Devise modules for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null"))).length()
           end
           return errors
         end
@@ -325,7 +325,7 @@ module Hxruby
         end
         def self.compare_route(expected, routes)
           if expected.opaque
-            return [(("opaque raw Haxe-owned route at " + HXRuby.stringify(expected.position)) + " cannot be parity-checked; replace it with typed route declarations or keep Rails-owned routes")]
+            return [(("opaque raw Haxe-owned route at " + (expected.position || "null")) + " cannot be parity-checked; replace it with typed route declarations or keep Rails-owned routes")]
           end
           if Hxruby::Generators::Routes::ParityCore.any(routes, ->(route) { Hxruby::Generators::Routes::ParityCore.route_matches(expected, route) })
             return []
@@ -371,13 +371,13 @@ module Hxruby
           if (diagnostics.length > 0)
             return diagnostics
           end
-          return [("missing Haxe-owned route " + Hxruby::Generators::Routes::ParityCore.format_expected(expected))]
+          return [("missing Haxe-owned route " + (Hxruby::Generators::Routes::ParityCore.format_expected(expected) || "null"))]
         end
         def self.route_matches(expected, route)
           return (((((expected.name == nil) || (route.prefix == expected.name)) && (route.verb == expected.verb)) && (route.path == expected.path)) && ((expected.target == nil) || (route.target == expected.target)))
         end
         def self.wrong_verb(expected, routes)
-          return ((((("wrong verb for route " + HXRuby.stringify(expected.name)) + ": expected ") + Hxruby::Generators::Routes::ParityCore.upper(expected.verb)) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
+          return ((((("wrong verb for route " + (expected.name || "null")) + ": expected ") + (Hxruby::Generators::Routes::ParityCore.upper(expected.verb) || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
             g = []
             g1 = 0
             g2 = routes
@@ -390,7 +390,7 @@ module Hxruby
           end).join(", "))
         end
         def self.wrong_path(expected, routes)
-          return ((((("wrong path for route " + HXRuby.stringify(expected.name)) + ": expected ") + expected.path) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
+          return ((((("wrong path for route " + (expected.name || "null")) + ": expected ") + (expected.path || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
             g = []
             g1 = 0
             g2 = routes
@@ -403,7 +403,7 @@ module Hxruby
           end).join(", "))
         end
         def self.wrong_target(expected, routes)
-          return ((((((("wrong target for route " + expected.path) + " ") + Hxruby::Generators::Routes::ParityCore.upper(expected.verb)) + ": expected ") + HXRuby.stringify(expected.target)) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
+          return ((((((("wrong target for route " + (expected.path || "null")) + " ") + (Hxruby::Generators::Routes::ParityCore.upper(expected.verb) || "null")) + ": expected ") + (expected.target || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
             g = []
             g1 = 0
             g2 = routes
@@ -452,7 +452,7 @@ module Hxruby
           end)
         end
         def self.quote(value)
-          return (("\"" + value) + "\"")
+          return (("\"" + (value || "null")) + "\"")
         end
         def self.unique(values)
           out = []

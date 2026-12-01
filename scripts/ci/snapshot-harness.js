@@ -53,6 +53,7 @@ const cases = [
       "increment_cases.rb",
       "loop_switch_cases.rb",
       "main.rb",
+      "string_concat_cases.rb",
     ],
   },
   {

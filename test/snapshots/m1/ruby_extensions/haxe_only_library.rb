@@ -8,6 +8,6 @@ class HaxeOnlyLibrary
     {instance: [], static: ["headline"]}
   end
   def self.headline(value)
-    return ("haxe:" + value)
+    return ("haxe:" + (value || "null"))
   end
 end

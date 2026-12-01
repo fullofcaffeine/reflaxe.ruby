@@ -14,7 +14,7 @@ class Main
   @root = "test/.generated/filesystem_parity_probe"
   def self.main()
     Main.remove_tree(Main.root)
-    nested = (Main.root + "/one/two")
+    nested = ((Main.root || "null") + "/one/two")
     (::FileUtils.mkdir_p(nested); nil)
     (::FileUtils.mkdir_p(nested); nil)
     Main::FilesystemParityAssert.is_true((::File.exist?(nested) || ::File.symlink?(nested)), "nested directory exists")
@@ -137,10 +137,10 @@ class Main
       data__hx1 = ::File.binread(output_path).bytes.to_a
       Haxe::Io::Bytes.new(data__hx1.length, data__hx1)
     end, "stream output bytes")
-    Main::FilesystemParityAssert.raises(->() { (::FileUtils.copy_file((Main.root + "/missing"), (Main.root + "/missing-copy")); nil) }, "copy missing source raises")
-    Main::FilesystemParityAssert.raises(->() { ::File.read((Main.root + "/missing")) }, "getContent missing file raises")
+    Main::FilesystemParityAssert.raises(->() { (::FileUtils.copy_file(((Main.root || "null") + "/missing"), ((Main.root || "null") + "/missing-copy")); nil) }, "copy missing source raises")
+    Main::FilesystemParityAssert.raises(->() { ::File.read(((Main.root || "null") + "/missing")) }, "getContent missing file raises")
     Main::FilesystemParityAssert.raises(->() do
-      stat__hx2 = ::File.stat((Main.root + "/missing"))
+      stat__hx2 = ::File.stat(((Main.root || "null") + "/missing"))
       inlobj_uid = nil
       inlobj_size = nil
       inlobj_rdev = nil
@@ -173,20 +173,20 @@ class Main
       inlobj_rdev = stat__hx2.rdev
       inlobj_mode = stat__hx2.mode
     end, "stat missing path raises")
-    Main::FilesystemParityAssert.raises(->() { (raise Errno::ENOENT, (Main.root + "/missing") unless (::File.exist?((Main.root + "/missing")) || ::File.symlink?((Main.root + "/missing"))); ::File.directory?((Main.root + "/missing"))) }, "isDirectory missing path raises")
+    Main::FilesystemParityAssert.raises(->() { (raise Errno::ENOENT, ((Main.root || "null") + "/missing") unless (::File.exist?(((Main.root || "null") + "/missing")) || ::File.symlink?(((Main.root || "null") + "/missing"))); ::File.directory?(((Main.root || "null") + "/missing"))) }, "isDirectory missing path raises")
     Main::FilesystemParityAssert.raises(->() { (raise Errno::ENOENT, text_path unless ::File.directory?(text_path); ::Dir.children(text_path)) }, "readDirectory file path raises")
-    Main::FilesystemParityAssert.raises(->() { (::File.delete((Main.root + "/missing")); nil) }, "delete missing file raises")
-    Main::FilesystemParityAssert.raises(->() { (::Dir.rmdir((Main.root + "/missing")); nil) }, "delete missing directory raises")
+    Main::FilesystemParityAssert.raises(->() { (::File.delete(((Main.root || "null") + "/missing")); nil) }, "delete missing file raises")
+    Main::FilesystemParityAssert.raises(->() { (::Dir.rmdir(((Main.root || "null") + "/missing")); nil) }, "delete missing directory raises")
     Main.remove_tree(Main.root)
     puts(HXRuby.stringify("filesystem-parity ok"))
   end
   def self.assert_bytes(expected, actual, label)
-    Main::FilesystemParityAssert.equal(expected.length, actual.length, (label + " length"))
+    Main::FilesystemParityAssert.equal(expected.length, actual.length, ((label || "null") + " length"))
     g = 0
     g1 = expected.length
     while (g < g1)
       index = (g).tap { g = g + 1 }
-      Main::FilesystemParityAssert.equal(expected.get(index), actual.get(index), ((label + " byte ") + HXRuby.stringify(index)))
+      Main::FilesystemParityAssert.equal(expected.get(index), actual.get(index), (((label || "null") + " byte ") + HXRuby.stringify(index)))
     end
   end
   def self.remove_tree(path)

@@ -11,6 +11,7 @@ const loopLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyL
 const placeLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyPlaceLowering.hx");
 const referenceLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReferenceLowering.hx");
 const stringLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringLowering.hx");
+const stringConcatSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringConcatSemantics.hx");
 const reflectiveFieldSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReflectiveFieldSemantics.hx");
 const railsCallArgumentPlanPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsCallArgumentPlan.hx");
 const railsActiveRecordResultLoweringPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsActiveRecordResultLowering.hx");
@@ -111,6 +112,25 @@ const referenceLowering = readFileSync(referenceLoweringPath, "utf8");
 if (!existsSync(stringLoweringPath)) {
   fail("required String compiler service is missing: " + relative(root, stringLoweringPath));
 }
+if (!existsSync(stringConcatSemanticsPath)) {
+  fail("required String concatenation service is missing: " + relative(root, stringConcatSemanticsPath));
+}
+const stringConcatSemantics = readFileSync(stringConcatSemanticsPath, "utf8");
+if (stringConcatSemantics.includes("reflaxe.ruby.RubyCompiler")) {
+  fail("RubyStringConcatSemantics depends back on RubyCompiler; compiler services must remain one-way dependencies");
+}
+for (const expected of [
+  "class RubyStringConcatSemantics",
+  "public static function isConcat(lhs:TypedExpr, rhs:TypedExpr):Bool",
+  "public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr):RubyExpr",
+  "public static function declare(statements:Array<TypedExpr>, index:Int):Void",
+  'RubyBinary("||", compile(expr), RubyString("null"))',
+]) {
+  if (!stringConcatSemantics.includes(expected)) fail(`RubyStringConcatSemantics is missing owned concatenation contract: ${expected}`);
+}
+if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(stringConcatSemantics) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(stringConcatSemantics)) {
+  fail("RubyStringConcatSemantics introduced an unsafe broad type or raw/print boundary");
+}
 const stringLowering = readFileSync(stringLoweringPath, "utf8");
 if (stringLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyStringLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
@@ -195,6 +215,10 @@ for (const expected of [
   "RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access))",
   "RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType))",
   "import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;",
+  "import reflaxe.ruby.compiler.RubyStringConcatSemantics;",
+  "RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam)",
+  "RubyStringConcatSemantics.declare(exprs, index);",
+  "RubyStringConcatSemantics.reset();",
   "import reflaxe.ruby.compiler.RubyStringLowering;",
   "RubyStringLowering.htmlEscape(compileParam(params, 0),",
   "RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access))",

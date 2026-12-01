@@ -31,7 +31,7 @@ class KeywordShapes
     end
     note = (optional_keywords.key?(:note_text) ? HXRuby.stringify(optional_keywords[:note_text]) : "missing")
     active = (optional_keywords.key?(:active) ? HXRuby.stringify(optional_keywords[:active]) : "missing")
-    return ((((((((prefix + ":") + required_label) + ":") + HXRuby.stringify(retry_count)) + ":") + note) + ":") + active)
+    return (((((((((prefix || "null") + ":") + (required_label || "null")) + ":") + HXRuby.stringify(retry_count)) + ":") + note) + ":") + active)
   end
   def self.passthrough(required_label:, retry_count:, **optional_keywords)
     # Preserve optional keyword presence separately from explicit nil and reject undeclared keys.
@@ -63,7 +63,7 @@ class KeywordShapes
     if optional_keywords.key?(:note_text)
       options["note"] = optional_keywords[:note_text]
     end
-    options["requiredLabel"] = (options["requiredLabel"] + "!")
+    options["requiredLabel"] = ((options["requiredLabel"] || "null") + "!")
     return options["requiredLabel"]
   end
   def self.transform(required_label:, retry_count:, **optional_keywords)
@@ -78,7 +78,7 @@ class KeywordShapes
     return true
   end
   def self.save!(value)
-    return ("saved:" + value)
+    return ("saved:" + (value || "null"))
   end
   def self.value=(value)
     KeywordShapes.assigned_value = value

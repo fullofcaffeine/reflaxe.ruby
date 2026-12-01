@@ -17,6 +17,6 @@ class KeywordBase
     if (!unknown_keywords.empty?())
       raise(ArgumentError, ("unknown keyword(s) for configure: " + unknown_keywords.inspect()))
     end
-    return (prefix + (optional_keywords.key?(:suffix) ? (":" + HXRuby.stringify(optional_keywords[:suffix])) : ":missing"))
+    return ((prefix || "null") + (optional_keywords.key?(:suffix) ? (":" + HXRuby.stringify(optional_keywords[:suffix])) : ":missing"))
   end
 end

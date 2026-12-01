@@ -15,6 +15,6 @@ class KeywordConstructed
     if (!unknown_keywords.empty?())
       raise(ArgumentError, ("unknown keyword(s) for initialize: " + unknown_keywords.inspect()))
     end
-    self.rendered = ((required_label + ":") + HXRuby.stringify(retry_count))
+    self.rendered = (((required_label || "null") + ":") + HXRuby.stringify(retry_count))
   end
 end

@@ -17,7 +17,7 @@ class StaticCallables
     if (!unknown_keywords.empty?())
       raise(ArgumentError, ("unknown keyword(s) for self.label: " + unknown_keywords.inspect()))
     end
-    return (prefix + (optional_keywords.key?(:suffix) ? (":" + HXRuby.stringify(optional_keywords[:suffix])) : ":missing"))
+    return ((prefix || "null") + (optional_keywords.key?(:suffix) ? (":" + HXRuby.stringify(optional_keywords[:suffix])) : ":missing"))
   end
   def self.optional(value, &block)
     return ((block == nil) ? ("optional:" + HXRuby.stringify(value)) : block.call(value))
@@ -31,6 +31,6 @@ class StaticCallables
     return yield(StaticCallables.label(prefix: prefix, **(optional_keywords.key?(:suffix) ? {suffix: optional_keywords[:suffix]} : {})))
   end
   def self.join(prefix, *values)
-    return (prefix + values.dup().join(","))
+    return ((prefix || "null") + values.dup().join(","))
   end
 end

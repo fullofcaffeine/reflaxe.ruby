@@ -8,6 +8,6 @@ module ClassMethodsFromHaxe
     {instance: ["haxeClassBadge"], static: []}
   end
   def haxe_class_badge(value)
-    return ("haxe-class:" + value)
+    return ("haxe-class:" + (value || "null"))
   end
 end
