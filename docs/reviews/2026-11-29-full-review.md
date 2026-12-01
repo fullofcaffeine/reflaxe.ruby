@@ -240,6 +240,47 @@ vendored copy is a modified 0.4.14, and current genes-ts compiles the client but
 drops `async` from one method unless `genes.js.Async` is enabled
 (`haxe_ruby-5ef1.7`).
 
+## Pre-merge review, 2026-11-30
+
+Before the review pull requests merged, each one had a second, independent
+review (read-only, with probe programs run against `haxe --interp` and Ruby).
+Findings that blocked a merge were fixed on the branch. The others are beads.
+
+- **#57 compiler performance.** No blocker. The docs called `BaseType.meta` a
+  live view. On Haxe 4.3 each `Ref.get()` copies the metadata list, so memo
+  entries are snapshots and code inside the compile window must not change
+  type-level metadata. Fixed in the docs; residual notes on `haxe_ruby-o91i.1`.
+- **#59 Rails literal escaping.** Blocker, fixed on the branch. Regex literals
+  in `@:validates` formats and `rx(...)` route constraints still interpolated
+  `#{...}`, and a `\/` in a Haxe regex became a bare `/` that closed the Ruby
+  literal. Hand-built markup could open an ERB tag through a `%` element name
+  or two adjacent text nodes (`<` then `%=`). Open: statements still dropped
+  on three template paths (`haxe_ruby-fj0j.13`) and entity text inside
+  `<script>` and `<style>` (`haxe_ruby-fj0j.14`).
+- **#62 differential lane.** Blocker, fixed on the branch. A fixture that ended
+  in an uncaught exception matched when Ruby crashed with a different error.
+  The lane now compares the uncaught message, and the affected fixture is listed
+  under `haxe_ruby-jlqg.6`. Timeouts now stop the whole `haxe` process group
+  (the lix shim kept the real compiler alive), and the release-contract check
+  pins the differential gate. Open: large listed fixtures hide their other
+  cases (`haxe_ruby-jlqg.26`).
+- **#58 hermetic CI scripts.** No blocker. The async compile timeout had the
+  same process-group defect; fixed on the branch. Leftovers in
+  `haxe_ruby-99t1.12`.
+- **#60 core wrong-code fixes and #61 null-safe concatenation.** No blocker.
+  About 190 adversarial cases matched the interpreter. A write to a field of a
+  null anonymous structure no longer raises (`haxe_ruby-jlqg.24`, a small
+  regression), and a postfix increment as a switch-branch value is still wrong
+  (`haxe_ruby-jlqg.25`, pre-existing).
+- **#63 linear runtime strings.** No blocker and no regression in about 1,850
+  checks. Strings with one non-BMP character keep the quadratic walk
+  (`haxe_ruby-d4ue.3`); other std gaps are in `haxe_ruby-d4ue.5` and
+  `haxe_ruby-jlqg.23`.
+
+The pull requests were rebased into one linear stack so that each merge lands a
+tree that CI tested. Together, #57 and #59 put `RubyCompiler.hx` two lines over
+its decomposition ceiling; one helper was folded so the ceiling did not move.
+
 ## Reproduction material
 
 The reviewers' fixtures, drivers, and measurements were produced in a session

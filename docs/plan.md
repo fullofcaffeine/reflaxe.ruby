@@ -6,8 +6,8 @@ assignees, acceptance, dependencies, and evidence. This file lists only epic
 IDs and the few child IDs needed to explain sequencing. When the order or
 scope changes, update this file in the same change that updates the epics.
 
-Last revised 2026-11-29, after the
-[full repository review](reviews/2026-11-29-full-review.md).
+Last revised 2026-11-30, when the review pull requests merged. The reasons are
+in the [full repository review](reviews/2026-11-29-full-review.md).
 
 ## Where The Project Stands
 
@@ -27,7 +27,7 @@ These are:
   `haxe.Exception`, increments, static init order).
 - **Safety of emitted Rails artifacts.** String literals become live Ruby
   interpolation, and Rails-owned files can be overwritten.
-- **CI health.** `main` could not pass its own security lane.
+- **CI health.** `main` could not pass its own security lane until #55.
 
 Breadth work waits until those are under control.
 
@@ -44,46 +44,34 @@ Breadth work waits until those are under control.
 
 ## Now
 
-In flight as of 2026-11-29. Each item is a branch and pull request; merging is
-the owner's decision.
+On 2026-11-30 the review pull requests merged as one linear stack, in this
+order: #55 advisories, #57 compiler performance, #58 hermetic CI scripts, #59
+Rails literal escaping, #62 differential lane, #63 linear runtime strings, #60
+core wrong-code fixes, #61 null-safe String concatenation, and #56 this plan.
+Each one had an independent review first. The findings are in the register's
+pre-merge section, and the ones not fixed on the branches are beads.
+
+Still in flight:
 
 | Epic | Work in flight | Beads |
 | --- | --- | --- |
-| CI and dependency health `haxe_ruby-99t1` | PR #55: npm and Ruby advisories; CI de-duplication and a hermetic compile helper | `99t1.1`, `99t1.4`-`.7` |
-| Compiler correctness `haxe_ruby-jlqg` | Differential lane; fixes for do-while, function-typed fields, anonymous writes, null concatenation, increments, TMeta statements, `htmlEscape` temps | `jlqg.1`, `.3`-`.5`, `.7`, `.10`, `.11`, `.14` |
-| RailsHx artifact safety `haxe_ruby-fj0j` | One literal escaper for Ruby, ERB, and HTML attributes; reject dropped template statements | `fj0j.1`-`.3` |
-| Compiler performance `haxe_ruby-o91i` | Memoized type data, no exponential String lowering | `o91i.1` |
-| Runtime and std `haxe_ruby-d4ue` | Linear string helpers, StringBuf, EReg; std helper fixes | `d4ue.1`, `d4ue.2` |
-| Docs and guidance `haxe_ruby-z3lb` | This plan, the review register, safe landing rules, repo `CLAUDE.md` | `z3lb.1`, `.2`, `.7` |
-| Migration adoption `haxe_ruby-w7fn` | `zsf.6` dry-run (branch `feat/migration-adoption-dry-run`), two small fixes before landing | `zsf.6` |
-
-Open pull requests, in the merge order that keeps every lane green (each one
-is stacked on the one before it where noted):
-
-1. #55 advisories (base for everything else).
-2. #57 compiler performance, #58 CI speed and hermetic compiles, #59 Rails
-   literal escaping: each stacked on #55 only.
-3. #62 differential lane (stacked on #55), then #63 runtime strings and #60
-   core wrong-code fixes (each stacked on #62), then #61 null concatenation
-   (stacked on #60; needs the owner's decision first).
-4. #56 this plan.
-
-Each fix PR removes the known-differences entries it resolves. If two of them
-merge in a different order, rebase the later one and rerun
-`npm run test:differential`.
+| Migration adoption `haxe_ruby-w7fn` | `zsf.6` dry-run (branch `feat/migration-adoption-dry-run`), two small fixes before it gets a pull request | `zsf.6` |
 
 ## Next
 
 In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
 
-1. **Compiler correctness `haxe_ruby-jlqg` (P0).** Make the differential lane
-   required in CI. Then fix the remaining P0 classes in this order:
+1. **Compiler correctness `haxe_ruby-jlqg` (P0).** The differential lane is a
+   release gate (#62). Fix the remaining P0 classes in this order:
    - closures in loops (`jlqg.2`);
    - `haxe.Exception` (`jlqg.6`);
    - name collisions and reserved members (`jlqg.9`);
    - static init and require order (`jlqg.12`);
    - Rails-mode std references (`jlqg.13`);
-   - optional arguments (`jlqg.8`).
+   - optional arguments (`jlqg.8`);
+   - the follow-ups from the pre-merge review: a null anonymous-structure write
+     that no longer raises (`jlqg.24`, a regression from #60) and a postfix
+     increment as a switch-branch value (`jlqg.25`).
 
    Then make the three contract decisions: string index unit (`jlqg.16`), the
    static flag (`jlqg.18`), and the portable formatting contract (`jlqg.19`).
