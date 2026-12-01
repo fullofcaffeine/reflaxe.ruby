@@ -2,7 +2,8 @@
 
 This directory contains a vendored copy of Reflaxe framework v4.0.0-beta. It
 retains the inherited reflaxe.elixir fixes documented below and carries the
-RubyHx-specific upstream patch whose provenance is recorded in patch 4.
+RubyHx-specific upstream patch whose provenance is recorded in patch 4, plus
+the local performance patch recorded in patch 5.
 
 ## Applied Patches
 
@@ -399,9 +400,94 @@ update the vendored baseline (or switch to that deterministic haxelib release),
 rerun the regression and package gates, then remove only the redundant local
 delta; retain the regression.
 
+### 5. Per-Build Memo for `ModuleTypeHelper.getCommonData`
+
+**Files Modified:**
+
+- `src/reflaxe/helpers/ModuleTypeHelper.hx`
+- `src/reflaxe/ReflectCompiler.hx`
+
+**Upstream provenance:**
+
+- Local RubyHx patch. It is not submitted upstream yet and has no upstream
+  commit. It applies on top of the vendored baseline and patch 4.
+
+**Problem:**
+
+In Haxe's eval macro interpreter, each `Ref.get()` call encodes the whole
+declaration again: every field, metadata entry, and type parameter.
+`getCommonData` called `get()` on each use, and `getUniqueId`, `getPath`,
+`getModule`, `getNameOrNative`, and `equals` all go through it. Type-usage
+tracking calls these helpers for every type reference in every compiled
+expression.
+
+Measured with `-D eval-times` on the RailsHx todo app server build:
+`getCommonData` ran 33,465 times and accounted for about half of the macro
+execution time. The number of distinct declarations is far smaller than the
+number of calls, so almost every call repeated work.
+
+**Fix and boundary:**
+
+`getCommonData` keeps a memo keyed by the declaration kind plus
+`Ref.toString()`, which prints the type path without encoding the declaration.
+`ReflectCompiler.useCompiler` calls
+`beginCommonDataCache(haxeProvidedModuleTypes)` before it reads any type and
+`endCommonDataCache()` after `onOutputComplete`. Outside that
+window the memo is `null` and `getCommonData` reads through `Ref.get()` as
+before.
+
+The window matters for two reasons:
+
+- Build macros and other typing-phase callers can see a declaration that is
+  still changing. They stay on the uncached path.
+- A `haxe --wait` server keeps macro statics between builds. Each build starts
+  with a new, empty memo, including the build that follows one that stopped
+  with a compiler error. No snapshot from an earlier build is served. A build
+  that stops with an error does not reach `endCommonDataCache`; the memo is
+  still dropped because Haxe resets macro statics that are not `@:persistent`
+  for each compilation.
+
+Callers receive the same `BaseType` value for repeated lookups in one build.
+That value is a snapshot from the first lookup. On Haxe 4.3 each `Ref.get()`
+copies the metadata list, so a `meta.add` or `meta.remove` through one copy is
+not seen through another, and a write through a stale copy can erase entries
+added elsewhere. Nothing inside the window adds or removes type-level metadata
+today (the only type-level `meta.add` is in a build macro, which runs before
+the window), and code that runs inside the window must keep it that way. The
+other `BaseType` values are fixed after typing.
+The key is not always unique. Haxe prints the `@:native` path of an extern, so
+two externs mapped to one native name (`ruby.Time` and `ruby.TimeParsing` are
+both `@:native("Time")`) share a key, and so can type-parameter classes. A
+first version served shared keys from the memo and returned the wrong
+declaration's metadata, which dropped a `@:rubyRequire("time")` require in the
+time/date facade build. `beginCommonDataCache` therefore counts the keys of
+all provided module types, and the memo serves only keys that occur exactly
+once; every other key, and any type outside that list, reads through
+`Ref.get()`. Counting uses `toString()` only, so it adds no encoding.
+
+The patch does not change generated output. The before and after outputs of
+`examples/hello_world`, `examples/rubyhx_cli` (`--dce full`), the todo app
+server, `examples/rails_interop_app`, `examples/action_mailer`, and
+`examples/stdlib_mvp` are byte-identical.
+
+**Regression ownership:**
+
+`npm run test:snapshots` compiles each snapshot case twice and compares all
+tracked output, so a stale or wrong memo entry that changed generated Ruby
+fails there. There is no wall-clock assertion. Use `-D eval-times` with
+`--times` to check the call counts and shares again; `docs/performance.md`
+describes how to read that table.
+
+**Removal rule:**
+
+Keep this local patch until the pinned Reflaxe release caches or avoids the
+repeated `Ref.get()` itself. Then remove the memo and both calls in
+`ReflectCompiler.useCompiler`, and confirm with `-D eval-times` that
+`getCommonData` does not return to the top of the table.
+
 ---
 
-**Last Updated:** 2026-07-13
+**Last Updated:** 2026-11-29
 
 **Reflaxe Version:** 4.0.0-beta
 

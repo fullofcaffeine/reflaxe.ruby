@@ -43,6 +43,42 @@ debouncing each affected HXML target. Those rebuilds remain direct Haxe
 invocations; a future managed `haxe --wait` claim needs separate lifecycle and
 performance evidence.
 
+## Profiling a Slow Compile
+
+The cheapest profile is Haxe's own timer table with per-function macro
+timing. Add these two flags to any RubyHx compile command:
+
+```bash
+haxe <the usual arguments> --times -D eval-times
+```
+
+`--times` prints the phase table. `-D eval-times` adds one row for each
+compiler function that runs in the macro interpreter, with its call count.
+
+Haxe 4.3.7 on Apple Silicon under-reports the `time(s)` column by a factor of
+about 41.67. A build that takes 10 seconds of wall time shows a total of about
+0.24. Do not quote these seconds. Use the table only for:
+
+- the `%` and `p%` columns, which give each row's share of the total and of
+  its parent row
+- the `#` column, which gives the call count
+
+For absolute time, measure the wall time of the whole command, for example
+with `/usr/bin/time -l`. Compare a change against an unmodified checkout with
+interleaved runs, because machine load changes the result more than most
+compiler changes do.
+
+Two patterns have caused large costs in this compiler:
+
+- `Ref.get()` in a hot path. In the macro interpreter each call encodes the
+  whole declaration again. `Ref.toString()` returns the type path or field
+  name without that work. `reflaxe.helpers.ModuleTypeHelper.getCommonData`
+  keeps a per-build memo for the cases that need more than the name.
+- Lowering one sub-expression more than once. If each level of a nested
+  expression lowers its child two or three times, compile time grows
+  exponentially with the nesting depth. The `string_call_chain` snapshot case
+  compiles a 40-call chain to catch this.
+
 ## Regression Policy
 
 The script's reviewed limits are broad absolute caps intended to catch runaway

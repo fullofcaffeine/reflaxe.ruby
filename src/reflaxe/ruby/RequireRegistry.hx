@@ -8,6 +8,7 @@ import haxe.macro.Type.MetaAccess;
 import haxe.macro.Type.ModuleType;
 import reflaxe.compiler.TypeUsageTracker.TypeOrModuleType;
 import reflaxe.compiler.TypeUsageTracker.TypeUsageMap;
+import reflaxe.helpers.ModuleTypeHelper;
 
 class RequireRegistry {
 	final requires:Array<String> = [];
@@ -73,20 +74,16 @@ class RequireRegistry {
 		return out;
 	}
 
+	/**
+		Reads require metadata through Reflaxe's per-build `getCommonData`
+		memo. A direct `Ref.get()` here re-encoded the whole declaration for
+		every type reference in every compiled expression.
+	**/
 	function collectModuleType(moduleType:Null<ModuleType>):Void {
 		if (moduleType == null) {
 			return;
 		}
-		switch (moduleType) {
-			case TClassDecl(classRef):
-				collectMeta(classRef.get().meta);
-			case TEnumDecl(enumRef):
-				collectMeta(enumRef.get().meta);
-			case TTypeDecl(typeRef):
-				collectMeta(typeRef.get().meta);
-			case TAbstract(abstractRef):
-				collectMeta(abstractRef.get().meta);
-		}
+		collectMeta(ModuleTypeHelper.getCommonData(moduleType).meta);
 	}
 
 	function collectType(type:Null<Type>):Void {
@@ -95,19 +92,19 @@ class RequireRegistry {
 		}
 		switch (type) {
 			case TInst(classRef, params):
-				collectMeta(classRef.get().meta);
+				collectModuleType(TClassDecl(classRef));
 				for (param in params)
 					collectType(param);
 			case TEnum(enumRef, params):
-				collectMeta(enumRef.get().meta);
+				collectModuleType(TEnumDecl(enumRef));
 				for (param in params)
 					collectType(param);
 			case TType(typeRef, params):
-				collectMeta(typeRef.get().meta);
+				collectModuleType(TTypeDecl(typeRef));
 				for (param in params)
 					collectType(param);
 			case TAbstract(abstractRef, params):
-				collectMeta(abstractRef.get().meta);
+				collectModuleType(TAbstract(abstractRef));
 				for (param in params)
 					collectType(param);
 			case TFun(args, ret):

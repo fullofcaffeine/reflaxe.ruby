@@ -3862,7 +3862,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(target, access)
 				if (isStringExpr(target)
 					|| (!isArrayFieldAccess(access) && isStringReceiverFieldAccess(access) && !isNonStringInstanceFieldAccess(access))):
-				var receiver = printInlineExpr(target);
 				switch (fieldAccessRawName(access)) {
 					case "substr" if (params.length == 1):
 						hxrubyCall(RubyRuntimeHelper.StringSubstr, [compileExpr(target), compileParam(params, 0)]);
@@ -13051,8 +13050,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var unwrapped = unwrapTemplateExpr(fn);
 		return switch (unwrapped.expr) {
 			case TField(_, FEnum(enumRef, fieldRef)):
-				var enumType = enumRef.get();
-				if (enumType.name == enumName && enumType.pack.join(".") == "rails.action_view") {
+				// `enumRef.get()` would re-encode the whole `HtmlNode` enum for
+				// each template node; the reference path identifies it already.
+				if (enumRef.toString() == "rails.action_view." + enumName) {
 					fieldRef.name;
 				} else {
 					null;
@@ -13542,9 +13542,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function fieldAccessRawName(access:haxe.macro.Type.FieldAccess):String {
+		// `Ref<ClassField>.toString()` is the field name; `get().name` would first encode the
+		// whole field for the macro interpreter, and this runs for most call/field lowerings.
 		return switch (access) {
-			case FInstance(_, _, field) | FStatic(_, field): field.get().name;
-			case FAnon(fieldRef) | FClosure(_, fieldRef): fieldRef.get().name;
+			case FInstance(_, _, field) | FStatic(_, field): field.toString();
+			case FAnon(fieldRef) | FClosure(_, fieldRef): fieldRef.toString();
 			case FDynamic(name): name;
 			case FEnum(_, field): field.name;
 		}
