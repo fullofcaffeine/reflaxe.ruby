@@ -108,6 +108,10 @@ module HXRuby
 
       private
 
+      # Prism is an opt-in dependency of migration adoption, not of the hxruby
+      # gem. Activate the exact version here, when a selected file is parsed,
+      # and fail closed with the Gemfile line when it is missing or when
+      # another version is active. There is no fallback parser.
       def load_prism!
         require "rubygems"
         gem "prism", "= #{MigrationParserProfile::PRISM_VERSION}"
@@ -115,14 +119,16 @@ module HXRuby
         unless Prism::VERSION == MigrationParserProfile::PRISM_VERSION
           reject_without_location!(
             "parser_version",
-            "RailsHx requires Prism #{MigrationParserProfile::PRISM_VERSION}, but #{Prism::VERSION} is active."
+            "RailsHx migration adoption needs the prism gem #{MigrationParserProfile::PRISM_VERSION}, " \
+              "but #{Prism::VERSION} is active. #{MigrationParserProfile::PRISM_INSTALL_HINT}"
           )
         end
         Prism
       rescue Gem::LoadError, LoadError => error
         reject_without_location!(
           "parser_unavailable",
-          "RailsHx requires the exact prism gem #{MigrationParserProfile::PRISM_VERSION}: #{error.message}"
+          "RailsHx migration adoption needs the prism gem #{MigrationParserProfile::PRISM_VERSION}, " \
+            "which cannot be activated (#{error.message.strip}). #{MigrationParserProfile::PRISM_INSTALL_HINT}"
         )
       end
 

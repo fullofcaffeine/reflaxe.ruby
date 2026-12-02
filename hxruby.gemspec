@@ -1,5 +1,4 @@
 require "json"
-require_relative "lib/hxruby/generators/migration_parser_profile"
 
 metadata = JSON.parse(File.read(File.expand_path("haxelib.json", __dir__)))
 
@@ -12,7 +11,11 @@ Gem::Specification.new do |spec|
   spec.homepage = metadata.fetch("url")
   spec.license = metadata.fetch("license")
   spec.required_ruby_version = ">= 3.3"
-  spec.add_runtime_dependency "prism", "= #{HXRuby::Generators::MigrationParserProfile::PRISM_VERSION}"
+  # No runtime dependencies. Rails migration adoption needs one exact prism
+  # version, but an exact pin here would stop every application that needs
+  # another prism from bundling hxruby. Applications that use migration
+  # adoption add prism themselves; the parser checks the version when it runs
+  # (lib/hxruby/generators/migration_parser_profile.rb).
 
   spec.files = [
     "haxelib.json",

@@ -260,7 +260,8 @@ source without loading or running it. Prefer schema adoption for current model
 contracts; keep old Rails migrations as history.
 
 For one migration in the admitted two-operation catalog, use the no-write
-compiler dry-run:
+compiler dry-run. It needs `gem "prism", "1.9.0", group: :development` in the
+application Gemfile; `hxruby` does not install Prism:
 
 ```bash
 bin/rails generate hxruby:adopt \

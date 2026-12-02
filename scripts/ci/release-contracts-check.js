@@ -123,6 +123,8 @@ const reflaxeLazyFunctionFieldCheck = readFileSync("scripts/ci/reflaxe-lazy-func
 const reflaxePatchDocs = readFileSync("vendor/reflaxe/PATCHES.md", "utf8");
 const reflaxeClassFieldHelper = readFileSync("vendor/reflaxe/src/reflaxe/helpers/ClassFieldHelper.hx", "utf8");
 const hxrubyGemspec = readFileSync("hxruby.gemspec", "utf8");
+const hxrubyMigrationParser = readFileSync("lib/hxruby/generators/migration_parser.rb", "utf8");
+const hxrubyMigrationParserProfile = readFileSync("lib/hxruby/generators/migration_parser_profile.rb", "utf8");
 const hxrubyTasks = readFileSync("lib/hxruby/tasks.rb", "utf8");
 const developmentWatcher = readFileSync("lib/hxruby/development_watcher.rb", "utf8");
 const hxrubyAdoptGenerator = readFileSync("lib/hxruby/generators/adopt.rb", "utf8");
@@ -689,7 +691,8 @@ expectIncludes(releaseArtifactDocs, "does not publish it to the Haxelib registry
 expectIncludes(releaseArtifactDocs, "does not push it to", "RubyGems distribution documentation");
 expectIncludes(releaseArtifactDocs, "Digest::SHA256.file", "consumer digest verification documentation");
 expectIncludes(releaseArtifactDocs, "gem install ./hxruby-${version}.gem", "dependency-resolving gem installation documentation");
-expectIncludes(releaseArtifactDocs, "Prism `1.9.0`", "migration parser dependency installation documentation");
+expectIncludes(releaseArtifactDocs, "The gem has no runtime dependencies", "dependency-free gem installation documentation");
+expectIncludes(releaseArtifactDocs, 'gem "prism", "1.9.0", group: :development', "migration parser opt-in installation documentation");
 expectIncludes(releaseHostingDocs, "Completed immutable release", "hosted repair state documentation");
 expectIncludes(releaseHostingDocs, "dedicated GitHub App identity", "multi-writer creation identity documentation");
 expectIncludes(releaseHostingDocs, "Historical `v0.1.0`", "legacy immutability boundary documentation");
@@ -1107,8 +1110,19 @@ expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.ruby_warning", "hxruby Ruby s
 expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.node_error", "hxruby Node support diagnostics");
 expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.haxe_error", "hxruby Haxe support diagnostics");
 expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.rails_warning", "hxruby Rails support warnings");
-expectIncludes(hxrubyGemspec, 'spec.add_runtime_dependency "prism"', "hxruby.gemspec exact migration parser dependency");
-expectIncludes(hxrubyGemspec, "MigrationParserProfile::PRISM_VERSION", "hxruby.gemspec parser profile owner");
+// The gem stays dependency-free so that it bundles beside any prism version.
+// Migration adoption owns the exact parser pin and enforces it when it runs.
+for (const dependencyCall of ["add_runtime_dependency", "add_dependency"]) {
+  expectExcludes(hxrubyGemspec, `spec.${dependencyCall}`, "hxruby.gemspec");
+}
+expectIncludes(hxrubyMigrationParserProfile, `PRISM_VERSION = "${supportMatrix.migrationParser.version}"`, "migration parser profile exact version");
+expectIncludes(hxrubyMigrationParserProfile, 'PRISM_GEMFILE_LINE = %(gem "prism", "#{PRISM_VERSION}", group: :development)', "migration parser profile Gemfile line");
+expectIncludes(hxrubyMigrationParser, 'gem "prism", "= #{MigrationParserProfile::PRISM_VERSION}"', "migration parser exact activation");
+expectIncludes(hxrubyMigrationParser, "Prism::VERSION == MigrationParserProfile::PRISM_VERSION", "migration parser exact version check");
+expectIncludes(hxrubyMigrationParser, "MigrationParserProfile::PRISM_INSTALL_HINT", "migration parser actionable diagnostic");
+if (supportMatrix.migrationParser?.gemDependency !== "application-opt-in") {
+  fail("support matrix must record prism as an application opt-in dependency of migration adoption");
+}
 expectExcludes(hxrubyGemspec, "devise", "hxruby.gemspec");
 expectIncludes(hxrubyAdoptGenerator, "--devise-hhx-views", "hxruby adopt generator");
 expectIncludes(hxrubyAdoptGenerator, "--yard PATH", "hxruby adopt generator");
@@ -1201,6 +1215,8 @@ expectIncludes(packageInstallation, "rake package:gem:test", "package installati
 expectIncludes(packageInstallation, "dist/reflaxe.ruby-release.zip", "package installation Haxelib docs");
 expectIncludes(packageInstallation, "dist/hxruby-release.gem", "package installation Ruby gem docs");
 expectIncludes(packageInstallation, "Prism `1.9.0`", "package installation Ruby gem docs");
+expectIncludes(packageInstallation, "The gem has no runtime dependencies", "package installation Ruby gem docs");
+expectIncludes(packageInstallation, 'gem "prism", "1.9.0", group: :development', "package installation Ruby gem docs");
 expectIncludes(packageInstallation, '`require "hxruby"` does not eagerly load Prism', "package installation Ruby gem docs");
 expectIncludes(packageInstallation, "DeviseHx Release Lane", "package installation DeviseHx docs");
 expectIncludes(packageInstallation, "std/devisehx/**", "package installation DeviseHx docs");

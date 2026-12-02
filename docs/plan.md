@@ -81,8 +81,7 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    static flag (`jlqg.18`), and the portable formatting contract (`jlqg.19`).
 2. **RailsHx artifact safety `haxe_ruby-fj0j` (P0).** Add ownership checks at the
    output boundary (`fj0j.4`) and name or close the unescaped sinks
-   (`fj0j.5`). Then relax the prism pin (`fj0j.7`) and remove `Dynamic` from
-   app-facing std (`fj0j.8`).
+   (`fj0j.5`). Then remove `Dynamic` from app-facing std (`fj0j.8`).
 3. **CI and dependency health `haxe_ruby-99t1` (P0-P2).** Replace literal pins
    with shape checks (`99t1.2`), group Dependabot (`99t1.3`), support json 3
    (`99t1.11`), then shard CI (`99t1.8`) and turn the large smokes into fixtures

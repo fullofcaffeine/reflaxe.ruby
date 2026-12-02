@@ -79,10 +79,18 @@ gem install ./hxruby-<version>.gem --no-document
 
 The gem exposes `require "hxruby"` for runtime helpers and
 `require "hxruby/tasks"` for Rails-oriented Rake tasks. Plain
-`require "hxruby"` does not eagerly load Prism. The gem installs Prism `1.9.0`
-exactly for the closed Rails migration parser. Other runtime and task paths do
-not load the parser. The task entrypoint uses Rake, which is already part of the
-supported Rails workflow.
+`require "hxruby"` does not eagerly load Prism. The gem has no runtime dependencies,
+so it bundles beside any Prism version. Only the closed Rails migration parser
+needs Prism `1.9.0` exactly, and it checks that version when it runs. An
+application that uses migration adoption adds this line to its Gemfile:
+
+```ruby
+gem "prism", "1.9.0", group: :development
+```
+
+Without that gem, `hxruby:adopt --migrations --dry-run` fails closed and prints
+the same line. Other runtime and task paths do not load the parser. The task
+entrypoint uses Rake, which is already part of the supported Rails workflow.
 
 Generated Rails apps use normal entrypoints such as:
 
