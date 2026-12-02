@@ -10775,7 +10775,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (path in extraFiles.keys()) {
 			var chunks = extraFiles.get(path);
 			var priorities = [
-				for (priority in chunks.keys()) if (StringTools.trim(chunks.get(priority)).length > 0) priority
+				for (priority in chunks.keys())
+					if (StringTools.trim(chunks.get(priority)).length > 0) priority
 			];
 			priorities.sort((a, b) -> a - b);
 			var detail = railsOutputDetails.get(path);
