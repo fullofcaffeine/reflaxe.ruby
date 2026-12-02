@@ -1575,6 +1575,30 @@
       "reason": "Typed RailsHx component slot marker for captured ActionView buffers passed as typed partial locals."
     },
     {
+      "id": "std.rails.action_view_safe_url",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/SafeUrl.hx",
+      "surface": "rails.action_view.SafeUrl",
+      "reason": "URL trust abstract required at Rails HHX URL sinks for String values: SafeUrl.checked lowers to an inline Ruby scheme allow-list and SafeUrl.unchecked is the named escape hatch."
+    },
+    {
+      "id": "std.rails.action_view_trusted_script",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/TrustedScript.hx",
+      "surface": "rails.action_view.TrustedScript",
+      "reason": "Script trust abstract: TrustedScript.unchecked is the named escape hatch for non-literal javascript_tag content and inline on* handlers in Rails HHX."
+    },
+    {
+      "id": "std.rails.action_view_trusted_value_fragments",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/TrustedValueFragments.hx",
+      "surface": "rails.action_view.TrustedValueFragments",
+      "reason": "Compiler-erased @:rubyExtensionExpr carriers behind SafeUrl and TrustedScript; not an app-facing API."
+    },
+    {
       "id": "std.rails.turbo",
       "owner": "std",
       "status": "implemented",

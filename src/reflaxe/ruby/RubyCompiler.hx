@@ -11033,7 +11033,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				Context.error("@:railsTemplateAst method must return a rails.action_view.HtmlNode expression.", field.field.pos);
 				return null;
 			}
-			return RubyStringLiteral.withErbTagSafety(() -> lowerTemplateNode(node, scope));
+			return RubyStringLiteral.withErbTagSafety(() -> lowerTemplateNode(reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(node), scope));
 		}
 		Context.error('@:railsTemplateAst could not find static method "$methodName".', classType.pos);
 		return null;
@@ -11064,7 +11064,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				|| hasMeta(helper.field.meta, ":rubyExternStub")) {
 				continue;
 			}
-			var body = extractTemplateHelperReturn(helper.expr);
+			var body = reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(extractTemplateHelperReturn(helper.expr));
 			if (body == null) {
 				continue;
 			}

@@ -341,6 +341,7 @@ const cases = [
     defines: ["reflaxe_ruby_rails"],
     files: [
       "app/models/hostile_account.rb",
+      "app/views/hostile/_allowed_sinks.html.erb",
       "app/views/hostile/_hand_built.html.erb",
       "app/views/hostile/_literals.html.erb",
       "config/routes.rb",
