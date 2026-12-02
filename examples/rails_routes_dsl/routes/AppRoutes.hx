@@ -45,9 +45,20 @@ class AppRoutes {
 		// This covers the @:native("new") mapping from Haxe newAction to Rails :new.
 		resources(resourceName("draft_posts"), PostsController, {only: [newAction]});
 		resource(Profile, ProfilesController, {only: [show, update]});
+		// `controllers.admin.PostsController` compiles to `Admin::PostsController`
+		// in `app/controllers/admin/posts_controller.rb`: the packages below
+		// `controllers` are the Rails namespace. Rails resolves a route target
+		// relative to the enclosing namespace, so the compiler prints `posts#audit`.
 		namespace("admin", {
 			get("posts/audit", to(AdminPostsController, audit), {asName: routeName("admin_post_audit")});
+			// An `externalTo` literal is printed as written, so Rails reads it
+			// relative to the namespace: this is `Admin::Legacy::ReportsController`.
+			// The route manifest records the absolute `admin/legacy/reports#index`.
+			get("reports", externalTo("legacy/reports#index"), {asName: routeName("admin_legacy_reports")});
 		});
+		// A typed target always names its own class. `HealthController` is not in
+		// the `api` module, so the compiler prints the absolute `/health#show`;
+		// a plain `health#show` here would mean `Api::HealthController` to Rails.
 		scope("/api", {moduleName: "api", asName: routeName("api")}, {
 			get("status", to(HealthController, show), {asName: routeName("status")});
 		});

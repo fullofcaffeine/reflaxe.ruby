@@ -150,14 +150,22 @@
     },
     {
       "name": "admin",
-      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:2422-2429",
+      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:2726-2733",
       "kind": "namespace",
       "children": [
         {
           "name": "admin_post_audit",
-          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:2440-2453",
+          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:2744-2757",
           "target": "admin/posts#audit",
           "path": "posts/audit",
+          "kind": "verb",
+          "verb": "get"
+        },
+        {
+          "name": "admin_legacy_reports",
+          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3065-3074",
+          "target": "admin/legacy/reports#index",
+          "path": "reports",
           "kind": "verb",
           "verb": "get"
         }
@@ -166,13 +174,13 @@
     {
       "name": "api",
       "moduleName": "api",
-      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:2544-2550",
+      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3401-3407",
       "path": "/api",
       "kind": "scope",
       "children": [
         {
           "name": "status",
-          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:2608-2616",
+          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3465-3473",
           "target": "health#show",
           "path": "status",
           "kind": "verb",
@@ -181,13 +189,13 @@
       ]
     },
     {
-      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:2697-2713",
+      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3554-3570",
       "controller": "health",
       "kind": "controller",
       "children": [
         {
           "name": "health",
-          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:2724-2728",
+          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3581-3585",
           "target": "health#show",
           "path": "up",
           "kind": "verb",
