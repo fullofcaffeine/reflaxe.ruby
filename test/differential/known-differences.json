@@ -47,8 +47,8 @@
       "fixture": "area_null_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "Null gaps: a skipped optional argument before a default gives null, local-function defaults raise ArgumentError, an optional structure field cannot be assigned, and a whole-number Float prints as 3.0.",
-      "bead": "haxe_ruby-jlqg.8"
+      "reason": "Null gaps: a whole-number Float prints as 3.0, and Std.isOfType(1, Float) and Std.isOfType(1.0, Int) are false.",
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_num_gaps",
@@ -112,13 +112,6 @@
       "status": "DIFF",
       "reason": "A whole-number Float prints as 1.0; the interpreter prints 1.",
       "bead": "haxe_ruby-jlqg.19"
-    },
-    {
-      "fixture": "function_default_arguments",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Local functions and function expressions lose default and optional arguments (ArgumentError), and a skipped optional argument before a default one gives null.",
-      "bead": "haxe_ruby-jlqg.8"
     },
     {
       "fixture": "int_modulo_sign",

@@ -102,7 +102,12 @@ Ordinary migrated syntax is structural:
   `RubyCallArgument`, `RubyCall`, and `RubySymbol` without rendering a child
   expression and re-embedding it as raw Ruby; and
 - array key/value iterator function values use a structural zero-argument
-  `RubyLambda` rather than a raw arrow-function fragment.
+  `RubyLambda` rather than a raw arrow-function fragment; and
+- optional and default arguments use `RubyOptionalParameter` on methods and on
+  `RubyCallableLambda` function values, plus one `RubyAssignIfNil` entry
+  statement (`name = default if name.nil?`) for each non-null default.
+  `RubyDefaultArguments` owns this shape, because Haxe applies a default to a
+  received `null` and Ruby applies one only to an omitted argument.
 
 These paths do not print a child AST and insert the resulting string into a raw
 node. The switch migration preserves the existing Ruby runtime behavior and

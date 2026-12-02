@@ -68,6 +68,8 @@ class RubyASTChildren {
 				RubyExprStatement(mapExpr(expr));
 			case RubyAssign(target, value):
 				RubyAssign(mapExpr(target), mapExpr(value));
+			case RubyAssignIfNil(name, value):
+				RubyAssignIfNil(name, mapExpr(value));
 			case RubyReturn(value):
 				RubyReturn(value == null ? null : mapExpr(value));
 			case RubyIfStmt(cond, thenBody, elseBody):

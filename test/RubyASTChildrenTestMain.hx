@@ -123,6 +123,7 @@ class RubyASTChildrenTestMain {
 			["comment:method_body@executable"]);
 		assertStatementImmediate("expression", RubyExprStatement(local("statement_expr")), ["local:statement_expr"], []);
 		assertStatementImmediate("assign", RubyAssign(local("assign_target"), local("assign_value")), ["local:assign_target", "local:assign_value"], []);
+		assertStatementImmediate("assign if nil", RubyAssignIfNil("default_target", local("default_value")), ["local:default_value"], []);
 		assertStatementImmediate("return", RubyReturn(local("return_value")), ["local:return_value"], []);
 		assertStatementImmediate("empty return", RubyReturn(), [], []);
 		assertStatementImmediate("if", RubyIfStmt(local("if_condition"), [RubyComment("if_then")], [RubyComment("if_else")]), ["local:if_condition"],
@@ -262,6 +263,7 @@ class RubyASTChildrenTestMain {
 			case RubyMethodDecl(name, _, _): "method:" + name;
 			case RubyExprStatement(_): "expression";
 			case RubyAssign(_, _): "assign";
+			case RubyAssignIfNil(name, _): "assign-if-nil:" + name;
 			case RubyReturn(_): "return";
 			case RubyIfStmt(_, _, _): "if";
 			case RubyWhileStmt(_, _): "while";

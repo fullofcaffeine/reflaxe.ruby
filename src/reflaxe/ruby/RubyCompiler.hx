@@ -43,6 +43,7 @@ import reflaxe.ruby.compiler.RubyCallableShape.RubyKeywordFieldContract;
 import reflaxe.ruby.compiler.RubyCallableHierarchy;
 import reflaxe.ruby.compiler.RubyCallablePlan;
 import reflaxe.ruby.compiler.RubyCallablePlan.RubyCallableLoweringPlan;
+import reflaxe.ruby.compiler.RubyDefaultArguments;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
@@ -1010,7 +1011,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					RubyExprStatement(RubyCall(null, "raise", [RubyLocal("ArgumentError"), RubyString("required block missing for " + name)]))
 				], null));
 			}
-			return RubyMethodDecl(name, args, entry.concat(body));
+			return RubyMethodDecl(name, args, entry.concat(RubyDefaultArguments.nilGuards(args)).concat(body));
 		});
 	}
 
@@ -2916,7 +2917,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				isNormalizedInt32Expr(inner) ? value : RubyInt32Lowering.clamp(value);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compileExpr(inner);
 			case TFunction(fn):
-				RubyLambda([for (arg in fn.args) localName(arg.v)], compileRubyBlockBody(fn.expr));
+				RubyDefaultArguments.functionValue(fn, expr.t, [for (arg in fn.args) localName(arg.v)], compileExpr, compileRubyBlockBody(fn.expr));
 			case TNew(classRef, _, params):
 				var classType = classRef.get();
 				var receiver = RubyReferenceLowering.resolvedOwner(coreRubyTypeName(classType.pack,

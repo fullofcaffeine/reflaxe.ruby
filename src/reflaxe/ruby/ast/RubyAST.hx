@@ -19,6 +19,17 @@ enum RubyStatement {
 	RubyMethodDecl(name:String, args:Array<RubyMethodParameter>, body:Array<RubyStatement>);
 	RubyExprStatement(expr:RubyExpr);
 	RubyAssign(target:RubyExpr, value:RubyExpr);
+
+	/**
+		Gives a local its default when it holds `nil`, printed as
+		`name = value if name.nil?`.
+
+		Haxe applies an argument default to a received `null`; a Ruby default
+		parameter applies only to an omitted argument. `nil?` rather than `||=`
+		keeps an explicit `false`.
+	**/
+	RubyAssignIfNil(name:String, value:RubyExpr);
+
 	RubyReturn(?value:RubyExpr);
 	RubyIfStmt(cond:RubyExpr, thenBody:Array<RubyStatement>, ?elseBody:Array<RubyStatement>);
 	RubyWhileStmt(cond:RubyExpr, body:Array<RubyStatement>);

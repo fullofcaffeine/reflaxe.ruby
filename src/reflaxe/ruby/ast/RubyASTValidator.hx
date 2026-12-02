@@ -123,6 +123,8 @@ class RubyASTValidator {
 				requireDeclarationContext(context);
 				requireName(name, "method");
 				validateMethodParameterShapes(args);
+			case RubyAssignIfNil(name, _):
+				requireLocalName(name, "default assignment");
 			case RubyExprStatement(_) | RubyAssign(_, _) | RubyReturn(_) | RubyIfStmt(_, _, _) | RubyWhileStmt(_, _) | RubyDoWhileStmt(_, _) |
 				RubyBreakUnless(_):
 		}
