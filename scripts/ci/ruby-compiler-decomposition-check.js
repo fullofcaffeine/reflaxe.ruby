@@ -288,7 +288,7 @@ for (const expected of [
   "NativePlace(target:RubyExpr);",
   "ReflectivePlace(receiver:RubyExpr, field:String);",
   "RubyRuntimeHelper.ReflectField",
-  "RubyRuntimeHelper.ReflectSetField",
+  "RubyRuntimeHelper.SetField",
   "static function isRepeatable(expr:RubyExpr):Bool",
   'allocate("step_previous")',
 ]) {

@@ -40,7 +40,7 @@ At this slice:
   per method.
 - `RailsCallArgumentPlan` records the narrow status/locals source facts shared
   by structural callable calls and remaining validated Rails text boundaries.
-- `RubyRuntimePlan` closes the 49 compiler-selected hxruby helpers and gives
+- `RubyRuntimePlan` closes the 50 compiler-selected hxruby helpers and gives
   each emitted use a semantic intent.
 - The checked inventory currently classifies 270 raw or print-reembed source
   sites: 2 core-lowering, 101 validated-framework, and 118 print-reembed

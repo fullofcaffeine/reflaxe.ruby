@@ -348,6 +348,20 @@ class HXRubyRuntimeTest < Minitest::Test
     refute HXRuby.reflect_delete_field(object, "missing")
   end
 
+  def test_set_field_raises_on_nil_and_reflect_set_field_does_not
+    object = { "name" => "ruby" }
+    box = TestReflectBox.new("typed")
+
+    assert_equal "haxe", HXRuby.set_field(object, "name", "haxe")
+    assert_equal "haxe", object["name"]
+    HXRuby.set_field(box, "camelValue", "mapped")
+    assert_equal "mapped", box.camel_value
+
+    error = assert_raises(NoMethodError) { HXRuby.set_field(nil, "name", "haxe") }
+    assert_match(/cannot set field name of nil/, error.message)
+    assert_equal "haxe", HXRuby.reflect_set_field(nil, "name", "haxe")
+  end
+
   def test_reflect_object_fields_properties_and_methods
     box = TestReflectBox.new("typed")
 
