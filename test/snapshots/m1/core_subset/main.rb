@@ -20,8 +20,8 @@ class Main
       puts(HXRuby.stringify("loop"))
       i = (i + 1)
     end
-    print(HXRuby.stringify([1, 2, 3]), "\n")
-    print(HXRuby.stringify({"name" => "ruby", "count" => 3}), "\n")
+    puts(HXRuby.stringify([1, 2, 3]))
+    puts(HXRuby.stringify({"name" => "ruby", "count" => 3}))
     puts(HXRuby.stringify("done"))
   end
 end

@@ -122,6 +122,28 @@ compiler wraps `haxe.Int32` results at 32 bits in both profiles. The
 differential fixtures `int_overflow_wrap` and `int_modulo_sign` check these
 rules against the interpreter.
 
+## Text Output And Trimming
+
+Two std functions have a Ruby method that is the natural spelling and that
+differs from Haxe in one edge case. `ruby_first` keeps the Ruby method;
+`portable` keeps the Haxe result.
+
+- `Sys.println(text)`: Haxe writes the text and then one newline, always. Ruby
+  `puts` adds no newline when the text already ends in one, so
+  `Sys.println("a\n")` prints one line break in `ruby_first` and two in
+  `portable`. `ruby_first` emits `puts(text)`. `portable` emits `puts(text)`
+  only when the compiler can prove that the text does not end in a newline (a
+  literal, a number, a `Bool`), and `print(text, "\n")` otherwise.
+- `StringTools.trim`, `ltrim`, and `rtrim`: Haxe removes the characters 9 to 13
+  and the space. Ruby `strip`, `lstrip`, and `rstrip` remove NUL too, so
+  `StringTools.trim("x\x00")` is `"x"` in `ruby_first` and keeps the NUL in
+  `portable`. `ruby_first` emits the Ruby method. `portable` emits
+  `gsub(/\A[\t-\r ]+|[\t-\r ]+\z/, "")` (or the one-sided `sub`).
+
+A function value such as `var f = StringTools.trim` or `Sys.println` follows
+the same rule as a direct call. The differential fixture
+`std_println_trim_profile` checks both rules against the interpreter.
+
 ## Why There Is No `metal` Profile
 
 Rust and Go use `metal` because those targets have a meaningful native-performance contract: typed native surfaces, stricter fallback policy, runtime minimization, and measurable hot-path lowering.

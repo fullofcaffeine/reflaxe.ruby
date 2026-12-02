@@ -12,7 +12,7 @@ class Sys
     Kernel.print(HXRuby.stringify(value))
   end
   def self.println(value)
-    Kernel.print(HXRuby.stringify(value), "\n")
+    puts(HXRuby.stringify(value))
   end
   def self.args()
     return ARGV

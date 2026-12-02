@@ -11,15 +11,15 @@ class Main
   def self.main()
     Counter.value = 1
     puts(HXRuby.stringify(Counter.next_()))
-    print(HXRuby.stringify(Counter.label), "\n")
-    print(HXRuby.stringify(Counter.decorate("static")), "\n")
+    puts(HXRuby.stringify(Counter.label))
+    puts(HXRuby.stringify(Counter.decorate("static")))
     original_decorate = Counter.__hx_dynamic_decorate_value()
     Counter.decorate = ->(value) { ("custom:" + (value || "null")) }
-    print(HXRuby.stringify(Counter.decorate("static")), "\n")
+    puts(HXRuby.stringify(Counter.decorate("static")))
     Counter.decorate = nil
     puts(HXRuby.stringify((Counter.__hx_dynamic_decorate_value() == nil)))
     Counter.decorate = original_decorate
-    print(HXRuby.stringify(Counter.decorate("restored")), "\n")
+    puts(HXRuby.stringify(Counter.decorate("restored")))
     counter = Counter.new()
     puts(HXRuby.stringify(counter.bump(2)))
     counter.bump = ->(value__hx1) { (value__hx1 + 10) }

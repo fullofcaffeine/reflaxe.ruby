@@ -56,7 +56,6 @@ import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyStaticInitOrder;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
-import reflaxe.ruby.compiler.RubyStaticInitializerRequires;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
@@ -642,9 +641,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (field in varFields) {
 			if (field.isStatic && !(typed && field.field.expr() != null)) {
 				addUntypedInitializerRequires(moduleRequires, classType, field.field.type, field.getDefaultUntypedExpr());
-				for (type in RubyStaticInitializerRequires.constructedTypes(field.field.expr())) {
-					addRequireForType(moduleRequires, classType, type);
-				}
 			}
 		}
 	}
@@ -3604,7 +3600,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["Reflect", name]:
 				compileReflectCall(name, params);
 			case ["Sys", "println"]:
-				RubyKernelCallLowering.println(params[0], compileRubyStringifyParam(params[0]), shadowedKernelNames);
+				RubyKernelCallLowering.println(params[0], compileRubyStringifyParam(params[0]), shadowedKernelNames, activeBuildContext.isPortable());
 			case ["Sys", "print"]:
 				RubyKernelCallLowering.call("print", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
 			case ["Sys", "args"]:
@@ -3622,7 +3618,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["Sys", "exit"]:
 				RubyKernelCallLowering.call("exit", [compileParam(params, 0)], shadowedKernelNames);
 			case ["StringTools", name = "trim" | "ltrim" | "rtrim"]:
-				RubyStringLowering.trim(compileParam(params, 0), name != "rtrim", name != "ltrim");
+				RubyStringLowering.trim(compileParam(params, 0), name != "rtrim", name != "ltrim", activeBuildContext.isPortable());
 			case ["StringTools", "htmlEscape"]:
 				rubyStringToolsHtmlEscape(params);
 			case ["StringTools", "htmlUnescape"]:

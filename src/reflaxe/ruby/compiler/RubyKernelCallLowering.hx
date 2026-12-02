@@ -70,12 +70,16 @@ class RubyKernelCallLowering {
 
 		Haxe always writes the text and then one newline. Ruby `puts` writes no
 		newline of its own when the text already ends in one, so `puts("a\n")`
-		prints one line where Haxe prints two. `puts` is therefore kept only when
-		`value` is proved not to end in a newline; every other value becomes
+		prints one line where Haxe prints two.
+
+		`ruby_first` keeps `puts(text)`: the Ruby convention wins there. With
+		`exact` (the `portable` profile) `puts` is kept only when `value` is
+		proved not to end in a newline; every other value becomes
 		`print(text, "\n")`, which is plain Ruby and always adds the newline.
+		See docs/profiles.md, "Text Output And Trimming".
 	**/
-	public static function println(value:TypedExpr, text:RubyExpr, shadowed:Array<String>):RubyExpr {
-		return endsWithoutNewline(value) ? call("puts", [text], shadowed) : call("print", [text, RubyString("\n")], shadowed);
+	public static function println(value:TypedExpr, text:RubyExpr, shadowed:Array<String>, exact:Bool):RubyExpr {
+		return !exact || endsWithoutNewline(value) ? call("puts", [text], shadowed) : call("print", [text, RubyString("\n")], shadowed);
 	}
 
 	/**

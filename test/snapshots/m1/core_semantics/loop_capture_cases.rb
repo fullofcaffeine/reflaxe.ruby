@@ -62,7 +62,7 @@ class LoopCaptureCases
       g = (g + 1)
       makers.push(->() { value }).length()
     end
-    print(HXRuby.stringify(("capture for-in: " + (LoopCaptureCases.calls(makers) || "null"))), "\n")
+    puts(HXRuby.stringify(("capture for-in: " + (LoopCaptureCases.calls(makers) || "null"))))
     makers = []
     g__hx1 = 0
     g1__hx1 = count
@@ -72,7 +72,7 @@ class LoopCaptureCases
       index = (g__hx1).tap { g__hx1 = g__hx1 + 1 }
       makers.push(->() { (index * 10) }).length()
     end
-    print(HXRuby.stringify(("capture range: " + (LoopCaptureCases.calls(makers) || "null"))), "\n")
+    puts(HXRuby.stringify(("capture range: " + (LoopCaptureCases.calls(makers) || "null"))))
     makers = []
     step = 0
     # Block loop, not `while`: a closure captures `square`, so each pass needs its own.
@@ -82,7 +82,7 @@ class LoopCaptureCases
       makers.push(->() { square }).length()
       step = (step + 1)
     end
-    print(HXRuby.stringify(("capture while: " + (LoopCaptureCases.calls(makers) || "null"))), "\n")
+    puts(HXRuby.stringify(("capture while: " + (LoopCaptureCases.calls(makers) || "null"))))
     makers = []
     turn = 0
     # Block loop, not `while`: a closure captures `seen`, so each pass needs its own.
@@ -119,7 +119,7 @@ class LoopCaptureCases
         makers.push(->() { ((row * 100) + value__hx1) }).length()
       end
     end
-    print(HXRuby.stringify(("capture nested: " + (LoopCaptureCases.calls(makers) || "null"))), "\n")
+    puts(HXRuby.stringify(("capture nested: " + (LoopCaptureCases.calls(makers) || "null"))))
     counters = []
     g__hx4 = 0
     g1__hx4 = count
@@ -133,7 +133,7 @@ class LoopCaptureCases
         return total
       end }).length()
     end
-    print(HXRuby.stringify(("capture mutate: " + begin
+    puts(HXRuby.stringify(("capture mutate: " + begin
       g__hx5 = []
       g1__hx5 = 0
       while (g1__hx5 < counters.length)
@@ -142,9 +142,9 @@ class LoopCaptureCases
         g__hx5.push((counter.call() + counter.call())).length()
       end
       g__hx5
-    end.join(","))), "\n")
+    end.join(","))))
     makers = []
-    print(HXRuby.stringify(((("capture return: " + HXRuby.stringify(LoopCaptureCases.first_over(5, makers))) + " ") + (LoopCaptureCases.calls(makers) || "null"))), "\n")
+    puts(HXRuby.stringify(((("capture return: " + HXRuby.stringify(LoopCaptureCases.first_over(5, makers))) + " ") + (LoopCaptureCases.calls(makers) || "null"))))
     puts(HXRuby.stringify(("no capture: " + HXRuby.stringify(LoopCaptureCases.plain_loop()))))
   end
 end

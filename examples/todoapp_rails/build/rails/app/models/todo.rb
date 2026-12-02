@@ -21,10 +21,10 @@ class Todo < ApplicationRecord
   end
   def normalize_title()
     if (self.title != nil)
-      self.title = self.title.gsub(/\A[\t-\r ]+|[\t-\r ]+\z/, "")
+      self.title = self.title.strip()
     end
     if (self.notes != nil)
-      self.notes = self.notes.gsub(/\A[\t-\r ]+|[\t-\r ]+\z/, "")
+      self.notes = self.notes.strip()
     end
   end
   def self.incomplete()

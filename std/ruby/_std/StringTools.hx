@@ -30,24 +30,20 @@ class StringTools {
 		return (c > 8 && c < 14) || c == 32;
 	}
 
+	// Each direct call below is replaced by the compiler lowering
+	// (RubyStringLowering.trim), so a method value and a direct call share one
+	// decision: Ruby `strip`/`lstrip`/`rstrip` in `ruby_first`, the exact Haxe
+	// character set in `portable`. See docs/profiles.md.
 	public static function ltrim(s:String):String {
-		var i = 0;
-		while (i < s.length && isSpace(s, i)) {
-			i++;
-		}
-		return i == 0 ? s : s.substr(i);
+		return StringTools.ltrim(s);
 	}
 
 	public static function rtrim(s:String):String {
-		var i = s.length - 1;
-		while (i >= 0 && isSpace(s, i)) {
-			i--;
-		}
-		return i == s.length - 1 ? s : s.substr(0, i + 1);
+		return StringTools.rtrim(s);
 	}
 
 	public static function trim(s:String):String {
-		return ltrim(rtrim(s));
+		return StringTools.trim(s);
 	}
 
 	public static function lpad(s:String, c:String, length:Int):String {

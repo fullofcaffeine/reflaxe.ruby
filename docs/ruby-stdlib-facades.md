@@ -192,10 +192,10 @@ puts("typed output");
 RubyHx/Haxe stringification semantics. Use `ruby.Kernel.puts` when the goal is
 exact Ruby Kernel interop.
 
-`Sys.println` always writes the text and then one newline, as on the other Haxe
-targets. Ruby `puts` adds no newline when the text already ends in one, so the
-compiler emits `puts(text)` only when it can prove that the text does not end
-in a newline (a literal, a number, a Bool) and `print(text, "\n")` otherwise.
+`Sys.println` lowers to `puts(text)` in the `ruby_first` profile. Ruby `puts`
+adds no newline when the text already ends in one; the `portable` profile keeps
+the Haxe rule (always one more newline). See
+[profiles](profiles.md#text-output-and-trimming).
 
 ### Pathname
 

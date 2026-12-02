@@ -152,7 +152,7 @@ class Main
     Main.show("split //g <>", EReg.new("", "g").split(""))
     Main.show("split /x*/ <>", EReg.new("x*", "").split(""))
     upper = EReg.new("(n)", "g")
-    print(HXRuby.stringify(("map state " + (upper.map("banana", ->(e) { e.matched(1).upcase() }) || "null"))), "\n")
+    puts(HXRuby.stringify(("map state " + (upper.map("banana", ->(e) { e.matched(1).upcase() }) || "null"))))
   end
   def self.string_split()
     Main.show("space", HXRuby.string_split("a b  c", " "))
@@ -197,10 +197,10 @@ class Main
     put_env = Sys.method(:put_env)
     get_env = Sys.method(:get_env)
     put_env.call("HXRUBY_RUNTIME_PARITY", "set")
-    print(HXRuby.stringify(((((("env " + (get_env.call("HXRUBY_RUNTIME_PARITY") || "null")) + " ") + (ENV["HXRUBY_RUNTIME_PARITY"] || "null")) + " ") + (begin
+    puts(HXRuby.stringify(((((("env " + (get_env.call("HXRUBY_RUNTIME_PARITY") || "null")) + " ") + (ENV["HXRUBY_RUNTIME_PARITY"] || "null")) + " ") + (begin
       this1 = Sys.environment()
       this1.get("HXRUBY_RUNTIME_PARITY")
-    end || "null"))), "\n")
+    end || "null"))))
     puts(HXRuby.stringify(("env missing " + HXRuby.stringify((get_env.call("HXRUBY_RUNTIME_PARITY_MISSING") == nil)))))
     cwd = Sys.method(:get_cwd)
     puts(HXRuby.stringify(((("cwd " + HXRuby.stringify((cwd.call() == Dir.pwd))) + " ") + HXRuby.stringify((cwd.call().length > 0)))))

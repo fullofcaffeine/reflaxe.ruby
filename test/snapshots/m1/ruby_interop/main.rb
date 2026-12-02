@@ -12,16 +12,16 @@ class Main
   end
   def self.main()
     count = 3
-    print(HXRuby.stringify(JSON.generate({"name" => "ruby", "count" => 2})), "\n")
-    print(HXRuby.stringify(File.basename("/tmp/reflaxe.rb")), "\n")
-    print(HXRuby.stringify(RubyInterop.describe(name: "interop", count: 3)), "\n")
-    print(HXRuby.stringify(RubyInterop.describe_details(name: "interop", tags: [:safe, :typed], count: count)), "\n")
+    puts(HXRuby.stringify(JSON.generate({"name" => "ruby", "count" => 2})))
+    puts(HXRuby.stringify(File.basename("/tmp/reflaxe.rb")))
+    puts(HXRuby.stringify(RubyInterop.describe(name: "interop", count: 3)))
+    puts(HXRuby.stringify(RubyInterop.describe_details(name: "interop", tags: [:safe, :typed], count: count)))
     RubyInterop.each([4, 5]) { |value| puts(HXRuby.stringify(value)) }
     RubyInterop.with_options([6, 7], prefix: "interop", tags: [:block], count: count) do |value__hx1|
       Kernel.print("interop=")
       puts(HXRuby.stringify(value__hx1))
     end
-    print(HXRuby.stringify(RubyInterop.accept_symbol(:ready)), "\n")
+    puts(HXRuby.stringify(RubyInterop.accept_symbol(:ready)))
     Kernel.puts("kernel")
   end
 end

@@ -10,8 +10,8 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
-    print(HXRuby.stringify(JSON.generate({"name" => "ruby", "count" => 2})), "\n")
-    print(HXRuby.stringify(File.basename("/tmp/reflaxe.rb")), "\n")
+    puts(HXRuby.stringify(JSON.generate({"name" => "ruby", "count" => 2})))
+    puts(HXRuby.stringify(File.basename("/tmp/reflaxe.rb")))
   end
 end
 if __FILE__ == $PROGRAM_NAME

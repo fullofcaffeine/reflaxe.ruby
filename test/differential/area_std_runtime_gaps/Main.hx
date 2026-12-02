@@ -1,5 +1,5 @@
-// Area fixture: std runtime behavior that once differed from the interpreter (bead haxe_ruby-d4ue.5): Sys.println of text that ends in a newline, StringTools.urlDecode of a malformed
-// escape, StringTools.trim next to NUL, haxe.io.Bytes as UTF-8 bytes (Base64, Md5, Sha1, BytesBuffer, BytesInput, BytesOutput), haxe.Serializer and haxe.Unserializer, and haxe.Utf8.
+// Area fixture: std runtime behavior that once differed from the interpreter (bead haxe_ruby-d4ue.5): StringTools.urlDecode of a malformed escape, haxe.io.Bytes as UTF-8 bytes (Base64,
+// Md5, Sha1, BytesBuffer, BytesInput, BytesOutput), haxe.Serializer and haxe.Unserializer, and haxe.Utf8. The profile-dependent cases (Sys.println, trim) are in std_println_trim_profile.
 import haxe.io.Bytes;
 
 enum Shape {
@@ -63,21 +63,6 @@ class Main {
 	}
 
 	static function main() {
-		t("println", () -> {
-			Sys.println("nl\n");
-			Sys.println(s("dyn\n"));
-			Sys.println("");
-			Sys.println(s("\n"));
-			Sys.println("a\n\n");
-			var f:Dynamic->Void = Sys.println;
-			f("value\n");
-			var d:Dynamic = "any\n";
-			Sys.println(d);
-			Sys.println([1, 2]);
-			Sys.println(null);
-			Sys.print("no newline");
-			Sys.print("\n");
-		});
 		t("urlDecode", () -> {
 			p(StringTools.urlDecode("%zz"));
 			p(StringTools.urlDecode("a%2"));
@@ -92,18 +77,6 @@ class Main {
 			p(StringTools.urlDecode(""));
 			var f = StringTools.urlDecode;
 			p(f("%zz%41"));
-		});
-		t("trim", () -> {
-			p(codes(StringTools.trim(s("x\x00"))));
-			p(codes(StringTools.trim(s("\x00x\x00"))));
-			p(codes(StringTools.trim(s(" \t\r\n\x0B\x0Cx \t\r\n\x0B\x0C"))));
-			p(codes(StringTools.ltrim(s("\x00 x"))));
-			p(codes(StringTools.rtrim(s("x \x00"))));
-			p(codes(StringTools.rtrim(s("x\x00 "))));
-			p(codes(StringTools.trim(s("  "))));
-			p(StringTools.isSpace(s("\x00"), 0));
-			var f = StringTools.trim;
-			p(codes(f(s(" y\x00 "))));
 		});
 		t("bytes", () -> {
 			var b = Bytes.ofString(s("héllo"));

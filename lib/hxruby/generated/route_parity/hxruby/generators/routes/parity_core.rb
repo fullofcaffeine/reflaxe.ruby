@@ -161,7 +161,7 @@ module Hxruby
           return routes
         end
         def self.parse_route_line(raw_line, previous_prefix)
-          line = raw_line.gsub(/\A[\t-\r ]+|[\t-\r ]+\z/, "")
+          line = raw_line.strip()
           if ((line == "") || line.start_with?("Prefix "))
             return []
           end

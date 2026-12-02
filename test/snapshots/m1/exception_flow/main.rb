@@ -21,16 +21,16 @@ class Main
       haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         message = haxe_thrown
-        print(HXRuby.stringify(message), "\n")
+        puts(HXRuby.stringify(message))
       else
         raise
       end
     end
-    print(HXRuby.stringify(Main.classify("string")), "\n")
-    print(HXRuby.stringify(Main.classify(7)), "\n")
-    print(HXRuby.stringify(Main.classify(true)), "\n")
-    print(HXRuby.stringify(Main.value_from_try(false)), "\n")
-    print(HXRuby.stringify(Main.value_from_try(true)), "\n")
+    puts(HXRuby.stringify(Main.classify("string")))
+    puts(HXRuby.stringify(Main.classify(7)))
+    puts(HXRuby.stringify(Main.classify(true)))
+    puts(HXRuby.stringify(Main.value_from_try(false)))
+    puts(HXRuby.stringify(Main.value_from_try(true)))
     begin
       Main.only_string(7)
     rescue StandardError => haxe_exception__hx1
@@ -42,13 +42,13 @@ class Main
         raise
       end
     end
-    print(HXRuby.stringify(Main.catch_native_error()), "\n")
-    print(HXRuby.stringify(Main.catch_wildcard_exception()), "\n")
-    print(HXRuby.stringify(Main.catch_native_wildcard_exception()), "\n")
-    print(HXRuby.stringify(Main.evaluate_thrown_value_once()), "\n")
-    print(HXRuby.stringify(Main.rethrow_native_error()), "\n")
-    print(HXRuby.stringify(Main.rethrow_native_wildcard_exception()), "\n")
-    print(HXRuby.stringify(Main.catch_typed_error()), "\n")
+    puts(HXRuby.stringify(Main.catch_native_error()))
+    puts(HXRuby.stringify(Main.catch_wildcard_exception()))
+    puts(HXRuby.stringify(Main.catch_native_wildcard_exception()))
+    puts(HXRuby.stringify(Main.evaluate_thrown_value_once()))
+    puts(HXRuby.stringify(Main.rethrow_native_error()))
+    puts(HXRuby.stringify(Main.rethrow_native_wildcard_exception()))
+    puts(HXRuby.stringify(Main.catch_typed_error()))
   end
   def self.catch_typed_error()
     begin

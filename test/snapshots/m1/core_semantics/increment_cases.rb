@@ -51,14 +51,14 @@ class IncrementCases
       values[step_index__hx3] = (step_previous__hx1 + 1)
       step_previous__hx1
     end
-    print(HXRuby.stringify(((((("postfix index step: old=" + HXRuby.stringify(old)) + " cursor=") + HXRuby.stringify(cursor)) + " values=") + HXRuby.stringify(values))), "\n")
+    puts(HXRuby.stringify(((((("postfix index step: old=" + HXRuby.stringify(old)) + " cursor=") + HXRuby.stringify(cursor)) + " values=") + HXRuby.stringify(values))))
     step_index__hx4 = (cursor).tap { cursor = cursor + 1 }
     values[step_index__hx4] = (values[step_index__hx4] - 1)
     now = begin
       step_index__hx5 = (cursor).tap { cursor = cursor + 1 }
       values[step_index__hx5] = (values[step_index__hx5] - 1)
     end
-    print(HXRuby.stringify(((((("index steps: now=" + HXRuby.stringify(now)) + " cursor=") + HXRuby.stringify(cursor)) + " values=") + HXRuby.stringify(values))), "\n")
+    puts(HXRuby.stringify(((((("index steps: now=" + HXRuby.stringify(now)) + " cursor=") + HXRuby.stringify(cursor)) + " values=") + HXRuby.stringify(values))))
     IncrementCases.calls = 0
     fh = IncrementCases.box()
     fh.count = (fh.count + 1)
