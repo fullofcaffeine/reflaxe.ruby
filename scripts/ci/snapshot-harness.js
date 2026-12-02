@@ -51,6 +51,7 @@ const cases = [
       "function_field_holder.rb",
       "hygiene_cases.rb",
       "increment_cases.rb",
+      "loop_capture_cases.rb",
       "loop_switch_cases.rb",
       "main.rb",
       "string_concat_cases.rb",

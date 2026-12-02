@@ -165,6 +165,25 @@ class RubyASTPrinterTestMain {
 			"begin\n  work()\nend while more?()\n");
 		eq("pre-test loop", printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true)),
 			"while more?()\n  work()\nend\n");
+		// A closure captures a pass local, so the loop is a block and the local is new in every pass.
+		var blockLoopComment = "# Block loop, not `while`: a closure captures `item`, so each pass needs its own.\n";
+		var allocatePass = (base:String) -> base + "__hx1";
+		eq("pre-test block loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true, ["item"],
+				allocatePass)),
+			blockLoopComment + "0.step do\n  break unless more?()\n  work()\nend\n");
+		eq("endless block loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyBool(true), [RubyExprStatement(RubyCall(null, "work", []))], true, ["item"], allocatePass)),
+			blockLoopComment + "0.step { work() }\n");
+		eq("post-test block loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], false, ["item"],
+				allocatePass)),
+			blockLoopComment + "0.step do |pass__hx1|\n  break unless ((pass__hx1 == 0) || more?())\n  work()\nend\n");
+		eq("structural for expansion with a captured loop variable",
+			printStatement(RubyLoopLowering.compileFor("iterator__hx1", "item", RubyCall(null, "build_iterator", []),
+				[RubyExprStatement(RubyCall(null, "consume", [RubyLocal("item")]))], ["item"])),
+			"iterator__hx1 = build_iterator()\n" + blockLoopComment +
+			"0.step do\n  break unless iterator__hx1.has_next()\n  item = iterator__hx1.next_()\n  consume(item)\nend\n");
 		testPlaceLowering();
 		eq("leading-dot float", RubyASTPrinter.printExpr(RubyFloat(".5")), "0.5");
 		eq("trailing-dot float", RubyASTPrinter.printExpr(RubyFloat("5.")), "5.0");

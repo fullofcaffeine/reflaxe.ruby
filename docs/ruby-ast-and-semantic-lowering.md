@@ -88,6 +88,9 @@ Ordinary migrated syntax is structural:
 - `do { } while (cond)` uses `RubyDoWhileStmt` (`begin ... end while cond`), so
   the body runs before the first test and `next` still re-evaluates the
   condition;
+- a loop whose pass locals are captured by a closure uses a native block call
+  (`0.step do ... end`) with `RubyBreakUnless` (`break unless cond`) as its
+  test, so each pass has its own Ruby variables;
 - `haxe.Int32` casts, arithmetic result clamps, and signed/unsigned shifts use
   nested `RubyBinary`/`RubyCall` expressions rather than rendered fragments;
   and
@@ -130,6 +133,36 @@ contract pre-reserves that exact temporary and proves deterministic suffixing,
 while runtime evidence covers one-time iterable evaluation and nested
 `break`/`continue` behavior. A `LoopPlan` would retain no additional fact and
 therefore does not pass the semantic-plan admission test.
+
+A Haxe loop body is a scope: a local declared in it, the `for` variable
+included, is a new variable in every pass. A Ruby `while` has no scope, so a
+closure made in one pass would share its locals with every other pass and see
+their last values. `RubyBlockSemantics.loopPassCaptures` therefore names the
+pass locals that a nested function reads or writes, and `RubyLoopLowering`
+changes only those loops to a block:
+
+```ruby
+# Block loop, not `while`: a closure captures `value`, so each pass needs its own.
+0.step do
+  break unless (index < values.length)
+  value = values[index]
+  index = (index + 1)
+  makers.push(->() { value }).length()
+end
+```
+
+A local first assigned in a Ruby block is new on each call of the block, and
+the compiler gives each Haxe local of a method a different Ruby name, so the
+pass locals cannot be variables of the enclosing method. `break` and `next`
+keep their loop meaning in a block, and `return` leaves the enclosing method
+or lambda. `Kernel#loop` is not used: it rescues `StopIteration`, which a
+`while` lets through. A post-test loop takes the pass number as the block
+parameter and skips the test in pass zero only, so `next` still reaches the
+test. The analysis does not try to prove that a closure stays inside its pass;
+a loop with no capture keeps the plain `while`, and the generated comment names
+the captured locals because the block form is visible scaffolding. The
+`loop_closure_capture` differential fixture and the `core_semantics`
+`LoopCaptureCases` snapshot own this contract.
 
 Fixed-width Int32 lowering is another target-earned semantic boundary, but it
 does not earn an `Int32Plan` or IR node. `RubyCompiler` still owns the typed

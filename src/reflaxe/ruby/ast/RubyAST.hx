@@ -31,6 +31,15 @@ enum RubyStatement {
 		which `next` still re-evaluates the condition, as Haxe `continue` requires.
 	**/
 	RubyDoWhileStmt(cond:RubyExpr, body:Array<RubyStatement>);
+
+	/**
+		The loop test of a block-form loop, printed as `break unless cond`.
+
+		A loop whose pass locals are captured by a closure runs as a block
+		(see `RubyLoopLowering`). Its test is this guard at the top of the block,
+		the form a Ruby author writes for a `loop do` style loop.
+	**/
+	RubyBreakUnless(cond:RubyExpr);
 }
 
 enum RubyExpr {

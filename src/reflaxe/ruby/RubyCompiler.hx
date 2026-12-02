@@ -2836,7 +2836,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TIf(cond, eThen, eElse):
 				return RubyIfStmt(compileExpr(cond), compileFunctionBody(eThen), eElse == null ? null : compileFunctionBody(eElse));
 			case TWhile(cond, body, normalWhile):
-				return RubyLoopLowering.compileWhile(compileExpr(cond), compileFunctionBody(body), normalWhile);
+				return RubyLoopLowering.compileWhile(compileExpr(cond), compileFunctionBody(body), normalWhile,
+					RubyBlockSemantics.loopPassCaptures(body, null, localName), allocateSyntheticLocalName);
 			case TFor(v, iterable, body):
 				// Haxe normalizes many source loops to `TWhile` before Reflaxe runs,
 				// but macro-produced and otherwise unnormalized typed trees can retain
@@ -2844,7 +2845,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				// through the same request-local collision domain as authored locals.
 				var variableName = localName(v);
 				var iteratorName = allocateLoopIteratorName(variableName, iterable);
-				return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body));
+				return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body),
+					RubyBlockSemantics.loopPassCaptures(body, v, localName));
 			case TSwitch(switchExpr, cases, edef):
 				return RubyExprStatement(compileSwitch(switchExpr, cases, edef));
 			case TTry(tryExpr, catches):

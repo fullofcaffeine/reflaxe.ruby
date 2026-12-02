@@ -105,6 +105,12 @@ class RubyASTPrinter {
 				for (line in condLines.slice(1)) {
 					lines.push(indent + line);
 				}
+			case RubyBreakUnless(cond):
+				var condLines = splitCodeLines(renderExpr(cond));
+				lines.push(indent + "break unless " + condLines[0]);
+				for (line in condLines.slice(1)) {
+					lines.push(indent + line);
+				}
 		}
 	}
 

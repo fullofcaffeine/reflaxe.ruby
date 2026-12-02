@@ -131,6 +131,7 @@ class RubyASTChildrenTestMain {
 			["comment:while_body@executable"]);
 		assertStatementImmediate("do while", RubyDoWhileStmt(local("do_while_condition"), [RubyComment("do_while_body")]), ["local:do_while_condition"],
 			["comment:do_while_body@executable"]);
+		assertStatementImmediate("break unless", RubyBreakUnless(local("break_unless_condition")), ["local:break_unless_condition"], []);
 	}
 
 	static function testDeterministicPreorderAndRoles():Void {
@@ -265,6 +266,7 @@ class RubyASTChildrenTestMain {
 			case RubyIfStmt(_, _, _): "if";
 			case RubyWhileStmt(_, _): "while";
 			case RubyDoWhileStmt(_, _): "do-while";
+			case RubyBreakUnless(_): "break-unless";
 		}
 	}
 
