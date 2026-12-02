@@ -7,6 +7,7 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsArtifactNamespace;
 
 typedef RailsTestArtifactPlan = {
 	var outputPath:String;
@@ -152,7 +153,7 @@ class RailsTestArtifacts {
 			Context.error("@:railsChannelTest expects a class annotated with @:railsChannel.", channelExpr.pos);
 		}
 		validateChannelContract(classType, channelClass, channelExpr.pos);
-		return RubyNaming.toConstantName(channelClass.name);
+		return RailsArtifactNamespace.constantPath(channelClass.pack, "channels", channelClass.name);
 	}
 
 	/**

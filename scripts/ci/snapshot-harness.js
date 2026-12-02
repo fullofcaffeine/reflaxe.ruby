@@ -293,6 +293,9 @@ const cases = [
     files: [
       "config/routes.rb",
       ".railshx/routes.haxe.json",
+      // Both PostsController classes: the namespaced one must own its own file.
+      "app/controllers/posts_controller.rb",
+      "app/controllers/admin/posts_controller.rb",
     ],
   },
   {

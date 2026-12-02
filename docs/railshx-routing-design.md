@@ -389,6 +389,21 @@ Implemented:
   `mountExternal(rubyConst("Sidekiq::Web"), at("/sidekiq"))`
 - typed object-literal route defaults through `defaults({format: "json"}, { ... })`
 - simple checked constraints through `constraints({id: rx("[0-9]+")}, { ... })`
+- module-aware controller references for typed targets: `to(Controller,
+  action)`, `controller(...)`, and `resources(..., Controller)` carry an
+  absolute Rails controller path (`admin/posts` for
+  `controllers.admin.PostsController`). Rails resolves a controller in
+  `config/routes.rb` relative to the enclosing `namespace` or `scope module:`,
+  so the emitter prints the path relative to that module
+  (`to: "posts#audit"` inside `namespace :admin`) or with a leading `/` when
+  the controller is outside it (`to: "/health#show"`)
+- `externalTo("...")` literals print exactly as written. The string is the
+  Rails-literal escape for adoption, copied from an existing
+  `config/routes.rb`, so it keeps Rails' meaning: inside `namespace :admin`,
+  `externalTo("legacy/posts#show")` is `Admin::Legacy::PostsController`
+- the route manifest records every target in the absolute form that
+  `rails routes` reports: a typed target as it is, an `externalTo` literal
+  with the enclosing module path in front (`admin/legacy/posts#show`)
 - route manifest emission under `.railshx/routes.haxe.json`
 - generated artifact ownership entries for `config/routes.rb` and the route manifest
 - `hxruby:routes MODE=rails-owned|haxe-owned|auto` route extern sync

@@ -32,12 +32,12 @@ import reflaxe.ruby.naming.RubyNaming;
 	(`Foo_Bar` and `FooBar`, or `A_B` and `AB`) stop the build; before this
 	check the second file silently replaced the first.
 
-	Not covered: classes that the Rails-native layout writes under `app/`
-	(models, controllers, mailers, jobs, channels). That layout ignores the Haxe
-	package, so `controllers.PostsController` and
-	`controllers.admin.PostsController` both write
-	`app/controllers/posts_controller.rb` (`examples/rails_routes_dsl` does
-	this). A claim there needs namespaced Rails output first.
+	Classes that the Rails-native layout writes under `app/` (models,
+	controllers, mailers, jobs, channels) claim their file and constant too.
+	`RailsArtifactNamespace` derives both from the packages below the artifact
+	root, so `controllers.PostsController` and
+	`controllers.admin.PostsController` own different files; two classes that
+	still share one (`a.models.Post` and `b.models.Post`) stop the build.
 **/
 class RubyOutputLayout {
 	static inline final HAXE_DATE_CONSTANT = "HxDate";
@@ -138,19 +138,15 @@ class RubyOutputLayout {
 	/**
 		Records that Haxe type `typeName` owns Ruby file `path` and constant
 		`constantPath`, and stops the build when another type already owns one.
-		Returns nothing: a type that passes may write its file.
+		Returns nothing: a type that passes may write its file. `wayOut` replaces
+		the default advice when `@:native` does not change the identity, as for
+		Rails-native classes.
 	**/
-	public static function claim(path:String, constantPath:String, typeName:String, pos:Position):Void {
+	public static function claim(path:String, constantPath:String, typeName:String, pos:Position, ?wayOut:String):Void {
+		wayOut = wayOut ?? "Rename one of them, or give one a different Ruby name with @:native(\"...\").";
 		var fileOwner = claimedPaths.get(path);
 		if (fileOwner != null && fileOwner != typeName) {
-			Context.error("Types `"
-				+ fileOwner
-				+ "` and `"
-				+ typeName
-				+ "` both compile to the Ruby file `"
-				+ path
-				+ "`. Rename one of them, or give one a different Ruby name with @:native(\"...\").",
-				pos);
+			Context.error("Types `" + fileOwner + "` and `" + typeName + "` both compile to the Ruby file `" + path + "`. " + wayOut, pos);
 		}
 		var constantOwner = claimedConstants.get(constantPath);
 		if (constantOwner != null && constantOwner != typeName) {
@@ -160,8 +156,8 @@ class RubyOutputLayout {
 				+ typeName
 				+ "` both compile to the Ruby constant `"
 				+ constantPath
-				+ "`. Rename one of them, or give one a different Ruby name with @:native(\"...\").",
-				pos);
+				+ "`. "
+				+ wayOut, pos);
 		}
 		claimedPaths.set(path, typeName);
 		claimedConstants.set(constantPath, typeName);
