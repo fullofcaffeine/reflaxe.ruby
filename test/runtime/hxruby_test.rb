@@ -112,6 +112,41 @@ class TestReflectBox
   end
 end
 
+# The shape the compiler emits for members it renamed: Haxe `hash` and `send`
+# are Ruby `hash_` and `send_`, `_x` keeps its underscore next to `x`, and the
+# static `name` is `name_`. `call` is an ordinary method, not a function value.
+class TestReflectRenamed
+  attr_accessor :hash_
+  attr_accessor :_x
+  attr_accessor :x
+
+  def self.__hx_name
+    "TestReflectRenamed"
+  end
+
+  def self.__hx_ruby_names
+    {instance: {"_x" => "_x", "hash" => "hash_", "send" => "send_"}, static: {"name" => "name_"}}
+  end
+
+  def self.name_
+    "static name"
+  end
+
+  def initialize
+    @hash_ = 7
+    @_x = 1
+    @x = 2
+  end
+
+  def send_(value)
+    "send:#{value}"
+  end
+
+  def call
+    "called"
+  end
+end
+
 class TestReflectStatics
   def self.answer
     42
@@ -363,6 +398,37 @@ class HXRubyRuntimeTest < Minitest::Test
     HXRuby.reflect_set_field(box, "camelValue", "mapped")
     assert_equal "mapped", box.camel_value
     assert_includes HXRuby.reflect_fields(box), "describe"
+  end
+
+  def test_reflect_uses_the_ruby_names_a_class_declares
+    object = TestReflectRenamed.new
+
+    assert_equal 7, HXRuby.reflect_field(object, "hash")
+    assert_equal 1, HXRuby.reflect_field(object, "_x")
+    assert_equal 2, HXRuby.reflect_field(object, "x")
+    HXRuby.reflect_set_field(object, "hash", 8)
+    HXRuby.reflect_set_field(object, "_x", 3)
+    assert_equal 8, object.hash_
+    assert_equal 3, object._x
+    assert_equal 2, object.x
+    assert HXRuby.reflect_has_field(object, "hash")
+    assert_equal "send:5", HXRuby.reflect_call_method(object, HXRuby.reflect_field(object, "send"), [5])
+    assert_equal "static name", HXRuby.reflect_call_method(TestReflectRenamed, HXRuby.reflect_field(TestReflectRenamed, "name"), [])
+    fields = HXRuby.reflect_fields(object)
+    assert_includes fields, "hash"
+    assert_includes fields, "_x"
+    refute_includes fields, "hash_"
+    # Object#hash is untouched, so the object still works as a Hash key.
+    assert_equal 1, {object => 1}[object]
+  end
+
+  def test_an_object_with_a_call_method_is_not_a_function_value
+    object = TestReflectRenamed.new
+
+    refute HXRuby.reflect_is_function(object)
+    assert_nil HXRuby.reflect_call_method(nil, object, [])
+    assert HXRuby.reflect_is_function(-> { 1 })
+    assert HXRuby.reflect_is_function(object.method(:call))
   end
 
   def test_reflect_predicates_and_type_field_lists

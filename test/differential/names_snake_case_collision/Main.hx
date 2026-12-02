@@ -1,15 +1,17 @@
-// Checks that two Haxe names that give the same snake_case Ruby name stay different: locals,
-// fields, methods, and parameters such as fooBar and foo_bar, or getX and get_x. From the 2026-11-29 compiler review.
+// Checks that two Haxe names that give the same snake_case Ruby name stay different: locals
+// and parameters such as fooBar and foo_bar, and members that @:native separates. Two members
+// without @:native are a compile error (scripts/ci/ruby-name-collision-diagnostics.js).
+// From the 2026-11-29 compiler review.
 class CC {
 	public var fooBar = 1;
-	public var foo_bar = 2;
+	@:native("foo_bar_snake") public var foo_bar = 2;
 
 	public function new() {}
 
 	public function getX()
 		return 3;
 
-	public function get_x()
+	@:native("get_x_snake") public function get_x()
 		return 4;
 }
 

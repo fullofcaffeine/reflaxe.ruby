@@ -61,12 +61,72 @@ renderer. Such a path is an internal compiler error because declarations need
 file/class/module ownership and cannot be safely represented by an inline
 comment or placeholder.
 
+## Ruby Names Must Stay Distinct
+
+Haxe names become Ruby names one at a time: `fooBar` becomes `foo_bar`, `_x`
+becomes `x`, and type `Foo_Bar` becomes constant `FooBar` in `foo_bar.rb`. Two
+Haxe names can thus get one Ruby name. Ruby keeps only the last definition of
+a method and the compiler writes only the last file, so a collision that is
+not found changes what the program computes. The compiler finds each
+collision and either gives the names apart by a fixed rule or stops. Both
+profiles use the same rules.
+
+### Members
+
+`reflaxe.ruby.naming.RubyMemberNames` gives a Ruby name to each member of a
+compiled class. Extern classes are not changed.
+
+| Case | Result |
+| --- | --- |
+| `@:native("name")` on the member | That name, as written. This is the way out of each rule below. |
+| The member implements an interface member, or overrides a parent member | The name the interface or the parent uses, so each typed call reaches one Ruby method. |
+| The Ruby name is one that Ruby or `hxruby` calls on each object: `initialize`, `hash`, `send`, `method`, `inspect`, `to_s`, `freeze`, `dup`, `object_id`, `instance_variable_get`, and the others in `RESERVED_INSTANCE` | A trailing underscore is added (`hash_`). Ruby keywords already use this rule (`end_`). |
+| A static member has the name of a method of each Ruby class object: `new`, `name`, `allocate`, `superclass`, `include`, `private`, `attr_accessor`, and the others in `RESERVED_STATIC` | A trailing underscore is added (`name_`). |
+| Two members differ only in leading or trailing underscores (`_x` and `x`; `__format` and `format`) | Each keeps its Haxe underscores. A member that has no such neighbor keeps the short name (`_x` alone is `x`), so existing output does not change. |
+| Two members still have one name (`fooBar` and `foo_bar`; `getX` and the accessor `get_x`; `userId` and `userID`; `nil` and `nil_`) | Compile error. |
+
+The error names both members and the Ruby name:
+
+```text
+Main.hx:3: characters 3-26 : Members `fooBar` and `foo_bar` of CC both compile to the Ruby method name `foo_bar`. Rename one of them, or give one an explicit Ruby name with @:native("...").
+```
+
+A Haxe `toString` method is `to_string` in Ruby and is not affected. To define
+Ruby's own `to_s`, `inspect`, or `hash` from Haxe, use `@:native("to_s")`.
+
+`Reflect` and `Dynamic` access convert a Haxe name to a Ruby name at run time.
+A class with a member whose Ruby name is not that default lists it in
+`self.__hx_ruby_names`, and `HXRuby.reflect_member_name` reads the list.
+
+### Types
+
+Each Ruby file and each Ruby constant belongs to one Haxe type
+(`RubyOutputLayout.claim`). Two types that map to one file or one constant
+stop the compile:
+
+```text
+Main.hx:4: lines 4-6 : Types `Foo_Bar` and `FooBar` both compile to the Ruby file `foo_bar.rb`. Rename one of them, or give one a different Ruby name with @:native("...").
+```
+
+A type that has the name of a Ruby core or standard library constant gets a
+trailing underscore (`Queue` becomes `Queue_`, `app.URI` becomes `App::URI_`).
+At the root, the Haxe class would otherwise reopen the Ruby class. In a
+package, it would hide the Ruby constant from the code the compiler emits in
+that package (for example `URI.encode_www_form_component` for
+`StringTools.urlEncode`). The list is `RubyNaming.RESERVED_CONSTANTS`.
+
+A root type whose file would have the name of a standard library feature gets
+an `hx_` prefix on the file (`Set` is written to `hx_set.rb`), because the
+output directory is first on `$LOAD_PATH` and `require "set"` would load the
+generated file.
+
 ## Executable Gate
 
 Run:
 
 ```bash
 npm run test:ruby-unsupported-expressions
+npm run test:ruby-name-collisions
 npm run test:ruby-ast
 npm run test:ruby-ast-inventory
 npm run test:exception-flow
@@ -78,3 +138,8 @@ fixture deliberately retains Haxe's `__unprotect__` compiler intrinsic so a
 bare `TIdent` reaches the boundary; compilation must fail with an actionable,
 source-positioned diagnostic. The intrinsic is confined to that negative test
 and is not an application-facing escape hatch.
+
+`test:ruby-name-collisions` compiles each colliding pair under both profiles
+and requires the error text above. It also compiles the cases the rules
+resolve and requires the Ruby names in the table. The differential fixtures
+`names_*` and `area_names_members` check the values those programs compute.
