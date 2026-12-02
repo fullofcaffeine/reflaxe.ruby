@@ -9,6 +9,7 @@ import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeIntent;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeUse;
+import reflaxe.ruby.compiler.RubyDefaultArguments;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
@@ -156,6 +157,15 @@ class RubyASTPrinterTestMain {
 		eq("break statement", printStatement(RubyExprStatement(RubyBreak)), "break\n");
 		eq("next expression", RubyASTPrinter.printExpr(RubyNext), "(next)");
 		eq("next statement", printStatement(RubyExprStatement(RubyNext)), "next\n");
+		// Haxe gives a default to a received null; a `nil` default and a keyword need no statement.
+		eq("default argument entry", printStatement(RubyStatementSequence(RubyDefaultArguments.nilGuards([
+			RubyRequiredParameter("value"),
+			RubyOptionalParameter("label", RubyNil),
+			RubyOptionalParameter("limit", RubyInt("2")),
+			RubyOptionalParameter("active", RubyBool(false)),
+			RubyRestParameter("items"),
+			RubyOptionalKeywordParameter("mode", RubyInt("1"))
+		]))), "limit = 2 if limit.nil?\nactive = false if active.nil?\n");
 		eq("structural for expansion",
 			printStatement(RubyLoopLowering.compileFor("iterator__hx1", "value", RubyCall(null, "build_iterator", []),
 				[RubyExprStatement(RubyCall(null, "consume", [RubyLocal("value")]))])),

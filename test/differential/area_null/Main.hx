@@ -1,4 +1,4 @@
-// Area fixture: null handling: field and local defaults, equality with null, null-safe access, and optional structure fields. Each case here matches the interpreter under both
+// Area fixture: null handling: field and local defaults, equality with null, null-safe access, optional structure fields, and optional and default arguments. Each case here matches the interpreter under both
 // profiles, so the fixture protects them all against a regression. From the 2026-11-29 compiler review.
 typedef Opt = {?a:Int, ?b:String, c:Int}
 
@@ -216,6 +216,68 @@ class Main {
 			if (b)
 				s += "t";
 			p(s);
+		});
+		t("opt", () -> {
+			var c = new C();
+			p(c.opt(1));
+			p(c.opt(1, 2));
+			p(c.opt(1, 2, 3));
+			p(c.opt(1, 2, 3, "d"));
+			p(c.opt(1, null, 3));
+			p(c.opt(1, "d"));
+			p(c.skip("b"));
+			p(c.skip(1, "b"));
+			p(c.dflt());
+			p(c.dflt("y", false));
+			p(C.sopt());
+			p(C.sopt([1]));
+			p(C.sopt(null, 5));
+			p(C.sopt(4));
+		});
+		t("optnull", () -> {
+			function f(a:Int = 5)
+				return a;
+			p(f());
+			p(f(2));
+			function g(?s:String = "d")
+				return s;
+			p(g());
+			p(g(null));
+		});
+		t("anon", () -> {
+			var o:Opt = {c: 1};
+			p(o.a);
+			p(o.b);
+			p(o.c);
+			p(o.a == null);
+			o.a = 5;
+			p(o.a);
+			p(Reflect.hasField(o, "b"));
+			p(Reflect.hasField(o, "a"));
+			var o2:Opt = {c: 2, b: null};
+			p(Reflect.hasField(o2, "b"));
+		});
+		t("nullint-arith", () -> {
+			var a:Null<Int> = 5;
+			var b:Int = a;
+			p(b + 1);
+			p(a + 1);
+			var c:Null<Float> = 1.5;
+			p(ni() == null);
+			p(ni(3));
+		});
+		t("std", () -> {
+			p(Std.string(null));
+			p(Std.isOfType(null, String));
+			p(Std.isOfType(1, Int));
+			p(Std.isOfType(1.5, Int));
+			p(Std.isOfType("s", String));
+			p(Std.isOfType(true, Bool));
+			p(Std.isOfType([1], Array));
+			p(Std.isOfType(1, Dynamic));
+			p(Std.isOfType(null, Dynamic));
+			p(Std.downcast(new C(), C) != null);
+			p(Std.isOfType({}, C));
 		});
 	}
 }

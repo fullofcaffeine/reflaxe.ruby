@@ -33,6 +33,7 @@ class EReg
     return {"pos" => @last_offset + @match.begin(0), "len" => @match.end(0) - @match.begin(0)}
   end
   def match_sub(s, pos, len = -1)
+    len = -1 if len.nil?
     return (subject = (len.nil? || len < 0 ? s[pos..] : s[pos, len]); @last_string = s; @last_offset = pos; @match = subject.nil? ? nil : @native_regex.match(subject); !@match.nil?)
   end
   def split(s)
