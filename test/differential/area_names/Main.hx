@@ -1,5 +1,7 @@
 // Area fixture: Haxe names that are Ruby keywords or common Ruby method names, used as locals, statics, parameters, and enum constructors. Each case here matches the interpreter under both
-// profiles, so the fixture protects them all against a regression. From the 2026-11-29 compiler review.
+// profiles, so the fixture protects them all against a regression. Pairs of members that get one Ruby name (nil and nil_,
+// nextVal and next_val, fooBar and foo_bar, getX and get_x) were declared here and never read; they are now compile errors
+// (scripts/ci/ruby-name-collision-diagnostics.js) and are removed. From the 2026-11-29 compiler review.
 class K {
 	public var end:Int = 1;
 	public var then:Int = 2;
@@ -33,7 +35,6 @@ class K {
 	public var initialize:Int = 30;
 	public var inspect:Int = 31;
 	public var to_s:Int = 32;
-	public var nil_:Int = 33;
 	public var dup:Int = 34;
 	public var tap:Int = 35;
 	public var instance_variable_get:Int = 36;
@@ -253,9 +254,6 @@ class M {
 
 	public function nextVal():String
 		return "nv";
-
-	public function next_val():String
-		return "n_v";
 }
 
 class MS {
@@ -596,14 +594,10 @@ class N {
 
 class CC {
 	public var fooBar = 1;
-	public var foo_bar = 2;
 	public var URLPath = 5;
 
 	public function new() {}
 
 	public function getX()
 		return 3;
-
-	public function get_x()
-		return 4;
 }

@@ -1,6 +1,10 @@
-// Checks names that differ only in case or underscore: classes Foo_Bar and FooBar, fields
-// userId and userID, methods fooBar and foo_bar. Also methods named send and hash, an object as a
-// Map key, and `#{` in a string literal. From the 2026-11-29 architecture review.
+// Checks names that differ only in case or underscore and that @:native separates: classes
+// Foo_Bar and FooBar, fields userId and userID, methods fooBar and foo_bar. Without @:native each
+// pair is a compile error (scripts/ci/ruby-name-collision-diagnostics.js). Also methods named
+// send and hash, an object as a Map key, and `#{` in a string literal. From the 2026-11-29
+// architecture review.
+
+@:native("FooUnderscoreBar")
 class Foo_Bar {
 	public function new() {}
 
@@ -17,14 +21,14 @@ class FooBar {
 
 class Thing {
 	public var userId:Int = 1;
-	public var userID:Int = 2;
+	@:native("user_id_upper") public var userID:Int = 2;
 
 	public function new() {}
 
 	public function fooBar():String
 		return "camel";
 
-	public function foo_bar():String
+	@:native("foo_bar_snake") public function foo_bar():String
 		return "snake";
 
 	public function send(x:Int):Int

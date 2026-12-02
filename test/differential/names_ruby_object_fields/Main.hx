@@ -1,5 +1,6 @@
 // Checks a class whose fields have the names of Ruby Object methods or keywords (hash, send,
-// initialize, self, end, ...): reads, writes, use as a Map key, and Reflect. From the 2026-11-29 compiler review.
+// initialize, self, end, ...): reads, writes, use as a Map key, and Reflect. Reflect.fields must
+// give the Haxe names. From the 2026-11-29 compiler review.
 class K {
 	public var hash:Int = 7;
 	public var send:Int = 8;
@@ -59,7 +60,7 @@ class Main {
 			p(Std.string(k).length > 0);
 			p(Reflect.field(k, "hash"));
 			var f = Reflect.fields(k);
-			p(f.length);
+			p(f.indexOf("hash") != -1 && f.indexOf("initialize") != -1);
 		});
 	}
 }

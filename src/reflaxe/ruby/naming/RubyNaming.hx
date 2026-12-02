@@ -42,7 +42,26 @@ class RubyNaming {
 		"yield"
 	];
 
+	/**
+		Constants a compiled Haxe type must not take, at the root or in a package.
+
+		A root type with one of these names would reopen the Ruby class or module
+		(`class Comparable` raises TypeError at load; `class Queue` adds methods to
+		Ruby's Queue). A type in a package would hide the Ruby constant from every
+		other type in that package, because generated modules are nested and Ruby
+		looks a constant up in the enclosing modules first: with `app.URI`
+		compiled as `App::URI`, the `URI.encode_www_form_component` that
+		`StringTools.urlEncode` emits inside `module App` would call the Haxe
+		class. `toConstantName` adds a trailing underscore instead (`Queue_`).
+
+		The list has three parts: the classes and modules Ruby 3.4 defines at
+		boot (without `Math`, which Haxe `Math` extends on purpose), the standard
+		library constants that this compiler, `std/`, or `runtime/hxruby` refer
+		to, and the runtime's own constants. Add a name here when a lowering or a
+		`@:native` std facade starts to refer to a new Ruby constant.
+	**/
 	static final RESERVED_CONSTANTS = [
+		// Present before this list was extended (2026-12).
 		"ARGF",
 		"ARGV",
 		"Array",
@@ -72,7 +91,88 @@ class RubyNaming {
 		"Symbol",
 		"Thread",
 		"Time",
-		"TrueClass"
+		"TrueClass",
+		// Ruby core classes and modules defined at boot.
+		"ArgumentError",
+		"Binding",
+		"ClosedQueueError",
+		"Comparable",
+		"Complex",
+		"ConditionVariable",
+		"EOFError",
+		"EncodingError",
+		"Enumerable",
+		"Enumerator",
+		"Errno",
+		"Fiber",
+		"FiberError",
+		"FileTest",
+		"FloatDomainError",
+		"FrozenError",
+		"GC",
+		"IOError",
+		"IndexError",
+		"Interrupt",
+		"KeyError",
+		"LoadError",
+		"LocalJumpError",
+		"Marshal",
+		"MatchData",
+		"Method",
+		"Mutex",
+		"NameError",
+		"NoMatchingPatternError",
+		"NoMatchingPatternKeyError",
+		"NoMemoryError",
+		"NoMethodError",
+		"NotImplementedError",
+		"ObjectSpace",
+		"Process",
+		"Queue",
+		"Ractor",
+		"Random",
+		"RangeError",
+		"Rational",
+		"Refinement",
+		"RegexpError",
+		"RubyVM",
+		"RuntimeError",
+		"ScriptError",
+		"SecurityError",
+		"Set",
+		"Signal",
+		"SignalException",
+		"SizedQueue",
+		"StandardError",
+		"StopIteration",
+		"SyntaxError",
+		"SystemCallError",
+		"SystemExit",
+		"SystemStackError",
+		"ThreadError",
+		"ThreadGroup",
+		"TracePoint",
+		"TypeError",
+		"UnboundMethod",
+		"UncaughtThrowError",
+		"UnicodeNormalize",
+		"Warning",
+		"ZeroDivisionError",
+		// Standard library and hxruby runtime constants that generated code names.
+		"CGI",
+		"CSV",
+		"Date",
+		"DateTime",
+		"FileUtils",
+		"JSON",
+		"Open3",
+		"Pathname",
+		"Tempfile",
+		"URI",
+		"Zlib",
+		"HXRuby",
+		"HxException",
+		"HxDate"
 	];
 
 	public static function isKeyword(name:String):Bool {
@@ -95,6 +195,24 @@ class RubyNaming {
 			return "initialize";
 		}
 		return escapeKeyword(lowerIdent(name, "hx_method"));
+	}
+
+	/**
+		`toMethodName` with the leading and trailing underscores of the Haxe name
+		kept (`__fmt`, `_x`, `m_`). `RubyMemberNames` uses this spelling only when
+		two members of one class would otherwise get one Ruby name.
+	**/
+	public static function toMethodNameKeepingEdgeUnderscores(name:String):String {
+		var source = stripBackticks(name);
+		var start = 0;
+		while (start < source.length && source.charAt(start) == "_") {
+			start++;
+		}
+		var end = source.length;
+		while (end > start && source.charAt(end - 1) == "_") {
+			end--;
+		}
+		return source.substring(0, start) + lowerIdent(source, "hx_method") + source.substring(end);
 	}
 
 	public static function toIvarName(name:String):String {

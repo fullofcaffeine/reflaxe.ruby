@@ -16,6 +16,15 @@ class RubyNamingTestMain {
 		eq("file name", RubyNaming.fileName("BytesBuffer"), "bytes_buffer");
 		eq("file dir", RubyNaming.fileDir(["haxe", "io"]), "haxe/io");
 		eq("backticks", RubyNaming.toLocalName("`end`"), "end_");
+		eq("method edge underscores trimmed", RubyNaming.toMethodName("__fooBar_"), "foo_bar");
+		eq("method edge underscores kept", RubyNaming.toMethodNameKeepingEdgeUnderscores("__fooBar_"), "__foo_bar_");
+		eq("method without edge underscores", RubyNaming.toMethodNameKeepingEdgeUnderscores("fooBar"), "foo_bar");
+		eq("constant core module", RubyNaming.toConstantName("Comparable"), "Comparable_");
+		eq("constant core class", RubyNaming.toConstantName("Queue"), "Queue_");
+		eq("constant stdlib", RubyNaming.toConstantName("URI"), "URI_");
+		eq("constant runtime", RubyNaming.toConstantName("HXRuby"), "HXRuby_");
+		eq("constant math stays", RubyNaming.toConstantName("Math"), "Math");
+		eq("module path core", RubyNaming.modulePath(["app", "Process"]).join("."), "App.Process_");
 	}
 
 	static function eq(label:String, actual:String, expected:String):Void {

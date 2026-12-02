@@ -58,6 +58,7 @@ import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
+import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsRouteDecl;
@@ -270,6 +271,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		hxrubyCallCount = 0;
 		localNameScope = null;
 		RubyStringConcatSemantics.reset();
+		RubyMemberNames.reset();
+		RubyOutputLayout.reset();
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
@@ -373,6 +376,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return null;
 		}
 		setRubyOutputPathForClass(classType);
+		RubyMemberNames.validate(classType);
 		if (hasMeta(classType.meta, ":railsModel")) {
 			requireRegistry.addRequire("active_record");
 			moduleRequires.addRequire("active_record");
@@ -418,7 +422,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var classBody:Array<RubyStatement> = [];
 		classBody.push(typeNameMetadata(fullTypeName(classType.pack, classType.name)));
-		classBody.push(typeFieldsMetadata(haxeClassFieldNames(varFields, funcFields, false), haxeClassFieldNames(varFields, funcFields, true)));
+		classBody.push(typeFieldsMetadata(classType, haxeClassFieldNames(varFields, funcFields, false), haxeClassFieldNames(varFields, funcFields, true)));
 		if (isRubyConcern) {
 			classBody.push(RubyRawStatement("extend ActiveSupport::Concern"));
 		}
@@ -499,7 +503,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (buildContext.railsMode && isCompilerOwnedSupportType(enumType.pack, enumType.name)) {
 			return null;
 		}
-		setRubyOutputPath(enumType.pack, enumType.name);
+		setRubyOutputPath(enumType.pack, enumType.name, enumRubyConstantPath(enumType), enumType.pos);
 		var moduleRequires = collectModuleRequires(enumType.meta);
 		needsDataDefine = true;
 		var statements = [
@@ -539,7 +543,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (buildContext.railsMode) {
 			return null;
 		}
-		setRubyOutputPath(abstractType.pack, abstractType.name);
+		setRubyOutputPath(abstractType.pack, abstractType.name, rubyConstantPath(abstractType.pack, abstractType.name), abstractType.pos);
 		return typeShell(abstractType.pack, abstractType.name, RubyModuleDecl(RubyNaming.toConstantName(abstractType.name), [
 			RubyComment("Haxe abstract " + fullTypeName(abstractType.pack, abstractType.name) + " has no Ruby runtime body.")
 		]), collectModuleRequires(abstractType.meta));
@@ -953,7 +957,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				localName(arg.tvar);
 			}
 
-			var name = effective == null ? rubyFieldName(field.field.name, field.field.meta) : effective.rubyName;
+			var name = effective == null ? rubyFieldName(field.field.name, field.field.meta, field.classType) : effective.rubyName;
 			if (!emitStatic && field.field.name == "new") {
 				name = "initialize";
 			}
@@ -1025,7 +1029,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		writer that installs a dispatch wrapper while retaining the default method.
 	**/
 	static function compileDynamicMethodSetter(field:ClassFuncData, emitStatic:Bool):RubyStatement {
-		var name = RubyNaming.toMethodName(field.field.name);
+		var name = rubyFieldName(field.field.name, null, field.classType);
 		var storageName = "@__hx_dynamic_" + name;
 		var valueMethodName = (emitStatic ? "self." : "") + dynamicMethodValueName(name);
 		var methodName = (emitStatic ? "self." : "") + name + "=";
@@ -1196,7 +1200,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileVarField(field:ClassVarData):RubyStatement {
 		return withLocalNameScope([], () -> {
-			var name = RubyNaming.toLocalName(field.field.name);
+			var name = RubyMemberNames.lookup(field.classType, field.field.name) ?? RubyNaming.toLocalName(field.field.name);
 			if (!field.isStatic) {
 				return RubyRawStatement("attr_accessor :" + name);
 			}
@@ -1234,10 +1238,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyRawStatement("def self.__hx_name()\n  " + quoteRubyStringForCode(name) + "\nend");
 	}
 
-	static function typeFieldsMetadata(instanceNames:Array<String>, staticNames:Array<String>):RubyStatement {
+	static function typeFieldsMetadata(classType:ClassType, instanceNames:Array<String>, staticNames:Array<String>):RubyStatement {
 		var instanceFields = [for (name in instanceNames) quoteRubyStringForCode(name)].join(", ");
 		var staticFields = [for (name in staticNames) quoteRubyStringForCode(name)].join(", ");
-		return RubyRawStatement("def self.__hx_fields()\n  {instance: [" + instanceFields + "], static: [" + staticFields + "]}\nend");
+		return RubyRawStatement("def self.__hx_fields()\n  {instance: ["
+			+ instanceFields
+			+ "], static: ["
+			+ staticFields
+			+ "]}\nend"
+			+ RubyMemberNames.reflectionMetadata(classType, quoteRubyStringForCode));
 	}
 
 	static function haxeClassFieldNames(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>, isStatic:Bool):Array<String> {
@@ -1392,10 +1401,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	function setRubyOutputPath(pack:Array<String>, typeName:String):Void {
+	function setRubyOutputPath(pack:Array<String>, typeName:String, constantPath:String, pos:haxe.macro.Expr.Position):Void {
 		setOutputFileName(RubyOutputLayout.outputFileName(pack, typeName));
 		setOutputFileDir(outputRelativeDir(RubyNaming.fileDir(pack), !isStdRubyType(pack, typeName)));
-		rememberRubyPath(pack, typeName);
+		RubyOutputLayout.claim(rememberRubyPath(pack, typeName), constantPath, fullTypeName(pack, typeName), pos);
 	}
 
 	function setRubyOutputPathForClass(classType:ClassType):Void {
@@ -1404,7 +1413,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			setRubyOutputFilePath(railsNativePath, true);
 			return;
 		}
-		setRubyOutputPath(classType.pack, classType.name);
+		setRubyOutputPath(classType.pack, classType.name, rubyClassConstantPath(classType), classType.pos);
 	}
 
 	function setRubyOutputFilePath(path:String, appOwned:Bool):Void {
@@ -1421,13 +1430,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		rememberRubyPathFromPath(StringTools.endsWith(normalized, ".rb") ? normalized : normalized + ".rb", appOwned);
 	}
 
-	function rememberRubyPath(pack:Array<String>, typeName:String):Void {
+	function rememberRubyPath(pack:Array<String>, typeName:String):String {
 		var path = RubyOutputLayout.outputFileName(pack, typeName) + ".rb";
 		var dir = outputRelativeDir(RubyNaming.fileDir(pack), !isStdRubyType(pack, typeName));
 		if (dir != null && dir != "") {
 			path = dir + "/" + path;
 		}
 		rememberRubyPathFromPath(path, !isStdRubyType(pack, typeName));
+		return path;
 	}
 
 	function rememberRubyPathFromPath(path:String, appOwned:Bool):Void {
@@ -2994,18 +3004,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var ownerExpr = RubyReferenceLowering.resolvedOwner(owner);
 				var methodValueContract = isMethodField(field) ? RubyCallableShape.resolve(field, expr.pos, functionArgumentTypes(expr.t)) : null;
 				if (isDynamicMethodClassField(field)) {
-					RubyCall(ownerExpr, dynamicMethodValueName(rubyFieldName(field.name, field.meta)), []);
+					RubyCall(ownerExpr, dynamicMethodValueName(rubyFieldName(field.name, field.meta, classType)), []);
 				} else if (methodValueContract != null && methodValueNeedsCallableAdapter(methodValueContract)) {
-					compileRubyMethodValueAdapter(ownerExpr, methodValueContract, RubyCallableShape.rubyMethodName(field, expr.pos), null);
+					compileRubyMethodValueAdapter(ownerExpr, methodValueContract,
+						RubyMemberNames.lookup(classType, field.name) ?? RubyCallableShape.rubyMethodName(field, expr.pos), null);
 				} else {
 					var constant = RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),
 						field.name) ?? RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name);
 					if (constant != null) {
 						constant;
 					} else if (isMethodField(field)) {
-						RubyReferenceLowering.staticMethodValue(owner, rubyFieldName(field.name, field.meta));
+						RubyReferenceLowering.staticMethodValue(owner, rubyFieldName(field.name, field.meta, classType));
 					} else {
-						RubyReferenceLowering.member(ownerExpr, rubyFieldName(field.name, field.meta));
+						RubyReferenceLowering.member(ownerExpr, rubyFieldName(field.name, field.meta, classType));
 					}
 				}
 			case TField(target, access) if (fieldAccessRawName(access) == "keyValueIterator"
@@ -3253,7 +3264,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (ownerSegments == null || ownerSegments.length == 0) {
 			var field = findStaticClassField(owner, name);
 			if (field != null) {
-				return rubyFieldName(field.name, field.meta);
+				return rubyFieldName(field.name, field.meta, owner);
 			}
 		} else {
 			var ownerType = resolveUntypedTypePath(ownerSegments, expectedType);
@@ -5517,7 +5528,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// overload families may share metadata while only one typed branch owns
 			// kwargs; replacing this field with a hierarchy lookup loses that choice.
 			var contract = RubyCallableShape.resolve(declared, declared.pos, [for (param in params) param.t]);
-			return compileRubyReceiverCall(target, RubyCallableShape.rubyMethodName(declared, declared.pos), params, contract);
+			return compileRubyReceiverCall(target, RubyMemberNames.forAccess(access) ?? RubyCallableShape.rubyMethodName(declared, declared.pos), params,
+				contract);
 		}
 		var effective = RubyCallableHierarchy.resolveAccess(access, target.pos, [for (param in params) param.t]);
 		if (effective == null) {
@@ -6333,7 +6345,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (access) {
 			case FInstance(_, _, fieldRef) | FClosure(_, fieldRef):
 				var field = fieldRef.get();
-				isDynamicMethodClassField(field) ? dynamicMethodValueName(rubyFieldName(field.name, field.meta)) : null;
+				isDynamicMethodClassField(field) ? dynamicMethodValueName(RubyMemberNames.forAccess(access) ?? rubyFieldName(field.name, field.meta)) : null;
 			case _:
 				null;
 		}
@@ -6343,7 +6355,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (access) {
 			case FInstance(_, _, fieldRef) | FClosure(_, fieldRef):
 				var field = fieldRef.get();
-				isMethodField(field) ? rubyFieldName(field.name, field.meta) : null;
+				isMethodField(field) ? RubyMemberNames.forAccess(access) ?? rubyFieldName(field.name, field.meta) : null;
 			case _:
 				null;
 		}
@@ -13198,7 +13210,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					} else {
 						var classType = classRef.get();
 						var receiver = rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
-						var method = rubyFieldName(fieldRef.get().name, fieldRef.get().meta);
+						var method = rubyFieldName(fieldRef.get().name, fieldRef.get().meta, classType);
 						var args = [for (param in params) printTemplateExpr(param, scope)].join(", ");
 						(receiver == "self" ? method : receiver + "." + method) + "(" + args + ")";
 					}
@@ -13512,11 +13524,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case FInstance(_, _, field) | FStatic(_, field):
 				var resolved = field.get();
 				RubyCallableShape.validateNativeFieldName(resolved, resolved.pos);
-				rubyFieldName(resolved.name, resolved.meta);
+				RubyMemberNames.forAccess(access) ?? rubyFieldName(resolved.name, resolved.meta);
 			case FAnon(fieldRef) | FClosure(_, fieldRef):
 				var resolved = fieldRef.get();
 				RubyCallableShape.validateNativeFieldName(resolved, resolved.pos);
-				rubyFieldName(resolved.name, resolved.meta);
+				RubyMemberNames.forAccess(access) ?? rubyFieldName(resolved.name, resolved.meta);
 			case FDynamic(name): RubyNaming.toMethodName(name);
 			case FEnum(_, field): rubyFieldName(field.name, field.meta);
 		}
@@ -13665,27 +13677,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			|| hasMeta(classType.meta, ":railsCableConnection");
 	}
 
-	static function rubyFieldName(name:String, meta:Null<haxe.macro.Type.MetaAccess>):String {
-		return rubyNativeName(meta) ?? RubyNaming.toMethodName(name);
+	static function rubyFieldName(name:String, meta:Null<haxe.macro.Type.MetaAccess>, ?owner:ClassType):String {
+		return RubyMemberNames.lookup(owner, name) ?? rubyNativeName(meta) ?? RubyNaming.toMethodName(name);
 	}
 
 	static function rubyNativeName(meta:Null<haxe.macro.Type.MetaAccess>):Null<String> {
-		if (meta == null || meta.extract == null) {
-			return null;
-		}
-		var entries = meta.extract(":native");
-		if (entries.length == 0) {
-			return null;
-		}
-		var entry = entries[0];
-		if (entry.params == null || entry.params.length == 0) {
-			return null;
-		}
-		return switch (entry.params[0].expr) {
-			case EConst(CString(value, _)) if (value.length > 0): value;
-			case EConst(CIdent(value)) if (value.length > 0): value;
-			case _: null;
-		}
+		return RubyMemberNames.nativeNameOf(meta);
 	}
 
 	static function hasMeta(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Bool {

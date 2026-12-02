@@ -43,6 +43,16 @@ module HXRuby
   # A whole-number Float in this range passes Std.isOfType(value, Int), as on
   # the other Haxe targets.
   INT32_RANGE = (-2_147_483_648..2_147_483_647)
+  # Matches a character outside the Basic Multilingual Plane. Such a character
+  # is one Ruby codepoint but two Haxe UTF-16 code units.
+  STRING_ASTRAL_CHARACTER = /[\u{10000}-\u{10FFFF}]/
+  # Strings shorter than this are rescanned on each call; the scan costs less
+  # than a cache entry.
+  STRING_UNIT_CACHE_MIN_BYTES = 256
+  # Remembers, per String object, the result of the scan for characters outside
+  # the Basic Multilingual Plane. Keys are compared by identity and held weakly,
+  # so an entry disappears with its string.
+  STRING_UNIT_CACHE = ObjectSpace::WeakMap.new
   RUBY_RESERVED_METHOD_NAMES = %w[
     BEGIN END alias and begin break case class def defined? do else elsif end
     ensure false for if in module next nil not or redo rescue retry return self
@@ -53,6 +63,8 @@ module HXRuby
 
   def stringify(value)
     case value
+    when String
+      value
     when nil
       "null"
     when true
@@ -150,9 +162,36 @@ module HXRuby
     match[0].to_f
   end
 
+  # True when every UTF-16 code unit offset of `string` equals its Ruby
+  # character offset, so `String#[]` can replace a walk from the start.
+  #
+  # ASCII strings answer in constant time (Ruby caches that scan). Other UTF-8
+  # strings need one scan for characters outside the Basic Multilingual Plane.
+  # Character loops call this once per character, so the scan result of a large
+  # string is cached. The cached value is the byte size at scan time: a string
+  # that grew or shrank since then is scanned again. A native Ruby caller that
+  # mutates a cached string in place without changing its byte size can get a
+  # stale answer; Haxe strings are immutable, so generated code cannot.
+  def string_units_match_characters?(string)
+    return true if string.ascii_only?
+    return false unless string.encoding == Encoding::UTF_8 && string.valid_encoding?
+
+    size = string.bytesize
+    return !string.match?(STRING_ASTRAL_CHARACTER) if size < STRING_UNIT_CACHE_MIN_BYTES
+
+    cached = STRING_UNIT_CACHE[string]
+    return true if cached == size
+    return false if cached == -1
+
+    matches = !string.match?(STRING_ASTRAL_CHARACTER)
+    STRING_UNIT_CACHE[string] = matches ? size : -1
+    matches
+  end
+
   def string_substr(value, position, count = nil)
     string = value.to_s
-    total_units = string.each_char.sum { |char| char.ord > 0xffff ? 2 : 1 }
+    direct = string_units_match_characters?(string)
+    total_units = direct ? string.length : string.each_char.sum { |char| char.ord > 0xffff ? 2 : 1 }
     start = position.to_i
     start = total_units + start if start.negative?
     start = 0 if start.negative?
@@ -164,6 +203,7 @@ module HXRuby
       finish = count_units.negative? ? total_units + count_units : start + count_units
     end
     return "" if !finish.nil? && finish <= start
+    return string[start, (finish || total_units) - start] if direct
 
     out = +""
     offset = 0
@@ -176,22 +216,25 @@ module HXRuby
     out
   end
 
+  # `charAt` counts Ruby characters, so `String#[]` gives the same answer as a
+  # walk from the start. It is constant time for ASCII strings.
   def string_char_at(value, position)
     index = position.to_i
     return "" if index.negative?
 
-    value.to_s.each_char.with_index do |char, offset|
-      return char if offset == index
-    end
-    ""
+    value.to_s[index] || ""
   end
 
   def string_char_code_at(value, position)
     target = position.to_i
     return nil if target.negative?
 
+    string = value.to_s
+    return string.getbyte(target) if string.ascii_only?
+    return string[target]&.ord if string_units_match_characters?(string)
+
     offset = 0
-    value.to_s.each_char do |char|
+    string.each_char do |char|
       code = char.ord
       if code > 0xffff
         high = 0xd800 + ((code - 0x10000) >> 10)
@@ -235,6 +278,12 @@ module HXRuby
     string = value.to_s
     separator = delimiter.to_s
     return string.each_char.to_a if separator.empty?
+    # Ruby returns [] for an empty receiver; Haxe returns one empty field.
+    return [""] if string.empty?
+    # Ruby treats the String " " as "split on runs of whitespace and drop
+    # leading fields" (awk mode). A Regexp separator has no such mode, so Haxe's
+    # literal single-space split keeps every empty field.
+    return string.split(/ /, -1) if separator == " "
 
     string.split(separator, -1)
   end
@@ -468,21 +517,23 @@ module HXRuby
   end
 
   def math_unary(method, value)
-    result = RUBY_MATH_UNARY.fetch(method).call(value)
-    %i[sin cos tan asin acos atan].include?(method) ? math_canonicalize(result) : result
+    RUBY_MATH_UNARY.fetch(method).call(value)
   rescue Math::DomainError
     Float::NAN
   end
 
   def math_binary(method, left, right)
-    result = RUBY_MATH_BINARY.fetch(method).call(left, right)
-    method == :atan2 ? math_canonicalize(result) : result
+    RUBY_MATH_BINARY.fetch(method).call(left, right)
   rescue Math::DomainError
     Float::NAN
   end
 
+  # Haxe `Math.pow` is Float arithmetic. Ruby Integer exponentiation would
+  # return a Rational for a negative exponent (`2**-1 == 1/2`), raise for
+  # `0**-1`, and return an arbitrary-precision Integer where Haxe overflows to
+  # Infinity.
   def math_pow(value, exponent)
-    result = value**exponent
+    result = value.to_f**exponent.to_f
     result.is_a?(Complex) ? Float::NAN : result
   rescue Math::DomainError
     Float::NAN
@@ -526,17 +577,6 @@ module HXRuby
 
   def math_nan?(value)
     value.respond_to?(:nan?) && value.nan?
-  end
-
-  def math_canonicalize(value)
-    return value unless value.is_a?(Numeric)
-
-    epsilon = 1.0e-12
-    return 0.0 if value.abs < epsilon
-    return 1.0 if (value - 1.0).abs < epsilon
-    return -1.0 if (value + 1.0).abs < epsilon
-
-    value
   end
 
   def is_of_type(value, type)
@@ -721,26 +761,24 @@ module HXRuby
   end
 
   def reflect_get_property(object, field)
-    name = reflect_member_name(object, field)
-    getter = "get_#{name}"
+    getter = reflect_member_name(object, "get_#{field}")
     return object.public_send(getter) if !object.is_a?(Hash) && object&.respond_to?(getter)
 
-    reflect_field(object, name)
+    reflect_field(object, field)
   end
 
   def reflect_set_property(object, field, value)
-    name = reflect_member_name(object, field)
-    setter = "set_#{name}"
+    setter = reflect_member_name(object, "set_#{field}")
     if !object.is_a?(Hash) && object&.respond_to?(setter)
       object.public_send(setter, value)
     else
-      reflect_set_field(object, name, value)
+      reflect_set_field(object, field, value)
     end
     value
   end
 
   def reflect_call_method(_object, function, args)
-    return nil unless function.respond_to?(:call)
+    return nil unless function_value?(function)
 
     function.call(*(args || []))
   end
@@ -751,11 +789,18 @@ module HXRuby
 
     names = object.public_methods(false).map(&:to_s).reject { |name| name.end_with?("=") || name.start_with?("__hx_") }
     names.concat(object.instance_variables.map { |ivar| ivar.to_s.delete_prefix("@") })
-    names.uniq.sort
+    haxe_names = reflect_renamed_members(object).invert
+    names.map { |name| haxe_names.fetch(name, name) }.uniq.sort
   end
 
   def reflect_is_function(value)
-    value.respond_to?(:call)
+    function_value?(value)
+  end
+
+  # A Haxe function value is a Proc or a Method. `respond_to?(:call)` is not
+  # used: a compiled Haxe object may declare its own method named `call`.
+  def function_value?(value)
+    value.is_a?(Proc) || value.is_a?(Method)
   end
 
   def reflect_compare(left, right)
@@ -830,7 +875,17 @@ module HXRuby
     source_name = field.to_s
     return source_name unless haxe_reflection_receiver?(object)
 
-    reflect_ruby_method_name(source_name)
+    reflect_renamed_members(object)[source_name] || reflect_ruby_method_name(source_name)
+  end
+
+  # A compiled class lists, in `__hx_ruby_names`, the members whose Ruby name
+  # is not what `reflect_ruby_method_name` computes: a name Ruby reserves
+  # (`hash` is `hash_`) or two members that would share one name (`_x`, `x`).
+  def reflect_renamed_members(object)
+    owner = object.is_a?(Module) ? object : object.class
+    return {} unless owner.respond_to?(:__hx_ruby_names)
+
+    owner.__hx_ruby_names[object.is_a?(Module) ? :static : :instance]
   end
 
   def haxe_reflection_receiver?(object)
@@ -862,7 +917,7 @@ module HXRuby
     return ValueType.t_bool if value == true || value == false
     return ValueType.t_int if value.is_a?(Integer)
     return ValueType.t_float if value.is_a?(Numeric)
-    return ValueType.t_function if value.respond_to?(:call)
+    return ValueType.t_function if function_value?(value)
     return ValueType.t_class(type_get_class(value)) if type_get_class(value)
     return ValueType.t_enum(type_get_enum(value)) if type_get_enum(value)
 

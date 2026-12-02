@@ -40,8 +40,8 @@
       "fixture": "area_names_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "Name gaps: members named like Ruby Object methods (initialize, send, hash) break, fooBar and foo_bar locals get one Ruby name, and structure fields named length, size, or keys read Hash methods.",
-      "bead": "haxe_ruby-jlqg.9"
+      "reason": "A structure field named length that is read through Dynamic gives the number of fields: the compiler takes .length on a Dynamic value as the Array length.",
+      "bead": "haxe_ruby-jlqg.37"
     },
     {
       "fixture": "area_null_gaps",
@@ -93,13 +93,6 @@
       "bead": "haxe_ruby-jlqg.17"
     },
     {
-      "fixture": "date_tools_format",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "DateTools.format calls itself until the stack overflows (SystemStackError).",
-      "bead": "haxe_ruby-jlqg.9"
-    },
-    {
       "fixture": "dynamic_add_fields",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -128,62 +121,6 @@
       "intentional": true,
       "doc": "docs/profiles.md#int-arithmetic",
       "reason": "Ordinary Haxe Int is not wrapped at 32 bits in either profile, Std.int does not wrap a large Float, and >>> 0 gives the unsigned 32-bit view; only haxe.Int32 results wrap."
-    },
-    {
-      "fixture": "names_case_and_underscore_collision",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Classes Foo_Bar and FooBar, fields userId and userID, and methods fooBar and foo_bar get the same Ruby names.",
-      "bead": "haxe_ruby-jlqg.9"
-    },
-    {
-      "fixture": "names_leading_underscore",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Fields _x and x, __y and y, and methods _m, m, and m_ get the same Ruby names.",
-      "bead": "haxe_ruby-jlqg.9"
-    },
-    {
-      "fixture": "names_method_initialize",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A Haxe method named initialize replaces the Ruby constructor: the field is not set and the call is private.",
-      "bead": "haxe_ruby-jlqg.9"
-    },
-    {
-      "fixture": "names_ruby_core_class_collision",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A Haxe class named Comparable reopens Ruby's Comparable module and raises TypeError at load.",
-      "bead": "haxe_ruby-jlqg.9"
-    },
-    {
-      "fixture": "names_ruby_object_fields",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A field named initialize is read through Ruby's private constructor, and a field named hash breaks Std.string and Reflect on the object.",
-      "bead": "haxe_ruby-jlqg.9"
-    },
-    {
-      "fixture": "names_ruby_object_methods",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Haxe methods named like Ruby Object methods (send, method, hash) break Dynamic calls, Reflect, method closures, and Type.typeof.",
-      "bead": "haxe_ruby-jlqg.9"
-    },
-    {
-      "fixture": "names_snake_case_collision",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Locals and members that differ only in camelCase and snake_case (fooBar, foo_bar) get the same Ruby name.",
-      "bead": "haxe_ruby-jlqg.9"
-    },
-    {
-      "fixture": "names_underscore_static_method",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Static methods fmt and __fmt get the same Ruby name, so fmt calls itself until the stack overflows.",
-      "bead": "haxe_ruby-jlqg.9"
     },
     {
       "fixture": "static_init_forward_reference",
