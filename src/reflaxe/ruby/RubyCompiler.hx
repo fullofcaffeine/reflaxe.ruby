@@ -69,6 +69,8 @@ import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsLocalsArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
 import reflaxe.ruby.rails.RailsMigrationSafety;
+import reflaxe.ruby.rails.RailsOutputOwnership;
+import reflaxe.ruby.rails.RailsOutputOwnership.RailsPlannedOutput;
 import reflaxe.ruby.rails.RailsMigrationSyntax;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationForeignKeyRef;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationOperationInfo;
@@ -136,23 +138,11 @@ typedef RailsTestDecl = {
 	pos:Position
 }
 
-typedef RailsManifestEntry = {
-	output:String,
-	kind:String,
-	source:String,
-	content:String
-}
-
-typedef RailsCompilerManifest = {
-	version:Int,
-	outputs:Array<RailsCompilerManifestOutput>
-}
-
-typedef RailsCompilerManifestOutput = {
-	output:String,
-	kind:String,
-	source:String,
-	sha256:String
+/** Position and manifest labels recorded when a Rails extra file is planned. **/
+typedef RailsOutputDetail = {
+	pos:Position,
+	kind:Null<String>,
+	source:Null<String>
 }
 
 typedef RubyMetadataField = {
@@ -215,6 +205,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	var emittedRailsMigrationPaths:Map<String, String> = [];
 	var emittedRailsRoutePaths:Map<String, String> = [];
 	var emittedRailsMigrations:Array<RailsEmittedMigration> = [];
+	var railsOutputDetails:Map<String, RailsOutputDetail> = [];
 	var railsTestArtifacts:RailsTestArtifacts = new RailsTestArtifacts();
 	var railsMailerPreviewArtifacts:RailsMailerPreviewArtifacts = new RailsMailerPreviewArtifacts();
 	var requireRegistry:RequireRegistry = new RequireRegistry();
@@ -245,7 +236,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	public function generateOutputIterator():Iterator<DataAndFileInfo<StringOrBytes>> {
-		return new RubyOutputIterator(this);
+		if (!buildContext.railsMode) {
+			return new RubyOutputIterator(this);
+		}
+		// Rails mode prints every class file first, so the ownership boundary
+		// sees the whole write plan before Reflaxe writes anything.
+		var printed = [for (output in new RubyOutputIterator(this)) output];
+		applyRailsOutputOwnership(printed);
+		return printed.iterator();
 	}
 
 	override public function onCompileStart():Void {
@@ -256,6 +254,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		emittedRailsMigrationPaths = [];
 		emittedRailsRoutePaths = [];
 		emittedRailsMigrations = [];
+		railsOutputDetails = [];
 		railsTestArtifacts.reset();
 		railsMailerPreviewArtifacts.reset();
 		requireRegistry = new RequireRegistry();
@@ -6486,7 +6485,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var source = fullTypeName(classType.pack, classType.name);
 		registerRailsMigration(config, source, classType.pos);
 		emittedRailsMigrationPaths.set(outputPath, source);
-		setRailsExtraFile(outputPath, normalizeGeneratedText(body), classType.pos);
+		setRailsExtraFile(outputPath, normalizeGeneratedText(body), classType.pos, "rails_migration", "@:railsMigration " + source);
 	}
 
 	function registerRailsMigration(config:RailsMigrationConfig, source:String, pos:Position):Void {
@@ -10117,7 +10116,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			Context.error("@:railsTemplate raw ERB blocks require @:railsAllowRawErb. Prefer typed RailsHx template helpers when available.", classType.pos);
 			return;
 		}
-		setExtraFile(OutputPath.fromStr(railsTemplateOutputPath(templatePath)), normalizeGeneratedText(body));
+		var source = fullTypeName(classType.pack, classType.name);
+		setRailsExtraFile(railsTemplateOutputPath(templatePath), RailsOutputOwnership.erbHeader("@:railsTemplate", source) + normalizeGeneratedText(body),
+			classType.pos, "rails_template", "@:railsTemplate " + source);
 	}
 
 	function emitRailsRoutesArtifact(classType:ClassType, varFields:Array<ClassVarData>):Void {
@@ -10158,22 +10159,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var manifestPath = ".railshx/routes.haxe.json";
 		var routeManifest = RailsRouteManifest.render(fullTypeName(classType.pack, classType.name), outputPath, fullTypeName(classType.pack, classType.name),
 			decls);
-		setRailsExtraFile(outputPath, routeContent, classType.pos);
-		setRailsExtraFile(manifestPath, routeManifest, classType.pos);
-		recordRailsCompilerManifestEntries([
-			{
-				output: outputPath,
-				kind: "rails_config",
-				source: "@:railsRoutes " + fullTypeName(classType.pack, classType.name),
-				content: routeContent
-			},
-			{
-				output: manifestPath,
-				kind: "route_manifest",
-				source: "@:railsRoutes " + fullTypeName(classType.pack, classType.name),
-				content: routeManifest
-			}
-		], classType.pos);
+		var routeSource = "@:railsRoutes " + fullTypeName(classType.pack, classType.name);
+		setRailsExtraFile(outputPath, routeContent, classType.pos, "rails_config", routeSource);
+		setRailsExtraFile(manifestPath, routeManifest, classType.pos, "route_manifest", routeSource);
 	}
 
 	static function railsRoutesField(classType:ClassType, varFields:Array<ClassVarData>):Null<ClassVarData> {
@@ -10725,98 +10713,83 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return includes;
 	}
 
-	function setRailsExtraFile(outputPath:String, content:String, pos:Position):Void {
-		validateRailsExtraFileWrite(outputPath, pos);
+	/**
+		Plans a Rails artifact. Nothing is checked or written here: the ownership
+		check for every planned file runs once in `applyRailsOutputOwnership`.
+		`pos` is kept so a refused path is reported at its Haxe source.
+	**/
+	function setRailsExtraFile(outputPath:String, content:String, pos:Position, ?kind:String, ?source:String):Void {
+		railsOutputDetails.set(outputPath, {pos: pos, kind: kind, source: source});
 		setExtraFile(OutputPath.fromStr(outputPath), content);
 	}
 
-	function validateRailsExtraFileWrite(outputPath:String, pos:Position):Void {
+	/**
+		The single RailsHx output boundary. It runs after compilation, when the
+		write plan is complete (printed class files plus every extra file), and
+		before Reflaxe writes the first file. `RailsOutputOwnership` refuses
+		existing files that RailsHx does not own and renders the manifest that
+		records every output of this compile.
+	**/
+	function applyRailsOutputOwnership(printed:Array<DataAndFileInfo<StringOrBytes>>):Void {
 		var outputRoot = Context.definedValue(buildContext.outputDirDefineName);
 		if (outputRoot == null || outputRoot == "") {
 			return;
 		}
-		var fullPath = Path.normalize(Path.join([outputRoot, outputPath]));
-		if (!FileSystem.exists(fullPath) || railsGeneratedFile(fullPath) || railsHxManifestOwns(outputRoot, outputPath)) {
-			return;
-		}
-		Context.error('RailsHx refuses to overwrite non-owned Rails artifact ${outputPath}. Delete the file, add a RailsHx generated header, or use an explicit generator force/repair path if taking ownership is intended.',
-			pos);
-	}
+		var fallbackPos = Context.currentPos();
+		var planned:Array<RailsPlannedOutput> = [];
 
-	static function railsGeneratedFile(path:String):Bool {
-		try {
-			var content = File.getContent(path);
-			return StringTools.startsWith(content, "# Generated by RailsHx")
-				|| StringTools.startsWith(content, "# Generated by reflaxe.ruby");
-		} catch (_:Dynamic) {
-			return false;
-		}
-	}
-
-	static function railsHxManifestOwns(outputRoot:String, outputPath:String):Bool {
-		var manifestPath = Path.normalize(Path.join([outputRoot, ".railshx", "manifest.json"]));
-		if (!FileSystem.exists(manifestPath)) {
-			return false;
-		}
-		try {
-			var manifest = File.getContent(manifestPath);
-			return manifest.indexOf('"output": ' + haxe.Json.stringify(outputPath)) != -1;
-		} catch (_:Dynamic) {
-			return false;
-		}
-	}
-
-	function recordRailsCompilerManifestEntries(entries:Array<RailsManifestEntry>, pos:Position):Void {
-		var outputRoot = Context.definedValue(buildContext.outputDirDefineName);
-		if (outputRoot == null || outputRoot == "") {
-			return;
-		}
-		var manifestPath = Path.normalize(Path.join([outputRoot, ".railshx", "manifest.json"]));
-		var outputs:Array<RailsCompilerManifestOutput> = [];
-		if (FileSystem.exists(manifestPath)) {
-			try {
-				// haxe.Json.parse is the external JSON boundary; after parsing, keep
-				// only typed manifest records so compiler-owned JSON construction
-				// does not spread Dynamic/Reflect through the manifest writer.
-				var parsed:RailsCompilerManifest = haxe.Json.parse(File.getContent(manifestPath));
-				if (parsed != null && Std.isOfType(parsed.outputs, Array)) {
-					outputs = parsed.outputs;
-				}
-			} catch (e:Dynamic) {
-				Context.error('Invalid RailsHx manifest ${manifestPath}: ${Std.string(e)}', pos);
-				return;
+		// Mirror reflaxe.output.OutputManager.generateFilePerModule: outputs that
+		// share a file name are joined with a blank line.
+		var classPaths:Array<String> = [];
+		var classParts = new Map<String, Array<String>>();
+		var classPositions = new Map<String, Position>();
+		for (info in printed) {
+			var name = info.overrideFileName != null ? info.overrideFileName : reflaxe.helpers.BaseTypeHelper.moduleId(info.baseType);
+			var path = (info.overrideDirectory != null ? info.overrideDirectory + "/" : "") + name + options.fileOutputExtension;
+			var parts = classParts.get(path);
+			if (parts == null) {
+				parts = [];
+				classParts.set(path, parts);
+				classPaths.push(path);
+				classPositions.set(path, info.baseType.pos);
+			}
+			switch (info.data.data()) {
+				case String(text):
+					parts.push(text);
+				case Bytes(_):
+					Context.fatalError("RailsHx output ownership expects text output for " + path + ".", info.baseType.pos);
 			}
 		}
-		var replacing = new Map<String, Bool>();
-		for (entry in entries) {
-			replacing.set(entry.output, true);
-		}
-		outputs = [
-			for (existing in outputs)
-				if (!replacing.exists(existing.output)) existing
-		];
-		for (entry in entries) {
-			outputs.push({
-				output: entry.output,
-				kind: entry.kind,
-				source: entry.source,
-				sha256: haxe.crypto.Sha256.encode(entry.content)
+		for (path in classPaths) {
+			planned.push({
+				output: path,
+				content: classParts.get(path).join("\n\n"),
+				pos: classPositions.get(path),
+				kind: RailsOutputOwnership.kindForPath(path),
+				source: RailsOutputOwnership.COMPILER_SOURCE
 			});
 		}
-		outputs.sort((a, b) -> compareRailsManifestOutput(a.output, b.output));
-		var manifest:RailsCompilerManifest = {
-			version: 1,
-			outputs: outputs
-		};
-		setExtraFile(OutputPath.fromStr(".railshx/manifest.json"), haxe.Json.stringify(manifest, null, "  ") + "\n");
-	}
 
-	static function compareRailsManifestOutput(a:String, b:String):Int {
-		if (a < b)
-			return -1;
-		if (a > b)
-			return 1;
-		return 0;
+		// Mirror OutputManager.generateFiles for extra files: non-blank priority
+		// chunks are joined with a blank line; a blank file is written empty.
+		for (path in extraFiles.keys()) {
+			var chunks = extraFiles.get(path);
+			var priorities = [
+				for (priority in chunks.keys())
+					if (StringTools.trim(chunks.get(priority)).length > 0) priority
+			];
+			priorities.sort((a, b) -> a - b);
+			var detail = railsOutputDetails.get(path);
+			planned.push({
+				output: path,
+				content: [for (priority in priorities) chunks.get(priority)].join("\n\n"),
+				pos: detail == null ? fallbackPos : detail.pos,
+				kind: detail == null || detail.kind == null ? RailsOutputOwnership.kindForPath(path) : detail.kind,
+				source: detail == null || detail.source == null ? RailsOutputOwnership.COMPILER_SOURCE : detail.source});
+		}
+
+		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos);
+		setExtraFile(OutputPath.fromStr(RailsOutputOwnership.MANIFEST_PATH), manifest);
 	}
 
 	static function validateRailsTestMethod(field:ClassFuncData):Void {
