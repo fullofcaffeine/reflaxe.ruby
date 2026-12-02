@@ -23,5 +23,6 @@ class Main {
 		StringConcatCases.run();
 		LoopCaptureCases.run();
 		EqualityCases.run();
+		IndexAndCastCases.run();
 	}
 }

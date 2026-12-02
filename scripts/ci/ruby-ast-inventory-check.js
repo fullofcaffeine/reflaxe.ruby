@@ -276,6 +276,8 @@ function forbidIncludes(source, forbidden, label) {
 const compiler = readFileSync(join(sourceRoot, "RubyCompiler.hx"), "utf8");
 const ast = readFileSync(join(sourceRoot, "ast", "RubyAST.hx"), "utf8");
 const printer = readFileSync(join(sourceRoot, "ast", "RubyASTPrinter.hx"), "utf8");
+const arrayIndexLowering = readFileSync(join(sourceRoot, "compiler", "RubyArrayIndexLowering.hx"), "utf8");
+const castLowering = readFileSync(join(sourceRoot, "compiler", "RubyCastLowering.hx"), "utf8");
 const callablePlan = readFileSync(join(sourceRoot, "compiler", "RubyCallablePlan.hx"), "utf8");
 const exceptionLowering = readFileSync(join(sourceRoot, "compiler", "RubyExceptionLowering.hx"), "utf8");
 const int32Lowering = readFileSync(join(sourceRoot, "compiler", "RubyInt32Lowering.hx"), "utf8");
@@ -285,7 +287,8 @@ const railsCallArgumentPlan = readFileSync(join(sourceRoot, "rails", "RailsCallA
 const railsStaticReferenceLowering = readFileSync(join(sourceRoot, "rails", "RailsStaticReferenceLowering.hx"), "utf8");
 
 for (const expected of [
-	"case TArray(target, index): RubyIndex(compileExpr(target), compileExpr(index));",
+	"case TArray(target, index): reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index, compileExpr, hxrubyCall);",
+	"reflaxe.ruby.compiler.RubyCastLowering.checked(inner, target, compileExpr(inner),",
 	"return RubyStatementSequence(compileStatementList(exprs));",
 	"RubyBegin(compileBlockValue(exprs));",
 	"RubyConditional(compileExpr(cond), compileExpr(eThen), eElse == null ? RubyNil : compileExpr(eElse));",
@@ -391,8 +394,21 @@ for (const expected of [
 for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter.", "Dynamic", "Any", "Reflect", "cast"]) {
 	forbidIncludes(railsCallArgumentPlan, forbidden, "RailsCallArgumentPlan");
 }
+// Index and cast guards stay structural: plain RubyIndex, a conditional, or a
+// closed runtime helper call.
+for (const expected of [
+	"class RubyArrayIndexLowering",
+	"return RubyIndex(compileExpr(target), compileExpr(index));",
+	"return runtime(RubyRuntimeHelper.ArrayGet, [compileExpr(target), compileExpr(index)]);",
+	"RubyIndex(compileExpr(target), raisingRuntime(RubyRuntimeHelper.ArrayWriteIndex, arguments));",
+]) {
+	requireIncludes(arrayIndexLowering, expected, "RubyArrayIndexLowering");
+}
+requireIncludes(castLowering, "return raisingRuntime(RubyRuntimeHelper.CheckedCast, [value, typeReference()]);", "RubyCastLowering");
 for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter."]) {
 	forbidIncludes(exceptionLowering, forbidden, "RubyExceptionLowering");
+	forbidIncludes(arrayIndexLowering, forbidden, "RubyArrayIndexLowering");
+	forbidIncludes(castLowering, forbidden, "RubyCastLowering");
 	forbidIncludes(int32Lowering, forbidden, "RubyInt32Lowering");
 	forbidIncludes(loopLowering, forbidden, "RubyLoopLowering");
 	forbidIncludes(referenceLowering, forbidden, "RubyReferenceLowering");

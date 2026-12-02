@@ -526,6 +526,26 @@ module HXRuby
     -1
   end
 
+  # Haxe gives null for a read at a negative index; Ruby would count from the
+  # end. The compiler calls this only when it cannot prove the index is >= 0.
+  # A Dynamic receiver can also be a Hash, where a negative key is a plain key.
+  def array_get(array, index)
+    return nil if index.is_a?(Integer) && index.negative? && array.is_a?(Array)
+
+    array[index]
+  end
+
+  # Haxe refuses a write at a negative index; Ruby would write from the end, so
+  # `array[HXRuby.array_write_index(index)] = value` raises the Haxe error. The
+  # compiler passes a Dynamic receiver too: only an Array refuses the index.
+  def array_write_index(index, receiver = nil)
+    if index.is_a?(Integer) && index.negative? && (receiver.nil? || receiver.is_a?(Array))
+      raise ::HxException.wrap("Negative array index: #{index}")
+    end
+
+    index
+  end
+
   def array_resize(array, size)
     target = size.to_i
     if target < array.length
@@ -629,6 +649,14 @@ module HXRuby
     return enum_value_of?(value, type) if type.is_a?(Module)
 
     false
+  end
+
+  # Haxe `cast(value, Type)`: null passes, a value of the type passes, and any
+  # other value throws the String "Class cast error".
+  def checked_cast(value, type)
+    return value if value.nil? || is_of_type(value, type)
+
+    raise ::HxException.wrap("Class cast error")
   end
 
   def type_name(value)

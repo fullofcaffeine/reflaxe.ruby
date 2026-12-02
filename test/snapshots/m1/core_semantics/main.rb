@@ -17,6 +17,7 @@ class Main
     StringConcatCases.run()
     LoopCaptureCases.run()
     EqualityCases.run()
+    IndexAndCastCases.run()
   end
 end
 if __FILE__ == $PROGRAM_NAME
