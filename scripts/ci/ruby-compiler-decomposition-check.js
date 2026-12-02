@@ -10,6 +10,7 @@ const int32LoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "Ruby
 const loopLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyLoopLowering.hx");
 const placeLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyPlaceLowering.hx");
 const referenceLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReferenceLowering.hx");
+const staticInitOrderPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStaticInitOrder.hx");
 const stringLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringLowering.hx");
 const stringConcatSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringConcatSemantics.hx");
 const reflectiveFieldSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReflectiveFieldSemantics.hx");
@@ -185,6 +186,11 @@ if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(placeLowering) || placeLo
 if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(referenceLowering) || referenceLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyReferenceLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
 }
+if (!existsSync(staticInitOrderPath)) {
+  fail("required static-init-order compiler service is missing: " + relative(root, staticInitOrderPath));
+} else if (readFileSync(staticInitOrderPath, "utf8").includes("reflaxe.ruby.RubyCompiler")) {
+  fail("RubyStaticInitOrder depends back on RubyCompiler; compiler services must remain one-way dependencies");
+}
 if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(reflectiveFieldSemantics) || reflectiveFieldSemantics.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyReflectiveFieldSemantics depends back on RubyCompiler; compiler services must remain one-way dependencies");
 }
@@ -225,6 +231,10 @@ for (const expected of [
   "RubyStringLowering.htmlEscape(compileParam(params, 0),",
   "RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access))",
   "RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,",
+  "import reflaxe.ruby.compiler.RubyStaticInitOrder;",
+  "RubyStaticInitOrder.placement(classType, !buildContext.railsMode)",
+  "RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom)",
+  "RubyStaticInitOrder.runnerLines(emittedRubyPaths, !buildContext.railsMode, quoteRubyStringForCode)",
   "import reflaxe.ruby.rails.RailsStaticReferenceLowering;",
   "RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),",
   "import reflaxe.ruby.rails.RailsActiveRecordResultLowering;",

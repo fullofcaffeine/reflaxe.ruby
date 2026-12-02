@@ -123,13 +123,6 @@
       "reason": "Ordinary Haxe Int is not wrapped at 32 bits in either profile, Std.int does not wrap a large Float, and >>> 0 gives the unsigned 32-bit view; only haxe.Int32 results wrap."
     },
     {
-      "fixture": "static_init_forward_reference",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A static initializer that reads a class declared later raises NameError at load; Haxe initializes the other class first.",
-      "bead": "haxe_ruby-jlqg.12"
-    },
-    {
       "fixture": "string_escape_literals",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",

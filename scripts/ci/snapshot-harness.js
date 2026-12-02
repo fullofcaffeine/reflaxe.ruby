@@ -58,6 +58,15 @@ const cases = [
     ],
   },
   {
+    // Static initialization order (RubyStaticInitOrder). The source is the
+    // differential fixture, so the same program is also run against the Haxe
+    // interpreter. Pinned shapes: a typed require, initializers moved below
+    // the methods, deferred initializers, and the run.rb load order.
+    name: "static_init_order",
+    sourceRoot: "test/differential/area_static_init",
+    files: ["cyc_a.rb", "cyc_b.rb", "deep.rb", "early.rb", "nested/helper.rb", "pair.rb", "pkg/util.rb", "run.rb", "selfie.rb", "shapes.rb", "z_base.rb"],
+  },
+  {
     // Forty chained String calls. Lowering the receiver more than once per
     // link makes this case exponential, so a regression stops the lane with a
     // CI timeout. The lane has no wall-clock assertion on purpose.
