@@ -44,6 +44,7 @@ import reflaxe.ruby.compiler.RubyCallableHierarchy;
 import reflaxe.ruby.compiler.RubyCallablePlan;
 import reflaxe.ruby.compiler.RubyCallablePlan.RubyCallableLoweringPlan;
 import reflaxe.ruby.compiler.RubyDefaultArguments;
+import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
@@ -3823,21 +3824,21 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					case "insert":
 						hxrubyCall(RubyRuntimeHelper.ArrayInsert, [receiver, compileParam(params, 0), compileParam(params, 1)]);
 					case "remove":
-						hxrubyCall(RubyRuntimeHelper.ArrayRemove, [receiver, compileParam(params, 0)]);
+						hxrubyCall(RubyRuntimeHelper.ArrayRemove, RubyEqualityLowering.searchArguments(target, params[0], [receiver, compileParam(params, 0)]));
 					case "contains":
-						RubyCall(receiver, "include?", [compileParam(params, 0)]);
+						RubyEqualityLowering.contains(target, params[0], receiver, compileParam(params, 0), markCoreRuntimeUse);
 					case "indexOf":
-						hxrubyCall(RubyRuntimeHelper.ArrayIndexOf, [
+						hxrubyCall(RubyRuntimeHelper.ArrayIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [
 							receiver,
 							compileParam(params, 0),
 							params.length > 1 ? compileExpr(params[1]) : RubyNil
-						]);
+						]));
 					case "lastIndexOf":
-						hxrubyCall(RubyRuntimeHelper.ArrayLastIndexOf, [
+						hxrubyCall(RubyRuntimeHelper.ArrayLastIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [
 							receiver,
 							compileParam(params, 0),
 							params.length > 1 ? compileExpr(params[1]) : RubyNil
-						]);
+						]));
 					case "copy":
 						RubyCall(receiver, "dup", []);
 					case "map":
@@ -14302,10 +14303,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case OpShl: RubyInt32Lowering.shiftLeft(compileExpr(lhs), compileExpr(rhs));
 			case OpShr: RubyInt32Lowering.shiftRight(compileExpr(lhs), compileExpr(rhs));
 			case OpUShr: RubyInt32Lowering.shiftRightUnsigned(compileExpr(lhs), compileExpr(rhs));
-			case OpEq if (isArrayIdentityExpr(lhs) && isArrayIdentityExpr(rhs)):
-				RubyCall(compileExpr(lhs), "equal?", [compileExpr(rhs)]);
-			case OpNotEq if (isArrayIdentityExpr(lhs) && isArrayIdentityExpr(rhs)):
-				RubyUnary("!", RubyCall(compileExpr(lhs), "equal?", [compileExpr(rhs)]));
+			case OpEq | OpNotEq:
+				RubyEqualityLowering.compare(op == OpNotEq, lhs, rhs, compileExpr(lhs), compileExpr(rhs), markCoreRuntimeUse);
 			case _:
 				clampInt32Result(resultType, RubyBinary(binopToRuby(op), compileExpr(lhs), compileExpr(rhs)));
 		}
@@ -14365,28 +14364,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TInst(classRef, _):
 				var classType = classRef.get();
 				fullTypeName(classType.pack, classType.name) == "Array";
-			case _:
-				false;
-		}
-	}
-
-	/**
-		Recognize Haxe values whose Ruby Array storage still has identity equality.
-
-		Ruby `Array#==` is structural, while Haxe Array equality is referential.
-		`haxe.ds.Vector` preserves that same rule but remains an abstract in the
-		typed AST, so it must be recognized before its portable Array storage is
-		erased. This keeps `vector.copy() != vector` direct as Ruby `equal?` without
-		changing element equality or adding a Vector wrapper.
-	**/
-	static function isArrayIdentityExpr(expr:TypedExpr):Bool {
-		if (isArrayExpr(expr)) {
-			return true;
-		}
-		return switch (expr.t) {
-			case TAbstract(abstractRef, _):
-				var abstractType = abstractRef.get();
-				fullTypeName(abstractType.pack, abstractType.name) == "haxe.ds.Vector";
 			case _:
 				false;
 		}

@@ -122,6 +122,40 @@ compiler wraps `haxe.Int32` results at 32 bits in both profiles. The
 differential fixtures `int_overflow_wrap` and `int_modulo_sign` check these
 rules against the interpreter.
 
+## Equality
+
+Haxe `==` compares arrays, structures, class instances, and enum values that
+carry arguments by identity. Ruby `Array#==`, `Hash#==`, and `Data#==` compare
+contents. Both profiles use the Haxe rule, because a `true` result for two
+separate values is a wrong answer and not a Ruby convention:
+
+- Where the static type proves a reference type (`Array`, a structure, a
+  Haxe-owned class or interface, `Map`), `a == b` is `a.equal?(b)`.
+- Where it proves a value type (`Int`, `Float`, `Bool`, `String`, an enum
+  without constructor arguments, a function), `a == b` stays Ruby `==`. A
+  comparison with `null` or with a constructor without arguments, such as
+  `shape == Dot`, also stays `==`.
+- Only `Dynamic` operands, type parameters, and two values of an enum that has
+  constructors with arguments call `HXRuby.dynamic_equal?`. It compares a Ruby
+  `Array`, a `Hash`, and an enum value with arguments by identity, and uses
+  Ruby `==` for all other values.
+- `Array.indexOf`, `lastIndexOf`, `remove`, and `contains` use the same rule.
+  `contains` stays `include?` for value types and becomes
+  `any? { |item| item.equal?(needle) }` for reference types.
+
+Ruby-owned types keep Ruby `==` in both profiles: extern classes, `ruby.*` and
+`rails.*` std types, classes with `@:rubyNoEmit` or a `@:rails*` artifact
+metadata, and Haxe classes that extend one of them. An ActiveRecord model
+therefore still compares by primary key. A Ruby `Array` or `Hash` that reaches
+Haxe code as `Dynamic` compares by identity; give it an extern type or compare
+its fields when a comparison of contents is needed.
+
+One case is outside the rule because Haxe does not specify it: two closures
+of one bound method (`a.method == a.method`) are equal in Ruby and not in the
+interpreter. Use `Reflect.compareMethods` for that comparison. The
+differential fixture `area_reference_equality` checks the rule against the
+interpreter.
+
 ## Why There Is No `metal` Profile
 
 Rust and Go use `metal` because those targets have a meaningful native-performance contract: typed native surfaces, stricter fallback policy, runtime minimization, and measurable hot-path lowering.

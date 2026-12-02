@@ -19,6 +19,7 @@ const allowedHelpers = new Set([
   "array_sort",
   "array_splice",
   "dynamic_add",
+  "dynamic_equal?",
   "enum_eq",
   "enum_index",
   "enum_parameters",

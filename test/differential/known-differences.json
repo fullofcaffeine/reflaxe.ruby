@@ -72,13 +72,6 @@
       "bead": "haxe_ruby-jlqg.16"
     },
     {
-      "fixture": "array_equality_identity",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "indexOf, contains, and remove find an equal array by value, and == on two structures compares by value; Haxe compares by identity.",
-      "bead": "haxe_ruby-jlqg.15"
-    },
-    {
       "fixture": "array_negative_index",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",

@@ -89,6 +89,25 @@ module HXRuby
     left + right
   end
 
+  # Haxe `==` on operands without a deciding static type (Dynamic or a type
+  # parameter). Typed code never calls this: the compiler emits `==` or
+  # `equal?` directly.
+  def dynamic_equal?(left, right)
+    identity_compared?(left) ? left.equal?(right) : left == right
+  end
+
+  # Haxe compares arrays, structures (Ruby Hash), and enum values that carry
+  # arguments by identity; Ruby `==` compares their contents. Every other
+  # value keeps Ruby `==`: numbers, strings, enum constructors without
+  # arguments, and Ruby objects, whose own `==` is their contract.
+  def identity_compared?(value)
+    case value
+    when String, Numeric, NilClass, TrueClass, FalseClass then false
+    when Array, Hash then true
+    else value.respond_to?(:__hx_tag) && value.class.members.length > 2
+    end
+  end
+
   def enum_string(value)
     tag = enum_tag(value)
     params = enum_parameters(value)
@@ -445,15 +464,18 @@ module HXRuby
     nil
   end
 
-  def array_remove(array, value)
-    index = array.index(value)
-    return false if index.nil?
+  def array_remove(array, value, identity = identity_compared?(value))
+    index = array_index_of(array, value, nil, identity)
+    return false if index == -1
 
     array.delete_at(index)
     true
   end
 
-  def array_index_of(array, value, from_index = nil)
+  # The search helpers compare as Haxe `==` does. `identity` is true or false
+  # when the compiler knows the static types; otherwise the needle decides,
+  # once per call and not once per element (see identity_compared?).
+  def array_index_of(array, value, from_index = nil, identity = identity_compared?(value))
     length = array.length
     start = from_index.nil? ? 0 : from_index.to_i
     start = length + start if start.negative?
@@ -461,15 +483,23 @@ module HXRuby
     return -1 if start >= length
 
     index = start
-    while index < length
-      return index if array[index] == value
+    if identity
+      while index < length
+        return index if array[index].equal?(value)
 
-      index += 1
+        index += 1
+      end
+    else
+      while index < length
+        return index if array[index] == value
+
+        index += 1
+      end
     end
     -1
   end
 
-  def array_last_index_of(array, value, from_index = nil)
+  def array_last_index_of(array, value, from_index = nil, identity = identity_compared?(value))
     length = array.length
     start = if from_index.nil?
       length - 1
@@ -480,10 +510,18 @@ module HXRuby
     return -1 if start.negative?
 
     index = start
-    while index >= 0
-      return index if array[index] == value
+    if identity
+      while index >= 0
+        return index if array[index].equal?(value)
 
-      index -= 1
+        index -= 1
+      end
+    else
+      while index >= 0
+        return index if array[index] == value
+
+        index -= 1
+      end
     end
     -1
   end

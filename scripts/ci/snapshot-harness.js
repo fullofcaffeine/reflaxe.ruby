@@ -47,6 +47,7 @@ const cases = [
     files: [
       "anon_field_cases.rb",
       "do_while_cases.rb",
+      "equality_cases.rb",
       "function_field_cases.rb",
       "function_field_holder.rb",
       "hygiene_cases.rb",

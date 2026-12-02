@@ -48,3 +48,11 @@ capture nested: 5,7,105,107
 capture mutate: 0,3,6
 capture return: 600 5,6
 no capture: 36
+identity: false true false true false
+value: true true false false
+enum: false true true
+dynamic: false true true true
+generic: false true true
+search: 1 0 true false false true
+search values: 1 true true true
+search dynamic: -1 0 1 true
