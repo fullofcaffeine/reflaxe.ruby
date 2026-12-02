@@ -23,18 +23,25 @@ function expectExcludes(haystack, needle, label) {
   }
 }
 
-function expectOnlyActionPin(workflow, action, expectedPin, label) {
-  const escapedAction = action.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pins = [...workflow.matchAll(new RegExp(`${escapedAction}@([^\\s#]+)`, "g"))].map((match) => match[1]);
-  if (pins.length === 0) {
-    fail(`${label} does not use ${action}`);
-    return;
+// An exact npm version such as 1.2.3 or 1.2.3-rc.1. Ranges (^, ~, >=, x, *) do not match.
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+// Compare dotted numeric versions (2.10.2, 8.1.4.1). A "-suffix" is ignored.
+// Returns a negative number, zero, or a positive number.
+function compareVersions(left, right) {
+  const a = left.split("-")[0].split(".").map(Number);
+  const b = right.split("-")[0].split(".").map(Number);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0);
+    if (difference !== 0) return difference;
   }
-  for (const pin of pins) {
-    if (pin !== expectedPin) {
-      fail(`${label} must pin every ${action} use to ${expectedPin}; found ${pin}`);
-    }
-  }
+  return 0;
+}
+
+// The versions a Gemfile.lock resolves for one gem. Platform suffixes such as
+// "-x86_64-linux-gnu" are removed, so "2.10.2-arm64-darwin" gives "2.10.2".
+function lockedGemVersions(lock, gem) {
+  return [...lock.matchAll(new RegExp(`^    ${gem} \\(([^)]+)\\)$`, "gm"))].map((match) => match[1].split("-")[0]);
 }
 
 function markdownFilesUnder(directory) {
@@ -48,6 +55,7 @@ function markdownFilesUnder(directory) {
 }
 
 const packageJson = readJson("package.json");
+const packageLock = readJson("package-lock.json");
 const haxelibJson = readJson("haxelib.json");
 const haxerc = readJson(".haxerc");
 const ciWorkflow = readFileSync(".github/workflows/ci.yml", "utf8");
@@ -135,8 +143,12 @@ const rubyAdvisoryCheck = readFileSync("scripts/ci/ruby-advisory-check.js", "utf
 const supportMatrix = readJson("lib/hxruby/support_matrix.json");
 const devisehxDesign = readFileSync("docs/railshx-devisehx-design.md", "utf8");
 const escapeHatchAudit = readFileSync("docs/railshx-escape-hatch-security-audit.md", "utf8");
+// The committed reference app. Dependabot updates its Gemfile.lock, so Rails and
+// SQLite evidence is read from it instead of from literals in this file.
+const todoappGemfile = readFileSync("examples/todoapp_rails/build/rails/Gemfile", "utf8");
+const todoappLock = readFileSync("examples/todoapp_rails/build/rails/Gemfile.lock", "utf8");
 const railsRuntimeFixtures = [
-  ["todoapp committed Gemfile", readFileSync("examples/todoapp_rails/build/rails/Gemfile", "utf8")],
+  ["todoapp committed Gemfile", todoappGemfile],
   ["todoapp materializer", readFileSync("scripts/rails/todoapp.js", "utf8")],
   ["Rails interop materializer", readFileSync("scripts/ci/rails-interop-smoke.js", "utf8")],
   ["controller runtime materializer", readFileSync("scripts/ci/action-controller-params-smoke.js", "utf8")],
@@ -149,14 +161,14 @@ const railsPinnedRuntimeFixtures = [
   ["Action Mailer materializer", readFileSync("scripts/ci/action-mailer-smoke.js", "utf8")],
 ];
 const sqliteRuntimeFixtures = [
-  ["todoapp committed Gemfile", readFileSync("examples/todoapp_rails/build/rails/Gemfile", "utf8")],
+  ["todoapp committed Gemfile", todoappGemfile],
   ["todoapp materializer", readFileSync("scripts/rails/todoapp.js", "utf8")],
   ["Rails interop materializer", readFileSync("scripts/ci/rails-interop-smoke.js", "utf8")],
   ["Active Storage materializer", readFileSync("scripts/ci/active-storage-smoke.js", "utf8")],
   ["scaffold runtime materializer", readFileSync("scripts/ci/scaffold-cli-smoke.js", "utf8")],
 ];
 const jsonRuntimeFixtures = [
-  ["todoapp committed Gemfile", readFileSync("examples/todoapp_rails/build/rails/Gemfile", "utf8")],
+  ["todoapp committed Gemfile", todoappGemfile],
   ["todoapp materializer", readFileSync("scripts/rails/todoapp.js", "utf8")],
 ];
 
@@ -431,14 +443,35 @@ expectIncludes(generatedOwnership, "cleanup fails before deleting any output", "
 expectIncludes(publicUpgradeCheck, "releases/download/${baseline.tag}", "public release asset path");
 expectIncludes(publicUpgradeCheck, "3de7a3133bc2c7032eceb64d03f52de9bdc9b50401690a9ab5912772faf189c3", "v0.4.0 Haxelib identity");
 expectIncludes(publicUpgradeCheck, "3b775ca2f869404e067c861b5f989204ca8aef59f233d6a5448c8a08d3725a65", "v0.4.0 gem identity");
+// The verified Rails version comes from the support matrix, and the support matrix
+// must agree with the reference Gemfile.lock. A Rails bump in the lock therefore
+// fails here until the matrix and the docs that state the version agree with it.
+const { railsLine, railsVersion } = supportMatrix.railsHx.verifiedRuntime;
+const lockedRails = lockedGemVersions(todoappLock, "rails").join(", ");
+if (lockedRails !== railsVersion) {
+  fail(
+    `support_matrix.json railsVersion is ${railsVersion}, but the todoapp Gemfile.lock has rails ${lockedRails || "missing"}; ` +
+      "update the support matrix and the Rails docs to the locked version"
+  );
+}
+if (!railsVersion.startsWith(`${railsLine}.`)) {
+  fail(`support_matrix.json railsVersion ${railsVersion} is not on railsLine ${railsLine}`);
+}
+for (const path of ["README.md", "prd.md", "docs/getting-started.md", "docs/compatibility-matrix.md", "docs/railshx-production-readiness.md"]) {
+  for (const [, stated] of readFileSync(path, "utf8").matchAll(/Rails `(\d+(?:\.\d+){2,3})`/g)) {
+    if (stated !== railsVersion) {
+      fail(`${path} states Rails ${stated}, but the verified locked Rails is ${railsVersion}`);
+    }
+  }
+}
 expectIncludes(
   compatibilityMatrix,
-  "| Rails supported line | `8.1` | Supported stable line |",
+  `| Rails supported line | \`${railsLine}\` | Supported stable line |`,
   "current Rails supported line"
 );
 expectIncludes(
   compatibilityMatrix,
-  "| Rails runtime evidence | `8.1.4.1` | Exact locked lane |",
+  `| Rails runtime evidence | \`${railsVersion}\` | Exact locked lane |`,
   "current Rails runtime evidence"
 );
 expectIncludes(
@@ -447,8 +480,8 @@ expectIncludes(
   "Rails range evidence boundary"
 );
 expectExcludes(compatibilityMatrix, "Rails 7+/8 style app shape", "Rails support wording");
-expectIncludes(productionReadiness, "verified RailsHx stable line is Rails `8.1`", "verified Rails line");
-expectIncludes(productionReadiness, "exercised at Rails `8.1.4.1`", "exact Rails evidence");
+expectIncludes(productionReadiness, `verified RailsHx stable line is Rails \`${railsLine}\``, "verified Rails line");
+expectIncludes(productionReadiness, `exercised at Rails \`${railsVersion}\``, "exact Rails evidence");
 expectIncludes(
   stableReviewReport,
   "This report records an independent review, not an automatically accepted product",
@@ -458,17 +491,28 @@ for (const [label, source] of railsRuntimeFixtures) {
   expectIncludes(source, 'gem "rails", ">= 7.0"', `${label} current Rails runtime range`);
 }
 for (const [label, source] of railsPinnedRuntimeFixtures) {
-  expectIncludes(
-    source,
-    `gem "rails", "${supportMatrix.railsHx.verifiedRuntime.railsVersion}"`,
-    `${label} exact Rails runtime evidence`,
-  );
+  expectIncludes(source, `gem "rails", "${railsVersion}"`, `${label} exact Rails runtime evidence`);
 }
-for (const [label, source] of sqliteRuntimeFixtures) {
-  expectIncludes(source, 'gem "sqlite3", "~> 2.10", ">= 2.10.2"', `${label} safe SQLite runtime range`);
-}
-for (const [label, source] of jsonRuntimeFixtures) {
-  expectIncludes(source, 'gem "json", ">= 2.21.2"', `${label} safe JSON runtime floor`);
+// Security floors are minimums, not exact pins: an in-range update passes. The
+// committed Gemfile states the requirement with a floor at or above the patched
+// version, every materializer must copy it, and the lock must meet that floor.
+for (const [gem, patchedFloor, fixtures] of [
+  ["sqlite3", "2.10.2", sqliteRuntimeFixtures],
+  ["json", "2.21.2", jsonRuntimeFixtures],
+]) {
+  const requirement = todoappGemfile.match(new RegExp(`^gem "${gem}".*$`, "m"))?.[0];
+  const declaredFloor = requirement?.match(/">=\s*(\d+(?:\.\d+)*)"/)?.[1];
+  if (declaredFloor == null || compareVersions(declaredFloor, patchedFloor) < 0) {
+    fail(`todoapp committed Gemfile must require ${gem} ">= ${patchedFloor}" or higher; found ${requirement ?? "no gem line"}`);
+    continue;
+  }
+  for (const [label, source] of fixtures) {
+    expectIncludes(source, requirement, `${label} ${gem} requirement`);
+  }
+  const locked = lockedGemVersions(todoappLock, gem);
+  if (locked.length === 0 || locked.some((version) => compareVersions(version, declaredFloor) < 0)) {
+    fail(`todoapp Gemfile.lock must resolve ${gem} ${declaredFloor} or later; found ${locked.join(", ") || "none"}`);
+  }
 }
 expectIncludes(docsIndex, "getting-started.md", "docs index getting started");
 expectIncludes(docsIndex, "packages-and-installation.md", "docs index package installation");
@@ -558,27 +602,63 @@ if (!releaseConfig || !Array.isArray(releaseConfig.plugins)) {
   }
 }
 
-if (packageJson.devDependencies?.semver !== "7.8.5") {
-  fail("the release policy must directly pin the standards-tested semver library at 7.8.5");
+// Exact-pin policy (AGENTS.md): every devDependency is an exact version, and
+// package-lock.json resolves that same version. This checks the shape, not the
+// numbers, so a consistent Dependabot bump passes and only drift fails.
+const lockRootDevDependencies = packageLock.packages?.[""]?.devDependencies ?? {};
+for (const [name, version] of Object.entries(packageJson.devDependencies ?? {})) {
+  if (lockRootDevDependencies[name] !== version) {
+    fail(`package-lock.json must list devDependency ${name} as ${version}; found ${lockRootDevDependencies[name]}`);
+  }
+  if (version.startsWith("file:")) continue;
+  if (!EXACT_VERSION.test(version)) {
+    fail(`devDependency ${name} must be an exact version, not ${version}`);
+  }
+  const lockedVersion = packageLock.packages?.[`node_modules/${name}`]?.version;
+  if (lockedVersion !== version) {
+    fail(`devDependency ${name} is ${version} in package.json but ${lockedVersion} in package-lock.json`);
+  }
 }
-if (packageJson.devDependencies?.["semantic-release"] !== "25.0.8") {
-  fail("release automation must pin semantic-release at the reviewed 25.0.8 version");
+// The release policy (semver), release automation (semantic-release), the Haxe
+// toolchain manager (lix), manifest parsing (js-yaml), and the deterministic ZIP
+// writer (fflate) must stay direct devDependencies, so the loop above pins them.
+for (const name of ["semver", "semantic-release", "lix", "js-yaml", "fflate"]) {
+  if (packageJson.devDependencies?.[name] == null) {
+    fail(`${name} must stay a direct, exactly pinned devDependency`);
+  }
 }
-if (packageJson.devDependencies?.lix !== "17.0.3") {
-  fail("the Haxe toolchain manager must pin the reviewed Lix 17.0.3 version");
-}
-if (packageJson.devDependencies?.["js-yaml"] !== "5.5.0") {
-  fail("release manifest parsing must pin the patched js-yaml 5.5.0 version");
+// Security floor: js-yaml 5.5.0 fixes GHSA-2883-xcg3-v3hh.
+if (compareVersions(packageJson.devDependencies?.["js-yaml"] ?? "0", "5.5.0") < 0) {
+  fail("release manifest parsing must use the patched js-yaml 5.5.0 or later");
 }
 if (packageJson.devDependencies?.["@semantic-release/npm"] !== "file:scripts/release/semantic-release-npm-disabled") {
   fail("the unused npm registry publisher must resolve to the checked-in fail-closed replacement");
 }
 if (
   disabledNpmPluginPackage.name !== "@semantic-release/npm"
-  || disabledNpmPluginPackage.version !== "13.1.5"
+  || !EXACT_VERSION.test(disabledNpmPluginPackage.version ?? "")
   || disabledNpmPluginPackage.private !== true
 ) {
-  fail("the disabled npm publisher package identity must satisfy only the pinned semantic-release dependency");
+  fail("the disabled npm publisher package must be a private @semantic-release/npm with an exact version");
+}
+// semantic-release depends on @semantic-release/npm. npm reuses the checked-in
+// replacement only when its version satisfies that range; otherwise npm adds the
+// real publisher under semantic-release. So the lockfile must hold exactly one
+// @semantic-release/npm, and it must be the link to the replacement.
+const npmPublisherPaths = Object.keys(packageLock.packages ?? {}).filter((path) => path.endsWith("node_modules/@semantic-release/npm"));
+const linkedNpmPublisher = packageLock.packages?.["node_modules/@semantic-release/npm"];
+if (
+  npmPublisherPaths.length !== 1
+  || linkedNpmPublisher?.link !== true
+  || linkedNpmPublisher?.resolved !== "scripts/release/semantic-release-npm-disabled"
+) {
+  fail(
+    "package-lock.json must resolve every @semantic-release/npm to scripts/release/semantic-release-npm-disabled; " +
+      `found ${npmPublisherPaths.join(", ") || "none"}. Raise the replacement version to satisfy semantic-release's range`
+  );
+}
+if (packageLock.packages?.["scripts/release/semantic-release-npm-disabled"]?.version !== disabledNpmPluginPackage.version) {
+  fail("package-lock.json must record the disabled npm publisher at its package.json version");
 }
 for (const hook of ["verifyConditions", "prepare", "publish", "addChannel"]) {
   expectIncludes(disabledNpmPlugin, `export const ${hook} = registryPublicationDisabled`, "disabled npm publisher");
@@ -587,9 +667,6 @@ expectIncludes(disabledNpmPlugin, "publishes only through the reviewed GitHub Re
 expectIncludes(disabledNpmPluginDocs, "fail-closed hooks", "disabled npm publisher documentation");
 expectIncludes(releaseWorkflowDocs, "semantic-release-npm-disabled", "release publication workflow");
 expectIncludes(releaseWorkflowDocs, "GitHub Releases remains the only publication owner", "release publication workflow");
-if (packageJson.devDependencies?.fflate !== "0.8.3") {
-  fail("deterministic ZIP creation must directly pin fflate at the haxe.rust-aligned 0.8.3 version");
-}
 expectIncludes(releaseVersionPolicy, 'from "@semantic-release/commit-analyzer"', "release version policy");
 expectIncludes(releaseVersionPolicy, 'from "@semantic-release/release-notes-generator"', "release note policy");
 expectIncludes(releaseVersionPolicy, 'from "semver"', "release version policy");
@@ -823,17 +900,32 @@ expectIncludes(ciWorkflow, "npm run test:rails-runtime", "CI workflow");
 expectIncludes(ciWorkflow, "ruby-version: ${{ matrix.ruby_version }}", "CI workflow");
 expectIncludes(ciWorkflow, "RailsHx production dogfood", "CI workflow");
 expectIncludes(ciWorkflow, "npm run test:todoapp-production", "CI workflow");
-const actionPins = [
-  ["actions/checkout", "3d3c42e5aac5ba805825da76410c181273ba90b1"],
-  ["actions/setup-node", "820762786026740c76f36085b0efc47a31fe5020"],
-  ["ruby/setup-ruby", "a30dfa457ad68707b8b910ac3a244714b61c0626"],
-];
+// Exact-pin policy for Actions: every `uses:` in every workflow is a full commit
+// SHA, and one action has one SHA in all workflows. Dependabot bumps every copy at
+// once, so a consistent bump passes; a tag, a branch, or a partial bump fails.
+const actionShas = new Map();
+for (const file of readdirSync(".github/workflows").filter((name) => /\.ya?ml$/.test(name)).sort()) {
+  const workflow = readFileSync(`.github/workflows/${file}`, "utf8");
+  for (const [, reference] of workflow.matchAll(/^[ \t-]*uses:\s*["']?([^\s"'#]+)/gm)) {
+    const [, action, sha] = reference.match(/^([^@]+)@([0-9a-f]{40})$/) ?? [];
+    if (sha == null) {
+      fail(`${file} must pin ${reference} to a full 40-character commit SHA`);
+      continue;
+    }
+    const first = actionShas.get(action);
+    if (first == null) {
+      actionShas.set(action, { file, sha });
+    } else if (first.sha !== sha) {
+      fail(`${action} must use one SHA in every workflow: ${first.file} has ${first.sha}, ${file} has ${sha}`);
+    }
+  }
+}
 for (const [workflow, name] of [
   [ciWorkflow, "CI workflow"],
   [releaseRepairWorkflow, "repair workflow"],
 ]) {
-  for (const [action, expectedPin] of actionPins) {
-    expectOnlyActionPin(workflow, action, expectedPin, name);
+  for (const action of ["actions/checkout", "actions/setup-node", "ruby/setup-ruby"]) {
+    expectIncludes(workflow, `uses: ${action}@`, name);
   }
 }
 expectExcludes(ciWorkflow, "FORCE_JAVASCRIPT_ACTIONS_TO_NODE24", "CI workflow");

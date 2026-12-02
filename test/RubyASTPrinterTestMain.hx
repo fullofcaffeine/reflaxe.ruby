@@ -9,6 +9,7 @@ import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeIntent;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeUse;
+import reflaxe.ruby.compiler.RubyDefaultArguments;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
@@ -156,6 +157,15 @@ class RubyASTPrinterTestMain {
 		eq("break statement", printStatement(RubyExprStatement(RubyBreak)), "break\n");
 		eq("next expression", RubyASTPrinter.printExpr(RubyNext), "(next)");
 		eq("next statement", printStatement(RubyExprStatement(RubyNext)), "next\n");
+		// Haxe gives a default to a received null; a `nil` default and a keyword need no statement.
+		eq("default argument entry", printStatement(RubyStatementSequence(RubyDefaultArguments.nilGuards([
+			RubyRequiredParameter("value"),
+			RubyOptionalParameter("label", RubyNil),
+			RubyOptionalParameter("limit", RubyInt("2")),
+			RubyOptionalParameter("active", RubyBool(false)),
+			RubyRestParameter("items"),
+			RubyOptionalKeywordParameter("mode", RubyInt("1"))
+		]))), "limit = 2 if limit.nil?\nactive = false if active.nil?\n");
 		eq("structural for expansion",
 			printStatement(RubyLoopLowering.compileFor("iterator__hx1", "value", RubyCall(null, "build_iterator", []),
 				[RubyExprStatement(RubyCall(null, "consume", [RubyLocal("value")]))])),
@@ -165,6 +175,25 @@ class RubyASTPrinterTestMain {
 			"begin\n  work()\nend while more?()\n");
 		eq("pre-test loop", printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true)),
 			"while more?()\n  work()\nend\n");
+		// A closure captures a pass local, so the loop is a block and the local is new in every pass.
+		var blockLoopComment = "# Block loop, not `while`: a closure captures `item`, so each pass needs its own.\n";
+		var allocatePass = (base:String) -> base + "__hx1";
+		eq("pre-test block loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], true, ["item"],
+				allocatePass)),
+			blockLoopComment + "0.step do\n  break unless more?()\n  work()\nend\n");
+		eq("endless block loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyBool(true), [RubyExprStatement(RubyCall(null, "work", []))], true, ["item"], allocatePass)),
+			blockLoopComment + "0.step { work() }\n");
+		eq("post-test block loop",
+			printStatement(RubyLoopLowering.compileWhile(RubyCall(null, "more?", []), [RubyExprStatement(RubyCall(null, "work", []))], false, ["item"],
+				allocatePass)),
+			blockLoopComment + "0.step do |pass__hx1|\n  break unless ((pass__hx1 == 0) || more?())\n  work()\nend\n");
+		eq("structural for expansion with a captured loop variable",
+			printStatement(RubyLoopLowering.compileFor("iterator__hx1", "item", RubyCall(null, "build_iterator", []),
+				[RubyExprStatement(RubyCall(null, "consume", [RubyLocal("item")]))], ["item"])),
+			"iterator__hx1 = build_iterator()\n" + blockLoopComment +
+			"0.step do\n  break unless iterator__hx1.has_next()\n  item = iterator__hx1.next_()\n  consume(item)\nend\n");
 		testPlaceLowering();
 		eq("leading-dot float", RubyASTPrinter.printExpr(RubyFloat(".5")), "0.5");
 		eq("trailing-dot float", RubyASTPrinter.printExpr(RubyFloat("5.")), "5.0");
@@ -277,18 +306,18 @@ class RubyASTPrinterTestMain {
 		eq("value block splices a bound postfix step",
 			RubyASTPrinter.printExpr(RubyBegin(RubyPlaceLowering.blockValue([bound, RubyNoop],
 				RubyPlaceLowering.stepValue(ReflectivePlace(RubyLocal("holder"), "x"), 1, keep, true, allocate, runtime)))),
-			'begin\n  holder = build()\n  step_previous = HXRuby.reflect_field(holder, "x")\n  HXRuby.reflect_set_field(holder, "x", (step_previous + 1))\n  step_previous\nend');
+			'begin\n  holder = build()\n  step_previous = HXRuby.reflect_field(holder, "x")\n  HXRuby.set_field(holder, "x", (step_previous + 1))\n  step_previous\nend');
 		var direct = NativePlace(RubyMember(RubyLocal("counter"), "count"));
 		eq("statement step keeps a direct target", printStatement(RubyPlaceLowering.stepStatement(direct, 1, keep, allocate, runtime)),
 			"counter.count = (counter.count + 1)\n");
 		eq("value step leaves a direct target to the compiler", Std.string(RubyPlaceLowering.stepValue(direct, 1, keep, true, allocate, runtime) == null),
 			"true");
 		var reflective = ReflectivePlace(RubyLocal("options"), "limit");
-		eq("reflective write", printStatement(RubyPlaceLowering.assign(reflective, RubyInt("3"), runtime)), 'HXRuby.reflect_set_field(options, "limit", 3)\n');
+		eq("reflective write", printStatement(RubyPlaceLowering.assign(reflective, RubyInt("3"), runtime)), 'HXRuby.set_field(options, "limit", 3)\n');
 		eq("reflective prefix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, false, allocate, runtime)),
-			'HXRuby.reflect_set_field(options, "limit", (HXRuby.reflect_field(options, "limit") + 1))');
+			'HXRuby.set_field(options, "limit", (HXRuby.reflect_field(options, "limit") + 1))');
 		eq("reflective postfix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, true, allocate, runtime)),
-			'begin\n  step_previous = HXRuby.reflect_field(options, "limit")\n  HXRuby.reflect_set_field(options, "limit", (step_previous + 1))\n  step_previous\nend');
+			'begin\n  step_previous = HXRuby.reflect_field(options, "limit")\n  HXRuby.set_field(options, "limit", (step_previous + 1))\n  step_previous\nend');
 	}
 
 	static function printStatement(statement:RubyStatement):String {

@@ -5301,8 +5301,10 @@ function expectJavascriptTagTypeFailure() {
     process.exit(1);
   }
   const output = `${result.stdout}\n${result.stderr}`;
-  if (!output.includes("Int") || !output.includes("String")) {
-    console.error("Invalid javascript_tag content failed, but not with the expected String content type diagnostic.");
+  // javascript_tag content is a script sink: the sink policy accepts a string
+  // literal or TrustedScript only, so an Int fails with that diagnostic.
+  if (!output.includes("<javascript_tag> content must be a string literal or a rails.action_view.TrustedScript")) {
+    console.error("Invalid javascript_tag content failed, but not with the expected script-sink diagnostic.");
     process.stdout.write(result.stdout);
     process.stderr.write(result.stderr);
     process.exit(1);

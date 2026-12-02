@@ -27,7 +27,9 @@ typedef RubyPlaceRuntime = (helper:RubyRuntimeHelper, args:Array<RubyExpr>) -> R
 	`RubyCompiler` classifies the typed Haxe target and lowers its children. This
 	service then guarantees two contracts that plain target printing cannot:
 
-	- a write to a reflective place reaches the stored value, and
+	- a write to a reflective place reaches the stored value, and raises when
+	  the receiver is null (`set_field`; the reflection setter alone ignores null),
+	  and
 	- `++`/`--` evaluate the receiver and index of their target one time, and a
 	  postfix form yields the value from before the update.
 
@@ -56,7 +58,7 @@ class RubyPlaceLowering {
 	public static function assignedValue(place:RubyPlace, value:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
 		return switch (place) {
 			case NativePlace(target): RubyNumericLowering.assignedResult(target, value);
-			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.ReflectSetField, [receiver, RubyString(field), value]);
+			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.SetField, [receiver, RubyString(field), value]);
 		}
 	}
 

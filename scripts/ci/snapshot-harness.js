@@ -13,7 +13,7 @@ const cases = [
   { name: "lambda_values", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
   { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "run.rb"] },
   { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "main.rb", "run.rb"] },
-  { name: "exception_flow", files: ["hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "run.rb"] },
+  { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "run.rb"] },
   { name: "stdlib_mvp", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
   {
     // Generated shape of the std classes whose behavior test:runtime-parity
@@ -51,6 +51,7 @@ const cases = [
       "function_field_holder.rb",
       "hygiene_cases.rb",
       "increment_cases.rb",
+      "loop_capture_cases.rb",
       "loop_switch_cases.rb",
       "main.rb",
       "string_concat_cases.rb",
@@ -341,6 +342,7 @@ const cases = [
     defines: ["reflaxe_ruby_rails"],
     files: [
       "app/models/hostile_account.rb",
+      "app/views/hostile/_allowed_sinks.html.erb",
       "app/views/hostile/_hand_built.html.erb",
       "app/views/hostile/_literals.html.erb",
       "config/routes.rb",

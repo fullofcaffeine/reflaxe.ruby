@@ -200,7 +200,9 @@ for (const expected of [
   "RubyInt32Lowering.shiftRightUnsigned(compileExpr(lhs), compileExpr(rhs))",
   "RubyInt32Lowering.clamp(value)",
   "import reflaxe.ruby.compiler.RubyLoopLowering;",
-  "return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body));",
+  "return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body),",
+  "RubyBlockSemantics.loopPassCaptures(body, null, localName), allocateSyntheticLocalName);",
+  "RubyBlockSemantics.loopPassCaptures(body, v, localName));",
   "return RubyExprStatement(RubyBreak);",
   "return RubyExprStatement(RubyNext);",
   "import reflaxe.ruby.compiler.RubyPlaceLowering;",
@@ -208,7 +210,7 @@ for (const expected of [
   "RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall)",
   "RubyPlaceLowering.stepStatement(compilePlace(inner),",
   "RubyPlaceLowering.stepValue(place, delta,",
-  "RubyPlaceLowering.blockValue([for (index in 0...exprs.length - 1) compileStatement(exprs[index])], compileExpr(last))",
+  "RubyValueTailLowering.block(exprs, valueTail, compileStatementList)",
   "import reflaxe.ruby.compiler.RubyReferenceLowering;",
   "RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
   "RubyReferenceLowering.iteratorFactory(iteratorExpr)",
@@ -276,6 +278,8 @@ for (const expected of [
   "RubyWhileStmt",
   "RubyCall(iterator, \"has_next\"",
   "RubyCall(iterator, \"next_\"",
+  "RubyBreakUnless(cond)",
+  "RubyCallableCall(RubyInt(\"0\"), \"step\"",
 ]) {
   if (!loopLowering.includes(expected)) fail(`RubyLoopLowering is missing owned loop contract: ${expected}`);
 }
@@ -288,7 +292,7 @@ for (const expected of [
   "NativePlace(target:RubyExpr);",
   "ReflectivePlace(receiver:RubyExpr, field:String);",
   "RubyRuntimeHelper.ReflectField",
-  "RubyRuntimeHelper.ReflectSetField",
+  "RubyRuntimeHelper.SetField",
   "static function isRepeatable(expr:RubyExpr):Bool",
   'allocate("step_previous")',
 ]) {

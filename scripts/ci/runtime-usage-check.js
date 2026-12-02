@@ -57,6 +57,7 @@ const allowedHelpers = new Set([
   "reflect_make_var_args",
   "reflect_set_field",
   "reflect_set_property",
+  "set_field",
   "string_char_at",
   "string_char_code_at",
   "string_compare",

@@ -40,6 +40,9 @@ module HXRuby
   RUBY_MATH_BINARY = {
     atan2: ::Math.method(:atan2)
   }.freeze
+  # A whole-number Float in this range passes Std.isOfType(value, Int), as on
+  # the other Haxe targets.
+  INT32_RANGE = (-2_147_483_648..2_147_483_647)
   # Matches a character outside the Basic Multilingual Plane. Such a character
   # is one Ruby codepoint but two Haxe UTF-16 code units.
   STRING_ASTRAL_CHARACTER = /[\u{10000}-\u{10FFFF}]/
@@ -578,7 +581,7 @@ module HXRuby
 
   def is_of_type(value, type)
     return !value.nil? if haxe_type?(type, :Dynamic)
-    return value.is_a?(Integer) if haxe_type?(type, :Int)
+    return int_value?(value) if haxe_type?(type, :Int)
     return value.is_a?(Numeric) if haxe_type?(type, :Float_)
     return value == true || value == false if haxe_type?(type, :Bool)
     return value.is_a?(String) if type.equal?(String)
@@ -749,27 +752,33 @@ module HXRuby
     value
   end
 
+  # A compiled `object.field = value` on a structure-typed value. A write through
+  # null is an error on every Haxe target; only Reflect.setField ignores it.
+  def set_field(object, field, value)
+    raise NoMethodError, "Null access: cannot set field #{field} of nil" if object.nil?
+
+    reflect_set_field(object, field, value)
+  end
+
   def reflect_get_property(object, field)
-    name = reflect_member_name(object, field)
-    getter = "get_#{name}"
+    getter = reflect_member_name(object, "get_#{field}")
     return object.public_send(getter) if !object.is_a?(Hash) && object&.respond_to?(getter)
 
-    reflect_field(object, name)
+    reflect_field(object, field)
   end
 
   def reflect_set_property(object, field, value)
-    name = reflect_member_name(object, field)
-    setter = "set_#{name}"
+    setter = reflect_member_name(object, "set_#{field}")
     if !object.is_a?(Hash) && object&.respond_to?(setter)
       object.public_send(setter, value)
     else
-      reflect_set_field(object, name, value)
+      reflect_set_field(object, field, value)
     end
     value
   end
 
   def reflect_call_method(_object, function, args)
-    return nil unless function.respond_to?(:call)
+    return nil unless function_value?(function)
 
     function.call(*(args || []))
   end
@@ -780,11 +789,18 @@ module HXRuby
 
     names = object.public_methods(false).map(&:to_s).reject { |name| name.end_with?("=") || name.start_with?("__hx_") }
     names.concat(object.instance_variables.map { |ivar| ivar.to_s.delete_prefix("@") })
-    names.uniq.sort
+    haxe_names = reflect_renamed_members(object).invert
+    names.map { |name| haxe_names.fetch(name, name) }.uniq.sort
   end
 
   def reflect_is_function(value)
-    value.respond_to?(:call)
+    function_value?(value)
+  end
+
+  # A Haxe function value is a Proc or a Method. `respond_to?(:call)` is not
+  # used: a compiled Haxe object may declare its own method named `call`.
+  def function_value?(value)
+    value.is_a?(Proc) || value.is_a?(Method)
   end
 
   def reflect_compare(left, right)
@@ -859,7 +875,17 @@ module HXRuby
     source_name = field.to_s
     return source_name unless haxe_reflection_receiver?(object)
 
-    reflect_ruby_method_name(source_name)
+    reflect_renamed_members(object)[source_name] || reflect_ruby_method_name(source_name)
+  end
+
+  # A compiled class lists, in `__hx_ruby_names`, the members whose Ruby name
+  # is not what `reflect_ruby_method_name` computes: a name Ruby reserves
+  # (`hash` is `hash_`) or two members that would share one name (`_x`, `x`).
+  def reflect_renamed_members(object)
+    owner = object.is_a?(Module) ? object : object.class
+    return {} unless owner.respond_to?(:__hx_ruby_names)
+
+    owner.__hx_ruby_names[object.is_a?(Module) ? :static : :instance]
   end
 
   def haxe_reflection_receiver?(object)
@@ -891,7 +917,7 @@ module HXRuby
     return ValueType.t_bool if value == true || value == false
     return ValueType.t_int if value.is_a?(Integer)
     return ValueType.t_float if value.is_a?(Numeric)
-    return ValueType.t_function if value.respond_to?(:call)
+    return ValueType.t_function if function_value?(value)
     return ValueType.t_class(type_get_class(value)) if type_get_class(value)
     return ValueType.t_enum(type_get_enum(value)) if type_get_enum(value)
 
@@ -907,6 +933,14 @@ module HXRuby
 
   def haxe_type?(type, name)
     Object.const_defined?(name, false) && type.equal?(Object.const_get(name, false))
+  end
+
+  # Haxe Int is not wrapped on Ruby, so an Integer of any size is an Int. A
+  # Float is an Int when it is finite, has no fraction, and fits in 32 bits.
+  def int_value?(value)
+    return true if value.is_a?(Integer)
+
+    value.is_a?(Float) && value.finite? && value == value.floor && INT32_RANGE.cover?(value)
   end
 
   def enum_value_of?(value, type)

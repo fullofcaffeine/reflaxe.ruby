@@ -72,6 +72,8 @@ class RubyASTPrinter {
 						lines.push(indent + line);
 					}
 				}
+			case RubyAssignIfNil(name, value):
+				lines.push(indent + name + " = " + renderExpr(value) + " if " + name + ".nil?");
 			case RubyReturn(value):
 				if (value == null) {
 					lines.push(indent + "return");
@@ -102,6 +104,12 @@ class RubyASTPrinter {
 				writeBody(lines, body, indentLevel + 1);
 				var condLines = splitCodeLines(renderExpr(cond));
 				lines.push(indent + "end while " + condLines[0]);
+				for (line in condLines.slice(1)) {
+					lines.push(indent + line);
+				}
+			case RubyBreakUnless(cond):
+				var condLines = splitCodeLines(renderExpr(cond));
+				lines.push(indent + "break unless " + condLines[0]);
 				for (line in condLines.slice(1)) {
 					lines.push(indent + line);
 				}

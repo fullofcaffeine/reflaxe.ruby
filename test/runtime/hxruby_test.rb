@@ -112,6 +112,41 @@ class TestReflectBox
   end
 end
 
+# The shape the compiler emits for members it renamed: Haxe `hash` and `send`
+# are Ruby `hash_` and `send_`, `_x` keeps its underscore next to `x`, and the
+# static `name` is `name_`. `call` is an ordinary method, not a function value.
+class TestReflectRenamed
+  attr_accessor :hash_
+  attr_accessor :_x
+  attr_accessor :x
+
+  def self.__hx_name
+    "TestReflectRenamed"
+  end
+
+  def self.__hx_ruby_names
+    {instance: {"_x" => "_x", "hash" => "hash_", "send" => "send_"}, static: {"name" => "name_"}}
+  end
+
+  def self.name_
+    "static name"
+  end
+
+  def initialize
+    @hash_ = 7
+    @_x = 1
+    @x = 2
+  end
+
+  def send_(value)
+    "send:#{value}"
+  end
+
+  def call
+    "called"
+  end
+end
+
 class TestReflectStatics
   def self.answer
     42
@@ -252,12 +287,106 @@ class HXRubyRuntimeTest < Minitest::Test
   end
 
   def test_hx_exception_carries_any_haxe_value
-    error = assert_raises(HxException) { raise HxException.new({ "message" => "boom" }) }
+    error = assert_raises(HxException) { raise HxException.wrap({ "message" => "boom" }) }
 
+    assert_instance_of HxValueException, error
     assert_equal({ "message" => "boom" }, error.value)
+    assert_equal({ "message" => "boom" }, error.unwrap)
+    assert_equal({ "message" => "boom" }, error.native)
     assert_equal "{\"message\"=>\"boom\"}", error.message
     assert_equal error.message, error.get_message
     assert_same error, HxException.wrap(error)
+    assert_same error, HxException.thrown(error)
+    assert_same error, HxException.caught(error)
+  end
+
+  def test_hx_exception_is_the_haxe_exception_base_class
+    inner = HxException.new("inner")
+    outer = HxException.new("outer", inner)
+
+    assert_kind_of StandardError, inner
+    assert_equal "inner", inner.message
+    assert_equal "inner", inner.get_message
+    assert_equal "inner", inner.to_string
+    assert_equal "inner", HXRuby.stringify(inner)
+    assert_nil inner.previous
+    assert_nil inner.get_previous
+    assert_same inner, inner.native
+    assert_same inner, inner.get_native
+    assert_same inner, inner.unwrap
+    assert_equal [], inner.get_stack
+    assert_same inner, outer.previous
+    assert_same inner, outer.get_previous
+    assert_same inner, HxException.wrap(inner)
+    assert_same inner, HxException.caught(inner)
+    assert_equal "Exception: inner", inner.details
+    assert_equal "Exception: inner\n\nNext Exception: outer", outer.details
+    assert_equal "native value", HxException.new("with native", nil, "native value").native
+  end
+
+  def test_hx_exception_subclasses_are_ordinary_ruby_errors
+    subclass = Class.new(HxException) do
+      attr_reader :code
+
+      def initialize(message, code)
+        super(message)
+        @code = code
+      end
+
+      def to_string
+        "custom(#{code})"
+      end
+    end
+
+    error = assert_raises(subclass) { raise subclass.new("mine", 7) }
+
+    assert_equal "mine", error.message
+    assert_equal 7, error.code
+    assert_equal "custom(7)", HXRuby.stringify(error)
+    assert_equal "Exception: custom(7)", error.details
+    assert_same error, HxException.caught(error)
+    assert_same error, HxException.wrap(error)
+    assert(begin
+      raise error
+    rescue StandardError => rescued
+      rescued.equal?(error)
+    end)
+  end
+
+  def test_hx_value_exception_carries_values_that_are_not_exceptions
+    explicit = HxValueException.new(42, HxException.new("before"))
+
+    assert_equal 42, explicit.value
+    assert_equal "42", explicit.message
+    assert_equal "before", explicit.previous.message
+    assert_same explicit, explicit.native
+    assert_same explicit, HxException.wrap(explicit)
+
+    caught = HxException.caught("text")
+    assert_instance_of HxValueException, caught
+    assert_equal "text", caught.value
+    assert_equal "text", caught.native
+    assert_equal "text", caught.message
+    assert_same caught, HxException.wrap(caught)
+
+    carried_nil = HxException.wrap(nil)
+    assert_instance_of HxValueException, carried_nil
+    assert_nil carried_nil.value
+    assert_equal "null", carried_nil.message
+  end
+
+  def test_hx_exception_adapts_zero_division_with_a_usable_message
+    native_error = assert_raises(ZeroDivisionError) { 1 / 0 }
+    adapted = HxException.caught(native_error)
+
+    assert_instance_of HxException, adapted
+    assert_equal "divided by 0", adapted.get_message
+    assert_equal "divided by 0", adapted.to_string
+    assert_same native_error, adapted.native
+    assert_same native_error, adapted.unwrap
+    assert_nil adapted.previous
+    assert_equal [], adapted.get_stack
+    assert_same native_error, HxException.thrown(adapted)
   end
 
   def test_hx_exception_adapts_native_wildcard_catches_and_rethrows_identity
@@ -309,6 +438,24 @@ class HXRubyRuntimeTest < Minitest::Test
     refute HXRuby.is_of_type(nil, Dynamic)
   end
 
+  # The other Haxe targets accept a whole-number Float as an Int when it fits
+  # in 32 bits. Ruby does not wrap Int, so an Integer of any size passes.
+  def test_is_of_type_accepts_whole_number_floats_in_int32_range_as_int
+    assert HXRuby.is_of_type(1.0, Int)
+    assert HXRuby.is_of_type(-0.0, Int)
+    assert HXRuby.is_of_type(2_147_483_647.0, Int)
+    assert HXRuby.is_of_type(-2_147_483_648.0, Int)
+    assert HXRuby.is_of_type(3_000_000_000, Int)
+    refute HXRuby.is_of_type(1.5, Int)
+    refute HXRuby.is_of_type(2_147_483_648.0, Int)
+    refute HXRuby.is_of_type(3e9, Int)
+    refute HXRuby.is_of_type(Float::NAN, Int)
+    refute HXRuby.is_of_type(Float::INFINITY, Int)
+    refute HXRuby.is_of_type(-Float::INFINITY, Int)
+    refute HXRuby.is_of_type("1", Int)
+    assert HXRuby.is_of_type(1.0, Float_)
+  end
+
   def test_type_get_class_distinguishes_haxe_instances_from_type_values
     assert_equal String, HXRuby.type_get_class("ruby")
     assert_equal Array, HXRuby.type_get_class([])
@@ -348,6 +495,20 @@ class HXRubyRuntimeTest < Minitest::Test
     refute HXRuby.reflect_delete_field(object, "missing")
   end
 
+  def test_set_field_raises_on_nil_and_reflect_set_field_does_not
+    object = { "name" => "ruby" }
+    box = TestReflectBox.new("typed")
+
+    assert_equal "haxe", HXRuby.set_field(object, "name", "haxe")
+    assert_equal "haxe", object["name"]
+    HXRuby.set_field(box, "camelValue", "mapped")
+    assert_equal "mapped", box.camel_value
+
+    error = assert_raises(NoMethodError) { HXRuby.set_field(nil, "name", "haxe") }
+    assert_match(/cannot set field name of nil/, error.message)
+    assert_equal "haxe", HXRuby.reflect_set_field(nil, "name", "haxe")
+  end
+
   def test_reflect_object_fields_properties_and_methods
     box = TestReflectBox.new("typed")
 
@@ -363,6 +524,37 @@ class HXRubyRuntimeTest < Minitest::Test
     HXRuby.reflect_set_field(box, "camelValue", "mapped")
     assert_equal "mapped", box.camel_value
     assert_includes HXRuby.reflect_fields(box), "describe"
+  end
+
+  def test_reflect_uses_the_ruby_names_a_class_declares
+    object = TestReflectRenamed.new
+
+    assert_equal 7, HXRuby.reflect_field(object, "hash")
+    assert_equal 1, HXRuby.reflect_field(object, "_x")
+    assert_equal 2, HXRuby.reflect_field(object, "x")
+    HXRuby.reflect_set_field(object, "hash", 8)
+    HXRuby.reflect_set_field(object, "_x", 3)
+    assert_equal 8, object.hash_
+    assert_equal 3, object._x
+    assert_equal 2, object.x
+    assert HXRuby.reflect_has_field(object, "hash")
+    assert_equal "send:5", HXRuby.reflect_call_method(object, HXRuby.reflect_field(object, "send"), [5])
+    assert_equal "static name", HXRuby.reflect_call_method(TestReflectRenamed, HXRuby.reflect_field(TestReflectRenamed, "name"), [])
+    fields = HXRuby.reflect_fields(object)
+    assert_includes fields, "hash"
+    assert_includes fields, "_x"
+    refute_includes fields, "hash_"
+    # Object#hash is untouched, so the object still works as a Hash key.
+    assert_equal 1, {object => 1}[object]
+  end
+
+  def test_an_object_with_a_call_method_is_not_a_function_value
+    object = TestReflectRenamed.new
+
+    refute HXRuby.reflect_is_function(object)
+    assert_nil HXRuby.reflect_call_method(nil, object, [])
+    assert HXRuby.reflect_is_function(-> { 1 })
+    assert HXRuby.reflect_is_function(object.method(:call))
   end
 
   def test_reflect_predicates_and_type_field_lists

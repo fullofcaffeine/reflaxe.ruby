@@ -1,4 +1,4 @@
-// Area fixture: custom iterators, static extensions, switch forms (string, range, tuple, array, structure), bit flags, Date, StringBuf, Lambda, and List. Each case here matches the interpreter under both
+// Area fixture: custom iterators, static extensions, switch forms (string, range, tuple, array, structure), bit flags, Date, StringBuf, Lambda, List, trace, operator precedence, and haxe.Json. Each case here matches the interpreter under both
 // profiles, so the fixture protects them all against a regression. From the 2026-11-29 compiler review.
 using StringTools;
 
@@ -258,6 +258,47 @@ class Main {
 		t("timer-sys", () -> {
 			p(Sys.getEnv("HX_NOPE_NOT_SET") == null);
 			p(haxe.Timer.stamp() > 0);
+		});
+		// The cases below moved here from area_misc_gaps on 2026-12-01.
+		t("trace", () -> {
+			trace("hello");
+			trace([1, 2]);
+			trace(null);
+			trace({a: 1}.a);
+		});
+		t("intdiv", () -> {
+			var a = 7;
+			var b = 2;
+			var q = Std.int(a / b);
+			p(q);
+			p(a / b);
+			var r:Float = a / b;
+			p(r);
+		});
+		t("precedence", () -> {
+			p((1 + 2) * 3);
+			p(-2 * -3);
+			p(2 - -3);
+			p(!true || true);
+			p(1 << 2 + 1);
+			p(7 & 3 == 3);
+			p(10 - 2 - 3);
+			p(2 * 3 % 4);
+			p(1 - (2 - 3));
+			p(-(-1));
+			var x = 5;
+			p(-x * 2);
+			p(~x + 1);
+		});
+		t("json", () -> {
+			var o = haxe.Json.parse('{"a":1,"b":[1,2,{"c":null}],"d":"s","e":1.5,"f":true}');
+			p(o.a);
+			p(o.b[2].c);
+			p(o.b.length);
+			p(haxe.Json.stringify({x: 1, y: ([1, "a", null] : Array<Dynamic>), z: {w: true}}));
+			p(haxe.Json.stringify("q\"\n"));
+			p(haxe.Json.stringify([0.5, 2.5]));
+			p(Reflect.fields(o).length);
 		});
 	}
 }

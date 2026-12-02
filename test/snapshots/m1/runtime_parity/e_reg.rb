@@ -6,7 +6,7 @@ class EReg
     "EReg"
   end
   def self.__hx_fields()
-    {instance: ["global", "map", "match", "matchSub", "matched", "matchedLeft", "matchedPos", "matchedRight", "options", "pattern", "replace", "split"], static: ["escape", "expandReplacement"]}
+    {instance: ["global", "map", "match", "matchSub", "matched", "matchedLeft", "matchedPos", "matchedRight", "options", "pattern", "replace", "split"], static: ["escape", "expandReplacement", "stringAnchors"]}
   end
   attr_accessor :pattern
   attr_accessor :options
@@ -15,7 +15,8 @@ class EReg
     self.pattern = pattern
     self.options = options
     self.global = (HXRuby.string_index_of(options, "g") != -1)
-    (flags = 0; flags |= Regexp::IGNORECASE if options.include?('i'); flags |= Regexp::MULTILINE if options.include?('s'); @native_regex = Regexp.new(pattern, flags); @match = nil; @last_string = nil; @last_offset = 0; nil)
+    source = ((HXRuby.string_index_of(options, "m") == -1) ? EReg.string_anchors(pattern) : pattern)
+    (flags = 0; flags |= Regexp::IGNORECASE if options.include?('i'); flags |= Regexp::MULTILINE if options.include?('s'); @native_regex = Regexp.new(source, flags); @match = nil; @last_string = nil; @last_offset = 0; nil)
   end
   def match(s)
     return (@last_string = s; @last_offset = 0; @match = @native_regex.match(s); !@match.nil?)
@@ -33,7 +34,8 @@ class EReg
     return {"pos" => @last_offset + @match.begin(0), "len" => @match.end(0) - @match.begin(0)}
   end
   def match_sub(s, pos, len = -1)
-    return (subject = (len.nil? || len < 0 ? s[pos..] : s[pos, len]); @last_string = s; @last_offset = pos; @match = subject.nil? ? nil : @native_regex.match(subject); !@match.nil?)
+    len = -1 if len.nil?
+    return (subject = (len.nil? || len < 0 ? s : s[0, pos + len]); @last_string = s; @last_offset = 0; @match = subject.nil? ? nil : @native_regex.match(subject, pos); !@match.nil?)
   end
   def split(s)
     return (begin parts = []; string = s; limit = string.bytesize; search = 0; copy = 0; while search < limit; break if string.byteindex(@native_regex, search).nil?; start, finish = Regexp.last_match.byteoffset(0); parts << string.byteslice(copy, start - copy); if finish == start; copy = start; search = start + (start < limit ? string.byteslice(start, 8)[0].bytesize : 1); else; copy = finish; search = finish; end; break unless @global; end; parts << string.byteslice(copy, limit - copy); parts end)
@@ -47,6 +49,9 @@ class EReg
   end
   def self.escape(s)
     return Regexp.escape(s)
+  end
+  def self.string_anchors(pattern)
+    return (begin pattern.gsub(/\\.|\[\^?\]?(?:\\.|\[:\^?\w+:\]|[^\]\\])*\]|\^|\$/m) do |token| if token == '^'; '\\A'; elsif token == '$'; '\\Z'; elsif token.start_with?('['); token.sub(/\A(\[\^?)\]/) do Regexp.last_match(1) + '\\]' end; else; token; end end end)
   end
   def self.expand_replacement(by, match)
     return (begin out = +''; index = 0; replacement = by.to_s; while index < replacement.length; char = replacement[index]; if char == '$' && index + 1 < replacement.length; next_char = replacement[index + 1]; if next_char == '$'; out << '$'; index += 2; next; elsif next_char >= '1' && next_char <= '9'; value = match[next_char.to_i]; out << value.to_s unless value.nil?; index += 2; next; end; end; out << char; index += 1; end; out end)

@@ -27,6 +27,9 @@ At this slice:
   five-bit signed/unsigned shift shaping through ordinary structural RubyAST.
 - `RubyLoopLowering.hx` owns the fixed structural iterator/`while` expansion
   without retaining a semantic loop node or depending back on the compiler.
+- `RubyValueTailLowering.hx` owns the value of a used block, `switch` arm, or
+  `try`/`catch` body that ends in a postfix `++`/`--`: it lowers that step in
+  value position, so the body yields the value from before the update.
 - `RubyReferenceLowering.hx` is an 85-line, one-way service for already-resolved
   Ruby constant paths, members, method references, and the few compiler-owned
   static-value recipes that share those forms.
@@ -40,7 +43,7 @@ At this slice:
   per method.
 - `RailsCallArgumentPlan` records the narrow status/locals source facts shared
   by structural callable calls and remaining validated Rails text boundaries.
-- `RubyRuntimePlan` closes the 49 compiler-selected hxruby helpers and gives
+- `RubyRuntimePlan` closes the 50 compiler-selected hxruby helpers and gives
   each emitted use a semantic intent.
 - The checked inventory currently classifies 270 raw or print-reembed source
   sites: 2 core-lowering, 101 validated-framework, and 118 print-reembed
@@ -88,6 +91,9 @@ Ordinary migrated syntax is structural:
 - `do { } while (cond)` uses `RubyDoWhileStmt` (`begin ... end while cond`), so
   the body runs before the first test and `next` still re-evaluates the
   condition;
+- a loop whose pass locals are captured by a closure uses a native block call
+  (`0.step do ... end`) with `RubyBreakUnless` (`break unless cond`) as its
+  test, so each pass has its own Ruby variables;
 - `haxe.Int32` casts, arithmetic result clamps, and signed/unsigned shifts use
   nested `RubyBinary`/`RubyCall` expressions rather than rendered fragments;
   and
@@ -99,22 +105,46 @@ Ordinary migrated syntax is structural:
   `RubyCallArgument`, `RubyCall`, and `RubySymbol` without rendering a child
   expression and re-embedding it as raw Ruby; and
 - array key/value iterator function values use a structural zero-argument
-  `RubyLambda` rather than a raw arrow-function fragment.
+  `RubyLambda` rather than a raw arrow-function fragment; and
+- optional and default arguments use `RubyOptionalParameter` on methods and on
+  `RubyCallableLambda` function values, plus one `RubyAssignIfNil` entry
+  statement (`name = default if name.nil?`) for each non-null default.
+  `RubyDefaultArguments` owns this shape, because Haxe applies a default to a
+  received `null` and Ruby applies one only to an omitted argument.
 
 These paths do not print a child AST and insert the resulting string into a raw
 node. The switch migration preserves the existing Ruby runtime behavior and
 the committed `switch_cases` snapshot byte for byte.
 
 Exception lowering is a bounded semantic migration because Reflaxe captures
-the typed tree before Haxe target exception filtering. One structural
-`rescue StandardError` therefore unwraps only the compiler-owned carrier and
-dispatches Haxe catch arms in source order with typed `HXRuby.is_of_type`
-checks. `Dynamic` receives the unwrapped thrown value. The exact
-`haxe.Exception` wildcard receives an `HxException.caught` adapter so its
-typed message accessor works for native Ruby errors; an explicit throw of that
-adapter restores the original native exception. A nonmatching arm emits a bare
+the typed tree before Haxe target exception filtering. `haxe.Exception` is the
+runtime class `HxException`, an ordinary `StandardError`: the Haxe typer loads
+its own `haxe.Exception` extern before the Ruby std classpath exists, so
+`RubyExceptionLowering.bridgeStdException` gives that extern the `@:native`
+name instead of a staged std file. A class that extends `haxe.Exception`
+emits `class MyError < HxException`, `throw new MyError(...)` emits
+`raise MyError.new(...)`, and a leading run of catch arms for such classes
+emits native `rescue MyError => error` clauses, which Ruby tries in source
+order.
+
+The first catch arm that Ruby cannot test by class starts one structural
+`rescue StandardError` clause. It dispatches the remaining arms in source
+order: a `haxe.Exception` subclass with `is_a?` on the raised object, every
+other type with a typed `HXRuby.is_of_type` check on the thrown value. A
+thrown value that is not an exception travels in `HxValueException`
+(`haxe.ValueException`), and only arms that read that value unwrap it.
+`Dynamic` receives the unwrapped thrown value. The exact `haxe.Exception`
+wildcard receives an `HxException.caught` adapter so its typed message
+accessor works for native Ruby errors; an explicit throw of that adapter
+restores the original native exception. A nonmatching arm emits a bare
 `raise`, preserving Ruby identity and backtrace, and `HxException.wrap`
 evaluates the thrown expression once.
+
+Two limits are deliberate. `haxe.Exception.stack` is an empty `CallStack`:
+Ruby backtraces are not translated to Haxe stack items, so `details()` lists
+messages without frames. A `ValueException` that the program constructs and
+throws itself reaches `catch (e:Dynamic)` as its value, as on the JavaScript
+target; the Haxe interpreter binds the carrier there.
 
 This slice deliberately has no `ensure` field or general control-flow IR:
 Haxe `TTry` has no cleanup payload, so no current producer or independent
@@ -130,6 +160,36 @@ contract pre-reserves that exact temporary and proves deterministic suffixing,
 while runtime evidence covers one-time iterable evaluation and nested
 `break`/`continue` behavior. A `LoopPlan` would retain no additional fact and
 therefore does not pass the semantic-plan admission test.
+
+A Haxe loop body is a scope: a local declared in it, the `for` variable
+included, is a new variable in every pass. A Ruby `while` has no scope, so a
+closure made in one pass would share its locals with every other pass and see
+their last values. `RubyBlockSemantics.loopPassCaptures` therefore names the
+pass locals that a nested function reads or writes, and `RubyLoopLowering`
+changes only those loops to a block:
+
+```ruby
+# Block loop, not `while`: a closure captures `value`, so each pass needs its own.
+0.step do
+  break unless (index < values.length)
+  value = values[index]
+  index = (index + 1)
+  makers.push(->() { value }).length()
+end
+```
+
+A local first assigned in a Ruby block is new on each call of the block, and
+the compiler gives each Haxe local of a method a different Ruby name, so the
+pass locals cannot be variables of the enclosing method. `break` and `next`
+keep their loop meaning in a block, and `return` leaves the enclosing method
+or lambda. `Kernel#loop` is not used: it rescues `StopIteration`, which a
+`while` lets through. A post-test loop takes the pass number as the block
+parameter and skips the test in pass zero only, so `next` still reaches the
+test. The analysis does not try to prove that a closure stays inside its pass;
+a loop with no capture keeps the plain `while`, and the generated comment names
+the captured locals because the block form is visible scaffolding. The
+`loop_closure_capture` differential fixture and the `core_semantics`
+`LoopCaptureCases` snapshot own this contract.
 
 Fixed-width Int32 lowering is another target-earned semantic boundary, but it
 does not earn an `Int32Plan` or IR node. `RubyCompiler` still owns the typed

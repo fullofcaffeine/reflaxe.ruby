@@ -21,5 +21,6 @@ class Main {
 		AnonFieldCases.run();
 		HygieneCases.run();
 		StringConcatCases.run();
+		LoopCaptureCases.run();
 	}
 }

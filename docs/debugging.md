@@ -50,7 +50,10 @@ When Rails still fails:
 4. Change the owning Haxe/HHX or Rails-owned source, regenerate, and rerun the
    normal Rails request, job, mailer, test, or production command.
 
-`HxException` preserves the Haxe value while remaining a Ruby `StandardError`.
+`HxException` is Haxe's `haxe.Exception` and a Ruby `StandardError`; classes
+that extend `haxe.Exception` are its Ruby subclasses. `HxValueException`
+carries a thrown value that is not an exception. `haxe.Exception.stack` is
+empty on Ruby: read the Ruby backtrace for frames.
 Typed catches dispatch in Haxe source order. A `haxe.Exception` wildcard
 adapts native Ruby errors to Haxe's message accessor, and explicitly throwing
 that binding raises the original native object again. Unmatched typed catches

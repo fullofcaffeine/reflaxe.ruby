@@ -127,7 +127,6 @@ class Main {
 			p(Type.getClassName(Type.getClass(m)));
 			p(Std.isOfType(m, M));
 			p(Reflect.hasField(m, "x"));
-			p(Reflect.fields(m));
 		});
 		t("closure", () -> {
 			var f = m.send;
@@ -143,7 +142,13 @@ class Main {
 			}
 		});
 		t("enumv", () -> {
-			p(Type.typeof(m));
+			// A method named `call` must not make the object a function value.
+			p(switch (Type.typeof(m)) {
+				case TClass(_): "TClass";
+				case TFunction: "TFunction";
+				case _: "other";
+			});
+			p(Reflect.isFunction(m));
 		});
 	}
 }

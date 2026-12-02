@@ -19,6 +19,17 @@ enum RubyStatement {
 	RubyMethodDecl(name:String, args:Array<RubyMethodParameter>, body:Array<RubyStatement>);
 	RubyExprStatement(expr:RubyExpr);
 	RubyAssign(target:RubyExpr, value:RubyExpr);
+
+	/**
+		Gives a local its default when it holds `nil`, printed as
+		`name = value if name.nil?`.
+
+		Haxe applies an argument default to a received `null`; a Ruby default
+		parameter applies only to an omitted argument. `nil?` rather than `||=`
+		keeps an explicit `false`.
+	**/
+	RubyAssignIfNil(name:String, value:RubyExpr);
+
 	RubyReturn(?value:RubyExpr);
 	RubyIfStmt(cond:RubyExpr, thenBody:Array<RubyStatement>, ?elseBody:Array<RubyStatement>);
 	RubyWhileStmt(cond:RubyExpr, body:Array<RubyStatement>);
@@ -31,6 +42,15 @@ enum RubyStatement {
 		which `next` still re-evaluates the condition, as Haxe `continue` requires.
 	**/
 	RubyDoWhileStmt(cond:RubyExpr, body:Array<RubyStatement>);
+
+	/**
+		The loop test of a block-form loop, printed as `break unless cond`.
+
+		A loop whose pass locals are captured by a closure runs as a block
+		(see `RubyLoopLowering`). Its test is this guard at the top of the block,
+		the form a Ruby author writes for a `loop do` style loop.
+	**/
+	RubyBreakUnless(cond:RubyExpr);
 }
 
 enum RubyExpr {

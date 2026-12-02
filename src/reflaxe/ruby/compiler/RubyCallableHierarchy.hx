@@ -8,6 +8,7 @@ import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.FieldAccess;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyCallableContract;
+import reflaxe.ruby.naming.RubyMemberNames;
 
 /** The declaration that owns one method's effective Ruby callable ABI. **/
 typedef EffectiveRubyCallableContract = {
@@ -144,7 +145,9 @@ class RubyCallableHierarchy {
 		return {
 			field: field,
 			contract: RubyCallableShape.resolve(field, pos, callArgumentTypes),
-			rubyName: RubyCallableShape.rubyMethodName(field, pos),
+			// A compiled class may have renamed the member (reserved name or
+			// collision). `resolve` above has already validated a declared @:native.
+			rubyName: RubyMemberNames.lookup(owner, field.name) ?? RubyCallableShape.rubyMethodName(field, pos),
 			ownerName: typeName(owner)
 		};
 	}

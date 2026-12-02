@@ -174,7 +174,7 @@ try {
     "require 'hxruby'",
     `abort 'version mismatch' unless HXRuby::VERSION == ${JSON.stringify(stagedVersion)}`,
     "abort 'stringify mismatch' unless HXRuby.stringify([1, 2]) == '[1,2]'",
-    "raise HxException.new({ 'message' => 'boom' }) rescue (ex = $!)",
+    "raise HxException.wrap({ 'message' => 'boom' }) rescue (ex = $!)",
     "abort 'exception mismatch' unless ex.message == '{\"message\"=>\"boom\"}'",
     "abort 'plain packaged hxruby load eagerly loaded Prism' if Object.const_defined?(:Prism)",
   ].join("; ");

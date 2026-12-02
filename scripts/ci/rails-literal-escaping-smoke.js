@@ -14,6 +14,11 @@
 //   3. Negative fixtures: a `@:railsTemplateAst` method with a statement before
 //      its `return`, and a hand-built attribute or element with an unsafe name,
 //      must fail to compile with the documented diagnostic.
+//   4. Sinks that ERB escaping does not protect (script and style bodies,
+//      javascript_tag content, on* handlers, URL attributes, link_to URLs,
+//      unsanitized highlight) must reject a plain String expression, and the
+//      allowed forms in views.AllowedSinkView must compile. verify.rb renders
+//      that template to prove the SafeUrl.checked runtime allow-list.
 
 const { existsSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -43,7 +48,7 @@ const rubyFiles = [
   "test/generated/models/hostile_literal_haxe_test.rb",
   "run.rb",
 ];
-for (const file of [...rubyFiles, "app/views/hostile/_literals.html.erb", "app/views/hostile/_hand_built.html.erb"]) {
+for (const file of [...rubyFiles, "app/views/hostile/_literals.html.erb", "app/views/hostile/_hand_built.html.erb", "app/views/hostile/_allowed_sinks.html.erb"]) {
   if (!existsSync(join(outputDir, file))) {
     fail(`Expected literal-escaping output file missing: ${file}`);
   }
@@ -80,6 +85,58 @@ for (const negative of [
     main: "InvalidElementNameMain",
     diagnostic: /HtmlNode\.Element name must be a non-empty HTML name without whitespace, .* or `%`/,
     what: "a hand-built element name with `%`",
+  },
+  {
+    main: "InvalidSinkScriptBodyMain",
+    diagnostic: /Rails HHX <script> body accepts literal text only: .* wrong escaping for JavaScript\. .*data-\* attribute.*TrustedScript\.unchecked/,
+    what: "an expression inside a <script> body",
+  },
+  {
+    main: "InvalidSinkStyleBodyMain",
+    diagnostic: /Rails HHX <style> body accepts literal text only: .* wrong escaping for CSS\. .*<stylesheet_link_tag>/,
+    what: "an expression inside a <style> body",
+  },
+  {
+    main: "InvalidSinkJavascriptTagContentMain",
+    diagnostic: /Rails HHX <javascript_tag> content must be a string literal or a rails\.action_view\.TrustedScript: .*TrustedScript\.unchecked/,
+    what: "a String expression as javascript_tag content",
+  },
+  {
+    main: "InvalidSinkEventHandlerMain",
+    diagnostic: /Rails HHX event-handler attribute "onclick" must be a string literal or a rails\.action_view\.TrustedScript: .*TrustedScript\.unchecked/,
+    what: "a String expression in an on* handler",
+  },
+  {
+    main: "InvalidSinkHrefExpressionMain",
+    diagnostic: /Rails HHX URL attribute "href" cannot take an arbitrary String expression: .*route helper.*SafeUrl\.checked\(value\).*SafeUrl\.unchecked\(value\)/,
+    what: "a String expression in href",
+  },
+  {
+    // Case, leading space and an embedded tab do not hide the scheme.
+    main: "InvalidSinkLiteralScriptUrlMain",
+    diagnostic: /Rails HHX URL attribute "href" must not use the "javascript:" scheme/,
+    what: "a literal javascript: URL",
+  },
+  {
+    main: "InvalidSinkCharacterReferenceUrlMain",
+    diagnostic: /Rails HHX URL attribute "href" must not use a character reference before the URL scheme or path/,
+    what: "a character reference that spells a URL scheme",
+  },
+  {
+    main: "InvalidSinkLinkToUrlMain",
+    diagnostic: /Rails HHX <link_to> url cannot take an arbitrary String expression: .*SafeUrl\.checked\(value\)/,
+    what: "a String expression as the link_to URL",
+  },
+  {
+    main: "InvalidSinkHighlightUnsanitizedMain",
+    diagnostic: /Rails HHX <highlight> sanitize may only be turned off for a string literal text/,
+    what: "highlight with sanitize off and a String expression",
+  },
+  {
+    // View-local markup helpers are lowered into the same ERB.
+    main: "InvalidSinkHelperFormActionMain",
+    diagnostic: /Rails HHX URL attribute "action" cannot take an arbitrary String expression/,
+    what: "a String expression in a form action inside a view-local helper",
   },
 ]) {
   const result = compile(invalidOutputDir, {

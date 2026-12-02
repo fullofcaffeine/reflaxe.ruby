@@ -1,7 +1,11 @@
 name: CI
 
 on:
-  push: {}
+  # Branch work is tested once, through its pull request (GitHub tests the merge with main).
+  # A push to main runs the full graph again and can publish a release. A branch pushed
+  # without a pull request gets no CI run, and neither does a release tag.
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
 

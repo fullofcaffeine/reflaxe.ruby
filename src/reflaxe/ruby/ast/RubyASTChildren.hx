@@ -68,6 +68,8 @@ class RubyASTChildren {
 				RubyExprStatement(mapExpr(expr));
 			case RubyAssign(target, value):
 				RubyAssign(mapExpr(target), mapExpr(value));
+			case RubyAssignIfNil(name, value):
+				RubyAssignIfNil(name, mapExpr(value));
 			case RubyReturn(value):
 				RubyReturn(value == null ? null : mapExpr(value));
 			case RubyIfStmt(cond, thenBody, elseBody):
@@ -79,6 +81,8 @@ class RubyASTChildren {
 				// The body runs before the condition, so it is mapped first.
 				var mappedBody = mapStatements(body, ExecutableBody, mapStatement);
 				RubyDoWhileStmt(mapExpr(cond), mappedBody);
+			case RubyBreakUnless(cond):
+				RubyBreakUnless(mapExpr(cond));
 		}
 	}
 

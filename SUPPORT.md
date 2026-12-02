@@ -45,7 +45,9 @@ does not authorize major 2. See [Public Contract](docs/public-contract.md) and
 - Every canonical push runs compiler, package, Rails runtime, browser,
   production, security, and release-contract gates before publication.
 - Dependabot checks GitHub Actions, npm, and the committed Rails Bundler lock
-  weekly. Mandatory npm, Ruby advisory, and secret scans run in CI. Updates are
+  weekly, and groups minor and patch updates into one pull request per
+  ecosystem. Major updates are planned changes, not automatic pull requests.
+  Mandatory npm, Ruby advisory, and secret scans run in CI. Updates are
   reviewed and merged on a best-effort schedule rather than a promised SLA.
 - Support end dates in the machine matrix are checked on every canonical CI
   run. An expired branch or runtime lane must be updated, narrowed, or removed

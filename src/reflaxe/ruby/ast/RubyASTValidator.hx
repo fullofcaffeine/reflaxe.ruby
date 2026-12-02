@@ -123,7 +123,10 @@ class RubyASTValidator {
 				requireDeclarationContext(context);
 				requireName(name, "method");
 				validateMethodParameterShapes(args);
-			case RubyExprStatement(_) | RubyAssign(_, _) | RubyReturn(_) | RubyIfStmt(_, _, _) | RubyWhileStmt(_, _) | RubyDoWhileStmt(_, _):
+			case RubyAssignIfNil(name, _):
+				requireLocalName(name, "default assignment");
+			case RubyExprStatement(_) | RubyAssign(_, _) | RubyReturn(_) | RubyIfStmt(_, _, _) | RubyWhileStmt(_, _) | RubyDoWhileStmt(_, _) |
+				RubyBreakUnless(_):
 		}
 		RubyASTChildren.walkStatementImmediate(statement, validateExpr, (child, role) -> validateStatement(child, role));
 	}

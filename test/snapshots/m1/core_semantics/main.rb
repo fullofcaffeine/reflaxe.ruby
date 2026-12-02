@@ -15,6 +15,7 @@ class Main
     AnonFieldCases.run()
     HygieneCases.run()
     StringConcatCases.run()
+    LoopCaptureCases.run()
   end
 end
 if __FILE__ == $PROGRAM_NAME

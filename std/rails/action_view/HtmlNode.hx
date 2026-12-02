@@ -24,7 +24,9 @@ enum HtmlNode {
 	FaviconLinkTag(source:String, attrs:Array<HtmlAttr>);
 	PreloadLinkTag(source:String, attrs:Array<HtmlAttr>);
 	JavascriptIncludeTag(source:String, attrs:Array<HtmlAttr>);
-	JavascriptTag(content:String, attrs:Array<HtmlAttr>);
+	// Generic so the compiler sees the content type: script content must be a
+	// string literal or an explicit `TrustedScript`, never a plain `String`.
+	JavascriptTag<TContent>(content:TContent, attrs:Array<HtmlAttr>);
 	AutoDiscoveryLinkTag(feedType:String, url:String, attrs:Array<HtmlAttr>);
 	AudioTag(source:String, attrs:Array<HtmlAttr>);
 	VideoTag(source:String, attrs:Array<HtmlAttr>);
