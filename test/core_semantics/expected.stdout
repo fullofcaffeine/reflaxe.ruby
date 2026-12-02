@@ -40,3 +40,11 @@ compound: anull
 other types: i=null l=null [null] ab
 present: RubyHx Ruby 3 1.5 true
 dynamic: s1 1s 3 snull snull
+capture for-in: 5,6,7
+capture range: 0,10,20
+capture while: 0,1,4
+capture do-while: 0,2 turn=3
+capture nested: 5,7,105,107
+capture mutate: 0,3,6
+capture return: 600 5,6
+no capture: 36

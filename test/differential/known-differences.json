@@ -93,20 +93,6 @@
       "bead": "haxe_ruby-jlqg.17"
     },
     {
-      "fixture": "closure_loop_local_capture",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Closures made in a while-loop body all see the last value of a body-local variable, not the value of their iteration.",
-      "bead": "haxe_ruby-jlqg.2"
-    },
-    {
-      "fixture": "closure_loop_variable_capture",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Closures made in a for loop over a call result (array, range bound, Array.map callback, Map of handlers) all see the last loop value.",
-      "bead": "haxe_ruby-jlqg.2"
-    },
-    {
       "fixture": "date_tools_format",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -121,39 +107,11 @@
       "bead": "haxe_ruby-jlqg.27"
     },
     {
-      "fixture": "ex_o05_loops",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "loopClosure: closures made in a loop all see the last value of the captured loop local (the switch break/continue refusal is fixed).",
-      "bead": "haxe_ruby-jlqg.2"
-    },
-    {
       "fixture": "ex_o09_residual",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "rethrowEx: a catch of haxe.Exception by class refers to the missing constant Haxe::Exception_.",
       "bead": "haxe_ruby-jlqg.6"
-    },
-    {
-      "fixture": "ex_p13_closures",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "fns: closures made in a loop all see the last value of the captured loop local.",
-      "bead": "haxe_ruby-jlqg.2"
-    },
-    {
-      "fixture": "ex_r16_keys_loop_pairs",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "captured: a closure made in a map-keys loop sees the last key, not the key of its iteration.",
-      "bead": "haxe_ruby-jlqg.2"
-    },
-    {
-      "fixture": "ex_r19_loop_branch_assign",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "copyInClosure: a closure made in a loop sees the last value of a body-local copy.",
-      "bead": "haxe_ruby-jlqg.2"
     },
     {
       "fixture": "exception_uncaught_exit_status",

@@ -53,6 +53,59 @@ class RubyBlockSemantics {
 		return escapes;
 	}
 
+	/**
+		Names the locals of one loop pass that a nested function captures.
+
+		A Haxe loop body is a scope: a local declared in it (the `for` variable
+		included, which Haxe declares at the top of the body) is a new variable in
+		every pass. A Ruby `while` has no scope, so closures made in different
+		passes would share one variable and all see its last value. The result
+		tells loop lowering to use a block, where such a local is per-pass, and is
+		`null` when no closure captures a pass local, so ordinary loops keep the
+		plain `while`.
+
+		Locals of a nested loop belong to that loop's own analysis, and locals of a
+		nested function are already per-call. The analysis does not try to prove
+		that a closure stays inside its pass: a capture always selects the block.
+	**/
+	public static function loopPassCaptures(body:TypedExpr, loopVariable:Null<TVar>, localName:TVar->String):Null<Array<String>> {
+		var declared = new Map<Int, TVar>();
+		if (loopVariable != null) {
+			declared.set(loopVariable.id, loopVariable);
+		}
+		function collect(expr:TypedExpr):Void {
+			switch (expr.expr) {
+				case TFunction(_) | TWhile(_, _, _) | TFor(_, _, _):
+					return;
+				case TVar(variable, _):
+					declared.set(variable.id, variable);
+				case TTry(_, catches):
+					for (handler in catches) {
+						declared.set(handler.v.id, handler.v);
+					}
+				case _:
+			}
+			TypedExprTools.iter(expr, collect);
+		}
+		collect(body);
+
+		var captured = new Array<String>();
+		var seen = new Map<Int, Bool>();
+		function scan(expr:TypedExpr, inFunction:Bool):Void {
+			switch (expr.expr) {
+				case TFunction(fn):
+					scan(fn.expr, true);
+				case TLocal(variable) if (inFunction && declared.exists(variable.id) && !seen.exists(variable.id)):
+					seen.set(variable.id, true);
+					captured.push(localName(variable));
+				case _:
+					TypedExprTools.iter(expr, child -> scan(child, inFunction));
+			}
+		}
+		scan(body, false);
+		return captured.length == 0 ? null : captured;
+	}
+
 	/** True when `callee` is the named function variable, ignoring transparent wrappers. **/
 	public static function isDirectParameterCall(callee:TypedExpr, parameterId:Int):Bool {
 		return switch (callee.expr) {

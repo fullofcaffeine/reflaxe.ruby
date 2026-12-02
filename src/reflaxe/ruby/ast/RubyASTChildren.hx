@@ -79,6 +79,8 @@ class RubyASTChildren {
 				// The body runs before the condition, so it is mapped first.
 				var mappedBody = mapStatements(body, ExecutableBody, mapStatement);
 				RubyDoWhileStmt(mapExpr(cond), mappedBody);
+			case RubyBreakUnless(cond):
+				RubyBreakUnless(mapExpr(cond));
 		}
 	}
 

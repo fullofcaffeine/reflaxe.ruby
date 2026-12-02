@@ -200,7 +200,9 @@ for (const expected of [
   "RubyInt32Lowering.shiftRightUnsigned(compileExpr(lhs), compileExpr(rhs))",
   "RubyInt32Lowering.clamp(value)",
   "import reflaxe.ruby.compiler.RubyLoopLowering;",
-  "return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body));",
+  "return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body),",
+  "RubyBlockSemantics.loopPassCaptures(body, null, localName), allocateSyntheticLocalName);",
+  "RubyBlockSemantics.loopPassCaptures(body, v, localName));",
   "return RubyExprStatement(RubyBreak);",
   "return RubyExprStatement(RubyNext);",
   "import reflaxe.ruby.compiler.RubyPlaceLowering;",
@@ -276,6 +278,8 @@ for (const expected of [
   "RubyWhileStmt",
   "RubyCall(iterator, \"has_next\"",
   "RubyCall(iterator, \"next_\"",
+  "RubyBreakUnless(cond)",
+  "RubyCallableCall(RubyInt(\"0\"), \"step\"",
 ]) {
   if (!loopLowering.includes(expected)) fail(`RubyLoopLowering is missing owned loop contract: ${expected}`);
 }
