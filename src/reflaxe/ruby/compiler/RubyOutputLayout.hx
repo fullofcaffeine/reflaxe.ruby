@@ -42,6 +42,17 @@ import reflaxe.ruby.naming.RubyNaming;
 class RubyOutputLayout {
 	static inline final HAXE_DATE_CONSTANT = "HxDate";
 	static inline final HAXE_DATE_FILE = "hx_date";
+	static inline final RAILS_MATH_CONSTANT = "HxMath";
+	static inline final RAILS_MATH_FILE = "hx_math";
+
+	/**
+		True for a Rails-mode build. A plain Ruby compile writes Haxe `Math` as
+		a reopening of Ruby's `Math` module. Inside a Rails process that would
+		change `Math.sqrt`, `Math.log` and the other shared names for every gem,
+		so Rails output names the Haxe type `HxMath` instead, in the same way
+		that Haxe `Date` is always `HxDate`.
+	**/
+	static var railsMode:Bool = false;
 
 	/**
 		Features that `require "<name>"` loads from Ruby's standard library or
@@ -129,10 +140,20 @@ class RubyOutputLayout {
 	static var claimedPaths:Map<String, String> = [];
 	static var claimedConstants:Map<String, String> = [];
 
+	/**
+		While true, `claim` records nothing. Rails mode sets it while a Haxe std
+		candidate compiles: most candidates are never written, so they must not
+		block an application type with the same Ruby constant. `RailsStdSupport`
+		claims the candidates that it keeps.
+	**/
+	public static var claimsSuspended:Bool = false;
+
 	/** Forgets every claim; the compiler calls this at the start of each build. **/
-	public static function reset():Void {
+	public static function reset(rails:Bool = false):Void {
+		railsMode = rails;
 		claimedPaths = [];
 		claimedConstants = [];
+		claimsSuspended = false;
 	}
 
 	/**
@@ -143,6 +164,9 @@ class RubyOutputLayout {
 		Rails-native classes.
 	**/
 	public static function claim(path:String, constantPath:String, typeName:String, pos:Position, ?wayOut:String):Void {
+		if (claimsSuspended) {
+			return;
+		}
 		wayOut = wayOut ?? "Rename one of them, or give one a different Ruby name with @:native(\"...\").";
 		var fileOwner = claimedPaths.get(path);
 		if (fileOwner != null && fileOwner != typeName) {
@@ -173,10 +197,13 @@ class RubyOutputLayout {
 	}
 
 	public static function ownedClassConstant(pack:Array<String>, typeName:String):String {
-		return isHaxeDate(pack, typeName) ? HAXE_DATE_CONSTANT : RubyNaming.toConstantName(typeName);
+		return classConstantOverride(pack, typeName) ?? RubyNaming.toConstantName(typeName);
 	}
 
 	public static function classConstantOverride(pack:Array<String>, typeName:String):Null<String> {
+		if (isRailsMath(pack, typeName)) {
+			return RAILS_MATH_CONSTANT;
+		}
 		return isHaxeDate(pack, typeName) ? HAXE_DATE_CONSTANT : null;
 	}
 
@@ -184,8 +211,15 @@ class RubyOutputLayout {
 		if (isHaxeDate(pack, typeName)) {
 			return HAXE_DATE_FILE;
 		}
+		if (isRailsMath(pack, typeName)) {
+			return RAILS_MATH_FILE;
+		}
 		var name = RubyNaming.fileName(typeName);
 		return (pack == null || pack.length == 0) && RUBY_STDLIB_FEATURES.indexOf(name) != -1 ? "hx_" + name : name;
+	}
+
+	static function isRailsMath(pack:Array<String>, typeName:String):Bool {
+		return railsMode && (pack == null || pack.length == 0) && typeName == "Math";
 	}
 
 	static function isHaxeDate(pack:Array<String>, typeName:String):Bool {

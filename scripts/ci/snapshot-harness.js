@@ -211,6 +211,8 @@ const cases = [
 	      "app/lib/railshx/generated/main.rb",
 	      "app/lib/railshx/runtime/hxruby/core.rb",
 	      "app/lib/railshx/runtime/hxruby/hx_exception.rb",
+	      "app/lib/railshx/runtime/haxe_std/haxe/log.rb",
+	      "config/initializers/railshx_haxe_std.rb",
 	      "run.rb",
 	    ],
 	  },
@@ -337,6 +339,33 @@ const cases = [
 	      "_GeneratedFiles.json",
 	    ],
 	  },
+  {
+    // Haxe std types in Rails output. The snapshot is the emitted file set and
+    // load order; test:rails-std-support runs it in Ruby and under Rails.
+    name: "rails_std_support",
+    sourceRoot: "test/rails_std_support/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/lib/railshx/generated/services/inventory_report.rb",
+      "app/lib/railshx/runtime/haxe_std/haxe/ds/list.rb",
+      "app/lib/railshx/runtime/haxe_std/haxe/ds/list/list_iterator.rb",
+      "app/lib/railshx/runtime/haxe_std/haxe/ds/list/list_node.rb",
+      "app/lib/railshx/runtime/haxe_std/haxe/ds/option.rb",
+      "app/lib/railshx/runtime/haxe_std/haxe/ds/string_map.rb",
+      "app/lib/railshx/runtime/haxe_std/haxe/i_map.rb",
+      "app/lib/railshx/runtime/haxe_std/haxe/json.rb",
+      "app/lib/railshx/runtime/haxe_std/hx_date.rb",
+      "app/lib/railshx/runtime/haxe_std/hx_math.rb",
+      "app/lib/railshx/runtime/haxe_std/lambda.rb",
+      "app/lib/railshx/runtime/haxe_std/ruby/native_hash.rb",
+      "app/lib/railshx/runtime/haxe_std/ruby/native_hash_entry.rb",
+      "app/lib/railshx/runtime/haxe_std/ruby/native_iterator.rb",
+      "app/views/inventory/_summary.html.erb",
+      "config/initializers/railshx_haxe_std.rb",
+      "run.rb",
+    ],
+  },
   {
     // Hostile string literals in every RailsHx artifact kind. The snapshots are
     // the escaping contract; test:rails-literal-escaping proves it in Ruby.

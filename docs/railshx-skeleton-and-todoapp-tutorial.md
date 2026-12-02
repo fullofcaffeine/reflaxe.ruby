@@ -274,6 +274,12 @@ Common generated paths:
 - `config/routes.rb`: emitted from `@:railsRoutes` when routes are Haxe-owned
 - `app/javascript/railshx/**`: Haxe-authored JavaScript output
 - `config/initializers/hxruby_autoload.rb`: Rails autoload wiring
+- `app/haxe_gen/hxruby/haxe_std/**` and
+  `config/initializers/railshx_haxe_std.rb`: the compiled Haxe std types that
+  your code uses at runtime (for example `haxe.ds.List`, `Lambda`, or
+  `haxe.Json`) and the initializer that loads them. They appear only when the
+  generated Ruby refers to such a type. See
+  [Haxe Std Types In Rails Output](railshx-component-dependency-audit.md#haxe-std-types-in-rails-output).
 
 The compiler and generators should refuse to overwrite unowned Rails files.
 For partial ownership, use manifest/header/marker blocks and fail closed.
