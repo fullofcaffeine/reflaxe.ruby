@@ -16,6 +16,7 @@ class Main
     HygieneCases.run()
     StringConcatCases.run()
     LoopCaptureCases.run()
+    IndexAndCastCases.run()
   end
 end
 if __FILE__ == $PROGRAM_NAME

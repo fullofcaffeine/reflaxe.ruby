@@ -456,6 +456,37 @@ class HXRubyRuntimeTest < Minitest::Test
     assert HXRuby.is_of_type(1.0, Float_)
   end
 
+  def test_checked_cast_passes_nil_and_matching_values_and_raises_the_haxe_error
+    instance = TestClassForTypeCheck.new
+
+    assert_same instance, HXRuby.checked_cast(instance, TestClassForTypeCheck)
+    assert_nil HXRuby.checked_cast(nil, TestClassForTypeCheck)
+    assert_nil HXRuby.checked_cast(nil, Int)
+    assert_equal 1.0, HXRuby.checked_cast(1.0, Int)
+
+    error = assert_raises(HxValueException) { HXRuby.checked_cast("text", Int) }
+    assert_equal "Class cast error", error.value
+    assert_raises(HxValueException) { HXRuby.checked_cast("text", TestClassForTypeCheck) }
+    assert_raises(HxValueException) { HXRuby.checked_cast(1.5, Int) }
+  end
+
+  def test_array_get_gives_nil_for_a_negative_index_of_an_array_only
+    assert_equal 2, HXRuby.array_get([1, 2], 1)
+    assert_nil HXRuby.array_get([1, 2], -1)
+    assert_nil HXRuby.array_get([1, 2], 2)
+    assert_equal "kept", HXRuby.array_get({ -1 => "kept" }, -1)
+  end
+
+  def test_array_write_index_refuses_a_negative_index_of_an_array_only
+    assert_equal 0, HXRuby.array_write_index(0)
+    assert_equal 3, HXRuby.array_write_index(3, [1])
+    assert_equal(-1, HXRuby.array_write_index(-1, {}))
+
+    error = assert_raises(HxValueException) { HXRuby.array_write_index(-2) }
+    assert_equal "Negative array index: -2", error.value
+    assert_raises(HxValueException) { HXRuby.array_write_index(-1, [1]) }
+  end
+
   def test_type_get_class_distinguishes_haxe_instances_from_type_values
     assert_equal String, HXRuby.type_get_class("ruby")
     assert_equal Array, HXRuby.type_get_class([])

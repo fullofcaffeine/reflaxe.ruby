@@ -22,5 +22,6 @@ class Main {
 		HygieneCases.run();
 		StringConcatCases.run();
 		LoopCaptureCases.run();
+		IndexAndCastCases.run();
 	}
 }

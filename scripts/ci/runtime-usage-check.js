@@ -9,6 +9,7 @@ const sourceDir = join(root, "test", ".generated", "runtime_usage_src");
 const outputDir = join(root, "test", ".generated", "runtime_usage");
 
 const allowedHelpers = new Set([
+  "array_get",
   "array_index_of",
   "array_insert",
   "array_join",
@@ -18,6 +19,8 @@ const allowedHelpers = new Set([
   "array_slice",
   "array_sort",
   "array_splice",
+  "array_write_index",
+  "checked_cast",
   "dynamic_add",
   "enum_eq",
   "enum_index",

@@ -48,3 +48,17 @@ capture nested: 5,7,105,107
 capture mutate: 0,3,6
 capture return: 600 5,6
 no capture: 36
+index proved: total=100 first=10 past=null
+index read: local=null call=null literal=null
+index field: at=null at1=b last=b
+index write threw: Negative array index: -1
+index compound threw: Negative array index: -1
+index step threw: Negative array index: -1
+index field write threw: Negative array index: -1
+index kept: 10,25,30 a,z
+cast string: text
+cast int: 8
+cast null: null
+cast same class: a
+cast wrong primitive threw: Class cast error
+cast wrong class threw: Class cast error

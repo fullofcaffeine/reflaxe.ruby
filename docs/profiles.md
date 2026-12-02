@@ -122,6 +122,39 @@ compiler wraps `haxe.Int32` results at 32 bits in both profiles. The
 differential fixtures `int_overflow_wrap` and `int_modulo_sign` check these
 rules against the interpreter.
 
+## Array Index and Checked Cast
+
+Both profiles keep the Haxe result for a negative array index and for
+`cast(value, Type)`. The Ruby result would be a wrong value with no error, so
+`ruby_first` does not keep it.
+
+- A read at a negative index gives `null`. Ruby would count from the end. A
+  read past the end gives `null` in both languages.
+- A write at a negative index throws the String `Negative array index: -1`.
+  Ruby would replace an element counted from the end.
+- `cast(value, Type)` gives the value back when it is `null` or of the type,
+  and throws the String `Class cast error` otherwise. It uses the type test of
+  `Std.isOfType`, so a whole-number `Float` passes `cast(value, Int)`. The
+  unchecked form `cast value` stays free of a runtime check.
+
+The generated Ruby stays `array[index]` when the compiler can prove that the
+index is not negative: a literal, a length, a local that only holds such values
+(a loop counter), sums and products of those, `array[array.length - 1]`, and a
+local that is never reassigned after the code compared it with a constant
+(`if (i < 0) return;` or `if (i >= 0) ...`). In other cases a read is `index < 0 ? nil : array[index]` for plain names or
+`HXRuby.array_get(array, index)`, and a write is
+`array[HXRuby.array_write_index(index)] = value`. A cast to a class that the
+static type already has, or to a `@:rubyNoEmit` type, emits no check.
+
+A value typed `Dynamic` can hold a Ruby `Hash`, where a negative Integer is a
+plain key, so the helpers refuse a negative index only when the receiver is an
+`Array`. A write to a `Dynamic` receiver that is not a local or a `this` field
+keeps the plain Ruby write. Write `array[array.length - 1]` for the last
+element; it is portable and stays plain Ruby.
+
+The differential fixture `area_cast_index` checks these rules against the
+interpreter.
+
 ## Why There Is No `metal` Profile
 
 Rust and Go use `metal` because those targets have a meaningful native-performance contract: typed native surfaces, stricter fallback policy, runtime minimization, and measurable hot-path lowering.
