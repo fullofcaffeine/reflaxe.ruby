@@ -59,7 +59,17 @@ class ChannelMacro {
 			name: "ChannelRef",
 			params: [TPType(paramsType), TPType(payloadType)]
 		});
-		var channelName = railsChannelConstant(classType.name);
+		// The packages below `channels` are the Rails namespace
+		// (`channels.admin.AuditChannel` is `Admin::AuditChannel`). The canonical
+		// rule is `reflaxe.ruby.rails.RailsArtifactNamespace`, which names the
+		// server class. It is copied here because this macro also runs in client
+		// builds (`-lib railshx.client`), which load `std` without the Ruby
+		// compiler. `test:action-cable` compiles one namespaced channel both
+		// ways and fails when the two names differ.
+		var rootIndex = classType.pack.indexOf("channels");
+		var channelParts = rootIndex < 0 ? [] : [for (part in classType.pack.slice(rootIndex + 1)) railsChannelConstant(part)];
+		channelParts.push(railsChannelConstant(classType.name));
+		var channelName = channelParts.join("::");
 		fields.push({
 			name: "client",
 			access: [APublic, AStatic, AInline, AFinal],

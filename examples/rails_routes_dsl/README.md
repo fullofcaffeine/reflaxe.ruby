@@ -14,6 +14,13 @@ Haxe-owned routing authoring surface without the rest of a Rails app.
 - Checked route literals cover optional path segments, glob segments, route
   helper aliases, regex constraints, mounted Rack app constants, and external
   Rails controller targets.
+- Namespaced controllers follow Rails naming: `controllers.admin.PostsController`
+  compiles to `Admin::PostsController` in
+  `app/controllers/admin/posts_controller.rb`, next to the top-level
+  `PostsController`. Route targets inside `namespace`/`scope module:` are
+  printed relative to that module (or with a leading `/`), so each typed
+  target reaches its own class. `externalTo("...")` literals print as
+  written and keep Rails' module-relative meaning.
 - The compiler emits normal Rails `config/routes.rb` and a
   `.railshx/routes.haxe.json` manifest; it does not emit a Ruby route runtime.
 
@@ -23,6 +30,8 @@ The committed snapshots live under:
 
 - `test/snapshots/m1/rails_routes_dsl/config/routes.rb`
 - `test/snapshots/m1/rails_routes_dsl/.railshx/routes.haxe.json`
+- `test/snapshots/m1/rails_routes_dsl/app/controllers/posts_controller.rb`
+- `test/snapshots/m1/rails_routes_dsl/app/controllers/admin/posts_controller.rb`
 
 Run the snapshot gate from the repository root:
 

@@ -97,6 +97,29 @@ class TodosController < ActionController::Base
 end
 ```
 
+### Namespaced Controllers
+
+The packages below `controllers` are the Rails namespace, as directories are
+in a hand-written Rails app:
+
+| Haxe class | Ruby constant | Output file |
+| --- | --- | --- |
+| `controllers.PostsController` | `PostsController` | `app/controllers/posts_controller.rb` |
+| `controllers.admin.PostsController` | `Admin::PostsController` | `app/controllers/admin/posts_controller.rb` |
+
+The output uses the compact form of the Rails generators
+(`class Admin::PostsController < ApplicationController`). Zeitwerk defines
+`Admin` from the directory, and the form also works when `Admin` is a class,
+such as a Devise `Admin` model. Routes reach the class through typed targets
+(`to(AdminPostsController, audit)`), and Rails looks up its implicit views
+under `app/views/admin/posts/`. Models, mailers, jobs, and channels follow
+the same rule below `models`, `mailers`, `jobs`, and `channels`; an
+association to a namespaced model gets its `class_name:` from the field type.
+
+Packages above the root do not namespace. Two classes that map to one Rails
+file (`shop.controllers.PostsController` and `blog.controllers.PostsController`)
+stop the compile.
+
 ## Strong Params
 
 Prefer model-owned field refs:

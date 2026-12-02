@@ -1,0 +1,433 @@
+package reflaxe.ruby.rails;
+
+#if (macro || reflaxe_runtime)
+import haxe.macro.Context;
+import reflaxe.output.DataAndFileInfo;
+import reflaxe.output.StringOrBytes;
+import reflaxe.ruby.RequireRegistry;
+import reflaxe.ruby.compiler.RubyOutputLayout;
+
+/** What one compiled std file asks of the build when it stays in the output. **/
+typedef RailsStdFileNeeds = {
+	final core:Bool;
+	final dataDefine:Bool;
+	final hxException:Bool;
+	final requires:RequireRegistry;
+}
+
+/** The result of `RailsStdSupport.resolve`. **/
+typedef RailsStdPlan = {
+	/** Std files to write, in load order, relative to the output root. **/
+	final kept:Array<String>;
+
+	/** Runtime needs of the kept files, to merge into the build. **/
+	final needs:RailsStdFileNeeds;
+
+	/** The printed files to write: every non-candidate and the kept candidates. **/
+	final outputs:Array<DataAndFileInfo<StringOrBytes>>;
+}
+
+private typedef StdCandidate = {
+	final constants:Array<{constantPath:String, typeName:String}>;
+	var core:Bool;
+	var dataDefine:Bool;
+	var hxException:Bool;
+	final requires:RequireRegistry;
+}
+
+/**
+	Decides which compiled Haxe std types a Rails-mode compile writes.
+
+	A plain Ruby compile writes every std type that Haxe kept. A Rails
+	application should not carry that whole graph, and most Rails output lowers
+	std calls to native Ruby or `HXRuby` helpers. So Rails mode compiles each
+	std type as a candidate, and this module keeps only the candidates that the
+	final output refers to by Ruby constant, directly or through another kept
+	candidate. Before this boundary existed, Rails mode dropped all std types
+	and code such as `new haxe.ds.List()` failed at runtime with
+	`uninitialized constant`.
+
+	References are found in the printed Ruby and in the code tags of generated
+	ERB, not in `TypedExpr`. Std shells and Rails artifacts still contain raw
+	Ruby text, so the printed text is the only place where every reference is
+	visible. The walk therefore runs at the output boundary, on the text that
+	is about to be written. The scan does not interpret string literals: a
+	literal that spells a std constant keeps one unneeded file. Skipping
+	literals would need a full Ruby lexer, and a lexer mistake would hide a
+	reference.
+
+	No-reopen rule: a kept std file must never reopen a constant that Ruby, its
+	standard library, or Rails already defines, because the file loads into
+	the whole Rails process. This rule is also what makes an unneeded file
+	harmless. Of the std types, only `Math` and `Date` share a Ruby name.
+	`RubyOutputLayout` names them `HxMath` (Rails mode) and `HxDate` (always),
+	so native `Math` and `Date` text in the output matches no candidate. A std
+	type under the `ruby` or `rails` package adds a nested constant to that
+	module and redefines nothing. `test:rails-std-support` checks native `Math`
+	and `Date` after the std files load. A new std type with a top-level Ruby
+	name needs the same check.
+
+	Kept files go to a directory that Zeitwerk ignores, and one generated
+	initializer requires them in order. They cannot be autoloaded: nested
+	types reopen their own parent class, load order matters, and file names
+	follow Haxe modules instead of Zeitwerk constant paths.
+
+	Types under `reflaxe.*` belong to the compiler and are never written. A
+	reference to one is a compile error.
+**/
+class RailsStdSupport {
+	public static inline final INITIALIZER_PATH = "config/initializers/railshx_haxe_std.rb";
+
+	// `runtime/hxruby/maps.rb` defines these for grouped ActiveRecord counts.
+	static final ACTIVE_RECORD_MAP_CONSTANTS = ["Haxe::Ds::StringMap", "Haxe::Ds::IntMap", "Haxe::IMap"];
+
+	static final STD_ROOT_TYPES = [
+		"Any",
+		"Bool",
+		"Class",
+		"Dynamic",
+		"EReg",
+		"Enum",
+		"EnumValue",
+		"Float",
+		"IMap",
+		"Int",
+		"IntIterator",
+		"Iterable",
+		"Iterator",
+		"KeyValueIterable",
+		"KeyValueIterator",
+		"Map",
+		"Math",
+		"Null",
+		"StringBuf",
+		"StringTools",
+		"Std",
+		"Sys",
+		"Date",
+		"Lambda",
+		"Type",
+		"ValueType",
+		"Void"
+	];
+
+	/** True while a candidate compiles, so the compiler does not isolate it twice. **/
+	public var isolating(default, null):Bool = false;
+
+	var candidates:Map<String, StdCandidate> = [];
+	var compilerInternal:Map<String, String> = [];
+
+	public function new() {}
+
+	public function reset():Void {
+		isolating = false;
+		candidates = [];
+		compilerInternal = [];
+	}
+
+	/** True for Haxe std, `sys`, and the RubyHx/RailsHx std facade packages. **/
+	public static function isStdRubyType(pack:Array<String>, typeName:String):Bool {
+		if (pack != null && pack.length > 0) {
+			if (["_Any", "_EnumValue"].indexOf(pack[0]) != -1) {
+				return true;
+			}
+			return pack[0] == "haxe" || pack[0] == "sys" || pack[0] == "ruby" || pack[0] == "rails";
+		}
+		return STD_ROOT_TYPES.indexOf(typeName) != -1;
+	}
+
+	/** True for compiler source, which a `reflaxe_runtime` build can type but Ruby cannot run. **/
+	public static function isCompilerInternalType(pack:Array<String>):Bool {
+		return pack != null && pack.length > 0 && pack[0] == "reflaxe";
+	}
+
+	/**
+		The directory for compiled std files, relative to the vendored runtime
+		root. Zeitwerk must ignore it. The legacy layout nests it in `hxruby/`
+		because its autoload initializer ignores exactly that directory.
+	**/
+	public static function stdDir(nativeLayout:Bool):String {
+		return nativeLayout ? "haxe_std" : "hxruby/haxe_std";
+	}
+
+	public static function needs(core:Bool, dataDefine:Bool, hxException:Bool, requires:RequireRegistry):RailsStdFileNeeds {
+		return {
+			core: core,
+			dataDefine: dataDefine,
+			hxException: hxException,
+			requires: requires
+		};
+	}
+
+	/** The hxruby runtime files a build with these needs must load before any std file. **/
+	public static function runtimeFiles(core:Bool, dataDefine:Bool, hxException:Bool):Array<String> {
+		var files = [];
+		if (core) {
+			files.push("hxruby/core.rb");
+		}
+		if (dataDefine) {
+			files.push("hxruby/data_define.rb");
+		}
+		if (hxException) {
+			files.push("hxruby/hx_exception.rb");
+		}
+		return files;
+	}
+
+	/**
+		Runs one candidate compile with `isolating` set and output claims
+		suspended; `resolve` claims the candidates that stay.
+	**/
+	public function isolate<T>(compile:() -> T):T {
+		isolating = true;
+		RubyOutputLayout.claimsSuspended = true;
+		var result = compile();
+		RubyOutputLayout.claimsSuspended = false;
+		isolating = false;
+		return result;
+	}
+
+	/** Records a compiled std type. Types that share a file share one candidate. **/
+	public function register(path:String, constantPath:String, typeName:String, needs:RailsStdFileNeeds):Void {
+		var candidate = candidates.get(path);
+		if (candidate == null) {
+			candidate = {
+				constants: [],
+				core: false,
+				dataDefine: false,
+				hxException: false,
+				requires: new RequireRegistry()
+			};
+			candidates.set(path, candidate);
+		}
+		candidate.constants.push({constantPath: constantPath, typeName: typeName});
+		candidate.core = candidate.core || needs.core;
+		candidate.dataDefine = candidate.dataDefine || needs.dataDefine;
+		candidate.hxException = candidate.hxException || needs.hxException;
+		candidate.requires.addAll(needs.requires);
+	}
+
+	/** Records a `reflaxe.*` type that Rails mode suppressed. **/
+	public function registerCompilerInternal(constantPath:String, typeName:String):Void {
+		compilerInternal.set(constantPath, typeName);
+	}
+
+	/** True when `path` is the output file of a registered candidate. **/
+	public function owns(path:String):Bool {
+		return candidates.exists(path);
+	}
+
+	/**
+		True when Rails mode must compile this std type as a candidate.
+
+		Classes under `rails.*` are excluded. They are RailsHx facades that the
+		compiler erases or maps to real Rails constants, and several cannot
+		compile as ordinary Ruby classes (`rails.action_controller.Base`).
+		Enums under `rails.*` carry runtime values, so they stay candidates.
+	**/
+	public function isCandidate(pack:Array<String>, typeName:String, isClass:Bool):Bool {
+		return !isolating && isStdRubyType(pack, typeName) && !(isClass && pack.length > 0 && pack[0] == "rails");
+	}
+
+	/**
+		Walks references from the application output into the candidates.
+
+		`printed` holds every printed class and enum file, candidates included.
+		`extraFiles` is Reflaxe's extra-file table, which carries the generated
+		ERB, migrations, routes, and tests. `activeRecordMaps` says that the
+		hand-written map runtime is part of this build, so its constants need no
+		compiled std file. A reference to compiler source is reported as a
+		compile error here.
+	**/
+	public function resolve(printed:Array<DataAndFileInfo<StringOrBytes>>, extension:String, extraFiles:Map<String, Map<Int, String>>,
+			activeRecordMaps:Bool):RailsStdPlan {
+		var texts = new Map<String, String>();
+		for (info in printed) {
+			var path = outputPath(info, extension);
+			switch (info.data.data()) {
+				case String(text):
+					texts.set(path, texts.exists(path) ? texts.get(path) + "\n" + text : text);
+				case Bytes(_):
+			}
+		}
+		var owners = new Map<String, String>();
+		for (path => candidate in candidates) {
+			for (constant in candidate.constants) {
+				owners.set(constant.constantPath, path);
+			}
+		}
+		var provided = activeRecordMaps ? ACTIVE_RECORD_MAP_CONSTANTS : [];
+		var kept = new Map<String, Bool>();
+		var queue:Array<{path:String, text:String}> = [];
+		// Sorted input keeps the diagnostics and the walk deterministic.
+		for (path in sortedKeys(texts)) {
+			if (!candidates.exists(path)) {
+				queue.push({path: path, text: texts.get(path)});
+			}
+		}
+		for (path in sortedKeys(extraFiles)) {
+			queue.push({path: path, text: [for (chunk in extraFiles.get(path)) chunk].join("\n")});
+		}
+		while (queue.length > 0) {
+			var file = queue.shift();
+			for (constant in referencedConstants(file.path, file.text)) {
+				if (provided.indexOf(constant) != -1) {
+					continue;
+				}
+				if (compilerInternal.exists(constant)) {
+					Context.error('Rails output ${file.path} refers to ${compilerInternal.get(constant)} (Ruby constant $constant), which RailsHx does not emit. '
+						+
+						"Types under `reflaxe.*` are compiler code and exist only while Haxe compiles. Call them from a macro, or move the logic into an application type.",
+						Context.currentPos());
+					continue;
+				}
+				var owner = owners.get(constant);
+				if (owner != null && !kept.exists(owner) && texts.exists(owner)) {
+					kept.set(owner, true);
+					queue.push({path: owner, text: texts.get(owner)});
+				}
+			}
+		}
+		var keptPaths = sortedKeys(kept);
+		var requires = new RequireRegistry();
+		var core = false;
+		var dataDefine = false;
+		var hxException = false;
+		for (path in keptPaths) {
+			var candidate = candidates.get(path);
+			// A kept std type is real output, so it must not share a file or a
+			// constant with an application type.
+			for (constant in candidate.constants) {
+				RubyOutputLayout.claim(path, constant.constantPath, constant.typeName, Context.currentPos());
+			}
+			core = core || candidate.core;
+			dataDefine = dataDefine || candidate.dataDefine;
+			hxException = hxException || candidate.hxException;
+			requires.addAll(candidate.requires);
+		}
+		return {
+			kept: keptPaths,
+			needs: needs(core, dataDefine, hxException, requires),
+			outputs: printed.filter(info -> {
+				var path = outputPath(info, extension);
+				!candidates.exists(path)
+				|| kept.exists(path);
+			})
+		};
+	}
+
+	/** The output path Reflaxe gives a compiled type; mirrors `OutputManager.generateFilePerModule`. **/
+	public static function outputPath<T>(info:DataAndFileInfo<T>, extension:String):String {
+		var name = info.overrideFileName != null ? info.overrideFileName : reflaxe.helpers.BaseTypeHelper.moduleId(info.baseType);
+		return (info.overrideDirectory != null ? info.overrideDirectory + "/" : "") + name + extension;
+	}
+
+	/**
+		Renders the Rails initializer that loads the kept std files.
+
+		`paths` lists the needed hxruby runtime files first, then the std files.
+		The alphabetical std order is the order `run.rb` uses in a plain Ruby
+		compile, where parents load before their nested types.
+	**/
+	public static function initializer(root:String, paths:Array<String>, quote:String->String):String {
+		var lines = [
+			"# Generated by reflaxe.ruby",
+			"# Haxe std types that this application uses at runtime, compiled to Ruby.",
+			"# They load here, in order, because they are not Zeitwerk-named. They define",
+			"# only their own constants and leave Ruby and Rails constants untouched.",
+			"railshx_haxe_std_root = Rails.root.join(" + quote(root) + ")",
+			"Rails.autoloaders.main.ignore(railshx_haxe_std_root) if defined?(Rails.autoloaders)",
+			"["
+		];
+		for (path in paths) {
+			lines.push("  " + quote(path) + ",");
+		}
+		lines.push("].each { |path| require Rails.root.join(path).to_s }");
+		lines.push("");
+		return lines.join("\n");
+	}
+
+	/**
+		Lists every Ruby constant path that the text of one output file spells,
+		together with each leading part of that path.
+
+		`Haxe::Ds::List::ListNode` also yields `Haxe::Ds::List`, because the file
+		of a nested type reopens its parent and needs the parent loaded. Ruby
+		files skip whole-line comments. ERB files contribute only their code
+		tags, so page copy such as "Type" does not count. Other files hold no
+		Ruby.
+	**/
+	public static function referencedConstants(path:String, text:String):Array<String> {
+		var out:Array<String> = [];
+		if (StringTools.endsWith(path, ".erb")) {
+			var cursor = 0;
+			while (true) {
+				var open = text.indexOf("<%", cursor);
+				if (open == -1) {
+					break;
+				}
+				var close = text.indexOf("%>", open + 2);
+				var end = close == -1 ? text.length : close;
+				if (text.charAt(open + 2) != "#") {
+					collectConstants(text.substring(open + 2, end), out);
+				}
+				cursor = end + 2;
+			}
+		} else if (StringTools.endsWith(path, ".rb")) {
+			for (line in text.split("\n")) {
+				if (!StringTools.startsWith(StringTools.ltrim(line), "#")) {
+					collectConstants(line, out);
+				}
+			}
+		}
+		return out;
+	}
+
+	static function collectConstants(code:String, out:Array<String>):Void {
+		var index = 0;
+		var length = code.length;
+		while (index < length) {
+			var char = code.charCodeAt(index);
+			if (!isUpper(char) || (index > 0 && isNamePart(code.charCodeAt(index - 1)))) {
+				index++;
+				continue;
+			}
+			var path = "";
+			while (true) {
+				var start = index;
+				while (index < length && isIdentifierPart(code.charCodeAt(index))) {
+					index++;
+				}
+				path = path == "" ? code.substring(start, index) : path + "::" + code.substring(start, index);
+				if (out.indexOf(path) == -1) {
+					out.push(path);
+				}
+				if (index + 2 < length && code.substr(index, 2) == "::" && isUpper(code.charCodeAt(index + 2))) {
+					index += 2;
+				} else {
+					break;
+				}
+			}
+		}
+	}
+
+	static inline function isUpper(char:Int):Bool {
+		return char >= "A".code && char <= "Z".code;
+	}
+
+	static inline function isIdentifierPart(char:Int):Bool {
+		return isUpper(char) || (char >= "a".code && char <= "z".code) || (char >= "0".code && char <= "9".code) || char == "_".code;
+	}
+
+	// A capital after `@` or `$` belongs to a variable name, not a constant.
+	static inline function isNamePart(char:Int):Bool {
+		return isIdentifierPart(char) || char == "@".code || char == "$".code;
+	}
+
+	static function sortedKeys<T>(map:Map<String, T>):Array<String> {
+		var keys = [for (key in map.keys()) key];
+		keys.sort(Reflect.compare);
+		return keys;
+	}
+}
+#end
