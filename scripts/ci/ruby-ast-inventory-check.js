@@ -97,6 +97,7 @@ const declarationFunctions = new Set([
   "compileMathConstantField",
   "compileVarField",
   "haxeInterfaceIncludeStatements",
+  "lateStatements",
   "requirePreludeStatements",
   "rubyExtensionStatements",
   "typeFieldsMetadata",

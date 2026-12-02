@@ -123,6 +123,49 @@ an `hx_` prefix on the file (`Set` is written to `hx_set.rb`), because the
 output directory is first on `$LOAD_PATH` and `require "set"` would load the
 generated file.
 
+## Static Initialization Order
+
+Haxe initializes the static variables of every class before `main`. A class
+is initialized after the classes that its initializers use. Ruby runs a class
+body when the file loads, so the order of `require` is the order of
+initialization, and a constant that is not loaded yet raises `NameError`.
+
+`reflaxe.ruby.compiler.RubyStaticInitOrder` reads the typed initializers and
+keeps the Haxe order in pure Ruby output:
+
+- **Load order.** `run.rb` loads the class files in the order in which Haxe
+  initializes the classes (modules sorted by path, dependencies first). Before
+  a class with initializers, it loads every class that those initializers can
+  run code of.
+- **Requires.** A class file requires the classes and enums that its
+  initializer expressions name. The names come from the typed expression. A
+  file is required only if the build emitted it.
+- **Own class.** If an initializer calls the constructor or a method of its
+  own class, the assignments move below the methods, with a comment.
+- **Cycles.** If two classes need each other while they load (`A.x = B.y + 1`
+  with `B.y = A.k`, or a base class that creates its subclass), no load order
+  is correct. The initializers of those classes, and of each class that uses
+  them, move into `def self.__hx_static_init`. `run.rb` calls that method at
+  the position of the class in the Haxe order. The method has a comment that
+  gives the cause. All other classes keep plain class-level assignments.
+
+Limits:
+
+- The dependency search also follows instance methods, because Ruby must load
+  a constant before code can name it. Haxe does not follow them. A program
+  that reads a static variable through an instance method before Haxe
+  initialized it gets `null` from Haxe and the initialized value here.
+- A method that is reached only through an override or an interface is not
+  followed.
+- Without `Main.main` no `run.rb` is written, so nothing is deferred: a cycle
+  still fails when a file loads. A file with deferred initializers that is
+  loaded without `run.rb` leaves those static variables `nil`.
+- Rails output keeps its earlier requires and defers nothing: Zeitwerk owns
+  the load order there.
+
+The differential fixture `area_static_init` and the snapshot case
+`static_init_order` use one program for these cases.
+
 ## Executable Gate
 
 Run:

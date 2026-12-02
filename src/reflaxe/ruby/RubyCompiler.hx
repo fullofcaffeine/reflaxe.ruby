@@ -53,6 +53,7 @@ import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyOutputLayout;
+import reflaxe.ruby.compiler.RubyStaticInitOrder;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyStringLowering;
@@ -251,6 +252,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return printed.iterator();
 	}
 
+	// Reflaxe calls this once per build, before any type is compiled.
+	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
+		RubyStaticInitOrder.reset(moduleTypes);
+		return moduleTypes;
+	}
+
 	override public function onCompileStart():Void {
 		buildContext = RubyBuildContextResolver.resolve();
 		activeBuildContext = buildContext;
@@ -298,6 +305,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					quoteRubyStringForCode),
 				Context.currentPos());
 		}
+		RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom);
 		if (!didEmitMain) {
 			return;
 		}
@@ -314,15 +322,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (needsActiveRecordMaps) {
 			paths.push(outputRelativePath("hxruby/maps.rb", true));
 		}
-		var generatedPaths = emittedRubyPaths.copy();
-		generatedPaths.sort((a, b) -> {
-			if (a == "main.rb")
-				return 1;
-			if (b == "main.rb")
-				return -1;
-			return Reflect.compare(a, b);
-		});
-		paths = paths.concat(generatedPaths);
 		var lines = RubyOutputLayout.runnerPrelude(requireRegistry.requireValues(), quoteRubyStringForCode);
 		for (value in requireRegistry.requireRelativeValues()) {
 			lines.push("require_relative " + quoteRubyStringForCode(value));
@@ -330,6 +329,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (path in paths) {
 			lines.push("require_relative " + quoteRubyStringForCode(path.substr(0, path.length - 3)));
 		}
+		lines = lines.concat(RubyStaticInitOrder.runnerLines(emittedRubyPaths, !buildContext.railsMode, quoteRubyStringForCode));
 		lines.push("Main.main");
 		lines.push("");
 		setExtraFile(OutputPath.fromStr("run.rb"), lines.join("\n"));
@@ -418,7 +418,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			moduleRequires.addRequire("active_support/concern");
 		}
 		addHaxeHierarchyRequires(moduleRequires, classType);
-		addStaticVarInitializerRequires(moduleRequires, classType, varFields);
+		addStaticVarInitializerRequires(moduleRequires, classType, varFields, !buildContext.railsMode);
+		var staticInit = RubyStaticInitOrder.placement(classType, !buildContext.railsMode);
+		var lateInits:Null<Array<String>> = staticInit == Inline ? null : [];
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var classBody:Array<RubyStatement> = [];
 		classBody.push(typeNameMetadata(fullTypeName(classType.pack, classType.name)));
@@ -430,7 +432,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		classBody = classBody.concat(rubyExtensionStatements(classType.meta, classType));
 		for (field in varFields) {
 			var mathConstant = RubyReferenceLowering.mathConstant(fullTypeName(classType.pack, classType.name), field.field.name);
-			classBody.push(mathConstant == null ? compileVarField(field) : compileMathConstantField(field.field.name, mathConstant.declarationCode));
+			classBody.push(mathConstant == null ? compileVarField(field, lateInits) : compileMathConstantField(field.field.name, mathConstant.declarationCode));
 		}
 		var concernClassMethods:Array<RubyStatement> = [];
 		for (field in funcFields) {
@@ -463,6 +465,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (concernClassMethods.length > 0) {
 			classBody.push(RubyRawStatement("class_methods do\n" + indentLines(renderStatements(concernClassMethods), 1).join("\n") + "\nend"));
 		}
+		if (lateInits != null) {
+			classBody = classBody.concat(RubyStaticInitOrder.lateStatements(classType, rubyClassConstantPath(classType), staticInit, lateInits));
+		}
 		if (classBody.length == 0) {
 			classBody.push(RubyComment("No Ruby members emitted for " + fullTypeName(classType.pack, classType.name)));
 		}
@@ -472,7 +477,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			RubyComment("Generated type shell for Ruby output.")
 		];
 		addRuntimeCoreRequireIfNeeded(moduleRequires, classType, hxrubyCallsBefore);
-		statements = statements.concat(requirePreludeStatements(moduleRequires));
+		if (!RubyStaticInitOrder.deferPrelude(statements, moduleRequires, classType, !buildContext.railsMode)) {
+			statements = statements.concat(requirePreludeStatements(moduleRequires));
+		}
 		statements.push(wrapInModules(classType.pack, rubyClassDeclaration(classType, classBody)));
 
 		if (classType.pack.length == 0 && classType.name == "Main" && hasStaticMain(funcFields)) {
@@ -604,9 +611,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function addStaticVarInitializerRequires(moduleRequires:RequireRegistry, classType:ClassType, varFields:Array<ClassVarData>):Void {
+	// The untyped guess remains for Rails output and for an initializer that
+	// has no typed expression; RubyStaticInitOrder owns the typed requires.
+	static function addStaticVarInitializerRequires(moduleRequires:RequireRegistry, classType:ClassType, varFields:Array<ClassVarData>, typed:Bool):Void {
 		for (field in varFields) {
-			if (field.isStatic) {
+			if (field.isStatic && !(typed && field.field.expr() != null)) {
 				addUntypedInitializerRequires(moduleRequires, classType, field.field.type, field.getDefaultUntypedExpr());
 			}
 		}
@@ -1198,7 +1207,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return StringTools.startsWith(line, prefix) ? line.substr(prefix.length) : line;
 	}
 
-	static function compileVarField(field:ClassVarData):RubyStatement {
+	static function compileVarField(field:ClassVarData, ?lateInits:Array<String>):RubyStatement {
 		return withLocalNameScope([], () -> {
 			var name = RubyMemberNames.lookup(field.classType, field.field.name) ?? RubyNaming.toLocalName(field.field.name);
 			if (!field.isStatic) {
@@ -1210,8 +1219,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// constructor assignment or the untyped `@:value` metadata.
 			var init = field.field.expr() ?? field.findDefaultExpr();
 			var initExpr = init == null ? compileUntypedDefaultExpr(field.classType, field.field.type, field.getDefaultUntypedExpr()) : compileExpr(init);
-			return RubyRawStatement("class << self\n  attr_accessor :" + name + "\nend\n@" + name + " = " +
-				reflaxe.ruby.ast.RubyASTPrinter.printExpr(initExpr));
+			var assignment = "@" + name + " = " + reflaxe.ruby.ast.RubyASTPrinter.printExpr(initExpr);
+			if (lateInits == null || init == null) {
+				return RubyRawStatement("class << self\n  attr_accessor :" + name + "\nend\n" + assignment);
+			}
+			// RubyStaticInitOrder places the assignment; only the accessor stays
+			// here. A field without an initializer keeps its inline `nil`, which
+			// must not overwrite a value that another class stored earlier.
+			lateInits.push(assignment);
+			return RubyRawStatement("class << self\n  attr_accessor :" + name + "\nend");
 		});
 	}
 
