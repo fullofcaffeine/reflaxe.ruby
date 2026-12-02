@@ -14,7 +14,7 @@ module Haxe
         return str
       end
       pstr = (((HXRuby.reflect_field(infos, "fileName") || "null") + ":") + HXRuby.stringify(HXRuby.reflect_field(infos, "lineNumber")))
-      if (!HXRuby.reflect_field(infos, "customParams").equal?(nil))
+      if (HXRuby.reflect_field(infos, "customParams") != nil)
         g = 0
         g1 = HXRuby.reflect_field(infos, "customParams")
         while (g < g1.length)
