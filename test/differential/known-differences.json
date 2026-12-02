@@ -26,8 +26,8 @@
       "fixture": "area_exc_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "Exception gaps: catch of a haxe.Exception subclass, ValueException, native, previous, rethrow, throw from a closure, toString, and stack fail or give other values.",
-      "bead": "haxe_ruby-jlqg.6"
+      "reason": "The message of a thrown anonymous structure caught as haxe.Exception is Ruby Hash inspect text, not {a: 1}.",
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_map_gaps",
@@ -128,13 +128,6 @@
       "bead": "haxe_ruby-jlqg.2"
     },
     {
-      "fixture": "ex_o09_residual",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "rethrowEx: a catch of haxe.Exception by class refers to the missing constant Haxe::Exception_.",
-      "bead": "haxe_ruby-jlqg.6"
-    },
-    {
       "fixture": "ex_p13_closures",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -154,41 +147,6 @@
       "status": "DIFF",
       "reason": "copyInClosure: a closure made in a loop sees the last value of a body-local copy.",
       "bead": "haxe_ruby-jlqg.2"
-    },
-    {
-      "fixture": "exception_uncaught_exit_status",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "An uncaught haxe.Exception stops Ruby with a NameError for the missing constant Haxe::Exception_, not with the exception message.",
-      "bead": "haxe_ruby-jlqg.6"
-    },
-    {
-      "fixture": "exception_message",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A catch of haxe.Exception by class refers to the missing constant Haxe::Exception_.",
-      "bead": "haxe_ruby-jlqg.6"
-    },
-    {
-      "fixture": "exception_previous",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "haxe.Exception.previous is not available on the runtime exception (NoMethodError get_previous).",
-      "bead": "haxe_ruby-jlqg.6"
-    },
-    {
-      "fixture": "exception_subclass_fields",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A subclass of haxe.Exception with constructor arguments raises ArgumentError in its generated initialize.",
-      "bead": "haxe_ruby-jlqg.6"
-    },
-    {
-      "fixture": "exception_wrap_thrown_value",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "haxe.Exception.stack is not available on the runtime exception (NoMethodError get_stack).",
-      "bead": "haxe_ruby-jlqg.6"
     },
     {
       "fixture": "float_to_string",

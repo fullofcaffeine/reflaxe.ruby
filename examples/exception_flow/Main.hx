@@ -6,8 +6,25 @@
 // sees a typed `message` instead of an untyped Ruby exception object.
 // IntelliSense: editors should expose String members on `message`.
 // Ruby output: structural `raise`/`begin`/`rescue`, ordered Haxe type checks,
-// and the hxruby exception carrier only when Ruby needs one.
+// and the hxruby exception carrier only when Ruby needs one. A class that
+// extends `haxe.Exception` is an ordinary Ruby error class: `FlowError` emits
+// `class FlowError < HxException`, `raise FlowError.new(...)`, and
+// `rescue FlowError => error`.
+import haxe.Exception;
 import ruby.StandardError;
+
+/**
+	Typed application error. Completion on a caught `FlowError` exposes `code`
+	next to the inherited `message`, `previous`, and `native`.
+**/
+class FlowError extends Exception {
+	public final code:Int;
+
+	public function new(message:String, code:Int, ?previous:Exception) {
+		super(message, previous);
+		this.code = code;
+	}
+}
 
 class Main {
 	static var throwEvaluations:Int = 0;
@@ -36,6 +53,26 @@ class Main {
 		Sys.println(evaluateThrownValueOnce());
 		Sys.println(rethrowNativeError());
 		Sys.println(rethrowNativeWildcardException());
+		Sys.println(catchTypedError());
+	}
+
+	/**
+		A native Ruby error becomes the `previous` of a typed Haxe exception.
+		`native` still returns the original Ruby object, and `stack` is readable
+		(it is empty on Ruby; use the Ruby backtrace for frames).
+	**/
+	static function catchTypedError():String {
+		try {
+			try {
+				haxe.Json.parse("{");
+			} catch (error:Exception) {
+				throw new FlowError("flow", 7, error);
+			}
+		} catch (error:FlowError) {
+			var nativeCause = Std.isOfType(error.previous.native, StandardError);
+			return "typed:" + error.message + ":" + error.code + ":" + nativeCause + ":" + error.stack.length + ":" + Std.string(error);
+		}
+		return "missing-typed-error";
 	}
 
 	static function fail():Void {

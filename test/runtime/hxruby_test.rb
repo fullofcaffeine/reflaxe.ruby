@@ -252,12 +252,106 @@ class HXRubyRuntimeTest < Minitest::Test
   end
 
   def test_hx_exception_carries_any_haxe_value
-    error = assert_raises(HxException) { raise HxException.new({ "message" => "boom" }) }
+    error = assert_raises(HxException) { raise HxException.wrap({ "message" => "boom" }) }
 
+    assert_instance_of HxValueException, error
     assert_equal({ "message" => "boom" }, error.value)
+    assert_equal({ "message" => "boom" }, error.unwrap)
+    assert_equal({ "message" => "boom" }, error.native)
     assert_equal "{\"message\"=>\"boom\"}", error.message
     assert_equal error.message, error.get_message
     assert_same error, HxException.wrap(error)
+    assert_same error, HxException.thrown(error)
+    assert_same error, HxException.caught(error)
+  end
+
+  def test_hx_exception_is_the_haxe_exception_base_class
+    inner = HxException.new("inner")
+    outer = HxException.new("outer", inner)
+
+    assert_kind_of StandardError, inner
+    assert_equal "inner", inner.message
+    assert_equal "inner", inner.get_message
+    assert_equal "inner", inner.to_string
+    assert_equal "inner", HXRuby.stringify(inner)
+    assert_nil inner.previous
+    assert_nil inner.get_previous
+    assert_same inner, inner.native
+    assert_same inner, inner.get_native
+    assert_same inner, inner.unwrap
+    assert_equal [], inner.get_stack
+    assert_same inner, outer.previous
+    assert_same inner, outer.get_previous
+    assert_same inner, HxException.wrap(inner)
+    assert_same inner, HxException.caught(inner)
+    assert_equal "Exception: inner", inner.details
+    assert_equal "Exception: inner\n\nNext Exception: outer", outer.details
+    assert_equal "native value", HxException.new("with native", nil, "native value").native
+  end
+
+  def test_hx_exception_subclasses_are_ordinary_ruby_errors
+    subclass = Class.new(HxException) do
+      attr_reader :code
+
+      def initialize(message, code)
+        super(message)
+        @code = code
+      end
+
+      def to_string
+        "custom(#{code})"
+      end
+    end
+
+    error = assert_raises(subclass) { raise subclass.new("mine", 7) }
+
+    assert_equal "mine", error.message
+    assert_equal 7, error.code
+    assert_equal "custom(7)", HXRuby.stringify(error)
+    assert_equal "Exception: custom(7)", error.details
+    assert_same error, HxException.caught(error)
+    assert_same error, HxException.wrap(error)
+    assert(begin
+      raise error
+    rescue StandardError => rescued
+      rescued.equal?(error)
+    end)
+  end
+
+  def test_hx_value_exception_carries_values_that_are_not_exceptions
+    explicit = HxValueException.new(42, HxException.new("before"))
+
+    assert_equal 42, explicit.value
+    assert_equal "42", explicit.message
+    assert_equal "before", explicit.previous.message
+    assert_same explicit, explicit.native
+    assert_same explicit, HxException.wrap(explicit)
+
+    caught = HxException.caught("text")
+    assert_instance_of HxValueException, caught
+    assert_equal "text", caught.value
+    assert_equal "text", caught.native
+    assert_equal "text", caught.message
+    assert_same caught, HxException.wrap(caught)
+
+    carried_nil = HxException.wrap(nil)
+    assert_instance_of HxValueException, carried_nil
+    assert_nil carried_nil.value
+    assert_equal "null", carried_nil.message
+  end
+
+  def test_hx_exception_adapts_zero_division_with_a_usable_message
+    native_error = assert_raises(ZeroDivisionError) { 1 / 0 }
+    adapted = HxException.caught(native_error)
+
+    assert_instance_of HxException, adapted
+    assert_equal "divided by 0", adapted.get_message
+    assert_equal "divided by 0", adapted.to_string
+    assert_same native_error, adapted.native
+    assert_same native_error, adapted.unwrap
+    assert_nil adapted.previous
+    assert_equal [], adapted.get_stack
+    assert_same native_error, HxException.thrown(adapted)
   end
 
   def test_hx_exception_adapts_native_wildcard_catches_and_rethrows_identity

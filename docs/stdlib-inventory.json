@@ -20,7 +20,7 @@
       "status": "implemented",
       "path": "runtime/hxruby/hx_exception.rb",
       "surface": "HxException",
-      "reason": "Move the compiler-emitted HxException wrapper into the shared runtime."
+      "reason": "Ruby class behind haxe.Exception (HxException) and the HxValueException carrier for thrown values that are not exceptions."
     },
     {
       "id": "runtime.data_define",
@@ -1957,6 +1957,14 @@
       "path": "std/ruby/_std/haxe/Json.hx",
       "surface": "haxe.Json",
       "reason": "Use Ruby JSON parsing/generation with a focused adapter for Haxe throws, replacers, non-finite numbers, enums, functions, and generated-class fields."
+    },
+    {
+      "id": "std.value_exception",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/haxe/ValueException.hx",
+      "surface": "haxe.ValueException",
+      "reason": "Typed extern for the runtime HxValueException carrier of a thrown value that is not an exception; haxe.Exception itself is Haxe's own extern bound to HxException by the compiler."
     },
     {
       "id": "std.ds.string_map",

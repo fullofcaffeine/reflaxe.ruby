@@ -40,7 +40,10 @@ schema, so validators and future generic analyses do not maintain independent
 child switches. The checked source inventory and contributor rules are documented in
 [Ruby AST And Semantic Lowering](ruby-ast-and-semantic-lowering.md).
 
-Haxe catch arms are evaluated in source order over the unwrapped thrown value.
+Haxe catch arms are evaluated in source order. `haxe.Exception` is the Ruby
+class `HxException`, so its subclasses are ordinary Ruby error classes that
+are raised directly and rescued by class; other typed arms test the unwrapped
+thrown value, which `HxValueException` carries when it is not an exception.
 `Dynamic` is the value wildcard; exact `haxe.Exception` uses a typed runtime
 adapter that retains a native Ruby exception for explicit rethrow. If no typed
 arm matches, structural lowering emits bare Ruby `raise` instead of repairing

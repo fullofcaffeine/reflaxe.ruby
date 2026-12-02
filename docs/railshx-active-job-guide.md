@@ -83,7 +83,7 @@ typed argument values.
 
 Lifecycle declarations lower to Rails' own retry/discard class macros. The
 canonical runtime fixture includes a `RetryProbeJob` that raises a generated
-`HxException` from typed Haxe code:
+`HxValueException` (a subclass of `HxException`) from typed Haxe code:
 
 ```haxe
 @:railsJob

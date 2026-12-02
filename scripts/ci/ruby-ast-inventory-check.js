@@ -327,8 +327,8 @@ for (const expected of [
 }
 for (const expected of [
 	"class RubyExceptionLowering",
-	"expr: RubyBeginRescue(body, [",
-	"expr: RubyRaise(runtimeCall(RubyRuntimeHelper.ExceptionWrap, [compileExpr(thrown)]))",
+	"expr: RubyBeginRescue(body, rescues),",
+	"expr: RubyRaise(constructsHaxeException(thrown) ? value : runtimeCall(RubyRuntimeHelper.ExceptionWrap, [value])),",
 	"RubyRuntimeHelper.ExceptionCaught",
 	"RubyRuntimeHelper.IsOfType",
 	"body: [RubyExprStatement(RubyRaise())]",
