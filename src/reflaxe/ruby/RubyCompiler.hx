@@ -46,6 +46,7 @@ import reflaxe.ruby.compiler.RubyCallablePlan.RubyCallableLoweringPlan;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
+import reflaxe.ruby.compiler.RubyKernelCallLowering;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
@@ -232,6 +233,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static var localNameScope:Null<LocalNameScope> = null;
 	static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;
 	static var activeRubyMethodName:Null<String> = null;
+	static var shadowedKernelNames:Array<String> = [];
 	static var currentRailsTestAdapter:RailsTestAdapter = RailsMinitest;
 
 	public function new() {
@@ -330,6 +332,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	public function compileClassImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<RubyFile> {
+		shadowedKernelNames = RubyKernelCallLowering.shadowedNames(classType);
 		if (isMacroOnlyRuntimeType(classType.pack)) {
 			return null;
 		}
@@ -1007,7 +1010,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				// Fail at the public Ruby boundary before nil can be stored/returned or
 				// forwarded somewhere that obscures the declaration responsible.
 				entry.push(RubyIfStmt(RubyBinary("==", RubyLocal(capturedBlockName), RubyNil), [
-					RubyExprStatement(RubyCall(null, "raise", [RubyLocal("ArgumentError"), RubyString("required block missing for " + name)]))
+					RubyKernelCallLowering.raiseArgumentError(RubyString("required block missing for " + name), shadowedKernelNames)
 				], null));
 			}
 			return RubyMethodDecl(name, args, entry.concat(body));
@@ -1074,10 +1077,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyBinary("-", RubyCall(RubyLocal(binding.optionalBucketName), "keys", []),
 					RubyArray([for (field in optionalFields) RubySymbol(field.rubyName)]))));
 			entry.push(RubyIfStmt(RubyUnary("!", RubyCall(RubyLocal(unknownName), "empty?", [])), [
-				RubyExprStatement(RubyCall(null, "raise", [
-					RubyLocal("ArgumentError"),
-					RubyBinary("+", RubyString("unknown keyword(s) for " + methodName + ": "), RubyCall(RubyLocal(unknownName), "inspect", []))
-				]))
+				RubyKernelCallLowering.raiseArgumentError(RubyBinary("+", RubyString("unknown keyword(s) for " + methodName + ": "),
+					RubyCall(RubyLocal(unknownName), "inspect", [])),
+					shadowedKernelNames)
 			], null));
 		}
 		if (!binding.materialized) {
@@ -3574,9 +3576,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["Reflect", name]:
 				compileReflectCall(name, params);
 			case ["Sys", "println"]:
-				RubyCall(null, "puts", [compileRubyStringifyParam(params[0])]);
+				RubyKernelCallLowering.call("puts", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
 			case ["Sys", "print"]:
-				RubyCall(null, "print", [compileRubyStringifyParam(params[0])]);
+				RubyKernelCallLowering.call("print", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
 			case ["Sys", "args"]:
 				RubyRawExpr("ARGV");
 			case ["Sys", "getEnv"]:
@@ -3592,7 +3594,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["Sys", "systemName"]:
 				RubyRawExpr("RUBY_PLATFORM");
 			case ["Sys", "exit"]:
-				RubyRawExpr("exit(" + printParam(params, 0) + ")");
+				RubyKernelCallLowering.call("exit", [compileParam(params, 0)], shadowedKernelNames);
 			case ["StringTools", "trim"]:
 				RubyCall(compileParam(params, 0), "strip", []);
 			case ["StringTools", "ltrim"]:
@@ -6415,7 +6417,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (_ in 0...result.coreRuntimeUseCount) {
 			markCoreRuntimeUse();
 		}
-		return result.expr;
+		return RubyKernelCallLowering.qualifyRaise(result.expr, shadowedKernelNames);
 	}
 
 	static function renderStatements(statements:Array<RubyStatement>):Array<String> {
