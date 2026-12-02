@@ -27,6 +27,9 @@ At this slice:
   five-bit signed/unsigned shift shaping through ordinary structural RubyAST.
 - `RubyLoopLowering.hx` owns the fixed structural iterator/`while` expansion
   without retaining a semantic loop node or depending back on the compiler.
+- `RubyValueTailLowering.hx` owns the value of a used block, `switch` arm, or
+  `try`/`catch` body that ends in a postfix `++`/`--`: it lowers that step in
+  value position, so the body yields the value from before the update.
 - `RubyReferenceLowering.hx` is an 85-line, one-way service for already-resolved
   Ruby constant paths, members, method references, and the few compiler-owned
   static-value recipes that share those forms.
@@ -40,7 +43,7 @@ At this slice:
   per method.
 - `RailsCallArgumentPlan` records the narrow status/locals source facts shared
   by structural callable calls and remaining validated Rails text boundaries.
-- `RubyRuntimePlan` closes the 49 compiler-selected hxruby helpers and gives
+- `RubyRuntimePlan` closes the 50 compiler-selected hxruby helpers and gives
   each emitted use a semantic intent.
 - The checked inventory currently classifies 270 raw or print-reembed source
   sites: 2 core-lowering, 101 validated-framework, and 118 print-reembed

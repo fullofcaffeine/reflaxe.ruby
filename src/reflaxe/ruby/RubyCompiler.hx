@@ -47,6 +47,7 @@ import reflaxe.ruby.compiler.RubyDefaultArguments;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
+import reflaxe.ruby.compiler.RubyKernelCallLowering;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
@@ -55,6 +56,7 @@ import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyStringLowering;
+import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
@@ -224,6 +226,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static var localNameScope:Null<LocalNameScope> = null;
 	static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;
 	static var activeRubyMethodName:Null<String> = null;
+	static var shadowedKernelNames:Array<String> = [];
 	static var currentRailsTestAdapter:RailsTestAdapter = RailsMinitest;
 
 	public function new() {
@@ -330,6 +333,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	public function compileClassImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<RubyFile> {
+		shadowedKernelNames = RubyKernelCallLowering.shadowedNames(classType);
 		if (isMacroOnlyRuntimeType(classType.pack)) {
 			return null;
 		}
@@ -1008,7 +1012,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				// Fail at the public Ruby boundary before nil can be stored/returned or
 				// forwarded somewhere that obscures the declaration responsible.
 				entry.push(RubyIfStmt(RubyBinary("==", RubyLocal(capturedBlockName), RubyNil), [
-					RubyExprStatement(RubyCall(null, "raise", [RubyLocal("ArgumentError"), RubyString("required block missing for " + name)]))
+					RubyKernelCallLowering.raiseArgumentError(RubyString("required block missing for " + name), shadowedKernelNames)
 				], null));
 			}
 			return RubyMethodDecl(name, args, entry.concat(RubyDefaultArguments.nilGuards(args)).concat(body));
@@ -1075,10 +1079,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyBinary("-", RubyCall(RubyLocal(binding.optionalBucketName), "keys", []),
 					RubyArray([for (field in optionalFields) RubySymbol(field.rubyName)]))));
 			entry.push(RubyIfStmt(RubyUnary("!", RubyCall(RubyLocal(unknownName), "empty?", [])), [
-				RubyExprStatement(RubyCall(null, "raise", [
-					RubyLocal("ArgumentError"),
-					RubyBinary("+", RubyString("unknown keyword(s) for " + methodName + ": "), RubyCall(RubyLocal(unknownName), "inspect", []))
-				]))
+				RubyKernelCallLowering.raiseArgumentError(RubyBinary("+", RubyString("unknown keyword(s) for " + methodName + ": "),
+					RubyCall(RubyLocal(unknownName), "inspect", [])),
+					shadowedKernelNames)
 			], null));
 		}
 		if (!binding.materialized) {
@@ -2763,15 +2766,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	/** Lowers a used block; a trailing postfix step keeps its value form (see RubyPlaceLowering.blockValue). **/
+	/** The entry points RubyValueTailLowering calls back; the last one lowers a try (tried body, catch arms, body lowering). **/
+	static final valueTail = RubyValueTailLowering.lowerer(compileExpr, compileStatement, compileFunctionBody, compileSwitch,
+		(t, c, b) -> applyExceptionLowering(RubyExceptionLowering.compileTry(t, c, b, localName, allocateSyntheticLocalName, rubyTypeNameFromType)));
+
+	/** Lowers a used block; a postfix step that gives the block its value keeps its value form (see RubyValueTailLowering). **/
 	static function compileBlockValue(exprs:Array<TypedExpr>):Array<RubyStatement> {
-		var last = exprs.length == 0 ? null : exprs[exprs.length - 1];
-		return switch (last == null ? null : last.expr) {
-			case TUnop(OpIncrement | OpDecrement, true, _):
-				RubyPlaceLowering.blockValue([for (index in 0...exprs.length - 1) compileStatement(exprs[index])], compileExpr(last));
-			case _:
-				compileStatementList(exprs);
-		}
+		return RubyValueTailLowering.block(exprs, valueTail, compileStatementList);
 	}
 
 	static function compileStatementList(exprs:Array<TypedExpr>):Array<RubyStatement> {
@@ -2849,7 +2850,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body),
 					RubyBlockSemantics.loopPassCaptures(body, v, localName));
 			case TSwitch(switchExpr, cases, edef):
-				return RubyExprStatement(compileSwitch(switchExpr, cases, edef));
+				return RubyExprStatement(compileSwitch(switchExpr, cases, edef, compileFunctionBody));
 			case TTry(tryExpr, catches):
 				return RubyExprStatement(applyExceptionLowering(RubyExceptionLowering.compileTry(tryExpr, catches, compileFunctionBody, localName,
 					allocateSyntheticLocalName, rubyTypeNameFromType)));
@@ -2939,10 +2940,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TIf(cond, eThen, eElse):
 				RubyConditional(compileExpr(cond), compileExpr(eThen), eElse == null ? RubyNil : compileExpr(eElse));
 			case TSwitch(switchExpr, cases, edef):
-				compileSwitch(switchExpr, cases, edef);
+				RubyValueTailLowering.switchValue(switchExpr, cases, edef, valueTail);
 			case TTry(tryExpr, catches):
-				applyExceptionLowering(RubyExceptionLowering.compileTry(tryExpr, catches, compileFunctionBody, localName, allocateSyntheticLocalName,
-					rubyTypeNameFromType));
+				RubyValueTailLowering.tryValue(tryExpr, catches, valueTail);
 			case TThrow(thrown):
 				applyExceptionLowering(RubyExceptionLowering.compileThrow(thrown, compileExpr));
 			case TBreak:
@@ -3578,9 +3578,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["Reflect", name]:
 				compileReflectCall(name, params);
 			case ["Sys", "println"]:
-				RubyCall(null, "puts", [compileRubyStringifyParam(params[0])]);
+				RubyKernelCallLowering.call("puts", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
 			case ["Sys", "print"]:
-				RubyCall(null, "print", [compileRubyStringifyParam(params[0])]);
+				RubyKernelCallLowering.call("print", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
 			case ["Sys", "args"]:
 				RubyRawExpr("ARGV");
 			case ["Sys", "getEnv"]:
@@ -3594,7 +3594,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["Sys", "time"]:
 				RubyRawExpr("Time.now.to_f");
 			case ["Sys", "exit"]:
-				RubyRawExpr("exit(" + printParam(params, 0) + ")");
+				RubyKernelCallLowering.call("exit", [compileParam(params, 0)], shadowedKernelNames);
 			case ["StringTools", "trim"]:
 				RubyCall(compileParam(params, 0), "strip", []);
 			case ["StringTools", "ltrim"]:
@@ -6377,7 +6377,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileParam(params, index));
 	}
 
-	static function compileSwitch(switchExpr:TypedExpr, cases:Array<{values:Array<TypedExpr>, expr:TypedExpr}>, edef:Null<TypedExpr>):RubyExpr {
+	static function compileSwitch(switchExpr:TypedExpr, cases:Array<RubyValueTailCase>, edef:Null<TypedExpr>, compileBody:RubyValueTailBody):RubyExpr {
 		var usesEnumIndex = switch (switchExpr.expr) {
 			case TEnumIndex(_): true;
 			case _: false;
@@ -6405,10 +6405,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			];
 			branches.push({
 				values: values,
-				body: compileFunctionBody(branch.expr)
+				body: compileBody(branch.expr)
 			});
 		}
-		return RubyCase(scrutinee, branches, edef == null ? null : compileFunctionBody(edef));
+		return RubyCase(scrutinee, branches, edef == null ? null : compileBody(edef));
 	}
 
 	/** Applies request-local runtime requirements reported by exception lowering. **/
@@ -6417,7 +6417,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (_ in 0...result.coreRuntimeUseCount) {
 			markCoreRuntimeUse();
 		}
-		return result.expr;
+		return RubyKernelCallLowering.qualifyRaise(result.expr, shadowedKernelNames);
 	}
 
 	static function renderStatements(statements:Array<RubyStatement>):Array<String> {

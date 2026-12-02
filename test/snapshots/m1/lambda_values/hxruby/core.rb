@@ -752,6 +752,14 @@ module HXRuby
     value
   end
 
+  # A compiled `object.field = value` on a structure-typed value. A write through
+  # null is an error on every Haxe target; only Reflect.setField ignores it.
+  def set_field(object, field, value)
+    raise NoMethodError, "Null access: cannot set field #{field} of nil" if object.nil?
+
+    reflect_set_field(object, field, value)
+  end
+
   def reflect_get_property(object, field)
     name = reflect_member_name(object, field)
     getter = "get_#{name}"
