@@ -3,6 +3,7 @@ $LOAD_PATH.unshift(__dir__)
 require "active_job/railtie"
 require_relative "app/lib/railshx/runtime/hxruby/core"
 require_relative "app/lib/railshx/runtime/hxruby/hx_exception"
+require_relative "app/lib/railshx/runtime/haxe_std/haxe/log"
 require_relative "app/jobs/discard_probe_job"
 require_relative "app/jobs/retry_probe_job"
 require_relative "app/jobs/send_welcome_email_job"
