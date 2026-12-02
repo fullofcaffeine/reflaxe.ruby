@@ -27,10 +27,11 @@ Rails.application.routes.draw do
   resources :draft_posts, controller: "posts", only: [:new]
   resource :profile, controller: "profiles", only: [:show, :update]
   namespace :admin do
-    get "posts/audit", to: "admin/posts#audit", as: :admin_post_audit
+    get "posts/audit", to: "posts#audit", as: :admin_post_audit
+    get "reports", to: "legacy/reports#index", as: :admin_legacy_reports
   end
   scope "/api", module: "api", as: :api do
-    get "status", to: "health#show", as: :status
+    get "status", to: "/health#show", as: :status
   end
   controller "health" do
     get "up", to: "health#show", as: :health

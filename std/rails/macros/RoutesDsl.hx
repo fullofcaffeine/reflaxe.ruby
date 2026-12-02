@@ -7,6 +7,7 @@ import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsArtifactNamespace;
 
 typedef ResourceOptions = {
 	only:Array<String>,
@@ -59,7 +60,7 @@ class RoutesDsl {
 	public static macro function externalTo(target:Expr):Expr {
 		#if macro
 		var parsed = externalTargetLiteral(target, "externalTo");
-		return macro @:pos(target.pos) rails.routing.RouteTarget.to($v{parsed.controller}, $v{parsed.action});
+		return macro @:pos(target.pos) rails.routing.RouteTarget.external($v{parsed.controller}, $v{parsed.action});
 		#else
 		return macro null;
 		#end
@@ -838,17 +839,12 @@ class RoutesDsl {
 		if (external != null) {
 			return external;
 		}
-		var segments = classType.pack.copy();
-		if (segments.length > 0 && segments[0] == "controllers") {
-			segments.shift();
-		}
-		var name = classType.name;
-		var suffix = "Controller";
-		if (StringTools.endsWith(name, suffix)) {
-			name = name.substr(0, name.length - suffix.length);
-		}
-		segments.push(RubyNaming.fileName(name));
-		return segments.join("/");
+		// Same package rule as the compiler's output path and constant, so the
+		// target names the class Rails loads: `controllers.admin.PostsController`
+		// is `Admin::PostsController`, addressed by routes as `admin/posts`.
+		var path = RailsArtifactNamespace.relativePath(classType.pack, "controllers", classType.name);
+		var suffix = "_controller";
+		return StringTools.endsWith(path, suffix) ? path.substr(0, path.length - suffix.length) : path;
 	}
 
 	static function modelRouteName(classType:ClassType):String {

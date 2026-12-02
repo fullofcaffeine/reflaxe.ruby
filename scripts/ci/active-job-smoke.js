@@ -67,6 +67,9 @@ for (const file of [
   "app/lib/railshx/generated/main.rb",
   "app/lib/railshx/runtime/hxruby/core.rb",
   "app/lib/railshx/runtime/hxruby/hx_exception.rb",
+  // The job calls `trace`, which reaches Ruby as `Haxe::Log.trace`.
+  "app/lib/railshx/runtime/haxe_std/haxe/log.rb",
+  "config/initializers/railshx_haxe_std.rb",
   "run.rb",
 ]) {
   const fullPath = join(outputDir, file);
@@ -364,6 +367,8 @@ function writeInvalidLifecycleFixture() {
 function materializeRuntimeRailsApp() {
   mkdirSync(runtimeAppDir, { recursive: true });
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
+  // The generated initializer loads the compiled Haxe std types (`Haxe::Log`).
+  copyTree(join(outputDir, "config"), join(runtimeAppDir, "config"));
 
   writeFile("Gemfile", `source "https://rubygems.org"
 

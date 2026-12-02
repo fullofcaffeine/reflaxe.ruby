@@ -135,6 +135,8 @@ for (const forbidden of [/ChannelRef/, /def self\.client/, /def client/]) {
   }
 }
 
+assertNamespacedChannelNameParity();
+
 const mainRuby = readFileSync(join(outputDir, "app", "lib", "railshx", "generated", "main.rb"), "utf8");
 if (!/TodosChannel\.announce\("open", "Typed cable payload"\)/.test(mainRuby)) {
   fail("ActionCable main output missing typed broadcast call.");
@@ -400,6 +402,75 @@ stage("runtime channel tests", () => run("bundle", ["exec", "rails", "test"], {
 }));
 
 console.log("[action-cable] OK");
+
+// Why: the server constant comes from the Ruby compiler
+// (reflaxe.ruby.rails.RailsArtifactNamespace), but the browser channel name
+// comes from a copy of that rule in rails.macros.ChannelMacro, because client
+// builds do not load the Ruby compiler classpath. A subscription only reaches
+// the channel when both agree, so one namespaced channel is compiled both ways.
+function assertNamespacedChannelNameParity() {
+  const sourceDir = join(jsWorkDir, "namespaced_channel_src");
+  const rubyOut = join(jsWorkDir, "namespaced_channel_ruby");
+  const jsOut = join(jsWorkDir, "namespaced_channel.js");
+  mkdirSync(join(sourceDir, "channels", "admin_area"), { recursive: true });
+  writeFileSync(join(sourceDir, "channels", "admin_area", "AuditChannel.hx"), [
+    "package channels.admin_area;",
+    "",
+    "import rails.action_cable.Channel;",
+    "",
+    "typedef AuditParams = {",
+    "\tvar room:String;",
+    "}",
+    "",
+    "typedef AuditBroadcast = {",
+    "\tvar title:String;",
+    "}",
+    "",
+    "@:railsChannel",
+    "class AuditChannel extends Channel<AuditParams, AuditBroadcast> {",
+    "\tpublic function subscribed():Void {}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "NamespacedServerMain.hx"), [
+    "import channels.admin_area.AuditChannel;",
+    "",
+    "class NamespacedServerMain {",
+    "\tstatic function main():Void {",
+    "\t\tvar channel:Class<AuditChannel> = AuditChannel;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "NamespacedClientMain.hx"), [
+    "import channels.admin_area.AuditChannel;",
+    "import rails.action_cable.Consumer;",
+    "",
+    "class NamespacedClientMain {",
+    "\tstatic function main():Void {",
+    "\t\tAuditChannel.client.subscribe(Consumer.create(), {room: \"a\"}, {",
+    "\t\t\tconnected: function():Void {},",
+    "\t\t\tdisconnected: function():Void {},",
+    "\t\t\treceived: function(payload):Void {}",
+    "\t\t});",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  compileActionCable(rubyOut, { classPath: sourceDir, main: "NamespacedServerMain" });
+  const channelPath = join(rubyOut, "app", "channels", "admin_area", "audit_channel.rb");
+  if (!existsSync(channelPath)) {
+    fail("Namespaced ActionCable channel was not written to app/channels/admin_area/audit_channel.rb.");
+  }
+  const constant = /^class (\S+) < ActionCable::Channel::Base$/m.exec(readFileSync(channelPath, "utf8"))?.[1];
+  if (constant !== "AdminArea::AuditChannel") {
+    fail(`Namespaced ActionCable channel declared ${constant}, expected AdminArea::AuditChannel.`);
+  }
+  run("haxe", ["-cp", join(root, "std"), "-cp", sourceDir, "-main", "NamespacedClientMain", "-js", jsOut, "--dce=full"]);
+  if (!readFileSync(jsOut, "utf8").includes(`channel: "${constant}"`)) {
+    fail(`ActionCable client channel name does not match the server constant ${constant}; keep ChannelMacro in step with RailsArtifactNamespace.`);
+  }
+}
 
 function compileActionCable(targetDir, options = {}) {
   const args = [

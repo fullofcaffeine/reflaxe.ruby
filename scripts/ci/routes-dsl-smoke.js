@@ -59,6 +59,12 @@ if (
   console.error("[routes-dsl] route manifest did not record the DeviseHx deviseFor semantic contract.");
   process.exit(1);
 }
+const adminNamespaceTargets = (routeManifest.declarations.find((decl) => decl.kind === "namespace" && decl.name === "admin")?.children ?? [])
+  .map((decl) => decl.target);
+if (JSON.stringify(adminNamespaceTargets) !== JSON.stringify(["admin/posts#audit", "admin/legacy/reports#index"])) {
+  console.error(`[routes-dsl] route manifest must record absolute targets inside namespace :admin, got ${JSON.stringify(adminNamespaceTargets)}.`);
+  process.exit(1);
+}
 const adminDeviseDecls = routeManifest.declarations.filter((decl) => decl.kind === "deviseFor" && decl.resource === "admins");
 if (
   adminDeviseDecls.length !== 2
@@ -110,9 +116,16 @@ for (const expected of [
   'resource :profile, controller: "profiles", only: [:show, :update]',
   'resource :legacy_profile, controller: "profiles", only: [:show]',
   "namespace :admin do",
-  '  get "posts/audit", to: "admin/posts#audit", as: :admin_post_audit',
+  // Targets are printed relative to the enclosing Rails module: inside
+  // `namespace :admin`, "posts" is Admin::PostsController, and "/health"
+  // escapes `module: "api"` to the top-level HealthController.
+  '  get "posts/audit", to: "posts#audit", as: :admin_post_audit',
+  // An externalTo literal prints as written; Rails reads it relative to the
+  // namespace (Admin::Legacy::ReportsController). The manifest check below
+  // requires the absolute form that `rails routes` reports.
+  '  get "reports", to: "legacy/reports#index", as: :admin_legacy_reports',
   'scope "/api", module: "api", as: :api do',
-  '  get "status", to: "health#show", as: :status',
+  '  get "status", to: "/health#show", as: :status',
   'controller "health" do',
   '  get "up", to: "health#show", as: :health',
 ]) {
@@ -836,6 +849,7 @@ function writeValidFixture() {
     "\t\tresource(resourceName(\"legacy_profile\"), ProfilesController, {only: [show]});",
     "\t\tnamespace(\"admin\", {",
     "\t\t\tget(\"posts/audit\", to(AdminPostsController, audit), {asName: routeName(\"admin_post_audit\")});",
+    "\t\t\tget(\"reports\", externalTo(\"legacy/reports#index\"), {asName: routeName(\"admin_legacy_reports\")});",
     "\t\t});",
     "\t\tscope(\"/api\", {moduleName: \"api\", asName: routeName(\"api\")}, {",
     "\t\t\tget(\"status\", to(HealthController, show), {asName: routeName(\"status\")});",
