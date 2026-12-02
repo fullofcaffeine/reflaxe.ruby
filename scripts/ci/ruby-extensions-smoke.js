@@ -125,17 +125,17 @@ for (const file of ["legacy_post.rb", "sluggable_instance.rb", "slug_search_clas
 }
 
 const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
-assertOrdered(runRuby, [
-  'require_relative "./support/extensions"',
-  'require_relative "hxruby/core"',
-  'require_relative "haxe_authored_class_methods"',
-  'require_relative "haxe_authored_decorated"',
-  'require_relative "haxe_module_post"',
-  'require_relative "haxe_only_library"',
-  'require_relative "haxe_owned_post"',
-  'require_relative "haxe_raw_backed_post"',
-  'require_relative "main"',
-]);
+// run.rb loads class files in Haxe initialization order, not alphabetically,
+// so this checks only the orders that Ruby needs: the support requires come
+// first, and a Haxe-authored module loads before the class that includes or
+// extends it. The other files only have to be present.
+assertOrdered(runRuby, ['require_relative "./support/extensions"', 'require_relative "hxruby/core"', 'require_relative "haxe_authored_decorated"']);
+for (const mixin of ["haxe_authored_class_methods", "haxe_authored_decorated"]) {
+  assertOrdered(runRuby, ['require_relative "hxruby/core"', `require_relative "${mixin}"`, 'require_relative "haxe_module_post"']);
+}
+for (const file of ["haxe_only_library", "haxe_owned_post", "haxe_raw_backed_post", "main"]) {
+  assertOrdered(runRuby, ['require_relative "hxruby/core"', `require_relative "${file}"`]);
+}
 
 const ownedRuby = readFileSync(join(outputDir, "haxe_owned_post.rb"), "utf8");
 for (const expected of [

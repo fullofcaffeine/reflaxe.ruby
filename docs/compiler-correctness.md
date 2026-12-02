@@ -137,6 +137,11 @@ keeps the Haxe order in pure Ruby output:
   initializes the classes (modules sorted by path, dependencies first). Before
   a class with initializers, it loads every class that those initializers can
   run code of.
+- **Class body needs.** A superclass, an interface, and a Haxe-authored
+  module named by `@:rubyInclude`, `@:rubyPrepend`, or `@:rubyExtend` load
+  before the class that names them. The file of a private type is nested
+  under its module's class (`owner/helper.rb` reopens `class Owner`), so the
+  owner file loads first; otherwise Ruby raises "superclass mismatch".
 - **Requires.** A class file requires the classes and enums that its
   initializer expressions name. The names come from the typed expression. A
   file is required only if the build emitted it.

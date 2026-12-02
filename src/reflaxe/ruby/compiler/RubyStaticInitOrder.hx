@@ -2,6 +2,7 @@ package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
 import haxe.ds.ArraySort;
+import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
 import reflaxe.ruby.RequireRegistry;
@@ -46,7 +47,7 @@ private typedef InitNode = {
 	/** True when at least one static variable has a typed initializer. **/
 	var hasInits:Bool;
 
-	/** Superclass and interfaces: Ruby needs them before the class body opens. **/
+	/** Superclass, interfaces, mixin modules, and the class a nested type reopens: all load first. **/
 	var hierarchy:Array<String>;
 
 	/** Dependencies written in the initializer expressions themselves. **/
@@ -240,7 +241,9 @@ class RubyStaticInitOrder {
 		lines for `emittedPaths` and the calls of the deferred initializers.
 
 		Files that are not classes (enums, abstract shells) load first: they
-		run no code that needs another type. Classes follow in Haxe
+		run no code that needs another type. One that is nested in a class
+		loads right after the file of that class (see `ownerPath`). Classes
+		follow in Haxe
 		initialization order; before a class with inline initializers, and
 		before the call of a deferred initializer, every class that the
 		initializers can reach is loaded. Rails output keeps the earlier
@@ -253,6 +256,16 @@ class RubyStaticInitOrder {
 			return [for (path in remaining) requireLine(path, quote)];
 		}
 		var known = plan(pureRuby);
+		// A nested enum or abstract shell loads right after its owner class.
+		var classPaths = [for (node in known) rubyPath(node.type.pack, node.type.name)];
+		var nested:Map<String, Array<String>> = [];
+		for (path in remaining.copy()) {
+			var owner = classPaths.indexOf(path) == -1 ? ownerPath(path, candidate -> remaining.indexOf(candidate) != -1) : null;
+			if (owner != null && classPaths.indexOf(owner) != -1) {
+				remaining.remove(path);
+				nested.set(owner, (nested.get(owner) ?? []).concat([path]));
+			}
+		}
 		var classLines:Array<String> = [];
 		var loaded:Map<String, Bool> = [];
 		function load(node:InitNode):Void {
@@ -268,8 +281,12 @@ class RubyStaticInitOrder {
 					load(known.get(key));
 				}
 			}
-			if (remaining.remove(rubyPath(node.type.pack, node.type.name))) {
-				classLines.push(requireLine(rubyPath(node.type.pack, node.type.name), quote));
+			var path = rubyPath(node.type.pack, node.type.name);
+			if (remaining.remove(path)) {
+				classLines.push(requireLine(path, quote));
+				for (child in nested.get(path) ?? []) {
+					classLines.push(requireLine(child, quote));
+				}
 			}
 		}
 		for (node in initOrder) {
@@ -284,6 +301,27 @@ class RubyStaticInitOrder {
 			}
 		}
 		return [for (path in remaining) requireLine(path, quote)].concat(classLines);
+	}
+
+	/**
+		Finds the file of the class that a nested file reopens, or null.
+
+		A private type of module `pkg.Owner` is written to `pkg/owner/x.rb` and
+		opens `class Owner` to hold its constant. Ruby raises "superclass
+		mismatch" when that file loads before `pkg/owner.rb` declares the
+		superclass, so the owner file must load first. The owner is the nearest
+		directory of `path` that has a file of the same name.
+	**/
+	static function ownerPath(path:String, exists:String->Bool):Null<String> {
+		var slash = path.lastIndexOf("/");
+		while (slash > 0) {
+			path = path.substr(0, slash);
+			if (exists(path + ".rb")) {
+				return path + ".rb";
+			}
+			slash = path.lastIndexOf("/");
+		}
+		return null;
 	}
 
 	static function requireLine(path:String, quote:String->String):String {
@@ -339,8 +377,13 @@ class RubyStaticInitOrder {
 			}
 		}
 		nodes = built;
+		var byPath:Map<String, InitNode> = [for (node in ordered) rubyPath(node.type.pack, node.type.name) => node];
 		for (node in ordered) {
 			analyze(node, built);
+			var owner = byPath.get(ownerPath(rubyPath(node.type.pack, node.type.name), path -> byPath.exists(path)) ?? "");
+			if (owner != null) {
+				addKnown(node.hierarchy, owner.type, node, built);
+			}
 		}
 		// Haxe visits modules sorted by path and keeps the declaration order
 		// inside a module; the stable sort keeps the latter.
@@ -381,6 +424,7 @@ class RubyStaticInitOrder {
 		for (implemented in type.interfaces) {
 			addKnown(node.hierarchy, implemented.t.get(), node, known);
 		}
+		addMixins(node, known);
 		// Haxe walks the static fields in name order.
 		var fields = type.statics.get().copy();
 		fields.sort((a, b) -> Reflect.compare(a.name, b.name));
@@ -414,6 +458,30 @@ class RubyStaticInitOrder {
 			var dependencies = dependenciesOf(initializer);
 			node.direct = node.direct.concat(dependencies);
 			follow(dependencies);
+		}
+	}
+
+	/**
+		Adds the Haxe-authored modules that the class body includes, prepends,
+		or extends (`@:rubyInclude(Module)` and its siblings). The class body
+		names their constants, so they load first, like a superclass. The
+		metadata holds an untyped path: it is matched by full path, or by name
+		inside the module of the class, as `RubyCompiler` resolves it. An extern
+		contract has no node with a file and adds nothing.
+	**/
+	static function addMixins(node:InitNode, known:Map<String, InitNode>):Void {
+		for (metaName in [":rubyInclude", ":rubyPrepend", ":rubyExtend"]) {
+			for (entry in node.type.meta.extract(metaName)) {
+				if (entry.params == null || entry.params.length == 0) {
+					continue;
+				}
+				var path = ExprTools.toString(entry.params[0]);
+				for (candidate in known) {
+					if (candidate.key == path || (candidate.type.name == path && candidate.type.module == node.type.module)) {
+						addKnown(node.hierarchy, candidate.type, node, known);
+					}
+				}
+			}
 		}
 	}
 

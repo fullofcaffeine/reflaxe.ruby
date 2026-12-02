@@ -2416,7 +2416,7 @@
     {
       "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::lateStatements::RubyRawStatement::1",
       "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
-      "line": 166,
+      "line": 167,
       "column": 47,
       "token": "RubyRawStatement",
       "function": "lateStatements",
