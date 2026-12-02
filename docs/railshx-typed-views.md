@@ -50,6 +50,7 @@ fails during Haxe compilation.
 | Templates and layouts | `Template.of(ViewClass)` and `Template.layout(ViewClass)` prove that a Haxe-owned view class exists and owns a template path. |
 | Partials and components | Typed locals objects and `Component<TLocals>` contracts catch missing or wrongly typed composition inputs and invalid slot names. |
 | Routes and model/form fields | Generated route helpers and model field refs replace many repeated strings and catch supported rename or schema drift. |
+| Script and URL sinks | A `String` expression is rejected in `<script>`/`<style>` bodies, `javascript_tag` content, `on*` handlers, and URL positions such as `href` or `<link_to url=...>`. Literals, route helpers, `SafeUrl`, and `TrustedScript` are accepted. |
 | Existing ERB | `Template.existing(...)` and `Component.existing(...)` check discoverable Rails-owned files while keeping their Haxe locals boundary typed. |
 
 The compiler then emits recognizable Rails constructs such as `render partial:`,
@@ -102,6 +103,34 @@ The runtime model is deliberately different.
 RailsHx components are typed partial composition over ActionView. See
 [RailsHx Components](railshx-components-guide.md) for typed locals and captured
 slot content.
+
+## Script And URL Sinks
+
+Rails HTML-escapes `<%= value %>`. That protects element text and ordinary
+attribute values. It does not protect a value that the browser reads as script
+or as a URL, so HHX fails closed there:
+
+```haxe
+// Rejected: each of these puts a String where the browser runs script.
+<script>window.name = "${locals.name}";</script>
+<javascript_tag content=${locals.code} />
+<button onclick=${locals.code}>Run</button>
+<a href=${locals.website}>Website</a>
+<link_to text="Website" url=${locals.website} />
+
+// Accepted.
+<script>window.ready = true;</script>
+<button data-name=${locals.name} onclick="greet(this.dataset.name)">Greet</button>
+<link_to text="Todos" url=${Routes.todosPath()} />
+<a href=${"/todos/" + locals.slug}>Todo</a>
+<a href=${SafeUrl.checked(locals.website)}>Website</a>
+```
+
+`SafeUrl.checked(value)` adds a runtime scheme allow-list and renders `"#"` for
+anything else, such as a `javascript:` URL. `SafeUrl.unchecked(value)` and
+`TrustedScript.unchecked(value)` are the named escape hatches; the compiler
+erases them. The full rule table is in
+[the escape-hatch audit](railshx-escape-hatch-security-audit.md#sinks-that-html-escaping-does-not-protect).
 
 ## Honest Limits
 

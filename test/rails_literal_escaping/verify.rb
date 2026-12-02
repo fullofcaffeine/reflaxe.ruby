@@ -164,6 +164,78 @@ else
   puts "[rails-literal-escaping] Erubi #{Erubi::VERSION} render checked"
 end
 
+# --- URL sinks: `SafeUrl.checked` is a runtime scheme allow-list. ---
+#
+# The compiler rejects a plain String at a URL sink, so user data reaches one
+# only through `SafeUrl.checked(...)`. Render the generated template with
+# hostile and ordinary values and read back the href that the browser would see.
+class SinkContext
+  attr_reader :website
+
+  def initialize(website)
+    @website = website
+  end
+
+  def note_slug
+    "first"
+  end
+
+  def reviewed_script
+    "window.reviewed = true"
+  end
+
+  def hostile_notes_path
+    "/hostile_notes"
+  end
+
+  def javascript_tag(content)
+    "<script>#{content}</script>"
+  end
+
+  def highlight(text, _phrase, sanitize:)
+    text
+  end
+
+  def link_to(text, url, title:)
+    "<a id=\"checked-link\" href=\"#{CGI.escapeHTML(url)}\" title=\"#{title}\">#{text}</a>"
+  end
+
+  def sink_binding
+    binding
+  end
+end
+
+sink_source = File.read(File.join(app_dir, "app/views/hostile/_allowed_sinks.html.erb"))
+sink_href = lambda do |html, id|
+  match = html.match(/<a id="#{Regexp.escape(id)}" href="([^"]*)"/)
+  match && CGI.unescapeHTML(match[1])
+end
+{
+  "https://example.com/a?b=1" => "https://example.com/a?b=1",
+  "HTTP://example.com" => "HTTP://example.com",
+  "/hostile/1" => "/hostile/1",
+  "#top" => "#top",
+  "?page=2" => "?page=2",
+  "mailto:ada@example.com" => "mailto:ada@example.com",
+  "tel:+15550100" => "tel:+15550100",
+  "javascript:alert(1)" => "#",
+  "JaVaScRiPt:alert(1)" => "#",
+  " javascript:alert(1)" => "#",
+  "\njavascript:alert(1)" => "#",
+  "java\tscript:alert(1)" => "#",
+  "vbscript:msgbox(1)" => "#",
+  "data:text/html,alert(1)" => "#",
+  "relative/path" => "#",
+  "" => "#"
+}.each do |website, expected|
+  html = ERB.new(sink_source, trim_mode: "-").result(SinkContext.new(website).sink_binding)
+  check("SafeUrl.checked href for #{website.inspect}", expected, sink_href.call(html, "checked-href"))
+  check("SafeUrl.checked link_to url for #{website.inspect}", expected, sink_href.call(html, "checked-link"))
+  check("SafeUrl.unchecked href for #{website.inspect}", website, sink_href.call(html, "unchecked-href"))
+  check("route helper href for #{website.inspect}", "/hostile_notes", sink_href.call(html, "route-href"))
+  check("literal-prefixed href for #{website.inspect}", "/hostile/first", sink_href.call(html, "prefixed-href"))
+end
+
 # --- Migration: record what the migration DSL receives. ---
 MIGRATION_LOG = { defaults: [], executes: [] }
 
@@ -294,4 +366,4 @@ unless $failures.empty?
   $failures.each { |failure| warn "  - #{failure}" }
   exit 1
 end
-puts "[rails-literal-escaping] Ruby checks passed: ERB render, hand-built markup, migration, routes, model, generated test"
+puts "[rails-literal-escaping] Ruby checks passed: ERB render, hand-built markup, URL sink allow-list, migration, routes, model, generated test"

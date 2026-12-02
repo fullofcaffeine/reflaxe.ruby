@@ -2,6 +2,7 @@ import migrations.CreateHostileNotes;
 import models.HostileAccount;
 import routes.HostileRoutes;
 import test_haxe.models.HostileLiteralHaxeTest;
+import views.AllowedSinkView;
 import views.HandBuiltMarkupView;
 import views.HostileLiteralView;
 
@@ -22,6 +23,7 @@ class Main {
 		var test:Class<HostileLiteralHaxeTest> = HostileLiteralHaxeTest;
 		var handBuilt:Class<HandBuiltMarkupView> = HandBuiltMarkupView;
 		var model:Class<HostileAccount> = HostileAccount;
-		Sys.println(view != null && migration != null && routes != null && test != null && handBuilt != null && model != null);
+		var sinks:Class<AllowedSinkView> = AllowedSinkView;
+		Sys.println(view != null && migration != null && routes != null && test != null && handBuilt != null && model != null && sinks != null);
 	}
 }
