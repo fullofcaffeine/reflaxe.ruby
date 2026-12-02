@@ -12,8 +12,8 @@
       "fixture": "area_arr_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "Array gaps: join and + print null elements as empty in ruby_first, a whole-number Float prints as 1.0, indexOf and == compare by value, and an unstable sort gives another order.",
-      "bead": "haxe_ruby-jlqg.15"
+      "reason": "Array gaps: join and + print a null element as empty text, a whole-number Float prints as 1.0, and an unstable sort gives another order.",
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_evalorder_gaps",
