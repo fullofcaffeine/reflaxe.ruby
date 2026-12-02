@@ -11,17 +11,17 @@ class Main
   end
   def self.main()
     count = 2
-    puts(HXRuby.stringify(NativeInterop.describe(name: "ruby", count: 2)))
-    puts(HXRuby.stringify(NativeInterop.describe_optional(name: "inline", count: 3)))
+    print(HXRuby.stringify(NativeInterop.describe(name: "ruby", count: 2)), "\n")
+    print(HXRuby.stringify(NativeInterop.describe_optional(name: "inline", count: 3)), "\n")
     stored = {"name" => "stored", "count" => 4, "label" => nil}
-    puts(HXRuby.stringify(NativeInterop.describe_optional(count: stored["count"], name: stored["name"], **(stored.key?("label") ? {label_text: stored["label"]} : {}))))
+    print(HXRuby.stringify(NativeInterop.describe_optional(count: stored["count"], name: stored["name"], **(stored.key?("label") ? {label_text: stored["label"]} : {}))), "\n")
     describe_value = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
       keyword_options = haxe_args.delete_at(0)
       NativeInterop.describe_optional(count: keyword_options["count"], name: keyword_options["name"], **(keyword_options.key?("label") ? {label_text: keyword_options["label"]} : {}))
     end
-    puts(HXRuby.stringify(describe_value.call({"name" => "captured", "count" => 5})))
-    puts(HXRuby.stringify(NativeInterop.describe_details(name: "ruby", tags: [:fast, :typed], count: count)))
+    print(HXRuby.stringify(describe_value.call({"name" => "captured", "count" => 5})), "\n")
+    print(HXRuby.stringify(NativeInterop.describe_details(name: "ruby", tags: [:fast, :typed], count: count)), "\n")
     NativeInterop.each([1, 2]) { |value| puts(HXRuby.stringify(value)) }
     each_value = ->(*haxe_args__hx1) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
@@ -33,10 +33,10 @@ class Main
       Kernel.print("item=")
       puts(HXRuby.stringify(value__hx2))
     end
-    puts(HXRuby.stringify(NativeInterop.accept_symbol(:ready)))
-    puts(HXRuby.stringify(NativeInterop.accept_symbol(:"\#{literal}")))
+    print(HXRuby.stringify(NativeInterop.accept_symbol(:ready)), "\n")
+    print(HXRuby.stringify(NativeInterop.accept_symbol(:"\#{literal}")), "\n")
     dynamic_symbol_name = "dynamic"
-    puts(HXRuby.stringify(NativeInterop.accept_symbol(dynamic_symbol_name.to_sym())))
+    print(HXRuby.stringify(NativeInterop.accept_symbol(dynamic_symbol_name.to_sym())), "\n")
     Kernel.puts("kernel")
   end
 end

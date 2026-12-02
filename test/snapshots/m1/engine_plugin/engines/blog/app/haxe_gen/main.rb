@@ -9,7 +9,7 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
-    puts(HXRuby.stringify(BlogEngine::Services::EngineGreeting.message("host app")))
+    print(HXRuby.stringify(BlogEngine::Services::EngineGreeting.message("host app")), "\n")
   end
 end
 if __FILE__ == $PROGRAM_NAME

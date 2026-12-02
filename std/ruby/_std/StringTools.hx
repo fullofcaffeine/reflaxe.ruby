@@ -89,8 +89,11 @@ class StringTools {
 		return untyped __ruby__("URI.encode_www_form_component({0}.to_s)", s);
 	}
 
+	// The direct call below is replaced by the compiler lowering
+	// (RubyStringLowering.urlDecode), so this method value and a direct call
+	// share one decision: a malformed `%` is dropped, as on the interpreter.
 	public static function urlDecode(s:String):String {
-		return untyped __ruby__("CGI.unescape({0}.to_s)", s);
+		return StringTools.urlDecode(s);
 	}
 
 	public static function fastCodeAt(s:String, index:Int):Int {

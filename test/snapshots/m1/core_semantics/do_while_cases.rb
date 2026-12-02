@@ -21,7 +21,7 @@ class DoWhileCases
     begin
       log = (log + "body")
     end while (0 > 0)
-    puts(HXRuby.stringify(("do-while empty queue: " + log)))
+    print(HXRuby.stringify(("do-while empty queue: " + log)), "\n")
     step = 0
     begin
       step = (step + 1)

@@ -80,6 +80,6 @@ class AnonFieldCases
     end
     loose_now = HXRuby.set_field(loose, "n", (HXRuby.reflect_field(loose, "n") + 1))
     loose_end = HXRuby.reflect_field(loose, "n")
-    puts(HXRuby.stringify(((((("dynamic field: old=" + HXRuby.stringify(loose_old)) + " now=") + HXRuby.stringify(loose_now)) + " n=") + HXRuby.stringify(loose_end))))
+    print(HXRuby.stringify(((((("dynamic field: old=" + HXRuby.stringify(loose_old)) + " now=") + HXRuby.stringify(loose_now)) + " n=") + HXRuby.stringify(loose_end))), "\n")
   end
 end

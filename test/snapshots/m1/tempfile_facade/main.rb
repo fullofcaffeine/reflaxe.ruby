@@ -16,7 +16,7 @@ class Main
       file.flush()
       puts(HXRuby.stringify(file.size()))
       puts(HXRuby.stringify(file.rewind()))
-      puts(HXRuby.stringify(file.read()))
+      print(HXRuby.stringify(file.read()), "\n")
       file.path()
     end
     puts(HXRuby.stringify((!File.exist?(scoped_path))))
@@ -43,7 +43,7 @@ class Main
     explicit.flush()
     puts(HXRuby.stringify(explicit.size()))
     puts(HXRuby.stringify(explicit.rewind()))
-    puts(HXRuby.stringify(explicit.read()))
+    print(HXRuby.stringify(explicit.read()), "\n")
     puts(HXRuby.stringify(explicit.closed?()))
     explicit.close!()
     puts(HXRuby.stringify(explicit.closed?()))

@@ -63,9 +63,9 @@ class LoopSwitchCases
     return ((text || "null") + "!")
   end
   def self.run()
-    puts(HXRuby.stringify(("loop switch break/continue: " + HXRuby.stringify(LoopSwitchCases.collect([1, 2, 3, 4])))))
-    puts(HXRuby.stringify(((((("loop switch return: " + (LoopSwitchCases.first_match(3) || "null")) + " ") + (LoopSwitchCases.first_match(2) || "null")) + " ") + (LoopSwitchCases.first_match(8) || "null"))))
-    puts(HXRuby.stringify(((("while switch: " + (LoopSwitchCases.countdown(3) || "null")) + " ") + (LoopSwitchCases.countdown(8) || "null"))))
-    puts(HXRuby.stringify(((("diverging branch value: " + (LoopSwitchCases.or_default(nil) || "null")) + " ") + (LoopSwitchCases.or_default("given") || "null"))))
+    print(HXRuby.stringify(("loop switch break/continue: " + HXRuby.stringify(LoopSwitchCases.collect([1, 2, 3, 4])))), "\n")
+    print(HXRuby.stringify(((((("loop switch return: " + (LoopSwitchCases.first_match(3) || "null")) + " ") + (LoopSwitchCases.first_match(2) || "null")) + " ") + (LoopSwitchCases.first_match(8) || "null"))), "\n")
+    print(HXRuby.stringify(((("while switch: " + (LoopSwitchCases.countdown(3) || "null")) + " ") + (LoopSwitchCases.countdown(8) || "null"))), "\n")
+    print(HXRuby.stringify(((("diverging branch value: " + (LoopSwitchCases.or_default(nil) || "null")) + " ") + (LoopSwitchCases.or_default("given") || "null"))), "\n")
   end
 end

@@ -9,8 +9,8 @@ class Main
     {instance: [], static: ["chained", "main"]}
   end
   def self.main()
-    puts(HXRuby.stringify(Main.chained("Typed Ruby, written in Haxe")))
-    puts(HXRuby.stringify(Main.chained("A second, longer receiver that the 48 and 64 character limits shorten")))
+    print(HXRuby.stringify(Main.chained("Typed Ruby, written in Haxe")), "\n")
+    print(HXRuby.stringify(Main.chained("A second, longer receiver that the 48 and 64 character limits shorten")), "\n")
   end
   def self.chained(value)
     return HXRuby.string_substr(HXRuby.string_substring(HXRuby.string_substr(HXRuby.string_substr(HXRuby.string_substring(HXRuby.string_substr(HXRuby.string_substr(HXRuby.string_substring(HXRuby.string_substr(HXRuby.string_substr(HXRuby.string_substring(HXRuby.string_substr(HXRuby.string_substr(HXRuby.string_substring(HXRuby.string_substr(HXRuby.string_substr(HXRuby.string_substring(HXRuby.string_substr(HXRuby.string_substr(HXRuby.string_substring(HXRuby.string_substr(HXRuby.string_substr(HXRuby.string_substring(HXRuby.string_substr(value.upcase(), 1).downcase(), 0, 64), 0, 48).upcase(), 1).downcase(), 0, 64), 0, 48).upcase(), 1).downcase(), 0, 64), 0, 48).upcase(), 1).downcase(), 0, 64), 0, 48).upcase(), 1).downcase(), 0, 64), 0, 48).upcase(), 1).downcase(), 0, 64), 0, 48).upcase(), 1).downcase(), 0, 64), 0, 48).upcase(), 1).downcase(), 0, 64), 0, 48)

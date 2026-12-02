@@ -29,7 +29,7 @@ class User < ApplicationRecord
     return (self.role == "admin")
   end
   def initials()
-    trimmed = self.name.strip()
+    trimmed = self.name.gsub(/\A[\t-\r ]+|[\t-\r ]+\z/, "")
     return ((trimmed == "") ? "?" : HXRuby.string_substr(trimmed, 0, 1).upcase())
   end
 end

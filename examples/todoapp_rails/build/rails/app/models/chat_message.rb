@@ -17,7 +17,7 @@ class ChatMessage < ApplicationRecord
   end
   def normalize_body()
     if (self.body != nil)
-      self.body = self.body.strip()
+      self.body = self.body.gsub(/\A[\t-\r ]+|[\t-\r ]+\z/, "")
     end
   end
   def self.latest()

@@ -3,6 +3,7 @@ package reflaxe.ruby.compiler;
 #if (macro || reflaxe_runtime)
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
+import haxe.macro.Type.TypedExpr;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.ast.RubyASTChildren;
@@ -62,6 +63,43 @@ class RubyKernelCallLowering {
 	/** Builds `name(args)`, or `Kernel.name(args)` when `name` is shadowed. **/
 	public static function call(name:String, args:Array<RubyExpr>, shadowed:Array<String>):RubyExpr {
 		return RubyCall(shadowed.indexOf(name) == -1 ? null : RubyConstantPath("Kernel"), name, args);
+	}
+
+	/**
+		Builds `Sys.println(value)` from the already stringified `text`.
+
+		Haxe always writes the text and then one newline. Ruby `puts` writes no
+		newline of its own when the text already ends in one, so `puts("a\n")`
+		prints one line where Haxe prints two. `puts` is therefore kept only when
+		`value` is proved not to end in a newline; every other value becomes
+		`print(text, "\n")`, which is plain Ruby and always adds the newline.
+	**/
+	public static function println(value:TypedExpr, text:RubyExpr, shadowed:Array<String>):RubyExpr {
+		return endsWithoutNewline(value) ? call("puts", [text], shadowed) : call("print", [text, RubyString("\n")], shadowed);
+	}
+
+	/**
+		True when the text of `expr` cannot end in a newline: a literal that does
+		not, a number or Bool (their text has no newline), `Std.string` of such a
+		value, or a `+` whose right side is one. Anything else may end in one.
+	**/
+	static function endsWithoutNewline(expr:TypedExpr):Bool {
+		return switch (expr.expr) {
+			case TConst(TString(text)): !StringTools.endsWith(text, "\n");
+			case TConst(_): true;
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): endsWithoutNewline(inner);
+			case TBinop(OpAdd, _, right): endsWithoutNewline(right);
+			case TCall({expr: TField(_, FStatic(_.toString() => "Std", _.get().name => "string"))}, [inner]): endsWithoutNewline(inner);
+			case _: isNumberOrBool(expr.t);
+		}
+	}
+
+	static function isNumberOrBool(type:haxe.macro.Type):Bool {
+		return switch (haxe.macro.TypeTools.follow(type)) {
+			case TAbstract(_.toString() => "Null", [inner]): isNumberOrBool(inner);
+			case TAbstract(_.toString() => name, []): name == "Int" || name == "Float" || name == "Bool";
+			case _: false;
+		}
 	}
 
 	/** Builds the `raise(ArgumentError, message)` statement of a compiler-owned argument guard. **/
