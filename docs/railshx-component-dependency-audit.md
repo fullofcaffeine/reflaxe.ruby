@@ -82,6 +82,51 @@ negative checks in the general full suite, while
 verified ActiveRecord version plus the SQLite adapter when needed and executes
 the populated-database result/map contract in every mandatory Rails matrix lane.
 
+## Haxe Std Types In Rails Output
+
+A Rails-mode compile writes a compiled Haxe std type only when the generated
+Ruby or ERB refers to its Ruby constant, directly or through another written
+std type (`reflaxe.ruby.rails.RailsStdSupport`). Calls that lower to native
+Ruby or to `HXRuby` helpers need no std file. This rule closes the earlier gap
+where Rails mode dropped every std type, so code such as `new haxe.ds.List()`,
+`Lambda.count(...)`, or `haxe.Json.stringify(...)` compiled and then failed
+with `uninitialized constant` (review finding ARCH-3).
+
+- The written files are in `app/lib/railshx/runtime/haxe_std/`
+  (`<output root>/hxruby/haxe_std/` in the legacy layout). The ownership
+  manifest records them.
+- `config/initializers/railshx_haxe_std.rb` tells Zeitwerk to ignore that
+  directory and requires the needed `hxruby` runtime files and the std files
+  in order. The files are not autoloadable: a nested type reopens its own
+  parent class, load order matters, and file names follow Haxe modules.
+- No-reopen rule: a std file in Rails output never reopens a constant that
+  Ruby, its standard library, or Rails already defines. Checked against a
+  booted Rails 8.1 application, only Haxe `Math` and `Date` share a Ruby
+  name. Rails output writes them as `HxMath` (`hx_math.rb`) and `HxDate`
+  (`hx_date.rb`), and every reference uses those names. Ruby's `Math` and
+  `Date` keep their native behavior: `Math.log(8, 2)` works,
+  `Math.sqrt(-1)` raises `Math::DomainError`, and `Date.new(2024, 1, 1)` is
+  Ruby's. Haxe semantics stay available through the Haxe API, for example
+  Haxe `Math.sqrt(-1.0)` returns `NaN`. The typed `ruby.Date` and
+  `ruby.Time` facades are externs over the native classes and do not change.
+  A plain Ruby compile still writes `module Math`; that is tracked
+  separately.
+- The reference scan reads printed Ruby and ERB code tags and does not
+  interpret string literals. A string literal that spells a std constant, for
+  example `"Type"`, can add one unneeded std file. It cannot remove a needed
+  one, and because of the no-reopen rule the extra file changes no existing
+  constant.
+- A reference to a type under `reflaxe.*` fails the compile. Those types are
+  compiler source and Rails mode does not write them.
+
+Evidence: `npm run test:rails-std-support` (exact file set, Ruby execution
+against the Haxe interpreter, the initializer, the negative fixture, and a
+real Rails boot with eager loading when `REQUIRE_RAILS=1`) and the
+`rails_std_support` snapshot. The grouped-count map runtime
+(`runtime/hxruby/maps.rb`) still supplies `Haxe::Ds::StringMap` and
+`Haxe::Ds::IntMap` when typed ActiveRecord grouping is the build's reason to
+load it.
+
 ## Result And Limits
 
 At the 2026-07-18 audit, the supported roots directly use only

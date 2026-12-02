@@ -37,6 +37,7 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyBuildContext;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyBlockSemantics;
+import reflaxe.ruby.compiler.RubyErasedTypes;
 import reflaxe.ruby.compiler.RubyCallableShape;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyCallableContract;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyKeywordFieldContract;
@@ -53,6 +54,7 @@ import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyOutputLayout;
+import reflaxe.ruby.compiler.RubyStaticInitOrder;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
 import reflaxe.ruby.compiler.RubyStaticInitializerRequires;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
@@ -65,9 +67,11 @@ import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsRouteDecl;
 import reflaxe.ruby.rails.RailsRouteTarget;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
+import reflaxe.ruby.rails.RailsStdSupport;
 import reflaxe.ruby.rails.RailsRouteManifest;
 import reflaxe.ruby.rails.RailsRoutesExtractor;
 import reflaxe.ruby.rails.RailsRoutesEmitter;
+import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsArtifactPaths;
 import reflaxe.ruby.rails.RailsCallArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsLocalsArgumentPlan;
@@ -224,6 +228,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static var needsDataDefine:Bool = false;
 	static var needsHxException:Bool = false;
 	static var needsActiveRecordMaps:Bool = false;
+	static final railsStdSupport = new RailsStdSupport();
 	static var hxrubyCallCount:Int = 0;
 	static var localNameScope:Null<LocalNameScope> = null;
 	static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;
@@ -245,8 +250,17 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// Every class file is printed first, so the output boundary sees the
 		// whole write plan before Reflaxe writes anything.
 		var printed = [for (output in new RubyOutputIterator(this)) output];
+		if (buildContext.railsMode) {
+			printed = finalizeRailsStdSupport(printed);
+		}
 		applyOutputBoundary(printed);
 		return printed.iterator();
+	}
+
+	// Reflaxe calls this once per build, before any type is compiled.
+	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
+		RubyStaticInitOrder.reset(moduleTypes);
+		return moduleTypes;
 	}
 
 	override public function onCompileStart():Void {
@@ -260,6 +274,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		railsOutputDetails = [];
 		railsTestArtifacts.reset();
 		railsMailerPreviewArtifacts.reset();
+		railsStdSupport.reset();
 		requireRegistry = new RequireRegistry();
 		didEmitMain = false;
 		needsCoreRuntime = false;
@@ -270,13 +285,20 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		localNameScope = null;
 		RubyStringConcatSemantics.reset();
 		RubyMemberNames.reset();
-		RubyOutputLayout.reset();
+		RubyOutputLayout.reset(buildContext.railsMode);
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
 	}
 
 	override public function onCompileEnd():Void {
+		if (!buildContext.railsMode) {
+			writeRuntimeAndRunner([]);
+		}
+	}
+
+	/** Rails mode calls this after std pruning, which settles the runtime needs and the std load order. **/
+	function writeRuntimeAndRunner(railsStdPaths:Array<String>):Void {
 		if (buildContext.railsMode && !buildContext.usesRailsNativeLayout()) {
 			setRailsAutoloadInitializer();
 		}
@@ -296,6 +318,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					quoteRubyStringForCode),
 				Context.currentPos());
 		}
+		RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom);
 		if (!didEmitMain) {
 			return;
 		}
@@ -312,15 +335,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (needsActiveRecordMaps) {
 			paths.push(outputRelativePath("hxruby/maps.rb", true));
 		}
-		var generatedPaths = emittedRubyPaths.copy();
-		generatedPaths.sort((a, b) -> {
-			if (a == "main.rb")
-				return 1;
-			if (b == "main.rb")
-				return -1;
-			return Reflect.compare(a, b);
-		});
-		paths = paths.concat(generatedPaths);
+		// Std files load before the app files; RubyStaticInitOrder orders the app files below.
+		paths = paths.concat(railsStdPaths);
 		var lines = RubyOutputLayout.runnerPrelude(requireRegistry.requireValues(), quoteRubyStringForCode);
 		for (value in requireRegistry.requireRelativeValues()) {
 			lines.push("require_relative " + quoteRubyStringForCode(value));
@@ -328,6 +344,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (path in paths) {
 			lines.push("require_relative " + quoteRubyStringForCode(path.substr(0, path.length - 3)));
 		}
+		lines = lines.concat(RubyStaticInitOrder.runnerLines(emittedRubyPaths, !buildContext.railsMode, quoteRubyStringForCode));
 		lines.push("Main.main");
 		lines.push("");
 		setExtraFile(OutputPath.fromStr("run.rb"), lines.join("\n"));
@@ -335,6 +352,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	public function compileClassImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<RubyFile> {
 		shadowedKernelNames = RubyKernelCallLowering.shadowedNames(classType);
+		if (buildContext.railsMode
+			&& railsStdSupport.isCandidate(classType.pack, classType.name, true)
+			&& !isRailsArtifactType(classType)) {
+			return compileRailsStdType(classType.pack, classType.name, rubyClassConstantPath(classType),
+				() -> compileClassImpl(classType, varFields, funcFields));
+		}
 		if (isMacroOnlyRuntimeType(classType.pack)) {
 			return null;
 		}
@@ -345,7 +368,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			return null;
 		}
-		if (isErasedSysStdFacade(classType)) {
+		if (RubyErasedTypes.isErasedSysStdType(classType.pack, classType.name)) {
 			collectModuleRequires(classType.meta);
 			return null;
 		}
@@ -416,7 +439,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			moduleRequires.addRequire("active_support/concern");
 		}
 		addHaxeHierarchyRequires(moduleRequires, classType);
-		addStaticVarInitializerRequires(moduleRequires, classType, varFields);
+		addStaticVarInitializerRequires(moduleRequires, classType, varFields, !buildContext.railsMode);
+		var staticInit = RubyStaticInitOrder.placement(classType, !buildContext.railsMode);
+		var lateInits:Null<Array<String>> = staticInit == Inline ? null : [];
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var classBody:Array<RubyStatement> = [];
 		classBody.push(typeNameMetadata(fullTypeName(classType.pack, classType.name)));
@@ -428,7 +453,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		classBody = classBody.concat(rubyExtensionStatements(classType.meta, classType));
 		for (field in varFields) {
 			var mathConstant = RubyReferenceLowering.mathConstant(fullTypeName(classType.pack, classType.name), field.field.name);
-			classBody.push(mathConstant == null ? compileVarField(field) : compileMathConstantField(field.field.name, mathConstant.declarationCode));
+			classBody.push(mathConstant == null ? compileVarField(field, lateInits) : compileMathConstantField(field.field.name, mathConstant.declarationCode));
 		}
 		var concernClassMethods:Array<RubyStatement> = [];
 		for (field in funcFields) {
@@ -461,6 +486,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (concernClassMethods.length > 0) {
 			classBody.push(RubyRawStatement("class_methods do\n" + indentLines(renderStatements(concernClassMethods), 1).join("\n") + "\nend"));
 		}
+		if (lateInits != null) {
+			classBody = classBody.concat(RubyStaticInitOrder.lateStatements(classType, rubyClassConstantPath(classType), staticInit, lateInits));
+		}
 		if (classBody.length == 0) {
 			classBody.push(RubyComment("No Ruby members emitted for " + fullTypeName(classType.pack, classType.name)));
 		}
@@ -470,7 +498,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			RubyComment("Generated type shell for Ruby output.")
 		];
 		addRuntimeCoreRequireIfNeeded(moduleRequires, classType, hxrubyCallsBefore);
-		statements = statements.concat(requirePreludeStatements(moduleRequires));
+		if (!RubyStaticInitOrder.deferPrelude(statements, moduleRequires, classType, !buildContext.railsMode)) {
+			statements = statements.concat(requirePreludeStatements(moduleRequires));
+		}
 		statements.push(wrapInModules(classType.pack, rubyClassDeclaration(classType, classBody)));
 
 		if (classType.pack.length == 0 && classType.name == "Main" && hasStaticMain(funcFields)) {
@@ -485,6 +515,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	public function compileEnumImpl(enumType:EnumType, options:Array<EnumOptionData>):Null<RubyFile> {
+		if (buildContext.railsMode && railsStdSupport.isCandidate(enumType.pack, enumType.name, false)) {
+			return compileRailsStdType(enumType.pack, enumType.name, enumRubyConstantPath(enumType), () -> compileEnumImpl(enumType, options));
+		}
 		// Haxe permits haxe.macro enums such as ExprDef in target runtime code, and
 		// Type reflection requires their constructors and metadata to exist there.
 		// Rails macro marker enums remain compiler-only and are still erased.
@@ -494,11 +527,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (hasRubyNoEmit(enumType.meta)) {
 			return null;
 		}
-		if (isErasedSysStdType(enumType.pack, enumType.name)) {
+		if (RubyErasedTypes.isErasedSysStdType(enumType.pack, enumType.name)) {
 			requireRegistry.collectMeta(enumType.meta);
 			return null;
 		}
-		if (buildContext.railsMode && isCompilerOwnedSupportType(enumType.pack, enumType.name)) {
+		if (buildContext.railsMode && RailsStdSupport.isCompilerInternalType(enumType.pack)) {
+			railsStdSupport.registerCompilerInternal(enumRubyConstantPath(enumType), fullTypeName(enumType.pack, enumType.name));
 			return null;
 		}
 		setRubyOutputPath(enumType.pack, enumType.name, enumRubyConstantPath(enumType), enumType.pos);
@@ -534,7 +568,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (hasRubyNoEmit(abstractType.meta)) {
 			return null;
 		}
-		if (isErasedSysStdType(abstractType.pack, abstractType.name)) {
+		if (RubyErasedTypes.isErasedSysStdType(abstractType.pack, abstractType.name)) {
 			requireRegistry.collectMeta(abstractType.meta);
 			return null;
 		}
@@ -602,9 +636,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function addStaticVarInitializerRequires(moduleRequires:RequireRegistry, classType:ClassType, varFields:Array<ClassVarData>):Void {
+	// The untyped guess remains for Rails output and for an initializer that
+	// has no typed expression; RubyStaticInitOrder owns the typed requires.
+	static function addStaticVarInitializerRequires(moduleRequires:RequireRegistry, classType:ClassType, varFields:Array<ClassVarData>, typed:Bool):Void {
 		for (field in varFields) {
-			if (field.isStatic) {
+			if (field.isStatic && !(typed && field.field.expr() != null)) {
 				addUntypedInitializerRequires(moduleRequires, classType, field.field.type, field.getDefaultUntypedExpr());
 				for (type in RubyStaticInitializerRequires.constructedTypes(field.field.expr())) {
 					addRequireForType(moduleRequires, classType, type);
@@ -675,7 +711,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function rubyRequireRelativePathFrom(fromPack:Array<String>, targetPack:Array<String>, targetName:String):String {
+	static function rubyRequireRelativePathFrom(fromPack:Array<String>, targetPack:Array<String>, targetName:String):Null<String> {
+		// Rails mode loads std files first from their own root; a pack-relative path across it would be wrong.
+		if (activeBuildContext.railsMode && railsStdSupport.isolating != RailsStdSupport.isStdRubyType(targetPack, targetName)) {
+			return null;
+		}
 		var fromParts = rubyFileDirParts(fromPack);
 		var targetParts = rubyFileDirParts(targetPack);
 		targetParts.push(RubyOutputLayout.outputFileName(targetPack, targetName));
@@ -1199,7 +1239,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return StringTools.startsWith(line, prefix) ? line.substr(prefix.length) : line;
 	}
 
-	static function compileVarField(field:ClassVarData):RubyStatement {
+	static function compileVarField(field:ClassVarData, ?lateInits:Array<String>):RubyStatement {
 		return withLocalNameScope([], () -> {
 			var name = RubyMemberNames.lookup(field.classType, field.field.name) ?? RubyNaming.toLocalName(field.field.name);
 			if (!field.isStatic) {
@@ -1211,8 +1251,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// constructor assignment or the untyped `@:value` metadata.
 			var init = field.field.expr() ?? field.findDefaultExpr();
 			var initExpr = init == null ? compileUntypedDefaultExpr(field.classType, field.field.type, field.getDefaultUntypedExpr()) : compileExpr(init);
-			return RubyRawStatement("class << self\n  attr_accessor :" + name + "\nend\n@" + name + " = " +
-				reflaxe.ruby.ast.RubyASTPrinter.printExpr(initExpr));
+			var assignment = "@" + name + " = " + reflaxe.ruby.ast.RubyASTPrinter.printExpr(initExpr);
+			if (lateInits == null || init == null) {
+				return RubyRawStatement("class << self\n  attr_accessor :" + name + "\nend\n" + assignment);
+			}
+			// RubyStaticInitOrder places the assignment; only the accessor stays
+			// here. A field without an initializer keeps its inline `nil`, which
+			// must not overwrite a value that another class stored earlier.
+			lateInits.push(assignment);
+			return RubyRawStatement("class << self\n  attr_accessor :" + name + "\nend");
 		});
 	}
 
@@ -1318,10 +1365,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (classType.isExtern) {
 			return true;
 		}
-		if (isCompilerOwnedSupportType(classType.pack, classType.name)) {
+		if (RailsStdSupport.isCompilerInternalType(classType.pack)) {
+			railsStdSupport.registerCompilerInternal(rubyClassConstantPath(classType), fullTypeName(classType.pack, classType.name));
 			return true;
 		}
-		return isRailsInlineOnlySupportType(varFields, funcFields);
+		// Std candidates are pruned by reference instead, so an interface such as
+		// haxe.IMap survives. Other std classes here are the erased `rails.*` facades.
+		var std = RailsStdSupport.isStdRubyType(classType.pack, classType.name);
+		return !railsStdSupport.isolating && (std || RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields));
 	}
 
 	static function isRailsArtifactType(classType:ClassType):Bool {
@@ -1359,52 +1410,53 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return null;
 	}
 
-	static function isCompilerOwnedSupportType(pack:Array<String>, typeName:String):Bool {
-		if (isStdRubyType(pack, typeName)) {
-			return true;
+	/**
+		Compiles one Haxe std type for Rails output as a candidate. Its runtime
+		needs stay out of the build until `finalizeRailsStdSupport` learns that
+		the output refers to the type; an unused std type must not add files.
+	**/
+	function compileRailsStdType(pack:Array<String>, name:String, constantPath:String, compile:() -> Null<RubyFile>):Null<RubyFile> {
+		var saved = RailsStdSupport.needs(needsCoreRuntime, needsDataDefine, needsHxException, requireRegistry);
+		needsCoreRuntime = needsDataDefine = needsHxException = false;
+		requireRegistry = new RequireRegistry();
+		var file = railsStdSupport.isolate(compile);
+		if (file != null) {
+			var needs = RailsStdSupport.needs(needsCoreRuntime, needsDataDefine, needsHxException, requireRegistry);
+			railsStdSupport.register(rememberRubyPath(pack, name), constantPath, fullTypeName(pack, name), needs);
 		}
-		return pack.length > 0 && pack[0] == "reflaxe";
+		needsCoreRuntime = saved.core;
+		needsDataDefine = saved.dataDefine;
+		needsHxException = saved.hxException;
+		requireRegistry = saved.requires;
+		return file;
 	}
 
-	static function isErasedSysStdFacade(classType:ClassType):Bool {
-		return isErasedSysStdType(classType.pack, classType.name);
-	}
-
-	static function isErasedSysStdType(pack:Array<String>, name:String):Bool {
-		if (pack.length == 0 || pack[0] != "sys") {
-			return false;
+	/**
+		Drops the printed std candidates that no Rails output refers to, fails
+		the compile for a reference Ruby could not resolve, and writes the
+		initializer that loads the kept files. Returns the files to write.
+	**/
+	function finalizeRailsStdSupport(printed:Array<DataAndFileInfo<StringOrBytes>>):Array<DataAndFileInfo<StringOrBytes>> {
+		var plan = railsStdSupport.resolve(printed, options.fileOutputExtension, extraFiles, needsActiveRecordMaps);
+		emittedRubyPaths = emittedRubyPaths.filter(path -> !railsStdSupport.owns(path));
+		needsCoreRuntime = needsCoreRuntime || plan.needs.core;
+		needsDataDefine = needsDataDefine || plan.needs.dataDefine;
+		needsHxException = needsHxException || plan.needs.hxException;
+		requireRegistry.addAll(plan.needs.requires);
+		if (plan.kept.length > 0) {
+			var runtime = RailsStdSupport.runtimeFiles(needsCoreRuntime, needsDataDefine, needsHxException);
+			setRailsExtraFile(RailsStdSupport.INITIALIZER_PATH,
+				RailsStdSupport.initializer(outputRelativeDir(null, false), [for (file in runtime) outputRelativePath(file, true)].concat(plan.kept),
+					quoteRubyStringForCode),
+				Context.currentPos());
 		}
-		// Stateless sys facades inline to Ruby File/Dir/process calls. Stateful IO
-		// handles must survive as objects; Ruby's top-level Sys class can legally
-		// own the nested Sys::Io carrier constants without a parallel runtime DSL.
-		return pack.join(".") != "sys.io" || ["FileInput", "FileOutput", "FileSeek"].indexOf(name) == -1;
-	}
-
-	static function isRailsInlineOnlySupportType(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Bool {
-		if (varFields.length > 0) {
-			return false;
-		}
-		if (funcFields.length == 0) {
-			return true;
-		}
-		for (field in funcFields) {
-			if (!field.isStatic || !isInlineMethod(field)) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	static function isInlineMethod(field:ClassFuncData):Bool {
-		return switch (field.kind) {
-			case MethInline: true;
-			case _: false;
-		}
+		writeRuntimeAndRunner(plan.kept);
+		return plan.outputs;
 	}
 
 	function setRubyOutputPath(pack:Array<String>, typeName:String, constantPath:String, pos:haxe.macro.Expr.Position):Void {
 		setOutputFileName(RubyOutputLayout.outputFileName(pack, typeName));
-		setOutputFileDir(outputRelativeDir(RubyNaming.fileDir(pack), !isStdRubyType(pack, typeName)));
+		setOutputFileDir(outputRelativeDir(RubyNaming.fileDir(pack), !RailsStdSupport.isStdRubyType(pack, typeName)));
 		RubyOutputLayout.claim(rememberRubyPath(pack, typeName), constantPath, fullTypeName(pack, typeName), pos);
 	}
 
@@ -1412,6 +1464,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var railsNativePath = railsNativeRubyPath(classType);
 		if (railsNativePath != null) {
 			setRubyOutputFilePath(railsNativePath, true);
+			RubyOutputLayout.claim(railsNativePath, rubyClassConstantPath(classType), fullTypeName(classType.pack, classType.name), classType.pos,
+				RailsArtifactNamespace.collisionWayOut(railsNativeRoot(classType) ?? "channels"));
 			return;
 		}
 		setRubyOutputPath(classType.pack, classType.name, rubyClassConstantPath(classType), classType.pos);
@@ -1433,11 +1487,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function rememberRubyPath(pack:Array<String>, typeName:String):String {
 		var path = RubyOutputLayout.outputFileName(pack, typeName) + ".rb";
-		var dir = outputRelativeDir(RubyNaming.fileDir(pack), !isStdRubyType(pack, typeName));
+		var dir = outputRelativeDir(RubyNaming.fileDir(pack), !RailsStdSupport.isStdRubyType(pack, typeName));
 		if (dir != null && dir != "") {
 			path = dir + "/" + path;
 		}
-		rememberRubyPathFromPath(path, !isStdRubyType(pack, typeName));
+		rememberRubyPathFromPath(path, !RailsStdSupport.isStdRubyType(pack, typeName));
 		return path;
 	}
 
@@ -1454,26 +1508,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (!buildContext.usesRailsNativeLayout()) {
 			return null;
 		}
-		var fileName = RubyNaming.fileName(classType.name) + ".rb";
-		if (hasMeta(classType.meta, ":railsModel")) {
-			return "app/models/" + fileName;
-		}
-		if (isRailsControllerType(classType)) {
-			return "app/controllers/" + fileName;
-		}
-		if (isRailsMailerType(classType)) {
-			return "app/mailers/" + fileName;
-		}
-		if (hasMeta(classType.meta, ":railsJob")) {
-			return "app/jobs/" + fileName;
-		}
-		if (hasMeta(classType.meta, ":railsChannel")) {
-			return "app/channels/" + fileName;
-		}
 		if (hasMeta(classType.meta, ":railsCableConnection")) {
 			return "app/channels/application_cable/connection.rb";
 		}
-		return null;
+		var root = railsNativeRoot(classType);
+		return root == null ? null : RailsArtifactNamespace.outputPath(classType.pack, root, classType.name);
 	}
 
 	static function normalizeRubyOutputFilePath(path:String):String {
@@ -1485,6 +1524,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			normalized = StringTools.replace(normalized, "//", "/");
 		}
 		return normalized;
+	}
+
+	/**
+		Rails-native output declares `class Admin::PostsController`, the compact form
+		of the Rails generators: Zeitwerk defines `Admin` from the directory, and a
+		nested `module Admin` would raise when `Admin` is a class (a Devise model).
+	**/
+	function railsArtifactClassName(classType:ClassType):String {
+		return buildContext.usesRailsNativeLayout() ? rubyClassConstantPath(classType) : RubyNaming.toConstantName(classType.name);
 	}
 
 	function railsArtifactStatement(classType:ClassType, statement:RubyStatement):RubyStatement {
@@ -1577,7 +1625,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 
 		var lines = [
-			"class " + RubyNaming.toConstantName(classType.name) + " < " + railsControllerSuperclass(classType)
+			"class " + railsArtifactClassName(classType) + " < " + railsControllerSuperclass(classType)
 		];
 		for (line in body) {
 			lines.push("  " + line);
@@ -1619,7 +1667,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 
 		var superclass = inheritedRailsMailerSuperclass(classType) ?? "ActionMailer::Base";
-		var lines = ["class " + RubyNaming.toConstantName(classType.name) + " < " + superclass];
+		var lines = ["class " + railsArtifactClassName(classType) + " < " + superclass];
 		for (line in body) {
 			lines.push("  " + line);
 		}
@@ -1660,7 +1708,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			body.push("# Rails job generated by reflaxe.ruby");
 		}
 
-		var lines = ["class " + RubyNaming.toConstantName(classType.name) + " < ActiveJob::Base"];
+		var lines = ["class " + railsArtifactClassName(classType) + " < ActiveJob::Base"];
 		for (line in body) {
 			lines.push("  " + line);
 		}
@@ -1697,9 +1745,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			body.push("# Rails ActionCable channel generated by reflaxe.ruby");
 		}
 
-		var lines = [
-			"class " + RubyNaming.toConstantName(classType.name) + " < ActionCable::Channel::Base"
-		];
+		var lines = ["class " + railsArtifactClassName(classType) + " < ActionCable::Channel::Base"];
 		for (line in body) {
 			lines.push("  " + line);
 		}
@@ -2555,13 +2601,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		body = body.concat(railsClassMacroLines(classType));
 		for (field in varFields) {
 			if (hasMeta(field.field.meta, ":belongsTo")) {
-				body.push("belongs_to :" + RubyNaming.toMethodName(field.field.name) + railsAssociationOptionsSuffix(field.field.meta, ":belongsTo"));
+				body.push("belongs_to :"
+					+ RubyNaming.toMethodName(field.field.name)
+					+ railsAssociationOptionsSuffix(field.field.meta, ":belongsTo", field.field.type));
 			}
 			if (hasMeta(field.field.meta, ":hasMany")) {
-				body.push("has_many :" + RubyNaming.toMethodName(field.field.name) + railsAssociationOptionsSuffix(field.field.meta, ":hasMany"));
+				body.push("has_many :"
+					+ RubyNaming.toMethodName(field.field.name)
+					+ railsAssociationOptionsSuffix(field.field.meta, ":hasMany", field.field.type));
 			}
 			if (hasMeta(field.field.meta, ":hasOne")) {
-				body.push("has_one :" + RubyNaming.toMethodName(field.field.name) + railsAssociationOptionsSuffix(field.field.meta, ":hasOne"));
+				body.push("has_one :"
+					+ RubyNaming.toMethodName(field.field.name)
+					+ railsAssociationOptionsSuffix(field.field.meta, ":hasOne", field.field.type));
 			}
 			if (hasMeta(field.field.meta, ":hasOneAttached")) {
 				body.push("has_one_attached :" + RubyNaming.toMethodName(field.field.name));
@@ -2615,7 +2667,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 
 		var modelSuperclass = buildContext.usesRailsNativeLayout() ? "ApplicationRecord" : "::ApplicationRecord";
-		var lines = ["class " + RubyNaming.toConstantName(classType.name) + " < " + modelSuperclass];
+		var lines = ["class " + railsArtifactClassName(classType) + " < " + modelSuperclass];
 		for (line in body) {
 			lines.push("  " + line);
 		}
@@ -2719,44 +2771,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			parts.push("scale: " + Std.string(info.scale));
 		}
 		return "{" + parts.join(", ") + "}";
-	}
-
-	static function isStdRubyType(pack:Array<String>, typeName:String):Bool {
-		if (pack != null && pack.length > 0) {
-			if (["_Any", "_EnumValue"].indexOf(pack[0]) != -1) {
-				return true;
-			}
-			return pack[0] == "haxe" || pack[0] == "sys" || pack[0] == "ruby" || pack[0] == "rails";
-		}
-		return [
-			"Any",
-			"Bool",
-			"Class",
-			"Dynamic",
-			"EReg",
-			"Enum",
-			"EnumValue",
-			"Float",
-			"IMap",
-			"Int",
-			"IntIterator",
-			"Iterable",
-			"Iterator",
-			"KeyValueIterable",
-			"KeyValueIterator",
-			"Map",
-			"Math",
-			"Null",
-			"StringBuf",
-			"StringTools",
-			"Std",
-			"Sys",
-			"Date",
-			"Lambda",
-			"Type",
-			"ValueType",
-			"Void"
-		].indexOf(typeName) != -1;
 	}
 
 	static function hasStaticMain(funcFields:Array<ClassFuncData>):Bool {
@@ -10544,10 +10558,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TCall(callee, params):
 				var info = staticCallInfo(callee);
-				if (info != null && info.owner == "rails.routing.RouteTarget" && info.name == "to" && params.length == 2) {
+				if (info != null
+					&& info.owner == "rails.routing.RouteTarget"
+					&& (info.name == "to" || info.name == "external")
+					&& params.length == 2) {
 					{
 						controller: railsRouteString(params[0], "route target controller"),
-						action: railsRouteString(params[1], "route target action")
+						action: railsRouteString(params[1], "route target action"),
+						external: info.name == "external"
 					};
 				} else {
 					Context.error("@:railsRoutes target must be produced by to(Controller, action).", expr.pos);
@@ -13481,7 +13499,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function outputRelativeDir(dir:Null<String>, appOwned:Bool):Null<String> {
 		var normalized = dir == null ? "" : dir;
-		if (buildContext.railsMode && appOwned) {
+		if (buildContext.railsMode && !appOwned) {
+			return outputRelativePath(RailsStdSupport.stdDir(buildContext.usesRailsNativeLayout()) + (normalized == "" ? "" : "/" + normalized), true);
+		}
+		if (buildContext.railsMode) {
 			if (buildContext.usesRailsNativeLayout()) {
 				return normalized == "" ? RAILS_GENERATED_SUPPORT_ROOT : RAILS_GENERATED_SUPPORT_ROOT + "/" + normalized;
 			}
@@ -13652,8 +13673,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (activeBuildContext.usesRailsNativeLayout() && hasMeta(classType.meta, ":railsCableConnection")) {
 			return "ApplicationCable::Connection";
 		}
-		if (activeBuildContext.usesRailsNativeLayout() && isRailsNativeTopLevelConstant(classType)) {
-			return RubyNaming.toConstantName(classType.name);
+		var railsRoot = activeBuildContext.usesRailsNativeLayout() ? railsNativeRoot(classType) : null;
+		if (railsRoot != null) {
+			return RailsArtifactNamespace.constantPath(classType.pack, railsRoot, classType.name);
 		}
 		return RubyOutputLayout.classConstantOverride(classType.pack, classType.name) ?? rubyConstantPath(classType.pack, classType.name);
 	}
@@ -13671,13 +13693,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function isRailsNativeTopLevelConstant(classType:ClassType):Bool {
-		return hasMeta(classType.meta, ":railsModel")
-			|| isRailsControllerType(classType)
-			|| isRailsMailerType(classType)
-			|| hasMeta(classType.meta, ":railsJob")
-			|| hasMeta(classType.meta, ":railsChannel")
-			|| hasMeta(classType.meta, ":railsCableConnection");
+	/**
+		The `app/<root>` directory that owns a Rails-native class, or null.
+		`RailsArtifactNamespace` turns the packages below it into the Rails namespace.
+	**/
+	static function railsNativeRoot(classType:ClassType):Null<String> {
+		return hasMeta(classType.meta,
+			":railsModel") ? "models" : isRailsControllerType(classType) ? "controllers" : isRailsMailerType(classType) ? "mailers" : hasMeta(classType.meta,
+				":railsJob") ? "jobs" : hasMeta(classType.meta, ":railsChannel") ? "channels" : null;
 	}
 
 	static function rubyFieldName(name:String, meta:Null<haxe.macro.Type.MetaAccess>, ?owner:ClassType):String {
@@ -13876,15 +13899,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return metadataValueCode(entries[0].params[0]);
 	}
 
-	static function railsAssociationOptionsSuffix(meta:Null<haxe.macro.Type.MetaAccess>, name:String):String {
-		if (meta == null || meta.extract == null) {
-			return "";
+	static function railsAssociationOptionsSuffix(meta:Null<haxe.macro.Type.MetaAccess>, name:String, type:Type):String {
+		var entries = meta == null || meta.extract == null ? [] : meta.extract(name);
+		var options = entries.length == 0
+			|| entries[0].params == null
+			|| entries[0].params.length == 0 ? [] : railsAssociationOptions(entries[0].params[0]);
+		var target = activeBuildContext.usesRailsNativeLayout() ? RailsArtifactNamespace.associationClassName(type, options) : null;
+		if (target != null) {
+			options.push("class_name: " + quoteRubyStringForCode(target));
 		}
-		var entries = meta.extract(name);
-		if (entries.length == 0 || entries[0].params == null || entries[0].params.length == 0) {
-			return "";
-		}
-		var options = railsAssociationOptions(entries[0].params[0]);
 		return options.length == 0 ? "" : ", " + options.join(", ");
 	}
 

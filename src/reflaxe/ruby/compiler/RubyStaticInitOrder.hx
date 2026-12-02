@@ -1,0 +1,642 @@
+package reflaxe.ruby.compiler;
+
+#if (macro || reflaxe_runtime)
+import haxe.ds.ArraySort;
+import haxe.macro.ExprTools;
+import haxe.macro.Type;
+import haxe.macro.TypedExprTools;
+import reflaxe.ruby.RequireRegistry;
+import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.naming.RubyNaming;
+
+/**
+	Where `RubyCompiler` writes the static initializers of one class.
+
+	- `Inline`: next to the accessor, at the top of the class body. This is
+	  the ordinary Ruby shape and the default.
+	- `AfterMethods(comment)`: at the end of the class body, because an
+	  initializer calls a method or the constructor of its own class and Ruby
+	  runs a class body top to bottom.
+	- `Deferred(comment)`: in `def self.__hx_static_init`, which `run.rb`
+	  calls. No load order makes these initializers safe while files load.
+**/
+enum RubyStaticInitPlacement {
+	Inline;
+	AfterMethods(comment:Array<String>);
+	Deferred(comment:Array<String>);
+}
+
+/** One thing that an expression needs at run time, in source order. **/
+private enum Dependency {
+	/** The Ruby constant of a class must exist. **/
+	ClassUse(type:ClassType);
+
+	/** The Ruby constant of an enum must exist. **/
+	EnumUse(type:EnumType);
+
+	/** The body of `field`, which `owner` declares, can run. **/
+	Call(owner:ClassType, field:ClassField, isStatic:Bool);
+}
+
+private typedef InitNode = {
+	var key:String;
+	var type:ClassType;
+	var modulePack:Array<String>;
+	var moduleName:String;
+
+	/** True when at least one static variable has a typed initializer. **/
+	var hasInits:Bool;
+
+	/** Superclass, interfaces, mixin modules, and the class a nested type reopens: all load first. **/
+	var hierarchy:Array<String>;
+
+	/** Dependencies written in the initializer expressions themselves. **/
+	var direct:Array<Dependency>;
+
+	/** Every class whose code the initializers can run, in discovery order. **/
+	var reach:Array<String>;
+
+	/** True when the initializers call a function of this class. **/
+	var callsOwnCode:Bool;
+
+	var deferred:Bool;
+	var deferReason:String;
+}
+
+private typedef PendingPrelude = {
+	var statements:Array<RubyStatement>;
+	var index:Int;
+	var requires:RequireRegistry;
+	var node:Null<InitNode>;
+}
+
+/**
+	Gives Haxe static initialization order to pure Ruby output.
+
+	Haxe initializes the static variables of every class before `main`, in
+	dependency order: a class whose initializer reads `Other.value` is
+	initialized after `Other`. Ruby runs a class body when the file loads, so
+	the order of `require` decides the order of initialization, and a constant
+	that is not loaded yet raises `NameError`.
+
+	This service reads the typed initializers and gives three answers:
+
+	1. `placement`: most classes keep plain class-level assignments. A class
+	   moves its initializers only when no load order can be correct (a cycle
+	   between classes, or a dependency on a class in such a cycle).
+	2. `deferPrelude` / `finishPreludes`: each file requires the types that its
+	   initializers name, found in the typed expression instead of guessed
+	   from untyped syntax. The requires are written when the build ends,
+	   because only then is the set of emitted files known.
+	3. `runnerLines`: `run.rb` loads the files in the order in which Haxe
+	   initializes the classes and calls the deferred initializers in between.
+
+	The order follows `sort_types` of the Haxe compiler: modules sorted by
+	path, depth first, dependencies before dependents. One thing is stricter
+	than Haxe: the dependency search also follows instance methods, because a
+	Ruby constant must be loaded before any code can name it, where Haxe only
+	needs the class to exist. A program that reads a static variable through
+	an instance method before Haxe initialized it therefore sees the
+	initialized value here.
+
+	Not covered: Rails mode (Zeitwerk owns the load order, so nothing is
+	deferred and the earlier untyped requires stay), builds without `Main.main` (no
+	`run.rb` exists to call a deferred initializer, so nothing is deferred),
+	and methods reached only through an override or an interface.
+**/
+class RubyStaticInitOrder {
+	static inline final DEFERRED_METHOD = "__hx_static_init";
+
+	static var moduleTypes:Array<ModuleType> = [];
+	static var nodes:Null<Map<String, InitNode>> = null;
+	static var initOrder:Array<InitNode> = [];
+	static var summaries:Map<String, Array<Dependency>> = [];
+	static var pending:Array<PendingPrelude> = [];
+	static var deferredConstants:Map<String, String> = [];
+
+	/**
+		Starts a build with `types`, the module types that Reflaxe compiles.
+
+		The plan is built from this list on first use. `Context.getAllModuleTypes`
+		is not the same list: it omits classes that Reflaxe still emits.
+	**/
+	public static function reset(types:Array<ModuleType>):Void {
+		moduleTypes = types;
+		nodes = null;
+		initOrder = [];
+		summaries = [];
+		pending = [];
+		deferredConstants = [];
+	}
+
+	/**
+		Says where the static initializers of `type` belong.
+
+		`pureRuby` is false in Rails mode. Deferral then never applies, but an
+		initializer that calls its own class still moves below the methods:
+		that rule is about one file and is true under every loader.
+	**/
+	public static function placement(type:ClassType, pureRuby:Bool):RubyStaticInitPlacement {
+		var node = plan(pureRuby).get(typeKey(type.pack, type.name));
+		if (node == null || !node.hasInits) {
+			return Inline;
+		}
+		if (node.deferred) {
+			return Deferred([
+				"Haxe static initializers, called by run.rb.",
+				node.deferReason,
+				"so they cannot run while this file loads."
+			]);
+		}
+		return node.callsOwnCode ? AfterMethods([
+			"Static initializers run after the methods above because they call into this class."
+		]) : Inline;
+	}
+
+	/**
+		Builds the class-body statements for initializers that are not inline.
+
+		`assignments` are the `@name = value` statements in declaration order.
+		`constantPath` is the Ruby constant of the class; a deferred class is
+		recorded under it so that `run.rb` calls the method.
+	**/
+	public static function lateStatements(type:ClassType, constantPath:String, where:RubyStaticInitPlacement, assignments:Array<String>):Array<RubyStatement> {
+		if (assignments.length == 0) {
+			return [];
+		}
+		var body = [for (assignment in assignments) RubyRawStatement(assignment)];
+		return switch (where) {
+			case Inline:
+				body;
+			case AfterMethods(comment):
+				comment.map(line -> RubyComment(line)).concat(body);
+			case Deferred(comment):
+				deferredConstants.set(typeKey(type.pack, type.name), constantPath);
+				comment.map(line -> RubyComment(line)).concat([RubyMethodDecl("self." + DEFERRED_METHOD, [], body)]);
+		}
+	}
+
+	/**
+		Postpones the `require` lines of one class file, and says whether it did.
+
+		In pure Ruby output the lines are written by `finishPreludes` at the
+		current end of `statements`, so that a require names a file only when
+		that file was emitted. In Rails output this returns false and the
+		caller writes the lines at once.
+	**/
+	public static function deferPrelude(statements:Array<RubyStatement>, requires:RequireRegistry, type:ClassType, pureRuby:Bool):Bool {
+		if (!pureRuby) {
+			return false;
+		}
+		pending.push({
+			statements: statements,
+			index: statements.length,
+			requires: requires,
+			node: plan(pureRuby).get(typeKey(type.pack, type.name))
+		});
+		return true;
+	}
+
+	/**
+		Writes the postponed `require` lines now that `emittedPaths` is complete.
+
+		A class with inline initializers requires the classes and enums that the
+		initializer expressions name. A deferred class requires nothing extra:
+		`run.rb` loads what its initializers use before it calls them.
+
+		`prelude` prints a registry as statements and `relativePath` gives the
+		`require_relative` value from one package to a type (package, target
+		package, target name). `RubyCompiler` owns both, and this service must
+		not depend on it.
+	**/
+	public static function finishPreludes(emittedPaths:Array<String>, prelude:RequireRegistry->Array<RubyStatement>,
+			relativePath:(Array<String>, Array<String>, String) -> String):Void {
+		for (entry in pending) {
+			var node = entry.node;
+			if (node != null && !deferredConstants.exists(node.key)) {
+				for (dependency in node.direct) {
+					var target:Null<BaseType> = switch (dependency) {
+						case ClassUse(type) | Call(type, _, true): type;
+						case EnumUse(type): type;
+						case Call(_, _, false): null;
+					}
+					// A native extern has no file, so only an emitted type is required.
+					if (target != null
+						&& typeKey(target.pack, target.name) != node.key
+						&& emittedPaths.indexOf(rubyPath(target.pack, target.name)) != -1) {
+						entry.requires.addRequireRelative(relativePath(node.type.pack, target.pack, target.name));
+					}
+				}
+			}
+			var statements = prelude(entry.requires);
+			for (offset in 0...statements.length) {
+				entry.statements.insert(entry.index + offset, statements[offset]);
+			}
+		}
+		pending = [];
+	}
+
+	/**
+		Returns the body of `run.rb` after its prelude: the `require_relative`
+		lines for `emittedPaths` and the calls of the deferred initializers.
+
+		Files that are not classes (enums, abstract shells) load first: they
+		run no code that needs another type. One that is nested in a class
+		loads right after the file of that class (see `ownerPath`). Classes
+		follow in Haxe
+		initialization order; before a class with inline initializers, and
+		before the call of a deferred initializer, every class that the
+		initializers can reach is loaded. Rails output keeps the earlier
+		alphabetical list with `main.rb` last.
+	**/
+	public static function runnerLines(emittedPaths:Array<String>, pureRuby:Bool, quote:String->String):Array<String> {
+		var remaining = emittedPaths.copy();
+		remaining.sort((a, b) -> a == "main.rb" ? 1 : b == "main.rb" ? -1 : Reflect.compare(a, b));
+		if (!pureRuby) {
+			return [for (path in remaining) requireLine(path, quote)];
+		}
+		var known = plan(pureRuby);
+		// A nested enum or abstract shell loads right after its owner class.
+		var classPaths = [for (node in known) rubyPath(node.type.pack, node.type.name)];
+		var nested:Map<String, Array<String>> = [];
+		for (path in remaining.copy()) {
+			var owner = classPaths.indexOf(path) == -1 ? ownerPath(path, candidate -> remaining.indexOf(candidate) != -1) : null;
+			if (owner != null && classPaths.indexOf(owner) != -1) {
+				remaining.remove(path);
+				nested.set(owner, (nested.get(owner) ?? []).concat([path]));
+			}
+		}
+		var classLines:Array<String> = [];
+		var loaded:Map<String, Bool> = [];
+		function load(node:InitNode):Void {
+			if (loaded.exists(node.key)) {
+				return;
+			}
+			loaded.set(node.key, true);
+			for (key in node.hierarchy) {
+				load(known.get(key));
+			}
+			if (!deferredConstants.exists(node.key)) {
+				for (key in node.reach) {
+					load(known.get(key));
+				}
+			}
+			var path = rubyPath(node.type.pack, node.type.name);
+			if (remaining.remove(path)) {
+				classLines.push(requireLine(path, quote));
+				for (child in nested.get(path) ?? []) {
+					classLines.push(requireLine(child, quote));
+				}
+			}
+		}
+		for (node in initOrder) {
+			load(node);
+			var constant = deferredConstants.get(node.key);
+			if (constant != null) {
+				for (key in node.reach) {
+					load(known.get(key));
+				}
+				classLines.push("# Deferred Haxe static initializers of " + constant + "; the class file says why.");
+				classLines.push(constant + "." + DEFERRED_METHOD);
+			}
+		}
+		return [for (path in remaining) requireLine(path, quote)].concat(classLines);
+	}
+
+	/**
+		Finds the file of the class that a nested file reopens, or null.
+
+		A private type of module `pkg.Owner` is written to `pkg/owner/x.rb` and
+		opens `class Owner` to hold its constant. Ruby raises "superclass
+		mismatch" when that file loads before `pkg/owner.rb` declares the
+		superclass, so the owner file must load first. The owner is the nearest
+		directory of `path` that has a file of the same name.
+	**/
+	static function ownerPath(path:String, exists:String->Bool):Null<String> {
+		var slash = path.lastIndexOf("/");
+		while (slash > 0) {
+			path = path.substr(0, slash);
+			if (exists(path + ".rb")) {
+				return path + ".rb";
+			}
+			slash = path.lastIndexOf("/");
+		}
+		return null;
+	}
+
+	static function requireLine(path:String, quote:String->String):String {
+		return "require_relative " + quote(path.substr(0, path.length - 3));
+	}
+
+	/** The output path of a type in pure Ruby output, as `RubyCompiler` records it. **/
+	static function rubyPath(pack:Array<String>, name:String):String {
+		var dir = RubyNaming.fileDir(pack);
+		var file = RubyOutputLayout.outputFileName(pack, name) + ".rb";
+		return dir == null || dir == "" ? file : dir + "/" + file;
+	}
+
+	static function typeKey(pack:Array<String>, name:String):String {
+		return pack.concat([name]).join(".");
+	}
+
+	/**
+		Builds the plan once per build from every class that Haxe typed, so
+		the plan sees a class before `RubyCompiler` reaches it. Extern classes
+		are included: some std externs are emitted as shell files, and an
+		extern has no typed code, so it adds no dependency of its own.
+	**/
+	static function plan(pureRuby:Bool):Map<String, InitNode> {
+		if (nodes != null) {
+			return nodes;
+		}
+		var built:Map<String, InitNode> = [];
+		var ordered:Array<InitNode> = [];
+		for (moduleType in moduleTypes) {
+			switch (moduleType) {
+				case TClassDecl(ref):
+					var type = ref.get();
+					if (!built.exists(typeKey(type.pack, type.name))) {
+						var modulePath = type.module.split(".");
+						var node:InitNode = {
+							key: typeKey(type.pack, type.name),
+							type: type,
+							moduleName: modulePath.pop(),
+							modulePack: modulePath,
+							hasInits: false,
+							hierarchy: [],
+							direct: [],
+							reach: [],
+							callsOwnCode: false,
+							deferred: false,
+							deferReason: ""
+						};
+						built.set(node.key, node);
+						ordered.push(node);
+					}
+				case _:
+			}
+		}
+		nodes = built;
+		var byPath:Map<String, InitNode> = [for (node in ordered) rubyPath(node.type.pack, node.type.name) => node];
+		for (node in ordered) {
+			analyze(node, built);
+			var owner = byPath.get(ownerPath(rubyPath(node.type.pack, node.type.name), path -> byPath.exists(path)) ?? "");
+			if (owner != null) {
+				addKnown(node.hierarchy, owner.type, node, built);
+			}
+		}
+		// Haxe visits modules sorted by path and keeps the declaration order
+		// inside a module; the stable sort keeps the latter.
+		ArraySort.sort(ordered, compareModules);
+		if (pureRuby && hasEntryPoint(built)) {
+			markDeferred(ordered, built);
+		}
+		initOrder = dependencyOrder(ordered, built);
+		return built;
+	}
+
+	static function compareModules(left:InitNode, right:InitNode):Int {
+		var shared = left.modulePack.length < right.modulePack.length ? left.modulePack.length : right.modulePack.length;
+		for (index in 0...shared) {
+			var order = Reflect.compare(left.modulePack[index], right.modulePack[index]);
+			if (order != 0) {
+				return order;
+			}
+		}
+		if (left.modulePack.length != right.modulePack.length) {
+			return left.modulePack.length - right.modulePack.length;
+		}
+		return Reflect.compare(left.moduleName, right.moduleName);
+	}
+
+	/** `run.rb`, the only caller of a deferred initializer, needs `Main.main`. **/
+	static function hasEntryPoint(known:Map<String, InitNode>):Bool {
+		var main = known.get("Main");
+		return main != null && Lambda.exists(main.type.statics.get(), field -> field.name == "main");
+	}
+
+	/** Fills the hierarchy, direct dependencies, and reach of one class. **/
+	static function analyze(node:InitNode, known:Map<String, InitNode>):Void {
+		var type = node.type;
+		if (type.superClass != null) {
+			addKnown(node.hierarchy, type.superClass.t.get(), node, known);
+		}
+		for (implemented in type.interfaces) {
+			addKnown(node.hierarchy, implemented.t.get(), node, known);
+		}
+		addMixins(node, known);
+		// Haxe walks the static fields in name order.
+		var fields = type.statics.get().copy();
+		fields.sort((a, b) -> Reflect.compare(a.name, b.name));
+		var visited:Map<String, Bool> = [];
+		function follow(dependencies:Array<Dependency>):Void {
+			for (dependency in dependencies) {
+				switch (dependency) {
+					case ClassUse(target):
+						addKnown(node.reach, target, node, known);
+					case EnumUse(_):
+					case Call(owner, field, isStatic):
+						var key = typeKey(owner.pack, owner.name) + (isStatic ? "." : "#") + field.name;
+						if (visited.exists(key)) {
+							continue;
+						}
+						visited.set(key, true);
+						var body = bodyDependencies(key, field);
+						if (body != null) {
+							node.callsOwnCode = node.callsOwnCode || typeKey(owner.pack, owner.name) == node.key;
+							follow(body);
+						}
+				}
+			}
+		}
+		for (field in fields) {
+			var initializer = field.kind.match(FVar(_, _)) ? field.expr() : null;
+			if (initializer == null) {
+				continue;
+			}
+			node.hasInits = true;
+			var dependencies = dependenciesOf(initializer);
+			node.direct = node.direct.concat(dependencies);
+			follow(dependencies);
+		}
+	}
+
+	/**
+		Adds the Haxe-authored modules that the class body includes, prepends,
+		or extends (`@:rubyInclude(Module)` and its siblings). The class body
+		names their constants, so they load first, like a superclass. The
+		metadata holds an untyped path: it is matched by full path, or by name
+		inside the module of the class, as `RubyCompiler` resolves it. An extern
+		contract has no node with a file and adds nothing.
+	**/
+	static function addMixins(node:InitNode, known:Map<String, InitNode>):Void {
+		for (metaName in [":rubyInclude", ":rubyPrepend", ":rubyExtend"]) {
+			for (entry in node.type.meta.extract(metaName)) {
+				if (entry.params == null || entry.params.length == 0) {
+					continue;
+				}
+				var path = ExprTools.toString(entry.params[0]);
+				for (candidate in known) {
+					if (candidate.key == path || (candidate.type.name == path && candidate.type.module == node.type.module)) {
+						addKnown(node.hierarchy, candidate.type, node, known);
+					}
+				}
+			}
+		}
+	}
+
+	static function addKnown(target:Array<String>, type:ClassType, from:InitNode, known:Map<String, InitNode>):Void {
+		var key = typeKey(type.pack, type.name);
+		if (key != from.key && known.exists(key) && target.indexOf(key) == -1) {
+			target.push(key);
+		}
+	}
+
+	/** The dependencies of a function body, or null when `field` is not code. **/
+	static function bodyDependencies(key:String, field:ClassField):Null<Array<Dependency>> {
+		if (summaries.exists(key)) {
+			return summaries.get(key);
+		}
+		var body = field.expr();
+		var summary = body != null && body.expr.match(TFunction(_)) ? dependenciesOf(body) : null;
+		summaries.set(key, summary);
+		return summary;
+	}
+
+	/** Lists what `expr` needs, without entering the functions that it calls. **/
+	static function dependenciesOf(expr:TypedExpr):Array<Dependency> {
+		var found:Array<Dependency> = [];
+		function visit(current:TypedExpr):Void {
+			switch (current.expr) {
+				case TTypeExpr(TClassDecl(ref)):
+					found.push(ClassUse(ref.get()));
+				case TTypeExpr(TEnumDecl(ref)):
+					found.push(EnumUse(ref.get()));
+				case TNew(ref, _, _):
+					var created = ref.get();
+					found.push(ClassUse(created));
+					// A constructor runs the constructors of its superclasses.
+					var owner:Null<ClassType> = created;
+					while (owner != null) {
+						if (owner.constructor != null) {
+							found.push(Call(owner, owner.constructor.get(), false));
+						}
+						owner = owner.superClass == null ? null : owner.superClass.t.get();
+					}
+				case TField(_, FStatic(ref, field)):
+					found.push(ClassUse(ref.get()));
+					found.push(Call(ref.get(), field.get(), true));
+				case TField(_, FInstance(ref, _, field)):
+					found.push(Call(ref.get(), field.get(), false));
+				case TField(_, FClosure(owner, field)) if (owner != null):
+					found.push(Call(owner.c.get(), field.get(), false));
+				case TField(_, FEnum(ref, _)):
+					found.push(EnumUse(ref.get()));
+				case _:
+			}
+			TypedExprTools.iter(current, visit);
+		}
+		visit(expr);
+		return found;
+	}
+
+	/**
+		Marks the classes whose initializers cannot run while files load.
+
+		A class is deferred when its file dependencies form a cycle (found as a
+		strongly connected component of more than one class), or when its
+		initializers reach a deferred class, whose static variables are still
+		unset while files load. Deferring a class removes its initializer
+		edges, and the hierarchy alone has no cycle, so the rest can load in
+		dependency order.
+	**/
+	static function markDeferred(ordered:Array<InitNode>, known:Map<String, InitNode>):Void {
+		var index:Map<String, Int> = [];
+		var low:Map<String, Int> = [];
+		var onStack:Map<String, Bool> = [];
+		var stack:Array<InitNode> = [];
+		var counter = 0;
+		// Tarjan's algorithm.
+		function connect(node:InitNode):Void {
+			index.set(node.key, counter);
+			low.set(node.key, counter);
+			counter++;
+			stack.push(node);
+			onStack.set(node.key, true);
+			for (key in node.hierarchy.concat(node.reach)) {
+				if (!index.exists(key)) {
+					connect(known.get(key));
+					low.set(node.key, low.get(node.key) < low.get(key) ? low.get(node.key) : low.get(key));
+				} else if (onStack.exists(key)) {
+					low.set(node.key, low.get(node.key) < index.get(key) ? low.get(node.key) : index.get(key));
+				}
+			}
+			if (low.get(node.key) != index.get(node.key)) {
+				return;
+			}
+			var component:Array<InitNode> = [];
+			var member:InitNode;
+			do {
+				member = stack.pop();
+				onStack.remove(member.key);
+				component.push(member);
+			} while (member != node);
+			if (component.length == 1) {
+				return;
+			}
+			for (member in component) {
+				if (member.hasInits) {
+					var other = Lambda.find(component, candidate -> candidate != member
+						&& member.reach.indexOf(candidate.key) != -1) ?? component[0];
+					member.deferred = true;
+					member.deferReason = 'They use ${other.type.name}, and ${other.type.name} needs this class in turn,';
+				}
+			}
+		}
+		for (node in ordered) {
+			if (!index.exists(node.key)) {
+				connect(node);
+			}
+		}
+		var changed = true;
+		while (changed) {
+			changed = false;
+			for (node in ordered) {
+				if (node.deferred || !node.hasInits) {
+					continue;
+				}
+				var cause = Lambda.find(node.reach, key -> known.get(key).deferred);
+				if (cause != null) {
+					node.deferred = true;
+					node.deferReason = 'They use ${known.get(cause).type.name}, whose static initializers are deferred too,';
+					changed = true;
+				}
+			}
+		}
+	}
+
+	/**
+		Orders the classes as Haxe initializes them: depth first from the
+		sorted modules, each class after the classes it depends on. A class
+		that is already being visited is skipped, as Haxe does for a cycle.
+	**/
+	static function dependencyOrder(ordered:Array<InitNode>, known:Map<String, InitNode>):Array<InitNode> {
+		var state:Map<String, Bool> = [];
+		var result:Array<InitNode> = [];
+		function visit(node:InitNode):Void {
+			if (state.exists(node.key)) {
+				return;
+			}
+			state.set(node.key, true);
+			for (key in node.hierarchy.concat(node.reach)) {
+				visit(known.get(key));
+			}
+			result.push(node);
+		}
+		for (node in ordered) {
+			visit(node);
+		}
+		return result;
+	}
+}
+#end

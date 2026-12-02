@@ -20,7 +20,11 @@ class RequireRegistry {
 		addUnique(requires, value);
 	}
 
-	public function addRequireRelative(value:String):Void {
+	/** A null `value` means the caller decided that no require is needed. **/
+	public function addRequireRelative(value:Null<String>):Void {
+		if (value == null) {
+			return;
+		}
 		addUnique(requireRelatives, value);
 	}
 

@@ -12,7 +12,8 @@
  *
  * What it proves: each colliding pair stops the compile, under both profiles,
  * with a message that names both Haxe names, the Ruby name, and the way out
- * (`@:native`). It also proves the cases the allocator resolves on purpose
+ * (`@:native`, or a namespace package for Rails-native classes under `app/`).
+ * It also proves the cases the allocator resolves on purpose
  * (underscore spellings, reserved Ruby method names, `@:native`, a property
  * with a backing field) still compile and get the documented Ruby names.
  *
@@ -39,6 +40,10 @@ if (!reflaxeSrc) {
 rmSync(generatedRoot, { force: true, recursive: true });
 mkdirSync(generatedRoot, { recursive: true });
 
+const railsWayOut = (rootName) =>
+  `Rename one of them, or move one to a sub-package of \`${rootName}\`: the packages below \`${rootName}\` become the Rails namespace (\`${rootName}.admin.Report\` is \`Admin::Report\`).`;
+const railsController = (pack) =>
+  `package ${pack};\n@:railsController\nclass PostsController extends rails.action_controller.Base {\n  static final lifecycle = [];\n  public function index():Void {}\n}\n`;
 const mainWith = (body) => `${body}\nclass Main {\n  static function main():Void {}\n}\n`;
 
 // Each case: files to compile and the text the diagnostic must contain.
@@ -128,12 +133,43 @@ const negativeCases = [
     },
     expected: ["both compile to the Ruby file `app/http_client.rb`.", typeWayOut],
   },
+  {
+    // Rails-native classes write `app/<root>/...` from the packages below the
+    // root (`controllers.admin.X` is `Admin::X`). Packages above the root do
+    // not namespace, so these two controllers are one Rails file and constant.
+    name: "rails_controllers_one_file",
+    defines: ["reflaxe_ruby_rails"],
+    profiles: ["ruby_first"],
+    files: {
+      "Main.hx": "import shop.controllers.PostsController;\nimport blog.controllers.PostsController as BlogPostsController;\nclass Main {\n  static function main():Void {}\n}\n",
+      "shop/controllers/PostsController.hx": railsController("shop.controllers"),
+      "blog/controllers/PostsController.hx": railsController("blog.controllers"),
+    },
+    expected: [
+      "Types `shop.controllers.PostsController` and `blog.controllers.PostsController` both compile to the Ruby file `app/controllers/posts_controller.rb`.",
+      railsWayOut("controllers"),
+    ],
+    eitherOrder: ["shop.controllers.PostsController", "blog.controllers.PostsController"],
+  },
+  {
+    // A package without the `models` root has no Rails namespace.
+    name: "rails_models_one_file",
+    defines: ["reflaxe_ruby_rails"],
+    profiles: ["ruby_first"],
+    files: {
+      "Main.hx": "import shop.Post;\nimport blog.Post as BlogPost;\nclass Main {\n  static function main():Void {}\n}\n",
+      "shop/Post.hx": 'package shop;\n@:railsModel("posts")\nclass Post extends rails.active_record.Base<Post> {}\n',
+      "blog/Post.hx": 'package blog;\n@:railsModel("posts")\nclass Post extends rails.active_record.Base<Post> {}\n',
+    },
+    expected: ["Types `shop.Post` and `blog.Post` both compile to the Ruby file `app/models/post.rb`.", railsWayOut("models")],
+    eitherOrder: ["shop.Post", "blog.Post"],
+  },
 ];
 
 let failures = 0;
 for (const testCase of negativeCases) {
-  for (const profile of profiles) {
-    const result = compileCase(`${testCase.name}_${profile}`, testCase.files, profile);
+  for (const profile of testCase.profiles ?? profiles) {
+    const result = compileCase(`${testCase.name}_${profile}`, testCase.files, profile, testCase.defines ?? []);
     const diagnostics = `${result.stdout}${result.stderr}`;
     if (result.status === 0) {
       console.error(`[ruby-name-collisions] ${testCase.name} [${profile}]: expected the compile to fail.`);
@@ -232,12 +268,38 @@ const positiveCases = [
     expected: ["class Set_"],
     alsoFile: { path: "queue.rb", expected: ["class Queue_"] },
   },
+  {
+    // Same class names in different Rails namespaces own different files and
+    // constants, and references follow: the controller constant, the job
+    // reference, and the association `class_name:` Rails cannot infer.
+    // Not run: the output is a Rails app fragment that Zeitwerk loads.
+    name: "rails_namespaced_artifacts",
+    defines: ["reflaxe_ruby_rails"],
+    profiles: ["ruby_first"],
+    skipRun: true,
+    files: {
+      "Main.hx": "import controllers.PostsController;\nimport controllers.admin.PostsController as AdminPostsController;\nimport models.Account;\nclass Main {\n  static function main():Void {\n    jobs.billing.ChargeJob.performLater(1);\n  }\n}\n",
+      "controllers/PostsController.hx": railsController("controllers"),
+      "controllers/admin/PostsController.hx": railsController("controllers.admin"),
+      "models/Account.hx": 'package models;\nimport models.billing.Invoice;\n@:railsModel("accounts")\nclass Account extends rails.active_record.Base<Account> {\n  @:hasMany({inverseOf: "account"})\n  public var invoices:rails.ActiveRecord.HasMany<Invoice>;\n}\n',
+      "models/billing/Invoice.hx": 'package models.billing;\nimport models.Account;\n@:railsModel("invoices")\nclass Invoice extends rails.active_record.Base<Invoice> {\n  @:railsColumn({index: true})\n  public var accountId:Int;\n  @:belongsTo({inverseOf: "invoices"})\n  public var account:rails.ActiveRecord.BelongsTo<Account>;\n}\n',
+      "jobs/billing/ChargeJob.hx": "package jobs.billing;\n@:railsJob\nclass ChargeJob extends rails.active_job.Base {\n  public function perform(invoiceId:Int):Void {\n    models.billing.Invoice.find(invoiceId);\n  }\n}\n",
+    },
+    file: "app/controllers/admin/posts_controller.rb",
+    expected: ["class Admin::PostsController < ApplicationController"],
+    alsoFiles: [
+      { path: "app/controllers/posts_controller.rb", expected: ["class PostsController < ApplicationController"] },
+      { path: "app/models/billing/invoice.rb", expected: ["class Billing::Invoice < ApplicationRecord", "belongs_to :account, inverse_of: :invoices"], forbidden: ["class_name"] },
+      { path: "app/models/account.rb", expected: ['has_many :invoices, inverse_of: :account, class_name: "Billing::Invoice"'] },
+      { path: "app/jobs/billing/charge_job.rb", expected: ["class Billing::ChargeJob < ActiveJob::Base", "Billing::Invoice.find(invoice_id)"] },
+    ],
+  },
 ];
 
 for (const testCase of positiveCases) {
-  for (const profile of profiles) {
+  for (const profile of testCase.profiles ?? profiles) {
     const label = `${testCase.name} [${profile}]`;
-    const result = compileCase(`${testCase.name}_${profile}`, testCase.files, profile);
+    const result = compileCase(`${testCase.name}_${profile}`, testCase.files, profile, testCase.defines ?? []);
     if (result.status !== 0) {
       process.stdout.write(result.stdout);
       process.stderr.write(result.stderr);
@@ -250,6 +312,10 @@ for (const testCase of positiveCases) {
     if (testCase.alsoFile) {
       failures += checkFile(label, join(outputRoot, testCase.alsoFile.path), testCase.alsoFile.expected, []);
     }
+    for (const also of testCase.alsoFiles ?? []) {
+      failures += checkFile(label, join(outputRoot, also.path), also.expected, also.forbidden ?? []);
+    }
+    if (testCase.skipRun) continue;
     const run = spawnSync("ruby", [join(outputRoot, "run.rb")], { cwd: root, encoding: "utf8" });
     if (run.status !== 0) {
       process.stderr.write(run.stderr);
@@ -296,7 +362,7 @@ function reversedPairMatches(testCase, expected, diagnostics) {
   return diagnostics.includes(expected.replace(`\`${first}\` and \`${second}\``, `\`${second}\` and \`${first}\``));
 }
 
-function compileCase(name, files, profile) {
+function compileCase(name, files, profile, defines = []) {
   const caseRoot = join(generatedRoot, name);
   const sourceRoot = join(caseRoot, "src");
   const outputRoot = join(caseRoot, "out");
@@ -309,6 +375,7 @@ function compileCase(name, files, profile) {
     "-D", `ruby_output=${outputRoot}`,
     "-D", "reflaxe_runtime",
     "-D", `reflaxe_ruby_profile=${profile}`,
+    ...defines.flatMap((define) => ["-D", define]),
     "-cp", join(root, "src"),
     "-cp", sourceRoot,
     "-cp", reflaxeSrc,

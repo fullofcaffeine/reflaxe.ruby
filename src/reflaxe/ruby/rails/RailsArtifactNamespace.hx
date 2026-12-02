@@ -1,0 +1,94 @@
+package reflaxe.ruby.rails;
+
+#if (macro || reflaxe_runtime)
+import haxe.macro.Type;
+import haxe.macro.TypeTools;
+#end
+import reflaxe.ruby.naming.RubyNaming;
+
+/**
+	Derives the Rails namespace of a Rails-native artifact from its Haxe package.
+
+	Rails apps namespace classes by directory: `app/controllers/admin/posts_controller.rb`
+	must define `Admin::PostsController`, and Zeitwerk fails the boot when the
+	file and the constant disagree. RailsHx mirrors that from the Haxe package:
+	the packages below the artifact root (`controllers`, `models`, `mailers`,
+	`jobs`, `channels`) become the Rails namespace, so
+	`controllers.admin.PostsController` is `Admin::PostsController`.
+
+	The root is the first package part with the conventional name. Parts before
+	it only organize Haxe source (`test_haxe.controllers.Foo` is still `Foo`),
+	and a package without the root part has no Rails namespace. Two classes that
+	then map to one file stop the build through `RubyOutputLayout.claim`.
+
+	Every consumer must use this module: the output path, the Ruby constant,
+	and the `controller#action` route target all describe one class, and the
+	app only boots when they agree. The routes macro reads it at macro time, so
+	it must stay free of compiler state.
+**/
+class RailsArtifactNamespace {
+	/** Package parts below the first `root` part; empty when `root` is absent. **/
+	public static function segments(pack:Array<String>, root:String):Array<String> {
+		var index = pack == null ? -1 : pack.indexOf(root);
+		return index < 0 ? [] : pack.slice(index + 1);
+	}
+
+	/** Advice for two classes that claim one Rails file or constant. **/
+	public static function collisionWayOut(root:String):String {
+		return "Rename one of them, or move one to a sub-package of `" + root + "`: the packages below `" + root + "` become the Rails namespace (`" + root
+			+ ".admin.Report` is `Admin::Report`).";
+	}
+
+	/** `Admin::PostsController` for `controllers.admin.PostsController`. **/
+	public static function constantPath(pack:Array<String>, root:String, typeName:String):String {
+		var parts = RubyNaming.modulePath(segments(pack, root));
+		parts.push(RubyNaming.toConstantName(typeName));
+		return parts.join("::");
+	}
+
+	/** `app/controllers/admin/posts_controller.rb` for the same class. **/
+	public static function outputPath(pack:Array<String>, root:String, typeName:String):String {
+		return "app/" + root + "/" + relativePath(pack, root, typeName) + ".rb";
+	}
+
+	/**
+		The Zeitwerk-relative name without extension (`admin/posts_controller`).
+		A Rails route names a controller with this value minus `_controller`.
+	**/
+	public static function relativePath(pack:Array<String>, root:String, typeName:String):String {
+		var parts = [for (part in segments(pack, root)) RubyNaming.fileName(part)];
+		parts.push(RubyNaming.fileName(typeName));
+		return parts.join("/");
+	}
+
+	#if (macro || reflaxe_runtime)
+	/**
+		The `class_name:` an ActiveRecord association needs, or null.
+
+		Rails infers the target class from the association name (`has_many :invoices`
+		is `Invoice`), which misses a namespaced model such as `Billing::Invoice`.
+		The typed field (`HasMany<models.billing.Invoice>`) names the real target,
+		so the compiler states it. `options` are the Ruby options already written:
+		an explicit `class_name:` wins, and a `through:` association takes its
+		class from the source association.
+	**/
+	public static function associationClassName(associationType:Type, options:Array<String>):Null<String> {
+		for (option in options) {
+			if (StringTools.startsWith(option, "class_name: ") || StringTools.startsWith(option, "through: ")) {
+				return null;
+			}
+		}
+		return switch (TypeTools.follow(associationType)) {
+			case TInst(_, [target]):
+				switch (TypeTools.follow(target)) {
+					case TInst(ref, _) if (ref.get().meta.has(":railsModel") && segments(ref.get().pack, "models").length > 0):
+						constantPath(ref.get().pack, "models", ref.get().name);
+					case _:
+						null;
+				}
+			case _:
+				null;
+		}
+	}
+	#end
+}

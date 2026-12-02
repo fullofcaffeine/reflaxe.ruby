@@ -44,18 +44,20 @@ class RailsRouteManifest {
 			source: source,
 			output: output,
 			routeClass: routeClass,
-			declarations: [for (decl in decls) routeDecl(decl)]
+			declarations: [for (decl in decls) routeDecl(decl, "")]
 		};
 		return manifestJson(payload) + "\n";
 	}
 
-	static function routeDecl(decl:RailsRouteDecl):RouteManifestDeclPayload {
+	// `module` is the enclosing Rails module: targets are recorded in the
+	// absolute form that `rails routes` reports (see RailsRoutesEmitter).
+	static function routeDecl(decl:RailsRouteDecl, module:String):RouteManifestDeclPayload {
 		var out:RouteManifestDeclPayload = {
 			kind: decl.kind,
 			position: positionString(decl.pos)
 		};
 		if (decl.target != null) {
-			out.target = decl.target.controller + "#" + decl.target.action;
+			out.target = RailsRoutesEmitter.absoluteTarget(decl.target, module);
 		}
 		if (decl.extension != null) {
 			out.extensionJson = extensionManifestJson(decl.extension.manifestJson, decl.pos);
@@ -95,7 +97,8 @@ class RailsRouteManifest {
 			out.lineSha256 = haxe.crypto.Sha256.encode(decl.controller);
 		}
 		if (decl.children.length > 0) {
-			out.children = [for (child in decl.children) routeDecl(child)];
+			var childModule = RailsRoutesEmitter.childModule(decl, module);
+			out.children = [for (child in decl.children) routeDecl(child, childModule)];
 		}
 		return out;
 	}
