@@ -60,6 +60,17 @@ enum RubyExpr {
 	RubyFloat(value:String);
 	RubyString(value:String);
 	RubySymbol(value:String);
+
+	/**
+		A compiler-owned regular expression literal, printed as `/source/`.
+
+		`source` is Ruby regexp source that the compiler writes itself, never
+		program data: the validator rejects a line break and a `/` that is not
+		escaped. The literal has no interpolation and no options, so Ruby builds
+		it once when the file loads.
+	**/
+	RubyRegexp(source:String);
+
 	RubyLocal(name:String);
 
 	/**

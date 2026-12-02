@@ -1983,6 +1983,22 @@
       "reason": "Use Ruby JSON parsing/generation with a focused adapter for Haxe throws, replacers, non-finite numbers, enums, functions, and generated-class fields."
     },
     {
+      "id": "std.haxe.serializer",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/haxe/Serializer.hx",
+      "surface": "haxe.Serializer",
+      "reason": "Upstream serialization format with typed Array and Type enum reads; the upstream fallback branch reads arrays and enum values as JavaScript-like objects, which Ruby values do not answer."
+    },
+    {
+      "id": "std.haxe.utf8",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/haxe/Utf8.hx",
+      "surface": "haxe.Utf8",
+      "reason": "Deprecated compatibility API; a Ruby-backed Haxe String already holds Unicode characters, so encode and decode keep the text where the upstream fallback throws NotImplementedException."
+    },
+    {
       "id": "std.value_exception",
       "owner": "std/ruby/_std",
       "status": "implemented",
@@ -2020,7 +2036,7 @@
       "status": "implemented",
       "path": "std/ruby/_std/haxe/io/Bytes.hx",
       "surface": "haxe.io.Bytes",
-      "reason": "Byte storage and encoding behavior backed by Ruby strings or byte arrays."
+      "reason": "Byte array storage; ofString stores the UTF-8 bytes of the text and getString/toString decode UTF-8, as on the other Haxe targets."
     },
     {
       "id": "std.io.fp_helper",

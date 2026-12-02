@@ -123,6 +123,14 @@
       "bead": "haxe_ruby-jlqg.18"
     },
     {
+      "fixture": "std_println_trim_profile",
+      "profiles": ["ruby_first"],
+      "status": "DIFF",
+      "intentional": true,
+      "doc": "docs/profiles.md#text-output-and-trimming",
+      "reason": "ruby_first keeps Ruby puts for Sys.println (no extra newline after text that ends in one) and strip/lstrip/rstrip for StringTools.trim/ltrim/rtrim (they also remove NUL); only the portable profile emits the exact Haxe forms."
+    },
+    {
       "fixture": "trace_extra_arguments",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",

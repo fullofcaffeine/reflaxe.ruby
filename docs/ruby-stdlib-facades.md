@@ -192,6 +192,11 @@ puts("typed output");
 RubyHx/Haxe stringification semantics. Use `ruby.Kernel.puts` when the goal is
 exact Ruby Kernel interop.
 
+`Sys.println` lowers to `puts(text)` in the `ruby_first` profile. Ruby `puts`
+adds no newline when the text already ends in one; the `portable` profile keeps
+the Haxe rule (always one more newline). See
+[profiles](profiles.md#text-output-and-trimming).
+
 ### Pathname
 
 `ruby.Pathname` is the canonical typed facade for Ruby's stdlib-owned Pathname

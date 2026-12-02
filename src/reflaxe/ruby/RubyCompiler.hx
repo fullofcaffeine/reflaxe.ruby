@@ -3607,7 +3607,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["Reflect", name]:
 				compileReflectCall(name, params);
 			case ["Sys", "println"]:
-				RubyKernelCallLowering.call("puts", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
+				RubyKernelCallLowering.println(params[0], compileRubyStringifyParam(params[0]), shadowedKernelNames, activeBuildContext.isPortable());
 			case ["Sys", "print"]:
 				RubyKernelCallLowering.call("print", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
 			case ["Sys", "args"]:
@@ -3624,12 +3624,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyRawExpr("Time.now.to_f");
 			case ["Sys", "exit"]:
 				RubyKernelCallLowering.call("exit", [compileParam(params, 0)], shadowedKernelNames);
-			case ["StringTools", "trim"]:
-				RubyCall(compileParam(params, 0), "strip", []);
-			case ["StringTools", "ltrim"]:
-				RubyCall(compileParam(params, 0), "lstrip", []);
-			case ["StringTools", "rtrim"]:
-				RubyCall(compileParam(params, 0), "rstrip", []);
+			case ["StringTools", name = "trim" | "ltrim" | "rtrim"]:
+				RubyStringLowering.trim(compileParam(params, 0), name != "rtrim", name != "ltrim", activeBuildContext.isPortable());
 			case ["StringTools", "htmlEscape"]:
 				rubyStringToolsHtmlEscape(params);
 			case ["StringTools", "htmlUnescape"]:
@@ -3654,7 +3650,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["StringTools", "urlEncode"]:
 				RubyRawExpr("URI.encode_www_form_component(" + printParam(params, 0) + ".to_s)");
 			case ["StringTools", "urlDecode"]:
-				RubyRawExpr("CGI.unescape(" + printParam(params, 0) + ".to_s)");
+				RubyStringLowering.urlDecode(compileParam(params, 0));
 			case ["StringTools", "fastCodeAt"]:
 				hxrubyCall(RubyRuntimeHelper.StringToolsFastCodeAt, [compileParam(params, 0), compileParam(params, 1)]);
 			case ["StringTools", "isEof"]:

@@ -27,6 +27,7 @@ class RubyASTChildrenTestMain {
 			RubyFloat("1.0"),
 			RubyString("text"),
 			RubySymbol("symbol"),
+			RubyRegexp("a+"),
 			RubyLocal("leaf"),
 			RubyConstantPath("Demo::Worker"),
 			RubyBreak,
@@ -280,6 +281,7 @@ class RubyASTChildrenTestMain {
 			case RubyFloat(_): "float";
 			case RubyString(_): "string";
 			case RubySymbol(_): "symbol";
+			case RubyRegexp(_): "regexp";
 			case RubyLocal(name): "local:" + name;
 			case RubyConstantPath(path): "constant:" + path;
 			case RubyArray(_): "array";
