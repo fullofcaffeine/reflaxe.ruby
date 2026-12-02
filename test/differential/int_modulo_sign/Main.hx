@@ -21,5 +21,13 @@ class Main {
 		// The results are not whole numbers, so Float formatting cannot differ.
 		Sys.println(float(-7.5) % float(2.0));
 		Sys.println(float(7.5) % float(-2.0));
+		Sys.println(float(5.5) % float(2.5));
+		// Haxe gives NaN for a Float `%` by zero. Ruby's `%` raises ZeroDivisionError, so
+		// ruby_first raises here too.
+		try {
+			Sys.println(Math.isNaN(float(5.0) % float(0.0)));
+		} catch (e:Dynamic) {
+			Sys.println("raised");
+		}
 	}
 }

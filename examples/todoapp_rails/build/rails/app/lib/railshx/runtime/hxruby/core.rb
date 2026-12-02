@@ -40,6 +40,9 @@ module HXRuby
   RUBY_MATH_BINARY = {
     atan2: ::Math.method(:atan2)
   }.freeze
+  # A whole-number Float in this range passes Std.isOfType(value, Int), as on
+  # the other Haxe targets.
+  INT32_RANGE = (-2_147_483_648..2_147_483_647)
   RUBY_RESERVED_METHOD_NAMES = %w[
     BEGIN END alias and begin break case class def defined? do else elsif end
     ensure false for if in module next nil not or redo rescue retry return self
@@ -538,7 +541,7 @@ module HXRuby
 
   def is_of_type(value, type)
     return !value.nil? if haxe_type?(type, :Dynamic)
-    return value.is_a?(Integer) if haxe_type?(type, :Int)
+    return int_value?(value) if haxe_type?(type, :Int)
     return value.is_a?(Numeric) if haxe_type?(type, :Float_)
     return value == true || value == false if haxe_type?(type, :Bool)
     return value.is_a?(String) if type.equal?(String)
@@ -867,6 +870,14 @@ module HXRuby
 
   def haxe_type?(type, name)
     Object.const_defined?(name, false) && type.equal?(Object.const_get(name, false))
+  end
+
+  # Haxe Int is not wrapped on Ruby, so an Integer of any size is an Int. A
+  # Float is an Int when it is finite, has no fraction, and fits in 32 bits.
+  def int_value?(value)
+    return true if value.is_a?(Integer)
+
+    value.is_a?(Float) && value.finite? && value == value.floor && INT32_RANGE.cover?(value)
   end
 
   def enum_value_of?(value, type)

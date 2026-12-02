@@ -153,7 +153,8 @@ with these areas:
   specific to each Haxe target. Print a Float only when its text is the
   behavior under test (`float_to_string`).
 - **Int width.** The interpreter wraps `Int` at 32 bits. This compiler does not
-  normalize ordinary `Int` (see `int_overflow_wrap`).
+  wrap ordinary `Int` (see `int_overflow_wrap` and the Int Arithmetic section of
+  `docs/profiles.md`).
 - **Null on basic types.** The interpreter is a dynamic target: an `Int`,
   `Float`, or `Bool` can hold `null`, and an array read that is out of range
   gives `null`.
@@ -165,7 +166,10 @@ with these areas:
 - **Uncaught exceptions.** Both sides exit with status 1, so the status is
   compared. The message goes to stderr, which is not compared.
 - **`trace`.** It prints `Main.hx:<line>:` before the value on both sides. Prefer
-  `Sys.println`, so that an edit does not change the expected text.
+  `Sys.println`, so that an edit does not change the expected text. With more
+  than one argument, the interpreter joins the values with `,`. This target uses
+  `haxe.Log.formatOutput` from the Haxe standard library, which joins them with
+  `, ` (see `trace_extra_arguments`).
 - **Interpreter exit status.** A fixture can exit with a status other than 0
   (`Sys.exit(3)`, an uncaught `throw`). A fixture that the interpreter cannot
   compile is an `ORACLE-FAIL`. After an uncaught `throw`, the message must

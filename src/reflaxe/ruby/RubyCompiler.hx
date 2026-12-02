@@ -3588,8 +3588,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyRawExpr("Dir.chdir(" + printParam(params, 0) + ")");
 			case ["Sys", "time"]:
 				RubyRawExpr("Time.now.to_f");
-			case ["Sys", "systemName"]:
-				RubyRawExpr("RUBY_PLATFORM");
 			case ["Sys", "exit"]:
 				RubyRawExpr("exit(" + printParam(params, 0) + ")");
 			case ["StringTools", "trim"]:

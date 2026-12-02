@@ -95,6 +95,33 @@ Expected behavior:
 - Treat `ruby.*`, `rails.*`, and framework-owned abstractions as first-class APIs.
 - Preserve Haxe semantics where practical, but do not block useful Ruby/Rails shapes solely because another target would not expose them.
 
+## Int Arithmetic
+
+Haxe leaves `Int` overflow to the target (Haxe manual, section 2.1.2). The JS,
+Python, and PHP targets do not wrap; the interpreter and the JVM target wrap at
+32 bits. Ruby's `Integer` has no fixed width, and both profiles keep it that
+way, so the generated arithmetic stays plain Ruby:
+
+- `Int` results are not wrapped. `2147483647 + 1` is `2147483648`.
+- `Std.int` truncates toward zero and does not wrap. `Std.int(3e9)` is
+  `3000000000`.
+- `x >>> n` uses the unsigned 32-bit view of `x`, so `-1 >>> 0` is
+  `4294967295`, as on JS and Python. `<<` keeps a 32-bit result, and shift
+  counts use their low five bits.
+- `Std.isOfType(v, Int)` is true for any Ruby `Integer`, and for a `Float` that
+  is finite, has no fraction, and fits in 32 bits (`1.0` is an `Int`, `1.5` and
+  `3e9` are not). This is the rule of the other Haxe targets. A typed
+  `catch (e:Int)` uses the same check.
+- `%`: `portable` gives the Haxe remainder, which has the sign of the dividend
+  (`-7 % 3 == -1`). `ruby_first` keeps Ruby's floor modulo (`-7 % 3 == 2`).
+  Ruby's `%` raises `ZeroDivisionError` when the divisor is zero, for a `Float`
+  too, where `portable` gives `NaN`.
+
+Use `haxe.Int32` or `haxe.Int64` when code needs fixed-width overflow. The
+compiler wraps `haxe.Int32` results at 32 bits in both profiles. The
+differential fixtures `int_overflow_wrap` and `int_modulo_sign` check these
+rules against the interpreter.
+
 ## Why There Is No `metal` Profile
 
 Rust and Go use `metal` because those targets have a meaningful native-performance contract: typed native surfaces, stricter fallback policy, runtime minimization, and measurable hot-path lowering.

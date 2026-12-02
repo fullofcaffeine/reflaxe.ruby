@@ -37,13 +37,6 @@
       "bead": "haxe_ruby-jlqg.19"
     },
     {
-      "fixture": "area_misc_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Misc gaps: trace joins arguments with \", \", a whole-number Float prints as 7.0, % is floor modulo under ruby_first, and haxe.Json.stringify raises on a Float.",
-      "bead": "haxe_ruby-jlqg.19"
-    },
-    {
       "fixture": "area_names_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -61,7 +54,7 @@
       "fixture": "area_num_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "Number gaps: Int results are not wrapped at 32 bits, >>> 0 on a negative Int is unsigned, Float text differs (1.0, NaN, Infinity, exponents), and % differs under ruby_first.",
+      "reason": "Float text: a whole-number Float prints as 1.0 where the interpreter prints 1, some values print with other digits, and NaN and the infinities print as NaN, Infinity, and -Infinity.",
       "bead": "haxe_ruby-jlqg.19"
     },
     {
@@ -119,6 +112,13 @@
       "status": "DIFF",
       "reason": "DateTools.format calls itself until the stack overflows (SystemStackError).",
       "bead": "haxe_ruby-jlqg.9"
+    },
+    {
+      "fixture": "dynamic_add_fields",
+      "profiles": ["ruby_first", "portable"],
+      "status": "DIFF",
+      "reason": "+ on two fields of a Dynamic object held in an inferred-type local emits Ruby's +, so a String plus a Float raises TypeError instead of concatenating.",
+      "bead": "haxe_ruby-jlqg.27"
     },
     {
       "fixture": "ex_o05_loops",
@@ -209,16 +209,16 @@
       "profiles": ["ruby_first"],
       "status": "DIFF",
       "intentional": true,
-      "doc": "docs/profiles.md#ruby_first",
-      "reason": "ruby_first keeps Ruby's floor modulo for % (-7 % 3 == 2); only the portable profile lowers % to the Haxe remainder helper."
+      "doc": "docs/profiles.md#int-arithmetic",
+      "reason": "ruby_first keeps Ruby's floor modulo for % (-7 % 3 == 2), and Ruby's % raises ZeroDivisionError for a zero divisor, Float too; only the portable profile lowers % to the Haxe remainder helper."
     },
     {
       "fixture": "int_overflow_wrap",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "intentional": true,
-      "doc": "docs/stdlib-ownership.md",
-      "reason": "Ordinary Haxe Int is not normalized to 32 bits; only haxe.Int32 results wrap."
+      "doc": "docs/profiles.md#int-arithmetic",
+      "reason": "Ordinary Haxe Int is not wrapped at 32 bits in either profile, Std.int does not wrap a large Float, and >>> 0 gives the unsigned 32-bit view; only haxe.Int32 results wrap."
     },
     {
       "fixture": "names_case_and_underscore_collision",
@@ -284,13 +284,6 @@
       "bead": "haxe_ruby-jlqg.12"
     },
     {
-      "fixture": "std_is_of_type_whole_float",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Std.isOfType(1.0, Int) is false; the interpreter, a dynamic target, gives true. The contract is not decided.",
-      "bead": "haxe_ruby-jlqg.20"
-    },
-    {
       "fixture": "string_escape_literals",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
@@ -305,18 +298,19 @@
       "bead": "haxe_ruby-jlqg.16"
     },
     {
-      "fixture": "sys_system_name",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Sys.systemName() gives Ruby's platform string (for example arm64-darwin24), not Mac, Linux, Windows, or BSD.",
-      "bead": "haxe_ruby-d4ue.2"
-    },
-    {
       "fixture": "target_static_define",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "#if static is true in the Ruby build, although Int, Float, and Bool default to null as on a dynamic target.",
       "bead": "haxe_ruby-jlqg.18"
+    },
+    {
+      "fixture": "trace_extra_arguments",
+      "profiles": ["ruby_first", "portable"],
+      "status": "DIFF",
+      "intentional": true,
+      "doc": "test/differential/README.md#oracle-caveats",
+      "reason": "trace uses haxe.Log.formatOutput, which joins extra arguments with \", \"; the interpreter's own trace joins them with \",\"."
     }
   ]
 }
