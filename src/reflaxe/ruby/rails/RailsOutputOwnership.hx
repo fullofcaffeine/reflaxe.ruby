@@ -59,6 +59,15 @@ private typedef ReflaxeGeneratedFiles = {
 	write. `-D railshx_force_output_ownership` is the only bypass. It is the
 	compiler counterpart of the generators' `--force`.
 
+	Ownership is not containment, so `enforceContainment` runs first and the
+	force define does not bypass it. Reflaxe writes and deletes with calls that
+	follow symbolic links. A link at an emitted path, or at one of its parent
+	directories, would send the write outside the output root, and a generated
+	header in the link target would even prove "ownership". The check is the
+	compiler counterpart of `assert_canonical_inside_root!` in
+	`lib/hxruby/generators/common.rb`. Pure Ruby output has no ownership check
+	but uses the same containment check.
+
 	The module also renders the next manifest, which records every planned
 	output. Entries from the generator lanes are kept. Compiler entries that the
 	current compile no longer emits are dropped, so a removed Haxe class does
@@ -117,6 +126,8 @@ class RailsOutputOwnership {
 		the compile stops. Nothing has been written at that point.
 	**/
 	public static function enforce(outputRoot:String, planned:Array<RailsPlannedOutput>, force:Bool, fallbackPos:Position):String {
+		// Before the manifest is read: the manifest is itself a written path.
+		enforceContainment(outputRoot, planned, fallbackPos, [MANIFEST_PATH]);
 		var previous = readManifest(outputRoot, fallbackPos);
 		var manifestOwned = new Map<String, Bool>();
 		for (entry in previous) {
@@ -150,6 +161,143 @@ class RailsOutputOwnership {
 		}
 
 		return renderManifest(previous, outputs);
+	}
+
+	/**
+		Stops the compile when a path that this compile writes or deletes does
+		not stay inside the output root. Nothing has been written at that point.
+
+		Checked paths: every planned output, `extraPaths`, Reflaxe's
+		`_GeneratedFiles.json`, and every path that file lists (Reflaxe deletes
+		the listed files that this compile no longer emits).
+
+		Rules, for each path:
+
+		- it must be relative and must not contain `..`;
+		- no existing component below the output root may be a symbolic link.
+		  This covers the file itself and each parent directory, and also a
+		  link that points back inside the root;
+		- a dangling link is refused too, because a write through it creates
+		  the link target.
+
+		The output root itself may be a symbolic link. It is resolved once, and
+		only links inside it matter. A root that does not exist yet has no links
+		inside it, so only the lexical rule applies.
+
+		The Haxe macro API has no `lstat`. `FileSystem.fullPath` resolves links,
+		so a component is a link when its resolved path is not the resolved
+		parent plus its own name.
+	**/
+	public static function enforceContainment(outputRoot:String, planned:Array<RailsPlannedOutput>, fallbackPos:Position, ?extraPaths:Array<String>):Void {
+		var canonicalRoot:Null<String> = null;
+		if (FileSystem.exists(outputRoot)) {
+			try {
+				canonicalRoot = Path.normalize(FileSystem.fullPath(outputRoot));
+			} catch (error:haxe.Exception) {
+				Context.fatalError('reflaxe.ruby cannot resolve the output root ${outputRoot}: ${error.message}', fallbackPos);
+			}
+		}
+
+		var checks:Array<{output:String, pos:Position, action:String}> = [];
+		var plannedPaths = new Map<String, Bool>();
+		for (entry in planned) {
+			plannedPaths.set(entry.output, true);
+			checks.push({output: entry.output, pos: entry.pos, action: "write"});
+		}
+		for (path in (extraPaths == null ? [] : extraPaths).concat([REFLAXE_GENERATED_LIST])) {
+			if (!plannedPaths.exists(path)) {
+				plannedPaths.set(path, true);
+				checks.push({output: path, pos: fallbackPos, action: "write"});
+			}
+		}
+		var stale = [
+			for (path in readReflaxeGeneratedFiles(outputRoot).keys())
+				if (!plannedPaths.exists(path)) path
+		];
+		stale.sort(compareStrings);
+		for (path in stale) {
+			checks.push({output: path, pos: fallbackPos, action: "delete the stale output"});
+		}
+
+		var resolvedDirectories = new Map<String, String>();
+		var refused = 0;
+		for (check in checks) {
+			var problem = containmentProblem(canonicalRoot, check.output, resolvedDirectories);
+			if (problem == null) {
+				continue;
+			}
+			refused++;
+			Context.reportError('reflaxe.ruby refuses to ${check.action} ${check.output} in ${outputRoot}: ${problem}. Generated output must stay inside the output root. Remove the link, or change the Haxe source that emits this path. -D ${FORCE_DEFINE} does not bypass this check.',
+				check.pos);
+		}
+		if (refused > 0) {
+			Context.fatalError('Output containment check failed for ${refused} path(s); no output was written.', fallbackPos);
+		}
+	}
+
+	/**
+		Returns why `output` does not stay inside the output root, or null.
+		`resolvedDirectories` caches the parent directories that passed, keyed
+		by the unresolved path, so shared parents are resolved once per compile.
+	**/
+	static function containmentProblem(canonicalRoot:Null<String>, output:String, resolvedDirectories:Map<String, String>):Null<String> {
+		if (output == "" || Path.isAbsolute(output)) {
+			return "it is not a path relative to the output root";
+		}
+		var segments = Path.normalize(output).split("/").filter(segment -> segment != "" && segment != ".");
+		if (segments.contains("..")) {
+			return "the path leaves the output root through `..`";
+		}
+		if (canonicalRoot == null) {
+			return null;
+		}
+		var current = canonicalRoot;
+		for (index in 0...segments.length) {
+			var segment = segments[index];
+			var isLeaf = index == segments.length - 1;
+			var next = Path.join([current, segment]);
+			var known = resolvedDirectories.get(next);
+			if (known != null) {
+				current = known;
+				continue;
+			}
+			var label = isLeaf ? "the path" : 'its parent directory ${segments.slice(0, index + 1).join("/")}';
+			if (!FileSystem.exists(next)) {
+				// `exists` follows links, so a dangling link looks absent. The
+				// directory listing still shows its name.
+				return directoryLists(current, segment) ? '${label} is a dangling symbolic link' : null;
+			}
+			var resolved:String;
+			try {
+				resolved = Path.normalize(FileSystem.fullPath(next));
+			} catch (error:haxe.Exception) {
+				return '${label} cannot be resolved (${error.message})';
+			}
+			// A difference in letter case only is the same directory entry on a
+			// case-insensitive file system (macOS, Windows), not a link. On a
+			// case-sensitive one it can only be a link to a sibling in the same
+			// directory, which stays inside the root.
+			if (resolved != next && resolved.toLowerCase() != next.toLowerCase()) {
+				return '${label} is a symbolic link to ${resolved}';
+			}
+			if (!isLeaf) {
+				resolvedDirectories.set(next, resolved);
+			}
+			current = resolved;
+		}
+		return null;
+	}
+
+	static function directoryLists(directory:String, name:String):Bool {
+		try {
+			var wanted = name.toLowerCase();
+			for (entry in FileSystem.readDirectory(directory)) {
+				if (entry.toLowerCase() == wanted) {
+					return true;
+				}
+			}
+		} catch (_:haxe.Exception) {}
+		return false;
 	}
 
 	static function renderManifest(previous:Array<OwnershipManifestOutput>, outputs:Array<RailsPlannedOutput>):String {

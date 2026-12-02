@@ -241,13 +241,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	public function generateOutputIterator():Iterator<DataAndFileInfo<StringOrBytes>> {
-		if (!buildContext.railsMode) {
-			return new RubyOutputIterator(this);
-		}
-		// Rails mode prints every class file first, so the ownership boundary
-		// sees the whole write plan before Reflaxe writes anything.
+		// Every class file is printed first, so the output boundary sees the
+		// whole write plan before Reflaxe writes anything.
 		var printed = [for (output in new RubyOutputIterator(this)) output];
-		applyRailsOutputOwnership(printed);
+		applyOutputBoundary(printed);
 		return printed.iterator();
 	}
 
@@ -10730,7 +10727,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	/**
 		Plans a Rails artifact. Nothing is checked or written here: the ownership
-		check for every planned file runs once in `applyRailsOutputOwnership`.
+		check for every planned file runs once in `applyOutputBoundary`.
 		`pos` is kept so a refused path is reported at its Haxe source.
 	**/
 	function setRailsExtraFile(outputPath:String, content:String, pos:Position, ?kind:String, ?source:String):Void {
@@ -10739,13 +10736,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	/**
-		The single RailsHx output boundary. It runs after compilation, when the
-		write plan is complete (printed class files plus every extra file), and
-		before Reflaxe writes the first file. `RailsOutputOwnership` refuses
-		existing files that RailsHx does not own and renders the manifest that
-		records every output of this compile.
+		The single output boundary. It runs after compilation, when the write
+		plan is complete (printed class files plus every extra file), and
+		before Reflaxe writes the first file. In Rails mode
+		`RailsOutputOwnership` refuses paths that leave the output root through
+		a symbolic link, refuses existing files that RailsHx does not own, and
+		renders the manifest that records every output of this compile. Pure
+		Ruby output gets the containment check only.
 	**/
-	function applyRailsOutputOwnership(printed:Array<DataAndFileInfo<StringOrBytes>>):Void {
+	function applyOutputBoundary(printed:Array<DataAndFileInfo<StringOrBytes>>):Void {
 		var outputRoot = Context.definedValue(buildContext.outputDirDefineName);
 		if (outputRoot == null || outputRoot == "") {
 			return;
@@ -10803,6 +10802,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				source: detail == null || detail.source == null ? RailsOutputOwnership.COMPILER_SOURCE : detail.source});
 		}
 
+		if (!buildContext.railsMode) {
+			RailsOutputOwnership.enforceContainment(outputRoot, planned, fallbackPos);
+			return;
+		}
 		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos);
 		setExtraFile(OutputPath.fromStr(RailsOutputOwnership.MANIFEST_PATH), manifest);
 	}
