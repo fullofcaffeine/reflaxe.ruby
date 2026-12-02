@@ -144,6 +144,24 @@ To correct the collision, do one of these:
   compiler counterpart of the generators' `--force`. Do not keep it in an
   `.hxml` file or a build script.
 
+The compiler also checks path containment, before the ownership check and
+before the first write. The force define does not bypass it. The compile stops
+when a path that it writes or deletes is not a relative path inside the output
+root, or when the file or one of its parent directories below the output root
+is a symbolic link. A dangling link is refused too. This is stricter than the
+generators in one point: a linked parent directory is refused even when it
+points back inside the root. The checked paths are every emitted file,
+`.railshx/manifest.json`, Reflaxe's `_GeneratedFiles.json`, and the stale
+files that `_GeneratedFiles.json` lists for deletion. The output root itself
+may be a symbolic link; it is resolved once, and only links inside it matter.
+Links at paths that the compiler does not emit (for example a shared `log`
+directory) are not checked. Pure Ruby output has no ownership check but has
+the same containment check.
+
+The check runs before the writes, and Reflaxe then writes with ordinary
+link-following calls. It does not protect against a link that another process
+creates between the check and the write, and it cannot see hard links.
+
 The compiler does not use the checksum rule that the generators use (rule 5 in
 [Write Policy](#write-policy)). Compiled Ruby and ERB are disposable output of
 Haxe/HHX source, so a RailsHx-owned file is always rewritten. To make an
@@ -216,6 +234,13 @@ negative tests for unsafe paths or duplicate generated files.
   generator entries, and drops stale compiler entries.
 - A removed view class leaves no stale ERB file or manifest entry.
 - Rails-owned files at other paths are not changed.
+- A symbolic link at an emitted path (also with a generated header in its
+  target, also dangling), at a parent directory, at the manifest, or on the
+  way to a stale file stops the compile with and without the force define,
+  and nothing changes inside or outside the output root. Pure Ruby output is
+  covered too.
+- A symlinked output root and a link at a path the compiler does not emit are
+  accepted.
 
 For routing, `examples/rails_routes_dsl` is the focused compiler fixture. Its
 snapshots cover both generated `config/routes.rb` and the route-specific
