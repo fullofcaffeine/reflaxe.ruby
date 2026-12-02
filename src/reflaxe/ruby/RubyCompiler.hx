@@ -37,6 +37,7 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyBuildContext;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyBlockSemantics;
+import reflaxe.ruby.compiler.RubyErasedTypes;
 import reflaxe.ruby.compiler.RubyCallableShape;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyCallableContract;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyKeywordFieldContract;
@@ -364,7 +365,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			return null;
 		}
-		if (isErasedSysStdFacade(classType)) {
+		if (RubyErasedTypes.isErasedSysStdType(classType.pack, classType.name)) {
 			collectModuleRequires(classType.meta);
 			return null;
 		}
@@ -516,7 +517,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (hasRubyNoEmit(enumType.meta)) {
 			return null;
 		}
-		if (isErasedSysStdType(enumType.pack, enumType.name)) {
+		if (RubyErasedTypes.isErasedSysStdType(enumType.pack, enumType.name)) {
 			requireRegistry.collectMeta(enumType.meta);
 			return null;
 		}
@@ -557,7 +558,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (hasRubyNoEmit(abstractType.meta)) {
 			return null;
 		}
-		if (isErasedSysStdType(abstractType.pack, abstractType.name)) {
+		if (RubyErasedTypes.isErasedSysStdType(abstractType.pack, abstractType.name)) {
 			requireRegistry.collectMeta(abstractType.meta);
 			return null;
 		}
@@ -1349,7 +1350,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// Std candidates are pruned by reference instead, so an interface such as
 		// haxe.IMap survives. Other std classes here are the erased `rails.*` facades.
 		var std = RailsStdSupport.isStdRubyType(classType.pack, classType.name);
-		return !railsStdSupport.isolating && (std || isRailsInlineOnlySupportType(varFields, funcFields));
+		return !railsStdSupport.isolating && (std || RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields));
 	}
 
 	static function isRailsArtifactType(classType:ClassType):Bool {
@@ -1429,42 +1430,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		writeRuntimeAndRunner(plan.kept);
 		return plan.outputs;
-	}
-
-	static function isErasedSysStdFacade(classType:ClassType):Bool {
-		return isErasedSysStdType(classType.pack, classType.name);
-	}
-
-	static function isErasedSysStdType(pack:Array<String>, name:String):Bool {
-		if (pack.length == 0 || pack[0] != "sys") {
-			return false;
-		}
-		// Stateless sys facades inline to Ruby File/Dir/process calls. Stateful IO
-		// handles must survive as objects; Ruby's top-level Sys class can legally
-		// own the nested Sys::Io carrier constants without a parallel runtime DSL.
-		return pack.join(".") != "sys.io" || ["FileInput", "FileOutput", "FileSeek"].indexOf(name) == -1;
-	}
-
-	static function isRailsInlineOnlySupportType(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Bool {
-		if (varFields.length > 0) {
-			return false;
-		}
-		if (funcFields.length == 0) {
-			return true;
-		}
-		for (field in funcFields) {
-			if (!field.isStatic || !isInlineMethod(field)) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	static function isInlineMethod(field:ClassFuncData):Bool {
-		return switch (field.kind) {
-			case MethInline: true;
-			case _: false;
-		}
 	}
 
 	function setRubyOutputPath(pack:Array<String>, typeName:String, constantPath:String, pos:haxe.macro.Expr.Position):Void {
