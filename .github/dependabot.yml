@@ -1,14 +1,36 @@
 version: 2
+# One grouped pull request per ecosystem for minor and patch updates, so each update runs CI
+# once. Major updates need a planned change (for example json 3 breaks the example app), so
+# Dependabot does not open them. The groups apply to version updates only; security updates
+# keep their own pull requests.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    groups:
+      npm:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: bundler
     directory: /examples/todoapp_rails/build/rails
     schedule:
       interval: weekly
+    groups:
+      todoapp-bundler:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
