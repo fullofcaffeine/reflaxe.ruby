@@ -1,5 +1,7 @@
-// Area fixture: exceptions: throw and catch by type, finally-style cleanup, try as a value, and nesting. Each case here matches the interpreter under both
-// profiles, so the fixture protects them all against a regression. From the 2026-11-29 compiler review.
+// Area fixture: exceptions: throw and catch by type, finally-style cleanup, try as a value, nesting,
+// subclasses of haxe.Exception, ValueException, `native`, `previous`, rethrow, toString, and `stack`.
+// Each case here matches the interpreter under both profiles, so the fixture protects them all
+// against a regression. From the 2026-11-29 compiler review.
 import haxe.Exception;
 
 class MyErr extends Exception {
@@ -263,6 +265,81 @@ class Main {
 				Sys.println(Std.isOfType(e, Plain));
 				Sys.println((e : Plain).v);
 			}
+		});
+		// Case 9 (a thrown anonymous structure) is in area_exc_gaps.
+		t("classify", () -> for (k in 0...12)
+			if (k != 9)
+				Sys.println(classify(k)));
+		t("wrap", () -> {
+			try
+				thrower(0)
+			catch (e:Exception) {
+				Sys.println(e.message);
+				Sys.println(Std.isOfType(e, haxe.ValueException));
+			}
+		});
+		t("wrap2", () -> {
+			try
+				thrower(1)
+			catch (e:haxe.ValueException) {
+				Sys.println(e.value);
+			}
+		});
+		t("wrap3", () -> {
+			try
+				thrower(2)
+			catch (e:Dynamic) {
+				Sys.println(Std.isOfType(e, MyErr));
+				Sys.println(e.code);
+			}
+		});
+		t("rethrow", () -> {
+			try {
+				try
+					thrower(2)
+				catch (e:MyErr) {
+					throw e;
+				}
+			} catch (e:MyErr) {
+				Sys.println("re " + e.message + " " + e.code);
+			}
+		});
+		t("closure", () -> {
+			var f = () -> {
+				throw new MyErr("in closure", 1);
+			};
+			try
+				f()
+			catch (e:MyErr)
+				Sys.println(e.message);
+		});
+		t("prev", () -> {
+			try {
+				try
+					thrower(0)
+				catch (e:Exception)
+					throw new Exception("outer", e);
+			} catch (e:Exception) {
+				Sys.println(e.message + " <- " + e.previous.message);
+			}
+		});
+		t("tostring", () -> {
+			Sys.println(Std.string(new MyErr("m", 1)));
+			Sys.println(new Exception("x").toString());
+			Sys.println(new Exception("x").message);
+		});
+		t("native", () -> {
+			try
+				thrower(0)
+			catch (e:Exception) {
+				Sys.println(Std.string(e.native));
+			}
+		});
+		t("stack", () -> {
+			try
+				thrower(8)
+			catch (e:Exception)
+				Sys.println(e.stack != null);
 		});
 	}
 }

@@ -715,6 +715,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (native == null) {
 			return null;
 		}
+		needsHxException = needsHxException || RubyExceptionLowering.isHaxeExceptionClass(superclass);
 		if (!isSafeRubyConstantPath(native)) {
 			Context.error('@:native superclass "$native" is not a safe Ruby constant path for ${fullTypeName(classType.pack, classType.name)}.', classType.pos);
 			return null;
@@ -2921,6 +2922,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var receiver = RubyReferenceLowering.resolvedOwner(coreRubyTypeName(classType.pack,
 					classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType));
 				var constructor = classType.constructor == null ? null : classType.constructor.get();
+				needsHxException = needsHxException || RubyExceptionLowering.isHaxeExceptionClass(classType);
 				// Haxe represents construction as TNew rather than a normal field call,
 				// so constructor metadata must enter the callable-ABI path explicitly.
 				// This turns `new Type(value, callback)` into the handwritten Ruby

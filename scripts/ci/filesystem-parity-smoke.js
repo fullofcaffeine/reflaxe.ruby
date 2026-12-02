@@ -80,7 +80,7 @@ for (const expectedShape of [
   "class FileInput < Haxe::Io::Input",
   "self.handle.getbyte()",
   "rescue StandardError => haxe_exception",
-  "haxe_exception.is_a?(HxException) ? haxe_exception.value : haxe_exception",
+  "haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception",
   "HXRuby.is_of_type(haxe_thrown, Haxe::Io::Eof)",
 ]) {
   if (!inputRuby.includes(expectedShape)) {

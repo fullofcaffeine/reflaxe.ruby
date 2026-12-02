@@ -10,7 +10,7 @@ const script = [
   `require ${JSON.stringify(join(root, "runtime", "hxruby", "hx_exception.rb"))}`,
   "Maybe = Data.define(:value, :__hx_tag, :__hx_index)",
   "v = Maybe.new(42, 'Some', 1)",
-  "raise HxException.new(v) rescue (ex = $!)",
+  "raise HxException.wrap(v) rescue (ex = $!)",
   "puts HXRuby.stringify(nil)",
   "puts HXRuby.enum_tag(ex.value)",
   "puts HXRuby.enum_index(ex.value)",

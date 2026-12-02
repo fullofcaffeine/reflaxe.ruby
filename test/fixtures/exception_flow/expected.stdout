@@ -11,3 +11,4 @@ native-wildcard:true
 once:once:1
 native-rethrow
 native-wildcard-rethrow
+typed:flow:7:true:0:flow

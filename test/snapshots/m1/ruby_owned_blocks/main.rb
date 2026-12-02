@@ -48,7 +48,7 @@ class Main
         raise HxException.wrap("block-boom")
       end
     rescue StandardError => haxe_exception
-      haxe_thrown = (haxe_exception.is_a?(HxException) ? haxe_exception.value : haxe_exception)
+      haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         error = haxe_thrown
         puts(HXRuby.stringify(("throw:" + (error || "null"))))

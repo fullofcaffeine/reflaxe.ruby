@@ -13,7 +13,7 @@ const cases = [
   { name: "lambda_values", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
   { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "run.rb"] },
   { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "main.rb", "run.rb"] },
-  { name: "exception_flow", files: ["hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "run.rb"] },
+  { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "run.rb"] },
   { name: "stdlib_mvp", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
   {
     // Generated shape of the std classes whose behavior test:runtime-parity

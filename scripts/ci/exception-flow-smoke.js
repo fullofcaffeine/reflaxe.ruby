@@ -76,7 +76,7 @@ const uncaught = run("ruby", [
 ], { allowFailure: true });
 const uncaughtOutput = `${uncaught.stdout}\n${uncaught.stderr}`;
 const generatedMain = join(outputDir, "main.rb");
-if (uncaught.status === 0 || !uncaughtOutput.includes(`${generatedMain}:`) || !uncaughtOutput.includes("HxException") || !uncaughtOutput.includes("boom")) {
+if (uncaught.status === 0 || !uncaughtOutput.includes(`${generatedMain}:`) || !uncaughtOutput.includes("HxValueException") || !uncaughtOutput.includes("boom")) {
   process.stdout.write(uncaught.stdout);
   process.stderr.write(uncaught.stderr);
   console.error("Uncaught Haxe exception did not retain a useful generated-Ruby backtrace.");

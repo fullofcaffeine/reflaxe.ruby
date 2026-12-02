@@ -109,15 +109,34 @@ node. The switch migration preserves the existing Ruby runtime behavior and
 the committed `switch_cases` snapshot byte for byte.
 
 Exception lowering is a bounded semantic migration because Reflaxe captures
-the typed tree before Haxe target exception filtering. One structural
-`rescue StandardError` therefore unwraps only the compiler-owned carrier and
-dispatches Haxe catch arms in source order with typed `HXRuby.is_of_type`
-checks. `Dynamic` receives the unwrapped thrown value. The exact
-`haxe.Exception` wildcard receives an `HxException.caught` adapter so its
-typed message accessor works for native Ruby errors; an explicit throw of that
-adapter restores the original native exception. A nonmatching arm emits a bare
+the typed tree before Haxe target exception filtering. `haxe.Exception` is the
+runtime class `HxException`, an ordinary `StandardError`: the Haxe typer loads
+its own `haxe.Exception` extern before the Ruby std classpath exists, so
+`RubyExceptionLowering.bridgeStdException` gives that extern the `@:native`
+name instead of a staged std file. A class that extends `haxe.Exception`
+emits `class MyError < HxException`, `throw new MyError(...)` emits
+`raise MyError.new(...)`, and a leading run of catch arms for such classes
+emits native `rescue MyError => error` clauses, which Ruby tries in source
+order.
+
+The first catch arm that Ruby cannot test by class starts one structural
+`rescue StandardError` clause. It dispatches the remaining arms in source
+order: a `haxe.Exception` subclass with `is_a?` on the raised object, every
+other type with a typed `HXRuby.is_of_type` check on the thrown value. A
+thrown value that is not an exception travels in `HxValueException`
+(`haxe.ValueException`), and only arms that read that value unwrap it.
+`Dynamic` receives the unwrapped thrown value. The exact `haxe.Exception`
+wildcard receives an `HxException.caught` adapter so its typed message
+accessor works for native Ruby errors; an explicit throw of that adapter
+restores the original native exception. A nonmatching arm emits a bare
 `raise`, preserving Ruby identity and backtrace, and `HxException.wrap`
 evaluates the thrown expression once.
+
+Two limits are deliberate. `haxe.Exception.stack` is an empty `CallStack`:
+Ruby backtraces are not translated to Haxe stack items, so `details()` lists
+messages without frames. A `ValueException` that the program constructs and
+throws itself reaches `catch (e:Dynamic)` as its value, as on the JavaScript
+target; the Haxe interpreter binds the carrier there.
 
 This slice deliberately has no `ensure` field or general control-flow IR:
 Haxe `TTry` has no cleanup payload, so no current producer or independent
