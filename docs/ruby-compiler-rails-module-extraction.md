@@ -33,6 +33,7 @@ snapshot-backed steps.
 | Turbo/Turbo Streams/Hotwire lowering | `rails.RailsTurboCompiler` | `test:turbo`, `test:turbo-streams`, browser sentinel, snapshots |
 | Controllers, lifecycle, params, flash/session/cookies | `rails.RailsControllersCompiler` | `test:action-controller-params`, todoapp request/browser tests, lifecycle diagnostic tests |
 | ActiveRecord result conversion for typed projections and grouped counts | Existing `rails.RailsActiveRecordResultLowering`; broader model/query lowering remains future `rails.RailsActiveRecordCompiler` work | `test:ruby-ast`, `test:active-record-model`, SQL string policy, snapshots, negative field/query diagnostics |
+| Haxe std types in Rails output: candidate registry, reference scan, pruning, load initializer, and the `reflaxe.*` diagnostic | Existing `rails.RailsStdSupport`; `RubyCompiler` keeps only candidate isolation and the end-of-compile call | `test:rails-std-support` (file set, Ruby and Rails eager-load execution, negative fixture) and the `rails_std_support` snapshot |
 | Mailer classes and delivery lowering | `rails.RailsMailersCompiler` | `test:action-mailer`, mailer diagnostics, snapshots |
 | Jobs | `rails.RailsJobsCompiler` | `test:active-job`, snapshots |
 | ActionCable channels/connections | `rails.RailsCableCompiler` | `test:action-cable`, browser/live smoke where relevant, snapshots |

@@ -10,4 +10,12 @@ package rails.routing;
 **/
 extern class RouteTarget {
 	public static function to(controller:String, action:String):RouteTarget;
+
+	/**
+		Carrier for `externalTo("legacy/posts#show")`. The compiler prints the
+		literal as written, so Rails resolves it relative to the enclosing
+		`namespace` or `scope module:`, as in a hand-written `config/routes.rb`.
+		`to` carries an absolute controller path that the compiler resolves.
+	**/
+	public static function external(controller:String, action:String):RouteTarget;
 }

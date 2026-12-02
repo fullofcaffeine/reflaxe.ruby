@@ -5,28 +5,36 @@ package reflaxe.ruby.rails;
 	Renders the compiler-owned Rails route IR into ordinary `config/routes.rb`
 	lines. Keeping this separate from `RubyCompiler` makes route output easier to
 	snapshot and evolve without turning the compiler core into a Rails router.
+
+	Typed route IR controllers are absolute Rails controller paths
+	(`admin/posts` is `Admin::PostsController`); the route manifest and
+	`rails routes` use the same form. Rails resolves a controller written in
+	`config/routes.rb` relative to the enclosing `namespace` or
+	`scope module:`, so the emitter tracks that module and writes each typed
+	controller relative to it (`controllerRef`). An `externalTo` literal is the
+	exception: it prints as written (`targetRef`).
 **/
 class RailsRoutesEmitter {
 	public static function renderBody(decls:Array<RailsRouteDecl>):Array<String> {
 		var body:Array<String> = [];
 		for (decl in decls) {
-			body = body.concat(renderDecl(decl));
+			body = body.concat(renderDecl(decl, ""));
 		}
 		return body;
 	}
 
-	static function renderDecl(decl:RailsRouteDecl):Array<String> {
+	static function renderDecl(decl:RailsRouteDecl, module:String):Array<String> {
 		return switch (decl.kind) {
 			case "root":
 				decl.target == null ? [] : [
-					"root " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.target.controller + "#" + decl.target.action)
+					"root " + reflaxe.ruby.ast.RubyStringLiteral.quote(targetRef(decl.target, module))
 				];
 			case "verb":
 				if (decl.target == null) {
 					[];
 				} else {
 					var parts = [
-						"to: " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.target.controller + "#" + decl.target.action)
+						"to: " + reflaxe.ruby.ast.RubyStringLiteral.quote(targetRef(decl.target, module))
 					];
 					if (decl.name != "") {
 						parts.push("as: " + rubySymbolLiteral(decl.name));
@@ -40,7 +48,7 @@ class RailsRoutesEmitter {
 					[];
 				} else {
 					var parts = [
-						"to: " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.target.controller + "#" + decl.target.action),
+						"to: " + reflaxe.ruby.ast.RubyStringLiteral.quote(targetRef(decl.target, module)),
 						"via: [" + [for (verb in decl.verbs) rubySymbolLiteral(verb)].join(", ") + "]"
 					];
 					if (decl.name != "") {
@@ -51,17 +59,17 @@ class RailsRoutesEmitter {
 					];
 				}
 			case "resources":
-				renderResourceDecl(decl, "resources");
+				renderResourceDecl(decl, "resources", module);
 			case "resource":
-				renderResourceDecl(decl, "resource");
+				renderResourceDecl(decl, "resource", module);
 			case "collection" | "member":
 				if (decl.children.length == 0) {
 					[];
 				} else {
-					renderBlock(decl.kind, renderChildren(decl.children));
+					renderBlock(decl.kind, renderChildren(decl.children, module));
 				}
 			case "namespace":
-				renderBlock("namespace " + rubySymbolLiteral(decl.name), renderChildren(decl.children));
+				renderBlock("namespace " + rubySymbolLiteral(decl.name), renderChildren(decl.children, joinModule(module, decl.name)));
 			case "scope":
 				var parts = ["scope " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.path)];
 				if (decl.moduleName != "") {
@@ -70,13 +78,14 @@ class RailsRoutesEmitter {
 				if (decl.name != "") {
 					parts.push("as: " + rubySymbolLiteral(decl.name));
 				}
-				renderBlock(parts.join(", "), renderChildren(decl.children));
+				renderBlock(parts.join(", "), renderChildren(decl.children, joinModule(module, decl.moduleName)));
 			case "controller":
-				renderBlock("controller " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.controller), renderChildren(decl.children));
+				renderBlock("controller " + reflaxe.ruby.ast.RubyStringLiteral.quote(controllerRef(decl.controller, module)),
+					renderChildren(decl.children, module));
 			case "defaults":
-				renderBlock("defaults " + decl.options.join(", "), renderChildren(decl.children));
+				renderBlock("defaults " + decl.options.join(", "), renderChildren(decl.children, module));
 			case "constraints":
-				renderBlock("constraints " + decl.options.join(", "), renderChildren(decl.children));
+				renderBlock("constraints " + decl.options.join(", "), renderChildren(decl.children, module));
 			case "mount":
 				var parts = [
 					"mount " + decl.controller + " => " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.path)
@@ -94,10 +103,10 @@ class RailsRoutesEmitter {
 		}
 	}
 
-	static function renderResourceDecl(decl:RailsRouteDecl, keyword:String):Array<String> {
+	static function renderResourceDecl(decl:RailsRouteDecl, keyword:String, module:String):Array<String> {
 		var parts = [
 			keyword + " " + rubySymbolLiteral(decl.name),
-			"controller: " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.controller)
+			"controller: " + reflaxe.ruby.ast.RubyStringLiteral.quote(controllerRef(decl.controller, module))
 		];
 		if (decl.only.length > 0) {
 			parts.push("only: [" + [for (action in decl.only) rubySymbolLiteral(action)].join(", ") + "]");
@@ -112,15 +121,63 @@ class RailsRoutesEmitter {
 		if (decl.children.length == 0) {
 			return [head];
 		}
-		return renderBlock(head, renderChildren(decl.children));
+		return renderBlock(head, renderChildren(decl.children, module));
 	}
 
-	static function renderChildren(children:Array<RailsRouteDecl>):Array<String> {
+	static function renderChildren(children:Array<RailsRouteDecl>, module:String):Array<String> {
 		var lines:Array<String> = [];
 		for (child in children) {
-			lines = lines.concat(renderDecl(child));
+			lines = lines.concat(renderDecl(child, module));
 		}
 		return lines;
+	}
+
+	/**
+		Writes absolute controller path `controller` for a route inside Rails
+		module `module` (`""` at the top level).
+
+		Rails prefixes the enclosing module to a controller unless it starts with
+		`/`. Inside `namespace :admin`, `admin/posts` therefore prints as `posts`,
+		and a controller outside the module prints as `/health`. Printing the
+		absolute path unchanged would route to `Admin::Admin::PostsController`.
+	**/
+	public static function controllerRef(controller:String, module:String):String {
+		if (module == "") {
+			return controller;
+		}
+		var prefix = module + "/";
+		return StringTools.startsWith(controller, prefix) ? controller.substr(prefix.length) : "/" + controller;
+	}
+
+	/**
+		Writes a route target. A typed target is resolved through `controllerRef`.
+		An `externalTo` literal is printed as written: it is copied from an
+		existing `config/routes.rb` and keeps Rails' module-relative meaning.
+	**/
+	static function targetRef(target:RailsRouteTarget, module:String):String {
+		return (target.external == true ? target.controller : controllerRef(target.controller, module)) + "#" + target.action;
+	}
+
+	/**
+		The absolute `controller#action` Rails reports for a target inside
+		`module`. The route manifest records this form for parity with
+		`rails routes`, so an `externalTo` literal gets the module prefix here.
+	**/
+	public static function absoluteTarget(target:RailsRouteTarget, module:String):String {
+		return (target.external == true ? joinModule(module, target.controller) : target.controller) + "#" + target.action;
+	}
+
+	/** The Rails module that children of a `namespace` or `scope module:` see. **/
+	public static function childModule(decl:RailsRouteDecl, module:String):String {
+		return switch (decl.kind) {
+			case "namespace": joinModule(module, decl.name);
+			case "scope": joinModule(module, decl.moduleName);
+			case _: module;
+		}
+	}
+
+	static function joinModule(module:String, child:String):String {
+		return child == "" ? module : (module == "" ? child : module + "/" + child);
 	}
 
 	static function renderBlock(head:String, body:Array<String>):Array<String> {

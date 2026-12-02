@@ -111,6 +111,13 @@ stop the compile:
 Main.hx:4: lines 4-6 : Types `Foo_Bar` and `FooBar` both compile to the Ruby file `foo_bar.rb`. Rename one of them, or give one a different Ruby name with @:native("...").
 ```
 
+Rails-native classes under `app/` (models, controllers, mailers, jobs,
+channels) take their file and constant from the packages below the artifact
+root: `controllers.admin.PostsController` is `Admin::PostsController` in
+`app/controllers/admin/posts_controller.rb`. Packages above the root do not
+namespace, so two classes can still map to one file. That stops the compile
+too, and the message says to move one class to a sub-package of the root.
+
 A type that has the name of a Ruby core or standard library constant gets a
 trailing underscore (`Queue` becomes `Queue_`, `app.URI` becomes `App::URI_`).
 At the root, the Haxe class would otherwise reopen the Ruby class. In a

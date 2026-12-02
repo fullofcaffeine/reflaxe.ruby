@@ -58,6 +58,7 @@
       "test:runtime-minitest",
       "test:stdlib-mvp",
       "test:json-parity",
+      "test:rails-std-support",
       "test:filesystem-parity",
       "test:unitstd-ruby",
       "test:ruby-stdlib-parity-audit",
