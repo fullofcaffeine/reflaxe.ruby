@@ -280,7 +280,8 @@ for (const expectedShape of ["module FileSeek", "def self.seek_begin()", 'SeekBe
   }
 }
 for (const expectedShape of [
-  "Regexp.new(pattern, flags)",
+  "Regexp.new(source, flags)",
+  "def self.string_anchors(pattern)",
   "def self.expand_replacement(by, match)",
   "def match_sub(s, pos, len = -1)",
 ]) {
