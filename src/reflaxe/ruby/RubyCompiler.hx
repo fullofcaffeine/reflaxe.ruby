@@ -45,6 +45,7 @@ import reflaxe.ruby.compiler.RubyCallableHierarchy;
 import reflaxe.ruby.compiler.RubyCallablePlan;
 import reflaxe.ruby.compiler.RubyCallablePlan.RubyCallableLoweringPlan;
 import reflaxe.ruby.compiler.RubyDefaultArguments;
+import reflaxe.ruby.compiler.RubyDynamicValueSemantics;
 import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
@@ -284,6 +285,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		hxrubyCallCount = 0;
 		localNameScope = null;
 		RubyStringConcatSemantics.reset();
+		RubyDynamicValueSemantics.reset();
 		RubyMemberNames.reset();
 		RubyOutputLayout.reset();
 		activeRubyCallableContext = null;
@@ -2783,6 +2785,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var out = new Array<RubyStatement>();
 		for (index in 0...exprs.length) {
 			RubyStringConcatSemantics.declare(exprs, index);
+			RubyDynamicValueSemantics.declare(exprs[index]);
 			out.push(compileStatement(exprs[index]));
 		}
 		return normalizeRubyStatements(out);
@@ -13545,7 +13548,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (access) {
 			case FDynamic(_):
 				true;
-			case FAnon(_) | FClosure(_, _): isDynamicExpr(target) || fieldAccessRawName(access) == "keyValueIterator";
+			case FAnon(_) | FClosure(_, _): RubyDynamicValueSemantics.isDynamicType(target.t) || fieldAccessRawName(access) == "keyValueIterator";
 			case FInstance(_, _, _) | FStatic(_, _) | FEnum(_, _):
 				false;
 		}
@@ -13553,13 +13556,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isReflectiveFieldAccess(target:TypedExpr, access:haxe.macro.Type.FieldAccess):Bool {
 		return RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access));
-	}
-
-	static function isDynamicExpr(expr:TypedExpr):Bool {
-		return switch (TypeTools.follow(expr.t)) {
-			case TDynamic(_): true;
-			case _: false;
-		}
 	}
 
 	static function isKnownArrayMethod(name:String):Bool {
@@ -14265,7 +14261,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case OpAdd if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
 				RubyBinary("+", RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam),
 					RubyStringConcatSemantics.operand(rhs, compileExpr, compileRubyStringifyParam));
-			case OpAdd if (isDynamicExpr(lhs) || isDynamicExpr(rhs)):
+			case OpAdd if (RubyDynamicValueSemantics.isDynamic(lhs) || RubyDynamicValueSemantics.isDynamic(rhs)):
 				hxrubyCall(RubyRuntimeHelper.DynamicAdd, [compileExpr(lhs), compileExpr(rhs)]);
 			// Haxe Int shifts use the low five count bits and a signed 32-bit left
 			// operand. Ruby accepts arbitrary counts and grows Integer precision, so
