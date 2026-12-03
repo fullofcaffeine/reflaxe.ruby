@@ -39,7 +39,7 @@
     {
       "output": "app/lib/railshx/runtime/hxruby/core.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "91846d317a24e18ef221cf213e202f153268a5aa3cbecb34b82f122f2743150a",
+      "sha256": "cf12ebfb5bbde81b3765c664f451b1e9a09a44ab0c78b6d6b512773d6915d019",
       "kind": "ruby_source"
     },
     {
@@ -75,7 +75,7 @@
     {
       "output": "app/views/todos/_app_top_bar.html.erb",
       "source": "@:railsTemplate views.AppTopBarView",
-      "sha256": "f51a9b76eb4eced6836c9478b0a5d319b4a6fe6913ec33358960b0ead07ff70a",
+      "sha256": "b1452da69d7cf373a07f23a80d6442a980d30e8afe4a9be7368566b673557834",
       "kind": "rails_template"
     },
     {
