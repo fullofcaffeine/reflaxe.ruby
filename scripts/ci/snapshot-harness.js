@@ -14,7 +14,9 @@ const cases = [
   { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "hx_loader.rb", "run.rb"] },
-  { name: "stdlib_mvp", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  // hx_math.rb is the plain-output shape of Haxe Math: a module named HxMath,
+  // so that Ruby's core Math is not reopened.
+  { name: "stdlib_mvp", files: ["hx_math.rb", "hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   {
     // Generated shape of the std classes whose behavior test:runtime-parity
     // checks: the mutable-String StringBuf, the Sys method bodies behind

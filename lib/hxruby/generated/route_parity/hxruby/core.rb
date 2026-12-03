@@ -45,6 +45,11 @@ module HXRuby
   INT32_RANGE = (-2_147_483_648..2_147_483_647)
   # Matches a character outside the Basic Multilingual Plane. Such a character
   # is one Ruby codepoint but two Haxe UTF-16 code units.
+  # Haxe std root types that the compiler writes under another Ruby constant,
+  # so that Ruby's own `Math` module and `date` library stay untouched. The
+  # Haxe name still resolves to the Haxe type, never to the native constant.
+  HAXE_STD_CONSTANTS = {"Math" => :HxMath, "Date" => :HxDate}.freeze
+
   STRING_ASTRAL_CHARACTER = /[\u{10000}-\u{10FFFF}]/
   # Strings shorter than this are rescanned on each call; the scan costs less
   # than a cache entry.
@@ -75,6 +80,8 @@ module HXRuby
       stable_inspect(value)
     else
       return enum_string(value) if value.respond_to?(:__hx_tag)
+      # A Haxe type prints its Haxe name (`Math`, not the Ruby constant `HxMath`).
+      return value.__hx_name if value.is_a?(Module) && value.respond_to?(:__hx_name)
       return value.to_string if value.respond_to?(:to_string)
 
       value.to_s
@@ -711,6 +718,9 @@ module HXRuby
   end
 
   def type_resolve_class(name)
+    renamed = HAXE_STD_CONSTANTS[name.to_s]
+    return (Object.const_get(renamed) if Object.const_defined?(renamed, false)) if renamed
+
     constant = resolve_haxe_constant(name)
     constant.is_a?(Class) ? constant : nil
   end

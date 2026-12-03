@@ -60,7 +60,7 @@ private typedef StdCandidate = {
 	standard library, or Rails already defines, because the file loads into
 	the whole Rails process. This rule is also what makes an unneeded file
 	harmless. Of the std types, only `Math` and `Date` share a Ruby name.
-	`RubyOutputLayout` names them `HxMath` (Rails mode) and `HxDate` (always),
+	`RubyOutputLayout` names them `HxMath` and `HxDate` in every mode,
 	so native `Math` and `Date` text in the output matches no candidate. A std
 	type under the `ruby` or `rails` package adds a nested constant to that
 	module and redefines nothing. `test:rails-std-support` checks native `Math`

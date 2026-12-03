@@ -14,14 +14,26 @@ import reflaxe.ruby.naming.RubyNaming;
 	here prevents a collision fix from changing only one call site and emitting a
 	constant whose references or feature path no longer agree.
 
-	Most types still delegate directly to `RubyNaming`. The one current exception
-	is Haxe's portable root `Date`: emitting it as Ruby `Date` in `date.rb` would
+	Most types still delegate directly to `RubyNaming`. The exceptions are the
+	two Haxe std root types that share a name with a Ruby constant.
+
+	Haxe's portable root `Date`: emitting it as Ruby `Date` in `date.rb` would
 	conflict with the native `ruby.Date` facade. Because generated output is on
 	`$LOAD_PATH`, `require "date"` could load that generated file instead of Ruby's
 	date library, and both APIs would also compete for the same `Date` constant.
 	Using `HxDate` in `hx_date.rb` keeps the portable and native contracts distinct
 	while preserving the established load-path-first behavior that permits
 	intentional generated or app-local feature implementations.
+
+	Haxe's root `Math`: emitting it as Ruby `Math` would reopen Ruby's core
+	module and replace `Math.sqrt`, `Math.log` and the other shared names for
+	every gem and caller in the process (`Math.log(8, 2)` would raise and
+	`Math.sqrt(-1)` would return NaN). The Haxe type is `HxMath` in
+	`hx_math.rb`, in every mode, and Ruby's `Math` stays native.
+
+	Reflection keeps the Haxe names: the emitted types answer `__hx_name` with
+	`"Math"`/`"Date"`, and the hxruby runtime (`runtime/hxruby/core.rb`) maps
+	those names back to the constants for `Type.resolveClass`.
 
 	The same load-path rule applies to every other root type whose file would
 	have the name of a Ruby standard library feature (`uri.rb`, `set.rb`,
@@ -45,17 +57,8 @@ import reflaxe.ruby.naming.RubyNaming;
 class RubyOutputLayout {
 	static inline final HAXE_DATE_CONSTANT = "HxDate";
 	static inline final HAXE_DATE_FILE = "hx_date";
-	static inline final RAILS_MATH_CONSTANT = "HxMath";
-	static inline final RAILS_MATH_FILE = "hx_math";
-
-	/**
-		True for a Rails-mode build. A plain Ruby compile writes Haxe `Math` as
-		a reopening of Ruby's `Math` module. Inside a Rails process that would
-		change `Math.sqrt`, `Math.log` and the other shared names for every gem,
-		so Rails output names the Haxe type `HxMath` instead, in the same way
-		that Haxe `Date` is always `HxDate`.
-	**/
-	static var railsMode:Bool = false;
+	static inline final HAXE_MATH_CONSTANT = "HxMath";
+	static inline final HAXE_MATH_FILE = "hx_math";
 
 	/**
 		Features that `require "<name>"` loads from Ruby's standard library or
@@ -153,8 +156,7 @@ class RubyOutputLayout {
 	public static var claimsSuspended:Bool = false;
 
 	/** Forgets every claim; the compiler calls this at the start of each build. **/
-	public static function reset(rails:Bool = false):Void {
-		railsMode = rails;
+	public static function reset():Void {
 		claimedPaths = [];
 		claimedConstants = [];
 		claimedPositions = [];
@@ -228,8 +230,8 @@ class RubyOutputLayout {
 	}
 
 	public static function classConstantOverride(pack:Array<String>, typeName:String):Null<String> {
-		if (isRailsMath(pack, typeName)) {
-			return RAILS_MATH_CONSTANT;
+		if (isHaxeMath(pack, typeName)) {
+			return HAXE_MATH_CONSTANT;
 		}
 		return isHaxeDate(pack, typeName) ? HAXE_DATE_CONSTANT : null;
 	}
@@ -238,15 +240,17 @@ class RubyOutputLayout {
 		if (isHaxeDate(pack, typeName)) {
 			return HAXE_DATE_FILE;
 		}
-		if (isRailsMath(pack, typeName)) {
-			return RAILS_MATH_FILE;
+		if (isHaxeMath(pack, typeName)) {
+			return HAXE_MATH_FILE;
 		}
 		var name = RubyNaming.fileName(typeName);
 		return (pack == null || pack.length == 0) && RUBY_STDLIB_FEATURES.indexOf(name) != -1 ? "hx_" + name : name;
 	}
 
-	static function isRailsMath(pack:Array<String>, typeName:String):Bool {
-		return railsMode && (pack == null || pack.length == 0) && typeName == "Math";
+	static function isHaxeMath(pack:Array<String>, typeName:String):Bool {
+		// Only the package-less Haxe std type is renamed: it is the one that
+		// would reopen Ruby's core `Math`.
+		return (pack == null || pack.length == 0) && typeName == "Math";
 	}
 
 	static function isHaxeDate(pack:Array<String>, typeName:String):Bool {
