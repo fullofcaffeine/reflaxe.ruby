@@ -299,6 +299,28 @@ value through a function with a typed result first.
 The differential fixture `dynamic_add_fields` checks the rule against the
 interpreter.
 
+## Members Of A Dynamic Value
+
+A member that is read or called on a value without a static Array or String
+type is looked up at run time, in both profiles. The compiler emits
+`HXRuby.reflect_field(value, "name")`, and a call adds `.call(...)`. The value
+decides the meaning:
+
+- A structure (a Ruby Hash) gives the field, or null.
+- An Array or a String gives `length` and the Haxe methods (`push`, `indexOf`,
+  `charAt`, ...), with the same behavior as typed code. Any other name is null.
+- A class instance gives the variable or the bound method.
+
+This applies to a `Dynamic` receiver, to a structure-typed receiver, and to a
+local with an inferred structure type such as
+`var list = haxe.Json.parse(text); list.length`. `Reflect.field` uses the
+same lookup. A receiver with a static `Array` or `String` type keeps the
+direct Ruby call. Two names keep one lowering for every Dynamic value because
+their helpers accept any value: `toString()` is `HXRuby.stringify(value)` and
+`keyValueIterator()` is `HXRuby.key_value_iterator(value)`.
+The differential fixture `area_dynamic_dispatch` checks the rule against the
+interpreter.
+
 ## Assignment Evaluation Order
 
 Both profiles keep Ruby's order for an assignment: the target object, then the

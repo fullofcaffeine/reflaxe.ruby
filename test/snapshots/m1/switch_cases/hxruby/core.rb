@@ -220,8 +220,10 @@ module HXRuby
   def parse_int(value)
     return nil if value.nil?
 
-    match = /\A[ \t\n\v\f\r]*([+-]?)(?:(?:0[xX]([0-9a-fA-F]+))|([0-9]+))/.match(value.to_s)
-    return nil if match.nil?
+    # A `0x` prefix commits to hexadecimal: `"0x"` and `"0xg"` have no digits and
+    # give nil, as in Haxe; they do not fall back to the decimal `0`.
+    match = /\A[ \t\n\v\f\r]*([+-]?)(?:(?:0[xX](\h*))|([0-9]+))/.match(value.to_s)
+    return nil if match.nil? || match[2] == ""
 
     sign = match[1] == "-" ? -1 : 1
     digits = match[2] || match[3]
@@ -858,6 +860,8 @@ module HXRuby
     source_name = field.to_s
     return hash_field(object, source_name) if object.is_a?(Hash)
     return nil if object.nil?
+    return array_member(object, source_name) if object.is_a?(Array)
+    return string_member(object, source_name) if object.is_a?(String)
 
     name = reflect_member_name(object, source_name)
     ivar = :"@#{name}"
@@ -867,6 +871,57 @@ module HXRuby
     nil
   rescue NameError
     nil
+  end
+
+  # The Haxe member of an Array that is read as a field of a value without a
+  # static Array type: `dynamicValue.length`, `dynamicValue.push(item)`, or
+  # `Reflect.field(array, "push")`. A method comes back as a function with the
+  # Haxe behavior, the one that typed code gets from the compiler. A Ruby
+  # `Method` would give the Ruby behavior: `reverse` would not change the
+  # array, and `indexOf` does not exist. Any other name is null, as in Haxe.
+  def array_member(array, name)
+    case name
+    when "length" then array.length
+    when "concat" then ->(other) { array + other }
+    when "contains" then ->(value) { array_index_of(array, value) != -1 }
+    when "copy" then -> { array.dup }
+    when "filter" then ->(callback) { array.select { |entry| callback.call(entry) } }
+    when "indexOf" then ->(value, from_index = nil) { array_index_of(array, value, from_index) }
+    when "insert" then ->(position, value) { array_insert(array, position, value) }
+    when "iterator" then -> { native_iterator(array) }
+    when "join" then ->(separator) { array_join(array, separator) }
+    when "keyValueIterator" then -> { key_value_iterator(array) }
+    when "lastIndexOf" then ->(value, from_index = nil) { array_last_index_of(array, value, from_index) }
+    when "map" then ->(callback) { array.map { |entry| callback.call(entry) } }
+    when "pop" then -> { array.pop }
+    when "push" then ->(value) { array.push(value).length }
+    when "remove" then ->(value) { array_remove(array, value) }
+    when "resize" then ->(size) { array_resize(array, size) }
+    when "reverse" then -> { array.reverse!; nil }
+    when "shift" then -> { array.shift }
+    when "slice" then ->(position, end_position = nil) { array_slice(array, position, end_position) }
+    when "sort" then ->(comparator) { array_sort(array, comparator) }
+    when "splice" then ->(position, remove_length) { array_splice(array, position, remove_length) }
+    when "toString" then -> { stringify(array) }
+    when "unshift" then ->(value) { array.unshift(value); nil }
+    end
+  end
+
+  # The Haxe member of a String that is read as a field; see array_member.
+  def string_member(string, name)
+    case name
+    when "length" then string.length
+    when "charAt" then ->(position) { string_char_at(string, position) }
+    when "charCodeAt" then ->(position) { string_char_code_at(string, position) }
+    when "indexOf" then ->(search, start = 0) { string_index_of(string, search, start) }
+    when "lastIndexOf" then ->(search, start = nil) { string_last_index_of(string, search, start) }
+    when "split" then ->(delimiter) { string_split(string, delimiter) }
+    when "substr" then ->(position, count = nil) { string_substr(string, position, count) }
+    when "substring" then ->(start_pos, end_pos = nil) { string_substring(string, start_pos, end_pos) }
+    when "toLowerCase" then -> { string.downcase }
+    when "toString" then -> { string }
+    when "toUpperCase" then -> { string.upcase }
+    end
   end
 
   def reflect_set_field(object, field, value)
@@ -936,11 +991,23 @@ module HXRuby
     # their Ruby methods are not Haxe fields.
     return ["length"] if object.is_a?(String) || object.is_a?(Array)
     return [] if object.is_a?(Numeric) || object == true || object == false || function_value?(object)
+    return reflect_instance_variable_fields(object) if haxe_type_field_metadata?(object.class)
 
     names = object.public_methods(false).map(&:to_s).reject { |name| name.end_with?("=") || name.start_with?("__hx_") }
     names.concat(object.instance_variables.map { |ivar| ivar.to_s.delete_prefix("@") })
     haxe_names = reflect_renamed_members(object).invert
     names.map { |name| haxe_names.fetch(name, name) }.uniq.sort
+  end
+
+  # The variables of a compiled class instance, by Haxe name. A variable has a
+  # Ruby writer (`attr_accessor`, or the writer of a `dynamic function`) or a
+  # set instance variable; a method has neither, so `over` and `to_string` are
+  # not listed. A variable that was never assigned is listed, as in Haxe.
+  def reflect_instance_variable_fields(object)
+    type_instance_fields(object.class).select do |field|
+      name = reflect_member_name(object, field)
+      object.respond_to?(:"#{name}=", true) || object.instance_variable_defined?(:"@#{name}")
+    end.sort
   end
 
   def reflect_is_function(value)

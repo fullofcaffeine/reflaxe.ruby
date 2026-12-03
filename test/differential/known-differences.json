@@ -10,24 +10,10 @@
       "reason": "In mk(\"A\").x = mk(\"B\").x + f(\"C\", 1) Ruby evaluates the assignment target before the right side, as it does for every assignment; the interpreter moves the operands of a right-side operator ahead of the target in this one shape."
     },
     {
-      "fixture": "area_names_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A structure field named length that is read through Dynamic gives the number of fields: the compiler takes .length on a Dynamic value as the Array length.",
-      "bead": "haxe_ruby-jlqg.37"
-    },
-    {
-      "fixture": "area_reflect_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Reflect.fields of a class instance lists methods and Ruby names (over, to_string) next to the variables.",
-      "bead": "haxe_ruby-jlqg.20"
-    },
-    {
       "fixture": "area_str_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "String gaps: indexOf of an empty needle past the end, split drops empty parts, toUpperCase of ß, charCodeAt on a non-BMP character, concatenation with null raises, and urlEncode gives + for a space.",
+      "reason": "String gaps: indexOf of an empty needle past the end, split drops empty parts, toUpperCase of ß, charCodeAt on a non-BMP character, and concatenation with null raises.",
       "bead": "haxe_ruby-jlqg.16"
     },
     {
@@ -45,13 +31,6 @@
       "intentional": true,
       "doc": "docs/profiles.md#int-arithmetic",
       "reason": "Ordinary Haxe Int is not wrapped at 32 bits in either profile, Std.int does not wrap a large Float, and >>> 0 gives the unsigned 32-bit view; only haxe.Int32 results wrap."
-    },
-    {
-      "fixture": "string_escape_literals",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "StringTools.urlEncode of a literal with NUL and escape characters gives a different length (80, not 82).",
-      "bead": "haxe_ruby-jlqg.20"
     },
     {
       "fixture": "string_utf16_code_units",

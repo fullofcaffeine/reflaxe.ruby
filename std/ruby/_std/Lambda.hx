@@ -35,6 +35,28 @@ class Lambda {
 		return out;
 	}
 
+	/** Joins the elements of each inner Iterable into one Array, in order. **/
+	public static function flatten<T>(it:Iterable<Iterable<T>>):Array<T> {
+		var out = [];
+		for (inner in it) {
+			for (item in inner) {
+				out.push(item);
+			}
+		}
+		return out;
+	}
+
+	/** Applies `f` to each element and joins the results into one Array, in order. **/
+	public static function flatMap<T, S>(it:Iterable<T>, f:T->Iterable<S>):Array<S> {
+		var out = [];
+		for (item in it) {
+			for (mapped in f(item)) {
+				out.push(mapped);
+			}
+		}
+		return out;
+	}
+
 	public static function has<T>(it:Iterable<T>, value:T):Bool {
 		for (item in it) {
 			if (item == value) {

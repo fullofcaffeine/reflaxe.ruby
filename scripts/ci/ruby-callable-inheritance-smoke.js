@@ -92,6 +92,9 @@ assertShapes("main.rb", [
 assertShapes("block_child.rb", [
   /def visit\(value, &block\)/,
   /super\(\(value \+ 1\), &block\)/,
+  // Cross-method super keeps the block ABI through bind_call.
+  /BlockBase\.instance_method\(:visit\)\.bind_call\(self, value, &block\)/,
+  /BlockBase\.instance_method\(:plain\)\.bind_call\(self, value\)/,
 ]);
 assertShapes("interface_worker.rb", [
   /def visit\(value\)/,
@@ -100,6 +103,7 @@ assertShapes("interface_worker.rb", [
 assertShapes("keyword_child.rb", [
   /def configure\(prefix:, \*\*optional_keywords\)/,
   /super\(prefix: prefix, \*\*\(optional_keywords\.key\?\(:suffix\)/,
+  /KeywordBase\.instance_method\(:configure\)\.bind_call\(self, prefix: /,
 ]);
 assertShapes("native_block_child.rb", [
   /def transform!\(value, &block\)/,
