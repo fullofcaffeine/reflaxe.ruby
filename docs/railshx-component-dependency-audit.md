@@ -102,15 +102,17 @@ with `uninitialized constant` (review finding ARCH-3).
 - No-reopen rule: a std file in Rails output never reopens a constant that
   Ruby, its standard library, or Rails already defines. Checked against a
   booted Rails 8.1 application, only Haxe `Math` and `Date` share a Ruby
-  name. Rails output writes them as `HxMath` (`hx_math.rb`) and `HxDate`
+  name. Every output mode writes them as `HxMath` (`hx_math.rb`) and `HxDate`
   (`hx_date.rb`), and every reference uses those names. Ruby's `Math` and
   `Date` keep their native behavior: `Math.log(8, 2)` works,
   `Math.sqrt(-1)` raises `Math::DomainError`, and `Date.new(2024, 1, 1)` is
   Ruby's. Haxe semantics stay available through the Haxe API, for example
   Haxe `Math.sqrt(-1.0)` returns `NaN`. The typed `ruby.Date` and
   `ruby.Time` facades are externs over the native classes and do not change.
-  A plain Ruby compile still writes `module Math`; that is tracked
-  separately.
+  A plain Ruby compile uses the same two names, so generated Ruby that an
+  ordinary Ruby program requires as a library leaves `Math` native too.
+  `Type.resolveClass("Math")`, `Type.getClassName(Math)` and
+  `Std.string(Math)` keep the Haxe name in both modes.
 - The reference scan reads printed Ruby and ERB code tags and does not
   interpret string literals. A string literal that spells a std constant, for
   example `"Type"`, can add one unneeded std file. It cannot remove a needed

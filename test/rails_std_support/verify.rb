@@ -91,6 +91,10 @@ check("native Math methods", Math.singleton_methods.map(&:to_s).grep(/__hx|floor
 check("native Date.new", Date.new(2024, 1, 1).yday, 1)
 check("native Date has no Haxe fields", Date.respond_to?(:__hx_name), false)
 check("Haxe Math semantics", HxMath.sqrt(-1.0).nan?, true)
+check("Haxe Math.exp", HxMath.exp(0.0), 1.0)
+check("Haxe Math keeps its Haxe name", HXRuby.stringify(HxMath), "Math")
+check("Type.resolveClass(\"Math\")", HXRuby.type_resolve_class("Math").equal?(HxMath), true)
+check("Type.resolveClass(\"Date\")", HXRuby.type_resolve_class("Date").equal?(HxDate), true)
 check("Haxe Date is separate", HxDate.equal?(Date), false)
 
 # The partial's only std reference is in an ERB code tag.

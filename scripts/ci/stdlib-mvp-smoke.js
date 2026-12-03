@@ -129,10 +129,17 @@ for (const forbiddenSysShape of ["Sys::FileSystem", "Sys::Io::File_", "HXRuby.fi
   }
 }
 
-const mathRuby = readFileSync(join(outputDir, "math.rb"), "utf8");
+// Haxe Math is written as HxMath in hx_math.rb. The Ruby check loads the
+// output as a library and proves that Ruby's own Math is unchanged: a
+// snapshot cannot show that, because it compares text and runs nothing.
+run("ruby", [join(root, "test", "fixtures", "stdlib_mvp", "native_math_check.rb"), outputDir]);
+
+const mathRuby = readFileSync(join(outputDir, "hx_math.rb"), "utf8");
 for (const expectedMathShape of [
   /def self\.abs\(v\)\n\s+return v\.abs/,
   /def self\.is_finite\(f\)\n\s+return f\.finite\?/,
+  /^module HxMath$/m,
+  /def self\.exp\(v\)\n\s+return ::Math\.exp\(v\)/,
 ]) {
   if (!expectedMathShape.test(mathRuby)) {
     console.error(`Expected idiomatic direct Ruby Math lowering missing: ${expectedMathShape}`);

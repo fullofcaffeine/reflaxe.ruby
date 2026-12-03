@@ -172,7 +172,8 @@ class RubyNaming {
 		"Zlib",
 		"HXRuby",
 		"HxException",
-		"HxDate"
+		"HxDate",
+		"HxMath"
 	];
 
 	public static function isKeyword(name:String):Bool {
