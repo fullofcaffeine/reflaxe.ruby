@@ -19,6 +19,11 @@
 //      unsanitized highlight) must reject a plain String expression, and the
 //      allowed forms in views.AllowedSinkView must compile. verify.rb renders
 //      that template to prove the SafeUrl.checked runtime allow-list.
+//      The same holds for a `style` attribute (SafeCss), `srcdoc` (literal
+//      only), `srcset` (SafeSrcset), script sources (`<script src>` and
+//      javascript_include_tag: literal or TrustedScript), and the media and
+//      feed helper sources (URL rule). verify.rb renders the SafeCss value
+//      filter and the SafeSrcset URL encoding with hostile values.
 //   5. Value expressions (views.TemplateExpressionView): a String `+` with an
 //      Int, Bool, Float or null operand must render without a Ruby TypeError,
 //      and `${H.javascriptTag(...)}` as a child must render the Rails helper.
@@ -154,6 +159,63 @@ for (const negative of [
     main: "InvalidSinkHrefConcatMain",
     diagnostic: /Rails HHX URL attribute "href" cannot take an arbitrary String expression/,
     what: "a concatenation that starts with user data in href",
+  },
+  {
+    main: "InvalidSinkStyleExpressionMain",
+    diagnostic: /Rails HHX attribute "style" must be a string literal or a rails\.action_view\.SafeCss: .*CSS injection.*SafeCss\.declarations\(\{property: value\}\).*SafeCss\.unchecked/,
+    what: "a String expression in a style attribute",
+  },
+  {
+    main: "InvalidSinkSafeCssPropertyMain",
+    diagnostic: /SafeCss\.declarations property "color: red; background" is not a CSS property name/,
+    what: "a SafeCss.declarations property name that carries a declaration",
+  },
+  {
+    main: "InvalidSinkSrcdocExpressionMain",
+    diagnostic: /Rails HHX attribute "srcdoc" must be a string literal: the browser parses the value as an HTML document.*src=\.\.\. from a Rails route/,
+    what: "a String expression in srcdoc",
+  },
+  {
+    main: "InvalidSinkSrcsetExpressionMain",
+    diagnostic: /Rails HHX attribute "srcset" must be a string literal or a rails\.action_view\.SafeSrcset: .*SafeSrcset\.candidates\(.*SafeSrcset\.unchecked/,
+    what: "a String expression in srcset",
+  },
+  {
+    main: "InvalidSinkSrcsetLiteralScriptUrlMain",
+    diagnostic: /Rails HHX attribute "srcset" must not use the "javascript:" scheme in a candidate URL/,
+    what: "a literal srcset candidate with a script scheme",
+  },
+  {
+    // The builder takes a literal or a SafeUrl, so Haxe reports a type error.
+    main: "InvalidSinkSafeSrcsetPlainUrlMain",
+    diagnostic: /String should be rails\.action_view\.SafeUrl/,
+    what: "a plain String URL in SafeSrcset.candidates",
+  },
+  {
+    // A scheme allow-list does not make a user-chosen script source safe.
+    main: "InvalidSinkScriptSrcCheckedUrlMain",
+    diagnostic: /Rails HHX <script> attribute "src" must be a string literal or a rails\.action_view\.TrustedScript: .*SafeUrl\.checked cannot make a user-chosen script source safe.*TrustedScript\.unchecked/,
+    what: "a SafeUrl.checked value as a <script> src",
+  },
+  {
+    main: "InvalidSinkJavascriptIncludeSourceMain",
+    diagnostic: /Rails HHX <javascript_include_tag> source must be a string literal or a rails\.action_view\.TrustedScript: .*literal asset path.*TrustedScript\.unchecked/,
+    what: "a String expression as the javascript_include_tag source",
+  },
+  {
+    main: "InvalidSinkImageTagSourceMain",
+    diagnostic: /Rails HHX <image_tag> source cannot take an arbitrary String expression: .*SafeUrl\.checked\(value\)/,
+    what: "a String expression as the image_tag source",
+  },
+  {
+    main: "InvalidSinkAudioTagSourceMain",
+    diagnostic: /Rails HHX <audio_tag> source cannot take an arbitrary String expression: .*SafeUrl\.checked\(value\)/,
+    what: "a String expression as the audio_tag source",
+  },
+  {
+    main: "InvalidSinkAutoDiscoveryUrlMain",
+    diagnostic: /Rails HHX <auto_discovery_link_tag> url cannot take an arbitrary String expression: .*SafeUrl\.checked\(value\)/,
+    what: "a String expression as the auto_discovery_link_tag URL",
   },
   {
     main: "InvalidExpressionMarkupValueMain",

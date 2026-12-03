@@ -1575,6 +1575,22 @@
       "reason": "Typed RailsHx component slot marker for captured ActionView buffers passed as typed partial locals."
     },
     {
+      "id": "std.rails.action_view_safe_css",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/SafeCss.hx",
+      "surface": "rails.action_view.SafeCss",
+      "reason": "CSS trust abstract required at Rails HHX style attributes for non-literal values: SafeCss.declarations checks property names at compile time and lowers each value to an inline Ruby allow-list filter, and SafeCss.unchecked is the named escape hatch."
+    },
+    {
+      "id": "std.rails.action_view_safe_srcset",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/SafeSrcset.hx",
+      "surface": "rails.action_view.SafeSrcset",
+      "reason": "Image candidate list trust abstract required at Rails HHX srcset/imagesrcset attributes for non-literal values: SafeSrcset.candidates takes literal or SafeUrl URLs with literal descriptors and percent-encodes candidate separators inline, and SafeSrcset.unchecked is the named escape hatch."
+    },
+    {
       "id": "std.rails.action_view_safe_url",
       "owner": "std",
       "status": "implemented",
@@ -1588,7 +1604,7 @@
       "status": "implemented",
       "path": "std/rails/action_view/TrustedScript.hx",
       "surface": "rails.action_view.TrustedScript",
-      "reason": "Script trust abstract: TrustedScript.unchecked is the named escape hatch for non-literal javascript_tag content and inline on* handlers in Rails HHX."
+      "reason": "Script trust abstract: TrustedScript.unchecked is the named escape hatch for non-literal javascript_tag content, inline on* handlers, and script sources (<script src>, javascript_include_tag) in Rails HHX."
     },
     {
       "id": "std.rails.action_view_trusted_value_fragments",
@@ -1596,7 +1612,7 @@
       "status": "implemented",
       "path": "std/rails/action_view/TrustedValueFragments.hx",
       "surface": "rails.action_view.TrustedValueFragments",
-      "reason": "Compiler-erased @:rubyExtensionExpr carriers behind SafeUrl and TrustedScript; not an app-facing API."
+      "reason": "Compiler-erased @:rubyExtensionExpr carriers behind SafeUrl, TrustedScript, SafeCss, and SafeSrcset; not an app-facing API."
     },
     {
       "id": "std.rails.turbo",

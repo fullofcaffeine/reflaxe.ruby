@@ -14,4 +14,20 @@
 			<img id="literal-data-image" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="pixel">
 			<%= link_to "Checked link", (website).to_s.then { |url| url.match?(/\A(?:https?:|mailto:|tel:|\/|#|\?)/i) ? url : "#" }, title: "checked" %>
 			<%= highlight "plain literal", "literal", sanitize: false %>
+			<p id="literal-style" style="color: teal">Literal</p>
+			<p id="safe-style" style="<%= "color: #{(accent).to_s.then { |css| css.match?(/\A[\w .,%+\-#]*\z/) ? css : "" }}; z-index: #{(layer).to_s.then { |css| css.match?(/\A[\w .,%+\-#]*\z/) ? css : "" }}; --note-accent: #{(accent).to_s.then { |css| css.match?(/\A[\w .,%+\-#]*\z/) ? css : "" }};" %>">Safe</p>
+			<p id="unchecked-style" style="<%= accent %>">Unchecked</p>
+			<iframe id="literal-srcdoc" srcdoc="Static document"></iframe>
+			<img id="literal-srcset" src="/hostile.png" srcset="/hostile.png 1x, /hostile-large.png 2x" alt="literal">
+			<img id="safe-srcset" src="/hostile.png" srcset="<%= "#{((website).to_s.then { |url| url.match?(/\A(?:https?:|mailto:|tel:|\/|#|\?)/i) ? url : "#" }).to_s.gsub(/[\s,]/) { |char| "%" + char.ord.to_s(16).upcase.rjust(2, "0") }} 1x, /hostile-large.png 2x" %>" alt="safe">
+			<script id="literal-script-src" src="/assets/literal.js"></script>
+			<script id="trusted-script-src" src="<%= reviewed_script %>"></script>
+			<%= javascript_include_tag "application" %>
+			<%= javascript_include_tag reviewed_script %>
+			<%= image_tag "badge.png", alt: "literal" %>
+			<%= image_tag (website).to_s.then { |url| url.match?(/\A(?:https?:|mailto:|tel:|\/|#|\?)/i) ? url : "#" }, alt: "checked" %>
+			<%= image_tag "avatars/#{note_slug}.png", alt: "prefixed" %>
+			<%= audio_tag (website).to_s.then { |url| url.match?(/\A(?:https?:|mailto:|tel:|\/|#|\?)/i) ? url : "#" } %>
+			<%= video_tag hostile_notes_path() %>
+			<%= auto_discovery_link_tag :atom, (website).to_s.then { |url| url.match?(/\A(?:https?:|mailto:|tel:|\/|#|\?)/i) ? url : "#" } %>
 		</section>
