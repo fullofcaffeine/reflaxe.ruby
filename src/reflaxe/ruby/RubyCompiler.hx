@@ -356,7 +356,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return compileRailsStdType(classType.pack, classType.name, rubyClassConstantPath(classType),
 				() -> compileClassImpl(classType, varFields, funcFields));
 		}
-		reflaxe.ruby.compiler.RubyArrayIndexLowering.observeClass(varFields, funcFields);
+		reflaxe.ruby.compiler.RubyArrayIndexLowering.observeClass(varFields, funcFields, allocateSyntheticLocalName);
 		if (isMacroOnlyRuntimeType(classType.pack)) {
 			return null;
 		}
@@ -496,7 +496,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			RubyComment("Generated type shell for Ruby output.")
 		].concat(RubyStaticInitOrder.mainScriptStatements(isMain, !buildContext.railsMode, true));
 		addRuntimeCoreRequireIfNeeded(moduleRequires, classType, hxrubyCallsBefore);
-		if (!RubyStaticInitOrder.deferPrelude(statements, moduleRequires, classType, !buildContext.railsMode)) {
+		if (!RubyStaticInitOrder.deferPrelude(statements, classBody, moduleRequires, classType, !buildContext.railsMode)) {
 			statements = statements.concat(requirePreludeStatements(moduleRequires));
 		}
 		statements.push(wrapInModules(classType.pack, rubyClassDeclaration(classType, classBody)));

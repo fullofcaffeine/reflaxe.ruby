@@ -182,8 +182,11 @@ static type already has, or to a `@:rubyNoEmit` type, emits no check.
 
 A value typed `Dynamic` can hold a Ruby `Hash`, where a negative Integer is a
 plain key, so the helpers refuse a negative index only when the receiver is an
-`Array`. A write to a `Dynamic` receiver that is not a local or a `this` field
-keeps the plain Ruby write. Write `array[array.length - 1]` for the last
+`Array`. A write passes the receiver to the helper:
+`holder.items[HXRuby.array_write_index(index, holder.items)] = value`. A
+receiver that is not free to evaluate twice, such as a call, is bound to a
+local first: `(index_receiver = make().items)[HXRuby.array_write_index(index,
+index_receiver)] = value`. Write `array[array.length - 1]` for the last
 element; it is portable and stays plain Ruby.
 
 The differential fixture `area_cast_index` checks these rules against the

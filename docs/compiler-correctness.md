@@ -204,6 +204,11 @@ Limits:
   requires only its superclass, its interfaces, its mixin modules, and the
   types that its inline initializers name. It does not require the types
   that its methods use.
+- A private enum of the module of a class is written to a nested file
+  (`machine/state.rb`) that reopens the class. When the static initializers
+  of the class use that enum, the class body requires the file in its first
+  lines, after the class line has declared the superclass. A require above
+  the class would raise "superclass mismatch".
 - The direct load of a file with deferred initializers has one gap. If
   another class file started the load (`require "<out>/child"`, where `Child`
   extends a deferred class), the loader runs while `child.rb` is still

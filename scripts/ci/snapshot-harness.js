@@ -67,10 +67,11 @@ const cases = [
     // differential fixture, so the same program is also run against the Haxe
     // interpreter. Pinned shapes: a typed require, initializers moved below
     // the methods, deferred initializers, the hx_loader.rb load order, the
-    // thin run.rb, and the main.rb guard that hands a script run to run.rb.
+    // thin run.rb, the main.rb guard that hands a script run to run.rb, and a
+    // nested private enum required inside the class body (machine.rb, gear.rb).
     name: "static_init_order",
     sourceRoot: "test/differential/area_static_init",
-    files: ["cyc_a.rb", "cyc_b.rb", "deep.rb", "early.rb", "hx_loader.rb", "main.rb", "nested/helper.rb", "pair.rb", "pkg/util.rb", "run.rb", "selfie.rb", "shapes.rb", "z_base.rb"],
+    files: ["cyc_a.rb", "cyc_b.rb", "deep.rb", "early.rb", "hx_loader.rb", "machine.rb", "main.rb", "nested/helper.rb", "pair.rb", "pkg/gear.rb", "pkg/util.rb", "run.rb", "selfie.rb", "shapes.rb", "z_base.rb"],
   },
   {
     // Forty chained String calls. Lowering the receiver more than once per

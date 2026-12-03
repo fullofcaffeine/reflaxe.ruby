@@ -63,6 +63,26 @@ class Stack {
 	}
 }
 
+// A Dynamic value that is reached through a field, a static variable, or a call (bead haxe_ruby-jlqg.52).
+class Loose {
+	public static var shared:Dynamic = [1, 2];
+	public static var made = 0;
+
+	public var d:Dynamic = [1, 2];
+	public var rows:Array<Dynamic> = [[1, 2]];
+
+	public function new() {}
+
+	public function own(index:Int):Void {
+		d[index] = 5;
+	}
+
+	public static function pass(loose:Loose):Loose {
+		made++;
+		return loose;
+	}
+}
+
 class Main {
 	static function t(name:String, f:Void->Dynamic) {
 		try {
@@ -334,6 +354,76 @@ class Main {
 			stack.put(1, "z");
 			stack.all();
 		});
+		dynamicFieldWrites();
+	}
+
+	static function dynamicFieldWrites() {
+		var loose = new Loose();
+		var i = -1;
+		t("field d[-1]=9", () -> {
+			loose.d[-1] = 9;
+			loose.d;
+		});
+		t("field d[i]=9", () -> {
+			loose.d[i] = 9;
+			loose.d;
+		});
+		t("field d[i]+=9", () -> {
+			loose.d[i] += 9;
+			loose.d;
+		});
+		t("field d[i]++", () -> {
+			loose.d[i]++;
+			loose.d;
+		});
+		t("field ++d[i]", () -> {
+			++loose.d[i];
+			loose.d;
+		});
+		t("field value of write", () -> (loose.d[i] = 4));
+		t("this d[i]=5", () -> {
+			loose.own(i);
+			loose.d;
+		});
+		t("static d[i]=9", () -> {
+			Loose.shared[i] = 9;
+			Loose.shared;
+		});
+		t("element d[i]=9", () -> {
+			loose.rows[0][i] = 9;
+			loose.rows;
+		});
+		t("call d[ret(-1)]=9", () -> {
+			Loose.pass(loose).d[ret(-1)] = 9;
+			loose.d;
+		});
+		t("call d[ret(-1)]+=9", () -> {
+			Loose.pass(loose).d[ret(-1)] += 9;
+			loose.d;
+		});
+		t("call d[ret(-1)]++", () -> {
+			Loose.pass(loose).d[ret(-1)]++;
+			loose.d;
+		});
+		t("call d[ret(1)]=7", () -> {
+			Loose.pass(loose).d[ret(1)] = 7;
+			loose.d;
+		});
+		t("call d[ret(0)]+=7", () -> {
+			Loose.pass(loose).d[ret(0)] += 7;
+			loose.d;
+		});
+		t("call d[ret(0)]++", () -> Loose.pass(loose).d[ret(0)]++);
+		t("field d[0]=3", () -> {
+			loose.d[0] = 3;
+			loose.d;
+		});
+		var anon:Dynamic = {inner: [1, 2]};
+		t("anon inner[i]=4", () -> {
+			anon.inner[i] = 4;
+			anon.inner;
+		});
+		t("calls made", () -> Loose.made);
 	}
 
 	static function main() {

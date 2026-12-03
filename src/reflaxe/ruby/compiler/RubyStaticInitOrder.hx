@@ -57,6 +57,9 @@ private typedef InitNode = {
 	/** Every class whose code the initializers can run, in discovery order. **/
 	var reach:Array<String>;
 
+	/** Every enum that the initializers name, directly or in the code they run. **/
+	var enums:Array<EnumType>;
+
 	/** True when the initializers call a function of this class. **/
 	var callsOwnCode:Bool;
 
@@ -67,6 +70,10 @@ private typedef InitNode = {
 private typedef PendingPrelude = {
 	var statements:Array<RubyStatement>;
 	var index:Int;
+
+	/** The statements of the class body; a nested type is required at its top. **/
+	var body:Array<RubyStatement>;
+
 	var requires:RequireRegistry;
 	var node:Null<InitNode>;
 }
@@ -198,16 +205,19 @@ class RubyStaticInitOrder {
 
 		In pure Ruby output the lines are written by `finishPreludes` at the
 		current end of `statements`, so that a require names a file only when
-		that file was emitted. In Rails output this returns false and the
-		caller writes the lines at once.
+		that file was emitted. `body` is the statement list of the class
+		declaration, which gets the requires of nested types. In Rails output
+		this returns false and the caller writes the lines at once.
 	**/
-	public static function deferPrelude(statements:Array<RubyStatement>, requires:RequireRegistry, type:ClassType, pureRuby:Bool):Bool {
+	public static function deferPrelude(statements:Array<RubyStatement>, body:Array<RubyStatement>, requires:RequireRegistry, type:ClassType,
+			pureRuby:Bool):Bool {
 		if (!pureRuby) {
 			return false;
 		}
 		pending.push({
 			statements: statements,
 			index: statements.length,
+			body: body,
 			requires: requires,
 			node: plan(pureRuby).get(typeKey(type.pack, type.name))
 		});
@@ -223,6 +233,13 @@ class RubyStaticInitOrder {
 		file ends with a guarded `require_relative` of the loader instead, so
 		that the initializers also run when the file is required on its own.
 
+		An enum that is nested in the class itself (a private type of its
+		module) is the exception. Its file reopens the class without a
+		superclass, so it cannot load before the class line; the loader loads it
+		after the class file, which is too late for an initializer. The class
+		body therefore requires it in its first lines. That covers an enum that
+		the initializers only reach through a function, too.
+
 		`prelude` prints a registry as statements and `relativePath` gives the
 		`require_relative` value from one package to a type (package, target
 		package, target name). `RubyCompiler` owns both, and this service must
@@ -233,6 +250,19 @@ class RubyStaticInitOrder {
 		for (entry in pending) {
 			var node = entry.node;
 			if (node != null && !deferredConstants.exists(node.key)) {
+				var ownPath = rubyPath(node.type.pack, node.type.name);
+				var isNested = (target:BaseType) -> ownerPath(rubyPath(target.pack, target.name), path -> emittedPaths.indexOf(path) != -1) == ownPath;
+				var nested = [
+					for (used in node.enums)
+						if (emittedPaths.indexOf(rubyPath(used.pack, used.name)) != -1
+							&& isNested(used)) RubyRawStatement("require_relative \"" + relativePath(node.type.pack, used.pack, used.name) + "\"")
+				];
+				if (nested.length > 0) {
+					nested.unshift(RubyComment("Required here, not above: that file reopens this class, so the class line must run first."));
+					for (offset in 0...nested.length) {
+						entry.body.insert(offset, nested[offset]);
+					}
+				}
 				for (dependency in node.direct) {
 					var target:Null<BaseType> = switch (dependency) {
 						case ClassUse(type) | Call(type, _, true): type;
@@ -242,7 +272,8 @@ class RubyStaticInitOrder {
 					// A native extern has no file, so only an emitted type is required.
 					if (target != null
 						&& typeKey(target.pack, target.name) != node.key
-						&& emittedPaths.indexOf(rubyPath(target.pack, target.name)) != -1) {
+						&& emittedPaths.indexOf(rubyPath(target.pack, target.name)) != -1
+						&& !isNested(target)) {
 						entry.requires.addRequireRelative(relativePath(node.type.pack, target.pack, target.name));
 					}
 				}
@@ -480,6 +511,7 @@ class RubyStaticInitOrder {
 							hierarchy: [],
 							direct: [],
 							reach: [],
+							enums: [],
 							callsOwnCode: false,
 							deferred: false,
 							deferReason: ""
@@ -542,7 +574,10 @@ class RubyStaticInitOrder {
 				switch (dependency) {
 					case ClassUse(target):
 						addKnown(node.reach, target, node, known);
-					case EnumUse(_):
+					case EnumUse(target):
+						if (!Lambda.exists(node.enums, seen -> typeKey(seen.pack, seen.name) == typeKey(target.pack, target.name))) {
+							node.enums.push(target);
+						}
 					case Call(owner, field, isStatic):
 						var key = typeKey(owner.pack, owner.name) + (isStatic ? "." : "#") + field.name;
 						if (visited.exists(key)) {
