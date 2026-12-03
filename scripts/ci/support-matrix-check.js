@@ -28,9 +28,38 @@ function step(job, name) {
   return found;
 }
 
-function assertNotExpired(label, date) {
-  const today = new Date().toISOString().slice(0, 10);
-  assert(today <= date, `${label} expired on ${date}; update support claims and CI before continuing`);
+// SUPPORT_MATRIX_TODAY rehearses a future date so that a retirement message can
+// be read before its deadline. It can only move the date forward: an earlier
+// date would hide an expired support claim, so it is rejected.
+function effectiveToday() {
+  const actual = new Date().toISOString().slice(0, 10);
+  const rehearsal = process.env.SUPPORT_MATRIX_TODAY;
+  if (rehearsal == null || rehearsal === "") return actual;
+  assert.match(rehearsal, /^\d{4}-\d{2}-\d{2}$/, "SUPPORT_MATRIX_TODAY must be a YYYY-MM-DD date");
+  assert(rehearsal >= actual, `SUPPORT_MATRIX_TODAY (${rehearsal}) must not be earlier than today (${actual})`);
+  return rehearsal;
+}
+
+function daysBetween(from, to) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+const RETIREMENT_GUIDE = "docs/compatibility-matrix.md#lifecycle-retirement";
+const RETIREMENT_NOTICE_DAYS = 90;
+const today = effectiveToday();
+const expired = [];
+const expiringSoon = [];
+
+// A support claim is valid through its end date. After that date the check
+// fails and names the entries to remove; inside the notice window it passes and
+// prints the same list as a warning.
+function checkSupportWindow(label, date, removals) {
+  const lines = [`${label}: support ends on ${date}.`, ...removals.map((removal) => `  - ${removal}`)];
+  if (today > date) {
+    expired.push(lines.join("\n"));
+  } else if (daysBetween(today, date) <= RETIREMENT_NOTICE_DAYS) {
+    expiringSoon.push(lines.join("\n"));
+  }
 }
 
 assert.equal(matrix.schemaVersion, 1, "support matrix schema version must be explicit");
@@ -38,7 +67,9 @@ assert.equal(matrix.maturity.rubyhx, "stable 1.x", "RubyHx maturity must match t
 assert.equal(matrix.maturity.railshx, "stable 1.x", "RailsHx maturity must match the approved stable contract");
 assert.equal(matrix.railsHx.status, "stable", "RailsHx status must match the approved stable contract");
 assert.deepEqual(matrix.railsHx.fixtureDependencyRequirements, [">= 7.0"]);
-assert.deepEqual(matrix.ruby.ciBranches, ["3.3", "3.4", "4.0"]);
+const rubyBranchVersions = matrix.ruby.branches.map((branch) => branch.version);
+assert.deepEqual(matrix.ruby.ciBranches, rubyBranchVersions, "every supported Ruby branch must have a CI lane");
+assert.equal(matrix.ruby.minimumVersion, rubyBranchVersions[0], "the Ruby minimum must be the oldest supported branch");
 assert.deepEqual(matrix.migrationParser, {
   gem: "prism",
   version: "1.9.0",
@@ -63,11 +94,37 @@ assert.equal(ci.env.HAXE_VERSION, matrix.haxe.ciVersion);
 for (const [name, job] of Object.entries(ci.jobs)) {
   assert.equal(job["runs-on"], matrix.canonicalPlatform.runner, `${name} runner must match the canonical platform`);
 }
+const nodeCiVersions = matrix.node.ciVersions.map((entry) => entry.version);
+const nodeLineVersions = matrix.node.lines.map((line) => line.version);
+const nodeCompatibility = ci.jobs["node-compatibility"];
 assert.deepEqual(
-  ci.jobs["node-compatibility"].strategy.matrix.node_version,
-  [matrix.node.minimumVersion, matrix.node.currentTestedVersion],
-  "CI must exercise both the declared Node minimum and current tested patch",
+  nodeCompatibility.strategy.matrix.node_version,
+  nodeCiVersions,
+  "the Node.js compatibility lane must run exactly the versions the support matrix lists",
 );
+for (const required of [matrix.node.minimumVersion, matrix.node.currentTestedVersion, matrix.node.releaseVersion]) {
+  assert(nodeCiVersions.includes(required), `Node.js ${required} must have a compatibility lane`);
+}
+assert.deepEqual(
+  [...new Set(nodeCiVersions.map((version) => version.split(".")[0]))],
+  nodeLineVersions,
+  "every supported Node.js line needs a compatibility lane, and every lane needs a supported line",
+);
+const nodeCompatibilityRun = step(nodeCompatibility, "Verify Node.js and npm compatibility").run;
+for (const { version, npmVersion } of matrix.node.ciVersions) {
+  assert(
+    nodeCompatibilityRun.includes(`${version}) test "$(npm --version)" = "${npmVersion}" ;;`),
+    `the Node.js ${version} lane must verify its bundled npm ${npmVersion}`,
+  );
+}
+assert.equal(
+  matrix.node.ciVersions.find((entry) => entry.version === matrix.node.releaseVersion).npmVersion,
+  matrix.node.releaseNpmVersion,
+  "the release npm must be the one the release Node.js lane verifies",
+);
+// Dependency ranges stay forward-permissive: the engines floor is the tested
+// minimum, and doctor warns about a Node.js line that no lane exercises.
+assert.equal(matrix.node.supportedRange, `>=${matrix.node.minimumVersion}`);
 
 const release = ci.jobs.release;
 assert.equal(step(release, "Setup exact Node.js").with["node-version"], matrix.node.releaseVersion);
@@ -86,6 +143,13 @@ assert.equal(
   matrix.ruby.releaseRubyGemsVersion,
 );
 const representativeRuby = matrix.railsHx.verifiedRuntime.browserAndProductionRepresentativeRubyBranch;
+// The browser and production lanes run on one Ruby branch only. A transitional
+// branch must not own them, or its retirement would leave both lanes untested.
+assert.equal(
+  matrix.ruby.branches.find((branch) => branch.version === representativeRuby)?.status,
+  "primary",
+  "the browser and production lanes must run on a primary Ruby branch",
+);
 assert.equal(step(ci.jobs["rails-browser"], "Setup Ruby").with["ruby-version"], representativeRuby);
 assert.equal(step(ci.jobs["rails-production"], "Setup Ruby").with["ruby-version"], representativeRuby);
 assert(step(ci.jobs["rails-browser"], "Install Playwright Chromium").run.includes("chromium"));
@@ -123,23 +187,40 @@ assert(
 );
 
 for (const branch of matrix.ruby.branches) {
-  assertNotExpired(`Ruby ${branch.version} support`, branch.supportEndsOn);
   assert(compatibilityDocs.includes(`\`${branch.version}\``), `compatibility docs missing Ruby ${branch.version}`);
+  const next = rubyBranchVersions[rubyBranchVersions.indexOf(branch.version) + 1] ?? "the next supported branch";
+  checkSupportWindow(`Ruby ${branch.version}`, branch.supportEndsOn, [
+    `lib/hxruby/support_matrix.json: remove "${branch.version}" from ruby.branches, ruby.ciBranches, and railsHx.verifiedRuntime.rubyBranches; set ruby.minimumVersion to "${next}"; add a ruby.knownUnsupported entry`,
+    `.github/workflows/ci.yml: remove "${branch.version}" from the ruby_version matrix of the test and rails-runtime jobs`,
+    `hxruby.gemspec: set required_ruby_version to ">= ${next}"`,
+    `lib/hxruby/stdlib_coverage.json, test/support_matrix_test.rb, and the support docs: follow ${RETIREMENT_GUIDE}`,
+  ]);
 }
-assertNotExpired("Node.js support", matrix.node.supportEndsOn);
-assertNotExpired(
+for (const line of matrix.node.lines) {
+  assert(compatibilityDocs.includes(`Node ${line.version}`), `compatibility docs missing Node ${line.version}`);
+  checkSupportWindow(`Node.js ${line.version}`, line.supportEndsOn, [
+    `lib/hxruby/support_matrix.json: remove line "${line.version}" from node.lines and its patches from node.ciVersions; move node.minimumVersion, node.supportedRange, node.currentTestedVersion, node.releaseVersion, and the npm fields to a supported line`,
+    `.github/workflows/ci.yml and release-repair.yml: remove the ${line.version}.x entries from the node-compatibility matrix and its npm case; move NODE_VERSION, NPM_VERSION, and the exact release pins`,
+    `package.json and package-lock.json: raise engines and packageManager`,
+    `scripts/ci/release-workflow-check.js, the release docs, and the support docs: follow ${RETIREMENT_GUIDE}`,
+  ]);
+}
+checkSupportWindow(
   `Rails ${matrix.railsHx.verifiedRuntime.railsVersion} stable evidence`,
   matrix.railsHx.verifiedRuntime.upstreamSecuritySupportEndsOn,
+  [`move the verified Rails line and the reference lock to a line with upstream security support; see ${RETIREMENT_GUIDE}`],
 );
 
 assert(compatibilityDocs.includes(`\`${matrix.node.minimumVersion}\``));
-assert(compatibilityDocs.includes(`\`${matrix.node.currentTestedVersion}\``));
+for (const version of nodeCiVersions) {
+  assert(compatibilityDocs.includes(`\`${version}\``), `compatibility docs missing Node.js ${version}`);
+}
 assert(compatibilityDocs.includes(`\`${matrix.railsHx.verifiedRuntime.railsVersion}\``));
 assert(compatibilityDocs.includes(`\`${matrix.railsHx.verifiedRuntime.railsLine}\``));
 assert(compatibilityDocs.includes("lib/hxruby/support_matrix.json"));
 for (const [name, document] of Object.entries({ readme, gettingStarted, productionReadiness, productRequirements })) {
   assert(document.includes(`Haxe \`${matrix.haxe.ciVersion}\``), `${name} missing exact Haxe support`);
-  assert(document.includes("MRI Ruby `3.3`"), `${name} missing supported MRI branches`);
+  assert(document.includes(`MRI Ruby \`${matrix.ruby.minimumVersion}\``), `${name} missing supported MRI branches`);
   assert(
     document.includes(`Rails \`${matrix.railsHx.verifiedRuntime.railsLine}\``),
     `${name} missing supported Rails line`,
@@ -161,5 +242,17 @@ for (const [name, entrypoint] of Object.entries({ todoPlaywright, todoProduction
 assert(todoLock.includes(`rails (${matrix.railsHx.verifiedRuntime.railsVersion})`));
 assert(todoLock.includes("sqlite3 ("), "reference runtime lock must retain the verified SQLite adapter");
 assert(todoLock.includes(`prism (${matrix.migrationParser.version})`), "reference runtime lock must retain exact Prism");
+
+if (expiringSoon.length > 0) {
+  console.warn(
+    `[support-matrix] WARNING: support ends within ${RETIREMENT_NOTICE_DAYS} days. Retire these entries before the date, or this check will fail:\n${expiringSoon.join("\n")}`,
+  );
+}
+if (expired.length > 0) {
+  console.error(
+    `[support-matrix] FAILED (${today}): support has ended for the entries below. Remove each one as listed, following ${RETIREMENT_GUIDE}:\n${expired.join("\n")}`,
+  );
+  process.exit(1);
+}
 
 console.log("[support-matrix] OK: machine contract, CI, packages, docs, and support dates agree");

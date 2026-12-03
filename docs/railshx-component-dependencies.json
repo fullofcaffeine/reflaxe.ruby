@@ -406,6 +406,7 @@
         { "kind": "negative", "command": "test:migration-parser", "lane": "full" },
         { "kind": "negative", "command": "test:strict-boundaries", "lane": "full" },
         { "kind": "runtime", "command": "test:rails-component-runtime", "lane": "rails-runtime" },
+        { "kind": "runtime", "command": "test:migration-adoption-parity", "lane": "rails-runtime" },
         { "kind": "runtime", "command": "test:rails-interop", "lane": "rails-runtime" }
       ]
     },

@@ -173,7 +173,7 @@ Ruby C-extension interop.
 Ruby runtime: MRI Ruby `3.3`, `3.4`, and `4.0`; `3.3` is transitional and Ruby 3.2 is EOL/unsupported.
 Rails: Rails `8.1` is the supported stable line, exercised at Rails `8.1.4.1`; other Rails versions may work but are unverified rather than rejected.
 Haxe: exactly Haxe `4.3.7` for the current contract.
-Node build tooling: Node >= 22.14.0 and < 23, tested at the declared minimum and current pinned patch.
+Node build tooling: Node >= 22.14.0. Node 22 is tested at the declared minimum and the current pinned patch, and Node 24 at one pinned patch; other lines are unverified rather than rejected.
 
 The machine-readable source of truth is `lib/hxruby/support_matrix.json`; the
 public interpretation and explicit exclusions live in

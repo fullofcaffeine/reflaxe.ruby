@@ -86,10 +86,13 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    with shape checks (`99t1.2`), group Dependabot (`99t1.3`), support json 3
    (`99t1.11`), then shard CI (`99t1.8`) and turn the large smokes into fixtures
    (`99t1.9`).
-4. **Toolchain lifecycle 2027 `haxe_ruby-9rea` (P1, dated).** Move the browser
-   and production lanes off Ruby 3.3 before 2027-03-31 and add Node 24 before
-   2027-04-30. These calendar gates fail CI on their own; schedule them no later
-   than February 2027.
+4. **Toolchain lifecycle 2027 `haxe_ruby-9rea` (P1, dated).** The browser and
+   production lanes run on Ruby 3.4 (`9rea.1`) and a Node 24 compatibility lane
+   exists (`9rea.2`). Two dated retirements remain: remove Ruby 3.3 by
+   2027-03-31, and move the release toolchain to Node 24 and remove Node 22 by
+   2027-04-30. These calendar gates fail CI on their own; schedule both no later
+   than February 2027. The steps are in
+   [Compatibility Matrix](compatibility-matrix.md#lifecycle-retirement).
 5. **Compiler performance `haxe_ruby-o91i` (P1).** Warm-server correctness
    (`o91i.2`), then the watcher server lane (`o91i.3`) and stage attribution
    (`o91i.5`).
@@ -121,8 +124,9 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
 
 | Date | Event | Owner bead |
 | --- | --- | --- |
-| 2027-03-31 | Ruby 3.3 sunset in `lib/hxruby/support_matrix.json` | `haxe_ruby-9rea.1` |
-| 2027-04-30 | Node 22 end of life | `haxe_ruby-9rea.2` |
+| 2027-03-31 | Ruby 3.3 sunset in `lib/hxruby/support_matrix.json`; remove it from the matrix | `haxe_ruby-9rea.1` |
+| 2027-04-30 | Node 22 end of life; move the release toolchain to Node 24 first | `haxe_ruby-9rea.2` |
+| 2028-04-30 | Node 24 end of life | none yet |
 | 2027-10-10 | Rails 8.1 security support ends | `haxe_ruby-9rea.3` |
 
 ## Non-Goals

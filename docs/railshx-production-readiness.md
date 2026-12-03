@@ -80,8 +80,10 @@ beads before broad rollout.
 
 The current supported toolchain baseline is documented in
 [Compatibility Matrix](compatibility-matrix.md): Haxe `4.3.7`, Node `22.14.0`
-through the current tested `22.23.1` patch, and MRI Ruby `3.3`, `3.4`, and
-`4.0` in CI. Ruby `3.3` is transitional. Generated Rails fixtures require only
+through the current tested `22.23.1` patch plus one Node 24 compatibility
+lane, and MRI Ruby `3.3`, `3.4`, and
+`4.0` in CI. Ruby `3.3` is transitional, and the browser and production lanes
+run on Ruby `3.4`. Generated Rails fixtures require only
 the real Rails `>= 7.0` floor and impose no speculative future-major ceiling.
 The verified RailsHx stable line is Rails `8.1`, exercised at Rails `8.1.4.1`
 across the supported Ruby branches. Other Rails lines may work and receive a
@@ -265,6 +267,17 @@ diagnostics, but may skip the populated SQLite execution when ActiveRecord is no
 installed. `REQUIRE_RAILS=1 npm run test:active-record-result-runtime` installs
 the verified ActiveRecord/SQLite pair when necessary and is mandatory in every
 Rails runtime matrix lane.
+
+Migration adoption has the same split. `npm run test:migration-adoption-dry-run`
+is the static round trip and needs no Rails. `npm run
+test:migration-adoption-parity` runs the original Rails migrations and the
+compiler output from their adopted Haxe on separate disposable SQLite
+databases, then compares schema, rows, recorded versions, redo, and rollback.
+It skips when the reference bundle is absent and is mandatory in every Rails
+runtime matrix lane. It qualifies only the `add_column :string` and named
+`add_index` catalog on SQLite; see
+[`railshx-migration-adoption-authority.md`](railshx-migration-adoption-authority.md)
+for what it does not prove.
 
 Snapshot tests are the primary RailsHx compiler-output contract. A production
 surface should have committed snapshots for the generated Ruby/Rails artifacts

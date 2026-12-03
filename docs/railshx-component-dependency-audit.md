@@ -76,7 +76,10 @@ runs `npm run test:migration-parser` for fast diagnostics and rejection proof.
 It runs `npm run test:migration-adoption-dry-run` to prove that the closed
 candidate compiles through the installed Ruby target and reparses to the same
 operations without an application write. This static tracer does not replace
-Rails database migration evidence.
+Rails database migration evidence. `npm run test:migration-adoption-parity`
+is that evidence for SQLite: Rails runs the original migrations and the
+compiler output on separate databases, and the gate compares them after each
+migrate, redo, and rollback task. It is mandatory in the Rails runtime lane.
 The ActiveRecord projection/grouped-count fixture similarly keeps compiler and
 negative checks in the general full suite, while
 `REQUIRE_RAILS=1 npm run test:active-record-result-runtime` installs the exact

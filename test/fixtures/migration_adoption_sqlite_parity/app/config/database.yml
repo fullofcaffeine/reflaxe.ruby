@@ -1,0 +1,5 @@
+# One disposable SQLite file per parity application. The gate deletes the
+# complete generated directory before each run.
+development:
+  adapter: sqlite3
+  database: db/parity.sqlite3

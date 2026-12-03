@@ -2,7 +2,9 @@
 
 ENV["MT_NO_PLUGINS"] = "1"
 
+require "date"
 require "minitest/autorun"
+require "open3"
 require "hxruby/generators/migration_parser_profile"
 require "hxruby/support_matrix"
 
@@ -64,12 +66,57 @@ class SupportMatrixTest < Minitest::Test
     assert_equal profile.fetch("version"), HXRuby::Generators::MigrationParserProfile::PRISM_VERSION
   end
 
-  def test_node_diagnostics_enforce_the_declared_major_range
+  def test_node_diagnostics_enforce_the_minimum_and_warn_outside_tested_lines
     assert_nil HXRuby::SupportMatrix.node_error("v22.14.0")
     assert_nil HXRuby::SupportMatrix.node_error("22.23.1")
-    assert_includes HXRuby::SupportMatrix.node_error("22.13.1"), ">=22.14.0 <23"
-    assert_includes HXRuby::SupportMatrix.node_error("23.0.0"), ">=22.14.0 <23"
+    assert_nil HXRuby::SupportMatrix.node_error("v24.22.3")
+    assert_nil HXRuby::SupportMatrix.node_error("26.1.0")
+    assert_includes HXRuby::SupportMatrix.node_error("22.13.1"), "below the required minimum 22.14.0"
+    assert_includes HXRuby::SupportMatrix.node_error("20.19.3"), ">=22.14.0"
     assert_includes HXRuby::SupportMatrix.node_error("unknown"), "could not be parsed"
+
+    assert_nil HXRuby::SupportMatrix.node_warning("v22.14.0")
+    assert_nil HXRuby::SupportMatrix.node_warning("24.22.3")
+    assert_includes HXRuby::SupportMatrix.node_warning("23.11.1"), "outside the tested Node.js lines 22, 24"
+    assert_includes HXRuby::SupportMatrix.node_warning("v26.1.0"), "may work but is unverified"
+  end
+
+  def test_browser_and_production_lanes_use_a_primary_ruby_branch
+    representative = HXRuby::SupportMatrix::DATA.dig(
+      "railsHx", "verifiedRuntime", "browserAndProductionRepresentativeRubyBranch"
+    )
+    branch = HXRuby::SupportMatrix::DATA.dig("ruby", "branches").find { |entry| entry.fetch("version") == representative }
+
+    assert_equal "3.4", representative
+    assert_equal "primary", branch.fetch("status")
+  end
+
+  # The date gate must name what to remove. This rehearses the day after the
+  # earliest support end date in the matrix, whichever entry that is.
+  def test_expired_support_names_the_entries_to_remove
+    ruby = HXRuby::SupportMatrix::DATA.dig("ruby", "branches").map { |entry| ["Ruby #{entry.fetch("version")}", entry.fetch("supportEndsOn")] }
+    node = HXRuby::SupportMatrix::DATA.dig("node", "lines").map { |entry| ["Node.js #{entry.fetch("version")}", entry.fetch("supportEndsOn")] }
+    label, ends_on = (ruby + node).min_by(&:last)
+    day_after = (Date.iso8601(ends_on) + 1).iso8601
+
+    output, status = run_support_matrix_check("SUPPORT_MATRIX_TODAY" => day_after)
+
+    refute status.success?, output
+    assert_includes output, "#{label}: support ends on #{ends_on}."
+    assert_includes output, "lib/hxruby/support_matrix.json: remove"
+    assert_includes output, ".github/workflows/ci.yml"
+    assert_includes output, "docs/compatibility-matrix.md#lifecycle-retirement"
+  end
+
+  def test_support_date_rehearsal_cannot_move_backward
+    output, status = run_support_matrix_check("SUPPORT_MATRIX_TODAY" => "2000-01-01")
+
+    refute status.success?, output
+    assert_includes output, "must not be earlier than today"
+  end
+
+  def run_support_matrix_check(env)
+    Open3.capture2e(env, "node", "scripts/ci/support-matrix-check.js", chdir: File.expand_path("..", __dir__))
   end
 
   def test_haxe_and_rails_diagnostics_match_actual_evidence

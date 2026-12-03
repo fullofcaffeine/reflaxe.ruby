@@ -849,7 +849,7 @@ for (const evidence of [
 }
 expectIncludes(releaseWorkflowDocs, "final job", "tested-commit publication docs");
 expectIncludes(releaseWorkflowDocs, "contents: write", "publication permission docs");
-expectIncludes(releaseWorkflowDocs, "22.23.1", "publication toolchain docs");
+expectIncludes(releaseWorkflowDocs, `| Node.js | \`${supportMatrix.node.releaseVersion}\` |`, "publication toolchain docs");
 expectIncludes(releaseWorkflowDocs, "failed, cancelled, skipped", "publication trigger matrix docs");
 expectIncludes(deterministicZip, 'require("fflate")', "deterministic ZIP builder");
 expectIncludes(deterministicZip, "FIXED_MTIME", "deterministic ZIP builder");
@@ -877,9 +877,14 @@ expectExcludes(agentsGuide, "until the package is ready for stable `1.x`", "AGEN
 
 expectIncludes(ciWorkflow, `HAXE_VERSION: "${haxerc.version}"`, "CI workflow");
 expectIncludes(ciWorkflow, "ruby-version:", "CI workflow");
-for (const rubyVersion of ['"3.3"', '"3.4"', '"4.0"']) {
-  expectIncludes(ciWorkflow, rubyVersion, "CI Ruby matrix");
+for (const rubyBranch of supportMatrix.ruby.ciBranches) {
+  expectIncludes(ciWorkflow, `"${rubyBranch}"`, "CI Ruby matrix");
 }
+expectIncludes(
+  ciWorkflow,
+  `node_version: [${supportMatrix.node.ciVersions.map((entry) => `"${entry.version}"`).join(", ")}]`,
+  "CI Node.js compatibility matrix",
+);
 expectIncludes(ciWorkflow, "npx lix download haxe", "CI Haxe setup");
 expectIncludes(ciWorkflow, "npm test", "CI test step");
 const fullCompilerJob = ciWorkflow.match(/^  test:\n[\s\S]*?(?=^  [A-Za-z0-9_-]+:\n)/m)?.[0];
@@ -958,6 +963,7 @@ expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:turbo-streams", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:action-cable", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:rails-integration", "package.json scripts");
+expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:migration-adoption-parity", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:rails-interop", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:scaffold-cli", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "test:action-controller-params", "package.json scripts");
@@ -1094,7 +1100,7 @@ expectIncludes(hxrubyGemspec, 'std/**/*.hx', "hxruby.gemspec");
 expectIncludes(hxrubyGemspec, 'lib/hxruby/stdlib_coverage.json', "hxruby.gemspec");
 expectIncludes(hxrubyGemspec, 'scripts/rbs/*.rb', "hxruby.gemspec");
 expectIncludes(hxrubyGemspec, 'vendor/genes/src/**/*.hx', "hxruby.gemspec");
-expectIncludes(hxrubyGemspec, 'spec.required_ruby_version = ">= 3.3"', "hxruby.gemspec");
+expectIncludes(hxrubyGemspec, `spec.required_ruby_version = ">= ${supportMatrix.ruby.minimumVersion}"`, "hxruby.gemspec");
 if (supportMatrix.schemaVersion !== 1) {
   fail("support matrix schema version must remain explicit");
 }
@@ -1108,6 +1114,7 @@ expectIncludes(hxrubyTasks, 'require "hxruby/support_matrix"', "hxruby support d
 expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.ruby_error", "hxruby Ruby support diagnostics");
 expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.ruby_warning", "hxruby Ruby support warnings");
 expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.node_error", "hxruby Node support diagnostics");
+expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.node_warning", "hxruby Node support warnings");
 expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.haxe_error", "hxruby Haxe support diagnostics");
 expectIncludes(hxrubyTasks, "HXRuby::SupportMatrix.rails_warning", "hxruby Rails support warnings");
 // The gem stays dependency-free so that it bundles beside any prism version.

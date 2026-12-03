@@ -11,8 +11,9 @@ guide.
 | Surface | Versions | Status | Notes |
 | --- | --- | --- | --- |
 | Haxe | `4.3.7` | Supported | Pinned by `.haxerc` and `.github/workflows/ci.yml`. |
-| Node.js | `>= 22.14.0`, `< 23` | Supported build-tool line | CI exercises the minimum `22.14.0` patch and current tested `22.23.1` patch. Release and repair jobs pin `22.23.1` with npm `10.9.8`. Node 22 reaches upstream EOL on 2027-04-30. |
-| npm | `>= 10.9.2`, `< 11` | Supported with Node 22 | The release package-manager pin is `10.9.8`; the minimum Node lane retains its bundled npm `10.9.2`. |
+| Node.js | Node 22 from `22.14.0` | Primary build-tool line | CI exercises the minimum `22.14.0` patch and the current tested `22.23.1` patch. Every other CI lane and the release and repair jobs pin `22.23.1` with npm `10.9.8`. Node 22 reaches upstream EOL on 2027-04-30. |
+| Node.js | Node 24 | Compatibility line | One compatibility lane exercises `24.22.3` with its bundled npm `11.19.1`. Node 24 reaches upstream EOL on 2028-04-30. |
+| npm | `>= 10.9.2` | Supported with the tested Node lines | The release package-manager pin is `10.9.8`; each Node compatibility lane verifies the npm that its Node.js version bundles (`10.9.2`, `10.9.8`, `11.19.1`). |
 | MRI Ruby | `3.4`, `4.0` | Primary | The full compiler/package suite and mandatory Rails runtime lane execute on both branches. |
 | MRI Ruby | `3.3` | Transitional | The same full gates execute on 3.3 through its project sunset on 2027-03-31. New local development uses Ruby `3.4.10`. |
 | Rails migration parser | Prism `1.9.0`, Ruby syntax `3.3` | Exact pin, checked when the parser runs | The parser admits untrusted source. Prism is an opt-in development dependency of migration adoption: the `hxruby` gem does not declare it, and the application adds `gem "prism", "1.9.0", group: :development`. All Ruby lanes install the same Prism version, and unrelated `hxruby` use does not load it. |
@@ -41,18 +42,28 @@ and Rails against the
 
 ## Diagnostics And Evidence Shape
 
-`bundle exec rake hxruby:doctor` rejects Ruby below 3.3 and unsupported Haxe or
-Node versions. It warns for untested Ruby engines/branches, loaded Rails
+`bundle exec rake hxruby:doctor` rejects Ruby below 3.3, Node.js below
+`22.14.0`, and unsupported Haxe versions. It warns for untested Ruby
+engines/branches, Node.js lines other than Node 22 and Node 24, loaded Rails
 lines, and host platforms. A warning means the environment may work but is not
 covered by the support evidence; it is not an incompatibility claim. Rails 8.1
 patches are treated as one supported line while the lock records the exact patch
 used by canonical CI.
 
 The full compiler, snapshot, package-consumer, and Rails runtime matrices run on
-Ruby 3.3, 3.4, and 4.0. Browser and production sentinels remain representative
-lanes on the oldest supported Ruby 3.3 branch, while the full and runtime gates
-cover both primary branches. Node compatibility gates exercise both the declared
-minimum and the current tested patch.
+Ruby 3.3, 3.4, and 4.0. The browser and production sentinels are representative
+lanes on the primary Ruby 3.4 branch, which is also the release and local
+development branch. They do not run on the transitional Ruby 3.3 branch, so its
+retirement removes no browser or production evidence. The Node compatibility
+gates exercise the declared minimum, the current tested Node 22 patch, and one
+Node 24 patch. They run the support-matrix, version, and release-contract
+checks only: the compiler, Rails, browser, and release lanes all use the Node 22
+release pin.
+
+The Node.js and npm ranges in `package.json` have a floor and no ceiling, for
+the same reason as the Ruby and Rails ranges. Node 22 and Node 24 are the
+tested lines. A newer Node.js line can install and run the tools, and
+`hxruby:doctor` reports it as unverified.
 
 The Rails migration parser needs one exact toolchain. Exact Prism `1.9.0` and
 Ruby syntax `3.3` decide which untrusted source is admitted. That pin does not
@@ -75,6 +86,72 @@ work and produce an `hxruby:doctor` warning until a canonical lane verifies them
 The Rails dependency follows the same policy: Rails `>= 7.0` is installable,
 Rails 8.1 is the maintained evidence line, and other lines warn without a hard
 compatibility verdict.
+
+## Lifecycle Retirement
+
+`npm run ci:support-matrix` compares each support end date in
+`lib/hxruby/support_matrix.json` with the current date. For the last 90 days of
+a support window the check passes and prints a warning. After the end date the
+check fails in every lane that runs it, which also stops the release job. The
+failure lists each expired entry and the files to change.
+
+To read that failure before its date, set a later date:
+`SUPPORT_MATRIX_TODAY=2027-04-01 npm run ci:support-matrix`. The variable
+accepts only today or a later date.
+
+Retire each entry in one pull request before its end date. The steps are:
+
+### Ruby 3.3 (support ends 2027-03-31)
+
+1. In `lib/hxruby/support_matrix.json`, remove `"3.3"` from `ruby.branches`,
+   `ruby.ciBranches`, and `railsHx.verifiedRuntime.rubyBranches`. Set
+   `ruby.minimumVersion` to `"3.4"`. Add a `ruby.knownUnsupported` entry for
+   3.3 with the upstream end-of-life date.
+2. In `.github/workflows/ci.yml`, remove `"3.3"` from the `ruby_version` matrix
+   of the `test` and `rails-runtime` jobs. No other job uses Ruby 3.3.
+3. In `hxruby.gemspec`, set `required_ruby_version` to `">= 3.4"`. This stops
+   installation on Ruby 3.3, so the owner decides which release type carries
+   it.
+4. In `lib/hxruby/stdlib_coverage.json`, remove `"3.3"` from `rubyBranches` and
+   from each per-branch map. `docs/ruby-stdlib-coverage.md` describes the
+   catalog.
+5. In `test/support_matrix_test.rb`, update the Ruby branch list and the
+   minimum-version cases.
+6. Update the Ruby rows and paragraphs in this document, `README.md` (text and
+   badge), `prd.md`, `docs/getting-started.md`,
+   `docs/railshx-production-readiness.md`, and
+   `docs/release-publication-workflow.md`.
+7. Keep `migrationParser.rubySyntaxVersion` at `3.3`. It is the Prism syntax
+   profile for admitted migration source, not a Ruby runtime branch.
+
+### Node 22 (support ends 2027-04-30)
+
+Node 22 is the release toolchain, so this retirement moves the release pins to
+Node 24. Do it early enough to watch one release publish from the new pins.
+
+1. Choose one exact Node 24 patch and its bundled npm. Run the full CI graph on
+   it, not only the compatibility lane.
+2. In `lib/hxruby/support_matrix.json`, remove line `"22"` from `node.lines` and
+   the 22.x entries from `node.ciVersions`. Set `node.minimumVersion`,
+   `node.supportedRange`, `node.currentTestedVersion`, `node.releaseVersion`,
+   `node.npmSupportedRange`, and `node.releaseNpmVersion` for Node 24. Mark
+   line `"24"` as `primary`.
+3. In `.github/workflows/ci.yml`, set `NODE_VERSION` and `NPM_VERSION`, the
+   literal Node.js and npm pins of the `release` job, and the
+   `node-compatibility` matrix and its npm `case`. Make the same pin changes in
+   `.github/workflows/release-repair.yml`.
+4. In `package.json` and `package-lock.json`, raise `engines` and set
+   `packageManager` to the new npm.
+5. In `scripts/ci/release-workflow-check.js`, update the exact Node.js, npm,
+   `packageManager`, and `engines` assertions. Update the fake `node` version
+   in `scripts/ci/gem-package-check.js`.
+6. In `test/support_matrix_test.rb`, update the Node.js cases.
+7. Update the Node.js and npm rows in this document, the toolchain table in
+   `docs/release-publication-workflow.md`, `README.md`, `prd.md`,
+   `docs/getting-started.md`, and `docs/railshx-production-readiness.md`.
+
+Add the next Node.js LTS line as a compatibility lane before the remaining line
+becomes the only one.
 
 ## Local Development Notes
 
@@ -187,7 +264,7 @@ Unsafe boundary policy is tracked in
 | Raw ERB template escape hatch | `@:railsAllowRawErb` | Implemented for migration/interop only |
 | Mixed Rails/RailsHx adoption sample | `examples/rails_interop_app` + `npm run test:rails-interop` | Initial compile/static smoke |
 | Existing Rails boundary adoption generator | `bin/rails generate hxruby:adopt` / `rake hxruby:gen:adopt` | Explicit service/template wrappers, source-backed service signature inference, source-backed extension contracts, Bundler gem inventory, and automatic strict YARD selection for gem constants |
-| Rails migration adoption review | `hxruby:adopt --migrations --from <file> --dry-run` | No-write, one-file compiler round trip for the closed `add_column :string` and named single-column `add_index` catalog; no database execution or ownership transfer |
+| Rails migration adoption review | `hxruby:adopt --migrations --from <file> --dry-run` | No-write, one-file compiler round trip for the closed `add_column :string` and named single-column `add_index` catalog. `npm run test:migration-adoption-parity` runs the originals and the compiler output on separate SQLite databases and compares schema, rows, versions, redo, and rollback for its fixtures; no other adapter and no ownership transfer |
 | Rails app install generator | `bin/rails generate hxruby:install` / `rake hxruby:gen:app` | Implemented with typed starter controller, HHX layout/page, Haxe-owned root route, client JS, CSS/importmap, `hxruby:start`, and the change-aware `bin/railshx-dev` / `hxruby:dev` loop (`hxruby:start:watch` alias retained) |
 | Route helper generator | `bin/rails generate hxruby:routes` / `rake hxruby:gen:routes` | Hardened for named Rails routes, nested/resource params, namespaces, member/collection routes, optional segments, globs, and mount-like rows |
 | Haxe-owned route DSL | `@:railsRoutes` + `static final routes = { root(...); get(...); resources(...); }` | Initial slice: root, verb routes including `options`/`head`, typed `match(..., [GET, POST])`, typed controller/action refs, checked route aliases/path literals including optional and glob segments, resources/resource `only`/`except`/`param`, checked legacy `resourceName(...)`, nested `member`/`collection`, `namespace`, `scope`, `controller`, `defaults`, `constraints`, and generated `config/routes.rb` |
