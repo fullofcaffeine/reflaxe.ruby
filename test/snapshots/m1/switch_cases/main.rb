@@ -12,7 +12,17 @@ class Main
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["main"]}
+    {instance: [], static: ["main", "typeLabel"]}
+  end
+  def self.type_label(type)
+    return case
+    when (type == Array)
+      "array"
+    when (type == String)
+      "string"
+    else
+      "other"
+    end
   end
   def self.main()
     number = 2
@@ -33,5 +43,8 @@ class Main
     when 2
       puts(HXRuby.stringify("blue"))
     end
+    puts(HXRuby.stringify(Main.type_label(String)))
+    puts(HXRuby.stringify(Main.type_label(Type.get_class([1]))))
+    puts(HXRuby.stringify(Main.type_label(Main)))
   end
 end

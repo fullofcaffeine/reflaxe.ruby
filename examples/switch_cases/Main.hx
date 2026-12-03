@@ -6,6 +6,8 @@
 // IntelliSense: editors should complete `Red`, `Green`, and `Blue` in the enum
 // switch and know `number` is an `Int`.
 // Ruby output: normal Ruby `case` expressions/statements with stable enum tags.
+// A switch on a class value compares the class itself: Ruby `when String`
+// would test instance-of, so the output is `case` / `when (type == String)`.
 enum Color {
 	Red;
 	Green;
@@ -13,6 +15,14 @@ enum Color {
 }
 
 class Main {
+	static function typeLabel(type:Class<Dynamic>):String {
+		return switch (type) {
+			case String: "string";
+			case Array: "array";
+			default: "other";
+		}
+	}
+
 	static function main():Void {
 		var number = 2;
 		switch (number) {
@@ -33,5 +43,9 @@ class Main {
 			case Blue:
 				Sys.println("blue");
 		}
+
+		Sys.println(typeLabel(String));
+		Sys.println(typeLabel(Type.getClass([1])));
+		Sys.println(typeLabel(Main));
 	}
 }
