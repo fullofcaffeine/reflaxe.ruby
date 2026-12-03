@@ -56,7 +56,7 @@ for (const file of ["hxruby/core.rb", "main.rb", "run.rb"]) {
   }
 }
 
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 if (/require ["'](?:dir|fileutils|tmpdir)["']/.test(runRuby)) {
   console.error("Ruby's core Dir class should not introduce a stdlib require.");
   process.exit(1);

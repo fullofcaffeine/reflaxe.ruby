@@ -11,10 +11,13 @@ class CycB
   class << self
     attr_accessor :y
   end
-  # Haxe static initializers, called by run.rb.
+  # Haxe static initializers, called by hx_loader.rb.
   # They use CycA, and CycA needs this class in turn,
   # so they cannot run while this file loads.
   def self.__hx_static_init()
     @y = Journal.note(("CycB.y saw " + HXRuby.stringify(CycA.k)), 2)
   end
 end
+# Required on its own, this file loads hx_loader.rb, which calls __hx_static_init.
+# If the loader loads this file, the loader is on the call stack and is not required again.
+require_relative "hx_loader" unless caller_locations.any? { |frame| frame.absolute_path == File.expand_path("hx_loader.rb", __dir__) }

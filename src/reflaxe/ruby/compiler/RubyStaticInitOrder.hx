@@ -17,8 +17,9 @@ import reflaxe.ruby.naming.RubyNaming;
 	- `AfterMethods(comment)`: at the end of the class body, because an
 	  initializer calls a method or the constructor of its own class and Ruby
 	  runs a class body top to bottom.
-	- `Deferred(comment)`: in `def self.__hx_static_init`, which `run.rb`
-	  calls. No load order makes these initializers safe while files load.
+	- `Deferred(comment)`: in `def self.__hx_static_init`, which the loader
+	  (`hx_loader.rb`) calls. No load order makes these initializers safe
+	  while files load.
 **/
 enum RubyStaticInitPlacement {
 	Inline;
@@ -88,8 +89,11 @@ private typedef PendingPrelude = {
 	   initializers name, found in the typed expression instead of guessed
 	   from untyped syntax. The requires are written when the build ends,
 	   because only then is the set of emitted files known.
-	3. `runnerLines`: `run.rb` loads the files in the order in which Haxe
-	   initializes the classes and calls the deferred initializers in between.
+	3. `entryFiles`: the loader `hx_loader.rb` loads the files in the order in
+	   which Haxe initializes the classes and calls the deferred initializers
+	   in between. Every pure Ruby build has it, so a library build without
+	   `Main.main` is initialized by `require "<out>/hx_loader"`. `run.rb` is
+	   the loader plus `Main.main`, and `ruby main.rb` hands over to `run.rb`.
 
 	The order follows `sort_types` of the Haxe compiler: modules sorted by
 	path, depth first, dependencies before dependents. One thing is stricter
@@ -100,12 +104,25 @@ private typedef PendingPrelude = {
 	initialized value here.
 
 	Not covered: Rails mode (Zeitwerk owns the load order, so nothing is
-	deferred and the earlier untyped requires stay), builds without `Main.main` (no
-	`run.rb` exists to call a deferred initializer, so nothing is deferred),
+	deferred, the earlier untyped requires stay, and no loader is written),
 	and methods reached only through an override or an interface.
 **/
 class RubyStaticInitOrder {
 	static inline final DEFERRED_METHOD = "__hx_static_init";
+
+	/** The loader. `RubyOutputLayout.claimGenerated` keeps a Haxe type from writing the same file. **/
+	static inline final LOADER_FILE = "hx_loader.rb";
+
+	static inline final RUNNER_FILE = "run.rb";
+
+	/**
+		Local variable of the loader file: the paths of the files that Ruby is
+		requiring when the loader starts. A class file with deferred
+		initializers that was required on its own is in that list, because it
+		requires the loader. The check uses file paths of this output only, so
+		two compiled outputs in one Ruby process do not affect each other.
+	**/
+	static inline final LOADING_LOCAL = "loading";
 
 	static var moduleTypes:Array<ModuleType> = [];
 	static var nodes:Null<Map<String, InitNode>> = null;
@@ -143,7 +160,7 @@ class RubyStaticInitOrder {
 		}
 		if (node.deferred) {
 			return Deferred([
-				"Haxe static initializers, called by run.rb.",
+				"Haxe static initializers, called by " + LOADER_FILE + ".",
 				node.deferReason,
 				"so they cannot run while this file loads."
 			]);
@@ -158,7 +175,7 @@ class RubyStaticInitOrder {
 
 		`assignments` are the `@name = value` statements in declaration order.
 		`constantPath` is the Ruby constant of the class; a deferred class is
-		recorded under it so that `run.rb` calls the method.
+		recorded under it so that the loader calls the method.
 	**/
 	public static function lateStatements(type:ClassType, constantPath:String, where:RubyStaticInitPlacement, assignments:Array<String>):Array<RubyStatement> {
 		if (assignments.length == 0) {
@@ -202,7 +219,9 @@ class RubyStaticInitOrder {
 
 		A class with inline initializers requires the classes and enums that the
 		initializer expressions name. A deferred class requires nothing extra:
-		`run.rb` loads what its initializers use before it calls them.
+		the loader loads what its initializers use before it calls them. Its
+		file ends with a guarded `require_relative` of the loader instead, so
+		that the initializers also run when the file is required on its own.
 
 		`prelude` prints a registry as statements and `relativePath` gives the
 		`require_relative` value from one package to a type (package, target
@@ -232,13 +251,104 @@ class RubyStaticInitOrder {
 			for (offset in 0...statements.length) {
 				entry.statements.insert(entry.index + offset, statements[offset]);
 			}
+			if (node != null && deferredConstants.exists(node.key)) {
+				var depth = rubyPath(node.type.pack, node.type.name).split("/").length - 1;
+				var loader = [for (_ in 0...depth) "../"].join("") + LOADER_FILE.substr(0, LOADER_FILE.length - 3);
+				entry.statements.push(RubyComment("Required on its own, this file loads " + LOADER_FILE + ", which calls " + DEFERRED_METHOD + "."));
+				entry.statements.push(RubyComment("If the loader loads this file, the loader is on the call stack and is not required again."));
+				entry.statements.push(RubyRawStatement("require_relative \""
+					+ loader
+					+ "\" unless caller_locations.any? { |frame| frame.absolute_path == File.expand_path(\""
+					+ loader
+					+ ".rb\", __dir__) }"));
+			}
 		}
 		pending = [];
 	}
 
 	/**
-		Returns the body of `run.rb` after its prelude: the `require_relative`
-		lines for `emittedPaths` and the calls of the deferred initializers.
+		Returns the statements that make `ruby main.rb` work, for the file of
+		`Main` (`isMain`).
+
+		Pure Ruby output gets a guard at the top of the file (`top`): run as a
+		script, `main.rb` hands over to `run.rb` and stops. `run.rb` then loads
+		every file in Haxe order, `main.rb` included as a required file, so the
+		class body and the static initializers run once. `caller.empty?` is
+		true only at the top level of the script itself; `__FILE__ ==
+		$PROGRAM_NAME` alone is also true in the nested load when the script
+		was started with its absolute path.
+
+		Rails output keeps the earlier tail after the class (`!top`).
+	**/
+	public static function mainScriptStatements(isMain:Bool, pureRuby:Bool, top:Bool):Array<RubyStatement> {
+		if (!isMain || pureRuby != top) {
+			return [];
+		}
+		if (!pureRuby) {
+			return [
+				RubyRawStatement("if __FILE__ == $PROGRAM_NAME\n  $LOAD_PATH.unshift(__dir__)\n  Main.main()\nend")
+			];
+		}
+		return [
+			RubyComment("Run as a script, this file hands over to " + RUNNER_FILE + ". It loads every file in"),
+			RubyComment("Haxe order (this one too, as a required file) and calls Main.main."),
+			RubyRawStatement("if __FILE__ == $PROGRAM_NAME && caller.empty?\n  require_relative \"run\"\n  return\nend")
+		];
+	}
+
+	/**
+		Returns the entry files of the output: the loader and, with `hasMain`,
+		`run.rb`. `prelude` holds the generated-file comment, the load path
+		line, and the requires of gems and runtime files.
+
+		The loader requires every emitted file in Haxe initialization order
+		and calls the deferred initializers (see `runnerLines`). `run.rb`
+		stays the documented way to start a program; it requires the loader
+		and calls `Main.main`. Rails output has no loader: its `run.rb` keeps
+		the full list.
+	**/
+	public static function entryFiles(prelude:Array<String>, emittedPaths:Array<String>, pureRuby:Bool, hasMain:Bool,
+			quote:String->String):Array<{path:String, content:String}> {
+		var order = runnerLines(emittedPaths, pureRuby, quote);
+		if (!pureRuby) {
+			return [
+				{path: RUNNER_FILE, content: prelude.concat(order).concat(["Main.main", ""]).join("\n")}
+			];
+		}
+		RubyOutputLayout.claimGenerated(LOADER_FILE, "the loader of the generated files");
+		var loader = [
+			prelude[0],
+			"# Loads every generated file in the order in which Haxe initializes the classes.",
+			"# Require this file to use the output as a library."
+		].concat(prelude.slice(1));
+		if (Lambda.count(deferredConstants) > 0) {
+			loader = loader.concat([
+				"# A class file with deferred static initializers requires this loader when it is",
+				"# required on its own. Ruby is then still loading that file, and the loader must",
+				"# not require it again. `" + LOADING_LOCAL + "` holds the files that Ruby is requiring now.",
+				LOADING_LOCAL + " = caller_locations.select { |frame| frame.label == \"<top (required)>\" }.map(&:absolute_path)"
+			]);
+		}
+		var files = [{path: LOADER_FILE, content: loader.concat(order).concat([""]).join("\n")}];
+		if (hasMain) {
+			RubyOutputLayout.claimGenerated(RUNNER_FILE, "the runner that calls Main.main");
+			files.push({
+				path: RUNNER_FILE,
+				content: [
+					prelude[0],
+					"# Starts the program: " + LOADER_FILE + " loads every file, then Main.main runs.",
+					"require_relative " + quote(LOADER_FILE.substr(0, LOADER_FILE.length - 3)),
+					"Main.main",
+					""
+				].join("\n")
+			});
+		}
+		return files;
+	}
+
+	/**
+		Returns the load order: the `require_relative` lines for
+		`emittedPaths` and the calls of the deferred initializers.
 
 		Files that are not classes (enums, abstract shells) load first: they
 		run no code that needs another type. One that is nested in a class
@@ -246,10 +356,12 @@ class RubyStaticInitOrder {
 		follow in Haxe
 		initialization order; before a class with inline initializers, and
 		before the call of a deferred initializer, every class that the
-		initializers can reach is loaded. Rails output keeps the earlier
-		alphabetical list with `main.rb` last.
+		initializers can reach is loaded. The file of a deferred class is
+		skipped when Ruby is already requiring it: that file has required the
+		loader (see `LOADING_LOCAL`). Rails output keeps the earlier alphabetical list
+		with `main.rb` last.
 	**/
-	public static function runnerLines(emittedPaths:Array<String>, pureRuby:Bool, quote:String->String):Array<String> {
+	static function runnerLines(emittedPaths:Array<String>, pureRuby:Bool, quote:String->String):Array<String> {
 		var remaining = emittedPaths.copy();
 		remaining.sort((a, b) -> a == "main.rb" ? 1 : b == "main.rb" ? -1 : Reflect.compare(a, b));
 		if (!pureRuby) {
@@ -283,7 +395,9 @@ class RubyStaticInitOrder {
 			}
 			var path = rubyPath(node.type.pack, node.type.name);
 			if (remaining.remove(path)) {
-				classLines.push(requireLine(path, quote));
+				var constant = deferredConstants.get(node.key);
+				classLines.push(requireLine(path, quote)
+					+ (constant == null ? "" : " unless " + LOADING_LOCAL + ".include?(File.join(__dir__, " + quote(path) + "))"));
 				for (child in nested.get(path) ?? []) {
 					classLines.push(requireLine(child, quote));
 				}
@@ -388,7 +502,7 @@ class RubyStaticInitOrder {
 		// Haxe visits modules sorted by path and keeps the declaration order
 		// inside a module; the stable sort keeps the latter.
 		ArraySort.sort(ordered, compareModules);
-		if (pureRuby && hasEntryPoint(built)) {
+		if (pureRuby) {
 			markDeferred(ordered, built);
 		}
 		initOrder = dependencyOrder(ordered, built);
@@ -407,12 +521,6 @@ class RubyStaticInitOrder {
 			return left.modulePack.length - right.modulePack.length;
 		}
 		return Reflect.compare(left.moduleName, right.moduleName);
-	}
-
-	/** `run.rb`, the only caller of a deferred initializer, needs `Main.main`. **/
-	static function hasEntryPoint(known:Map<String, InitNode>):Bool {
-		var main = known.get("Main");
-		return main != null && Lambda.exists(main.type.statics.get(), field -> field.name == "main");
 	}
 
 	/** Fills the hierarchy, direct dependencies, and reach of one class. **/

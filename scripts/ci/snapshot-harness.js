@@ -8,15 +8,15 @@ const root = resolve(__dirname, "..", "..");
 const update = process.env.UPDATE_SNAPSHOTS === "1";
 
 const cases = [
-  { name: "core_subset", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
-  { name: "class_members", files: ["hxruby/core.rb", "counter.rb", "main.rb", "run.rb"] },
-  { name: "lambda_values", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
-  { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "run.rb"] },
-  { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "main.rb", "run.rb"] },
-  { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "run.rb"] },
+  { name: "core_subset", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  { name: "class_members", files: ["hxruby/core.rb", "counter.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  { name: "lambda_values", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   // hx_math.rb is the plain-output shape of Haxe Math: a module named HxMath,
   // so that Ruby's core Math is not reopened.
-  { name: "stdlib_mvp", files: ["hx_math.rb", "hxruby/core.rb", "main.rb", "run.rb"] },
+  { name: "stdlib_mvp", files: ["hx_math.rb", "hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   {
     // Generated shape of the std classes whose behavior test:runtime-parity
     // checks: the mutable-String StringBuf, the Sys method bodies behind
@@ -34,13 +34,14 @@ const cases = [
       "hx_date.rb",
       "main.rb",
       "main/filesystem_parity_assert.rb",
+      "hx_loader.rb",
       "run.rb",
       "sys/io/file_input.rb",
       "sys/io/file_output.rb",
       "sys/io/file_seek.rb",
     ],
   },
-  { name: "require_metadata", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
+  { name: "require_metadata", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   // Generated shapes for the wrong-code regressions that
   // scripts/ci/core-subset-smoke.js also runs against the Haxe interpreter.
   {
@@ -65,10 +66,11 @@ const cases = [
     // Static initialization order (RubyStaticInitOrder). The source is the
     // differential fixture, so the same program is also run against the Haxe
     // interpreter. Pinned shapes: a typed require, initializers moved below
-    // the methods, deferred initializers, and the run.rb load order.
+    // the methods, deferred initializers, the hx_loader.rb load order, the
+    // thin run.rb, and the main.rb guard that hands a script run to run.rb.
     name: "static_init_order",
     sourceRoot: "test/differential/area_static_init",
-    files: ["cyc_a.rb", "cyc_b.rb", "deep.rb", "early.rb", "nested/helper.rb", "pair.rb", "pkg/util.rb", "run.rb", "selfie.rb", "shapes.rb", "z_base.rb"],
+    files: ["cyc_a.rb", "cyc_b.rb", "deep.rb", "early.rb", "hx_loader.rb", "main.rb", "nested/helper.rb", "pair.rb", "pkg/util.rb", "run.rb", "selfie.rb", "shapes.rb", "z_base.rb"],
   },
   {
     // Forty chained String calls. Lowering the receiver more than once per
@@ -81,17 +83,17 @@ const cases = [
   {
     name: "dir_facade",
     sourceRoot: "test/dir_facade/src_haxe",
-    files: ["main.rb", "run.rb"],
+    files: ["main.rb", "hx_loader.rb", "run.rb"],
   },
   {
     name: "fileutils_facade",
     sourceRoot: "test/fileutils_facade/src_haxe",
-    files: ["main.rb", "run.rb"],
+    files: ["main.rb", "hx_loader.rb", "run.rb"],
   },
   {
     name: "tempfile_facade",
     sourceRoot: "test/tempfile_facade/src_haxe",
-    files: ["main.rb", "run.rb"],
+    files: ["main.rb", "hx_loader.rb", "run.rb"],
   },
   {
     name: "ruby_owned_blocks",
@@ -106,6 +108,7 @@ const cases = [
       "main.rb",
       "module_receiver.rb",
       "owned_blocks.rb",
+      "hx_loader.rb",
       "run.rb",
     ],
   },
@@ -119,6 +122,7 @@ const cases = [
       "keyword_shapes.rb",
       "main.rb",
       "rest_shapes.rb",
+      "hx_loader.rb",
       "run.rb",
     ],
   },
@@ -140,6 +144,7 @@ const cases = [
       "module_callable_receiver.rb",
       "native_block_base.rb",
       "native_block_child.rb",
+      "hx_loader.rb",
       "run.rb",
       "static_callables.rb",
       "worker_factory.rb",
@@ -148,11 +153,11 @@ const cases = [
   {
     name: "ruby_callable_abi",
     dceFull: true,
-    files: ["callable_api.rb", "main.rb", "run.rb"],
+    files: ["callable_api.rb", "main.rb", "hx_loader.rb", "run.rb"],
   },
-  { name: "native_mapping", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
-  { name: "ruby_call_shapes", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
-  { name: "ruby_interop", files: ["hxruby/core.rb", "main.rb", "run.rb"] },
+  { name: "native_mapping", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  { name: "ruby_call_shapes", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  { name: "ruby_interop", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   {
     name: "ruby_extensions",
     files: [
@@ -164,6 +169,7 @@ const cases = [
       "haxe_owned_post.rb",
       "haxe_raw_backed_post.rb",
       "main.rb",
+      "hx_loader.rb",
       "run.rb",
     ],
   },

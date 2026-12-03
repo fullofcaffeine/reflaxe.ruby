@@ -39,6 +39,9 @@ import reflaxe.ruby.naming.RubyNaming;
 	have the name of a Ruby standard library feature (`uri.rb`, `set.rb`,
 	`json.rb`): `outputFileName` gives those files an `hx_` prefix.
 
+	`claimGenerated` protects the files that the compiler writes at the output
+	root without a Haxe type (`hx_loader.rb`, `run.rb`).
+
 	`claim` is the per-output allocator for types: each Ruby file and each Ruby
 	constant belongs to one Haxe type. Two types that map to one of them
 	(`Foo_Bar` and `FooBar`, or `A_B` and `AB`) stop the build; before this
@@ -142,6 +145,7 @@ class RubyOutputLayout {
 	#if (macro || reflaxe_runtime)
 	static var claimedPaths:Map<String, String> = [];
 	static var claimedConstants:Map<String, String> = [];
+	static var claimedPositions:Map<String, Position> = [];
 
 	/**
 		While true, `claim` records nothing. Rails mode sets it while a Haxe std
@@ -155,6 +159,7 @@ class RubyOutputLayout {
 	public static function reset():Void {
 		claimedPaths = [];
 		claimedConstants = [];
+		claimedPositions = [];
 		claimsSuspended = false;
 	}
 
@@ -187,6 +192,28 @@ class RubyOutputLayout {
 		}
 		claimedPaths.set(path, typeName);
 		claimedConstants.set(constantPath, typeName);
+		claimedPositions.set(path, pos);
+	}
+
+	/**
+		Stops the build when a Haxe type owns `path`, a file that the compiler
+		writes itself (`role` says what it is). The loader and `run.rb` are
+		written when the build ends, after every type has claimed its file, so
+		one check there sees all of them. Before this check the generated file
+		silently replaced the file of the type.
+	**/
+	public static function claimGenerated(path:String, role:String):Void {
+		var owner = claimedPaths.get(path);
+		if (owner != null) {
+			Context.error("Type `"
+				+ owner
+				+ "` compiles to the Ruby file `"
+				+ path
+				+ "`, but the compiler writes "
+				+ role
+				+ " to that file. Rename the type, or give it a different Ruby name with @:native(\"...\").",
+				claimedPositions.get(path));
+		}
 	}
 	#end
 
