@@ -32,15 +32,25 @@ module HXRuby
       "Ruby #{version} (#{engine}) is outside the tested MRI branches #{supported_ruby_branches.join(", ")}; it may work but is unverified"
     end
 
+    # Node follows the Ruby policy: the minimum is enforced, and a line that no
+    # canonical lane exercises produces a warning instead of a rejection.
     def node_error(version)
       normalized = version.to_s.strip.delete_prefix("v")
       minimum = DATA.dig("node", "minimumVersion")
-      maximum = DATA.dig("node", "maximumExclusiveVersion")
-      return nil if version_at_least_and_below?(normalized, minimum, maximum)
+      return nil if Gem::Version.new(normalized) >= Gem::Version.new(minimum)
 
-      "Node.js #{normalized} is outside the supported range #{DATA.dig("node", "supportedRange")}"
+      "Node.js #{normalized} is below the required minimum #{minimum} (supported range #{DATA.dig("node", "supportedRange")})"
     rescue ArgumentError
       "Node.js version #{version.inspect} could not be parsed; expected #{DATA.dig("node", "supportedRange")}"
+    end
+
+    def node_warning(version)
+      normalized = version.to_s.strip.delete_prefix("v")
+      return nil if tested_node_lines.include?(Gem::Version.new(normalized).segments.first.to_s)
+
+      "Node.js #{normalized} is outside the tested Node.js lines #{tested_node_lines.join(", ")}; it may work but is unverified"
+    rescue ArgumentError
+      nil
     end
 
     def haxe_error(version)
@@ -73,15 +83,15 @@ module HXRuby
       DATA.dig("ruby", "branches").map { |entry| entry.fetch("version") }
     end
 
+    def tested_node_lines
+      DATA.dig("node", "lines").map { |entry| entry.fetch("version") }
+    end
+
     def version_branch(version)
       components = version.to_s.split(".")
       components.first(2).join(".")
     end
 
-    def version_at_least_and_below?(version, minimum, maximum_exclusive)
-      candidate = Gem::Version.new(version)
-      candidate >= Gem::Version.new(minimum) && candidate < Gem::Version.new(maximum_exclusive)
-    end
-    private_class_method :version_branch, :version_at_least_and_below?
+    private_class_method :version_branch
   end
 end

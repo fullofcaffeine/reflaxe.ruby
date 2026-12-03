@@ -172,8 +172,8 @@ incrementally. See [Gradual Adoption](docs/railshx-gradual-adoption.md).
   runtime, or browser contract.
 - Ruby runtime, Rails runtime, Playwright, production-build, security, package,
   and reproducible-release lanes cover what snapshots cannot prove.
-- The supported baseline is Haxe `4.3.7`, Node.js `>= 22.14.0` and `< 23`,
-  and MRI Ruby `3.3`, `3.4`, and `4.0`. Ruby `3.3` is transitional through
+- The supported baseline is Haxe `4.3.7`, Node.js `>= 22.14.0` (Node 22 and
+  Node 24 are the tested lines), and MRI Ruby `3.3`, `3.4`, and `4.0`. Ruby `3.3` is transitional through
   2027-03-31; Ruby `3.4` and `4.0` are the primary branches.
 - RailsHx supports the Rails `8.1` line and exercises Rails `8.1.4.1` in canonical
   CI. Other Rails lines may work and warn as unverified rather than being blocked.

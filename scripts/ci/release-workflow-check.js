@@ -160,8 +160,10 @@ assert(transitionIndex >= 0 && transitionIndex < engineIndex, "release must prep
 
 assert.equal(packageJson.packageManager, "npm@10.9.8", "package manager must pin release npm");
 assert.equal(packageJson.scripts?.["test:public-upgrade"], "node scripts/ci/public-release-upgrade-check.js", "public upgrade command must stay executable");
-assert.equal(packageJson.engines?.node, ">=22.14.0 <23", "package engine must bound the exact release Node major");
-assert.equal(packageJson.engines?.npm, ">=10.9.2 <11", "package engine must bound the tested npm range");
+// The engines are floors only. The exact release Node.js and npm are pinned by
+// the workflow assertions above and by packageManager, not by an engine ceiling.
+assert.equal(packageJson.engines?.node, ">=22.14.0", "package engine must set the tested Node.js floor");
+assert.equal(packageJson.engines?.npm, ">=10.9.2", "package engine must set the tested npm floor");
 for (const dependency of [
   "@semantic-release/commit-analyzer",
   "@semantic-release/exec",

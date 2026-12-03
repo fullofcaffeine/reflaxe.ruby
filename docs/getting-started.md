@@ -26,8 +26,8 @@ The exact supported versions live in the
 [Compatibility Matrix](compatibility-matrix.md). The current CI baseline is:
 
 - Haxe `4.3.7`
-- Node.js `>= 22.14.0` and `< 23` with npm `>= 10.9.2` and `< 11`; canonical
-  release jobs use Node `22.23.1` with npm `10.9.8`
+- Node.js `>= 22.14.0` with npm `>= 10.9.2`. Node 22 and Node 24 are the tested
+  lines; canonical release jobs use Node `22.23.1` with npm `10.9.8`
 - MRI Ruby `3.3`, `3.4`, or `4.0`; Ruby `3.3` is transitional and the local
   development pin uses primary Ruby `3.4.10`
 - Rails `8.1` for RailsHx workflows; canonical CI locks Rails `8.1.4.1`, while

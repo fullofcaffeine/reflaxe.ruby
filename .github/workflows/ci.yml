@@ -109,7 +109,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node_version: ["22.14.0", "22.23.1"]
+        # The declared minimum, the release patch, and one Node 24 patch. Each
+        # entry and its bundled npm are listed in lib/hxruby/support_matrix.json.
+        node_version: ["22.14.0", "22.23.1", "24.22.3"]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,6 +128,7 @@ jobs:
           case "${{ matrix.node_version }}" in
             22.14.0) test "$(npm --version)" = "10.9.2" ;;
             22.23.1) test "$(npm --version)" = "10.9.8" ;;
+            24.22.3) test "$(npm --version)" = "11.19.1" ;;
             *) exit 1 ;;
           esac
           npm ci --ignore-scripts --no-audit --no-fund
@@ -237,7 +240,7 @@ jobs:
       - name: Setup Ruby
         uses: ruby/setup-ruby@a30dfa457ad68707b8b910ac3a244714b61c0626 # v1.320.0
         with:
-          ruby-version: "3.3"
+          ruby-version: "3.4"
 
       - name: Install npm dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -312,7 +315,7 @@ jobs:
       - name: Setup Ruby
         uses: ruby/setup-ruby@a30dfa457ad68707b8b910ac3a244714b61c0626 # v1.320.0
         with:
-          ruby-version: "3.3"
+          ruby-version: "3.4"
 
       - name: Install npm dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund

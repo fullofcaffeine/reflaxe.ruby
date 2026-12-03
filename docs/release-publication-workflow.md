@@ -13,10 +13,12 @@ same-run dependencies:
 
 - locked dependency audit plus full-history Gitleaks scanning;
 - Haxe formatting;
+- Node.js compatibility on the minimum and current Node 22 patches and one
+  Node 24 patch;
 - the full compiler/examples/snapshots/package suite on Ruby 3.3, 3.4, and 4.0;
-- RailsHx browser Playwright;
+- RailsHx browser Playwright on Ruby 3.4;
 - mandatory Rails runtime integration on Ruby 3.3, 3.4, and 4.0;
-- RailsHx production dogfood;
+- RailsHx production dogfood on Ruby 3.4;
 - release policy, workflow, reproducible-artifact contracts, and the single
   checksum-verified public `v0.4.0` upgrade/rollback rehearsal.
 
