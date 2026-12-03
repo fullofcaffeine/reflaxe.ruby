@@ -39,7 +39,7 @@
     {
       "output": "app/lib/railshx/runtime/hxruby/core.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "cf12ebfb5bbde81b3765c664f451b1e9a09a44ab0c78b6d6b512773d6915d019",
+      "sha256": "ce59c611b297b56e879da77278d98a5c2213cb6c91184d2300ee36a5277789e6",
       "kind": "ruby_source"
     },
     {

@@ -201,12 +201,25 @@ const positiveCases = [
   {
     name: "lone_underscore_member_keeps_default_name",
     files: {
+      "Main.hx": mainWith("class U {\n  var _value = 1;\n  public function new() {}\n  public function read() return _value;\n}")
+        .replace("static function main():Void {}", "static function main():Void {\n    Sys.println(new U().read());\n  }"),
+    },
+    file: "u.rb",
+    expected: ["attr_accessor :value", "self.value"],
+    forbidden: ["__hx_ruby_names", "attr_accessor :_value"],
+  },
+  {
+    // A property with accessors and no storage holds its Ruby name: the
+    // backing field must not be the Ruby `value`, or Reflect would read it as
+    // the property (differential fixture property_backing_field).
+    name: "backing_field_next_to_property",
+    files: {
       "Main.hx": mainWith("class U {\n  var _value = 1;\n  public var value(get, set):Int;\n  function get_value() return _value;\n  function set_value(v:Int) return _value = v;\n  public function new() {}\n}")
         .replace("static function main():Void {}", "static function main():Void {\n    var u = new U();\n    u.value = 2;\n    Sys.println(u.value);\n  }"),
     },
     file: "u.rb",
-    expected: ["attr_accessor :value", "def get_value()", "def set_value(v)"],
-    forbidden: ["__hx_ruby_names", "attr_accessor :_value"],
+    expected: ["attr_accessor :_value", "def get_value()", "def set_value(v)", "self._value", '{instance: {"_value" => "_value"}, static: {}}'],
+    forbidden: ["attr_accessor :value"],
   },
   {
     name: "reserved_object_methods",
