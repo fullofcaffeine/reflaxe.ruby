@@ -7,7 +7,7 @@
 			<button id="literal-handler" onclick="window.railshxClicked = true">Literal</button>
 			<button id="trusted-handler" onclick="<%= reviewed_script %>">Trusted</button>
 			<a id="literal-href" href="/hostile">Literal</a>
-			<a id="prefixed-href" href="<%= "/hostile/" + note_slug %>">Prefixed</a>
+			<a id="prefixed-href" href="<%= "/hostile/#{note_slug}" %>">Prefixed</a>
 			<a id="route-href" href="<%= hostile_notes_path() %>">Route</a>
 			<a id="checked-href" href="<%= (website).to_s.then { |url| url.match?(/\A(?:https?:|mailto:|tel:|\/|#|\?)/i) ? url : "#" } %>">Checked</a>
 			<a id="unchecked-href" href="<%= website %>">Unchecked</a>

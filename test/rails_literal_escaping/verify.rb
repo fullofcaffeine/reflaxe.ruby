@@ -236,6 +236,75 @@ end
   check("literal-prefixed href for #{website.inspect}", "/hostile/first", sink_href.call(html, "prefixed-href"))
 end
 
+# --- Value expressions: a Haxe String `+` must render, not raise. ---
+#
+# Ruby `String#+` raises TypeError for an Integer, `true`, or nil operand. The
+# compiler prints a concatenation as one interpolated string, so each value
+# below must be the text that Haxe gives. A nil operand prints as empty text
+# and a Float prints as Ruby does: a template is Rails output.
+class ExpressionContext
+  def initialize
+    @secret = "LEAKED_IVAR"
+  end
+
+  def note_id
+    7
+  end
+
+  def note_slug
+    "first"
+  end
+
+  def archived
+    true
+  end
+
+  def ratio
+    1.0
+  end
+
+  def missing
+    nil
+  end
+
+  def javascript_tag(content)
+    "<script id=\"helper-script\">#{content}</script>"
+  end
+
+  def expression_binding
+    binding
+  end
+end
+
+expression_source = File.read(File.join(app_dir, "app/views/hostile/_expressions.html.erb"))
+expression_renders = {
+  "stdlib ERB" => -> { ERB.new(expression_source, trim_mode: "-").result(ExpressionContext.new.expression_binding) }
+}
+if defined?(Erubi)
+  # No escape function here: this section compares decoded values, and the
+  # helper stand-in returns a plain String that must stay markup.
+  expression_renders["Erubi"] = -> { ExpressionContext.new.expression_binding.eval(Erubi::Engine.new(expression_source, trim: true).src) }
+end
+expression_renders.each do |engine, render|
+  begin
+    html = render.call
+  rescue StandardError, ScriptError => error
+    $failures << "#{engine}: expression template raised #{error.class}: #{error.message}"
+    next
+  end
+  check("#{engine}: Int concatenation href", "/hostile/7", sink_href.call(html, "int-href"))
+  check("#{engine}: Int, Bool and String concatenation href", "/hostile/7/edit?archived=true&slug=first", sink_href.call(html, "mixed-href"))
+  check("#{engine}: Int sum then text", "8 notes", element_text(html, "count"))
+  check("#{engine}: String then Int", "first-7", element_text(html, "trailing"))
+  check("#{engine}: inert literal text around a value", "\#{`id`} \#@secret %> 7\#{`id`}", attribute_value(html, "p", "title"))
+  check("#{engine}: null String operand", "missing:", element_text(html, "missing"))
+  check("#{engine}: Float operand keeps Ruby text", "ratio 1.0", element_text(html, "ratio"))
+  check("#{engine}: H.javascriptTag child", "window.railshxHelper = 3;", html[%r{<script id="helper-script">(.*?)</script>}m, 1])
+  %w[LEAKED_IVAR SHELL_RAN].each do |marker|
+    $failures << "#{engine}: expression output contains #{marker}" if html.include?(marker)
+  end
+end
+
 # --- Migration: record what the migration DSL receives. ---
 MIGRATION_LOG = { defaults: [], executes: [] }
 
@@ -366,4 +435,4 @@ unless $failures.empty?
   $failures.each { |failure| warn "  - #{failure}" }
   exit 1
 end
-puts "[rails-literal-escaping] Ruby checks passed: ERB render, hand-built markup, URL sink allow-list, migration, routes, model, generated test"
+puts "[rails-literal-escaping] Ruby checks passed: ERB render, hand-built markup, URL sink allow-list, value expressions, migration, routes, model, generated test"

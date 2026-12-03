@@ -47,9 +47,9 @@ for (const file of ["app/lib/railshx/generated/main.rb", "run.rb"]) {
 
 const cardErb = readFileSync(join(outputDir, "app", "views", "components", "_card.html.erb"), "utf8");
 for (const expected of [
-  '<article class="<%= ("component-card component-card--" + (tone)) %>">',
-  '<span class="component-eyebrow"><%= "RailsHx " + ("component") %></span>',
-  '<h2><%= ("Typed: " + (title)) %></h2>',
+  '<article class="<%= ("component-card component-card--#{tone}") %>">',
+  '<span class="component-eyebrow"><%= "RailsHx component" %></span>',
+  '<h2><%= ("Typed: #{title}") %></h2>',
 ]) {
   if (!cardErb.includes(expected)) {
     fail(`Expected view-local helper expression missing from generated component ERB: ${expected}`);

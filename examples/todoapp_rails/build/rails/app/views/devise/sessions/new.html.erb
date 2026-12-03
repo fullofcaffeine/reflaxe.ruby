@@ -24,7 +24,7 @@
 					<p>Use seeded credentials or enter through the guest workspace.</p>
 				</div>
 				<% if flash[:alert].present? || flash[:notice].present? %>
-					<div class="<%= "login-flash is-" + (flash[:alert].present? ? "alert" : "notice") %>" role="alert" aria-live="assertive">
+					<div class="<%= "login-flash is-#{(flash[:alert].present? ? "alert" : "notice")}" %>" role="alert" aria-live="assertive">
 						<span>Session message</span>
 						<p><%= flash[:alert] || flash[:notice] %></p>
 					</div>
