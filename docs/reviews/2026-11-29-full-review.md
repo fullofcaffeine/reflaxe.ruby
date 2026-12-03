@@ -136,6 +136,15 @@ writing) is under 0.6s.
 | PERF-5 | P2 | Haxe 4.3.7 `--times` under-reports absolute seconds about 41.67x on Apple Silicon. | Executed | `o91i.5` |
 | PERF-6 / PERF-7 | P3 | A fixed 2.8s cost per CI compile; global build macros run on every type. | Executed | `o91i.4`, `o91i.6` |
 
+Update for PERF-4 / SIB-4 (2026-12-03): reproduced and fixed. The compiler now
+turns off Reflaxe's partial generation by itself
+(`RubyCompileServerPolicy`), so no user define is needed;
+`npm run test:warm-server-parity` compares warm and fresh output. Two
+additions to the finding: the defect does not show when one server alternates
+between projects, because Haxe then types everything again; and the first run
+of the gate found that the ownership manifest hashed character codes, so a
+view with a non-ASCII character had a checksum that did not match its file.
+
 Correction: the elixir exponential early-return-chain bug (46c495aa6) does
 **not** reproduce here (chains up to 256 stayed near the floor).
 

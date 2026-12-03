@@ -211,6 +211,46 @@ hosted workflow until its duration is measured. How to add a fixture, the oracle
 caveats, and fixture provenance are in
 [`test/differential/README.md`](../test/differential/README.md).
 
+## Warm Compile-Server Parity
+
+`npm run test:warm-server-parity` (`scripts/ci/warm-server-parity.js`, part of
+`npm test`) proves that a compile through the Haxe compile server
+(`haxe --wait`, `haxe --connect`) writes the same output tree as a fresh
+compile of the same sources. Every other lane starts a new compiler process
+for each compile, so none of them can see output that depends on what an
+earlier compile left in the server.
+
+The gate starts one server for each scenario. For each step it edits a copy of
+the fixture, compiles it through the server into one long-lived output
+directory, compiles it without the server into an empty directory, and compares
+the two trees byte for byte. Only the build counter `id` in
+`_GeneratedFiles.json` may differ.
+
+| Scenario | Source | Steps |
+| --- | --- | --- |
+| `pure` | `test/warm_server_parity/pure` | Add, rename and delete a class; edit a method body; add and remove a static-initializer dependency; add and delete an enum. Each step also runs `ruby run.rb`. |
+| `rails` | `test/warm_server_parity/rails` | Add and delete an `@:railsTemplate` view, a controller and a model; edit a controller body. Each step also checks that `.railshx/manifest.json` lists exactly the files on disk with the checksum of their bytes. |
+| `cli` | `examples/rubyhx_cli` | Edit a method body in two files, then run the CLI. This is the review reproduction: the edit dropped about 50 requires from the loader. |
+| `todoapp` | `examples/todoapp_rails/src` | Edit a controller body; add and delete a view. |
+
+Two more checks keep the gate honest:
+
+- Negative control. The `cli` scenario runs once more with the test-only define
+  `reflaxe_ruby_unsafe_partial_server_generation`, which restores Reflaxe's
+  partial generation. That run must differ from a fresh compile. If it does
+  not, the server no longer reuses modules in this harness and the gate proves
+  nothing. A first version of the harness shared one server between all
+  scenarios and passed for that reason.
+- No `@:persistent` in `src/` or `std/`. Haxe initializes the static variables
+  of macro code again for each compile, so compiler state starts empty without
+  a reset function. `@:persistent` is the one way to keep a value, and the
+  compiler has no use for it.
+
+The fix that this gate protects is in
+`src/reflaxe/ruby/compiler/RubyCompileServerPolicy.hx`: the Ruby target always
+generates the whole program. Use `--only NAME`, `--keep-going` and `--timings`
+to work on one scenario.
+
 ## Current-State Gap Matrix
 
 Evidence labels mean: **Observed** was read or executed in this checkout;

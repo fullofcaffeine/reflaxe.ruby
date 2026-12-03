@@ -75,7 +75,7 @@
     {
       "output": "app/views/todos/_app_top_bar.html.erb",
       "source": "@:railsTemplate views.AppTopBarView",
-      "sha256": "f51a9b76eb4eced6836c9478b0a5d319b4a6fe6913ec33358960b0ead07ff70a",
+      "sha256": "b1452da69d7cf373a07f23a80d6442a980d30e8afe4a9be7368566b673557834",
       "kind": "rails_template"
     },
     {
