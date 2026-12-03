@@ -166,8 +166,10 @@ try {
     "spec = Gem::Package.new(ARGV.fetch(0)).spec; print JSON.generate(spec.runtime_dependencies.map { |dependency| [dependency.name, dependency.requirement.to_s] })",
     gemPath,
   ]).stdout);
-  if (JSON.stringify(packagedDependencies) !== JSON.stringify([["prism", `= ${parserVersion}`]])) {
-    fail(`gem runtime dependencies differ from the exact parser contract: ${JSON.stringify(packagedDependencies)}`);
+  // The gem must stay installable beside any prism version. Migration adoption
+  // owns the exact parser pin and checks it when the parser runs.
+  if (JSON.stringify(packagedDependencies) !== "[]") {
+    fail(`gem must declare no runtime dependencies: ${JSON.stringify(packagedDependencies)}`);
   }
 
   const runtimeCheck = [
@@ -207,9 +209,10 @@ try {
       GEM_PATH: gemHome,
       PATH: `${gemBin}:${process.env.PATH}`,
     };
-    // This is the consumer proof that RubyGems resolves the local artifact's
-    // exact parser dependency. --local would prevent that dependency fetch.
-    run("gem", ["install", gemPath, "--install-dir", gemHome, "--bindir", gemBin, "--no-document", "--force"], {
+    // This is the consumer proof that the artifact installs with no other gem.
+    // --local forbids a dependency fetch, so a reintroduced runtime dependency
+    // fails here.
+    run("gem", ["install", gemPath, "--local", "--install-dir", gemHome, "--bindir", gemBin, "--no-document"], {
       env: installEnv,
     });
 
@@ -220,13 +223,13 @@ try {
       `abort 'installed version mismatch' unless HXRuby::VERSION == ${JSON.stringify(stagedVersion)}`,
       "abort 'installed stringify mismatch' unless HXRuby.stringify({ 'a' => 1 }) == '{\"a\"=>1}'",
       "abort 'plain hxruby load eagerly loaded Prism' if Object.const_defined?(:Prism)",
-      `dependency = Gem::Specification.find_by_name('prism', '= ${parserVersion}')`,
-      "abort 'Prism was not installed into the isolated gem home' unless dependency.full_gem_path.start_with?(Gem.dir + File::SEPARATOR)",
+      "installed = Dir.children(File.join(Gem.dir, 'specifications')).select { |entry| entry.end_with?('.gemspec') }.sort",
+      `abort "hxruby installed other gems: #{installed.join(', ')}" unless installed == [${JSON.stringify(`hxruby-${stagedVersion}.gemspec`)}]`,
     ].join("; ");
     run(activeRuby, ["-e", installCheck], {
       env: installEnv,
     });
-    smokeInstalledMigrationParser(activeRuby, installEnv);
+    smokeInstalledMigrationParserWithoutPrism(activeRuby, installEnv);
 
     const rubyDefaultGemPath = run(activeRuby, ["-rrubygems", "-e", "print Gem.path.join(File::PATH_SEPARATOR)"]).stdout.trim();
     const installedTasksEnv = {
@@ -245,6 +248,9 @@ try {
     run(activeRuby, ["-e", installedTasksCheck], {
       env: installedTasksEnv,
     });
+    // The application supplies the exact parser gem. The Ruby default gem
+    // path, which CI fills with that version, stands in for it here.
+    smokeInstalledMigrationParser(activeRuby, installedTasksEnv);
   } else {
     process.stdout.write(`[gem-package] Skipped gem install smoke on unsupported local Ruby ${activeRubyVersion}\n`);
   }
@@ -285,6 +291,32 @@ function smokeInstalledMigrationParser(ruby, env) {
     migrationParserSmokeScript(),
   ].join("; ");
   run(ruby, ["-e", script], { env });
+}
+
+// With only hxruby installed, the parser must fail closed and name the Gemfile
+// line. A Ruby that ships the exact parser version as a default gem can still
+// activate it, so on that Ruby the parse must succeed instead.
+function smokeInstalledMigrationParserWithoutPrism(ruby, env) {
+  const gemfileHint = `Add \`gem "prism", "${parserVersion}", group: :development\` to the application Gemfile`;
+  const script = [
+    "require 'rubygems'",
+    `gem 'hxruby', ${JSON.stringify(stagedVersion)}`,
+    `bundled = !Gem::Specification.find_all_by_name('prism', ${JSON.stringify(`= ${parserVersion}`)}).empty?`,
+    "begin",
+    `  ${migrationParserSmokeScript()}`,
+    "  abort 'installed parser ran without the exact Prism gem' unless bundled",
+    "rescue HXRuby::Generators::Error => error",
+    "  abort \"unexpected parser failure: #{error.message}\" if bundled",
+    "  abort \"parser failure is not actionable: #{error.message}\" unless error.message.include?('[parser_unavailable]')",
+    `  abort "parser failure does not name the Gemfile line: #{error.message}" unless error.message.include?(${rubySingleQuoted(gemfileHint)})`,
+    "  abort 'Prism was loaded after the parser failed' if Object.const_defined?(:Prism)",
+    "end",
+  ].join("\n");
+  run(ruby, ["-e", script], { env });
+}
+
+function rubySingleQuoted(value) {
+  return `'${value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 }
 
 function migrationParserSmokeScript() {

@@ -3,6 +3,7 @@
 ENV["MT_NO_PLUGINS"] = "1"
 
 require "minitest/autorun"
+require "hxruby/generators/migration_parser_profile"
 require "hxruby/support_matrix"
 
 class SupportMatrixTest < Minitest::Test
@@ -39,10 +40,15 @@ class SupportMatrixTest < Minitest::Test
     assert specification.required_ruby_version.satisfied_by?(Gem::Version.new("3.4.10"))
     assert specification.required_ruby_version.satisfied_by?(Gem::Version.new("4.0.5"))
     assert specification.required_ruby_version.satisfied_by?(Gem::Version.new("4.1.0"))
-    assert_equal(
-      [["prism", "= 1.9.0"]],
-      specification.runtime_dependencies.map { |dependency| [dependency.name, dependency.requirement.to_s] }
-    )
+  end
+
+  # An exact prism pin on the gem would stop any application that needs another
+  # prism from bundling hxruby. The pin belongs to the parser, which checks it
+  # when migration adoption runs.
+  def test_gem_declares_no_runtime_dependencies
+    specification = Gem::Specification.load(File.expand_path("../hxruby.gemspec", __dir__))
+
+    assert_empty specification.runtime_dependencies.map { |dependency| [dependency.name, dependency.requirement.to_s] }
   end
 
   def test_migration_parser_profile_is_exact_and_lazy
@@ -54,6 +60,8 @@ class SupportMatrixTest < Minitest::Test
     assert_equal "railshx-migration-prism-v1", profile.fetch("parserIdentity")
     assert_equal "railshx-migration-catalog-v1", profile.fetch("catalogIdentity")
     assert_equal "lazy", profile.fetch("loading")
+    assert_equal "application-opt-in", profile.fetch("gemDependency")
+    assert_equal profile.fetch("version"), HXRuby::Generators::MigrationParserProfile::PRISM_VERSION
   end
 
   def test_node_diagnostics_enforce_the_declared_major_range

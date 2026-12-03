@@ -7,6 +7,7 @@ require "fileutils"
 require "json"
 require "minitest/autorun"
 require "open3"
+require "rbconfig"
 require "tmpdir"
 require_relative "../../lib/hxruby/generators/adopt"
 require_relative "../../lib/hxruby/generators/migration_adoption_dry_run"
@@ -160,6 +161,44 @@ class HXRubyMigrationAdoptionDryRunTest < Minitest::Test
     end
 
     assert_includes error.message, "did not emit #{SAFE_RELATIVE_PATH}"
+    assert_equal tree_before, tree_snapshot
+  end
+
+  # The public command is the entry point an application reaches without
+  # prism, because hxruby does not declare it as a gem dependency.
+  def test_public_cli_without_the_parser_gem_fails_with_the_gemfile_line_and_preserves_the_app
+    stub = File.join(@tmp, "prism_unavailable.rb")
+    File.write(stub, <<~'RUBY')
+      require "rubygems"
+      class Object
+        private
+
+        def gem(name, *requirements)
+          return super unless name == "prism"
+
+          raise Gem::MissingSpecError.new(name, Gem::Requirement.create(requirements))
+        end
+      end
+    RUBY
+    tree_before = tree_snapshot
+
+    stdout, stderr, status = Open3.capture3(
+      RbConfig.ruby,
+      "-I", File.join(REPOSITORY_ROOT, "lib"),
+      "-r", stub,
+      File.join(REPOSITORY_ROOT, "scripts", "rails", "adopt.rb"),
+      "--output", @root,
+      "--migrations",
+      "--from", SAFE_RELATIVE_PATH,
+      "--dry-run",
+      chdir: @root
+    )
+
+    refute status.success?, "migration dry-run must fail without the exact parser gem"
+    assert_equal 1, status.exitstatus, stderr
+    assert_empty stdout
+    assert_includes stderr, "[parser_unavailable]: RailsHx migration adoption needs the prism gem 1.9.0"
+    assert_includes stderr, 'Add `gem "prism", "1.9.0", group: :development` to the application Gemfile'
     assert_equal tree_before, tree_snapshot
   end
 
