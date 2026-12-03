@@ -285,7 +285,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		localNameScope = null;
 		RubyStringConcatSemantics.reset();
 		RubyMemberNames.reset();
-		RubyOutputLayout.reset(buildContext.railsMode);
+		RubyOutputLayout.reset();
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
@@ -459,9 +459,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var concernClassMethods:Array<RubyStatement> = [];
 		for (field in funcFields) {
 			if (field.expr == null) {
-				continue;
-			}
-			if (isNativeRubyMathMethod(classType, field.field.name)) {
 				continue;
 			}
 			if (hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1265,21 +1262,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// A reader over a class-level variable, like any static var: `HXRuby.reflect_field` reads the variable, where a method would come back as a Method.
 		var reader = RubyNaming.toMethodName(name);
 		return RubyRawStatement("class << self\n  attr_reader :" + reader + "\nend\n@" + reader + " = " + value);
-	}
-
-	static function isNativeRubyMathMethod(classType:ClassType, fieldName:String):Bool {
-		if (fullTypeName(classType.pack, classType.name) != "Math") {
-			return false;
-		}
-		// Haxe Math emits as Ruby's Math module. If a method is already
-		// behavior-compatible with Ruby, do not emit a wrapper that overrides
-		// the native method and forces an avoidable HXRuby call.
-		return switch (fieldName) {
-			case "exp":
-				true;
-			case _:
-				false;
-		}
 	}
 
 	static function typeNameMetadata(name:String):RubyStatement {
