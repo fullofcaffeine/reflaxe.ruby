@@ -124,7 +124,7 @@ for (const file of ["legacy_post.rb", "sluggable_instance.rb", "slug_search_clas
   }
 }
 
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 // run.rb loads class files in Haxe initialization order, not alphabetically,
 // so this checks only the orders that Ruby needs: the support requires come
 // first, and a Haxe-authored module loads before the class that includes or
@@ -378,9 +378,9 @@ function expectPatchOnlyRequireOutput() {
   ].join("\n"));
 
   compile(patchOnlyFixtureDir, patchOnlyOutputDir);
-  const runRuby = readFileSync(join(patchOnlyOutputDir, "run.rb"), "utf8");
+  const runRuby = readFileSync(join(patchOnlyOutputDir, "hx_loader.rb"), "utf8");
   if (!runRuby.includes('require "active_support/core_ext/object/blank"')) {
-    console.error("Expected patch-only @:rubyRequire metadata to be emitted in run.rb.");
+    console.error("Expected patch-only @:rubyRequire metadata to be emitted in hx_loader.rb.");
     console.error(runRuby);
     process.exit(1);
   }

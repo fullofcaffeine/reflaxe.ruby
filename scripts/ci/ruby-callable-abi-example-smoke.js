@@ -80,7 +80,7 @@ for (const file of readdirSync(outputDir).filter((name) => name.endsWith(".rb"))
 
 const callableRuby = readFileSync(join(outputDir, "callable_api.rb"), "utf8");
 const mainRuby = readFileSync(join(outputDir, "main.rb"), "utf8");
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 for (const expected of [
   /def self\.direct\(value\)/,
   /yield\(value\)/,
@@ -110,7 +110,7 @@ for (const expected of [
   }
 }
 if (!runRuby.includes('require "tempfile"') || runRuby.includes("hxruby/core")) {
-  console.error("run.rb must require Ruby Tempfile directly and remain helper-runtime free.");
+  console.error("hx_loader.rb must require Ruby Tempfile directly and remain helper-runtime free.");
   console.error(runRuby);
   process.exit(1);
 }

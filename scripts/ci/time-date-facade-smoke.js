@@ -100,7 +100,7 @@ for (const [generatedDir, generatedFiles] of [
 }
 if (existsSync(join(outputDir, "date.rb"))) fail("portable Haxe Date output must not shadow Ruby's date feature");
 
-for (const generatedFile of ["main.rb", "run.rb"]) {
+for (const generatedFile of ["main.rb", "hx_loader.rb"]) {
   const generated = readFileSync(join(outputDir, generatedFile), "utf8");
   if ((generated.match(/require "date"/g) ?? []).length !== 1) {
     fail(`${generatedFile} must contain exactly one deduplicated require "date"`);
@@ -110,9 +110,9 @@ for (const generatedFile of ["main.rb", "run.rb"]) {
   }
 }
 
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 if (runRuby.indexOf("$LOAD_PATH.unshift(__dir__)") > runRuby.indexOf('require "date"')) {
-  fail("run.rb must preserve load-path-first require semantics; hx_date.rb owns Date collision safety");
+  fail("hx_loader.rb must preserve load-path-first require semantics; hx_date.rb owns Date collision safety");
 }
 for (const generatedFile of ["time_only.rb"]) {
   const generated = readFileSync(join(timeOnlyOutputDir, generatedFile), "utf8");

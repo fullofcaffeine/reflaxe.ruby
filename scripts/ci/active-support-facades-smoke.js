@@ -129,7 +129,7 @@ for (const file of ["hxruby/core.rb", "main.rb", "run.rb"]) {
   }
 }
 
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 const expectedRequires = [
   'require "active_support/core_ext/object/blank"',
   'require "active_support/core_ext/string/filters"',
@@ -137,7 +137,7 @@ const expectedRequires = [
   'require "active_support/time"',
   'require "date"',
 ];
-for (const generatedFile of ["main.rb", "run.rb"]) {
+for (const generatedFile of ["main.rb", "hx_loader.rb"]) {
   const generated = readFileSync(join(outputDir, generatedFile), "utf8");
   for (const expected of expectedRequires) {
     const count = generated.split(expected).length - 1;
@@ -149,7 +149,7 @@ for (const generatedFile of ["main.rb", "run.rb"]) {
   }
 }
 if (runRuby.indexOf('require "active_support"') > runRuby.indexOf('require "active_support/time"')) {
-  console.error('run.rb must load base ActiveSupport before its time extensions');
+  console.error('hx_loader.rb must load base ActiveSupport before its time extensions');
   console.error(runRuby);
   process.exit(1);
 }
