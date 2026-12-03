@@ -125,7 +125,7 @@ class RubyASTChildren {
 			case RubyYield(args):
 				RubyYield(mapExprs(args, mapExpr));
 			case RubyCase(scrutinee, branches, defaultBody):
-				RubyCase(mapExpr(scrutinee), mapCaseBranches(branches, mapExpr, mapStatement),
+				RubyCase(scrutinee == null ? null : mapExpr(scrutinee), mapCaseBranches(branches, mapExpr, mapStatement),
 					defaultBody == null ? null : mapStatements(defaultBody, ExecutableBody, mapStatement));
 			case RubyRuntimeCall(use, args):
 				RubyRuntimeCall(use, mapExprs(args, mapExpr));

@@ -283,6 +283,7 @@ const exceptionLowering = readFileSync(join(sourceRoot, "compiler", "RubyExcepti
 const int32Lowering = readFileSync(join(sourceRoot, "compiler", "RubyInt32Lowering.hx"), "utf8");
 const loopLowering = readFileSync(join(sourceRoot, "compiler", "RubyLoopLowering.hx"), "utf8");
 const referenceLowering = readFileSync(join(sourceRoot, "compiler", "RubyReferenceLowering.hx"), "utf8");
+const switchLowering = readFileSync(join(sourceRoot, "compiler", "RubySwitchLowering.hx"), "utf8");
 const railsCallArgumentPlan = readFileSync(join(sourceRoot, "rails", "RailsCallArgumentPlan.hx"), "utf8");
 const railsStaticReferenceLowering = readFileSync(join(sourceRoot, "rails", "RailsStaticReferenceLowering.hx"), "utf8");
 
@@ -293,7 +294,7 @@ for (const expected of [
 	"RubyBegin(compileBlockValue(exprs));",
 	"RubyConditional(compileExpr(cond), compileExpr(eThen), eElse == null ? RubyNil : compileExpr(eElse));",
 	"return RubyExprStatement(compileSwitch(switchExpr, cases, edef, compileFunctionBody));",
-	"return RubyCase(scrutinee, branches, edef == null ? null : compileBody(edef));",
+	"return reflaxe.ruby.compiler.RubySwitchLowering.compile(switchExpr, cases, edef, compileExpr, compileBody, allocateSyntheticLocalName);",
 	"return RubyExprStatement(applyExceptionLowering(RubyExceptionLowering.compileTry(",
 	"return RubyExprStatement(applyExceptionLowering(RubyExceptionLowering.compileThrow(",
 	"static function applyExceptionLowering(result:RubyExceptionLoweringResult):RubyExpr",
@@ -330,6 +331,14 @@ for (const expected of [
 	"return RubyRuntimeCall(RubyRuntimePlan.select(helper), args);",
 ]) {
 	requireIncludes(compiler, expected, "RubyCompiler");
+}
+for (const expected of [
+	"class RubySwitchLowering",
+	"return RubyCase(scrutinee, branches, edef == null ? null : compileBody(edef));",
+	"var equalityCase = RubyCase(null, branches, edef == null ? null : compileBody(edef));",
+	'RubyBinary("==", subject, compileCaseValue(value, compileExpr))',
+]) {
+	requireIncludes(switchLowering, expected, "RubySwitchLowering");
 }
 for (const expected of [
 	"class RubyExceptionLowering",
@@ -438,7 +447,7 @@ for (const expected of [
 	"RubyStatementSequence(body:Array<RubyStatement>);",
 	"RubyMember(receiver:RubyExpr, name:String);",
 	"RubyConstantPath(path:String);",
-	"RubyCase(scrutinee:RubyExpr",
+	"RubyCase(scrutinee:Null<RubyExpr>",
 	"RubyBeginRescue(body:Array<RubyStatement>, rescues:Array<RubyRescueClause>);",
 	"RubyRaise(?exception:RubyExpr);",
 	"RubyBreak;",

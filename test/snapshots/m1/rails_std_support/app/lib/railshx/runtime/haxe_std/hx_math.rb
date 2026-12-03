@@ -7,18 +7,22 @@ module HxMath
   def self.__hx_fields()
     {instance: [], static: ["NEGATIVE_INFINITY", "NaN", "PI", "POSITIVE_INFINITY", "abs", "acos", "asin", "atan", "atan2", "ceil", "cos", "exp", "fceil", "ffloor", "floor", "fround", "isFinite", "isNaN", "log", "max", "min", "pow", "random", "round", "sin", "sqrt", "tan"]}
   end
-  def self.pi()
-    ::Math::PI
+  class << self
+    attr_reader :pi
   end
-  def self.negative_infinity()
-    -Float::INFINITY
+  @pi = ::Math::PI
+  class << self
+    attr_reader :negative_infinity
   end
-  def self.positive_infinity()
-    Float::INFINITY
+  @negative_infinity = -Float::INFINITY
+  class << self
+    attr_reader :positive_infinity
   end
-  def self.na_n()
-    Float::NAN
+  @positive_infinity = Float::INFINITY
+  class << self
+    attr_reader :na_n
   end
+  @na_n = Float::NAN
   def self.abs(v)
     return v.abs
   end
