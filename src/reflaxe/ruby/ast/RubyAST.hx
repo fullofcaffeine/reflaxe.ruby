@@ -97,7 +97,13 @@ enum RubyExpr {
 	RubyCall(?receiver:RubyExpr, name:String, args:Array<RubyExpr>);
 	RubyCallableCall(?receiver:RubyExpr, name:String, args:Array<RubyCallArgument>, ?block:RubyBlock);
 	RubyYield(args:Array<RubyExpr>);
-	RubyCase(scrutinee:RubyExpr, branches:Array<RubyCaseBranch>, defaultBody:Null<Array<RubyStatement>>);
+
+	/**
+		Ruby `case`. Without a scrutinee each `when` value is a condition of its
+		own, as in `case` / `when type == String`.
+	**/
+	RubyCase(scrutinee:Null<RubyExpr>, branches:Array<RubyCaseBranch>, defaultBody:Null<Array<RubyStatement>>);
+
 	RubyRuntimeCall(use:RubyRuntimeUse, args:Array<RubyExpr>);
 	RubyRaise(?exception:RubyExpr);
 

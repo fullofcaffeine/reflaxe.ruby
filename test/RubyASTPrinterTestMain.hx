@@ -214,6 +214,16 @@ class RubyASTPrinterTestMain {
 			}
 		],
 			[RubyExprStatement(RubyString("other"))])), 'case value\nwhen 1, 2\n  "small"\nelse\n  "other"\nend');
+		eq("case without a scrutinee", RubyASTPrinter.printExpr(RubyCase(null, [
+			{
+				values: [
+					RubyBinary("==", RubyLocal("type"), RubyConstantPath("String")),
+					RubyBinary("==", RubyLocal("type"), RubyConstantPath("Array"))
+				],
+				body: [RubyExprStatement(RubyString("core"))]
+			}
+		],
+			[RubyExprStatement(RubyString("other"))])), 'case\nwhen (type == String), (type == Array)\n  "core"\nelse\n  "other"\nend');
 		eq("typed runtime use",
 			RubyASTPrinter.printExpr(RubyRuntimeCall(RubyRuntimePlan.select(RubyRuntimeHelper.ArrayResize), [RubyLocal("values"), RubyInt("3")])),
 			"HXRuby.array_resize(values, 3)");

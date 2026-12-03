@@ -702,6 +702,11 @@ module HXRuby
     return value.is_a?(String) if type.equal?(String)
     return value.is_a?(Array) if type.equal?(Array)
     return value.is_a?(type) if type.is_a?(Class)
+    # Haxe `Class` and `Enum` are compiled as empty modules, so no Ruby value
+    # is an instance of them. A class value is any Ruby class or module but an
+    # enum module; an enum value type is an enum module.
+    return value.is_a?(Module) && !value.respond_to?(:__hx_constructs) if haxe_type?(type, :Class_)
+    return value.is_a?(Module) && value.respond_to?(:__hx_constructs) if haxe_type?(type, :Enum)
     return value.is_a?(type) if type.is_a?(Module) && !type.respond_to?(:__hx_constructs)
     return enum_value_of?(value, type) if type.is_a?(Module)
 
@@ -912,6 +917,9 @@ module HXRuby
   def reflect_fields(object)
     return [] if object.nil?
     return object.keys.map(&:to_s).sort if object.is_a?(Hash)
+    # A compiled class lists its static members by Haxe name. Its Ruby methods
+    # would add `new`, `superclass`, and each method of a reopened Ruby module.
+    return type_class_fields(object).sort if object.is_a?(Module) && haxe_type_field_metadata?(object)
 
     names = object.public_methods(false).map(&:to_s).reject { |name| name.end_with?("=") || name.start_with?("__hx_") }
     names.concat(object.instance_variables.map { |ivar| ivar.to_s.delete_prefix("@") })

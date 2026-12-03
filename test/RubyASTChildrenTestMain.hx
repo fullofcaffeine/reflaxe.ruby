@@ -97,6 +97,14 @@ class RubyASTChildrenTestMain {
 		],
 			[RubyComment("case_default")]),
 			["local:scrutinee", "local:when_a", "local:when_b"], ["comment:case_body@executable", "comment:case_default@executable"]);
+		// A case without a scrutinee has only its `when` conditions as expression children.
+		assertExprImmediate("case without a scrutinee", RubyCase(null, [
+			{
+				values: [local("condition_a"), local("condition_b")],
+				body: [RubyComment("condition_body")]
+			}
+		], null), ["local:condition_a", "local:condition_b"],
+			["comment:condition_body@executable"]);
 		assertExprImmediate("runtime call", RubyRuntimeCall(RubyRuntimePlan.select(RubyRuntimeHelper.ArrayResize), [local("runtime_arg")]),
 			["local:runtime_arg"], []);
 		assertExprImmediate("exception runtime call", RubyRuntimeCall(RubyRuntimePlan.select(RubyRuntimeHelper.ExceptionCaught), [local("exception_arg")]),

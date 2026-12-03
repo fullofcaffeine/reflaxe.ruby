@@ -1259,7 +1259,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileMathConstantField(name:String, value:String):RubyStatement {
-		return RubyRawStatement("def self." + RubyNaming.toMethodName(name) + "()\n  " + value + "\nend");
+		// A reader over a class-level variable, like any static var: `HXRuby.reflect_field` reads the variable, where a method would come back as a Method.
+		var reader = RubyNaming.toMethodName(name);
+		return RubyRawStatement("class << self\n  attr_reader :" + reader + "\nend\n@" + reader + " = " + value);
 	}
 
 	static function typeNameMetadata(name:String):RubyStatement {
@@ -6379,37 +6381,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileSwitch(switchExpr:TypedExpr, cases:Array<RubyValueTailCase>, edef:Null<TypedExpr>, compileBody:RubyValueTailBody):RubyExpr {
-		var usesEnumIndex = switch (switchExpr.expr) {
-			case TEnumIndex(_): true;
-			case _: false;
-		}
-		var scrutinee = switch (switchExpr.expr) {
-			case TEnumIndex(enumExpr):
-				RubyMember(compileExpr(enumExpr), "__hx_index");
-			case _:
-				compileExpr(switchExpr);
-		}
-		var branches = [];
-		for (branch in cases) {
-			var values = [
-				for (value in branch.values)
-					if (usesEnumIndex) {
-						compileExpr(value);
-					} else {
-						switch (value.expr) {
-							case TField(_, FEnum(_, field)):
-								RubyString(field.name);
-							case _:
-								compileExpr(value);
-						}
-					}
-			];
-			branches.push({
-				values: values,
-				body: compileBody(branch.expr)
-			});
-		}
-		return RubyCase(scrutinee, branches, edef == null ? null : compileBody(edef));
+		return reflaxe.ruby.compiler.RubySwitchLowering.compile(switchExpr, cases, edef, compileExpr, compileBody, allocateSyntheticLocalName);
 	}
 
 	/** Applies request-local runtime requirements reported by exception lowering. **/
