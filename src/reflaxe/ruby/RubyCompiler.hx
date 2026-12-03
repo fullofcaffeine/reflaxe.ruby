@@ -60,6 +60,7 @@ import reflaxe.ruby.compiler.RubyStaticInitOrder;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyStringLowering;
+import reflaxe.ruby.compiler.RubySuperCallLowering;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.naming.RubyMemberNames;
@@ -3632,7 +3633,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["StringTools", "hex"]:
 				rubyStringToolsHex(params);
 			case ["StringTools", "urlEncode"]:
-				RubyRawExpr("URI.encode_www_form_component(" + printParam(params, 0) + ".to_s)");
+				RubyStringLowering.urlEncode(compileParam(params, 0));
 			case ["StringTools", "urlDecode"]:
 				RubyStringLowering.urlDecode(compileParam(params, 0));
 			case ["StringTools", "fastCodeAt"]:
@@ -5530,22 +5531,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return compileRubyReceiverCall(target, effective.rubyName, params, effective.contract);
 	}
 
-	/** Lowers `super.method(...)` to Ruby's same-method `super(...)` form. **/
+	/** Lowers `super.method(...)`: Ruby `super(...)` for the running method, RubySuperCallLowering for any other. **/
 	static function compileRubySuperMethodCall(access:haxe.macro.Type.FieldAccess, params:Array<TypedExpr>, pos:haxe.macro.Expr.Position):RubyExpr {
-		var calledName = fieldAccessRawName(access);
-		if (activeRubyMethodName == null || calledName != activeRubyMethodName) {
-			Context.error("RubyHx can lower `super.method(...)` only when it forwards the currently executing method. `super."
-				+ calledName
-				+ "(...)` cannot be represented as Ruby `super(...)` from `"
-				+ (activeRubyMethodName == null ? "this expression" : activeRubyMethodName)
-				+ "`; expose a typed helper on the superclass for cross-method dispatch.",
-				pos);
-		}
 		var effective = RubyCallableHierarchy.resolveAccess(access, pos, [for (param in params) param.t]);
-		if (effective != null && hasStructuredRubyCallableShape(effective.contract)) {
-			return compileRubyCallableCall(null, "super", params, effective.contract);
+		var call = effective != null
+			&& hasStructuredRubyCallableShape(effective.contract) ? compileRubyCallableCall(null, "super", params,
+				effective.contract) : RubyCall(null, "super", [for (param in params) compileExpr(param)]);
+		return switch (access) {
+			case FInstance(classRef, _, _) if (fieldAccessRawName(access) != activeRubyMethodName):
+				var rubyName = RubyMemberNames.forAccess(access) ?? (effective == null ? fieldAccessName(access) : effective.rubyName);
+				RubySuperCallLowering.crossMethod(RubyReferenceLowering.resolvedOwner(moduleTypeName(TClassDecl(classRef))), rubyName, call);
+			case _:
+				call;
 		}
-		return RubyCall(null, "super", [for (param in params) compileExpr(param)]);
 	}
 
 	static function compileRubyPatchCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {

@@ -1,7 +1,7 @@
 // Cases from the strings area that do not match the interpreter today:
 // indexOf with an empty needle past the end, split that drops empty parts, toUpperCase
-// of `ß`, charCodeAt and iteration on a character outside the BMP, concatenation with null, the
-// text of a whole-number Float, and StringTools.urlEncode of a space.
+// of `ß`, charCodeAt and iteration on a character outside the BMP, and concatenation with
+// null. The text of a whole-number Float and StringTools.urlEncode of a space match now.
 // Each case runs in a helper that catches an exception, so one failure does not hide the
 // next case. From the 2026-11-29 compiler review.
 class Main {

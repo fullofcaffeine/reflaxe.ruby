@@ -60,6 +60,20 @@ class RubyStringLowering {
 	}
 
 	/**
+		Builds `StringTools.urlEncode(value)`.
+
+		Haxe keeps only letters, digits, `-`, `_`, and `.`, and writes every
+		other byte of the UTF-8 text as `%XX`. Ruby
+		`URI.encode_www_form_component` has the same set with two exceptions: it
+		writes a space as `+` and keeps `*`. Its output has no other `+` or `*`
+		(a `+` in the input is `%2B`), so the two replacements are exact.
+	**/
+	public static function urlEncode(value:RubyExpr):RubyExpr {
+		var formEncoded = RubyCall(RubyConstantPath("URI"), "encode_www_form_component", [RubyMember(value, "to_s")]);
+		return replaceEach(formEncoded, [["+", "%20"], ["*", "%2A"]]);
+	}
+
+	/**
 		Builds `StringTools.urlDecode(value)`.
 
 		Haxe drops a `%` that is not followed by two hexadecimal digits and keeps

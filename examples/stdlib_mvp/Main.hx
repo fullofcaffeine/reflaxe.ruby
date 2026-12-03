@@ -22,6 +22,8 @@ class Main {
 		Sys.println(StringTools.replace("a", "a", "\\1"));
 		Sys.println(StringTools.hex(255, 4));
 		Sys.println(StringTools.urlDecode("typed+ruby"));
+		// Haxe percent-encodes a space and `*`; Ruby's form encoder alone gives `typed+ruby*`.
+		Sys.println(StringTools.urlEncode("typed ruby*"));
 		Sys.println(Math.PI > 3);
 		Sys.println(Math.abs(-4));
 		Sys.println(Math.min(3, -2));

@@ -261,24 +261,6 @@ class Main {
 `,
 	},
 	{
-		name: "cross_method_super_dispatch",
-		expected: "can lower `super.method(...)` only when it forwards the currently executing method",
-		source: `
-class BaseApi {
-  public function new() {}
-  public function visit(value:Int):Int return value;
-  public function transform(value:Int):Int return value + 1;
-}
-class ChildApi extends BaseApi {
-  public function new() super();
-  override public function visit(value:Int):Int return super.transform(value);
-}
-class Main {
-  static function main():Void new ChildApi().visit(1);
-}
-`,
-	},
-	{
 		name: "dynamic_block_method",
     expected: "cannot be used on a Haxe dynamic method",
     source: `

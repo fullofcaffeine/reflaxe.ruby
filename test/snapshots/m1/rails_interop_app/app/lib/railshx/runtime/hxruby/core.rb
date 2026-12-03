@@ -220,8 +220,10 @@ module HXRuby
   def parse_int(value)
     return nil if value.nil?
 
-    match = /\A[ \t\n\v\f\r]*([+-]?)(?:(?:0[xX]([0-9a-fA-F]+))|([0-9]+))/.match(value.to_s)
-    return nil if match.nil?
+    # A `0x` prefix commits to hexadecimal: `"0x"` and `"0xg"` have no digits and
+    # give nil, as in Haxe; they do not fall back to the decimal `0`.
+    match = /\A[ \t\n\v\f\r]*([+-]?)(?:(?:0[xX](\h*))|([0-9]+))/.match(value.to_s)
+    return nil if match.nil? || match[2] == ""
 
     sign = match[1] == "-" ? -1 : 1
     digits = match[2] || match[3]
@@ -920,11 +922,23 @@ module HXRuby
     # A compiled class lists its static members by Haxe name. Its Ruby methods
     # would add `new`, `superclass`, and each method of a reopened Ruby module.
     return type_class_fields(object).sort if object.is_a?(Module) && haxe_type_field_metadata?(object)
+    return reflect_instance_variable_fields(object) if haxe_type_field_metadata?(object.class)
 
     names = object.public_methods(false).map(&:to_s).reject { |name| name.end_with?("=") || name.start_with?("__hx_") }
     names.concat(object.instance_variables.map { |ivar| ivar.to_s.delete_prefix("@") })
     haxe_names = reflect_renamed_members(object).invert
     names.map { |name| haxe_names.fetch(name, name) }.uniq.sort
+  end
+
+  # The variables of a compiled class instance, by Haxe name. A variable has a
+  # Ruby writer (`attr_accessor`, or the writer of a `dynamic function`) or a
+  # set instance variable; a method has neither, so `over` and `to_string` are
+  # not listed. A variable that was never assigned is listed, as in Haxe.
+  def reflect_instance_variable_fields(object)
+    type_instance_fields(object.class).select do |field|
+      name = reflect_member_name(object, field)
+      object.respond_to?(:"#{name}=", true) || object.instance_variable_defined?(:"@#{name}")
+    end.sort
   end
 
   def reflect_is_function(value)

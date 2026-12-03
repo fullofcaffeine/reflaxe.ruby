@@ -6,7 +6,7 @@ class BlockChild < BlockBase
     "BlockChild"
   end
   def self.__hx_fields()
-    {instance: ["visit"], static: []}
+    {instance: ["visit", "visitBase"], static: []}
   end
   def initialize()
     super()
@@ -16,5 +16,8 @@ class BlockChild < BlockBase
       raise(ArgumentError, "required block missing for visit")
     end
     return ("child:" + (super((value + 1), &block) || "null"))
+  end
+  def visit_base(value, block)
+    return (((BlockBase.instance_method(:visit).bind_call(self, value, &block) || "null") + "+") + (BlockBase.instance_method(:plain).bind_call(self, value) || "null"))
   end
 end
