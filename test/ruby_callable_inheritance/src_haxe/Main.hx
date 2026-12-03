@@ -58,6 +58,9 @@ class Main {
 		var keyword = new KeywordChild();
 		var keywordValue = keyword.configure;
 		Sys.println(keywordValue({prefix: "two", suffix: null}));
+		// Cross-method super: the superclass method runs, not the override.
+		Sys.println(keyword.describe({prefix: "three", suffix: "four"}));
+		Sys.println(child.visitBase(16, value -> "base-visit:" + value));
 
 		var moduleValue = new ModuleCallableReceiver().moduleVisit;
 		Sys.println(moduleValue(13, value -> "module:" + value));

@@ -3,7 +3,7 @@
 // charCodeAt and iteration on a character outside the BMP, concatenation with null, and the
 // text of a whole-number Float. All of them match now.
 // Two cases moved to their own fixtures: toUpperCase of `ß` (string_case_mapping, an
-// intentional difference) and StringTools.urlEncode of a space (string_url_encode_space).
+// intentional difference) and StringTools.urlEncode of a space (string_url_encode_space, which matches since the urlEncode fix).
 // Each case runs in a helper that catches an exception, so one failure does not hide the
 // next case.
 class Main {

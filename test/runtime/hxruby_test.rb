@@ -130,6 +130,39 @@ class TestReflectBox
   end
 end
 
+# A compiled class with field metadata: two variables (one never assigned, one
+# renamed) and two methods. Reflect.fields lists only the variables.
+class TestReflectFieldList
+  attr_accessor :camel_value
+  attr_accessor :hash_
+  attr_accessor :unset
+
+  def self.__hx_name
+    "TestReflectFieldList"
+  end
+
+  def self.__hx_fields
+    {instance: ["camelValue", "describe", "hash", "toString", "unset"], static: []}
+  end
+
+  def self.__hx_ruby_names
+    {instance: {"hash" => "hash_"}, static: {}}
+  end
+
+  def initialize
+    @camel_value = 1
+    @hash_ = 2
+  end
+
+  def describe
+    "d"
+  end
+
+  def to_string
+    "s"
+  end
+end
+
 # The shape the compiler emits for members it renamed: Haxe `hash` and `send`
 # are Ruby `hash_` and `send_`, `_x` keeps its underscore next to `x`, and the
 # static `name` is `name_`. `call` is an ordinary method, not a function value.
@@ -287,6 +320,10 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal(-160, HXRuby.parse_int("-0xa0"))
     assert_equal 0, HXRuby.parse_int("0b10")
     assert_nil HXRuby.parse_int("nope")
+    assert_nil HXRuby.parse_int("0x")
+    assert_nil HXRuby.parse_int("-0X")
+    assert_nil HXRuby.parse_int("0xg")
+    assert_equal 0, HXRuby.parse_int("0")
     assert_in_delta 3.5, HXRuby.parse_float("3.5"), 0.0001
     assert_in_delta 100.0, HXRuby.parse_float("100x123"), 0.0001
     assert_in_delta 5.3, HXRuby.parse_float("5.3 1"), 0.0001
@@ -688,6 +725,10 @@ class HXRubyRuntimeTest < Minitest::Test
     HXRuby.reflect_set_field(box, "camelValue", "mapped")
     assert_equal "mapped", box.camel_value
     assert_includes HXRuby.reflect_fields(box), "describe"
+  end
+
+  def test_reflect_fields_of_a_compiled_instance_lists_only_variables
+    assert_equal %w[camelValue hash unset], HXRuby.reflect_fields(TestReflectFieldList.new)
   end
 
   def test_reflect_uses_the_ruby_names_a_class_declares

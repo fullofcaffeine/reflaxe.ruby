@@ -10,20 +10,6 @@
       "reason": "In mk(\"A\").x = mk(\"B\").x + f(\"C\", 1) Ruby evaluates the assignment target before the right side, as it does for every assignment; the interpreter moves the operands of a right-side operator ahead of the target in this one shape."
     },
     {
-      "fixture": "area_names_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A structure field named length that is read through Dynamic gives the number of fields: the compiler takes .length on a Dynamic value as the Array length.",
-      "bead": "haxe_ruby-jlqg.37"
-    },
-    {
-      "fixture": "area_reflect_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Reflect.fields of a class instance lists methods and Ruby names (over, to_string) next to the variables.",
-      "bead": "haxe_ruby-jlqg.20"
-    },
-    {
       "fixture": "int_modulo_sign",
       "profiles": ["ruby_first"],
       "status": "DIFF",
@@ -38,20 +24,6 @@
       "intentional": true,
       "doc": "docs/profiles.md#int-arithmetic",
       "reason": "Ordinary Haxe Int is not wrapped at 32 bits in either profile, Std.int does not wrap a large Float, and >>> 0 gives the unsigned 32-bit view; only haxe.Int32 results wrap."
-    },
-    {
-      "fixture": "string_escape_literals",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "StringTools.urlEncode of a literal with NUL and escape characters gives a different length (80, not 82).",
-      "bead": "haxe_ruby-jlqg.20"
-    },
-    {
-      "fixture": "string_url_encode_space",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "StringTools.urlEncode gives + for a space and keeps *.",
-      "bead": "haxe_ruby-jlqg.20"
     },
     {
       "fixture": "target_static_define",

@@ -6,7 +6,7 @@ class KeywordChild < KeywordBase
     "KeywordChild"
   end
   def self.__hx_fields()
-    {instance: ["configure"], static: []}
+    {instance: ["configure", "describe"], static: []}
   end
   def initialize()
     super()
@@ -18,5 +18,8 @@ class KeywordChild < KeywordBase
       raise(ArgumentError, ("unknown keyword(s) for configure: " + unknown_keywords.inspect()))
     end
     return ("child:" + (super(prefix: prefix, **(optional_keywords.key?(:suffix) ? {suffix: optional_keywords[:suffix]} : {})) || "null"))
+  end
+  def describe(options)
+    return ("described:" + (KeywordBase.instance_method(:configure).bind_call(self, prefix: options["prefix"], **(options.key?("suffix") ? {suffix: options["suffix"]} : {})) || "null"))
   end
 end

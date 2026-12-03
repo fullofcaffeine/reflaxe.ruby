@@ -125,8 +125,11 @@ if (/d(?:__hx\d+)?\.f1\(/.test(mainRuby)) {
   console.error("Dynamic anonymous-object callable fields must not become direct Ruby method dispatch.");
   process.exit(1);
 }
-if (!/\.select \{ \|x\| \(\(x & 1\) == 0\) \}\.map \{ \|x(?:__hx\d+)?\| \(x(?:__hx\d+)? \* 10\) \}/.test(mainRuby)) {
-  console.error("Expected provenance-locked Dynamic Array map/filter fixture to use native Ruby select/map blocks.");
+// A Dynamic receiver can hold a structure with a `filter` or `map` field, so
+// the value decides at run time (haxe_ruby-jlqg.37). `HXRuby.reflect_field`
+// gives the Haxe Array method for an Array; typed Arrays keep native blocks.
+if (!/HXRuby\.reflect_field\(HXRuby\.reflect_field\(a(?:__hx\d+)?, "filter"\)\.call\(->\(x\) \{ \(\(x & 1\) == 0\) \}\), "map"\)\.call\(/.test(mainRuby)) {
+  console.error("Expected provenance-locked Dynamic Array map/filter fixture to look up filter and map on the value at run time.");
   process.exit(1);
 }
 for (const source of [mainRuby, coreRuby]) {

@@ -327,6 +327,13 @@ same effective declaration. Ruby output uses native `super(...)` with projected
 keywords and/or `&block`; it does not call a method on the return value of
 `super`. Constructors continue to use their existing native keyword/block rules.
 
+A `super.other(...)` call from a different method cannot be Ruby `super`, which
+always names the running method. It lowers to
+`Base.instance_method(:other).bind_call(self, ...)` with the same projected
+keywords and `&block`, so the superclass method runs even when the object's
+class, or a class below it, overrides `other`
+(`reflaxe.ruby.compiler.RubySuperCallLowering`).
+
 ## Behavior-Preserving Std Calls
 
 The same callable representation now removes the old `array_map` and

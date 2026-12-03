@@ -83,13 +83,14 @@ class StringTools {
 			digits);
 	}
 
+	// The direct calls in urlEncode and urlDecode are replaced by the compiler
+	// lowerings (RubyStringLowering.urlEncode and urlDecode), so a method value
+	// and a direct call share one decision: a space is `%20` and `*` is `%2A`;
+	// a malformed `%` is dropped. Both are as on the interpreter.
 	public static function urlEncode(s:String):String {
-		return untyped __ruby__("URI.encode_www_form_component({0}.to_s)", s);
+		return StringTools.urlEncode(s);
 	}
 
-	// The direct call below is replaced by the compiler lowering
-	// (RubyStringLowering.urlDecode), so this method value and a direct call
-	// share one decision: a malformed `%` is dropped, as on the interpreter.
 	public static function urlDecode(s:String):String {
 		return StringTools.urlDecode(s);
 	}

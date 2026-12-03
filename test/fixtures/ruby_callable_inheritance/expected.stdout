@@ -21,5 +21,7 @@ combined-value:combined:missing
 rest:1,2
 spread:3,4
 child:two:null
+described:three:four
+base-visit:16+plain:16
 module:13
 concern:14

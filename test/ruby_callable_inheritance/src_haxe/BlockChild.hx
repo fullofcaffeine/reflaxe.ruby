@@ -7,4 +7,9 @@ class BlockChild extends BlockBase {
 	override public function visit(value:Int, block:Int->String):String {
 		return "child:" + super.visit(value + 1, block);
 	}
+
+	/** Cross-method `super` calls forward a block (`&block`) and plain arguments. **/
+	public function visitBase(value:Int, block:Int->String):String {
+		return super.visit(value, block) + "+" + super.plain(value);
+	}
 }
