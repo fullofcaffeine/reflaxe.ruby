@@ -140,10 +140,10 @@ initialization, and a constant that is not loaded yet raises `NameError`.
 `reflaxe.ruby.compiler.RubyStaticInitOrder` reads the typed initializers and
 keeps the Haxe order in pure Ruby output:
 
-- **Load order.** `run.rb` loads the class files in the order in which Haxe
-  initializes the classes (modules sorted by path, dependencies first). Before
-  a class with initializers, it loads every class that those initializers can
-  run code of.
+- **Load order.** The loader `hx_loader.rb` loads the class files in the
+  order in which Haxe initializes the classes (modules sorted by path,
+  dependencies first). Before a class with initializers, it loads every class
+  that those initializers can run code of.
 - **Class body needs.** A superclass, an interface, and a Haxe-authored
   module named by `@:rubyInclude`, `@:rubyPrepend`, or `@:rubyExtend` load
   before the class that names them. The file of a private type is nested
@@ -157,9 +157,40 @@ keeps the Haxe order in pure Ruby output:
 - **Cycles.** If two classes need each other while they load (`A.x = B.y + 1`
   with `B.y = A.k`, or a base class that creates its subclass), no load order
   is correct. The initializers of those classes, and of each class that uses
-  them, move into `def self.__hx_static_init`. `run.rb` calls that method at
-  the position of the class in the Haxe order. The method has a comment that
-  gives the cause. All other classes keep plain class-level assignments.
+  them, move into `def self.__hx_static_init`. The loader calls that method
+  at the position of the class in the Haxe order. The method has a comment
+  that gives the cause. All other classes keep plain class-level assignments.
+
+Entry files of pure Ruby output:
+
+- **`hx_loader.rb`** is written by every build, with or without `-main`. It
+  requires every emitted file in Haxe initialization order and calls the
+  deferred initializers. A library build is used with
+  `require "<out>/hx_loader"`. Ruby loads a required file once, so each
+  initializer runs once.
+- **`run.rb`** is written when `Main.main` exists. It requires the loader and
+  calls `Main.main`. `ruby <out>/run.rb` starts a program as before.
+- **`main.rb`** starts with a guard: run as a script (`ruby <out>/main.rb`),
+  it requires `run.rb` and stops. `run.rb` then loads `main.rb` in its Haxe
+  position as a required file, so the class body runs once. The guard is
+  `__FILE__ == $PROGRAM_NAME && caller.empty?`. The second test is false in
+  that nested load, also when the script was started with an absolute path.
+  Required from other Ruby code, `main.rb` only defines `Main`.
+- **A class file with deferred initializers** ends with a
+  `require_relative` of the loader. If Ruby code requires such a file
+  directly, the file loads the loader, which calls the initializers. Two
+  guards prevent a circular require, and both use file paths of this output
+  only. The class file skips the require when the loader of its output is on
+  the call stack. The loader skips the file of a deferred class when Ruby is
+  requiring that file at that moment (the loader keeps those paths in the
+  local variable `loading`). No global variable or constant is involved, so
+  two compiled outputs in one Ruby process do not affect each other. A
+  program without deferred initializers has none of these lines.
+- **Reserved names.** A Haxe type cannot compile to `hx_loader.rb`, or to
+  `run.rb` in a build with `Main.main`. The compile stops and names the type
+  (for example a root class `HxLoader` or `Run`). Rename the type or use
+  `@:native`. Before this check, `run.rb` silently replaced the file of a
+  root type `Run`.
 
 Limits:
 
@@ -169,14 +200,30 @@ Limits:
   initialized it gets `null` from Haxe and the initialized value here.
 - A method that is reached only through an override or an interface is not
   followed.
-- Without `Main.main` no `run.rb` is written, so nothing is deferred: a cycle
-  still fails when a file loads. A file with deferred initializers that is
-  loaded without `run.rb` leaves those static variables `nil`.
-- Rails output keeps its earlier requires and defers nothing: Zeitwerk owns
-  the load order there.
+- The loader is the supported way to load the output. One class file
+  requires only its superclass, its interfaces, its mixin modules, and the
+  types that its inline initializers name. It does not require the types
+  that its methods use.
+- The direct load of a file with deferred initializers has one gap. If
+  another class file started the load (`require "<out>/child"`, where `Child`
+  extends a deferred class), the loader runs while `child.rb` is still
+  loading. Ruby does not load that file a second time, so an initializer
+  that needs `Child` raises `NameError`. Require the loader first.
+- After a direct load of a deferred class file, `ruby -w` can print "circular
+  require considered harmful" when a subclass file requires that file again.
+  The class is already defined at that point, so the warning has no effect.
+- Rails output keeps its earlier requires and its earlier `run.rb` and
+  `main.rb`, defers nothing, and has no loader: Zeitwerk owns the load order
+  there.
 
 The differential fixture `area_static_init` and the snapshot case
-`static_init_order` use one program for these cases.
+`static_init_order` use one program for these cases. `npm run
+test:ruby-loader` (`scripts/ci/ruby-loader-smoke.js`) compiles a library
+without `-main` and a program, both with a static cycle. It compares the
+loader, `run.rb`, `main.rb`, and a direct require of a deferred class file
+with the Haxe interpreter. It loads two separately compiled libraries into one
+Ruby process in both orders, runs a program whose `Main` has deferred
+initializers, and proves that the reserved file names stop the compile.
 
 ## Executable Gate
 

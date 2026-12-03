@@ -46,7 +46,7 @@ if (actual !== expected) {
   process.exit(1);
 }
 
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 const mainRuby = readFileSync(join(outputDir, "main.rb"), "utf8");
 const haxeJsonRuby = readFileSync(join(outputDir, "haxe", "json.rb"), "utf8");
 for (const expectedJsonShape of [

@@ -117,7 +117,7 @@ if (actual !== expected) {
   process.exit(1);
 }
 
-const prelude = readFileSync(join(outputDir, "run.rb"), "utf8")
+const prelude = readFileSync(join(outputDir, "hx_loader.rb"), "utf8")
   .split("\n")
   .filter((line) => line !== "Main.main")
   .join("\n");

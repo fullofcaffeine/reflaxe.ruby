@@ -103,9 +103,9 @@ run("haxe", [
 for (const file of ["hxruby/core.rb", "main.rb", "run.rb"]) {
   if (!existsSync(join(rubyOutput, file))) fail(`expected generated Ruby file missing: ${file}`);
 }
-const runRuby = readFileSync(join(rubyOutput, "run.rb"), "utf8");
+const runRuby = readFileSync(join(rubyOutput, "hx_loader.rb"), "utf8");
 if ((runRuby.match(/require "fixture_catalog"/g) ?? []).length !== 1) {
-  fail('run.rb must contain exactly one require "fixture_catalog"');
+  fail('hx_loader.rb must contain exactly one require "fixture_catalog"');
 }
 const mainRuby = readFileSync(join(rubyOutput, "main.rb"), "utf8");
 for (const expected of [

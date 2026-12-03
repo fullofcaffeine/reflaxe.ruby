@@ -68,7 +68,7 @@ for (const file of ["hxruby/core.rb", "main.rb", "run.rb"]) {
   if (!existsSync(join(outputDir, file))) fail(`expected generated Ruby file missing: ${file}`);
 }
 
-for (const file of ["main.rb", "run.rb"]) {
+for (const file of ["main.rb", "hx_loader.rb"]) {
   const generated = readFileSync(join(outputDir, file), "utf8");
   if ((generated.match(/require "set"/g) ?? []).length !== 1) {
     fail(`${file} must contain exactly one deduplicated require "set"`);

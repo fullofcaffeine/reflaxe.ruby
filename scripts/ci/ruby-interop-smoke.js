@@ -63,7 +63,7 @@ for (const file of ["hxruby/core.rb", "main.rb", "run.rb"]) {
   }
 }
 
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 assertOrdered(runRuby, [
   'require "json"',
   'require_relative "./support/ruby_interop"',

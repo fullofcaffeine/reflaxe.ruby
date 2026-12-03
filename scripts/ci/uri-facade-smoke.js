@@ -60,9 +60,9 @@ for (const file of ["hxruby/core.rb", "main.rb", "run.rb"]) {
   if (!existsSync(join(outputDir, file))) fail(`expected generated Ruby file missing: ${file}`);
 }
 
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 if ((runRuby.match(/require "uri"/g) ?? []).length !== 1) {
-  fail('run.rb must contain exactly one deduplicated require "uri"');
+  fail('hx_loader.rb must contain exactly one deduplicated require "uri"');
 }
 
 const mainRuby = readFileSync(join(outputDir, "main.rb"), "utf8");

@@ -16,10 +16,13 @@ class ZBase
   def label()
     return "base"
   end
-  # Haxe static initializers, called by run.rb.
+  # Haxe static initializers, called by hx_loader.rb.
   # They use Child, and Child needs this class in turn,
   # so they cannot run while this file loads.
   def self.__hx_static_init()
     @registry = [Child.new()]
   end
 end
+# Required on its own, this file loads hx_loader.rb, which calls __hx_static_init.
+# If the loader loads this file, the loader is on the call stack and is not required again.
+require_relative "hx_loader" unless caller_locations.any? { |frame| frame.absolute_path == File.expand_path("hx_loader.rb", __dir__) }

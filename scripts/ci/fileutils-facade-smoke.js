@@ -58,7 +58,7 @@ for (const file of ["hxruby/core.rb", "main.rb", "run.rb"]) {
   }
 }
 
-const runRuby = readFileSync(join(outputDir, "run.rb"), "utf8");
+const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
 if (!runRuby.includes('require "fileutils"')) {
   console.error('Expected require "fileutils" missing from run.rb.');
   process.exit(1);
