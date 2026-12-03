@@ -3,7 +3,6 @@ package reflaxe.ruby.compiler;
 #if (macro || reflaxe_runtime)
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.TypedExpr;
-import haxe.macro.TypeTools;
 
 /**
 	Classifies field reads and calls that need Haxe's Dynamic lookup semantics.
@@ -47,10 +46,7 @@ class RubyReflectiveFieldSemantics {
 	}
 
 	static function isDynamic(expression:TypedExpr):Bool {
-		return switch (TypeTools.follow(expression.t)) {
-			case TDynamic(_): true;
-			case _: false;
-		}
+		return RubyDynamicValueSemantics.isDynamicType(expression.t);
 	}
 }
 #end

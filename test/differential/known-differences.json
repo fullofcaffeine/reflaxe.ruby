@@ -19,8 +19,9 @@
       "fixture": "area_evalorder_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "In mk(\"A\").x = mk(\"B\").x + f(\"C\", 1) the left object is evaluated before the right side; the interpreter evaluates the right side first.",
-      "bead": "haxe_ruby-jlqg.21"
+      "intentional": true,
+      "doc": "docs/profiles.md#assignment-evaluation-order",
+      "reason": "In mk(\"A\").x = mk(\"B\").x + f(\"C\", 1) Ruby evaluates the assignment target before the right side, as it does for every assignment; the interpreter moves the operands of a right-side operator ahead of the target in this one shape."
     },
     {
       "fixture": "area_exc_gaps",
@@ -70,13 +71,6 @@
       "status": "DIFF",
       "reason": "String gaps: indexOf of an empty needle past the end, split drops empty parts, toUpperCase of ß, charCodeAt on a non-BMP character, concatenation with null raises, and urlEncode gives + for a space.",
       "bead": "haxe_ruby-jlqg.16"
-    },
-    {
-      "fixture": "dynamic_add_fields",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "+ on two fields of a Dynamic object held in an inferred-type local emits Ruby's +, so a String plus a Float raises TypeError instead of concatenating.",
-      "bead": "haxe_ruby-jlqg.27"
     },
     {
       "fixture": "float_to_string",

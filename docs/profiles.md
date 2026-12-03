@@ -211,6 +211,71 @@ A function value such as `var f = StringTools.trim` or `Sys.println` follows
 the same rule as a direct call. The differential fixture
 `std_println_trim_profile` checks both rules against the interpreter.
 
+## Dynamic Addition
+
+Haxe `+` on a `Dynamic` operand concatenates when either value is a String and
+adds numbers otherwise. Ruby `+` raises `TypeError` for a String and a number.
+Both profiles call `HXRuby.dynamic_add` when an operand can hold any value:
+
+- an operand typed `Dynamic`, also behind a typedef or `Null<Dynamic>`; and
+- a read from a local that is initialized from a Dynamic value. In
+  `var o = haxe.Json.parse(text); o.d + o.e` the typer does not give `o` the
+  type `Dynamic`. It infers the structure `{d:Int, e:Int}` from the `+`, and no
+  check runs at the assignment. The local itself, its fields, their elements,
+  and a local that copies one of them (`var d = o.d;`) count as such a read.
+  `+=` follows the same rule.
+
+The compiler cannot see whether such a local has a type annotation, so
+`var count:Int = o.count; count + 1` calls the helper too. All other typed
+operands keep plain Ruby `+`: a parameter, a class field, the result of a
+call or of an operator, and a `haxe.Int32` value. To keep plain `+`, pass the
+value through a function with a typed result first.
+The differential fixture `dynamic_add_fields` checks the rule against the
+interpreter.
+
+## Assignment Evaluation Order
+
+Both profiles keep Ruby's order for an assignment: the target object, then the
+index if there is one, then the right side, each from left to right. The
+compiler adds no temporaries to change it.
+
+Haxe does not specify this order, and its targets do not agree on it. The
+table shows the order in which Haxe 4.3.7 evaluates the calls of seven
+assignment shapes (2026-12-03; `mk` returns the target object, `f` returns an
+`Int`, and each call logs its tag):
+
+| Statement | Interpreter, JS, PHP | Python | Neko | Ruby, both profiles |
+| --- | --- | --- | --- | --- |
+| `mk("A").x = f("C", 1)` | A C | C A | A C | A C |
+| `mk("A").x = mk("B").x` | A B | B A | A B | A B |
+| `mk("A").x = mk("B").x + f("C", 1)` | B C A | B C A | B C A | A B C |
+| `mk("A").arr[f("I", 0)] = f("V", 1)` | A I V | A I V | I A V | A I V |
+| `mk("A").arr[f("I", 0)] = mk("B").x + f("C", 1)` | A I B C | A I B C | I A B C | A I B C |
+| `mk("A").x += f("C", 1)` | A C | A C | A C | A C |
+| `mk("A").x += mk("B").x + f("C", 1)` | A B C | A B C | A B C | A B C |
+
+The targets evaluate the target first in every shape but one. In a field
+assignment whose right side is an operator expression, the Haxe analyzer moves
+the operands of that operator into temporaries ahead of the statement
+(`value` and `ordered_value_list` in
+`src/optimization/analyzerTexprTransformer.ml`; the generated JS is
+`var tmp = mk("B").x; var tmp1 = Main.f("C",1); mk("A").x = tmp + tmp1;`). The
+same right side in an element assignment or in `+=` stays after the target.
+This order is a result of how the analyzer makes temporaries. It is not a rule
+that a program can use on all targets: Python and Neko already differ from the
+interpreter in other rows.
+
+Ruby's order is the same in all seven rows, and it agrees with the interpreter
+in six of them. To copy the seventh, the compiler would have to add
+temporaries to ordinary field assignments, and the result would still differ
+from Python and Neko. Thus `portable` does not follow the interpreter here.
+When the order of side effects is important, assign the right side to a local
+first; that code has one order on all targets.
+
+The differential fixture `area_evalorder` checks the shapes that agree. The
+fixture `area_evalorder_gaps` holds the one that differs and is listed as an
+intentional difference.
+
 ## Why There Is No `metal` Profile
 
 Rust and Go use `metal` because those targets have a meaningful native-performance contract: typed native surfaces, stricter fallback policy, runtime minimization, and measurable hot-path lowering.

@@ -330,7 +330,7 @@ if (/\b(?:Dynamic|Any|cast)\b/.test(referenceLowering) || /\bReflect\s*\./.test(
 for (const expected of [
   "class RubyReflectiveFieldSemantics",
   "case FDynamic(_): true;",
-  "TypeTools.follow(expression.t)",
+  "RubyDynamicValueSemantics.isDynamicType(expression.t)",
   "public static function holdsFunctionValue(access:FieldAccess):Bool",
 ]) {
   if (!reflectiveFieldSemantics.includes(expected)) {
