@@ -9,9 +9,13 @@
 	The snapshot also pins where the generated Ruby stays plain: an index the
 	compiler can prove is not negative (a literal, a loop counter, a length, and
 	`array[array.length - 1]`), and a cast to a class the static type already has.
+
+	A Dynamic receiver passes itself to the write guard, because only an Array
+	refuses the index. A field path is repeated; a call is bound to a local.
 **/
 class IndexAndCastCases {
 	var items:Array<String> = ["a", "b"];
+	var loose:Dynamic = [1, 2];
 
 	function new() {}
 
@@ -29,6 +33,10 @@ class IndexAndCastCases {
 
 	static function offset():Int {
 		return Std.parseInt("-1");
+	}
+
+	static function same(holder:IndexAndCastCases):IndexAndCastCases {
+		return holder;
 	}
 
 	static function attempt(label:String, action:Void->String):Void {
@@ -72,6 +80,14 @@ class IndexAndCastCases {
 		});
 		attempt("index field write", () -> {
 			holder.put(negative, "z");
+			"stored";
+		});
+		attempt("index dynamic field write", () -> {
+			holder.loose[negative] = 1;
+			"stored";
+		});
+		attempt("index dynamic call write", () -> {
+			same(holder).loose[offset()] = 1;
 			"stored";
 		});
 		holder.put(1, "z");

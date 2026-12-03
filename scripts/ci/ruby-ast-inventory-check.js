@@ -409,7 +409,7 @@ for (const expected of [
 	"class RubyArrayIndexLowering",
 	"return RubyIndex(compileExpr(target), compileExpr(index));",
 	"return runtime(RubyRuntimeHelper.ArrayGet, [compileExpr(target), compileExpr(index)]);",
-	"RubyIndex(compileExpr(target), raisingRuntime(RubyRuntimeHelper.ArrayWriteIndex, arguments));",
+	"RubyIndex(receiver, raisingRuntime(RubyRuntimeHelper.ArrayWriteIndex, arguments));",
 ]) {
 	requireIncludes(arrayIndexLowering, expected, "RubyArrayIndexLowering");
 }

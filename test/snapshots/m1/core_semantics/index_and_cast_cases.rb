@@ -6,10 +6,12 @@ class IndexAndCastCases
     "IndexAndCastCases"
   end
   def self.__hx_fields()
-    {instance: ["at", "items", "last", "put"], static: ["attempt", "offset", "run"]}
+    {instance: ["at", "items", "last", "loose", "put"], static: ["attempt", "offset", "run", "same"]}
   end
   attr_accessor :items
+  attr_accessor :loose
   def initialize()
+    self.loose = [1, 2]
     self.items = ["a", "b"]
   end
   def at(index)
@@ -23,6 +25,9 @@ class IndexAndCastCases
   end
   def self.offset()
     return HXRuby.parse_int("-1")
+  end
+  def self.same(holder)
+    return holder
   end
   def self.attempt(label, action)
     begin
@@ -71,6 +76,14 @@ class IndexAndCastCases
     end })
     IndexAndCastCases.attempt("index field write", ->() { begin
       holder.put(negative, "z")
+      "stored"
+    end })
+    IndexAndCastCases.attempt("index dynamic field write", ->() { begin
+      holder.loose[HXRuby.array_write_index(negative, holder.loose)] = 1
+      "stored"
+    end })
+    IndexAndCastCases.attempt("index dynamic call write", ->() { begin
+      (index_receiver = IndexAndCastCases.same(holder).loose)[HXRuby.array_write_index(IndexAndCastCases.offset(), index_receiver)] = 1
       "stored"
     end })
     holder.put(1, "z")

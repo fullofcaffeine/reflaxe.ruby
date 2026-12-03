@@ -32,6 +32,7 @@ class Main
     puts(HXRuby.stringify((((Pkg::Util.greeting || "null") + " ") + (Pkg::Sub::Leaf.tag || "null"))))
     puts(HXRuby.stringify(((HXRuby.stringify(Shapes.first) + " ") + HXRuby.stringify(Shapes.all.length))))
     puts(HXRuby.stringify(Nested.new().run()))
+    puts(HXRuby.stringify((((Machine.describe() || "null") + " ") + (Pkg::Gear.describe() || "null"))))
     puts(HXRuby.stringify(Main.boot))
   end
 end

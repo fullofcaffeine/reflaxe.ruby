@@ -63,6 +63,8 @@ index write threw: Negative array index: -1
 index compound threw: Negative array index: -1
 index step threw: Negative array index: -1
 index field write threw: Negative array index: -1
+index dynamic field write threw: Negative array index: -1
+index dynamic call write threw: Negative array index: -1
 index kept: 10,25,30 a,z
 cast string: text
 cast int: 8

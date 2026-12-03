@@ -2396,7 +2396,7 @@
     {
       "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::lateStatements::RubyRawStatement::1",
       "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
-      "line": 184,
+      "line": 191,
       "column": 47,
       "token": "RubyRawStatement",
       "function": "lateStatements",
@@ -2406,7 +2406,17 @@
     {
       "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::finishPreludes::RubyRawStatement::1",
       "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
-      "line": 259,
+      "line": 258,
+      "column": 27,
+      "token": "RubyRawStatement",
+      "function": "finishPreludes",
+      "category": "core-lowering-migration",
+      "snippet": "&& isNested(used)) RubyRawStatement(\"require_relative \\\"\" + relativePath(node.type.pack, used.pack, used.name) + \"\\\"\")"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::finishPreludes::RubyRawStatement::2",
+      "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
+      "line": 290,
       "column": 27,
       "token": "RubyRawStatement",
       "function": "finishPreludes",
@@ -2416,7 +2426,7 @@
     {
       "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::mainScriptStatements::RubyRawStatement::1",
       "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
-      "line": 289,
+      "line": 320,
       "column": 5,
       "token": "RubyRawStatement",
       "function": "mainScriptStatements",
@@ -2426,7 +2436,7 @@
     {
       "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::mainScriptStatements::RubyRawStatement::2",
       "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
-      "line": 295,
+      "line": 326,
       "column": 4,
       "token": "RubyRawStatement",
       "function": "mainScriptStatements",

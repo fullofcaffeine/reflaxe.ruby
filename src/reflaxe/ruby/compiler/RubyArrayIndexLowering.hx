@@ -33,7 +33,8 @@ typedef RubyArrayIndexRuntime = (helper:RubyRuntimeHelper, args:Array<RubyExpr>)
 
 	Otherwise a read becomes `index < 0 ? nil : array[index]` when both parts
 	are plain names, or `HXRuby.array_get(array, index)`; a write guards its
-	index with `HXRuby.array_write_index(index)`.
+	index with `HXRuby.array_write_index(index)`. A Dynamic receiver can hold
+	a Ruby Hash, so it is passed to the helper too.
 
 	The proof needs every write to a local, so the compiler passes each class
 	body to `observeClass` before it lowers the class. A local or an access that
@@ -67,10 +68,19 @@ class RubyArrayIndexLowering {
 	**/
 	static var guardedWrite:Null<{target:TypedExpr, index:TypedExpr}> = null;
 
+	/** Names a compiler local that is free in the method being lowered. **/
+	static var allocateLocal:Null<String->String> = null;
+
 	static var resetRegistered = false;
 
-	/** Records every local write and index check in the bodies of one class. **/
-	public static function observeClass(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Void {
+	/**
+		Records every local write and index check in the bodies of one class.
+
+		`allocate` is the compiler's name allocator. `write` uses it for the
+		local that holds a Dynamic receiver.
+	**/
+	public static function observeClass(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>, allocate:String->String):Void {
+		allocateLocal = allocate;
 		#if macro
 		// Macro statics outlive one build on a compilation server; typed nodes
 		// of a finished build must not stay reachable from here.
@@ -111,19 +121,36 @@ class RubyArrayIndexLowering {
 
 		`raisingRuntime` must also record that the helper raises a Haxe value. A
 		Dynamic receiver can hold a Ruby Hash, where a negative Integer is a
-		plain key, so the helper gets the receiver too and checks its class. That
-		needs a receiver that is free to evaluate twice; any other Dynamic
-		receiver keeps the plain Ruby write.
+		plain key, so the helper gets the receiver too and checks its class.
+
+		The helper call names the receiver a second time. A receiver that is
+		free to evaluate twice is repeated (`h.d[HXRuby.array_write_index(i,
+		h.d)]`). Any other Dynamic receiver is bound to a compiler local in the
+		receiver position, which Ruby evaluates before the index. The allocator
+		that `observeClass` received names that local.
 	**/
 	public static function write(target:TypedExpr, index:TypedExpr, compileExpr:TypedExpr->RubyExpr, raisingRuntime:RubyArrayIndexRuntime):RubyExpr {
 		var kind = receiverKind(target);
-		var guarded = kind == ArrayReceiver || (kind == DynamicReceiver && isPlainName(target));
-		if (!guarded || isNonNegative(index)) {
+		if (kind == OtherReceiver || isNonNegative(index)) {
 			guardedWrite = null;
 			return RubyIndex(compileExpr(target), compileExpr(index));
 		}
-		var arguments = kind == ArrayReceiver ? [compileExpr(index)] : [compileExpr(index), compileExpr(target)];
-		var lowered = RubyIndex(compileExpr(target), raisingRuntime(RubyRuntimeHelper.ArrayWriteIndex, arguments));
+		var receiver = compileExpr(target);
+		var arguments = [compileExpr(index)];
+		if (kind == DynamicReceiver) {
+			if (isRepeatable(target)) {
+				arguments.push(compileExpr(target));
+			} else {
+				if (allocateLocal == null) {
+					Context.error("Internal Ruby index lowering error: an index write was lowered before its class was observed.", target.pos);
+					return RubyNil;
+				}
+				var bound = RubyLocal(allocateLocal("index_receiver"));
+				receiver = RubyBinary("=", bound, receiver);
+				arguments.push(bound);
+			}
+		}
+		var lowered = RubyIndex(receiver, raisingRuntime(RubyRuntimeHelper.ArrayWriteIndex, arguments));
 		// Set last: lowering the receiver can read another index.
 		guardedWrite = {target: target, index: index};
 		return lowered;
@@ -136,6 +163,7 @@ class RubyArrayIndexLowering {
 		pending = [];
 		checkedLocals = new ObjectMap();
 		guardedWrite = null;
+		allocateLocal = null;
 		resetRegistered = false;
 	}
 
@@ -398,6 +426,29 @@ class RubyArrayIndexLowering {
 					case FVar(AccNormal | AccNo, _): true;
 					case _: false;
 				}
+			case _: false;
+		}
+	}
+
+	/**
+		True when evaluating `expr` again has no visible effect: a local, `this`,
+		a constant, or a plain variable or element read of those. A property
+		with a getter and a call answer false.
+	**/
+	static function isRepeatable(expr:TypedExpr):Bool {
+		return switch (unwrap(expr).expr) {
+			case TLocal(_) | TConst(_): true;
+			case TField(owner, FInstance(_, _, field)): isPlainVariable(field.get()) && isRepeatable(owner);
+			case TField(_, FStatic(_, field)): isPlainVariable(field.get());
+			case TField(owner, FAnon(_) | FDynamic(_)): isRepeatable(owner);
+			case TArray(owner, index): isRepeatable(owner) && isRepeatable(index);
+			case _: false;
+		}
+	}
+
+	static function isPlainVariable(field:ClassField):Bool {
+		return switch (field.kind) {
+			case FVar(AccNormal | AccNo, _): true;
 			case _: false;
 		}
 	}
