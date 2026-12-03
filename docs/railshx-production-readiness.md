@@ -80,8 +80,10 @@ beads before broad rollout.
 
 The current supported toolchain baseline is documented in
 [Compatibility Matrix](compatibility-matrix.md): Haxe `4.3.7`, Node `22.14.0`
-through the current tested `22.23.1` patch, and MRI Ruby `3.3`, `3.4`, and
-`4.0` in CI. Ruby `3.3` is transitional. Generated Rails fixtures require only
+through the current tested `22.23.1` patch plus one Node 24 compatibility
+lane, and MRI Ruby `3.3`, `3.4`, and
+`4.0` in CI. Ruby `3.3` is transitional, and the browser and production lanes
+run on Ruby `3.4`. Generated Rails fixtures require only
 the real Rails `>= 7.0` floor and impose no speculative future-major ceiling.
 The verified RailsHx stable line is Rails `8.1`, exercised at Rails `8.1.4.1`
 across the supported Ruby branches. Other Rails lines may work and receive a

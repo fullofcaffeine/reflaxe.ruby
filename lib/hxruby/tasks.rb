@@ -432,7 +432,9 @@ module HXRuby
       end
       if executable_available?("node")
         node_version, node_version_error = command_version("node", "--version")
-        errors << (node_version_error || HXRuby::SupportMatrix.node_error(node_version))
+        node_error = node_version_error || HXRuby::SupportMatrix.node_error(node_version)
+        errors << node_error
+        warnings << HXRuby::SupportMatrix.node_warning(node_version) unless node_error
         info << "Node.js #{node_version}" if node_version_error.nil?
       else
         errors << "node executable is not available on PATH"
