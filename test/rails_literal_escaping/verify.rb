@@ -170,10 +170,30 @@ end
 # only through `SafeUrl.checked(...)`. Render the generated template with
 # hostile and ordinary values and read back the href that the browser would see.
 class SinkContext
-  attr_reader :website
+  attr_reader :website, :accent, :asset_calls
 
-  def initialize(website)
+  def initialize(website, accent = "teal")
     @website = website
+    @accent = accent
+    @asset_calls = []
+  end
+
+  def layer
+    3
+  end
+
+  # Asset helpers record their source, so the checks below can read the value
+  # that Rails would receive.
+  %i[javascript_include_tag image_tag audio_tag video_tag].each do |helper|
+    define_method(helper) do |source, **_options|
+      @asset_calls << [helper, source]
+      ""
+    end
+  end
+
+  def auto_discovery_link_tag(type, url)
+    @asset_calls << [:auto_discovery_link_tag, type, url]
+    ""
   end
 
   def note_slug
@@ -234,6 +254,66 @@ end
   check("SafeUrl.unchecked href for #{website.inspect}", website, sink_href.call(html, "unchecked-href"))
   check("route helper href for #{website.inspect}", "/hostile_notes", sink_href.call(html, "route-href"))
   check("literal-prefixed href for #{website.inspect}", "/hostile/first", sink_href.call(html, "prefixed-href"))
+end
+
+# --- Asset helper sources, `style`, and `srcset`. ---
+#
+# A script source is a literal or a `TrustedScript`; media and feed sources
+# follow the URL rule, so user data arrives through `SafeUrl.checked(...)`.
+sink_attr = lambda do |html, id, name|
+  match = html.match(/<\w+ id="#{Regexp.escape(id)}"[^>]*? #{name}="([^"]*)"/)
+  match && CGI.unescapeHTML(match[1])
+end
+asset_context = SinkContext.new("javascript:alert(1)")
+asset_html = ERB.new(sink_source, trim_mode: "-").result(asset_context.sink_binding)
+check("asset helper sources for a hostile website", [
+  [:javascript_include_tag, "application"],
+  [:javascript_include_tag, "window.reviewed = true"],
+  [:image_tag, "badge.png"],
+  [:image_tag, "#"],
+  [:image_tag, "avatars/first.png"],
+  [:audio_tag, "#"],
+  [:video_tag, "/hostile_notes"],
+  [:auto_discovery_link_tag, :atom, "#"]
+], asset_context.asset_calls)
+check("literal script src", "/assets/literal.js", sink_attr.call(asset_html, "literal-script-src", "src"))
+check("literal srcdoc", "Static document", sink_attr.call(asset_html, "literal-srcdoc", "srcdoc"))
+check("literal srcset", "/hostile.png 1x, /hostile-large.png 2x", sink_attr.call(asset_html, "literal-srcset", "srcset"))
+check("literal style", "color: teal", sink_attr.call(asset_html, "literal-style", "style"))
+
+# `SafeSrcset.candidates` percent-encodes whitespace and commas in a URL, so
+# one URL cannot add a second candidate.
+{
+  "https://example.com/a.png" => "https://example.com/a.png 1x, /hostile-large.png 2x",
+  "/a.png 1x, https://evil.example/b.png 9x" => "/a.png%201x%2C%20https://evil.example/b.png%209x 1x, /hostile-large.png 2x",
+  "/a\tb\n.png" => "/a%09b%0A.png 1x, /hostile-large.png 2x",
+  "javascript:alert(1)" => "# 1x, /hostile-large.png 2x"
+}.each do |website, expected|
+  html = ERB.new(sink_source, trim_mode: "-").result(SinkContext.new(website).sink_binding)
+  check("SafeSrcset.candidates srcset for #{website.inspect}", expected, sink_attr.call(html, "safe-srcset", "srcset"))
+end
+
+# `SafeCss.declarations` keeps a value only when it is plain CSS value text.
+# Any other value renders empty, which makes that declaration invalid CSS.
+safe_style = ->(value) { "color: #{value}; z-index: 3; --note-accent: #{value};" }
+{
+  "teal" => "teal",
+  "#0af" => "#0af",
+  "12.5%" => "12.5%",
+  "Helvetica Neue, sans-serif" => "Helvetica Neue, sans-serif",
+  "-4px" => "-4px",
+  "" => "",
+  "red; background: url(//evil.example)" => "",
+  "url(//evil.example/leak)" => "",
+  "expression(alert(1))" => "",
+  "red\n" => "",
+  "\\75rl(x)" => "",
+  "red\"onmouseover=\"alert(1)" => "",
+  "red !important" => "",
+  "</style><script>alert(1)</script>" => ""
+}.each do |accent, kept|
+  html = ERB.new(sink_source, trim_mode: "-").result(SinkContext.new("/", accent).sink_binding)
+  check("SafeCss.declarations style for #{accent.inspect}", safe_style.call(kept), sink_attr.call(html, "safe-style", "style"))
 end
 
 # --- Value expressions: a Haxe String `+` must render, not raise. ---
@@ -435,4 +515,4 @@ unless $failures.empty?
   $failures.each { |failure| warn "  - #{failure}" }
   exit 1
 end
-puts "[rails-literal-escaping] Ruby checks passed: ERB render, hand-built markup, URL sink allow-list, value expressions, migration, routes, model, generated test"
+puts "[rails-literal-escaping] Ruby checks passed: ERB render, hand-built markup, URL sink allow-list, asset sources, style and srcset filters, value expressions, migration, routes, model, generated test"

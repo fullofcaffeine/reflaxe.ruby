@@ -35,7 +35,7 @@ Tracking gate: `haxe.ruby-bjv.4`.
 | `haxe.ruby-bjv.4.3` | P1 | Template/path escapes | Harden `Template.named`, `Template.external`, `@:railsTemplate(...)` paths, and filesystem checks. |
 | `haxe.ruby-bjv.4.4` | P1 | Generator/LLM inference | Keep adoption inference deterministic, fail-closed, reviewable, and non-executing. |
 | `haxe_ruby-fj0j.5` | P1 | Unescaped HTML sinks | Reject non-literal values at script, URL, and unsanitized-HTML sinks in HHX unless an explicit trust abstract is used. |
-| `haxe_ruby-fj0j.19` | P2 | Remaining HHX sinks | Design checks for `style` attributes, `srcdoc`, `srcset`, and asset-helper sources, which a scheme allow-list cannot make safe. |
+| `haxe_ruby-fj0j.19` | P2 | Remaining HHX sinks | Reject non-literal values at `style`, `srcdoc`, `srcset`, script sources, and asset-helper sources unless the matching typed safe value is used. |
 | `haxe_ruby-08b2` | P1 | Generator output containment | Reject manifest-owned, forced, manifest-file, route-extern, and parent-directory symlink escapes before any write or clean mutation. |
 
 ## Escape Hatch Inventory
@@ -47,6 +47,11 @@ Tracking gate: `haxe.ruby-bjv.4`.
 | Raw ERB authoring | HHX through `@:railsTemplateAst(...)`, typed `HtmlNode`, typed locals, and compiler-emitted ERB. | `@:railsAllowRawErb` on `@:railsTemplate(...)` classes. | Compiler rejects raw ERB bodies unless the explicit metadata is present. Canonical todoapp smoke rejects `@:railsAllowRawErb` in todoapp source. | `npm run test:todoapp-rails`; AGENTS hard rule for HHX default. | `haxe.ruby-bjv.4.3`, `haxe.ruby-bjv.3.4` for broader HHX helper coverage. |
 | Script text in HHX | String literals in `<script>`/`<style>` bodies, `<javascript_tag content="...">`, and inline `on*` handlers; data passed through `data-*` attributes. | `TrustedScript.unchecked(value)` for non-literal `javascript_tag` content and `on*` handlers. `<script>` and `<style>` bodies have no escape hatch. | `RailsTemplateSinkPolicy` rejects `${...}` and helper tags inside `<script>`/`<style>`, and rejects any `javascript_tag` content or `on*` value that is neither a compile-time string nor a `TrustedScript`. `TrustedScript` has no implicit conversion from `String`. `<highlight sanitize=${false}>` is accepted only for a literal text. | `npm run test:rails-literal-escaping` (negative fixtures and the `_allowed_sinks` snapshot); `docs/railshx-typed-views.md`. | `haxe_ruby-fj0j.5`. |
 | URL sinks in HHX | String literals, Rails route helpers (`*_path`/`*_url` externs and companion route carriers), literal-prefixed paths such as `"/todos/" + id`, non-string values such as models, and `SafeUrl.checked(value)`, which renders `"#"` unless the value is `http:`, `https:`, `mailto:`, `tel:`, an absolute path, a fragment, or a query. | `SafeUrl.unchecked(value)` for a reviewed URL that the compiler cannot prove, including a deliberate `javascript:` literal. | `RailsTemplateSinkPolicy` checks `href`, `xlink:href`, `src`, `action`, `formaction`, `poster`, `data`, `cite`, `background`, `manifest`, and `ping` attributes plus the URL of `<link_to>`, `<button_to>`, and `<form_with>`. Literal `javascript:`/`vbscript:` URLs and character references in the scheme position fail; an arbitrary `String` expression fails. `SafeUrl` has no implicit conversion from `String`. | `npm run test:rails-literal-escaping` (negative fixtures, snapshot, and a Ruby render of the allow-list); `docs/railshx-typed-views.md`. | `haxe_ruby-fj0j.5`. |
+| Script sources in HHX | A string literal in `<script src=...>` and `<javascript_include_tag src=...>`. | `TrustedScript.unchecked(value)` for a reviewed source. `SafeUrl` is not accepted: a scheme check does not make a user-chosen script file safe. | `RailsTemplateSinkPolicy` rejects every other value at a `<script>` `src` attribute and at the `javascript_include_tag` source. | `npm run test:rails-literal-escaping` (negative fixtures, snapshot, and a Ruby render of the helper arguments). | `haxe_ruby-fj0j.19`. |
+| Media and feed helper sources in HHX | The URL-sink forms (literal, route helper, literal-prefixed path, non-string value, `SafeUrl.checked(value)`) for `<image_tag>`, `<picture_tag>`, `<audio_tag>`, `<video_tag>`, `<favicon_link_tag>`, `<preload_link_tag>`, and the `<auto_discovery_link_tag>` URL. | `SafeUrl.unchecked(value)`. | `RailsTemplateSinkPolicy` applies the URL rule to each helper source. `<stylesheet_link_tag>` already takes a literal name only. | `npm run test:rails-literal-escaping` (negative fixtures, snapshot, and a Ruby render of the helper arguments). | `haxe_ruby-fj0j.19`. |
+| `style` attributes in HHX | A string literal, or `SafeCss.declarations({property: value})`: property names are checked at compile time and each value is filtered at render time. | `SafeCss.unchecked(value)` for reviewed CSS text. | `RailsTemplateSinkPolicy` rejects every `style` value that is neither a compile-time string nor a `SafeCss`, on elements and on helper tags. `SafeCss` has no implicit conversion from `String`. | `npm run test:rails-literal-escaping` (negative fixtures, snapshot, and a Ruby render of the value filter with hostile values). | `haxe_ruby-fj0j.19`. |
+| `srcdoc` attributes in HHX | A string literal. | None. Load the document with `src` from a Rails route. | `RailsTemplateSinkPolicy` rejects every non-literal `srcdoc`. RailsHx has no trusted-HTML type, so no escape hatch exists. | `npm run test:rails-literal-escaping` (negative fixture and snapshot). | `haxe_ruby-fj0j.19`. |
+| `srcset` and `imagesrcset` attributes in HHX | A string literal with no `javascript:`/`vbscript:` candidate, or `SafeSrcset.candidates([{url: ..., descriptor: "2x"}])`, where each URL is a literal or a `SafeUrl` and each descriptor is a literal. | `SafeSrcset.unchecked(value)` for a reviewed list. | `RailsTemplateSinkPolicy` rejects every other value. `SafeSrcset.candidates` percent-encodes whitespace and commas in each non-literal URL at render time, so one URL cannot add a candidate. `SafeSrcset` has no implicit conversion from `String`. | `npm run test:rails-literal-escaping` (negative fixtures, snapshot, and a Ruby render of the encoding). | `haxe_ruby-fj0j.19`. |
 | Existing Rails ERB | Haxe-owned templates use `Template.of(...)`/`Template.layout(...)`; external Rails-owned ERB uses checked contracts. | `Template.existing("path") : Template<TLocals>` / `Component.existing("path", "slot")` for checked Rails-owned ERB; `Template.external("path")` when a synthetic/test fixture cannot be discovered. | `Template.existing` and `Component.existing` require string literals, reject absolute/traversal/empty/backslash paths, and check `app/views`/`rails/app/views`; component slots must be safe Haxe/Ruby local identifiers. `Template.external` remains typed for locals but does not check filesystem presence. | `npm run test:rails-interop`; `npm run test:components`; `npm run test:rails-adopt-generator`; gradual adoption docs. | `haxe.ruby-bjv.4.3` for more complete path/unchecked policy. |
 | Rails template/layout path strings | Typed template refs: `Template.of(ViewClass)`, `Template.layout(LayoutViewClass)`, and checked `Layout.named("application")` for explicit lower-level layout literals. | `@:railsTemplate("...")`, `Template.named("...")`, and `Template.external("...")`. | Literal-only and path-shape checks exist for compiler-owned paths; absolute, traversal, empty, repeated-slash, and backslash paths fail; missing Haxe-owned view classes fail through typed refs; raw layout strings are rejected by `ViewMacro.renderTemplateWithLayout`. | `npm run test:todoapp-rails`; type-safety review. | `haxe.ruby-bjv.4.3`. |
 | Controller rescue constants | Typed exception externs such as `rails.active_record.RecordNotFound` with `rescueFrom(RecordNotFound, handler)`. | `rescueFromNamed("Ruby::Constant", handler)` for Ruby exceptions that do not have a typed extern yet. | The named form requires a safe Ruby constant path and still validates the handler method through the controller lifecycle DSL. | `npm run test:action-controller-params`; controller guide. | `haxe.ruby-bjv.3.3`, `haxe.ruby-bjv.4.1` for broader controller/string policy coverage. |
@@ -127,17 +132,41 @@ the same rules.
 | `on*` attributes | A string literal or a constant. | Any other expression. | `TrustedScript.unchecked(value)` |
 | URL attributes and `<link_to>`/`<button_to>`/`<form_with>` URLs | A literal without `javascript:`/`vbscript:`, a route helper, a literal-prefixed path, a non-string value, `SafeUrl.checked(value)`. | An arbitrary `String` or `Dynamic` expression; a literal script URL. | `SafeUrl.unchecked(value)` |
 | `<highlight sanitize=${false}>` | A literal `text`. | A non-literal `text`. | None. Keep the default sanitizer. |
+| `<script src=...>` and `<javascript_include_tag src=...>` | A string literal or a constant. | Any other expression, including a `SafeUrl`. | `TrustedScript.unchecked(value)` |
+| `<image_tag>`, `<picture_tag>`, `<audio_tag>`, `<video_tag>`, `<favicon_link_tag>`, `<preload_link_tag>` sources and the `<auto_discovery_link_tag>` URL | The same forms as a URL attribute. | An arbitrary `String` or `Dynamic` expression; a literal script URL. | `SafeUrl.unchecked(value)` |
+| `style` attributes | A string literal or a constant; `SafeCss.declarations({...})`. | Any other expression, including a concatenation with a literal prefix. | `SafeCss.unchecked(value)` |
+| `srcdoc` attributes | A string literal or a constant. | Any other expression. | None. Use `src` with a Rails route. |
+| `srcset` and `imagesrcset` attributes | A string literal with no script-scheme candidate; `SafeSrcset.candidates([...])`. | Any other expression; a literal candidate with `javascript:`/`vbscript:`. | `SafeSrcset.unchecked(value)` |
 
-`SafeUrl.checked(value)` is the only rule with runtime behavior. It compiles to
-one Ruby expression in the template, with no RailsHx runtime module:
+Three constructors have runtime behavior. Each compiles to one Ruby expression
+in the template, with no RailsHx runtime module.
+
+`SafeUrl.checked(value)` is a scheme allow-list:
 
 ```erb
 <a href="<%= (website).to_s.then { |url| url.match?(/\A(?:https?:|mailto:|tel:|\/|#|\?)/i) ? url : "#" } %>">
 ```
 
-The two `unchecked` constructors are erased: the generated ERB contains only
-the value. Search for `TrustedScript.unchecked` and `SafeUrl.unchecked` to
-audit an app.
+`SafeCss.declarations({color: locals.accent})` writes the property name as
+literal text and filters the value. A value passes only when it contains ASCII
+letters, digits, `_`, spaces, and `.,%+-#`. Any other value renders empty,
+which makes that one declaration invalid CSS, so the browser ignores it:
+
+```erb
+<p style="<%= "color: #{(accent).to_s.then { |css| css.match?(/\A[\w .,%+\-#]*\z/) ? css : "" }};" %>">
+```
+
+`SafeSrcset.candidates([{url: SafeUrl.checked(locals.image), descriptor: "2x"}])`
+percent-encodes whitespace and commas in the URL, because those characters
+separate candidates:
+
+```erb
+<img srcset="<%= "#{(...).to_s.gsub(/[\s,]/) { |char| "%" + char.ord.to_s(16).upcase.rjust(2, "0") }} 2x" %>">
+```
+
+The `unchecked` constructors are erased: the generated ERB contains only the
+value. Search for `TrustedScript.unchecked`, `SafeUrl.unchecked`,
+`SafeCss.unchecked`, and `SafeSrcset.unchecked` to audit an app.
 
 ### Values Printed Inside `${...}`
 
@@ -160,12 +189,30 @@ compiler emits is still printed as a normal Ruby call. The negative fixtures
 
 Known limits:
 
-- The rules cover RailsHx-owned HHX. Rails-owned ERB that Haxe consumes through
-  `Template.existing(...)` is not inspected.
-- A `style=${...}` attribute, `srcdoc`, `srcset`, and the source arguments of
-  asset helpers such as `<javascript_include_tag>` and `<image_tag>` are not
-  checked. A scheme check cannot make a user-chosen script source safe.
-  Follow-up: `haxe_ruby-fj0j.19`.
+- The rules cover RailsHx-owned HHX only. This boundary is deliberate.
+  Rails-owned ERB that Haxe consumes through `Template.existing(...)`,
+  `Template.external(...)`, or `Component.existing(...)` stays Rails source:
+  the compiler checks the path and the type of the locals, and does not read
+  the ERB body. A typed local that Haxe passes is an ordinary Ruby value in
+  that file, so `raw`, `html_safe`, `style="<%= ... %>"`, and unchecked URLs
+  there are the responsibility of the Rails owner and of Rails tools such as
+  Brakeman. The sink rules start to apply when the template moves to HHX.
+- A script source that is a literal is not checked against a host list, and
+  no typed asset-pipeline reference exists yet. A literal names the file that
+  the author chose.
+- `<link rel="stylesheet" href=...>`, `<iframe src=...>`, `<object data=...>`,
+  and `<embed src=...>` follow the URL rule, so `SafeUrl.checked` lets a user
+  value choose an `https:` stylesheet or frame. Use `<stylesheet_link_tag>`,
+  which takes a literal name, for stylesheets.
+- A literal-prefixed URL such as `"/" + value` is accepted at URL sinks and
+  media sources. A value that starts with `/` makes it a protocol-relative
+  URL (`//host/...`). This form is not accepted at script sources.
+- `SafeCss.declarations` rejects CSS functions (`calc(...)`, `rgb(...)`,
+  `var(...)`), quoted strings, and `!important` in a value. Write those parts
+  as literal CSS in a class, or pass the number alone and keep the function in
+  a stylesheet through a custom property.
+- `SafeSrcset.candidates` takes a route-helper URL only through `SafeUrl`.
+- `srcdoc` has no escape hatch, because RailsHx has no trusted-HTML type.
 - `SafeUrl.checked` rejects relative URLs with no leading `/`, because their
   first segment could spell a scheme.
 

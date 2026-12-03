@@ -11,7 +11,7 @@ import haxe.macro.TypedExprTools;
 	Fail-closed policy for HTML sinks that ERB escaping does not protect.
 
 	`<%= value %>` HTML-escapes `value`. That is the right escaping for element
-	text and for ordinary attribute values, and the wrong one in three places:
+	text and for ordinary attribute values, and the wrong one in these places:
 
 	- script text: `<script>`/`<style>` bodies, `javascript_tag` content, and
 	  inline `on*` handlers. The browser reads the value as code.
@@ -19,13 +19,20 @@ import haxe.macro.TypedExprTools;
 	  `link_to`/`button_to`/`form_with`. Rails does not check schemes, so an
 	  escaped `javascript:` value still runs when the link is followed.
 	- `highlight` with `sanitize: false`, which prints its text as HTML.
+	- script sources: `<script src>` and `javascript_include_tag`. The browser
+	  runs the file at that URL, so a scheme check is not enough.
+	- other asset-helper sources (`image_tag`, `picture_tag`, `audio_tag`,
+	  `video_tag`, `favicon_link_tag`, `preload_link_tag`) and the
+	  `auto_discovery_link_tag` URL, which follow the URL rule.
+	- `style` attributes (CSS), `srcdoc` (an HTML document), and
+	  `srcset`/`imagesrcset` (a list of URLs).
 
 	This service walks the typed `HtmlNode`/`HtmlAttr` tree of one
 	`@:railsTemplateAst` body before `RubyCompiler` lowers it. It rejects a
 	value at those sinks unless the compiler can see a literal, a shape that
 	pins the URL scheme (Rails route helper, literal prefix), or one of the
-	explicit trust abstracts `rails.action_view.TrustedScript` and
-	`rails.action_view.SafeUrl`. It never changes the tree and emits no Ruby.
+	explicit trust abstracts in `rails.action_view`: `TrustedScript`, `SafeUrl`,
+	`SafeCss`, and `SafeSrcset`. It never changes the tree and emits no Ruby.
 **/
 class RailsTemplateSinkPolicy {
 	static final URL_ATTRIBUTES = [
@@ -40,6 +47,17 @@ class RailsTemplateSinkPolicy {
 		"background",
 		"manifest",
 		"ping"
+	];
+	static final SRCSET_ATTRIBUTES = ["srcset", "imagesrcset"];
+	// Asset helpers whose source follows the URL rule. `javascript_include_tag`
+	// is not here: its source is a script source.
+	static final URL_SOURCE_HELPERS = [
+		"ImageTag" => "image_tag",
+		"PictureTag" => "picture_tag",
+		"FaviconLinkTag" => "favicon_link_tag",
+		"PreloadLinkTag" => "preload_link_tag",
+		"AudioTag" => "audio_tag",
+		"VideoTag" => "video_tag"
 	];
 	static final SCRIPT_SCHEMES = ["javascript:", "vbscript:"];
 	static final DYNAMIC_DENIED_SCHEMES = ["javascript:", "vbscript:", "data:"];
@@ -74,7 +92,7 @@ class RailsTemplateSinkPolicy {
 				}
 				var attrName = ctorName(fn, "HtmlAttr");
 				if (attrName != null) {
-					visitAttr(attrName, params);
+					visitAttr(attrName, params, rawText);
 					return;
 				}
 				if (rawText != null && isHtmlNodeType(expr.t)) {
@@ -104,6 +122,12 @@ class RailsTemplateSinkPolicy {
 				}
 			case "JavascriptTag" if (params.length == 2):
 				requireScript(params[0], "<javascript_tag> content", "Rails prints javascript_tag content without escaping");
+			case "JavascriptIncludeTag" if (params.length == 2):
+				requireScriptSource(params[0], "<javascript_include_tag> source");
+			case "AutoDiscoveryLinkTag" if (params.length == 3):
+				requireUrl(params[1], "<auto_discovery_link_tag> url");
+			case helper if (params.length == 2 && URL_SOURCE_HELPERS.exists(helper)):
+				requireUrl(params[0], "<" + URL_SOURCE_HELPERS.get(helper) + "> source");
 			case "LinkTo" | "ButtonTo" if (params.length == 3):
 				requireUrl(params[1], "<" + helperTagName(name) + "> url");
 			case "LinkToBlock" | "ButtonToBlock" | "FormWith" if (params.length >= 3):
@@ -132,7 +156,11 @@ class RailsTemplateSinkPolicy {
 			node.pos);
 	}
 
-	static function visitAttr(kind:String, params:Array<TypedExpr>):Void {
+	/**
+		`rawText` is "script" for the attributes of a `<script>` element, where
+		`src` names code that the browser runs.
+	**/
+	static function visitAttr(kind:String, params:Array<TypedExpr>, rawText:Null<String>):Void {
 		if (params.length != 2 || (kind != "Static" && kind != "Expr")) {
 			return;
 		}
@@ -143,8 +171,66 @@ class RailsTemplateSinkPolicy {
 		var name = rawName.toLowerCase();
 		if (~/^on[a-z]+$/.match(name)) {
 			requireScript(params[1], 'event-handler attribute "$rawName"', "HTML escaping does not stop script injection inside an inline handler");
+		} else if (name == "src" && rawText == "script") {
+			requireScriptSource(params[1], '<script> attribute "$rawName"', kind == "Static");
 		} else if (URL_ATTRIBUTES.indexOf(name) != -1) {
 			requireUrl(params[1], 'URL attribute "$rawName"', kind == "Static");
+		} else if (name == "style") {
+			requireCss(params[1], rawName);
+		} else if (name == "srcdoc") {
+			requireLiteralDocument(params[1], rawName);
+		} else if (SRCSET_ATTRIBUTES.indexOf(name) != -1) {
+			requireSrcset(params[1], rawName);
+		}
+	}
+
+	/**
+		A script source is code, not a link: `SafeUrl.checked` would still let a
+		user pick any `https:` file, so only a literal or the script trust marker
+		is accepted.
+	**/
+	static function requireScriptSource(value:TypedExpr, sink:String, markupLiteral:Bool = false):Void {
+		if (hasTrustType(value, "TrustedScript")) {
+			return;
+		}
+		if (staticString(value) != null) {
+			// A literal keeps the literal checks of every URL sink.
+			requireUrl(value, sink, markupLiteral);
+			return;
+		}
+		Context.error('Rails HHX $sink must be a string literal or a rails.action_view.TrustedScript: the browser runs the file at that URL as script, and a scheme check such as SafeUrl.checked cannot make a user-chosen script source safe. Name the script with a literal asset path or URL, or mark a reviewed source with TrustedScript.unchecked(...).',
+			value.pos);
+	}
+
+	static function requireCss(value:TypedExpr, name:String):Void {
+		if (staticString(value) != null || hasTrustType(value, "SafeCss")) {
+			return;
+		}
+		Context.error('Rails HHX attribute "$name" must be a string literal or a rails.action_view.SafeCss: HTML escaping does not stop CSS injection, so a value could add declarations or load a url(...). Build the value with SafeCss.declarations({property: value}), which filters each value, set a class or a data-* attribute instead, or mark reviewed CSS with SafeCss.unchecked(...).',
+			value.pos);
+	}
+
+	static function requireLiteralDocument(value:TypedExpr, name:String):Void {
+		if (staticString(value) == null) {
+			Context.error('Rails HHX attribute "$name" must be a string literal: the browser parses the value as an HTML document, so an HTML-escaped value still becomes live markup and script. Write the document as a literal, or load it with src=... from a Rails route that renders a template.',
+				value.pos);
+		}
+	}
+
+	static function requireSrcset(value:TypedExpr, name:String):Void {
+		if (hasTrustType(value, "SafeSrcset")) {
+			return;
+		}
+		var literal = staticString(value);
+		if (literal == null) {
+			Context.error('Rails HHX attribute "$name" must be a string literal or a rails.action_view.SafeSrcset: the value is a list of URLs, so a String could add candidates that point anywhere. Build the list with SafeSrcset.candidates([{url: SafeUrl.checked(value), descriptor: "2x"}]), or mark a reviewed list with SafeSrcset.unchecked(...).',
+				value.pos);
+		}
+		for (candidate in literal.split(",")) {
+			var scheme = leadingScheme(normalizeUrl(candidate), SCRIPT_SCHEMES);
+			if (scheme != null) {
+				Context.error('Rails HHX attribute "$name" must not use the "$scheme" scheme in a candidate URL.', value.pos);
+			}
 		}
 	}
 
