@@ -62,7 +62,8 @@
     "rubySyntaxVersion": "3.3",
     "parserIdentity": "railshx-migration-prism-v1",
     "catalogIdentity": "railshx-migration-catalog-v1",
-    "loading": "lazy"
+    "loading": "lazy",
+    "gemDependency": "application-opt-in"
   },
   "railsHx": {
     "status": "stable",

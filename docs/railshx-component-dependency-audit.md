@@ -68,8 +68,9 @@ The ActiveSupport, concern, and real Rails generator checks share
 `npm run test:rails-component-runtime`. That command installs the exact verified
 Rails version in an isolated Bundler context and sets `REQUIRE_RAILS=1`, so
 missing gems fail instead of turning those runtime checks into optional skips.
-The same Bundler context installs `hxruby` from the current source tree. It
-therefore resolves exact Prism `1.9.0` and runs the closed migration parser
+The same Bundler context installs `hxruby` from the current source tree and
+adds exact Prism `1.9.0` explicitly, as an application that uses migration
+adoption does. It runs the closed migration parser
 tests with Rails loaded on Ruby 3.3, 3.4, and 4.0. The general full suite also
 runs `npm run test:migration-parser` for fast diagnostics and rejection proof.
 It runs `npm run test:migration-adoption-dry-run` to prove that the closed

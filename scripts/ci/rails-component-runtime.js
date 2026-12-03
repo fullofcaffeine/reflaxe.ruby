@@ -17,6 +17,9 @@ writeFileSync(gemfile, [
   "",
   `gem "rails", "${railsVersion}"`,
   `gem "hxruby", path: ${JSON.stringify(root)}`,
+  // hxruby declares no prism dependency. An application that uses migration
+  // adoption adds the exact parser gem itself, as this bundle does.
+  `gem "prism", "${supportMatrix.migrationParser.version}"`,
   "",
 ].join("\n"));
 

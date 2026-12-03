@@ -9,6 +9,9 @@ const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 const ci = yaml.load(readFileSync(".github/workflows/ci.yml", "utf8"));
 const repair = yaml.load(readFileSync(".github/workflows/release-repair.yml", "utf8"));
 const gemspec = readFileSync("hxruby.gemspec", "utf8");
+const migrationParser = readFileSync("lib/hxruby/generators/migration_parser.rb", "utf8");
+const migrationParserProfile = readFileSync("lib/hxruby/generators/migration_parser_profile.rb", "utf8");
+const railsComponentRuntime = readFileSync("scripts/ci/rails-component-runtime.js", "utf8");
 const rubyVersion = readFileSync(".ruby-version", "utf8").trim();
 const readme = readFileSync("README.md", "utf8");
 const compatibilityDocs = readFileSync("docs/compatibility-matrix.md", "utf8");
@@ -43,6 +46,7 @@ assert.deepEqual(matrix.migrationParser, {
   parserIdentity: "railshx-migration-prism-v1",
   catalogIdentity: "railshx-migration-catalog-v1",
   loading: "lazy",
+  gemDependency: "application-opt-in",
 });
 assert.deepEqual(ci.jobs.test.strategy.matrix.ruby_version, matrix.ruby.ciBranches);
 assert.deepEqual(ci.jobs["rails-runtime"].strategy.matrix.ruby_version, matrix.ruby.ciBranches);
@@ -91,8 +95,26 @@ assert.equal(packageJson.engines.node, matrix.node.supportedRange);
 assert.equal(packageJson.engines.npm, matrix.node.npmSupportedRange);
 assert.equal(rubyVersion, matrix.ruby.releaseVersion);
 assert(gemspec.includes(`spec.required_ruby_version = ">= ${matrix.ruby.minimumVersion}"`));
-assert(gemspec.includes('spec.add_runtime_dependency "prism"'));
-assert(gemspec.includes("MigrationParserProfile::PRISM_VERSION"));
+// Dependency ranges stay forward-permissive: the gem declares no prism
+// dependency, and the parser enforces its exact version only when it runs.
+assert(!/add(?:_runtime)?_dependency/.test(gemspec), "hxruby.gemspec must not declare runtime dependencies");
+assert(
+  migrationParserProfile.includes(`PRISM_VERSION = "${matrix.migrationParser.version}"`),
+  "parser profile must name the exact Prism version",
+);
+assert(
+  migrationParser.includes('gem "prism", "= #{MigrationParserProfile::PRISM_VERSION}"') &&
+    migrationParser.includes("Prism::VERSION == MigrationParserProfile::PRISM_VERSION"),
+  "parser must enforce the exact Prism version when it loads Prism",
+);
+assert(
+  railsComponentRuntime.includes('`gem "prism", "${supportMatrix.migrationParser.version}"`'),
+  "Rails component runtime bundle must add the opt-in parser gem explicitly",
+);
+assert(
+  compatibilityDocs.includes("opt-in development dependency"),
+  "compatibility docs must describe Prism as an opt-in development dependency",
+);
 assert(
   step(ci.jobs.test, "Install exact Rails migration parser").run.includes(
     `gem install prism --version ${matrix.migrationParser.version} --no-document`,

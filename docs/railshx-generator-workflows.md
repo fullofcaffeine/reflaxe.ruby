@@ -374,7 +374,9 @@ preferred for typed model contracts. The report rejects unsafe or unbounded
 files and never executes migration source.
 
 One admitted Rails-owned migration can also be prepared for review without
-application writes:
+application writes. This command needs
+`gem "prism", "1.9.0", group: :development` in the application Gemfile;
+`hxruby` does not install Prism:
 
 ```bash
 bin/rails generate hxruby:adopt \

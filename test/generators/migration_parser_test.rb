@@ -338,6 +338,7 @@ class HXRubyMigrationParserTest < Minitest::Test
           abort "parser accepted mismatched Prism"
         rescue error_class => error
           abort error.message unless error.diagnostic.code == "parser_version"
+          abort error.message unless error.message.include?('but 0.0.0 is active. hxruby does not install prism. Add `gem "prism", "1.9.0", group: :development`')
           puts error.diagnostic.code
         end
       ensure
@@ -355,6 +356,69 @@ class HXRubyMigrationParserTest < Minitest::Test
 
     assert status.success?, stderr
     assert_equal "parser_version\n", stdout
+  end
+
+  # hxruby does not declare prism as a gem dependency, so an application can
+  # reach the parser without it. Replacing Kernel#gem makes the exact version
+  # unavailable on every Ruby, including one that bundles that version.
+  def test_missing_exact_parser_gem_fails_closed_with_the_gemfile_line
+    script = <<~'RUBY'
+      require "fileutils"
+      require "rubygems"
+      require "tmpdir"
+      class Object
+        private
+
+        def gem(name, *requirements)
+          return super unless name == "prism"
+
+          raise Gem::MissingSpecError.new(name, Gem::Requirement.create(requirements))
+        end
+      end
+      require "hxruby/generators/migration_parser"
+      require "hxruby/generators/migration_source_reader"
+      root = Dir.mktmpdir("hxruby-prism-missing.")
+      begin
+        relative = "db/migrate/20260824000000_add_status_to_widgets.rb"
+        FileUtils.mkdir_p(File.join(root, "db", "migrate"))
+        File.write(File.join(root, relative), "class AddStatusToWidgets < ActiveRecord::Migration[7.1]\n  def change\n    add_column :widgets, :status, :string\n  end\nend\n")
+        reader = HXRuby::Generators.const_get(:MigrationSourceReader, false).new(root)
+        parser = HXRuby::Generators.const_get(:MigrationParser, false)
+        error_class = HXRuby::Generators.const_get(:MigrationParserError, false)
+        begin
+          parser.parse(reader.read(relative))
+          abort "parser ran without the exact Prism gem"
+        rescue error_class => error
+          abort "Prism was loaded" if Object.const_defined?(:Prism)
+          puts error.diagnostic.code
+          puts error.message
+        end
+      ensure
+        FileUtils.rm_rf(root)
+      end
+    RUBY
+
+    stdout, stderr, status = Open3.capture3(
+      RbConfig.ruby,
+      "-I",
+      File.expand_path("../../lib", __dir__),
+      "-e",
+      script
+    )
+
+    assert status.success?, stderr
+    code, message = stdout.split("\n", 2)
+    assert_equal "parser_unavailable", code
+    assert_includes message, "RailsHx migration adoption needs the prism gem 1.9.0"
+    assert_includes message, 'Add `gem "prism", "1.9.0", group: :development` to the application Gemfile'
+    assert_includes message, "hxruby does not install prism"
+  end
+
+  def test_gemfile_line_follows_the_single_parser_version_constant
+    profile = HXRuby::Generators::MigrationParserProfile
+
+    assert_equal %(gem "prism", "#{profile::PRISM_VERSION}", group: :development), profile::PRISM_GEMFILE_LINE
+    assert_includes profile::PRISM_INSTALL_HINT, profile::PRISM_GEMFILE_LINE
   end
 
   def test_plain_hxruby_load_does_not_eagerly_load_prism

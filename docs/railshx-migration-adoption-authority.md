@@ -74,6 +74,23 @@ The parser uses exact Prism `1.9.0` with the Ruby `3.3` syntax profile. Its
 identity is `railshx-migration-prism-v1`. The catalog identity is
 `railshx-migration-catalog-v1`. There is no fallback parser.
 
+Prism is an opt-in development dependency of migration adoption. The `hxruby`
+gem does not declare it, because an exact pin on the gem would stop every
+application that needs another Prism version from bundling `hxruby`. An
+application that uses the parser adds the exact version to its own Gemfile:
+
+```ruby
+gem "prism", "1.9.0", group: :development
+```
+
+The parser activates that exact version only when it parses a selected file.
+When the gem is missing, or when another Prism version is active, the parser
+rejects the file before it reads any syntax. The diagnostic code is
+`parser_unavailable` or `parser_version`, and the message gives the Gemfile
+line. `MigrationParserProfile::PRISM_VERSION` is the one source for the
+version, the Gemfile line, and the diagnostic. The generators do not edit the
+application Gemfile, which stays Rails-owned.
+
 Exhaustive Prism node validation owns the grammar. Narrow token checks reject
 forms such as semicolons, heredocs, embedded documents, and `__END__` sections.
 Regular expressions do not establish the Ruby grammar.
@@ -130,7 +147,8 @@ ownership transfer has independent tests. The existing
 `hxruby:adopt --migrations --discover` command remains an inventory report. It
 does not translate migrations.
 
-One explicit source can use the no-write review command:
+One explicit source can use the no-write review command. The command needs
+the exact Prism gem in the application bundle, as the parser section describes:
 
 ```bash
 bin/rails generate hxruby:adopt \
