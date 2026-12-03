@@ -1,8 +1,9 @@
-// Cases from the arrays area that do not match the interpreter today:
-// a negative index reads from the end and writes without an error, the order of
-// an unstable sort, join and concatenation with null elements, `==` and indexOf compare arrays by
-// value (Haxe compares by identity).
-// The order of the unstable sort is specific to the interpreter.
+// Cases from the arrays area that did not match the interpreter before 2026-12-03:
+// a negative index, sort, the text of a Float or a null element in join and in Array text,
+// and `==` and indexOf on arrays (Haxe compares by identity).
+// Array.sort is not stable and the order of equal elements is specific to each target, so
+// the "sort" case prints only what the sort defines. join on a String or Int array with a
+// null element is a profile difference; see array_join_null_profile.
 // Each case runs in a helper that catches an exception, so one failure does not hide the
 // next case. From the 2026-11-29 compiler review.
 class Main {
@@ -54,7 +55,10 @@ class Main {
 			p(f);
 			var big = [for (i in 0...20) {k: i % 3, i: i}];
 			big.sort((x, y) -> x.k - y.k);
-			p([for (x in big) x.i]);
+			p([for (x in big) x.k]);
+			var ids = [for (x in big) x.i];
+			ids.sort((x, y) -> x - y);
+			p(ids);
 		});
 		t("misc", () -> {
 			var a = [1, 2, 3];
@@ -71,7 +75,6 @@ class Main {
 			p(a.filter(x -> x > 1));
 			p(a.toString());
 			p([].join(",") == "");
-			p([null, 1].join(","));
 			p([1.0, 2.5].join(","));
 			p(([1, "a", null, true] : Array<Dynamic>).join("|"));
 		});
@@ -96,7 +99,8 @@ class Main {
 			p(a.indexOf(null));
 			var s:Array<String> = [null, "a"];
 			p(s);
-			p(s.join(""));
+			var f:Array<Null<Float>> = [1.0, null];
+			p(f.join("-"));
 		});
 	}
 }

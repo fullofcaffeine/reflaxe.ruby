@@ -1,6 +1,9 @@
-// One case from the evaluation-order area that does not match the interpreter today:
-// in `mk("A").x = mk("B").x + f("C", 1)` the interpreter evaluates the right side before
-// the object on the left; the compiled Ruby evaluates the left object first. From the 2026-11-29 compiler review.
+// The one assignment shape where the compiled Ruby and the interpreter evaluate operands
+// in a different order, on purpose. In `mk("A").x = mk("B").x + f("C", 1)` Ruby evaluates the
+// target object first (A B C), as it does for every assignment. The interpreter moves the
+// operands of the right-side operator into temporaries ahead of the statement (B C A).
+// Haxe does not specify this order and its targets do not agree on it; see
+// docs/profiles.md, "Assignment Evaluation Order". From the 2026-11-29 compiler review.
 class P {
 	public var x:Int;
 	public var arr:Array<Int>;

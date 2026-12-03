@@ -82,6 +82,24 @@ class TestClassWithToString
   end
 end
 
+# A compiled Haxe class and enum carry their Haxe name; the text of the type and
+# of an instance without `toString` uses it.
+class TestHaxeNamedType
+  def self.__hx_name
+    "pkg.Named"
+  end
+end
+
+module TestHaxeNamedEnum
+  def self.__hx_name
+    "pkg.Mood"
+  end
+
+  def self.__hx_constructs
+    []
+  end
+end
+
 class TestReflectBox
   attr_accessor :label
   attr_accessor :camel_value
@@ -213,6 +231,54 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal "Happy", HXRuby.stringify(TestEnumForTypeCheck::Happy.new("Happy", 0))
   end
 
+  # The expected text is the output of `haxe --interp` (docs/profiles.md,
+  # "Text Of Values").
+  def test_stringify_float_text_matches_the_haxe_interpreter
+    {
+      1.0 => "1", -0.0 => "-0", 2.5 => "2.5", 100.0 => "100",
+      1e21 => "1e+21", 1e20 => "1e+20", 1e15 => "1e+15", 1e-7 => "1e-07", 0.0001 => "0.0001",
+      123456789012345680.0 => "123456789012345680", 123456789000.0 => "123456789000",
+      0.1 + 0.2 => "0.300000000000000044", 1.0 / 3 => "0.333333333333333315",
+      5e-324 => "4.94065645841e-324", 1.7976931348623157e308 => "1.79769313486231571e+308",
+      Float::INFINITY => "infinity", -Float::INFINITY => "neg_infinity"
+    }.each do |value, text|
+      assert_equal text, HXRuby.stringify(value)
+      assert_equal value, HXRuby.parse_float(text) if value.finite?
+    end
+    assert_equal "nan", HXRuby.stringify(Float::NAN)
+    assert_equal "[1,2.5,null]", HXRuby.stringify([1.0, 2.5, nil])
+    assert_equal "7", HXRuby.stringify(7)
+  end
+
+  def test_stringify_structure_map_type_and_function_text
+    assert_equal "{a: 1, b: x, c: null}", HXRuby.stringify({ "a" => 1.0, "b" => "x", "c" => nil })
+    assert_equal "{}", HXRuby.stringify({})
+    assert_equal "[{o: {n: 2.5}}]", HXRuby.stringify([{ "o" => { "n" => 2.5 } }])
+    assert_equal "custom", HXRuby.stringify({ "toString" => -> { "custom" } })
+    assert_equal "{toString: text}", HXRuby.stringify({ "toString" => "text" })
+    # A Ruby-owned Hash keeps its default block unused.
+    assert_equal "{}", HXRuby.stringify(Hash.new { |_hash, key| raise "default block ran for #{key}" })
+    assert_equal "[a => 1, 2 => [x]]", HXRuby.map_string({ "a" => 1.0, 2 => ["x"] })
+    assert_equal "[]", HXRuby.map_string({})
+    assert_equal "#fun", HXRuby.stringify(-> {})
+    assert_equal "#fun", HXRuby.stringify(method(:puts))
+    assert_equal "Class<String>", HXRuby.stringify(String)
+    assert_equal "Class<Array>", HXRuby.stringify(Array)
+    assert_equal "Class<pkg.Named>", HXRuby.stringify(TestHaxeNamedType)
+    assert_equal "Enum<pkg.Mood>", HXRuby.stringify(TestHaxeNamedEnum)
+    # A Haxe object without toString prints the Haxe name of its class.
+    assert_equal "pkg.Named", HXRuby.stringify(TestHaxeNamedType.new)
+    # A Ruby class and a Ruby object without a Haxe name keep their Ruby text.
+    assert_equal "Comparable", HXRuby.stringify(Comparable)
+    assert_equal "sym", HXRuby.stringify(:sym)
+  end
+
+  def test_json_prepare_writes_haxe_float_text
+    require "json"
+    assert_equal "[1,2.5,1e+21,-0,null,3]", JSON.generate(HXRuby.json_prepare([1.0, 2.5, 1e21, -0.0, Float::NAN, 3]))
+    assert_equal "{\n  \"a\": 1\n}", JSON.pretty_generate(HXRuby.json_prepare({ "a" => 1.0 }), indent: "  ")
+  end
+
   def test_number_and_string_helpers
     assert_equal 42, HXRuby.parse_int("42")
     assert_equal 100, HXRuby.parse_int("100x123")
@@ -333,7 +399,7 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal({ "message" => "boom" }, error.value)
     assert_equal({ "message" => "boom" }, error.unwrap)
     assert_equal({ "message" => "boom" }, error.native)
-    assert_equal "{\"message\"=>\"boom\"}", error.message
+    assert_equal "{message: boom}", error.message
     assert_equal error.message, error.get_message
     assert_same error, HxException.wrap(error)
     assert_same error, HxException.thrown(error)

@@ -1,7 +1,6 @@
-// Cases from the numbers area that do not match the interpreter today. All of them are about
-// the text of a Float: a whole-number Float prints as 1.0 (the interpreter prints 1), the
-// digits of some values, and the names of NaN and the infinities. Some of this text is
-// specific to the interpreter (see the oracle caveats in test/differential/README.md).
+// Cases from the numbers area about the text of a Float: a whole-number Float prints as 1,
+// the digits of other values, and the names of NaN and the infinities. Both profiles print
+// the text of the interpreter (docs/profiles.md, "Text Of Values").
 // Int width and the sign of `%` are intentional profile differences, checked by
 // int_overflow_wrap and int_modulo_sign. The cases of this area that match are in area_num.
 // Each case runs in a helper that catches an exception, so one failure does not hide the

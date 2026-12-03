@@ -150,8 +150,9 @@ with these areas:
 
 - **Float text.** The interpreter prints `1.0` as `1`, `0.1 + 0.2` as
   `0.300000000000000044`, and NaN as `nan`. The digits and the names are
-  specific to each Haxe target. Print a Float only when its text is the
-  behavior under test (`float_to_string`).
+  specific to each Haxe target. This compiler prints the text of the
+  interpreter in both profiles (see the Text Of Values section of
+  `docs/profiles.md`), so a fixture can print a Float.
 - **Int width.** The interpreter wraps `Int` at 32 bits. This compiler does not
   wrap ordinary `Int` (see `int_overflow_wrap` and the Int Arithmetic section of
   `docs/profiles.md`).
@@ -159,7 +160,11 @@ with these areas:
   `Float`, or `Bool` can hold `null`, and an array read that is out of range
   gives `null`.
 - **Unspecified order.** Do not print the order of `Reflect.fields`, of map
-  keys, or of an unstable sort. Sort first.
+  keys, or of an unstable sort. Sort first. For the same reason, print a
+  structure or a Map as a whole only when it has one field or entry: the
+  interpreter prints the fields of a structure in the order of its own field
+  table, and joins the entries of its native maps with `,` where the Haxe
+  standard library and this target use `, `.
 - **Process facts.** `Sys.args()`, the working directory, and the program path
   are different. The oracle runs inside the fixture directory, and the Ruby
   program runs inside its output directory.
