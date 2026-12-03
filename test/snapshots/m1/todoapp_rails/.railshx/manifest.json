@@ -63,7 +63,7 @@
     {
       "output": "app/views/devise/sessions/new.html.erb",
       "source": "@:railsTemplate views.DeviseLoginView",
-      "sha256": "5c9184bc6757b88bbad5d32fc441e7159fb5c01a50e042525f76d39cfacaccf8",
+      "sha256": "91fdf5b6a79ea74af49dd49e30c65f656bb9dc8bea265fa118f3bf83e9296b5c",
       "kind": "rails_template"
     },
     {
@@ -81,7 +81,7 @@
     {
       "output": "app/views/todos/_card.html.erb",
       "source": "@:railsTemplate views.TodoCardView",
-      "sha256": "dc74f3ad3c198dd86a107f13ecf5d556dc74e4a91a47619898c90aa05447f2eb",
+      "sha256": "fedc1e8c1279e314ef5894f7d98bc8e9a62d4dc986f4c478382c7e2c816ccd07",
       "kind": "rails_template"
     },
     {
@@ -129,13 +129,13 @@
     {
       "output": "app/views/todos/index.html.erb",
       "source": "@:railsTemplate views.TodoIndexView",
-      "sha256": "9f043b7c00527b380c966415a3d7fc8a4be53dd0c11f3f4cd2a932f0a6087c65",
+      "sha256": "f7fe27b3a1f2e40fad9fd41247ce53d296a0aa494e219b12e50c569907c33c0c",
       "kind": "rails_template"
     },
     {
       "output": "app/views/users/index.html.erb",
       "source": "@:railsTemplate views.UserManagementView",
-      "sha256": "76c255553f9682e933c63d8ae2acd6e9027754131f7a5fad0606d3f126bb947e",
+      "sha256": "3ff1f23a53f6750ed630133d0c9cb763c6f533b8782ba6406632b347b402f6e1",
       "kind": "rails_template"
     },
     {

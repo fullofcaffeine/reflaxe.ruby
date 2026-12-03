@@ -139,6 +139,25 @@ The two `unchecked` constructors are erased: the generated ERB contains only
 the value. Search for `TrustedScript.unchecked` and `SafeUrl.unchecked` to
 audit an app.
 
+### Values Printed Inside `${...}`
+
+`reflaxe.ruby.rails.RailsTemplateExpressionLowering` owns three rules for a
+value that the compiler prints inside an ERB tag. None of them adds an escape
+hatch, and the sink rules above read the typed tree first, so they still apply.
+
+| Value | Result |
+| --- | --- |
+| String `+`, such as `"/todos/" + id` | One Ruby interpolated string, `"/todos/#{id}"`. Literal text is quoted as one piece, so `#{`, `#@`, `#$`, and `%>` in a literal stay inert next to a value. At a URL sink the concatenation must still start with a literal scheme or path prefix. |
+| `HtmlNode` value as a direct child, such as `${H.javascriptTag("...", [])}` | Lowered as the same node as the HHX tag (`<%= javascript_tag "..." %>`), with the sink rules of that tag. |
+| `HtmlNode`/`HtmlAttr` value in a text or attribute expression | Compile error. It is compile-time markup, and no Ruby constant exists for it. |
+| Static call on an `@:rubyNoEmit` type that has no `@:native` name, or a static call that returns `HtmlNode` | Compile error. The receiver would be a missing constant when Rails renders the template. |
+
+A static call on an extern, on a type with `@:native`, or on a class that the
+compiler emits is still printed as a normal Ruby call. The negative fixtures
+`InvalidExpressionMarkupValueMain`, `InvalidExpressionNoEmitCallMain`, and
+`InvalidSinkHrefConcatMain` and the `_expressions` render check in
+`npm run test:rails-literal-escaping` cover these rules.
+
 Known limits:
 
 - The rules cover RailsHx-owned HHX. Rails-owned ERB that Haxe consumes through

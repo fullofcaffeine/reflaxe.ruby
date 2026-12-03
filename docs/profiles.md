@@ -356,6 +356,14 @@ Ruby keeps its own text where Ruby owns the value or the call:
   `<%= value %>`, and `Std.string(value)` inside a template becomes
   `value.to_s`, so a template shows `1.0` as every Rails view does. Format a
   number for display with a Rails helper or in the controller.
+- A String `+` inside a template expression becomes one Ruby interpolated
+  string: `"/todos/" + id` is `"/todos/#{id}"`. Ruby `String#+` would raise
+  `TypeError` for an `Int`, a `Bool`, or a null operand. Interpolation gives
+  the same `to_s` text as `<%= value %>`: an `Int`, a `Bool`, and a `String`
+  print as in Haxe, a null operand prints as empty text (not `null`), and a
+  `Float` prints as Ruby does. The `rails_literal_escaping` snapshot
+  (`_expressions.html.erb`) and `npm run test:rails-literal-escaping` check
+  this rule.
 
 The generated Ruby calls `HXRuby.stringify` for each operand that is not a
 `String` (an `Int` can hold `null` in Haxe, so `to_s` is not a safe
