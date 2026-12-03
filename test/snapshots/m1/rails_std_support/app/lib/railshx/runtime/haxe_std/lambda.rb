@@ -49,7 +49,7 @@ class Lambda
     item = HXRuby.iterator(it)
     while item.has_next()
       item__hx1 = item.next_()
-      if (item__hx1 == value)
+      if HXRuby.dynamic_equal?(item__hx1, value)
         return true
       end
     end
@@ -132,7 +132,7 @@ class Lambda
     item = HXRuby.iterator(it)
     while item.has_next()
       item__hx1 = item.next_()
-      if (item__hx1 == value)
+      if HXRuby.dynamic_equal?(item__hx1, value)
         return index
       end
       index = (index + 1)

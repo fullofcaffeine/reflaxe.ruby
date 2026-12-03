@@ -36,6 +36,41 @@ class RubyStringLowering {
 		}
 	}
 
+	/**
+		Builds `StringTools.trim`, `ltrim`, or `rtrim`.
+
+		Haxe removes exactly the characters 9 to 13 and the space. Ruby `strip`,
+		`lstrip`, and `rstrip` also remove NUL, so `"x\x00".strip` loses a
+		character that Haxe keeps.
+
+		`ruby_first` keeps the Ruby methods: the Ruby convention wins there. With
+		`exact` (the `portable` profile) the anchored patterns name the Haxe set.
+		See docs/profiles.md, "Text Output And Trimming".
+	**/
+	public static function trim(value:RubyExpr, left:Bool, right:Bool, exact:Bool):RubyExpr {
+		if (!exact) {
+			return RubyCall(value, left && right ? "strip" : (left ? "lstrip" : "rstrip"), []);
+		}
+		var space = "[\\t-\\r ]+";
+		return if (left && right) {
+			RubyCall(value, "gsub", [RubyRegexp("\\A" + space + "|" + space + "\\z"), RubyString("")]);
+		} else {
+			RubyCall(value, "sub", [RubyRegexp(left ? "\\A" + space : space + "\\z"), RubyString("")]);
+		}
+	}
+
+	/**
+		Builds `StringTools.urlDecode(value)`.
+
+		Haxe drops a `%` that is not followed by two hexadecimal digits and keeps
+		the text after it (`"%zz"` gives `"zz"`); Ruby `CGI.unescape` keeps such a
+		`%`. The malformed `%` characters are removed first, then Ruby decodes.
+	**/
+	public static function urlDecode(value:RubyExpr):RubyExpr {
+		var wellFormed = RubyCall(RubyMember(value, "to_s"), "gsub", [RubyRegexp("%(?!\\h\\h)"), RubyString("")]);
+		return RubyCall(RubyConstantPath("CGI"), "unescape", [wellFormed]);
+	}
+
 	static function escapeQuotes(value:RubyExpr):RubyExpr {
 		return replaceEach(value, [["\"", "&quot;"], ["'", "&#039;"]]);
 	}

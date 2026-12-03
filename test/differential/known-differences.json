@@ -12,8 +12,8 @@
       "fixture": "area_arr_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "Array gaps: a negative index counts from the end, join and + print null elements as empty, indexOf and == compare by value, and an unstable sort gives another order.",
-      "bead": "haxe_ruby-jlqg.17"
+      "reason": "Array gaps: join and + print a null element as empty text, a whole-number Float prints as 1.0, and an unstable sort gives another order.",
+      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_evalorder_gaps",
@@ -61,7 +61,7 @@
       "fixture": "area_reflect_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "Reflection gaps: getInstanceFields lists methods, Type.typeof and class or enum text differ, a field of a Reflect.copy cannot be assigned, an invalid cast does not throw, and a structure function field cannot be called.",
+      "reason": "Reflection gaps: getInstanceFields lists methods, Type.typeof and class or enum text differ, a field of a Reflect.copy cannot be assigned, and a structure function field cannot be called.",
       "bead": "haxe_ruby-jlqg.20"
     },
     {
@@ -70,27 +70,6 @@
       "status": "DIFF",
       "reason": "String gaps: indexOf of an empty needle past the end, split drops empty parts, toUpperCase of ß, charCodeAt on a non-BMP character, concatenation with null raises, and urlEncode gives + for a space.",
       "bead": "haxe_ruby-jlqg.16"
-    },
-    {
-      "fixture": "array_equality_identity",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "indexOf, contains, and remove find an equal array by value, and == on two structures compares by value; Haxe compares by identity.",
-      "bead": "haxe_ruby-jlqg.15"
-    },
-    {
-      "fixture": "array_negative_index",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A read at a negative array index counts from the end as in Ruby; Haxe gives null.",
-      "bead": "haxe_ruby-jlqg.17"
-    },
-    {
-      "fixture": "cast_checked_failure",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "cast(value, Type) with a value of a wrong type does not throw.",
-      "bead": "haxe_ruby-jlqg.17"
     },
     {
       "fixture": "dynamic_add_fields",
@@ -142,6 +121,14 @@
       "status": "DIFF",
       "reason": "#if static is true in the Ruby build, although Int, Float, and Bool default to null as on a dynamic target.",
       "bead": "haxe_ruby-jlqg.18"
+    },
+    {
+      "fixture": "std_println_trim_profile",
+      "profiles": ["ruby_first"],
+      "status": "DIFF",
+      "intentional": true,
+      "doc": "docs/profiles.md#text-output-and-trimming",
+      "reason": "ruby_first keeps Ruby puts for Sys.println (no extra newline after text that ends in one) and strip/lstrip/rstrip for StringTools.trim/ltrim/rtrim (they also remove NUL); only the portable profile emits the exact Haxe forms."
     },
     {
       "fixture": "trace_extra_arguments",

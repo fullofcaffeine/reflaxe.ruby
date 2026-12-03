@@ -129,6 +129,7 @@ class RubyASTPrinter {
 			case RubyFloat(value): normalizeFloatLiteral(value);
 			case RubyString(value): quoteRubyString(value);
 			case RubySymbol(value): rubySymbol(value);
+			case RubyRegexp(source): "/" + source + "/";
 			case RubyLocal(name): name;
 			case RubyConstantPath(path): path;
 			case RubyArray(values): "[" + [for (value in values) renderExpr(value)].join(", ") + "]";

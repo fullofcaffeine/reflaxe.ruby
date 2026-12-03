@@ -10,7 +10,7 @@ class Main
       {instance: [], static: ["equal", "isFalse", "isTrue", "raises"]}
     end
     def self.equal(expected, actual, label)
-      if (actual != expected)
+      if (!HXRuby.dynamic_equal?(actual, expected))
         raise HxException.wrap(((((("filesystem parity failed: " + (label || "null")) + "; expected ") + HXRuby.stringify(expected)) + ", got ") + HXRuby.stringify(actual)))
       end
     end

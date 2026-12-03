@@ -223,8 +223,10 @@ for (const expectedShape of [
 for (const expectedShape of [
   "# Haxe abstract haxe.ds.Vector has no Ruby runtime body.",
   "if src.equal?(dest)",
-  "dest[(dest_pos +",
-  "src[(src_pos +",
+  // blit offsets are parameters, so the native Array index keeps the Haxe
+  // guards: a negative read gives nil and a negative write raises.
+  "dest[HXRuby.array_write_index((dest_pos +",
+  "HXRuby.array_get(src, (src_pos +",
 ]) {
   const source = expectedShape.startsWith("# Haxe abstract") ? vectorRuby : vectorImplRuby;
   if (!source.includes(expectedShape)) {

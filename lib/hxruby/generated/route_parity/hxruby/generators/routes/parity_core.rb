@@ -494,7 +494,7 @@ module Hxruby
             return []
           end
           value = Ruby::NativeHash.get(hash, key)
-          return (value.equal?(nil) ? [] : value)
+          return ((value == nil) ? [] : value)
         end
       end
     end
