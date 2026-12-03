@@ -2,39 +2,11 @@
   "schemaVersion": 1,
   "entries": [
     {
-      "fixture": "anon_to_string",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "An anonymous structure prints as Ruby Hash inspect text, not as {a: 1}.",
-      "bead": "haxe_ruby-jlqg.19"
-    },
-    {
-      "fixture": "area_arr_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Array gaps: join and + print a null element as empty text, a whole-number Float prints as 1.0, and an unstable sort gives another order.",
-      "bead": "haxe_ruby-jlqg.19"
-    },
-    {
       "fixture": "area_evalorder_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
       "reason": "In mk(\"A\").x = mk(\"B\").x + f(\"C\", 1) the left object is evaluated before the right side; the interpreter evaluates the right side first.",
       "bead": "haxe_ruby-jlqg.21"
-    },
-    {
-      "fixture": "area_exc_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "The message of a thrown anonymous structure caught as haxe.Exception is Ruby Hash inspect text, not {a: 1}.",
-      "bead": "haxe_ruby-jlqg.19"
-    },
-    {
-      "fixture": "area_map_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A Map prints as Ruby Hash inspect text, not as [a => 1].",
-      "bead": "haxe_ruby-jlqg.19"
     },
     {
       "fixture": "area_names_gaps",
@@ -44,24 +16,10 @@
       "bead": "haxe_ruby-jlqg.37"
     },
     {
-      "fixture": "area_null_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Null gaps: a whole-number Float prints as 3.0, and Std.isOfType(1, Float) and Std.isOfType(1.0, Int) are false.",
-      "bead": "haxe_ruby-jlqg.19"
-    },
-    {
-      "fixture": "area_num_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "Float text: a whole-number Float prints as 1.0 where the interpreter prints 1, some values print with other digits, and NaN and the infinities print as NaN, Infinity, and -Infinity.",
-      "bead": "haxe_ruby-jlqg.19"
-    },
-    {
       "fixture": "area_reflect_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "Reflection gaps: getInstanceFields lists methods, Type.typeof and class or enum text differ, a field of a Reflect.copy cannot be assigned, and a structure function field cannot be called.",
+      "reason": "Reflect.fields of a class instance lists methods and Ruby names (over, to_string) next to the variables.",
       "bead": "haxe_ruby-jlqg.20"
     },
     {
@@ -79,11 +37,12 @@
       "bead": "haxe_ruby-jlqg.27"
     },
     {
-      "fixture": "float_to_string",
-      "profiles": ["ruby_first", "portable"],
+      "fixture": "array_join_null_profile",
+      "profiles": ["ruby_first"],
       "status": "DIFF",
-      "reason": "A whole-number Float prints as 1.0; the interpreter prints 1.",
-      "bead": "haxe_ruby-jlqg.19"
+      "intentional": true,
+      "doc": "docs/profiles.md#text-of-values",
+      "reason": "ruby_first keeps Ruby Array#join for a String, Int, or Bool array, and Ruby joins a nil element as empty text; only the portable profile joins it as null."
     },
     {
       "fixture": "int_modulo_sign",

@@ -57,7 +57,7 @@ check("Haxe Math.sqrt", HxMath.sqrt(-1.0).nan?, true)
 check("Haxe Math.log", HxMath.log(-1.0).nan?, true)
 check("Haxe Math.exp", HxMath.exp(0.0), 1.0)
 check("Haxe name", HXRuby.type_class_name(HxMath), "Math")
-check("Haxe name as text", HXRuby.stringify(HxMath), "Math")
+check("Haxe name as text", HXRuby.stringify(HxMath), "Class<Math>")
 check("Type.resolveClass", HXRuby.type_resolve_class("Math").equal?(HxMath), true)
 
 puts "[native-math] OK"

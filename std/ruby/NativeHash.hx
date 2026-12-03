@@ -49,7 +49,12 @@ class NativeHash {
 		untyped __ruby__("{0}.clear", hash);
 	}
 
+	/**
+		Haxe Map text, `[a => 1, b => 2]`. Ruby `Hash#to_s` gives inspect text,
+		which also differs between Ruby 3.3 and 3.4, so the keys and the values go
+		through the same runtime text rule as `Std.string`.
+	**/
 	public static function toString<K, V>(hash:NativeHashData<K, V>):String {
-		return untyped __ruby__("{0}.to_s", hash);
+		return untyped __ruby__("HXRuby.map_string({0})", hash);
 	}
 }

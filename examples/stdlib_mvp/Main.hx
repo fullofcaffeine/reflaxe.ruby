@@ -242,6 +242,17 @@ class Main {
 		Sys.println(objects.get(key));
 		objects.clear();
 		Sys.println(objects.exists(key));
+
+		// Text of values: both profiles print the Haxe text (docs/profiles.md,
+		// "Text Of Values"). A whole-number Float has no fraction part, a
+		// structure prints as {name: coffee}, and a Map prints as [7 => seven].
+		// `join` stays Ruby `Array#join` for a String or Int array. A Float array
+		// needs the Haxe text of each element, so it emits `HXRuby.array_join`.
+		Sys.println(Std.string(2.0) + " " + 0.5);
+		Sys.println(key);
+		Sys.println(ids);
+		Sys.println(["a", "b"].join("-"));
+		Sys.println([1.0, 2.5].join("-"));
 	}
 }
 

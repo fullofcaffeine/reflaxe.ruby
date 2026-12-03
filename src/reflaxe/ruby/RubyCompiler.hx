@@ -3798,8 +3798,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				switch (fieldAccessRawName(access)) {
 					case "concat":
 						RubyBinary("+", receiver, compileParam(params, 0));
-					case "join":
-						activeBuildContext.isPortable() ? hxrubyCall(RubyRuntimeHelper.ArrayJoin,
+					case "join": activeBuildContext.isPortable() || !RubyStringConcatSemantics.joinKeepsRubyText(target) ? hxrubyCall(RubyRuntimeHelper.ArrayJoin,
 							[receiver, compileParam(params, 0)]) : RubyCall(receiver, "join", [compileParam(params, 0)]);
 					case "push":
 						RubyCall(RubyCall(receiver, "push", [compileParam(params, 0)]), "length", []);

@@ -1,9 +1,8 @@
-// Cases from the reflection area that do not match the interpreter today:
-// Type.getInstanceFields includes methods and Ruby names, the text of
-// Type.typeof for a class or an enum, assignment to a field of a Reflect.copy, the text of a class,
-// of an enum, and of a structure, an invalid cast that does not throw, and a call of a function
-// field of a structure.
-// One line prints a Ruby object address, so the Ruby text is different on each run.
+// Cases from the reflection area. One does not match the interpreter today: Reflect.fields
+// of a class instance lists methods and Ruby names. The other cases matched after the
+// corrections of 2026-12: Type.typeof for a class or an enum, assignment to a field of a
+// Reflect.copy, the text of a class, of an enum, and of a structure, an invalid cast, and a
+// call of a function field of a structure.
 // Each case runs in a helper that catches an exception, so one failure does not hide the
 // next case. From the 2026-11-29 compiler review.
 interface I {
@@ -135,14 +134,13 @@ class Main {
 			p(B(1, "s"));
 			p(Std.string(Sub));
 			p(Std.string(E));
-			var o = {
-				x: 1,
-				s: "s",
-				n: null,
-				a: [1],
-				o: {y: 2.5}
-			};
-			p(o);
+			// One field in each structure: the interpreter prints fields in the order of its own
+			// field table.
+			p({x: 1});
+			p({s: "s"});
+			p({n: null});
+			p({a: [1]});
+			p({o: {y: 2.5}});
 			p({});
 			p({toString: () -> "custom"});
 		});

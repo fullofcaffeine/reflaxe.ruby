@@ -27,6 +27,19 @@ module HXRuby
     end
   end
 
+  # A finite Float inside a value prepared for Ruby's JSON generator. The
+  # generator calls `to_json`, which writes the Haxe text (`1` for 1.0) where
+  # `Float#to_json` would write `1.0`.
+  class JsonFloat
+    def initialize(text)
+      @text = text
+    end
+
+    def to_json(*)
+      @text
+    end
+  end
+
   RUBY_MATH_UNARY = {
     sin: ::Math.method(:sin),
     cos: ::Math.method(:cos),
@@ -66,26 +79,74 @@ module HXRuby
 
   module_function
 
+  # Haxe text of a value, for `Std.string`, String `+`, `trace`, and
+  # `Sys.println`. Both profiles use it, and it is the text that the Haxe
+  # interpreter prints (docs/profiles.md, "Text Of Values"). Ruby `to_s` and
+  # `inspect` stay the text of Ruby-owned objects and of direct Ruby calls.
   def stringify(value)
     case value
-    when String
-      value
-    when nil
-      "null"
-    when true
-      "true"
-    when false
-      "false"
-    when Array, Hash
-      stable_inspect(value)
+    when String then value
+    when nil then "null"
+    when true then "true"
+    when false then "false"
+    when Integer then value.to_s
+    when Float then float_string(value)
+    when Array then "[" + value.map { |entry| stringify(entry) }.join(",") + "]"
+    when Hash then structure_string(value)
+    when Proc, Method then "#fun"
+    when Module then type_string(value)
     else
       return enum_string(value) if value.respond_to?(:__hx_tag)
-      # A Haxe type prints its Haxe name (`Math`, not the Ruby constant `HxMath`).
-      return value.__hx_name if value.is_a?(Module) && value.respond_to?(:__hx_name)
       return value.to_string if value.respond_to?(:to_string)
+      # A Haxe object without `toString` prints the Haxe name of its class.
+      return value.class.__hx_name if value.class.respond_to?(:__hx_name)
 
       value.to_s
     end
+  end
+
+  # Haxe Float text. A whole number has no fraction part (`1`, not `1.0`). The
+  # digits are the first of 12, 15, and 18 significant digits that read back as
+  # the same Float, in C `%g` form (`1e+21`, `1e-07`). Ruby `Float#to_s` gives
+  # `1.0`, `1.0e+21`, `NaN`, and `Infinity`.
+  def float_string(value)
+    return "nan" if value.nan?
+    return value.negative? ? "neg_infinity" : "infinity" if value.infinite?
+
+    text = format("%.12g", value)
+    return text if text.to_f == value
+
+    text = format("%.15g", value)
+    text.to_f == value ? text : format("%.18g", value)
+  end
+
+  # Haxe text of an anonymous structure, which is a Ruby Hash: `{a: 1, b: x}`,
+  # in the order in which the fields were set. A `toString` function field
+  # gives the text, as a `toString` method does for a class.
+  def structure_string(value)
+    # `fetch` does not run the default block of a Ruby-owned Hash.
+    custom = value.fetch("toString", nil)
+    return stringify(custom.call) if function_value?(custom)
+
+    "{" + value.map { |field, entry| "#{field}: #{stringify(entry)}" }.join(", ") + "}"
+  end
+
+  # Haxe text of a Map: `[a => 1, b => 2]`.
+  def map_string(data)
+    "[" + data.map { |key, entry| "#{stringify(key)} => #{stringify(entry)}" }.join(", ") + "]"
+  end
+
+  # Haxe text of a type value: `Class<pack.Name>` or `Enum<pack.Name>`. A Ruby
+  # class or module that has no Haxe name keeps its Ruby text.
+  def type_string(type)
+    return type.to_s unless haxe_named_type?(type)
+
+    "#{type.respond_to?(:__hx_constructs) ? "Enum" : "Class"}<#{type_name_for(type)}>"
+  end
+
+  def haxe_named_type?(type)
+    type.respond_to?(:__hx_name) || type.equal?(String) || type.equal?(Array) ||
+      %i[Int Float_ Bool Dynamic].any? { |name| haxe_type?(type, name) }
   end
 
   # Haxe `+` on operands without a static type concatenates when either operand
@@ -123,22 +184,11 @@ module HXRuby
     "#{tag}(#{params.map { |param| stringify(param) }.join(",")})"
   end
 
-  def stable_inspect(value)
-    case value
-    when Array
-      "[" + value.map { |entry| stringify(entry) }.join(",") + "]"
-    when Hash
-      "{" + value.map { |key, entry| "#{stable_inspect(key)}=>#{stable_inspect(entry)}" }.join(", ") + "}"
-    else
-      value.inspect
-    end
-  end
-
   # Projects Haxe-only JSON values into data Ruby's native JSON generator can
   # encode without taking final string generation away from the standard gem.
   def json_prepare(value, replacer = nil, key = "")
     value = replacer.call(key, value) unless replacer.nil?
-    return nil if value.is_a?(Float) && !value.finite?
+    return (value.finite? ? JsonFloat.new(float_string(value)) : nil) if value.is_a?(Float)
     return value if value.nil? || value == true || value == false || value.is_a?(String) || value.is_a?(Numeric)
 
     if value.is_a?(Array)

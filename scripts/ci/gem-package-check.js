@@ -177,7 +177,7 @@ try {
     `abort 'version mismatch' unless HXRuby::VERSION == ${JSON.stringify(stagedVersion)}`,
     "abort 'stringify mismatch' unless HXRuby.stringify([1, 2]) == '[1,2]'",
     "raise HxException.wrap({ 'message' => 'boom' }) rescue (ex = $!)",
-    "abort 'exception mismatch' unless ex.message == '{\"message\"=>\"boom\"}'",
+    "abort 'exception mismatch' unless ex.message == '{message: boom}'",
     "abort 'plain packaged hxruby load eagerly loaded Prism' if Object.const_defined?(:Prism)",
   ].join("; ");
   run(activeRuby, ["-I", join(unpackedRoot, "lib"), "-e", runtimeCheck]);
@@ -221,7 +221,7 @@ try {
       `gem 'hxruby', ${JSON.stringify(stagedVersion)}`,
       "require 'hxruby'",
       `abort 'installed version mismatch' unless HXRuby::VERSION == ${JSON.stringify(stagedVersion)}`,
-      "abort 'installed stringify mismatch' unless HXRuby.stringify({ 'a' => 1 }) == '{\"a\"=>1}'",
+      "abort 'installed stringify mismatch' unless HXRuby.stringify({ 'a' => 1 }) == '{a: 1}'",
       "abort 'plain hxruby load eagerly loaded Prism' if Object.const_defined?(:Prism)",
       "installed = Dir.children(File.join(Gem.dir, 'specifications')).select { |entry| entry.end_with?('.gemspec') }.sort",
       `abort "hxruby installed other gems: #{installed.join(', ')}" unless installed == [${JSON.stringify(`hxruby-${stagedVersion}.gemspec`)}]`,

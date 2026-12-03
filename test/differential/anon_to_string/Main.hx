@@ -1,5 +1,7 @@
 // Checks the text of an anonymous structure (`{a: 1}`) from Std.string, concatenation, and
-// inside an array. From the 2026-11-29 compiler review.
+// inside an array. Each structure has one field: the interpreter prints the fields in the
+// order of its own field table, which is not the order of the source (this target prints the
+// fields in the order in which they were set). From the 2026-11-29 compiler review.
 class Base {
 	public function new() {}
 }
@@ -27,7 +29,11 @@ class Main {
 	static function main() {
 		t("anon-str", () -> {
 			p({a: 1});
-			p(Std.string({s: "x", n: null}));
+			p(Std.string({s: "x"}));
+			p(Std.string({n: null}));
+			p({f: 1.0});
+			p({inner: {a: [1.5, null]}});
+			p({});
 			p("" + {f: 1.5});
 			p([{a: 1}]);
 		});

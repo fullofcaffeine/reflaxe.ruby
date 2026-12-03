@@ -207,6 +207,11 @@ class Main
     puts(HXRuby.stringify(objects.get(key__hx2)))
     objects.clear()
     puts(HXRuby.stringify(objects.exists(key__hx2)))
+    puts(HXRuby.stringify(((HXRuby.stringify(2.0) + " ") + HXRuby.stringify(0.5))))
+    puts(HXRuby.stringify(key__hx2))
+    puts(HXRuby.stringify(ids))
+    puts(HXRuby.stringify(["a", "b"].join("-")))
+    puts(HXRuby.stringify(HXRuby.array_join([1.0, 2.5], "-")))
   end
 end
 if __FILE__ == $PROGRAM_NAME

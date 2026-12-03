@@ -31,6 +31,7 @@ const allowedHelpers = new Set([
   "iterator",
   "json_prepare",
   "key_value_iterator",
+  "map_string",
   "math_binary",
   "math_divide",
   "math_remainder",
