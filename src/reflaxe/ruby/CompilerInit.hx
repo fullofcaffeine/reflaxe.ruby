@@ -5,6 +5,7 @@ import haxe.macro.Compiler as MacroCompiler;
 import reflaxe.BaseCompiler.BaseCompilerFileOutputType;
 import reflaxe.ReflectCompiler;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
+import reflaxe.ruby.compiler.RubyCompileServerPolicy;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.macros.BoundaryEnforcer;
 import reflaxe.ruby.macros.RailsInlineMarkup;
@@ -49,6 +50,9 @@ class CompilerInit {
 		StrictModeEnforcer.init();
 
 		RubyExceptionLowering.bridgeStdException();
+		// Ruby output has files that depend on every type, so a compile server
+		// must generate the whole program on each compile.
+		RubyCompileServerPolicy.requireFullGeneration();
 		ReflectCompiler.Start();
 		ReflectCompiler.AddCompiler(new RubyCompiler(), {
 			fileOutputExtension: ".rb",
