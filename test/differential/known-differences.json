@@ -10,13 +10,6 @@
       "reason": "In mk(\"A\").x = mk(\"B\").x + f(\"C\", 1) Ruby evaluates the assignment target before the right side, as it does for every assignment; the interpreter moves the operands of a right-side operator ahead of the target in this one shape."
     },
     {
-      "fixture": "area_names_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "A structure field named length that is read through Dynamic gives the number of fields: the compiler takes .length on a Dynamic value as the Array length.",
-      "bead": "haxe_ruby-jlqg.37"
-    },
-    {
       "fixture": "area_reflect_gaps",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
