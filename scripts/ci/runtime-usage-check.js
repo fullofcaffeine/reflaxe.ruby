@@ -76,8 +76,6 @@ const allowedHelpers = new Set([
   "string_tools_is_space",
   "string_tools_lpad",
   "string_tools_rpad",
-  "string_utf16_key_value_units",
-  "string_utf16_units",
   "stringify",
   "type_all_enums",
   "type_class_fields",
@@ -110,6 +108,8 @@ const removedHelpers = new Set([
   "html_escape",
   "html_unescape",
   "string_tools_replace",
+  "string_utf16_key_value_units",
+  "string_utf16_units",
   "url_decode",
   "url_encode",
 ]);

@@ -1,9 +1,11 @@
-// Cases from the strings area that do not match the interpreter today:
-// indexOf with an empty needle past the end, split that drops empty parts, toUpperCase
-// of `ß`, charCodeAt and iteration on a character outside the BMP, concatenation with null, the
-// text of a whole-number Float, and StringTools.urlEncode of a space.
+// Cases from the strings area of the 2026-11-29 compiler review that did not match the
+// interpreter: indexOf with an empty needle past the end, split that drops empty parts,
+// charCodeAt and iteration on a character outside the BMP, concatenation with null, and the
+// text of a whole-number Float. All of them match now.
+// Two cases moved to their own fixtures: toUpperCase of `ß` (string_case_mapping, an
+// intentional difference) and StringTools.urlEncode of a space (string_url_encode_space).
 // Each case runs in a helper that catches an exception, so one failure does not hide the
-// next case. From the 2026-11-29 compiler review.
+// next case.
 class Main {
 	static function t(name:String, f:Void->Void) {
 		try {
@@ -50,7 +52,6 @@ class Main {
 		t("case", () -> {
 			p(s("Hello").toUpperCase());
 			p(s("Hello").toLowerCase());
-			p(s("ß").toUpperCase());
 			p(s("é").toUpperCase());
 		});
 		t("utf16", () -> {
@@ -122,7 +123,7 @@ class Main {
 			p(StringTools.isSpace(" a", 0));
 			p(StringTools.htmlEscape("<a href=\"x\">&'</a>", true));
 			p(StringTools.htmlUnescape("&lt;&amp;&gt;&quot;&#039;"));
-			p(StringTools.urlEncode("a b&c/d?é"));
+			p(StringTools.urlEncode("a&c/d?é"));
 			p(StringTools.urlDecode("a%20b+c"));
 			p(StringTools.replace("a.b.c", ".", "\\"));
 			p(StringTools.replace("a$b", "$", "\\1"));

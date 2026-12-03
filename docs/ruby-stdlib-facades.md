@@ -152,7 +152,7 @@ not grant field access or leak an unchecked value into application code.
 Use an `HXRuby` helper only when Ruby would drift from the documented Haxe
 semantics. Examples include numeric-prefix parsing for `Std.parseInt`,
 Haxe-specific stringification for `Std.string`, portable `Array.join`, string
-UTF-16 overlap behavior, enum/type reflection, and array boundary methods such
+boundary positions, enum/type reflection, and array boundary methods such
 as `slice`, `splice`, `indexOf`, and `lastIndexOf`.
 
 ## Facade Examples

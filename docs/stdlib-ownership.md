@@ -195,10 +195,11 @@ Use `runtime/hxruby/` for Ruby files copied or required by generated output:
 
 Compiler-generated one-off shims are allowed during bring-up, but stable runtime behavior should move into `runtime/hxruby/` and be tracked in the inventory.
 Keep these helpers namespaced under `HXRuby` unless there is a documented reason
-to patch a Ruby core class. For example, Haxe `String.substr` needs UTF-16-style
-code-unit overlap semantics for some upstream stdlib cases, so the compiler
-routes it through `HXRuby.string_substr(...)` instead of adding methods to
-Ruby's `String`.
+to patch a Ruby core class. For example, Haxe `String.substr` takes a negative
+position from the end and a negative length as an end offset, which Ruby
+`String#[]` does not, so the compiler routes it through
+`HXRuby.string_substr(...)` instead of adding methods to Ruby's `String`.
+Positions count code points, as in Ruby (`docs/string-index-units.md`).
 
 Array callbacks follow the same ownership rule. Statically typed Haxe
 `Array.map`/`filter` may normalize to direct loops before the Ruby backend. If

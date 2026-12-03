@@ -19,8 +19,11 @@ error presentation remain Ruby/Rails-owned. DOM events, browser storage, and
 network requests remain JavaScript-owned.
 
 The contract intentionally collapses only ASCII form whitespace and otherwise
-preserves Unicode text. Its title limit follows Haxe/JavaScript UTF-16 units on
-both targets, so a non-BMP character such as an emoji counts as two units. The
+preserves Unicode text. Its title limit counts UTF-16 code units on both
+targets, so a non-BMP character such as an emoji counts as two units. Ruby
+`String.length` counts code points and JavaScript counts UTF-16 code units, so
+the contract counts the units explicitly (`utf16Length`) and does not read
+`length`. The
 writer is one-way and typed: it serializes the closed result model, while
 parsing untrusted transport input remains a target-specific boundary.
 

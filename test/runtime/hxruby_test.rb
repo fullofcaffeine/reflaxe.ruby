@@ -299,15 +299,30 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal "", HXRuby.string_char_at("ABC", -1)
     assert_equal "", HXRuby.string_char_at("ABC", 99)
     assert_equal 66, HXRuby.string_char_code_at("ABC", 1)
-    assert_equal 0xD83D, HXRuby.string_char_code_at("😀", 0)
-    assert_equal 0xDE00, HXRuby.string_char_code_at("😀", 1)
+    # A position is one code point, also outside the Basic Multilingual Plane.
+    assert_equal 0x1F600, HXRuby.string_char_code_at("😀", 0)
+    assert_nil HXRuby.string_char_code_at("😀", 1)
+    assert_equal 98, HXRuby.string_char_code_at("a😀b", 2)
+    assert_equal "b", HXRuby.string_substr("a😀b", 2)
+    assert_equal "😀", HXRuby.string_substr("a😀b", -2, 1)
     assert_nil HXRuby.string_char_code_at("ABC", 99)
     assert_equal 3, HXRuby.string_index_of("abcabc", "a", 1)
     assert_equal 3, HXRuby.string_index_of("abc", "", 3)
     assert_equal -1, HXRuby.string_index_of("abc", "z")
+    assert_equal 2, HXRuby.string_index_of("a😀b", "b")
+    # A negative start counts from the end, as on the Haxe interpreter.
+    assert_equal 5, HXRuby.string_index_of("abcabc", "c", -1)
+    assert_equal(-1, HXRuby.string_index_of("abcabc", "a", -1))
+    assert_equal 0, HXRuby.string_index_of("abcabc", "a", -100)
+    assert_equal 0, HXRuby.string_index_of("abcabc", "", -1)
+    assert_equal 6, HXRuby.string_index_of("abcabc", "", 10)
     assert_equal 3, HXRuby.string_last_index_of("abcabc", "a")
     assert_equal 0, HXRuby.string_last_index_of("abcabc", "a", 2)
     assert_equal -1, HXRuby.string_last_index_of("abc", "z")
+    assert_equal 2, HXRuby.string_last_index_of("a😀b", "b")
+    assert_equal(-1, HXRuby.string_last_index_of("abcabc", "a", -1))
+    assert_equal 0, HXRuby.string_last_index_of("abcabc", "", -1)
+    assert_equal 6, HXRuby.string_last_index_of("abcabc", "", 10)
     assert_equal ["a", "b", ""], HXRuby.string_split("a,b,", ",")
     assert_equal ["a", "b"], HXRuby.string_split("ab", "")
     # Ruby's split(" ") is a whitespace mode; Haxe splits on each single space.
@@ -323,7 +338,9 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal "ab", HXRuby.string_substring("abcd", -2, 2)
     assert_equal(-1, HXRuby.string_compare("a", "b"))
     assert_equal 1, HXRuby.string_compare("𠜎zя", "abя")
-    assert_equal 1, HXRuby.string_compare("\uFF61", "\u{10002}")
+    # Code point order: U+FF61 sorts before U+10002. UTF-16 order is the reverse.
+    assert_equal(-1, HXRuby.string_compare("\uFF61", "\u{10002}"))
+    assert_equal 0, HXRuby.string_compare("я", "я")
   end
 
   def test_string_tools_helpers
@@ -332,7 +349,11 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal "--hi", HXRuby.string_tools_lpad("hi", "-", 4)
     assert_equal "hi--", HXRuby.string_tools_rpad("hi", "-", 4)
     assert_equal "hi", HXRuby.string_tools_lpad("hi", "", 4)
-    assert_equal 0xD83D, HXRuby.string_tools_fast_code_at("😀", 0)
+    assert_equal 0x1F600, HXRuby.string_tools_fast_code_at("😀", 0)
+    assert_equal 0, HXRuby.string_tools_fast_code_at("😀", 1)
+    assert_equal "-a😀b", HXRuby.string_tools_lpad("a😀b", "-", 4)
+    assert_equal "a😀b-", HXRuby.string_tools_rpad("a😀b", "-", 4)
+    assert HXRuby.string_tools_is_space("😀 ", 1)
     assert_equal 0, HXRuby.string_tools_fast_code_at("A", 99)
     assert HXRuby.string_tools_is_eof(nil)
     assert HXRuby.string_tools_is_eof(0)
@@ -348,9 +369,15 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal 20, iterator.next_
     refute iterator.has_next
 
-    entries = HXRuby.string_utf16_key_value_units("zя𠜎")
-    assert_equal [0, 1, 2, 3], entries.map(&:key)
-    assert_equal [122, 1103, 55_361, 57_102], entries.map(&:value)
+    # `StringTools.keyValueIterator(s)` compiles to this call: one entry for
+    # each code point.
+    entries = HXRuby.key_value_iterator("zя𠜎".codepoints)
+    pairs = []
+    while entries.has_next
+      entry = entries.next_
+      pairs << [entry.key, entry.value]
+    end
+    assert_equal [[0, 122], [1, 1103], [2, 0x2070E]], pairs
   end
 
   def test_iterator_prefers_haxe_iterator_and_wraps_native_arrays
@@ -753,11 +780,10 @@ class HXRubyRuntimeTest < Minitest::Test
     assert HXRuby.math_nan?(HXRuby.math_pow(Float::NAN, 2))
   end
 
-  # The walk that `string_char_at`, `string_char_code_at` and `string_substr`
-  # used before they got indexed fast paths. It is kept here as the reference:
-  # the fast paths must return exactly what the walk returns, for every string
-  # and every position, including the UTF-16 positions of characters outside
-  # the Basic Multilingual Plane.
+  # A plain walk over the code points, with the Haxe rules for a negative or
+  # out-of-range position. The runtime helpers use Ruby `String#[]`, which has
+  # a constant-time path for ASCII text; they must return exactly what the walk
+  # returns, for every string and every position.
   module ReferenceStringWalk
     module_function
 
@@ -770,85 +796,81 @@ class HXRubyRuntimeTest < Minitest::Test
     end
 
     def char_code_at(value, position)
-      target = position.to_i
-      return nil if target.negative?
+      index = position.to_i
+      return nil if index.negative?
 
-      offset = 0
-      value.to_s.each_char do |char|
-        code = char.ord
-        if code > 0xffff
-          return 0xd800 + ((code - 0x10000) >> 10) if offset == target
-          return 0xdc00 + ((code - 0x10000) & 0x3ff) if offset + 1 == target
-
-          offset += 2
-        else
-          return code if offset == target
-
-          offset += 1
-        end
-      end
+      value.to_s.each_char.with_index { |char, offset| return char.ord if offset == index }
       nil
     end
 
     def substr(value, position, count = nil)
-      string = value.to_s
-      total_units = string.each_char.sum { |char| char.ord > 0xffff ? 2 : 1 }
+      chars = value.to_s.each_char.to_a
+      total = chars.length
       start = position.to_i
-      start = total_units + start if start.negative?
+      start = total + start if start.negative?
       start = 0 if start.negative?
-      return "" if start >= total_units
+      return "" if start >= total
 
-      finish = nil
+      finish = total
       unless count.nil?
-        count_units = count.to_i
-        finish = count_units.negative? ? total_units + count_units : start + count_units
+        length = count.to_i
+        finish = length.negative? ? total + length : start + length
       end
-      return "" if !finish.nil? && finish <= start
+      return "" if finish <= start
 
-      out = +""
-      offset = 0
-      string.each_char do |char|
-        units = char.ord > 0xffff ? 2 : 1
-        next_offset = offset + units
-        out << char if next_offset > start && (finish.nil? || offset < finish)
-        offset = next_offset
-      end
-      out
+      chars[start...finish].join
     end
   end
 
-  # Short strings and strings longer than the cache threshold, in each class
-  # the runtime treats differently: ASCII, Basic Multilingual Plane only, with
-  # characters outside it, and binary bytes.
+  # Short and long strings in each class that Ruby indexes differently: ASCII,
+  # Basic Multilingual Plane only, and with characters outside it.
   def string_access_subjects
-    seeds = ["", "abc", "héllo wörld", "яблоко", "a😀b", "😀😀", "é😀я𠜎z", "\xC3\xA9\xFF".b]
-    long = seeds.reject(&:empty?).map { |seed| seed * (HXRuby::STRING_UNIT_CACHE_MIN_BYTES / seed.bytesize + 2) }
+    seeds = ["", "abc", "héllo wörld", "яблоко", "a😀b", "😀😀", "é😀я𠜎z"]
+    long = seeds.reject(&:empty?).map { |seed| seed * (256 / seed.bytesize + 2) }
     seeds + long
   end
 
-  def test_string_access_fast_paths_match_the_reference_walk
+  def test_string_access_matches_the_reference_walk
     string_access_subjects.each do |subject|
       edge = subject.length * 2 + 2
       positions = ((-3..7).to_a + ((edge - 6)..edge).to_a + [subject.length - 1, subject.length]).uniq
-      # Each subject is checked twice so the second pass reads the cached scan.
-      2.times do
-        positions.each do |position|
-          assert_equal ReferenceStringWalk.char_at(subject, position), HXRuby.string_char_at(subject, position),
-            "charAt(#{position}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
-          expected_code = ReferenceStringWalk.char_code_at(subject, position)
-          if expected_code.nil?
-            assert_nil HXRuby.string_char_code_at(subject, position)
-          else
-            assert_equal expected_code, HXRuby.string_char_code_at(subject, position),
-              "charCodeAt(#{position}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
-          end
-          [nil, -100, -2, -1, 0, 1, 2, 3, edge].each do |count|
-            assert_equal ReferenceStringWalk.substr(subject, position, count), HXRuby.string_substr(subject, position, count),
-              "substr(#{position}, #{count.inspect}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
-          end
+      positions.each do |position|
+        assert_equal ReferenceStringWalk.char_at(subject, position), HXRuby.string_char_at(subject, position),
+          "charAt(#{position}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
+        expected_code = ReferenceStringWalk.char_code_at(subject, position)
+        if expected_code.nil?
+          assert_nil HXRuby.string_char_code_at(subject, position)
+        else
+          assert_equal expected_code, HXRuby.string_char_code_at(subject, position),
+            "charCodeAt(#{position}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
+        end
+        [nil, -100, -2, -1, 0, 1, 2, 3, edge].each do |count|
+          assert_equal ReferenceStringWalk.substr(subject, position, count), HXRuby.string_substr(subject, position, count),
+            "substr(#{position}, #{count.inspect}) of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
         end
       end
     end
+  end
+
+  # One unit for every operation: a position that one helper returns is valid
+  # for the others (docs/string-index-units.md).
+  def test_string_positions_agree_across_helpers
+    text = "é😀я𠜎z"
+    text.each_char.with_index do |char, index|
+      assert_equal index, HXRuby.string_index_of(text, char)
+      assert_equal char, HXRuby.string_char_at(text, index)
+      assert_equal char.ord, HXRuby.string_char_code_at(text, index)
+      assert_equal char, HXRuby.string_substr(text, index, 1)
+      assert_equal char, HXRuby.string_substring(text, index, index + 1)
+    end
+    assert_equal text.length, HXRuby.string_split(text, "").length
+  end
+
+  # Binary bytes that are not valid UTF-8 are read as bytes.
+  def test_string_access_reads_binary_strings_by_byte
+    bytes = "\xC3\xA9\xFF".b
+    assert_equal 0xFF, HXRuby.string_char_code_at(bytes, 2)
+    assert_equal "\xA9\xFF".b, HXRuby.string_substr(bytes, 1)
   end
 
   def test_string_access_keeps_non_string_and_nil_inputs
@@ -861,18 +883,16 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal "b", HXRuby.string_char_at("abc", 1.9)
   end
 
-  def test_string_unit_cache_rescans_a_string_that_changed_size
-    text = +("é" * HXRuby::STRING_UNIT_CACHE_MIN_BYTES)
-    assert HXRuby.string_units_match_characters?(text)
+  # The runtime keeps no per-String cache, so a String that hand-written Ruby
+  # changes in place is read as it is now.
+  def test_string_access_reads_a_string_that_ruby_changed_in_place
+    text = +("é" * 300)
     assert_equal 233, HXRuby.string_char_code_at(text, 1)
 
-    # A native Ruby caller grows the same String object with an emoji, which
-    # takes two UTF-16 units. The cached answer must not be reused.
     text.prepend("😀")
-    refute HXRuby.string_units_match_characters?(text)
-    assert_equal 0xDE00, HXRuby.string_char_code_at(text, 1)
-    assert_equal 233, HXRuby.string_char_code_at(text, 2)
-    assert_equal "é", HXRuby.string_substr(text, 2, 1)
+    assert_equal 0x1F600, HXRuby.string_char_code_at(text, 0)
+    assert_equal 233, HXRuby.string_char_code_at(text, 1)
+    assert_equal "é", HXRuby.string_substr(text, 1, 1)
   end
 
   def test_stringify_returns_strings_unchanged

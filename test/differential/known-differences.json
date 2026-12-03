@@ -24,13 +24,6 @@
       "bead": "haxe_ruby-jlqg.20"
     },
     {
-      "fixture": "area_str_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "String gaps: indexOf of an empty needle past the end, split drops empty parts, toUpperCase of ß, charCodeAt on a non-BMP character, concatenation with null raises, and urlEncode gives + for a space.",
-      "bead": "haxe_ruby-jlqg.16"
-    },
-    {
       "fixture": "int_modulo_sign",
       "profiles": ["ruby_first"],
       "status": "DIFF",
@@ -54,11 +47,11 @@
       "bead": "haxe_ruby-jlqg.20"
     },
     {
-      "fixture": "string_utf16_code_units",
+      "fixture": "string_url_encode_space",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "charAt, charCodeAt, substr, and indexOf on a string with a non-BMP character mix UTF-16 code units and characters.",
-      "bead": "haxe_ruby-jlqg.16"
+      "reason": "StringTools.urlEncode gives + for a space and keeps *.",
+      "bead": "haxe_ruby-jlqg.20"
     },
     {
       "fixture": "target_static_define",
@@ -90,6 +83,14 @@
       "intentional": true,
       "doc": "docs/profiles.md#text-of-values",
       "reason": "ruby_first keeps Ruby Array#join for a String, Int, or Bool array, and Ruby joins a nil element as empty text; only the portable profile joins it as null."
+    },
+    {
+      "fixture": "string_case_mapping",
+      "profiles": ["ruby_first", "portable"],
+      "status": "DIFF",
+      "intentional": true,
+      "doc": "docs/string-index-units.md#case-mapping",
+      "reason": "Both profiles keep Ruby upcase and downcase, which use Unicode full case mapping as JavaScript does (ß gives SS); the interpreter maps one character to one character."
     }
   ]
 }

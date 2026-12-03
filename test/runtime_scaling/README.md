@@ -36,13 +36,14 @@ bytes each time; the CPU-time ratio covers that.
 
 ## Text outside ASCII
 
-For text with non-ASCII characters of the Basic Multilingual Plane, the runtime
-now uses Ruby's `String#[]` instead of a walk in Ruby code. Ruby still counts
+For text with non-ASCII characters, the runtime uses Ruby's `String#[]`
+instead of a walk in Ruby code. Ruby still counts
 characters from the start of a UTF-8 string, in C, so the time for these loops
 still grows with the square of the size, with a constant about 100 times
 smaller than before. The check therefore limits only the object count for the
 `wide` cases, and prints their time ratio for information.
 
 Text with characters outside the Basic Multilingual Plane (for example emoji)
-still uses the previous walk for `charCodeAt` and `substr`, because there a
-UTF-16 position is not a character position.
+takes the same path: every position is a code point
+(`docs/string-index-units.md`), so there is no UTF-16 walk and no per-String
+cache.

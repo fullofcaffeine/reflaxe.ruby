@@ -25,9 +25,11 @@ class StringTools {
 		return start >= 0 && s.substr(start, end.length) == end;
 	}
 
+	// The compiler lowering replaces the direct call below, so a method value
+	// and a direct call share one runtime helper. A position outside the string
+	// gives false.
 	public static function isSpace(s:String, pos:Int):Bool {
-		var c = s.charCodeAt(pos);
-		return (c > 8 && c < 14) || c == 32;
+		return StringTools.isSpace(s, pos);
 	}
 
 	// Each direct call below is replaced by the compiler lowering
@@ -92,8 +94,11 @@ class StringTools {
 		return StringTools.urlDecode(s);
 	}
 
+	// The compiler lowering replaces the direct call below, so a method value
+	// and a direct call share one runtime helper. Positions count code points
+	// (docs/string-index-units.md). A position outside the string gives 0.
 	public static function fastCodeAt(s:String, index:Int):Int {
-		return s.charCodeAt(index);
+		return StringTools.fastCodeAt(s, index);
 	}
 
 	public static inline function unsafeCodeAt(s:String, index:Int):Int {
@@ -104,25 +109,30 @@ class StringTools {
 		return c == null || c == 0;
 	}
 
-	// The Ruby compiler lowers these Haxe iterator facades to HXRuby runtime
-	// iterators so generated code can keep Haxe's has_next/next_ loop shape.
+	// The compiler lowering replaces the direct calls below with HXRuby runtime
+	// iterators over `String#codepoints`, so generated code keeps the Haxe
+	// has_next/next_ loop shape.
 	public static function iterator(s:String):Iterator<Int> {
-		return cast null;
+		return StringTools.iterator(s);
 	}
 
 	public static function keyValueIterator(s:String):KeyValueIterator<Int, Int> {
-		return cast null;
+		return StringTools.keyValueIterator(s);
 	}
 
-	// Upstream Haxe string iterators use @:access(StringTools) to share this
-	// private UTF-16 helper surface with target-specific StringTools overrides.
-	static inline var MIN_SURROGATE_CODE_POINT = 65536;
+	// Haxe defines `utf16` for every custom target and a macro cannot remove
+	// the define, so the upstream `UnicodeString`, `StringIteratorUnicode`, and
+	// `StringKeyValueIteratorUnicode` compile their UTF-16 branches. Those
+	// branches read through these two private members (`@:access(StringTools)`)
+	// and skip one more position after a code that is at least
+	// `MIN_SURROGATE_CODE_POINT`.
+	//
+	// A position on this target is one code point (docs/string-index-units.md).
+	// `utf16CodePointAt` therefore returns the code at the position, and the
+	// limit is one past the last Unicode code point, so no position is skipped.
+	static inline var MIN_SURROGATE_CODE_POINT = 0x110000;
 
 	static inline function utf16CodePointAt(s:String, index:Int):Int {
-		var c = fastCodeAt(s, index);
-		if (c >= 0xD800 && c <= 0xDBFF) {
-			c = ((c - 0xD7C0) << 10) | (fastCodeAt(s, index + 1) & 0x3FF);
-		}
-		return c;
+		return fastCodeAt(s, index);
 	}
 }
