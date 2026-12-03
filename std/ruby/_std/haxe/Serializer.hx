@@ -17,9 +17,9 @@ import haxe.ds.List;
 	here is read by `haxe.Unserializer` on every Haxe target.
 
 	`Dynamic` is kept where upstream has it: the serializer accepts any value and
-	finds its shape with `Type.typeof`. Two formatting gaps come from other std
-	functions and are tracked there, not here: `StringTools.urlEncode` writes a
-	space as `+`, and a whole-number `Float` prints as `1.0`.
+	finds its shape with `Type.typeof`. One formatting gap comes from another std
+	function and is tracked there, not here: a whole-number `Float` prints as
+	`1.0`.
 **/
 class Serializer {
 	/**
