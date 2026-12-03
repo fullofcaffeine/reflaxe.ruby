@@ -129,6 +129,33 @@ class RubyStringConcatSemantics {
 		}
 	}
 
+	/**
+		Reports whether Ruby `Array#join` gives the Haxe text for every element of
+		`array` that holds a value: the static element type is `String`, `Int`,
+		or `Bool`, whose Ruby `to_s` text is the Haxe text.
+
+		`ruby_first` keeps `array.join(separator)` for these arrays. The one
+		difference is a null element, which Ruby joins as empty text and Haxe as
+		`null` (docs/profiles.md, "Text Of Values"). Every other element type
+		(Float, a structure, an enum, a class, an untyped value, a type parameter) needs
+		the runtime text rule in both profiles, because Ruby would print `1.0` or
+		inspect text there.
+	**/
+	public static function joinKeepsRubyText(array:TypedExpr):Bool {
+		return switch (TypeTools.follow(array.t)) {
+			case TInst(_.toString() => "Array", [element]): isStringType(element) || isIntOrBoolType(element);
+			case _: false;
+		}
+	}
+
+	static function isIntOrBoolType(type:Type):Bool {
+		return switch (TypeTools.follow(type)) {
+			case TAbstract(_.toString() => "Null", [inner]): isIntOrBoolType(inner);
+			case TAbstract(_.toString() => name, []): name == "Int" || name == "Bool";
+			case _: false;
+		}
+	}
+
 	/** Reports a `String` type, also behind typedefs and `Null<String>`. **/
 	static function isStringType(type:Null<Type>):Bool {
 		if (type == null) {

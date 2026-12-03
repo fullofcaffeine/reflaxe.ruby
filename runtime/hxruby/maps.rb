@@ -64,7 +64,7 @@ module HXRuby
     end
 
     def to_string
-      data.to_s
+      HXRuby.map_string(data)
     end
 
     def clear

@@ -42,7 +42,7 @@ module Ruby
       hash.clear
     end
     def self.to_string(hash)
-      return hash.to_s
+      return HXRuby.map_string(hash)
     end
   end
 end

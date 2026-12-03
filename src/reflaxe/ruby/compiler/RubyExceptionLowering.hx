@@ -221,10 +221,7 @@ class RubyExceptionLowering {
 	}
 
 	static function isDynamicType(type:Type):Bool {
-		return switch (TypeTools.follow(type)) {
-			case TDynamic(_): true;
-			case _: false;
-		}
+		return RubyDynamicValueSemantics.isDynamicType(type);
 	}
 
 	static function isExactHaxeExceptionType(type:Type):Bool {
