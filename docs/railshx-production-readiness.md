@@ -268,6 +268,17 @@ installed. `REQUIRE_RAILS=1 npm run test:active-record-result-runtime` installs
 the verified ActiveRecord/SQLite pair when necessary and is mandatory in every
 Rails runtime matrix lane.
 
+Migration adoption has the same split. `npm run test:migration-adoption-dry-run`
+is the static round trip and needs no Rails. `npm run
+test:migration-adoption-parity` runs the original Rails migrations and the
+compiler output from their adopted Haxe on separate disposable SQLite
+databases, then compares schema, rows, recorded versions, redo, and rollback.
+It skips when the reference bundle is absent and is mandatory in every Rails
+runtime matrix lane. It qualifies only the `add_column :string` and named
+`add_index` catalog on SQLite; see
+[`railshx-migration-adoption-authority.md`](railshx-migration-adoption-authority.md)
+for what it does not prove.
+
 Snapshot tests are the primary RailsHx compiler-output contract. A production
 surface should have committed snapshots for the generated Ruby/Rails artifacts
 that define its public shape; smoke tests should only add targeted invariants,

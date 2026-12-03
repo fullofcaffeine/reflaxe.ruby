@@ -204,16 +204,26 @@
       "select": ["examples", "rails-runtime", "rails-browser"]
     },
     {
+      "id": "migration-adoption-parity-owned",
+      "owners": ["rails-migration-source-boundary", "rails-migration-adoption-sqlite-parity"],
+      "surfaces": ["ruby-native-gem-package"],
+      "reason": "The change touches the migration translation that Rails runs against the original in the SQLite parity gate, or the gate itself.",
+      "exact": [
+        "lib/hxruby/generators/migration_adoption_dry_run.rb",
+        "lib/hxruby/generators/migration_parser.rb",
+        "lib/hxruby/generators/migration_parser_profile.rb",
+        "lib/hxruby/generators/migration_source_reader.rb"
+      ],
+      "prefixes": ["scripts/ci/migration-adoption-sqlite-parity", "test/fixtures/migration_adoption_sqlite_parity/"],
+      "select": ["rails-generators", "rails-runtime"]
+    },
+    {
       "id": "migration-adoption-source-owned",
       "owners": ["rails-migration-source-boundary"],
       "surfaces": ["ruby-native-gem-package"],
       "reason": "The change touches bounded Rails migration inventory, parsing, or the no-write compiler dry-run.",
       "exact": [
-        "lib/hxruby/generators/migration_adoption_dry_run.rb",
         "lib/hxruby/generators/migration_inventory.rb",
-        "lib/hxruby/generators/migration_parser.rb",
-        "lib/hxruby/generators/migration_parser_profile.rb",
-        "lib/hxruby/generators/migration_source_reader.rb",
         "test/generators/migration_adoption_dry_run_test.rb",
         "test/generators/migration_parser_test.rb"
       ],

@@ -91,11 +91,22 @@ assert(
   "migration inventory borrowed evidence from another product surface"
 );
 
+// The SQLite parity gate in the Rails runtime lane runs the dry-run translation
+// against the original migrations, so that lane owns translation changes too.
 const migrationDryRun = selectForPaths(manifest, ["lib/hxruby/generators/migration_adoption_dry_run.rb"]);
 assert(
   !migrationDryRun.fullFallback && ids(migrationDryRun).has("rails-generators") &&
-    !ids(migrationDryRun).has("examples") && !ids(migrationDryRun).has("rails-runtime"),
-  "migration dry-run borrowed runtime or example evidence it does not execute"
+    ids(migrationDryRun).has("rails-runtime") && !ids(migrationDryRun).has("examples"),
+  "migration dry-run lost its static or SQLite parity owner, or borrowed example evidence"
+);
+
+const migrationParity = selectForPaths(manifest, [
+  "scripts/ci/migration-adoption-sqlite-parity.rb",
+  "test/fixtures/migration_adoption_sqlite_parity/migrations/adopted/20260824000000_add_status_to_widgets.rb",
+]);
+assert(
+  !migrationParity.fullFallback && ids(migrationParity).has("rails-runtime") && !ids(migrationParity).has("examples"),
+  "migration adoption parity gate lost its Rails runtime owner"
 );
 
 const browser = selectForPaths(manifest, ["examples/todoapp_rails/src/client/Main.hx"]);
