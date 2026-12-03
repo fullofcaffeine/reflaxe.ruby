@@ -49,6 +49,9 @@ module HxMath
   def self.atan2(y, x)
     return HXRuby.math_binary(:atan2, y, x)
   end
+  def self.exp(v)
+    return ::Math.exp(v)
+  end
   def self.log(v)
     return HXRuby.math_unary(:log, v)
   end

@@ -169,6 +169,15 @@ their handle state across calls. Ruby permits reopening the existing `Sys`
 class to own those constants, so this does not require a parallel filesystem
 runtime or `HXRuby` wrappers.
 
+A root std type must not reopen a constant that Ruby already defines with
+other behavior. Haxe `Math` and `Date` are therefore written as `HxMath`
+(`hx_math.rb`) and `HxDate` (`hx_date.rb`) in every output mode; the rule is in
+`RubyOutputLayout`. Ruby's `Math.log(8, 2)` and `Math.sqrt(-1)` keep their
+native results after generated code loads, and `test:stdlib-mvp` and
+`test:rails-std-support` check that. Haxe reflection still reports `Math` and
+`Date`: the types keep `__hx_name`, and `HXRuby::HAXE_STD_CONSTANTS` maps the
+names back for `Type.resolveClass`.
+
 Any new file in `std/ruby/_std/` must have an inventory entry with
 `"owner": "std/ruby/_std"` and a reason. Do not place README or other
 non-Haxe files in `_std`; Reflaxe build converts every file copied from an
