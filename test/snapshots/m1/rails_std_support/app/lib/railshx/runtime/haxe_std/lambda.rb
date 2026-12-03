@@ -5,7 +5,7 @@ class Lambda
     "Lambda"
   end
   def self.__hx_fields()
-    {instance: [], static: ["array", "concat", "count", "empty", "exists", "filter", "find", "findIndex", "fold", "foldi", "foreach", "has", "indexOf", "iter", "list", "map", "mapi"]}
+    {instance: [], static: ["array", "concat", "count", "empty", "exists", "filter", "find", "findIndex", "flatMap", "flatten", "fold", "foldi", "foreach", "has", "indexOf", "iter", "list", "map", "mapi"]}
   end
   def self.array(it)
     out = []
@@ -42,6 +42,32 @@ class Lambda
       item__hx1 = item.next_()
       out.push(f.call(index, item__hx1)).length()
       index = (index + 1)
+    end
+    return out
+  end
+  def self.flatten(it)
+    out = []
+    inner = HXRuby.iterator(it)
+    while inner.has_next()
+      inner__hx1 = inner.next_()
+      item = HXRuby.iterator(inner__hx1)
+      while item.has_next()
+        item__hx1 = item.next_()
+        out.push(item__hx1).length()
+      end
+    end
+    return out
+  end
+  def self.flat_map(it, f)
+    out = []
+    item = HXRuby.iterator(it)
+    while item.has_next()
+      item__hx1 = item.next_()
+      mapped = HXRuby.iterator(f.call(item__hx1))
+      while mapped.has_next()
+        mapped__hx1 = mapped.next_()
+        out.push(mapped__hx1).length()
+      end
     end
     return out
   end

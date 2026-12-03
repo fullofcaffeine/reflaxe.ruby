@@ -1,7 +1,8 @@
-// The case from the names area that does not match the interpreter today: a structure field
-// named `length` that is read through Dynamic. The compiler takes `.length` on a Dynamic value
-// as the Array or String length, so Ruby gives the number of fields. The cases that match are in
-// area_names_members. From the 2026-11-29 compiler review.
+// A structure field named `length` that is read through Dynamic. The compiler once took
+// `.length` on a Dynamic value as the Array or String length, so Ruby gave the number of
+// fields (haxe_ruby-jlqg.37). The value now decides at run time; area_dynamic_dispatch has the
+// other receivers and members. The other cases of the names area are in area_names_members.
+// From the 2026-11-29 compiler review.
 class Main {
 	static function main() {
 		var o = {

@@ -29,6 +29,7 @@ class Main
     puts(HXRuby.stringify((->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call("a".to_s, "a".to_s, "\\1".to_s)))
     puts(HXRuby.stringify((->(value, digits) { out = (value.to_i & 0xffffffff).to_s(16).upcase; digits.nil? ? out : out.rjust(digits.to_i, '0') }).call(255, 4)))
     puts(HXRuby.stringify(CGI.unescape("typed+ruby".to_s.gsub(/%(?!\h\h)/, ""))))
+    puts(HXRuby.stringify(URI.encode_www_form_component("typed ruby*".to_s).gsub("+", "%20").gsub("*", "%2A")))
     puts(HXRuby.stringify((::Math::PI > 3)))
     puts(HXRuby.stringify(HxMath.abs(-4)))
     puts(HXRuby.stringify(HxMath.min(3, -2)))

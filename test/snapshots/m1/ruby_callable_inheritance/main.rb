@@ -101,6 +101,8 @@ class Main
       keyword.configure(prefix: keyword_options__hx2["prefix"], **(keyword_options__hx2.key?("suffix") ? {suffix: keyword_options__hx2["suffix"]} : {}))
     end
     puts(HXRuby.stringify(keyword_value.call({"prefix" => "two", "suffix" => nil})))
+    puts(HXRuby.stringify(keyword.describe({"prefix" => "three", "suffix" => "four"})))
+    puts(HXRuby.stringify(child.visit_base(16, ->(value__hx14) { ("base-visit:" + HXRuby.stringify(value__hx14)) })))
     module_value = begin
       # Evaluate the method-value receiver once at capture, matching Haxe expression semantics.
       callable_receiver__hx1 = ModuleCallableReceiver.new()
@@ -110,7 +112,7 @@ class Main
         callable_receiver__hx1.module_visit(*haxe_args__hx9, &callable_block__hx7)
       end
     end
-    puts(HXRuby.stringify(module_value.call(13, ->(value__hx14) { ("module:" + HXRuby.stringify(value__hx14)) })))
+    puts(HXRuby.stringify(module_value.call(13, ->(value__hx15) { ("module:" + HXRuby.stringify(value__hx15)) })))
     concern_value = begin
       # Evaluate the method-value receiver once at capture, matching Haxe expression semantics.
       callable_receiver__hx2 = ConcernCallableReceiver.new()
@@ -120,6 +122,6 @@ class Main
         callable_receiver__hx2.concern_visit(*haxe_args__hx10, &callable_block__hx8)
       end
     end
-    puts(HXRuby.stringify(concern_value.call(14, ->(value__hx15) { ("concern:" + HXRuby.stringify(value__hx15)) })))
+    puts(HXRuby.stringify(concern_value.call(14, ->(value__hx16) { ("concern:" + HXRuby.stringify(value__hx16)) })))
   end
 end

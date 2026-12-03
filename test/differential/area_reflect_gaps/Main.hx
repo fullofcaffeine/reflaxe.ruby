@@ -1,8 +1,8 @@
-// Cases from the reflection area. One does not match the interpreter today: Reflect.fields
-// of a class instance lists methods and Ruby names. The other cases matched after the
-// corrections of 2026-12: Type.typeof for a class or an enum, assignment to a field of a
-// Reflect.copy, the text of a class, of an enum, and of a structure, an invalid cast, and a
-// call of a function field of a structure.
+// Cases from the reflection area. All match the interpreter after the corrections of
+// 2026-12: Reflect.fields of a class instance (variables only, by Haxe name), Type.typeof
+// for a class or an enum, assignment to a field of a Reflect.copy, the text of a class, of
+// an enum, and of a structure, an invalid cast, and a call of a function field of a
+// structure.
 // Each case runs in a helper that catches an exception, so one failure does not hide the
 // next case. From the 2026-11-29 compiler review.
 interface I {
