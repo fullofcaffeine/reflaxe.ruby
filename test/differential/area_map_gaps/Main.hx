@@ -1,5 +1,7 @@
-// One case from the map area that does not match the interpreter today: the text of a Map
-// (`[a => 1]` on the interpreter, Ruby's Hash inspect text here). From the 2026-11-29 compiler review.
+// One case from the map area: the text of a Map, `[a => 1]` (docs/profiles.md, "Text Of Values").
+// Each Map has at most one entry, because the order of the entries is not specified and the
+// interpreter joins the entries of its native maps with "," where the Haxe std uses ", ".
+// From the 2026-11-29 compiler review.
 import haxe.ds.StringMap;
 import haxe.ds.IntMap;
 import haxe.ds.ObjectMap;

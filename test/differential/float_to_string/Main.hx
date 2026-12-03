@@ -1,8 +1,7 @@
-// Checks how a Float with a whole-number value prints. The interpreter prints
-// 1.0 as "1" (println, string concatenation, interpolation, Std.string, an
-// Array element); the compiled Ruby prints "1.0".
-// Only whole-number values are used here: the digits of other values, and the
-// names of NaN and the infinities, are specific to each Haxe target.
+// Checks how a Float with a whole-number value prints: 1.0 is "1" from println,
+// string concatenation, interpolation, Std.string, and as an Array element
+// (docs/profiles.md, "Text Of Values"). The digits of other values and the names
+// of NaN and the infinities are checked in area_num_gaps.
 class Main {
 	// The value passes through a call so that Haxe cannot fold it at compile time.
 	static function float(f:Float):Float

@@ -276,6 +276,81 @@ The differential fixture `area_evalorder` checks the shapes that agree. The
 fixture `area_evalorder_gaps` holds the one that differs and is listed as an
 intentional difference.
 
+## Text Of Values
+
+Haxe does not specify the text of every value, and each Haxe target prints
+some values in its own way. This target uses the text of the Haxe interpreter
+(`haxe --interp`), which is also the oracle of the differential test lane.
+Both profiles use it for every conversion that Haxe owns: `Std.string`, String
+`+` and interpolation, `Sys.print` and `Sys.println`, `trace`, `StringBuf.add`,
+`Array.toString`, `Map.toString`, the message of a thrown value, and the text of
+an element inside another value. One runtime function, `HXRuby.stringify`,
+holds the rule.
+
+| Value | Haxe text (both profiles) | Ruby `to_s` or `inspect` |
+| --- | --- | --- |
+| Whole-number `Float` | `1`, `-0`, `1e+21` | `1.0`, `-0.0`, `1.0e+21` |
+| Other `Float` | `2.5`, `1e-07`, `0.300000000000000044` | `2.5`, `1.0e-07`, `0.30000000000000004` |
+| NaN and the infinities | `nan`, `infinity`, `neg_infinity` | `NaN`, `Infinity`, `-Infinity` |
+| `null` | `null` | empty text |
+| Anonymous structure | `{a: 1, b: x}` | `{"a" => 1, "b" => "x"}` |
+| `Map` | `[a => 1, b => x]` | `{"a" => 1, "b" => "x"}` |
+| `Array` | `[1,null,x]` | `[1, nil, "x"]` |
+| Class or enum as a value | `Class<pack.Name>`, `Enum<pack.Name>` | `Pack::Name` |
+| Object with `toString` | the result of `toString()` | `#<Pack::Name>` |
+| Haxe object without `toString` | `pack.Name` | `#<Pack::Name>` |
+| Function | `#fun` | `#<Proc:0x...>` |
+
+Details of the rule:
+
+- **Float digits.** The text is the first of 12, 15, and 18 significant digits
+  that reads back as the same `Float`, in C `%g` form. A value such as
+  `0.1 + 0.2` needs 18 digits and prints as `0.300000000000000044`. A reader
+  that uses `Std.parseFloat` gets the same `Float` back. `haxe.Json.stringify`
+  writes a finite `Float` with the same text, and NaN and the infinities as
+  `null`.
+- **Structure fields.** The fields print in the order in which the program set
+  them. The interpreter uses the order of its own field table, so a structure
+  with more than one field can print in another order there. Haxe does not
+  specify the order.
+- **`toString`.** A structure field named `toString` that holds a function
+  gives the text of the structure, as a `toString` method does for a class.
+- **Map entries.** The entries print in insertion order with `, ` between
+  them, as the Haxe std maps do. The interpreter prints its native maps with
+  `,` and in hash order. Haxe does not specify the order.
+- **Types.** `Std.string(Main)` is `Class<Main>`. Use `Type.getClassName` or
+  `Type.getEnumName` for the bare name.
+
+Ruby keeps its own text where Ruby owns the value or the call:
+
+- A Ruby object that has no Haxe class (an extern, a Rails model, a `Time`)
+  prints with its own `to_s`. A Ruby class or module that has no Haxe name
+  prints its Ruby name.
+- A direct Ruby call prints Ruby text: `ruby.Kernel.puts(1.0)` prints `1.0`.
+- An HHX template is Rails output. A template expression becomes ERB
+  `<%= value %>`, and `Std.string(value)` inside a template becomes
+  `value.to_s`, so a template shows `1.0` as every Rails view does. Format a
+  number for display with a Rails helper or in the controller.
+
+The generated Ruby calls `HXRuby.stringify` for each operand that is not a
+`String` (an `Int` can hold `null` in Haxe, so `to_s` is not a safe
+replacement). One conversion is different between the profiles:
+
+- `Array.join` on an `Array<String>`, `Array<Int>`, or `Array<Bool>`: Ruby
+  `Array#join` gives the Haxe text for each element that holds a value, so
+  `ruby_first` emits `array.join(separator)`. A null element is the one
+  difference: Ruby joins it as empty text (`[null, "a"].join("-")` is `-a`),
+  and Haxe joins it as `null` (`null-a`). `portable` emits
+  `HXRuby.array_join(array, separator)` and gives the Haxe text.
+- `Array.join` on every other element type (`Float`, a structure, an enum, a
+  class, `Dynamic`, a type parameter) emits `HXRuby.array_join` in both
+  profiles, because Ruby would join `1.0` or inspect text.
+
+The differential fixtures `float_to_string`, `area_num_gaps`,
+`anon_to_string`, `area_map_gaps`, and `std_string_values` check the Haxe text
+against the interpreter in both profiles. `array_join_null_profile` checks the
+`Array.join` difference.
+
 ## Why There Is No `metal` Profile
 
 Rust and Go use `metal` because those targets have a meaningful native-performance contract: typed native surfaces, stricter fallback policy, runtime minimization, and measurable hot-path lowering.

@@ -1,4 +1,4 @@
-// Cases from the null handling area that do not match the interpreter today:
+// Cases from the null handling area that did not match the interpreter before 2026-12-03:
 // the text of a whole-number Float after Null<Float> arithmetic, and two Std.isOfType results
 // between Int and Float.
 // Each case runs in a helper that catches an exception, so one failure does not hide the
