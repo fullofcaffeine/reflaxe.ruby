@@ -1,6 +1,8 @@
 package views;
 
 import rails.action_view.HtmlNode;
+import rails.action_view.SafeCss;
+import rails.action_view.SafeSrcset;
 import rails.action_view.SafeUrl;
 import rails.action_view.TrustedScript;
 
@@ -8,6 +10,8 @@ typedef AllowedSinkLocals = {
 	var website:String;
 	var noteSlug:String;
 	var reviewedScript:String;
+	var accent:String;
+	var layer:Int;
 }
 
 // Generated-style route extern: Rails names every route helper `*_path` or
@@ -28,7 +32,15 @@ extern class SinkRoutes {
 // - `TrustedScript.unchecked(...)`, the named escape hatch for script text;
 // - URL sinks fed by a literal, a route helper, a literal-prefixed path,
 //   `SafeUrl.checked(...)` (runtime scheme allow-list), or
-//   `SafeUrl.unchecked(...)` (named escape hatch).
+//   `SafeUrl.unchecked(...)` (named escape hatch);
+// - `style` fed by a literal, `SafeCss.declarations({...})` (compile-time
+//   property names, runtime value filter), or `SafeCss.unchecked(...)`;
+// - a literal `srcdoc`;
+// - `srcset` fed by a literal or `SafeSrcset.candidates([...])`, which takes
+//   each URL as a literal or a `SafeUrl`;
+// - script sources (`<script src>`, `javascript_include_tag`) fed by a literal
+//   or `TrustedScript.unchecked(...)`;
+// - image, audio, video and feed sources fed by the same forms as a URL sink.
 // The smoke test renders this template with a `javascript:` website and checks
 // that the checked links render "#".
 
@@ -51,6 +63,24 @@ class AllowedSinkView {
 			<img id="literal-data-image" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="pixel" />
 			<link_to text="Checked link" url=${SafeUrl.checked(locals.website)} title="checked" />
 			<highlight text="plain literal" phrase="literal" sanitize=${false} />
+			<p id="literal-style" style="color: teal">Literal</p>
+			<p id="safe-style" style=${SafeCss.declarations({color: locals.accent, zIndex: locals.layer, "--note-accent": locals.accent})}>Safe</p>
+			<p id="unchecked-style" style=${SafeCss.unchecked(locals.accent)}>Unchecked</p>
+			<iframe id="literal-srcdoc" srcdoc="Static document"></iframe>
+			<img id="literal-srcset" src="/hostile.png" srcset="/hostile.png 1x, /hostile-large.png 2x" alt="literal" />
+			<img id="safe-srcset" src="/hostile.png"
+				srcset=${SafeSrcset.candidates([{url: SafeUrl.checked(locals.website), descriptor: "1x"}, {url: "/hostile-large.png", descriptor: "2x"}])}
+				alt="safe" />
+			<script id="literal-script-src" src="/assets/literal.js"></script>
+			<script id="trusted-script-src" src=${TrustedScript.unchecked(locals.reviewedScript)}></script>
+			<javascript_include_tag src="application" />
+			<javascript_include_tag src=${TrustedScript.unchecked(locals.reviewedScript)} />
+			<image_tag src="badge.png" alt="literal" />
+			<image_tag src=${SafeUrl.checked(locals.website)} alt="checked" />
+			<image_tag src=${"avatars/" + locals.noteSlug + ".png"} alt="prefixed" />
+			<audio_tag src=${SafeUrl.checked(locals.website)} />
+			<video_tag src=${SinkRoutes.hostileNotesPath()} />
+			<auto_discovery_link_tag type="atom" url=${SafeUrl.checked(locals.website)} />
 		</section>;
 	}
 }

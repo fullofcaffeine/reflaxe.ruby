@@ -50,7 +50,7 @@ fails during Haxe compilation.
 | Templates and layouts | `Template.of(ViewClass)` and `Template.layout(ViewClass)` prove that a Haxe-owned view class exists and owns a template path. |
 | Partials and components | Typed locals objects and `Component<TLocals>` contracts catch missing or wrongly typed composition inputs and invalid slot names. |
 | Routes and model/form fields | Generated route helpers and model field refs replace many repeated strings and catch supported rename or schema drift. |
-| Script and URL sinks | A `String` expression is rejected in `<script>`/`<style>` bodies, `javascript_tag` content, `on*` handlers, and URL positions such as `href` or `<link_to url=...>`. Literals, route helpers, `SafeUrl`, and `TrustedScript` are accepted. |
+| Script, URL, and CSS sinks | A `String` expression is rejected in `<script>`/`<style>` bodies, `javascript_tag` content, `on*` handlers, URL positions such as `href` or `<link_to url=...>`, script and asset-helper sources, and `style`, `srcdoc`, and `srcset` attributes. Literals, route helpers, `SafeUrl`, `TrustedScript`, `SafeCss`, and `SafeSrcset` are accepted where they apply. |
 | Existing ERB | `Template.existing(...)` and `Component.existing(...)` check discoverable Rails-owned files while keeping their Haxe locals boundary typed. |
 
 The compiler then emits recognizable Rails constructs such as `render partial:`,
@@ -129,7 +129,33 @@ or as a URL, so HHX fails closed there:
 `SafeUrl.checked(value)` adds a runtime scheme allow-list and renders `"#"` for
 anything else, such as a `javascript:` URL. `SafeUrl.unchecked(value)` and
 `TrustedScript.unchecked(value)` are the named escape hatches; the compiler
-erases them. The full rule table is in
+erases them.
+
+The same rule covers a `style` attribute, `srcdoc`, `srcset`, and the sources
+of script and asset helpers:
+
+```haxe
+// Rejected.
+<p style=${"color: " + locals.accent}>Note</p>
+<iframe srcdoc=${locals.document}></iframe>
+<img src="/a.png" srcset=${locals.images} />
+<javascript_include_tag src=${locals.scriptName} />
+<script src=${SafeUrl.checked(locals.scriptUrl)}></script>
+<image_tag src=${locals.avatarUrl} />
+
+// Accepted.
+<p style="color: teal">Note</p>
+<p style=${SafeCss.declarations({color: locals.accent, zIndex: locals.layer})}>Note</p>
+<img src="/a.png" srcset=${SafeSrcset.candidates([{url: SafeUrl.checked(locals.image), descriptor: "2x"}])} />
+<javascript_include_tag src="application" />
+<image_tag src=${SafeUrl.checked(locals.avatarUrl)} />
+```
+
+`SafeCss.declarations` checks property names at compile time and filters each
+value when Rails renders the template. A script source takes a literal or
+`TrustedScript.unchecked(value)` only, because a scheme check does not make a
+user-chosen script file safe. `srcdoc` takes a literal only. The full rule
+table is in
 [the escape-hatch audit](railshx-escape-hatch-security-audit.md#sinks-that-html-escaping-does-not-protect).
 
 ## Honest Limits
