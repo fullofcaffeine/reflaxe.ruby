@@ -3874,9 +3874,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileStringCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
-			case TField(target, access)
-				if (isStringExpr(target)
-					|| (!isArrayFieldAccess(access) && isStringReceiverFieldAccess(access) && !isNonStringInstanceFieldAccess(access))):
+			case TField(target, access) if (isStringExpr(target) || isStringFieldAccess(access)):
 				switch (fieldAccessRawName(access)) {
 					case "substr" if (params.length == 1):
 						hxrubyCall(RubyRuntimeHelper.StringSubstr, [compileExpr(target), compileParam(params, 0)]);
@@ -3928,29 +3926,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return TypeTools.toString(expr.t) == "String";
 	}
 
-	static function isStringReceiverFieldAccess(access:haxe.macro.Type.FieldAccess):Bool {
-		return switch (access) {
-			case FStatic(_, _) | FEnum(_, _):
-				false;
-			case _:
-				isKnownStringMethod(fieldAccessRawName(access));
-		}
-	}
-
-	static function isNonStringInstanceFieldAccess(access:haxe.macro.Type.FieldAccess):Bool {
+	/** A member of the String class, as in a `Null<String>` receiver. A Dynamic receiver is not one: its value decides at run time. **/
+	static function isStringFieldAccess(access:haxe.macro.Type.FieldAccess):Bool {
 		return switch (access) {
 			case FInstance(classRef, _, _):
 				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) != "String";
-			case _:
-				false;
-		}
-	}
-
-	static function isKnownStringMethod(name:String):Bool {
-		return switch (name) {
-			case "substr" | "charAt" | "charCodeAt" | "indexOf" | "lastIndexOf" | "split" | "substring" | "toUpperCase" | "toLowerCase":
-				true;
+				fullTypeName(classType.pack, classType.name) == "String";
 			case _:
 				false;
 		}
@@ -13539,30 +13520,18 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (isArrayFieldAccess(access) || isArrayExpr(target)) {
 			return true;
 		}
-		if (!isKnownArrayMethod(fieldAccessRawName(access))) {
-			return false;
-		}
+		// A receiver without a static Array type can hold any value, so its member
+		// name proves nothing: `HXRuby.reflect_field` looks at the value. Only these
+		// two names keep the Array lowering, because their helpers take any value.
 		return switch (access) {
-			case FDynamic(_):
-				true;
-			case FAnon(_) | FClosure(_, _): RubyDynamicValueSemantics.isDynamicType(target.t) || fieldAccessRawName(access) == "keyValueIterator";
-			case FInstance(_, _, _) | FStatic(_, _) | FEnum(_, _):
-				false;
+			case FDynamic(name): name == "toString" || name == "keyValueIterator";
+			case FAnon(_) | FClosure(_, _): fieldAccessRawName(access) == "keyValueIterator";
+			case FInstance(_, _, _) | FStatic(_, _) | FEnum(_, _): false;
 		}
 	}
 
 	static function isReflectiveFieldAccess(target:TypedExpr, access:haxe.macro.Type.FieldAccess):Bool {
 		return RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access));
-	}
-
-	static function isKnownArrayMethod(name:String):Bool {
-		return switch (name) {
-			case "length" | "concat" | "join" | "push" | "reverse" | "slice" | "sort" | "splice" | "toString" | "insert" | "remove" | "contains" | "indexOf" |
-				"lastIndexOf" | "copy" | "map" | "filter" | "resize" | "keyValueIterator":
-				true;
-			case _:
-				false;
-		}
 	}
 
 	static function hasFieldAccessMeta(access:haxe.macro.Type.FieldAccess, name:String):Bool {

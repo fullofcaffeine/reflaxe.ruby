@@ -2,7 +2,7 @@
 // Ruby keywords or Ruby Object and Class methods (initialize, send, hash, new_, name, ...),
 // locals that differ only in case or underscore (fooBar, foo_bar), and structure fields named
 // length, size, or keys. Each case runs in a helper that catches an exception, so one failure
-// does not hide the next case. The case that does not match is in area_names_gaps. Two members
+// does not hide the next case. The Dynamic read of `length` is in area_names_gaps. Two members
 // that get one Ruby name are a compile error (scripts/ci/ruby-name-collision-diagnostics.js).
 // From the 2026-11-29 compiler review.
 class K {
