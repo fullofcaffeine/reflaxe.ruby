@@ -341,8 +341,8 @@ class RubyASTPrinter {
 		return exception == null ? "raise" : "raise " + renderExpr(exception);
 	}
 
-	static function printCase(scrutinee:RubyExpr, branches:Array<RubyCaseBranch>, defaultBody:Null<Array<RubyStatement>>):String {
-		var lines = ["case " + renderExpr(scrutinee)];
+	static function printCase(scrutinee:Null<RubyExpr>, branches:Array<RubyCaseBranch>, defaultBody:Null<Array<RubyStatement>>):String {
+		var lines = [scrutinee == null ? "case" : "case " + renderExpr(scrutinee)];
 		for (branch in branches) {
 			lines.push("when " + [for (value in branch.values) renderExpr(value)].join(", "));
 			writeBody(lines, branch.body, 1);

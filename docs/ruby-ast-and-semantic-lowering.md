@@ -30,6 +30,10 @@ At this slice:
 - `RubyValueTailLowering.hx` owns the value of a used block, `switch` arm, or
   `try`/`catch` body that ends in a postfix `++`/`--`: it lowers that step in
   value position, so the body yields the value from before the update.
+- `RubySwitchLowering.hx` owns the `RubyCase` for a typed `switch`. A `switch`
+  that compares class or enum type values becomes a `case` without a subject
+  and with `subject == Type` conditions, because Ruby `when Type` tests
+  instance-of and not the type itself.
 - `RubyReferenceLowering.hx` is an 85-line, one-way service for already-resolved
   Ruby constant paths, members, method references, and the few compiler-owned
   static-value recipes that share those forms.
@@ -82,7 +86,8 @@ Ordinary migrated syntax is structural:
   leaf, while ordinary instance/static reads and assignment places use
   `RubyMember`;
 - statement and expression `TSwitch` use `RubyCase` with structural arms and
-  an optional default body;
+  an optional default body; its scrutinee is absent when each arm holds its
+  own `subject == Type` condition;
 - statement and expression `TTry` use `RubyBeginRescue`;
 - statement and expression `TThrow` use `RubyRaise`;
 - statement and expression `TBreak`/`TContinue` use payload-free `RubyBreak`
