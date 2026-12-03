@@ -28,7 +28,7 @@ class Main
     puts(HXRuby.stringify((->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call("typed rails".to_s, "rails".to_s, "ruby".to_s)))
     puts(HXRuby.stringify((->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call("a".to_s, "a".to_s, "\\1".to_s)))
     puts(HXRuby.stringify((->(value, digits) { out = (value.to_i & 0xffffffff).to_s(16).upcase; digits.nil? ? out : out.rjust(digits.to_i, '0') }).call(255, 4)))
-    puts(HXRuby.stringify(CGI.unescape("typed+ruby".to_s)))
+    puts(HXRuby.stringify(CGI.unescape("typed+ruby".to_s.gsub(/%(?!\h\h)/, ""))))
     puts(HXRuby.stringify((::Math::PI > 3)))
     puts(HXRuby.stringify(Math.abs(-4)))
     puts(HXRuby.stringify(Math.min(3, -2)))

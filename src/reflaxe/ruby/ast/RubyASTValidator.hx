@@ -29,6 +29,11 @@ class RubyASTValidator {
 		}
 		switch (expr) {
 			case RubyNil | RubyBool(_) | RubyInt(_) | RubyFloat(_) | RubyString(_) | RubySymbol(_) | RubyBreak | RubyNext | RubyRawExpr(_):
+			case RubyRegexp(source):
+				// `#` starts interpolation only before `{`, `$`, or `@`.
+				if (source == "" || ~/[\r\n]|(^|[^\\])(\\\\)*\/|#[{$@]/.match(source)) {
+					fail("a Ruby regexp literal needs one-line source with every / escaped and no interpolation");
+				}
 			case RubyLocal(name):
 				// Legacy producers still use this leaf for a few target identifiers.
 				// New constant-path producers must use RubyConstantPath so their syntax

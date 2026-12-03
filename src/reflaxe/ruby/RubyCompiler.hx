@@ -45,6 +45,7 @@ import reflaxe.ruby.compiler.RubyCallableHierarchy;
 import reflaxe.ruby.compiler.RubyCallablePlan;
 import reflaxe.ruby.compiler.RubyCallablePlan.RubyCallableLoweringPlan;
 import reflaxe.ruby.compiler.RubyDefaultArguments;
+import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
@@ -353,6 +354,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return compileRailsStdType(classType.pack, classType.name, rubyClassConstantPath(classType),
 				() -> compileClassImpl(classType, varFields, funcFields));
 		}
+		reflaxe.ruby.compiler.RubyArrayIndexLowering.observeClass(varFields, funcFields);
 		if (isMacroOnlyRuntimeType(classType.pack)) {
 			return null;
 		}
@@ -2830,7 +2832,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				return RubyStatementSequence(compileStatementList(exprs));
 			// Haxe wraps a loop in `@:loopLabel` when a `switch` in its body uses
 			// `break`/`continue`. A wrapper must not move a statement to value lowering.
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _):
+			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null):
 				return compileStatement(inner);
 			case TVar(v, init):
 				if (isCapturedSelfAliasDeclaration(v, init)) {
@@ -2916,11 +2918,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TConst(TThis): RubyLocal("self");
 			case TConst(TSuper): RubyLocal("super");
 			case TLocal(v): RubyLocal(isCapturedSelfAlias(v) ? "self" : localName(v));
-			case TArray(target, index): RubyIndex(compileExpr(target), compileExpr(index));
+			case TArray(target, index): reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index, compileExpr, hxrubyCall);
 			case TArrayDecl(values): RubyArray([for (value in values) compileExpr(value)]);
 			case TObjectDecl(fields): RubyHash([for (field in fields) {key: field.name, value: compileExpr(field.expr)}]);
 			case TBinop(OpAssign, lhs = {expr: TField(target, access)}, rhs) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileExpr(rhs), hxrubyCall);
+			// An indexed target is lowered as a place, so its index keeps the write guard.
+			case TBinop(OpAssign, lhs = {expr: TArray(_, _)}, rhs): RubyBinary("=", RubyPlaceLowering.read(compilePlace(lhs), hxrubyCall), compileExpr(rhs));
 			case TBinop(OpAssignOp(op), lhs, rhs):
 				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall);
 			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)):
@@ -2931,6 +2935,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TUnop(OpDecrement, postFix, inner):
 				compileIncrementExpr(inner, -1, postFix);
 			case TUnop(op, _, inner): RubyUnary(unopToRuby(op), compileExpr(inner));
+			case TCast(inner, target) if (target != null):
+				reflaxe.ruby.compiler.RubyCastLowering.checked(inner, target, compileExpr(inner),
+					() -> RubyReferenceLowering.resolvedOwner(moduleTypeName(target)), hxrubyRaisingCall);
 			case TCast(inner, _) if (isInt32Type(expr.t)):
 				var value = compileExpr(inner);
 				isNormalizedInt32Expr(inner) ? value : RubyInt32Lowering.clamp(value);
@@ -3085,7 +3092,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		return switch (expr.expr) {
 			case TLocal(v): NativePlace(RubyLocal(isCapturedSelfAlias(v) ? "self" : localName(v)));
-			case TArray(target, index): NativePlace(RubyIndex(compileExpr(target), compileExpr(index)));
+			case TArray(target, index): NativePlace(reflaxe.ruby.compiler.RubyArrayIndexLowering.write(target, index, compileExpr, hxrubyRaisingCall));
 			// An anonymous structure is a Ruby Hash, so its fields are written the way
 			// they are read: through the hxruby field helpers, never `target.name = v`.
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
@@ -3589,15 +3596,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["Std", "string"]:
 				compileRubyStringifyParam(params[0]);
 			case ["Std", "is"] | ["Std", "isOfType"]:
-				compileStdIsOfType(params);
+				hxrubyCall(RubyRuntimeHelper.IsOfType, [compileParam(params, 0), compileTypeCheckParam(params, 1)]);
 			case ["Std", "parseInt"]:
-				compileRubyParseInt(params[0]);
+				hxrubyCall(RubyRuntimeHelper.ParseInt, [compileExpr(params[0])]);
 			case ["Std", "parseFloat"]:
-				compileRubyParseFloat(params[0]);
+				hxrubyCall(RubyRuntimeHelper.ParseFloat, [compileExpr(params[0])]);
 			case ["Reflect", name]:
 				compileReflectCall(name, params);
 			case ["Sys", "println"]:
-				RubyKernelCallLowering.call("puts", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
+				RubyKernelCallLowering.println(params[0], compileRubyStringifyParam(params[0]), shadowedKernelNames, activeBuildContext.isPortable());
 			case ["Sys", "print"]:
 				RubyKernelCallLowering.call("print", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
 			case ["Sys", "args"]:
@@ -3614,12 +3621,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyRawExpr("Time.now.to_f");
 			case ["Sys", "exit"]:
 				RubyKernelCallLowering.call("exit", [compileParam(params, 0)], shadowedKernelNames);
-			case ["StringTools", "trim"]:
-				RubyCall(compileParam(params, 0), "strip", []);
-			case ["StringTools", "ltrim"]:
-				RubyCall(compileParam(params, 0), "lstrip", []);
-			case ["StringTools", "rtrim"]:
-				RubyCall(compileParam(params, 0), "rstrip", []);
+			case ["StringTools", name = "trim" | "ltrim" | "rtrim"]:
+				RubyStringLowering.trim(compileParam(params, 0), name != "rtrim", name != "ltrim", activeBuildContext.isPortable());
 			case ["StringTools", "htmlEscape"]:
 				rubyStringToolsHtmlEscape(params);
 			case ["StringTools", "htmlUnescape"]:
@@ -3644,7 +3647,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["StringTools", "urlEncode"]:
 				RubyRawExpr("URI.encode_www_form_component(" + printParam(params, 0) + ".to_s)");
 			case ["StringTools", "urlDecode"]:
-				RubyRawExpr("CGI.unescape(" + printParam(params, 0) + ".to_s)");
+				RubyStringLowering.urlDecode(compileParam(params, 0));
 			case ["StringTools", "fastCodeAt"]:
 				hxrubyCall(RubyRuntimeHelper.StringToolsFastCodeAt, [compileParam(params, 0), compileParam(params, 1)]);
 			case ["StringTools", "isEof"]:
@@ -3742,6 +3745,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyRuntimeCall(RubyRuntimePlan.select(helper), args);
 	}
 
+	/** Builds a helper call that raises a Haxe value, which also needs the exception runtime. **/
+	static function hxrubyRaisingCall(helper:RubyRuntimeHelper, args:Array<RubyExpr>):RubyExpr {
+		needsHxException = true;
+		return hxrubyCall(helper, args);
+	}
+
 	static function markCoreRuntimeUse():Void {
 		needsCoreRuntime = true;
 		hxrubyCallCount++;
@@ -3758,14 +3767,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case _:
 				hxrubyCall(RubyRuntimeHelper.Stringify, [compileExpr(value)]);
 		}
-	}
-
-	static function compileRubyParseInt(value:TypedExpr):RubyExpr {
-		return hxrubyCall(RubyRuntimeHelper.ParseInt, [compileExpr(value)]);
-	}
-
-	static function compileRubyParseFloat(value:TypedExpr):RubyExpr {
-		return hxrubyCall(RubyRuntimeHelper.ParseFloat, [compileExpr(value)]);
 	}
 
 	static function compileReflectCall(name:String, params:Array<TypedExpr>):RubyExpr {
@@ -3834,21 +3835,21 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					case "insert":
 						hxrubyCall(RubyRuntimeHelper.ArrayInsert, [receiver, compileParam(params, 0), compileParam(params, 1)]);
 					case "remove":
-						hxrubyCall(RubyRuntimeHelper.ArrayRemove, [receiver, compileParam(params, 0)]);
+						hxrubyCall(RubyRuntimeHelper.ArrayRemove, RubyEqualityLowering.searchArguments(target, params[0], [receiver, compileParam(params, 0)]));
 					case "contains":
-						RubyCall(receiver, "include?", [compileParam(params, 0)]);
+						RubyEqualityLowering.contains(target, params[0], receiver, compileParam(params, 0), markCoreRuntimeUse);
 					case "indexOf":
-						hxrubyCall(RubyRuntimeHelper.ArrayIndexOf, [
+						hxrubyCall(RubyRuntimeHelper.ArrayIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [
 							receiver,
 							compileParam(params, 0),
 							params.length > 1 ? compileExpr(params[1]) : RubyNil
-						]);
+						]));
 					case "lastIndexOf":
-						hxrubyCall(RubyRuntimeHelper.ArrayLastIndexOf, [
+						hxrubyCall(RubyRuntimeHelper.ArrayLastIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [
 							receiver,
 							compileParam(params, 0),
 							params.length > 1 ? compileExpr(params[1]) : RubyNil
-						]);
+						]));
 					case "copy":
 						RubyCall(receiver, "dup", []);
 					case "map":
@@ -5511,10 +5512,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isOrderDirection(name:String):Bool {
 		return name == "asc" || name == "desc";
-	}
-
-	static function compileStdIsOfType(params:Array<TypedExpr>):RubyExpr {
-		return hxrubyCall(RubyRuntimeHelper.IsOfType, [compileParam(params, 0), compileTypeCheckParam(params, 1)]);
 	}
 
 	static function compileTypeCheckParam(params:Array<TypedExpr>, index:Int):RubyExpr {
@@ -14322,10 +14319,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case OpShl: RubyInt32Lowering.shiftLeft(compileExpr(lhs), compileExpr(rhs));
 			case OpShr: RubyInt32Lowering.shiftRight(compileExpr(lhs), compileExpr(rhs));
 			case OpUShr: RubyInt32Lowering.shiftRightUnsigned(compileExpr(lhs), compileExpr(rhs));
-			case OpEq if (isArrayIdentityExpr(lhs) && isArrayIdentityExpr(rhs)):
-				RubyCall(compileExpr(lhs), "equal?", [compileExpr(rhs)]);
-			case OpNotEq if (isArrayIdentityExpr(lhs) && isArrayIdentityExpr(rhs)):
-				RubyUnary("!", RubyCall(compileExpr(lhs), "equal?", [compileExpr(rhs)]));
+			case OpEq | OpNotEq:
+				RubyEqualityLowering.compare(op == OpNotEq, lhs, rhs, compileExpr(lhs), compileExpr(rhs), markCoreRuntimeUse);
 			case _:
 				clampInt32Result(resultType, RubyBinary(binopToRuby(op), compileExpr(lhs), compileExpr(rhs)));
 		}
@@ -14385,28 +14380,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TInst(classRef, _):
 				var classType = classRef.get();
 				fullTypeName(classType.pack, classType.name) == "Array";
-			case _:
-				false;
-		}
-	}
-
-	/**
-		Recognize Haxe values whose Ruby Array storage still has identity equality.
-
-		Ruby `Array#==` is structural, while Haxe Array equality is referential.
-		`haxe.ds.Vector` preserves that same rule but remains an abstract in the
-		typed AST, so it must be recognized before its portable Array storage is
-		erased. This keeps `vector.copy() != vector` direct as Ruby `equal?` without
-		changing element equality or adding a Vector wrapper.
-	**/
-	static function isArrayIdentityExpr(expr:TypedExpr):Bool {
-		if (isArrayExpr(expr)) {
-			return true;
-		}
-		return switch (expr.t) {
-			case TAbstract(abstractRef, _):
-				var abstractType = abstractRef.get();
-				fullTypeName(abstractType.pack, abstractType.name) == "haxe.ds.Vector";
 			case _:
 				false;
 		}

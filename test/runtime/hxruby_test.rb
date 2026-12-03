@@ -164,6 +164,46 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal 1.5, HXRuby.dynamic_add(1, 0.5)
   end
 
+  def test_dynamic_equal_compares_reference_values_by_identity
+    list = [1]
+    structure = { "v" => 1 }
+    tagged = Data.define(:value, :__hx_tag, :__hx_index)
+    with_argument = tagged.new(1, "Tagged", 1)
+    assert HXRuby.dynamic_equal?(list, list)
+    refute HXRuby.dynamic_equal?(list, [1])
+    assert HXRuby.dynamic_equal?(structure, structure)
+    refute HXRuby.dynamic_equal?(structure, { "v" => 1 })
+    assert HXRuby.dynamic_equal?(with_argument, with_argument)
+    refute HXRuby.dynamic_equal?(with_argument, tagged.new(1, "Tagged", 1))
+  end
+
+  def test_dynamic_equal_compares_values_with_ruby_equality
+    happy = TestEnumForTypeCheck::Happy
+    assert HXRuby.dynamic_equal?("ab", +"ab")
+    assert HXRuby.dynamic_equal?(1, 1.0)
+    assert HXRuby.dynamic_equal?(nil, nil)
+    refute HXRuby.dynamic_equal?(nil, [])
+    refute HXRuby.dynamic_equal?(Float::NAN, Float::NAN)
+    assert HXRuby.dynamic_equal?(happy.new("Happy", 0), happy.new("Happy", 0))
+  end
+
+  def test_array_search_uses_haxe_equality
+    first = [1]
+    second = [1]
+    assert_equal(-1, HXRuby.array_index_of([first], second))
+    assert_equal 1, HXRuby.array_index_of([second, first], first)
+    assert_equal 0, HXRuby.array_last_index_of([first, second], first)
+    assert_equal 1, HXRuby.array_index_of(%w[a b], +"b")
+    assert_equal(-1, HXRuby.array_index_of([Float::NAN], Float::NAN))
+    items = [first, second]
+    refute HXRuby.array_remove(items, [1])
+    assert HXRuby.array_remove(items, second)
+    assert_equal 1, items.length
+    # The compiler passes the comparison when the static types prove it.
+    assert_equal(-1, HXRuby.array_index_of(["a"], +"a", nil, true))
+    assert_equal 0, HXRuby.array_index_of([first], second, nil, false)
+  end
+
   def test_stringify_matches_haxe_basics
     assert_equal "null", HXRuby.stringify(nil)
     assert_equal "true", HXRuby.stringify(true)
@@ -454,6 +494,37 @@ class HXRubyRuntimeTest < Minitest::Test
     refute HXRuby.is_of_type(-Float::INFINITY, Int)
     refute HXRuby.is_of_type("1", Int)
     assert HXRuby.is_of_type(1.0, Float_)
+  end
+
+  def test_checked_cast_passes_nil_and_matching_values_and_raises_the_haxe_error
+    instance = TestClassForTypeCheck.new
+
+    assert_same instance, HXRuby.checked_cast(instance, TestClassForTypeCheck)
+    assert_nil HXRuby.checked_cast(nil, TestClassForTypeCheck)
+    assert_nil HXRuby.checked_cast(nil, Int)
+    assert_equal 1.0, HXRuby.checked_cast(1.0, Int)
+
+    error = assert_raises(HxValueException) { HXRuby.checked_cast("text", Int) }
+    assert_equal "Class cast error", error.value
+    assert_raises(HxValueException) { HXRuby.checked_cast("text", TestClassForTypeCheck) }
+    assert_raises(HxValueException) { HXRuby.checked_cast(1.5, Int) }
+  end
+
+  def test_array_get_gives_nil_for_a_negative_index_of_an_array_only
+    assert_equal 2, HXRuby.array_get([1, 2], 1)
+    assert_nil HXRuby.array_get([1, 2], -1)
+    assert_nil HXRuby.array_get([1, 2], 2)
+    assert_equal "kept", HXRuby.array_get({ -1 => "kept" }, -1)
+  end
+
+  def test_array_write_index_refuses_a_negative_index_of_an_array_only
+    assert_equal 0, HXRuby.array_write_index(0)
+    assert_equal 3, HXRuby.array_write_index(3, [1])
+    assert_equal(-1, HXRuby.array_write_index(-1, {}))
+
+    error = assert_raises(HxValueException) { HXRuby.array_write_index(-2) }
+    assert_equal "Negative array index: -2", error.value
+    assert_raises(HxValueException) { HXRuby.array_write_index(-1, [1]) }
   end
 
   def test_type_get_class_distinguishes_haxe_instances_from_type_values

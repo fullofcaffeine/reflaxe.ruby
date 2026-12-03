@@ -22,5 +22,7 @@ class Main
     HygieneCases.run()
     StringConcatCases.run()
     LoopCaptureCases.run()
+    EqualityCases.run()
+    IndexAndCastCases.run()
   end
 end

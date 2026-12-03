@@ -50,6 +50,8 @@ class RubyASTPrinterTestMain {
 		var globalInterpolation = "#" + "$" + "danger";
 		eq("non-interpolating global-variable symbol", RubyASTPrinter.printExpr(RubySymbol(globalInterpolation)), ":\"\\#" + "$" + "danger\"");
 		eq("non-interpolating string", RubyASTPrinter.printExpr(RubyString("#{danger}")), "\"\\#{danger}\"");
+		eq("regexp literal", RubyASTPrinter.printExpr(RubyRegexp("\\A[\\t-\\r ]+")), "/\\A[\\t-\\r ]+/");
+		eq("regexp literal with an escaped slash", RubyASTPrinter.printExpr(RubyRegexp("a\\/b")), "/a\\/b/");
 		// The shared escaper is the single owner of Ruby string-literal quoting.
 		// Only interpolation prefixes are escaped, so a plain `#` stays idiomatic.
 		eq("shared escaper: interpolation prefixes", RubyStringLiteral.quote("a #{b} #@c #" + "$d # e"), "\"a \\#{b} \\#@c \\#" + "$d # e\"");
@@ -276,6 +278,9 @@ class RubyASTPrinterTestMain {
 		};
 		fails("exception runtime intent mismatch", () -> RubyASTPrinter.printExpr(RubyRuntimeCall(invalidExceptionRuntime, [])),
 			"requires ExceptionBoundarySemantics");
+		for (source in ["", "a/b", "a\\\\/b", "a\nb", "#{danger}"]) {
+			fails("regexp source " + source, () -> RubyASTPrinter.printExpr(RubyRegexp(source)), "regexp literal needs one-line source");
+		}
 		fails("declaration in expression", () -> RubyASTPrinter.printExpr(RubyBegin([RubyMethodDecl("nested", [], [RubyExprStatement(RubyNil)])])),
 			"declaration reached an executable");
 		fails("invalid rescue constant", () -> RubyASTPrinter.printExpr(RubyBeginRescue([], [{exceptionClasses: ["bad"], binding: null, body: []}])),

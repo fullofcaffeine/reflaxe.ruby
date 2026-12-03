@@ -8,6 +8,7 @@ package reflaxe.ruby.ast;
 	decisions.
 **/
 enum abstract RubyRuntimeHelper(String) {
+	var ArrayGet = "array_get";
 	var ArrayIndexOf = "array_index_of";
 	var ArrayInsert = "array_insert";
 	var ArrayJoin = "array_join";
@@ -17,7 +18,10 @@ enum abstract RubyRuntimeHelper(String) {
 	var ArraySlice = "array_slice";
 	var ArraySort = "array_sort";
 	var ArraySplice = "array_splice";
+	var ArrayWriteIndex = "array_write_index";
+	var CheckedCast = "checked_cast";
 	var DynamicAdd = "dynamic_add";
+	var DynamicEqual = "dynamic_equal?";
 	var ExceptionCaught = "caught";
 	var ExceptionWrap = "wrap";
 	var IsOfType = "is_of_type";
@@ -69,6 +73,7 @@ enum abstract RubyRuntimeHelper(String) {
 /** Why target execution needs one compiler-selected compatibility helper. **/
 enum RubyRuntimeIntent {
 	ArraySemantics;
+	EqualitySemantics;
 	ExceptionBoundarySemantics;
 	IteratorCompatibility;
 	NumericSemantics;
@@ -115,15 +120,17 @@ class RubyRuntimePlan {
 		validate(use);
 		return switch (use.helper) {
 			case RubyRuntimeHelper.ExceptionCaught | RubyRuntimeHelper.ExceptionWrap: "HxException";
-			case RubyRuntimeHelper.ArrayIndexOf | RubyRuntimeHelper.ArrayInsert | RubyRuntimeHelper.ArrayJoin | RubyRuntimeHelper.ArrayLastIndexOf | RubyRuntimeHelper.ArrayRemove | RubyRuntimeHelper.ArrayResize | RubyRuntimeHelper.ArraySlice | RubyRuntimeHelper.ArraySort | RubyRuntimeHelper.ArraySplice | RubyRuntimeHelper.DynamicAdd | RubyRuntimeHelper.IsOfType | RubyRuntimeHelper.Iterator | RubyRuntimeHelper.KeyValueIterator | RubyRuntimeHelper.MathDivide | RubyRuntimeHelper.MathRemainder | RubyRuntimeHelper.NativeIterator | RubyRuntimeHelper.ParseFloat | RubyRuntimeHelper.ParseInt | RubyRuntimeHelper.ReflectCallMethod | RubyRuntimeHelper.ReflectCompare | RubyRuntimeHelper.ReflectCompareMethods | RubyRuntimeHelper.ReflectCopy | RubyRuntimeHelper.ReflectDeleteField | RubyRuntimeHelper.ReflectField | RubyRuntimeHelper.ReflectFields | RubyRuntimeHelper.ReflectGetProperty | RubyRuntimeHelper.ReflectHasField | RubyRuntimeHelper.ReflectIsEnumValue | RubyRuntimeHelper.ReflectIsFunction | RubyRuntimeHelper.ReflectIsObject | RubyRuntimeHelper.ReflectMakeVarArgs | RubyRuntimeHelper.ReflectSetField | RubyRuntimeHelper.ReflectSetProperty | RubyRuntimeHelper.SetField | RubyRuntimeHelper.StringCharAt | RubyRuntimeHelper.StringCharCodeAt | RubyRuntimeHelper.StringCompare | RubyRuntimeHelper.StringIndexOf | RubyRuntimeHelper.StringLastIndexOf | RubyRuntimeHelper.StringSplit | RubyRuntimeHelper.StringSubstr | RubyRuntimeHelper.StringSubstring | RubyRuntimeHelper.StringToolsFastCodeAt | RubyRuntimeHelper.StringToolsIsEof | RubyRuntimeHelper.StringToolsIsSpace | RubyRuntimeHelper.StringToolsLpad | RubyRuntimeHelper.StringToolsRpad | RubyRuntimeHelper.StringUtf16KeyValueUnits | RubyRuntimeHelper.StringUtf16Units | RubyRuntimeHelper.Stringify:
+			case RubyRuntimeHelper.ArrayGet | RubyRuntimeHelper.ArrayIndexOf | RubyRuntimeHelper.ArrayInsert | RubyRuntimeHelper.ArrayJoin | RubyRuntimeHelper.ArrayLastIndexOf | RubyRuntimeHelper.ArrayRemove | RubyRuntimeHelper.ArrayResize | RubyRuntimeHelper.ArraySlice | RubyRuntimeHelper.ArraySort | RubyRuntimeHelper.ArraySplice | RubyRuntimeHelper.ArrayWriteIndex | RubyRuntimeHelper.CheckedCast | RubyRuntimeHelper.DynamicAdd | RubyRuntimeHelper.DynamicEqual | RubyRuntimeHelper.IsOfType | RubyRuntimeHelper.Iterator | RubyRuntimeHelper.KeyValueIterator | RubyRuntimeHelper.MathDivide | RubyRuntimeHelper.MathRemainder | RubyRuntimeHelper.NativeIterator | RubyRuntimeHelper.ParseFloat | RubyRuntimeHelper.ParseInt | RubyRuntimeHelper.ReflectCallMethod | RubyRuntimeHelper.ReflectCompare | RubyRuntimeHelper.ReflectCompareMethods | RubyRuntimeHelper.ReflectCopy | RubyRuntimeHelper.ReflectDeleteField | RubyRuntimeHelper.ReflectField | RubyRuntimeHelper.ReflectFields | RubyRuntimeHelper.ReflectGetProperty | RubyRuntimeHelper.ReflectHasField | RubyRuntimeHelper.ReflectIsEnumValue | RubyRuntimeHelper.ReflectIsFunction | RubyRuntimeHelper.ReflectIsObject | RubyRuntimeHelper.ReflectMakeVarArgs | RubyRuntimeHelper.ReflectSetField | RubyRuntimeHelper.ReflectSetProperty | RubyRuntimeHelper.SetField | RubyRuntimeHelper.StringCharAt | RubyRuntimeHelper.StringCharCodeAt | RubyRuntimeHelper.StringCompare | RubyRuntimeHelper.StringIndexOf | RubyRuntimeHelper.StringLastIndexOf | RubyRuntimeHelper.StringSplit | RubyRuntimeHelper.StringSubstr | RubyRuntimeHelper.StringSubstring | RubyRuntimeHelper.StringToolsFastCodeAt | RubyRuntimeHelper.StringToolsIsEof | RubyRuntimeHelper.StringToolsIsSpace | RubyRuntimeHelper.StringToolsLpad | RubyRuntimeHelper.StringToolsRpad | RubyRuntimeHelper.StringUtf16KeyValueUnits | RubyRuntimeHelper.StringUtf16Units | RubyRuntimeHelper.Stringify:
 				"HXRuby";
 		}
 	}
 
 	static function intentFor(helper:RubyRuntimeHelper):RubyRuntimeIntent {
 		return switch (helper) {
-			case RubyRuntimeHelper.ArrayIndexOf | RubyRuntimeHelper.ArrayInsert | RubyRuntimeHelper.ArrayJoin | RubyRuntimeHelper.ArrayLastIndexOf | RubyRuntimeHelper.ArrayRemove | RubyRuntimeHelper.ArrayResize | RubyRuntimeHelper.ArraySlice | RubyRuntimeHelper.ArraySort | RubyRuntimeHelper.ArraySplice:
+			case RubyRuntimeHelper.ArrayGet | RubyRuntimeHelper.ArrayIndexOf | RubyRuntimeHelper.ArrayInsert | RubyRuntimeHelper.ArrayJoin | RubyRuntimeHelper.ArrayLastIndexOf | RubyRuntimeHelper.ArrayRemove | RubyRuntimeHelper.ArrayResize | RubyRuntimeHelper.ArraySlice | RubyRuntimeHelper.ArraySort | RubyRuntimeHelper.ArraySplice | RubyRuntimeHelper.ArrayWriteIndex:
 				ArraySemantics;
+			case RubyRuntimeHelper.DynamicEqual:
+				EqualitySemantics;
 			case RubyRuntimeHelper.ExceptionCaught | RubyRuntimeHelper.ExceptionWrap:
 				ExceptionBoundarySemantics;
 			case RubyRuntimeHelper.Iterator | RubyRuntimeHelper.KeyValueIterator | RubyRuntimeHelper.NativeIterator:
@@ -136,7 +143,7 @@ class RubyRuntimePlan {
 				ReflectionSemantics;
 			case RubyRuntimeHelper.StringCharAt | RubyRuntimeHelper.StringCharCodeAt | RubyRuntimeHelper.StringCompare | RubyRuntimeHelper.StringIndexOf | RubyRuntimeHelper.StringLastIndexOf | RubyRuntimeHelper.StringSplit | RubyRuntimeHelper.StringSubstr | RubyRuntimeHelper.StringSubstring | RubyRuntimeHelper.StringToolsFastCodeAt | RubyRuntimeHelper.StringToolsIsEof | RubyRuntimeHelper.StringToolsIsSpace | RubyRuntimeHelper.StringToolsLpad | RubyRuntimeHelper.StringToolsRpad | RubyRuntimeHelper.StringUtf16KeyValueUnits | RubyRuntimeHelper.StringUtf16Units:
 				StringSemantics;
-			case RubyRuntimeHelper.IsOfType:
+			case RubyRuntimeHelper.CheckedCast | RubyRuntimeHelper.IsOfType:
 				TypeSemantics;
 		}
 	}
