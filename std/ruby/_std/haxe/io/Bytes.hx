@@ -6,6 +6,12 @@ package haxe.io;
 	The byte store is intentionally modeled as an `Array<Int>` so ordinary Haxe
 	std code such as `BytesBuffer` can compile first and Ruby-specific binary
 	read helpers can delegate to Ruby's native `Array#pack`/`String#unpack1`.
+
+	Text crosses this class as UTF-8, as on the other Haxe targets: `ofString`
+	stores the UTF-8 bytes of the string (not one entry per character), and
+	`getString`/`toString` decode UTF-8 bytes back to a string. `Base64`, `Md5`,
+	`Sha1`, `BytesBuffer`, `Input`, and `Output` depend on that. The `encoding`
+	argument is accepted for source compatibility; only UTF-8 is implemented.
 **/
 class Bytes {
 	public var length(default, null):Int;
@@ -22,7 +28,10 @@ class Bytes {
 	}
 
 	public static function ofString(value:String, ?encoding:Encoding):Bytes {
-		return new Bytes(value.length, [for (i in 0...value.length) value.charCodeAt(i)]);
+		// `String#bytes` gives the stored bytes: the UTF-8 encoding of a Haxe
+		// string, or the raw bytes of a binary Ruby string such as Zlib output.
+		var data:Array<Int> = untyped __ruby__("{0}.bytes", value);
+		return new Bytes(data.length, data);
 	}
 
 	public function get(pos:Int):Int {
@@ -55,7 +64,7 @@ class Bytes {
 		if (pos < 0 || len < 0 || pos + len > length) {
 			throw Error.OutsideBounds;
 		}
-		return sub(pos, len).toString();
+		return decode(data.slice(pos, pos + len));
 	}
 
 	public function getInt32(pos:Int):Int {
@@ -86,10 +95,15 @@ class Bytes {
 	}
 
 	public function toString():String {
-		var out = "";
-		for (byte in data) {
-			out += String.fromCharCode(byte);
-		}
-		return out;
+		return decode(data);
+	}
+
+	/**
+		Decodes UTF-8 bytes to a string. A byte sequence that is not valid UTF-8
+		becomes U+FFFD, as on the JavaScript target; an invalid Ruby string would
+		raise later in an unrelated String operation.
+	**/
+	static function decode(bytes:Array<Int>):String {
+		return untyped __ruby__("{0}.pack('C*').force_encoding(Encoding::UTF_8).scrub", bytes);
 	}
 }

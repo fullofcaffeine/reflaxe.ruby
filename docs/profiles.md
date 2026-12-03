@@ -122,6 +122,95 @@ compiler wraps `haxe.Int32` results at 32 bits in both profiles. The
 differential fixtures `int_overflow_wrap` and `int_modulo_sign` check these
 rules against the interpreter.
 
+## Equality
+
+Haxe `==` compares arrays, structures, class instances, and enum values that
+carry arguments by identity. Ruby `Array#==`, `Hash#==`, and `Data#==` compare
+contents. Both profiles use the Haxe rule, because a `true` result for two
+separate values is a wrong answer and not a Ruby convention:
+
+- Where the static type proves a reference type (`Array`, a structure, a
+  Haxe-owned class or interface, `Map`), `a == b` is `a.equal?(b)`.
+- Where it proves a value type (`Int`, `Float`, `Bool`, `String`, an enum
+  without constructor arguments, a function), `a == b` stays Ruby `==`. A
+  comparison with `null` or with a constructor without arguments, such as
+  `shape == Dot`, also stays `==`.
+- Only `Dynamic` operands, type parameters, and two values of an enum that has
+  constructors with arguments call `HXRuby.dynamic_equal?`. It compares a Ruby
+  `Array`, a `Hash`, and an enum value with arguments by identity, and uses
+  Ruby `==` for all other values.
+- `Array.indexOf`, `lastIndexOf`, `remove`, and `contains` use the same rule.
+  `contains` stays `include?` for value types and becomes
+  `any? { |item| item.equal?(needle) }` for reference types.
+
+Ruby-owned types keep Ruby `==` in both profiles: extern classes, `ruby.*` and
+`rails.*` std types, classes with `@:rubyNoEmit` or a `@:rails*` artifact
+metadata, and Haxe classes that extend one of them. An ActiveRecord model
+therefore still compares by primary key. A Ruby `Array` or `Hash` that reaches
+Haxe code as `Dynamic` compares by identity; give it an extern type or compare
+its fields when a comparison of contents is needed.
+
+One case is outside the rule because Haxe does not specify it: two closures
+of one bound method (`a.method == a.method`) are equal in Ruby and not in the
+interpreter. Use `Reflect.compareMethods` for that comparison. The
+differential fixture `area_reference_equality` checks the rule against the
+interpreter.
+
+## Array Index and Checked Cast
+
+Both profiles keep the Haxe result for a negative array index and for
+`cast(value, Type)`. The Ruby result would be a wrong value with no error, so
+`ruby_first` does not keep it.
+
+- A read at a negative index gives `null`. Ruby would count from the end. A
+  read past the end gives `null` in both languages.
+- A write at a negative index throws the String `Negative array index: -1`.
+  Ruby would replace an element counted from the end.
+- `cast(value, Type)` gives the value back when it is `null` or of the type,
+  and throws the String `Class cast error` otherwise. It uses the type test of
+  `Std.isOfType`, so a whole-number `Float` passes `cast(value, Int)`. The
+  unchecked form `cast value` stays free of a runtime check.
+
+The generated Ruby stays `array[index]` when the compiler can prove that the
+index is not negative: a literal, a length, a local that only holds such values
+(a loop counter), sums and products of those, `array[array.length - 1]`, and a
+local that is never reassigned after the code compared it with a constant
+(`if (i < 0) return;` or `if (i >= 0) ...`). In other cases a read is `index < 0 ? nil : array[index]` for plain names or
+`HXRuby.array_get(array, index)`, and a write is
+`array[HXRuby.array_write_index(index)] = value`. A cast to a class that the
+static type already has, or to a `@:rubyNoEmit` type, emits no check.
+
+A value typed `Dynamic` can hold a Ruby `Hash`, where a negative Integer is a
+plain key, so the helpers refuse a negative index only when the receiver is an
+`Array`. A write to a `Dynamic` receiver that is not a local or a `this` field
+keeps the plain Ruby write. Write `array[array.length - 1]` for the last
+element; it is portable and stays plain Ruby.
+
+The differential fixture `area_cast_index` checks these rules against the
+interpreter.
+
+## Text Output And Trimming
+
+Two std functions have a Ruby method that is the natural spelling and that
+differs from Haxe in one edge case. `ruby_first` keeps the Ruby method;
+`portable` keeps the Haxe result.
+
+- `Sys.println(text)`: Haxe writes the text and then one newline, always. Ruby
+  `puts` adds no newline when the text already ends in one, so
+  `Sys.println("a\n")` prints one line break in `ruby_first` and two in
+  `portable`. `ruby_first` emits `puts(text)`. `portable` emits `puts(text)`
+  only when the compiler can prove that the text does not end in a newline (a
+  literal, a number, a `Bool`), and `print(text, "\n")` otherwise.
+- `StringTools.trim`, `ltrim`, and `rtrim`: Haxe removes the characters 9 to 13
+  and the space. Ruby `strip`, `lstrip`, and `rstrip` remove NUL too, so
+  `StringTools.trim("x\x00")` is `"x"` in `ruby_first` and keeps the NUL in
+  `portable`. `ruby_first` emits the Ruby method. `portable` emits
+  `gsub(/\A[\t-\r ]+|[\t-\r ]+\z/, "")` (or the one-sided `sub`).
+
+A function value such as `var f = StringTools.trim` or `Sys.println` follows
+the same rule as a direct call. The differential fixture
+`std_println_trim_profile` checks both rules against the interpreter.
+
 ## Why There Is No `metal` Profile
 
 Rust and Go use `metal` because those targets have a meaningful native-performance contract: typed native surfaces, stricter fallback policy, runtime minimization, and measurable hot-path lowering.

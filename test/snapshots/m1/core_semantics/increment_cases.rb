@@ -28,7 +28,7 @@ class IncrementCases
   def self.run()
     values = [10, 20, 30]
     old = begin
-      step_index = IncrementCases.next_index()
+      step_index = HXRuby.array_write_index(IncrementCases.next_index())
       step_previous = values[step_index]
       values[step_index] = (step_previous + 1)
       step_previous
@@ -36,12 +36,12 @@ class IncrementCases
     puts(HXRuby.stringify(((((("postfix index call: old=" + HXRuby.stringify(old)) + " values=") + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
     IncrementCases.calls = 0
     now = begin
-      step_index__hx1 = IncrementCases.next_index()
+      step_index__hx1 = HXRuby.array_write_index(IncrementCases.next_index())
       values[step_index__hx1] = (values[step_index__hx1] + 1)
     end
     puts(HXRuby.stringify(((((("prefix index call: now=" + HXRuby.stringify(now)) + " values=") + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
     IncrementCases.calls = 0
-    step_index__hx2 = IncrementCases.next_index()
+    step_index__hx2 = HXRuby.array_write_index(IncrementCases.next_index())
     values[step_index__hx2] = (values[step_index__hx2] - 1)
     puts(HXRuby.stringify(((("statement index call: values=" + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
     cursor = 0
@@ -75,7 +75,7 @@ class IncrementCases
     IncrementCases.calls = 0
     old = begin
       step_receiver = IncrementCases.box().items
-      step_index__hx6 = IncrementCases.next_index()
+      step_index__hx6 = HXRuby.array_write_index(IncrementCases.next_index())
       step_previous__hx2 = step_receiver[step_index__hx6]
       step_receiver[step_index__hx6] = (step_previous__hx2 + 1)
       step_previous__hx2

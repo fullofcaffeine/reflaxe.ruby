@@ -175,7 +175,7 @@ class RubyPlaceLowering {
 	**/
 	static function isRepeatable(expr:RubyExpr):Bool {
 		return switch (expr) {
-			case RubyNil | RubyBool(_) | RubyInt(_) | RubyFloat(_) | RubyString(_) | RubySymbol(_) | RubyLocal(_) | RubyConstantPath(_):
+			case RubyNil | RubyBool(_) | RubyInt(_) | RubyFloat(_) | RubyString(_) | RubySymbol(_) | RubyRegexp(_) | RubyLocal(_) | RubyConstantPath(_):
 				true;
 			case RubyMember(receiver, _):
 				isRepeatable(receiver);
