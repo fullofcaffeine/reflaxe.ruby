@@ -1,8 +1,8 @@
 # RailsHx migration adoption authority
 
-Status: accepted contract. The bounded inventory, private closed parser, and
-no-write compiler dry-run are implemented. Database parity proof and ownership
-transfer are not implemented.
+Status: accepted contract. The bounded inventory, private closed parser,
+no-write compiler dry-run, and SQLite database parity gate are implemented.
+Ownership transfer is not implemented.
 
 This contract defines how RailsHx can inspect and prepare one Rails-owned
 migration for review. It does not authorize broad migration import, history
@@ -109,6 +109,14 @@ can occur in either order. It preserves their source order. It rejects unknown
 options, duplicate options, splats, arrays, computed values, and overloaded
 call shapes.
 
+One admitted form cannot be adopted yet. The parser accepts an explicit
+`null: true` on `add_column`, but the compiler omits that option because it is
+the Rails default. The generated Ruby then does not parse back to the same
+normalized operation, and the dry-run stops with "generated Ruby operations
+differ from the admitted source". Rails treats the two forms alike, so this is
+a refusal and not a behavior difference. The parity gate keeps one fixture for
+it under `migrations/refused_round_trip`.
+
 This catalog exists to prove one tracer migration. Later work can add one
 operation shape at a time with focused static and runtime evidence.
 
@@ -132,13 +140,16 @@ RailsHx supports every Rails 7.1 migration form.
 
 | Profile | Initial role | Publication state |
 | --- | --- | --- |
-| ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.3.1 and SQLite `sqlite3` 2.9.6 | Static round trip and first behavioral oracle | Static dry-run qualified; database behavior is not qualified until the SQLite tracer passes |
+| ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.4.1 and the `sqlite3` gem 2.10.2 | Static round trip and first behavioral oracle | Static dry-run qualified; database behavior qualified for the parity fixtures only |
 | ActiveRecord migration 7.1 with PostgreSQL | Later adapter oracle | Disabled and unclaimed |
 | ActiveRecord migration 7.1 with MySQL | Later adapter oracle | Disabled and unclaimed |
 
-The SQLite profile separates source compatibility from execution. Rails 8.1.3.1
-executes a migration that declares the 7.1 compatibility API. A portable claim
-requires separate PostgreSQL and MySQL proof with exact pins.
+The SQLite profile separates source compatibility from execution. Rails 8.1.4.1
+executes a migration that declares the 7.1 compatibility API. The versions come
+from the reference bundle lock at `examples/todoapp_rails/build/rails`, which
+the parity gate uses. The gate stops if that bundle does not provide the Rails
+version in `lib/hxruby/support_matrix.json`. A portable claim requires separate
+PostgreSQL and MySQL proof with exact pins.
 
 ## Dry-run contract
 
@@ -220,6 +231,76 @@ databases. The test compares:
 The static round trip and runtime comparison are independent oracles. A parser
 snapshot or generated-text golden alone cannot qualify adoption behavior.
 
+### SQLite parity gate
+
+`npm run test:migration-adoption-parity` is the runtime comparison. It is
+mandatory in `npm run test:rails-runtime`, which CI runs on each supported Ruby
+branch. Without the reference bundle it prints a skip message; `REQUIRE_RAILS=1`
+installs the bundle and makes every failure fatal.
+
+The fixtures are in `test/fixtures/migration_adoption_sqlite_parity`. The gate
+builds three small Rails applications under
+`test/.generated/migration_adoption_sqlite_parity` and deletes them before each
+run:
+
+| Application | Contents |
+| --- | --- |
+| `original` | A Rails-owned baseline migration and the four original catalog migrations |
+| `adopted` | The same baseline, the Haxe from the dry-run, and the `db/migrate` files that one ordinary compile emits from that Haxe |
+| `refused` | Four migrations that adoption must reject |
+
+The four adopted migrations cover the tracer, `add_column` alone, `add_index`
+alone, and one ordering case. The `add_column` case has no options, a default
+alone, an empty default, both options in the other order, and a default with
+quotes, a backslash, a non-ASCII letter, and `#{`. The ordering case alternates
+between two tables and has two indexes that need a column from an earlier call
+in the same migration.
+
+The gate does these steps:
+
+1. Reject each migration in `refused`. Three stop in the parser with the
+   expected diagnostic code, and a compiler stand-in proves that compilation
+   did not start. One stops at the round trip. The application tree does not
+   change and no database file exists afterwards.
+2. Run the dry-run for each migration in `original` and check that the
+   application did not change.
+3. Compile the Haxe output into `adopted`. The emitted bytes must equal the
+   generated Ruby and digest from the dry-run, and must differ from the
+   original file.
+4. Run the same `bin/rails` task in both applications and compare them after
+   each one: the baseline, each migration in timestamp order, a second
+   `db:migrate`, `db:migrate:redo`, one `db:rollback` for each adopted
+   migration, and a last `db:migrate`.
+
+After each task the gate reads both databases with the `sqlite3` gem, not with
+ActiveRecord. It compares these values:
+
+- `sqlite_master` rows, `PRAGMA table_info`, `PRAGMA index_list`, and
+  `PRAGMA index_info` for each table;
+- each row of the two data tables;
+- the versions in `schema_migrations`;
+- the bytes of the `db/schema.rb` that Rails wrote; and
+- which migrations Rails reported, and in which direction.
+
+No compared value depends on the run. The gate leaves out the rows of the Rails
+bookkeeping tables, because they hold timestamps. It also leaves out the call
+lines that Rails prints, because adoption writes options in one fixed order.
+
+Absolute checks keep the comparison from passing when both sides do nothing.
+They cover the `status` column and index, the defaults in an existing row and
+in a new row, the unchanged database after the second `db:migrate`, and the
+baseline schema, `db/schema.rb`, and rows after the full rollback.
+
+The gate does not prove these things:
+
+- behavior on PostgreSQL, MySQL, or another SQLite adapter version;
+- behavior on large tables, under concurrent writes, or with locks;
+- failure parity, such as a required column without a default on a table that
+  has rows;
+- any operation, option, or column type outside the catalog;
+- adoption of a migration that has an explicit `null: true`; or
+- ownership transfer, which does not exist.
+
 ## Future ownership handoff
 
 A future transfer must require the reviewed candidate identifier and source
@@ -253,9 +334,10 @@ applies even when the Haxe source and original candidate digest did not change.
 ## Claim boundary
 
 The focused parser and real compiler tracer justify one private, closed grammar
-and one deterministic no-write dry-run for the two-operation catalog. They do
-not prove database behavior, adapter parity, recoverable ownership transfer, or
-broad migration adoption.
+and one deterministic no-write dry-run for the two-operation catalog. The
+SQLite parity gate adds database behavior for its fixtures on one exact Rails
+and `sqlite3` pair. Together they do not prove adapter parity, recoverable
+ownership transfer, or broad migration adoption.
 
 Public documentation must avoid broad phrases such as "infer migration
 history" or "import Rails migrations." Each future claim must name its exact
