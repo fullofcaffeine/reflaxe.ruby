@@ -316,7 +316,10 @@ class RailsOutputOwnership {
 				output: entry.output,
 				kind: entry.kind,
 				source: entry.source,
-				sha256: haxe.crypto.Sha256.encode(entry.content)
+				// Hash the UTF-8 bytes that reach the disk. `Sha256.encode` hashes
+				// character codes, so one non-ASCII character in a view gave a
+				// checksum that `hxruby:check` could not match.
+				sha256: haxe.crypto.Sha256.make(haxe.io.Bytes.ofString(entry.content)).toHex()
 			});
 		}
 		next.sort((a, b) -> compareStrings(a.output, b.output));

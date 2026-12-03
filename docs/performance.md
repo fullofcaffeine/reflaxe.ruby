@@ -43,6 +43,23 @@ debouncing each affected HXML target. Those rebuilds remain direct Haxe
 invocations; a future managed `haxe --wait` claim needs separate lifecycle and
 performance evidence.
 
+A server that a developer starts by hand gives correct output, and
+`npm run test:warm-server-parity` proves that. The Ruby target does not use
+Reflaxe's partial generation on a server, because that generation dropped
+loader requires and kept the files of deleted types. One local sample of the
+todoapp server source (Apple Silicon, 2026-12-03, a busy machine, so treat the
+values as a ratio and not as a promise):
+
+| Compile | Time |
+| --- | --- |
+| Direct compile, no server | 6 to 10 s |
+| Server, one controller, view or model edited, whole program generated | 1.3 to 2.0 s |
+| Server, same edits, Reflaxe partial generation (wrong output) | 0.5 to 1.7 s |
+
+The whole-program generation costs about 0.7 s for each rebuild of this app.
+The server still saves the larger part: typing the compiler and the unchanged
+user modules.
+
 ## Profiling a Slow Compile
 
 The cheapest profile is Haxe's own timer table with per-function macro

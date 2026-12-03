@@ -88,6 +88,16 @@ compiler directly. The watcher optimizes the common loop by eliminating idle
 and duplicate compiles; it does not claim a persistent `haxe --wait` compiler
 server.
 
+A developer can still run a server by hand (`haxe --wait 6000`, then add
+`--connect 6000` to the compile command). The output is then the same as the
+output of a direct compile: the Ruby target generates the whole program on
+each compile, because `hx_loader.rb`, `run.rb`, the runtime file set, and
+`.railshx/manifest.json` depend on every type, and stale files are deleted only
+after a full generation. `npm run test:warm-server-parity` compares both
+outputs after adds, deletes, renames and body edits (see
+[`testing-strategy.md`](testing-strategy.md#warm-compile-server-parity)).
+Measured rebuild times are in [`performance.md`](performance.md).
+
 The sibling `haxe.elixir.codex` project demonstrates that a managed Haxe server
 can reduce warm compile work further, but it also owns port selection, toolchain
 shim compatibility, process-tree cleanup, crash recovery, stale-server
