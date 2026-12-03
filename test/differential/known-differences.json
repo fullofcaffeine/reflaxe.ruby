@@ -29,8 +29,9 @@
       "fixture": "target_static_define",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",
-      "reason": "#if static is true in the Ruby build, although Int, Float, and Bool default to null as on a dynamic target.",
-      "bead": "haxe_ruby-jlqg.18"
+      "intentional": true,
+      "doc": "docs/profiles.md#null-and-basic-types",
+      "reason": "Haxe 4.3 types a custom target with the static platform flag: #if static is true, and an inlined function does not replace a null Int, Float, or Bool argument with the parameter default. The values stay those of a dynamic target."
     },
     {
       "fixture": "std_println_trim_profile",

@@ -860,20 +860,32 @@ module HXRuby
   end
 
   def reflect_get_property(object, field)
-    getter = reflect_member_name(object, "get_#{field}")
+    getter = reflect_accessor_name(object, "get_", field)
     return object.public_send(getter) if !object.is_a?(Hash) && object&.respond_to?(getter)
 
     reflect_field(object, field)
   end
 
   def reflect_set_property(object, field, value)
-    setter = reflect_member_name(object, "set_#{field}")
+    setter = reflect_accessor_name(object, "set_", field)
     if !object.is_a?(Hash) && object&.respond_to?(setter)
       object.public_send(setter, value)
     else
       reflect_set_field(object, field, value)
     end
     value
+  end
+
+  # The Ruby name of the Haxe accessor `get_<field>` or `set_<field>`. A member
+  # that `__hx_ruby_names` lists keeps its Ruby name in the accessor: the field
+  # `_v` next to the property `v` is `_v`, and its accessor would be `get__v`.
+  # The default conversion gives `get_v`, the getter of the property `v`.
+  def reflect_accessor_name(object, prefix, field)
+    source_name = field.to_s
+    renamed = haxe_reflection_receiver?(object) ? reflect_renamed_members(object) : {}
+    return "#{prefix}#{renamed[source_name]}" if renamed.key?(source_name) && !renamed.key?("#{prefix}#{source_name}")
+
+    reflect_member_name(object, "#{prefix}#{source_name}")
   end
 
   def reflect_call_method(_object, function, args)
@@ -888,6 +900,10 @@ module HXRuby
     # A compiled class lists its static members by Haxe name. Its Ruby methods
     # would add `new`, `superclass`, and each method of a reopened Ruby module.
     return type_class_fields(object).sort if object.is_a?(Module) && haxe_type_field_metadata?(object)
+    # A String or an Array has one Haxe field. Other Ruby core values have none:
+    # their Ruby methods are not Haxe fields.
+    return ["length"] if object.is_a?(String) || object.is_a?(Array)
+    return [] if object.is_a?(Numeric) || object == true || object == false || function_value?(object)
     return reflect_instance_variable_fields(object) if haxe_type_field_metadata?(object.class)
 
     names = object.public_methods(false).map(&:to_s).reject { |name| name.end_with?("=") || name.start_with?("__hx_") }
