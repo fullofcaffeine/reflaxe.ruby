@@ -6,7 +6,7 @@
 			<main class="todo-shell">
 				<%= render partial: "todos/app_top_bar", locals: {current_user: current_user} %>
 				<% if flash[:alert].present? || flash[:notice].present? %>
-					<div class="<%= "app-flash is-" + (flash[:alert].present? ? "alert" : "notice") %>" role="status" aria-live="polite" data-railshx-server-flash>
+					<div class="<%= "app-flash is-#{(flash[:alert].present? ? "alert" : "notice")}" %>" role="status" aria-live="polite" data-railshx-server-flash>
 						<span>Session message</span>
 						<p><%= flash[:alert] || flash[:notice] %></p>
 					</div>

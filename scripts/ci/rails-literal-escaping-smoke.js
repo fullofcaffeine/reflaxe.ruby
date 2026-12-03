@@ -19,6 +19,11 @@
 //      unsanitized highlight) must reject a plain String expression, and the
 //      allowed forms in views.AllowedSinkView must compile. verify.rb renders
 //      that template to prove the SafeUrl.checked runtime allow-list.
+//   5. Value expressions (views.TemplateExpressionView): a String `+` with an
+//      Int, Bool, Float or null operand must render without a Ruby TypeError,
+//      and `${H.javascriptTag(...)}` as a child must render the Rails helper.
+//      A markup value or a call on a compile-time-only type inside a printed
+//      expression must fail to compile.
 
 const { existsSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -48,7 +53,13 @@ const rubyFiles = [
   "test/generated/models/hostile_literal_haxe_test.rb",
   "run.rb",
 ];
-for (const file of [...rubyFiles, "app/views/hostile/_literals.html.erb", "app/views/hostile/_hand_built.html.erb", "app/views/hostile/_allowed_sinks.html.erb"]) {
+for (const file of [
+  ...rubyFiles,
+  "app/views/hostile/_literals.html.erb",
+  "app/views/hostile/_hand_built.html.erb",
+  "app/views/hostile/_allowed_sinks.html.erb",
+  "app/views/hostile/_expressions.html.erb",
+]) {
   if (!existsSync(join(outputDir, file))) {
     fail(`Expected literal-escaping output file missing: ${file}`);
   }
@@ -137,6 +148,22 @@ for (const negative of [
     main: "InvalidSinkHelperFormActionMain",
     diagnostic: /Rails HHX URL attribute "action" cannot take an arbitrary String expression/,
     what: "a String expression in a form action inside a view-local helper",
+  },
+  {
+    // Printing a concatenation as one interpolated string keeps the URL rule.
+    main: "InvalidSinkHrefConcatMain",
+    diagnostic: /Rails HHX URL attribute "href" cannot take an arbitrary String expression/,
+    what: "a concatenation that starts with user data in href",
+  },
+  {
+    main: "InvalidExpressionMarkupValueMain",
+    diagnostic: /Rails HHX cannot print HtmlNode\.JavascriptTag \(H\.javascriptTag\) inside a text or attribute expression: .*Write it as child markup/,
+    what: "an H.* markup call inside an attribute expression",
+  },
+  {
+    main: "InvalidExpressionNoEmitCallMain",
+    diagnostic: /Rails HHX cannot print the call views\.CompileTimeLabels\.label inside a template expression: the type is compile-time-only \(@:rubyNoEmit\).*static view helper/,
+    what: "a static call on a compile-time-only type inside a template expression",
   },
 ]) {
   const result = compile(invalidOutputDir, {

@@ -69,6 +69,7 @@ import reflaxe.ruby.rails.RailsRouteDecl;
 import reflaxe.ruby.rails.RailsRouteTarget;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
+import reflaxe.ruby.rails.RailsTemplateExpressionLowering;
 import reflaxe.ruby.rails.RailsRouteManifest;
 import reflaxe.ruby.rails.RailsRoutesExtractor;
 import reflaxe.ruby.rails.RailsRoutesEmitter;
@@ -11100,12 +11101,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							Context.error("HtmlNode.ExprText expects one argument.", node.pos);
 							"";
 						} else {
-							var helperNode = templateViewHelperNode(params[0], scope);
-							if (helperNode != null) {
-								helperNode;
-							} else {
-								"<%= " + printTemplateExpr(params[0], scope) + " %>";
-							}
+							// An HtmlNode value is compile-time markup, so it is lowered as a
+							// child node (HHX tag, `H.*` call, or view helper), never printed.
+							isTemplateHtmlNodeType(params[0].t) ? lowerTemplateNode(params[0], scope) : "<%= " + printTemplateExpr(params[0], scope) + " %>";
 						}
 					case "Fragment":
 						if (params.length != 1) {
@@ -13154,8 +13152,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				"Time.now";
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (isStdStringCall(classRef.get(), fieldRef.get())):
 				printTemplateExpr(value, scope) + ".to_s";
-			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (actionViewFlashExpr(classRef.get(), fieldRef.get()) != null):
-				actionViewFlashExpr(classRef.get(), fieldRef.get());
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
+				if (RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()) != null):
+				RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get());
+			case TCall({expr: TField(_, FEnum(enumRef, ctor))}, _) | TField(_, FEnum(enumRef, ctor))
+				if (RailsTemplateExpressionLowering.rejectMarkup(enumRef, ctor, unwrapped.pos)):
+				"nil";
 			case TField(_, FStatic(_, fieldRef)):
 				var staticValue = templateStaticFieldString(fieldRef.get());
 				if (staticValue != null) {
@@ -13165,6 +13167,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				}
 			case TArray(target, index): printTemplateExpr(target, scope) + "[" + printTemplateExpr(index, scope) + "]";
 			case TArrayDecl(values): "[" + [for (value in values) printTemplateExpr(value, scope)].join(", ") + "]";
+			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
+				RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope), templateStaticString);
 			case TBinop(op, lhs, rhs): printTemplateExpr(lhs, scope) + " " + binopToRuby(op) + " " + printTemplateExpr(rhs, scope);
 			case TUnop(op, _, inner): unopToRuby(op) + printTemplateExpr(inner, scope);
 			case TField({expr: TLocal(v)}, access) if (scope.localObjectNames.exists(v.id)):
@@ -13180,10 +13184,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						helperExpr;
 					} else {
 						var classType = classRef.get();
-						var receiver = rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
+						var native = rubyNativeName(classType.meta);
+						var receiver = native ?? rubyClassConstantPath(classType);
 						var method = rubyFieldName(fieldRef.get().name, fieldRef.get().meta, classType);
 						var args = [for (param in params) printTemplateExpr(param, scope)].join(", ");
-						(receiver == "self" ? method : receiver + "." + method) + "(" + args + ")";
+						var hasRubyReceiver = native != null || classType.isExtern || !hasRubyNoEmit(classType.meta);
+						RailsTemplateExpressionLowering.rejectUnemittedCall(classType, fieldRef.get(), unwrapped.t, hasRubyReceiver,
+							unwrapped.pos) ? "nil" : (receiver == "self" ? method : receiver + "." + method) + "(" + args + ")";
 					}
 				}
 			case TCall({expr: TField(target, access)}, params):
@@ -13372,23 +13379,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// Rails DateHelper methods want Time-like Ruby values; template lowering
 		// keeps Haxe Date.now() typed while emitting the Rails-native Time.now.
 		return classType.pack.length == 0 && classType.name == "Date" && field.name == "now";
-	}
-
-	static function actionViewFlashExpr(classType:ClassType, field:haxe.macro.Type.ClassField):Null<String> {
-		// `rails.action_view.FlashMessages` is an extern authoring facade, not a
-		// runtime Ruby class. Lowering it here keeps app HHX typed while emitting
-		// the same `flash[:alert]` / `flash[:notice]` reads a Rails view would use.
-		if (classType.pack.join(".") != "rails.action_view" || classType.name != "FlashMessages") {
-			return null;
-		}
-		return switch (field.name) {
-			case "alert": "flash[:alert]";
-			case "notice": "flash[:notice]";
-			case "message": "flash[:alert] || flash[:notice]";
-			case "hasMessage": "flash[:alert].present? || flash[:notice].present?";
-			case "kind": "(flash[:alert].present? ? \"alert\" : \"notice\")";
-			case _: null;
-		}
 	}
 
 	static function haxeSourceLocalName(name:String):String {

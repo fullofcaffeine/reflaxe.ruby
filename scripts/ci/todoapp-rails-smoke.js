@@ -1372,7 +1372,7 @@ for (const expected of [
 
 const typedCard = readFileSync(join(outputDir, "app", "views", "todos", "_card.html.erb"), "utf8");
 for (const expected of [
-  '<section class="<%= ("card " + "typed-dashboard") %>">',
+  '<section class="<%= ("card typed-dashboard") %>">',
   '<span class="eyebrow"><%= eyebrow %></span>',
   "<h2><%= title %></h2>",
   "<%= body %>",
@@ -1503,8 +1503,8 @@ for (const expected of [
   '<%= form.select :role, [["Member", "member"], ["Maintainer", "maintainer"], ["Admin", "admin"], ["Guest", "guest"]], {selected: form_user.role}, {required: true} %>',
   '<%= form.password_field :password, placeholder: "password123", minlength: "6", autocomplete: "new-password", required: true %>',
   '<%= form_with url: user_path(user.id), scope: :user, method: "patch", local: true, class: "user-card-form", data: {turbo_frame: "_top"} do |form| %>',
-  '<%= form.email_field :email, id: "user_" + user.id.to_s + "_email", value: user.email, autocomplete: "email", required: true %>',
-  '<%= form.select :role, [["Member", "member"], ["Maintainer", "maintainer"], ["Admin", "admin"], ["Guest", "guest"]], {selected: user.role}, {id: "user_" + user.id.to_s + "_role", required: true} %>',
+  '<%= form.email_field :email, id: "user_#{user.id}_email", value: user.email, autocomplete: "email", required: true %>',
+  '<%= form.select :role, [["Member", "member"], ["Maintainer", "maintainer"], ["Admin", "admin"], ["Guest", "guest"]], {selected: user.role}, {id: "user_#{user.id}_role", required: true} %>',
   '<%= form_with url: user_path(user.id), scope: :user, method: "delete", local: true, class: "user-delete-form", data: {turbo_frame: "_top"} do |form| %>',
   '<%= form.submit "Remove user", type: "submit" %>',
   "<% users.each do |user| %>",

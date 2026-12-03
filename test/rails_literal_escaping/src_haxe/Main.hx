@@ -5,6 +5,7 @@ import test_haxe.models.HostileLiteralHaxeTest;
 import views.AllowedSinkView;
 import views.HandBuiltMarkupView;
 import views.HostileLiteralView;
+import views.TemplateExpressionView;
 
 // Regression fixture for the RailsHx literal-escaping contract.
 //
@@ -24,6 +25,8 @@ class Main {
 		var handBuilt:Class<HandBuiltMarkupView> = HandBuiltMarkupView;
 		var model:Class<HostileAccount> = HostileAccount;
 		var sinks:Class<AllowedSinkView> = AllowedSinkView;
-		Sys.println(view != null && migration != null && routes != null && test != null && handBuilt != null && model != null && sinks != null);
+		var expressions:Class<TemplateExpressionView> = TemplateExpressionView;
+		Sys.println(view != null && migration != null && routes != null && test != null && handBuilt != null && model != null && sinks != null
+			&& expressions != null);
 	}
 }
