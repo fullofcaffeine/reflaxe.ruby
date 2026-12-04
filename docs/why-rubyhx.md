@@ -817,9 +817,11 @@ facts.
 
 - **Build step.** Every change to Haxe source needs a compile before Rails
   sees it. One local sample of the reference app took 6 to 10 seconds for a
-  direct compile, and 1.3 to 2.0 seconds for each edit with a compile server
-  that the developer starts by hand. There is no managed incremental server
-  yet. See [Performance](performance.md).
+  direct compile. The dev watchers keep a managed `haxe --wait` server, so a
+  rebuild after an edit took about 2 to 4 seconds under heavy machine load;
+  one-shot builds, tests and CI stay direct. See
+  [Development Loop](railshx-development-loop.md) and
+  [Performance](performance.md).
 - **A second language.** The team must learn enough Haxe to own the source.
   Haxe has no open classes and no `method_missing`, and a DSL must be valid
   Haxe before a macro can read it. You still need Ruby, because the output,

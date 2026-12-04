@@ -61,14 +61,14 @@ On 2026-12-03 the owner set three product goals that now shape the order below:
 ## Now
 
 Pull requests in flight on 2026-12-04 (each with its bead; merge as CI turns
-green):
+green). Already merged that day: the README and `why-rubyhx` rewrite (#104),
+the examples index and headers (#106, `z3lb.11`), and the managed compile
+server in the dev watchers (#107, `o91i.3`).
 
 | Area | Work | Beads |
 | --- | --- | --- |
 | Rails mode | erased class values warn in 1.x; typed requires and static init under Zeitwerk | `jlqg.45`, `jlqg.43` |
-| Examples | index, mistake-prevented headers, "Try it" comments | `z3lb.11` |
 | Examples | todoapp migrations safe on populated data; model and docs true | `jlqg.72`, `5ef1.21` (part) |
-| Speed | managed `haxe --wait` in the dev watchers | `o91i.3` |
 | Speed | Rails std types on demand; generation hot spots | `o91i.10`, `o91i.7` |
 | Types | `Template.of(View)` carries the view's locals type | `jlqg.64` |
 | Diagnostics | model metadata errors positioned; cross-model association checks | `jlqg.65`, `jlqg.66` |

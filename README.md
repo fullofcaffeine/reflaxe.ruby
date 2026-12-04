@@ -131,6 +131,7 @@ classic ES modules with no bundler. See [Client JavaScript](docs/railshx-client-
 | Expose blocks, keywords, and methods to Ruby callers | [`examples/ruby_callable_abi`](examples/ruby_callable_abi) |
 | Install packages or generate an app | [Packages And Installation](docs/packages-and-installation.md) |
 
+Every example, with the mistake it prevents, is listed in [examples/README.md](examples/README.md).
 No all-at-once rewrite is required.
 
 ## Try It
