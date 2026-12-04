@@ -89,12 +89,21 @@ class TodoDraftContract {
 		return repeatedFormWhitespace.replace(trimmed, " ");
 	}
 
+	/**
+		Counts UTF-16 code units, the unit of a JavaScript string and of the HTML
+		`maxlength` attribute, with the same result on both targets.
+
+		Haxe fixes the unit of `String.length` per target: JavaScript counts
+		UTF-16 code units and Ruby counts code points
+		(docs/string-index-units.md). `StringTools.iterator` yields one code per
+		position on each target, so JavaScript yields the two halves of a
+		surrogate pair (each at most 0xFFFF) and Ruby yields one code above
+		0xFFFF. Counting such a code as two gives the UTF-16 length on both.
+	**/
 	static function utf16Length(value:String):Int {
-		var iterator = StringTools.iterator(value);
 		var length = 0;
-		while (iterator.hasNext()) {
-			iterator.next();
-			length++;
+		for (code in StringTools.iterator(value)) {
+			length += code > 0xFFFF ? 2 : 1;
 		}
 		return length;
 	}

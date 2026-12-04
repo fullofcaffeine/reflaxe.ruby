@@ -27,7 +27,7 @@ x.addChar(0x1F47D);
 x.toString() == "👽";
 var x = new StringBuf();
 
-#if utf16
+#if (utf16 && !ruby)
 x.addSub("a👽b", 1, 2);
 #else
 x.addSub("a👽b", 1, 1);

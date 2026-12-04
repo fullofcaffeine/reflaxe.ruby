@@ -1,0 +1,11 @@
+--- a/StringTools.unit.hx
++++ b/StringTools.unit.hx
+@@ -139,7 +139,7 @@ StringTools.isEof(0) == true;
+ var s = 'zя𠜎';
+ #if !(target.unicode)
+ var expectedCodes = [122, 209, 143, 240, 160, 156, 142];
+-#elseif utf16
++#elseif (utf16 && !ruby)
+ var expectedCodes = [122, 1103, 55361, 57102];
+ #else
+ var expectedCodes = [122, 1103, 132878];

@@ -86,8 +86,10 @@ priority bounds, and deterministic multi-error ordering.
 
 Only the pure middle is shared. Tiny target entrypoints own stdout; Rails owns
 params, persistence, transactions, and presentation; JavaScript owns DOM,
-storage, and network effects. The title limit explicitly follows Haxe UTF-16
-units, and the writer is one-way over a closed typed result. These edges are part
+storage, and network effects. The title limit explicitly counts UTF-16 code
+units on both targets (Ruby `String.length` counts code points; see
+`docs/string-index-units.md`), and the writer is one-way over a closed typed
+result. These edges are part
 of the contract rather than portability assumptions.
 
 ## Rendering Strategy Comparison

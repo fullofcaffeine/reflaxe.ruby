@@ -57,7 +57,7 @@ active unitstd lane, but it is deliberately not a full baseline.
 The active inventory is pinned to official Haxe 4.3.7 commit
 `e0b355c6be312c1b17382603f018cf52522ec651`. Of 67 official `unitstd` files, 44
 are active in this bounded lane and 23 are explicitly inactive. One active
-fixture is byte-identical, 37 are formatter-only adaptations, and six are
+fixture is byte-identical, 34 are formatter-only adaptations, and nine are
 Ruby-lane adaptations with reasons, owners, and reviewable patches. Exact
 upstream/local/diff hashes and 2,264 post-macro active assertion identities are
 checked by `npm run test:unitstd-provenance`. Inactive, adapted, and

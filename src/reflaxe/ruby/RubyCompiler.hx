@@ -3644,11 +3644,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case ["StringTools", "isEof"]:
 				hxrubyCall(RubyRuntimeHelper.StringToolsIsEof, [compileParam(params, 0)]);
 			case ["StringTools", "iterator"]:
-				hxrubyCall(RubyRuntimeHelper.NativeIterator, [hxrubyCall(RubyRuntimeHelper.StringUtf16Units, [compileParam(params, 0)])]);
+				hxrubyCall(RubyRuntimeHelper.NativeIterator, [RubyCall(compileParam(params, 0), "codepoints", [])]);
 			case ["StringTools", "keyValueIterator"]:
-				hxrubyCall(RubyRuntimeHelper.NativeIterator, [
-					hxrubyCall(RubyRuntimeHelper.StringUtf16KeyValueUnits, [compileParam(params, 0)])
-				]);
+				hxrubyCall(RubyRuntimeHelper.KeyValueIterator, [RubyCall(compileParam(params, 0), "codepoints", [])]);
 			case _:
 				null;
 		}
