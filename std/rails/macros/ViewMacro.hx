@@ -74,10 +74,14 @@ class ViewMacro {
 						validateExternalTemplateExists(value, path.pos);
 						normalizeRenderPath(value);
 					case _:
-						throw "ViewMacro.renderTemplate expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument.";
+						Context.error("ViewMacro.renderTemplate expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument.",
+							template.pos);
+						"";
 				}
 			case _:
-				throw "ViewMacro.renderTemplate expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument.";
+				Context.error("ViewMacro.renderTemplate expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument.",
+					template.pos);
+				"";
 		}
 	}
 
@@ -90,7 +94,8 @@ class ViewMacro {
 				validateTemplatePath(value, path.pos, "Layout.named");
 				normalizeLayoutPath(value);
 			case _:
-				throw "ViewMacro.renderTemplateWithLayout layout expects Template.layout(ViewClass) or Layout.named(\"path\").";
+				Context.error("ViewMacro.renderTemplateWithLayout layout expects Template.layout(ViewClass) or Layout.named(\"path\").", layout.pos);
+				"";
 		}
 	}
 
@@ -142,10 +147,11 @@ class ViewMacro {
 		switch (locals.expr) {
 			case EObjectDecl(fields):
 				if (fields.length == 0) {
-					throw "ViewMacro.renderTemplate locals must include at least one named local.";
+					Context.error("ViewMacro.renderTemplate locals must include at least one named local. Pass an object literal such as {todo: todo}.",
+						locals.pos);
 				}
 			case _:
-				throw "ViewMacro.renderTemplate locals must be an object literal so Rails local names are explicit.";
+				Context.error("ViewMacro.renderTemplate locals must be an object literal so Rails local names are explicit.", locals.pos);
 		}
 	}
 
@@ -186,7 +192,9 @@ class ViewMacro {
 	static function extractString(expr:Expr, message:String):String {
 		return switch (expr.expr) {
 			case EConst(CString(value, _)): value;
-			case _: throw message;
+			case _:
+				Context.error(message, expr.pos);
+				"";
 		}
 	}
 

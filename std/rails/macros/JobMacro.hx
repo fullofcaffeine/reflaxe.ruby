@@ -10,7 +10,8 @@ class JobMacro {
 		var pos = Context.currentPos();
 		var perform = findPerform(fields);
 		if (perform == null) {
-			throw "@:railsJob classes must define an instance perform(...) method.";
+			Context.error("@:railsJob classes must define an instance perform(...) method. Add `public function perform(...):Void` to this class.",
+				Context.getLocalClass().get().pos);
 		}
 		addEnqueueStub(fields, "performLater", "perform_later", perform, macro :rails.active_job.Base, false, pos);
 		var performNowReturn = performReturnType(perform);

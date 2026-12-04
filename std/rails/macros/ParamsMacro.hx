@@ -65,7 +65,8 @@ class ParamsMacro {
 				}
 				specs;
 			case _:
-				throw "ParamsMacro.requirePermit expects an array literal of field names or nested permit specs.";
+				Context.error("ParamsMacro.requirePermit expects an array literal of field names or nested permit specs, for example [Todo.f.title, Todo.f.notes].",
+					expr.pos);
 				[];
 		}
 	}
@@ -157,7 +158,8 @@ class ParamsMacro {
 				var sourceInfo = sourceRailsFieldInfo(expr);
 				var info = sourceInfo == null ? typedRailsFieldInfo(expr) : extractRailsFieldInfo(Context.typeExpr(expr));
 				if (info == null) {
-					throw "ParamsMacro.requirePermit fields must be string literals or generated RailsHx model field refs such as Todo.f.title.";
+					Context.error("ParamsMacro.requirePermit fields must be string literals or generated RailsHx model field refs such as Todo.f.title.",
+						expr.pos);
 				}
 				if (sourceInfo != null && info.model == null) {
 					info.model = sourceInfo.model;
