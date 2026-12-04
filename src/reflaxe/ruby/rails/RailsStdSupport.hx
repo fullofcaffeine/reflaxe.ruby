@@ -2,6 +2,7 @@ package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
+import haxe.macro.Type.ModuleType;
 import reflaxe.output.DataAndFileInfo;
 import reflaxe.output.StringOrBytes;
 import reflaxe.ruby.RequireRegistry;
@@ -36,16 +37,46 @@ private typedef StdCandidate = {
 }
 
 /**
+	A std type that Rails mode has not compiled yet.
+
+	`slot` is the index that the file of the type would have in the printed
+	class list (or enum list, when `isEnum`) if the type were compiled in its
+	turn, and `order` counts the deferred types. `resolve` uses both to put a
+	late file in that same place.
+**/
+private typedef DeferredStdType = {
+	final constantPath:String;
+	final module:ModuleType;
+	final isEnum:Bool;
+	final slot:Int;
+	final order:Int;
+}
+
+/**
 	Decides which compiled Haxe std types a Rails-mode compile writes.
 
 	A plain Ruby compile writes every std type that Haxe kept. A Rails
 	application should not carry that whole graph, and most Rails output lowers
-	std calls to native Ruby or `HXRuby` helpers. So Rails mode compiles each
+	std calls to native Ruby or `HXRuby` helpers. So Rails mode treats each
 	std type as a candidate, and this module keeps only the candidates that the
 	final output refers to by Ruby constant, directly or through another kept
 	candidate. Before this boundary existed, Rails mode dropped all std types
 	and code such as `new haxe.ds.List()` failed at runtime with
 	`uninitialized constant`.
+
+	A candidate is not compiled in its turn. The compiler records it with
+	`defer`, and `resolve` compiles it only when a file that will be written
+	spells one of its constants. The todo app has 61 candidates and needs none
+	of them, so compiling all of them first was the largest avoidable cost of a
+	Rails-mode generation (`-D reflaxe_ruby_stats` prints the counts).
+	The written set is the same as an in-turn compile of every candidate
+	gave: the walk starts from the same application text, and each candidate
+	that it reaches compiles to the same text. Candidates compile in isolation
+	(see `isolate` and `RubyCompiler.compileRailsStdType`), and the compiler
+	keeps no state from one class that changes the text of another, so the
+	compile order does not matter. One visible difference remains: a compile
+	error or warning in a std type that the application never reaches is no
+	longer reported.
 
 	References are found in the printed Ruby and in the code tags of generated
 	ERB, not in `TypedExpr`. Std shells and Rails artifacts still contain raw
@@ -117,12 +148,58 @@ class RailsStdSupport {
 	var candidates:Map<String, StdCandidate> = [];
 	var compilerInternal:Map<String, String> = [];
 
+	// Deferred types by output file, in the order Reflaxe offered them. Types
+	// of one module share a file, and that file is kept or dropped as a whole.
+	var deferredByPath:Map<String, Array<DeferredStdType>> = [];
+	// Ruby constant to the files whose deferred types would define it.
+	var deferredByConstant:Map<String, Array<String>> = [];
+	var deferredCount = 0;
+	var compiledCount = 0;
+	var sharedConstantCount = 0;
+
 	public function new() {}
 
+	/** Starts a build. The tables hold typed nodes and names of one compile only. **/
 	public function reset():Void {
 		isolating = false;
 		candidates = [];
 		compilerInternal = [];
+		deferredByPath = [];
+		deferredByConstant = [];
+		deferredCount = compiledCount = sharedConstantCount = 0;
+	}
+
+	/**
+		Records a candidate instead of compiling it. `path` and `constantPath`
+		must be the values that `register` gets when the type is compiled.
+	**/
+	public function defer(path:String, constantPath:String, module:ModuleType, isEnum:Bool, slot:Int):Void {
+		var types = deferredByPath.get(path);
+		if (types == null) {
+			deferredByPath.set(path, types = []);
+		}
+		types.push({
+			constantPath: constantPath,
+			module: module,
+			isEnum: isEnum,
+			slot: slot,
+			order: deferredCount++
+		});
+		var paths = deferredByConstant.get(constantPath);
+		if (paths == null) {
+			deferredByConstant.set(constantPath, [path]);
+		} else if (paths.indexOf(path) == -1) {
+			// Two files would define one constant. All of them are compiled when
+			// the constant is used, and the last one to register owns it.
+			paths.push(path);
+			sharedConstantCount++;
+		}
+	}
+
+	/** The `-D reflaxe_ruby_stats` line; call it after `resolve`. **/
+	public function statsLine(plan:RailsStdPlan):String {
+		return
+			'[reflaxe.ruby stats] Rails std candidates: $deferredCount deferred, $compiledCount compiled, ${plan.kept.length} files kept, $sharedConstantCount constants with two files; ${plan.outputs.length} class and enum outputs written';
 	}
 
 	/** True for Haxe std, `sys`, and the RubyHx/RailsHx std facade packages. **/
@@ -238,9 +315,13 @@ class RailsStdSupport {
 		hand-written map runtime is part of this build, so its constants need no
 		compiled std file. A reference to compiler source is reported as a
 		compile error here.
+
+		`realize` compiles and prints one deferred type; it returns no file for
+		a type that the compiler erases. `classCount` is the number of class
+		files at the start of `printed`; the enum files follow them.
 	**/
-	public function resolve(printed:Array<DataAndFileInfo<StringOrBytes>>, extension:String, extraFiles:Map<String, Map<Int, String>>,
-			activeRecordMaps:Bool):RailsStdPlan {
+	public function resolve(printed:Array<DataAndFileInfo<StringOrBytes>>, extension:String, extraFiles:Map<String, Map<Int, String>>, activeRecordMaps:Bool,
+			classCount:Int, realize:ModuleType->Array<DataAndFileInfo<StringOrBytes>>):RailsStdPlan {
 		var texts = new Map<String, String>();
 		for (info in printed) {
 			var path = outputPath(info, extension);
@@ -254,6 +335,41 @@ class RailsStdSupport {
 		for (path => candidate in candidates) {
 			for (constant in candidate.constants) {
 				owners.set(constant.constantPath, path);
+			}
+		}
+		// Late files, each with the index in `printed` that it goes before.
+		var late:Array<{before:Int, order:Int, info:DataAndFileInfo<StringOrBytes>}> = [];
+		// Compiles every deferred type whose file would define `constant`.
+		function realizeOwners(constant:String):Void {
+			var paths = deferredByConstant.get(constant);
+			if (paths == null) {
+				return;
+			}
+			deferredByConstant.remove(constant);
+			for (path in paths) {
+				var types = deferredByPath.get(path);
+				if (types == null) {
+					continue;
+				}
+				deferredByPath.remove(path);
+				for (type in types) {
+					compiledCount++;
+					for (info in realize(type.module)) {
+						late.push({before: type.isEnum ? classCount + type.slot : type.slot, order: type.order, info: info});
+						switch (info.data.data()) {
+							case String(text):
+								var printedPath = outputPath(info, extension);
+								texts.set(printedPath, texts.exists(printedPath) ? texts.get(printedPath) + "\n" + text : text);
+							case Bytes(_):
+						}
+					}
+				}
+				var candidate = candidates.get(path);
+				if (candidate != null) {
+					for (defined in candidate.constants) {
+						owners.set(defined.constantPath, path);
+					}
+				}
 			}
 		}
 		var provided = activeRecordMaps ? ACTIVE_RECORD_MAP_CONSTANTS : [];
@@ -281,6 +397,7 @@ class RailsStdSupport {
 						Context.currentPos());
 					continue;
 				}
+				realizeOwners(constant);
 				var owner = owners.get(constant);
 				if (owner != null && !kept.exists(owner) && texts.exists(owner)) {
 					kept.set(owner, true);
@@ -305,14 +422,33 @@ class RailsStdSupport {
 			hxException = hxException || candidate.hxException;
 			requires.addAll(candidate.requires);
 		}
+		var isOutput = (info:DataAndFileInfo<StringOrBytes>) -> {
+			var path = outputPath(info, extension);
+			!candidates.exists(path)
+			|| kept.exists(path);
+		};
+		// A late file goes where an in-turn compile would have put it. Types of
+		// one module print into one file, so their order is part of the output.
+		// The types that were never needed are typed nodes of this build; a
+		// compile server must not keep them reachable after it.
+		deferredByPath = [];
+		deferredByConstant = [];
+		late.sort((a, b) -> a.order - b.order);
+		var outputs:Array<DataAndFileInfo<StringOrBytes>> = [];
+		for (index in 0...printed.length + 1) {
+			for (entry in late) {
+				if (entry.before == index && isOutput(entry.info)) {
+					outputs.push(entry.info);
+				}
+			}
+			if (index < printed.length && isOutput(printed[index])) {
+				outputs.push(printed[index]);
+			}
+		}
 		return {
 			kept: keptPaths,
 			needs: needs(core, dataDefine, hxException, requires),
-			outputs: printed.filter(info -> {
-				var path = outputPath(info, extension);
-				!candidates.exists(path)
-				|| kept.exists(path);
-			})
+			outputs: outputs
 		};
 	}
 

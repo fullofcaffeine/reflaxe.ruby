@@ -416,10 +416,6 @@ Limits of this table:
 - Errors in model metadata (`@:validates`, `@:belongsTo` options) are reported
   as an uncaught macro exception with a stack trace today, not at the field
   (`haxe_ruby-jlqg.65`).
-- The locals type of a template is written by the caller:
-  `(Template.of(TodoListView) : Template<TodoListLocals>)`. The compiler does
-  not derive it from the view yet, so a wrong ascription compiles
-  (`haxe_ruby-jlqg.64`).
 - `inverseOf` names are not validated yet.
 - A model column cannot be backed by a Haxe enum yet (`haxe_ruby-5ef1.18`).
   Exhaustive `switch` helps Haxe domain code, not ActiveRecord columns.
@@ -469,10 +465,9 @@ This moves several common view failures earlier:
   during Haxe type checking;
 - supported Rails helper tags validate argument types;
 - typed template, route, model-field, params-field, and component references
-  catch many rename and composition mistakes. One limit: the locals type of a
-  template reference is written by the caller today, as in
-  `(Template.of(TodoListView) : Template<TodoListLocals>)`. The compiler does
-  not yet derive it from the view (`haxe_ruby-jlqg.64`);
+  catch many rename and composition mistakes. `Template.of(TodoListView)`
+  carries the locals type that the view declares, so wrong locals fail at the
+  call;
 - editors can complete and refactor locals, model values, helpers, components,
   and shared hooks instead of treating an ERB body as loosely connected text.
 
@@ -817,9 +812,11 @@ facts.
 
 - **Build step.** Every change to Haxe source needs a compile before Rails
   sees it. One local sample of the reference app took 6 to 10 seconds for a
-  direct compile, and 1.3 to 2.0 seconds for each edit with a compile server
-  that the developer starts by hand. There is no managed incremental server
-  yet. See [Performance](performance.md).
+  direct compile. The dev watchers keep a managed `haxe --wait` server, so a
+  rebuild after an edit took about 2 to 4 seconds under heavy machine load;
+  one-shot builds, tests and CI stay direct. See
+  [Development Loop](railshx-development-loop.md) and
+  [Performance](performance.md).
 - **A second language.** The team must learn enough Haxe to own the source.
   Haxe has no open classes and no `method_missing`, and a DSL must be valid
   Haxe before a macro can read it. You still need Ruby, because the output,

@@ -3,6 +3,7 @@
 const { existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { checkTourOracles } = require("./lib/tour-example");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "hello_world");
@@ -48,6 +49,10 @@ if (actual !== expected) {
   console.error(`actual:   ${JSON.stringify(actual)}`);
   process.exit(1);
 }
+
+// The committed stdout must also be what the Haxe interpreter prints and what
+// the `portable` profile prints (the run above used the default `ruby_first`).
+checkTourOracles("hello_world", { interpClassPaths: ["std"], profiles: ["portable"] });
 
 function compileWithFirstAvailableReflaxe() {
   for (const reflaxeSrc of reflaxeCandidates) {

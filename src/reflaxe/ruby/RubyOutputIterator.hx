@@ -39,6 +39,11 @@ class RubyOutputIterator {
 			];
 		}
 		index++;
+		return print(context, astData);
+	}
+
+	/** Prints one compiled file. Rails mode also calls this for a std type that it compiles late. **/
+	public static function print(context:CompilationContext, astData:DataAndFileInfo<RubyFile>):DataAndFileInfo<StringOrBytes> {
 		context.setCurrentModule(moduleLabel(astData.baseType), astData.baseType == null ? null : astData.baseType.pos);
 		return astData.withOutput(StringOrBytes.fromString(RubyASTPrinter.printFile(astData.data)));
 	}

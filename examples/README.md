@@ -50,14 +50,17 @@ Make the edit, run the compile command, and read the error.
 | Example | What it shows | Try it |
 |---|---|---|
 | [`hello_world`](hello_world/Main.hx) | The smallest program. | Misspell `puts` as `putz`: `Unknown identifier : putz`. |
-| [`enum_adt`](enum_adt/Main.hx) | Enums whose constructors carry typed values. | `Some("41")`: `String should be Int`. |
+| [`enum_adt`](enum_adt/Main.hx) | Enums whose constructors carry typed values, read through a `switch` with no catch-all case. | `Some("41")`: `String should be Int`. Delete `case None:`: `Unmatched patterns: None`. |
 | [`switch_cases`](switch_cases/Main.hx) | A `switch` must handle every enum constructor. | Delete `case Blue:`: `Unmatched patterns: Blue`. |
-| [`lambda_values`](lambda_values/Main.hx) | Function values with checked argument types. | `addOne("2")`: `String should be Int`. |
+| [`lambda_values`](lambda_values/Main.hx) | Function values whose types the compiler infers. | `addOne("2")`: `String should be Int`. |
+| [`null_safety`](null_safety/Main.hx) | `@:nullSafety(Strict)`: a value that can be null must be checked before use. | Add `Sys.println(name.length);`: `Null safety: Cannot access "length" of a nullable value.` |
 | [`exception_flow`](exception_flow/Main.hx) | A typed error class, `FlowError`, with its own field. | `error.kode`: `FlowError has no field kode (Suggestion: code)`. |
 
-In `exception_flow`, only `FlowError` and `catchTypedError` are tour material.
-The other functions are regression cases for catch order and native Ruby
-errors.
+Each tour test (`npm run test:hello-world`, `test:enum-adt`,
+`test:switch-cases`, `test:lambda-values`, `test:null-safety`,
+`test:exception-flow`) runs the example under both profiles, `ruby_first` and
+`portable`. All except `exception_flow` are also run on the Haxe interpreter,
+and the three results must be the same text.
 
 ## Compiler Fixtures
 
@@ -69,6 +72,11 @@ errors.
 | [`require_metadata`](require_metadata/Main.hx) | Order and de-duplication of `require` lines from `@:rubyRequire`. |
 | [`rails_autoload`](rails_autoload/Main.hx) | Rails output paths and constant names that Zeitwerk can load. |
 | [`engine_plugin`](engine_plugin/Main.hx) | Output under an engine-local root (`reflaxe_ruby_rails_output_root`). |
+
+The regression cases for catch order, native Ruby errors and rethrow are not
+an example. They are in
+[`test/fixtures/exception_flow_regressions`](../test/fixtures/exception_flow_regressions/src_haxe/Main.hx),
+and `npm run test:exception-flow` runs them.
 
 ## Rails Examples
 

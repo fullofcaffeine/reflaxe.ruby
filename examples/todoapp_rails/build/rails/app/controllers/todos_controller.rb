@@ -7,10 +7,9 @@ class TodosController < ApplicationController
   before_action :authenticate_user!
   def index()
     current_user = current_user()
-    todos = Todo.where(is_completed: false, user_id: current_user.id).includes(:user).order(title: :asc).limit(10).to_a()
-    users = User.order(name: :asc).to_a()
+    todos = Todo.open_for(current_user.id).to_a()
     chat_messages = ChatMessage.latest().to_a()
-    self.render(template: "todos/index", locals: {todos: todos, users: users, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 5, current_user: current_user}, layout: "application")
+    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: current_user}, layout: "application")
   end
   def create()
     current_user = current_user()
@@ -18,7 +17,7 @@ class TodosController < ApplicationController
     attrs = attrs.merge(user_id: current_user.id)
     todo = Todo.create(attrs)
     self.respond_to do |format|
-      format.turbo_stream { self.render(turbo_stream: turbo_stream.replace("railshx-todo-list", partial: "todos/list", locals: {todos: Todo.where(is_completed: false, user_id: current_user.id).includes(:user).order(title: :asc).limit(10).to_a()})) }
+      format.turbo_stream { self.render(turbo_stream: turbo_stream.replace("railshx-todo-list", partial: "todos/list", locals: {todos: Todo.open_for(current_user.id).to_a()})) }
       format.html { self.redirect_to(self.todos_path(), status: :see_other) }
     end
   end

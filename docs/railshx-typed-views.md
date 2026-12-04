@@ -47,7 +47,7 @@ fails during Haxe compilation.
 | Embedded values | `${...}` expressions, conditions, loops, and view-local helper calls use normal Haxe type checking. |
 | Locals and assigns | Typedefs and model types provide required fields, nullability, completion, and refactorable member access. |
 | Rails helpers | Supported HHX tags such as forms, links, partials, content slots, Turbo helpers, and formatting helpers validate their known argument shapes. |
-| Templates and layouts | `Template.of(ViewClass)` and `Template.layout(ViewClass)` prove that a Haxe-owned view class exists and owns a template path. |
+| Templates and layouts | `Template.of(ViewClass)` and `Template.layout(ViewClass)` prove that a Haxe-owned view class exists and owns a template path. `Template.of(ViewClass)` also reads the locals type from the view, so each render call checks its locals against that view. |
 | Partials and components | Typed locals objects and `Component<TLocals>` contracts catch missing or wrongly typed composition inputs and invalid slot names. |
 | Routes and model/form fields | Generated route helpers and model field refs replace many repeated strings and catch supported rename or schema drift. |
 | Script, URL, and CSS sinks | A `String` expression is rejected in `<script>`/`<style>` bodies, `javascript_tag` content, `on*` handlers, URL positions such as `href` or `<link_to url=...>`, script and asset-helper sources, and `style`, `srcdoc`, and `srcset` attributes. Literals, route helpers, `SafeUrl`, `TrustedScript`, `SafeCss`, and `SafeSrcset` are accepted where they apply. |
@@ -56,6 +56,53 @@ fails during Haxe compilation.
 The compiler then emits recognizable Rails constructs such as `render partial:`,
 `form_with`, `link_to`, `content_for`, `capture`, and normal ERB control flow.
 Ruby-owned code and helpers can consume the output as ordinary Rails artifacts.
+
+## Template References Carry The Locals Type
+
+`Template.of(CardView)` has the type `Template<CardLocals>`. The macro reads
+`CardLocals` from the method that `@:railsTemplateAst("render")` names, so the
+caller does not write the type:
+
+```haxe
+// Checked against CardLocals. No ascription is necessary.
+TurboStreams.replace(target, Template.of(CardView), {eyebrow: "New", title: "Saved"});
+
+// Compile error: "Object requires field title".
+TurboStreams.replace(target, Template.of(CardView), {eyebrow: "New"});
+```
+
+The render method sets the locals type in one of three ways:
+
+| Render method | Locals type |
+| --- | --- |
+| `render(locals:CardLocals)` | `CardLocals` |
+| `render(count:Int, ?note:String)` | `{count:Int, ?note:String}`: each parameter is one Rails local |
+| `render()` | `{}`: the template reads no locals |
+
+An ascription such as `(Template.of(CardView) : Template<CardLocals>)` still
+compiles and emits the same Ruby, but it is redundant. An ascription that does
+not match the view is a compile error at the `Template.of` call:
+
+```text
+Template.of(CardView) is Template<views.CardLocals>, not Template<views.RowLocals>.
+The locals type comes from CardView's @:railsTemplateAst method. Remove the
+ascription or make it match.
+```
+
+The ascribed type matches when it has the same required fields with compatible
+types. A different typedef with the same fields is accepted. A type that omits
+a required field, adds a required field, or is unrelated is rejected. An
+optional field can be absent.
+
+Three boundaries stay with the caller:
+
+- `Template<Dynamic>` is an explicit opt-out. Haxe accepts it for any view.
+- A `@:railsTemplate` class without `@:railsTemplateAst`, such as a raw ERB
+  body, has no render method to read. Its `Template.of(...)` reference takes the
+  locals type from the call site, as `Template.named(...)` does.
+- `Template.existing(...)`, `Template.external(...)` and `Template.named(...)`
+  refer to a file or a path, not to a Haxe view. The caller names their locals
+  type.
 
 ## Why This Is More Than Template Syntax
 
