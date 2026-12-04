@@ -3,7 +3,7 @@
     {
       "output": ".railshx/routes.haxe.json",
       "source": "@:railsRoutes routes.AppRoutes",
-      "sha256": "1e352c5ca986962f9709af60eaae37815b6b59edbe849ef8773773510de23270",
+      "sha256": "b7391d2ae57572a46f00e0e8747d08abb26764c5a6ffd05e3fafe1255bd28aef",
       "kind": "route_manifest"
     },
     {
@@ -15,7 +15,7 @@
     {
       "output": "app/controllers/chat_messages_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "57584680d6da6e6ca536933b77d1d3e374706d8b41047437201415364109160f",
+      "sha256": "3c6764d044c6fa7bc0bc9666b1f5c8cc1faea7401bed865296235ed87da86f08",
       "kind": "ruby_source"
     },
     {
@@ -27,13 +27,13 @@
     {
       "output": "app/controllers/todos_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "4f7c07b681d3a50f42e538e46d94f073a899aa72b670822b5d13145a0fa333e0",
+      "sha256": "56400d4fcd4e61423e84348aa75d98ad28955681c57c24cd19eb9a06a92f5238",
       "kind": "ruby_source"
     },
     {
       "output": "app/controllers/users_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "1472a243fda0a72fa6a81489584093fd3015f81a5cce15e8b8d774f91e06d41b",
+      "sha256": "394bd77656c4e79370f64632ee9fc3b9b50bf9454cad1bbf1862686bca633aef",
       "kind": "ruby_source"
     },
     {
@@ -45,13 +45,13 @@
     {
       "output": "app/models/chat_message.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "dab120faa66d947f6a9d9aa9278ccae27696064ad44969e86bc632ac7e4ceec0",
+      "sha256": "0eb5c09efc215ec1030ee750a7c77d20ad780c2615f4478d3393bdc7a35dab9d",
       "kind": "ruby_source"
     },
     {
       "output": "app/models/todo.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "9271e21a53012f1b026738d81b20d9ab8fdf6d2493325723b6896797e9c028aa",
+      "sha256": "c5c9f8c17d23cde2bfe33eb8a374835d4552b4a785f5a4fb5cc4dd0665539b25",
       "kind": "ruby_source"
     },
     {
@@ -81,7 +81,7 @@
     {
       "output": "app/views/todos/_card.html.erb",
       "source": "@:railsTemplate views.TodoCardView",
-      "sha256": "fedc1e8c1279e314ef5894f7d98bc8e9a62d4dc986f4c478382c7e2c816ccd07",
+      "sha256": "151a953e10a3c3c4263a0d8e0c7e31fcf7ea7b2ae9ce1d020cdcbe6c4f1f018f",
       "kind": "rails_template"
     },
     {
@@ -123,13 +123,13 @@
     {
       "output": "app/views/todos/_typed_form.html.erb",
       "source": "@:railsTemplate views.TodoFormView",
-      "sha256": "670968737e21aa47ed13b3306a0cef11b355c04a85bc827175fa2aeac12884ba",
+      "sha256": "73637c4d3e1cd659671d95592931d6e9616f091fd3c6d18ffeee07afc04fffc1",
       "kind": "rails_template"
     },
     {
       "output": "app/views/todos/index.html.erb",
       "source": "@:railsTemplate views.TodoIndexView",
-      "sha256": "f7fe27b3a1f2e40fad9fd41247ce53d296a0aa494e219b12e50c569907c33c0c",
+      "sha256": "3fa0bdade3554e71942c02e8e12a66784bbb99e6c53c94468e157a843567d27e",
       "kind": "rails_template"
     },
     {
@@ -153,13 +153,13 @@
     {
       "output": "db/migrate/20260101000001_update_todos.rb",
       "source": "@:railsMigration migrations.UpdateTodos",
-      "sha256": "3560b5e0a37d0d033032488f51b1e8dc5ad5cce2ef368347b6511e20f4552958",
+      "sha256": "a6f7709f06f39333ba14581b2fee6f0c06d7226311fb97ae1ba9d2dcc072a7af",
       "kind": "rails_migration"
     },
     {
       "output": "db/migrate/20260101000002_update_users.rb",
       "source": "@:railsMigration migrations.UpdateUsers",
-      "sha256": "7913ed1859607c1a226742211730023de37f6d103797be4f627a57056aadea73",
+      "sha256": "f423b571ec02f3dc1f331ccdd38cfa6cfbef5a4906e250cb7e0bcc9515137ca4",
       "kind": "rails_migration"
     },
     {

@@ -599,8 +599,11 @@ for (const expected of [
   "validates :user_id, numericality: {only_integer: true, greater_than: 0}",
   "before_validation :normalize_title",
   "def normalize_title()",
-  "def self.incomplete()",
-  "Todo.where(is_completed: false)",
+  "# haxe column priority: Int",
+  "validates :priority, numericality: {only_integer: true, greater_than_or_equal_to: 0}",
+  "scope :incomplete, -> { where(is_completed: false) }",
+  "def self.open_for(user_id)",
+  "Todo.incomplete().where(user_id: user_id).order(priority: :desc).order(title: :asc).limit(10)",
 ]) {
   if (!todoRuby.includes(expected)) {
     console.error(`todoapp_rails model output missing expected line: ${expected}`);
@@ -646,7 +649,7 @@ for (const expected of [
   "before_validation :normalize_body",
   "def normalize_body()",
   "def self.latest()",
-  "ChatMessage.includes(:user).order(id: :desc).limit(6)",
+  "ChatMessage.order(id: :desc).limit(6)",
 ]) {
   if (!chatMessageRuby.includes(expected)) {
     console.error(`todoapp_rails chat message model output missing expected line: ${expected}`);
@@ -811,17 +814,16 @@ const controllerRuby = readFileSync(join(outputDir, "app", "controllers", "todos
 for (const expected of [
   /require "action_controller\/railtie"/,
   /class TodosController < ApplicationController/,
-  /todos(?:__hx\d+)? = Todo\.where\(is_completed: false, user_id: current_user(?:__hx\d+)?\.id\)\.includes\(:user\)\.order\(title: :asc\)\.limit\(10\)\.to_a\(\)/,
-  /users(?:__hx\d+)? = User\.order\(name: :asc\)\.to_a\(\)/,
+  /todos(?:__hx\d+)? = Todo\.open_for\(current_user(?:__hx\d+)?\.id\)\.to_a\(\)/,
   /chat_messages(?:__hx\d+)? = ChatMessage\.latest\(\)\.to_a\(\)/,
   /before_action :authenticate_user!/,
   /current_user(?:__hx\d+)? = current_user\(\)/,
-  /self\.render\(template: "todos\/index", locals: \{todos: todos(?:__hx\d+)?, users: users(?:__hx\d+)?, chat_messages: chat_messages(?:__hx\d+)?, todo_count: todos(?:__hx\d+)?\.length, typed_column_count: 5, current_user: current_user(?:__hx\d+)?\}, layout: "application"\)/,
+  /self\.render\(template: "todos\/index", locals: \{todos: todos(?:__hx\d+)?, chat_messages: chat_messages(?:__hx\d+)?, todo_count: todos(?:__hx\d+)?\.length, typed_column_count: 6, current_user: current_user(?:__hx\d+)?\}, layout: "application"\)/,
   /attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[:title, :notes\]\)/,
   /attrs(?:__hx\d+)? = attrs(?:__hx\d+)?\.merge\(user_id: current_user(?:__hx\d+)?\.id\)/,
   /todo(?:__hx\d+)? = Todo\.create\(attrs(?:__hx\d+)?\)/,
   /self\.respond_to do \|format(?:__hx\d+)?\|/,
-  /format(?:__hx\d+)?\.turbo_stream \{ self\.render\(turbo_stream: turbo_stream\.replace\("railshx-todo-list", partial: "todos\/list", locals: \{todos: Todo\.where\(is_completed: false, user_id: current_user(?:__hx\d+)?\.id\)\.includes\(:user\)\.order\(title: :asc\)\.limit\(10\)\.to_a\(\)\}\)\) \}/,
+  /format(?:__hx\d+)?\.turbo_stream \{ self\.render\(turbo_stream: turbo_stream\.replace\("railshx-todo-list", partial: "todos\/list", locals: \{todos: Todo\.open_for\(current_user(?:__hx\d+)?\.id\)\.to_a\(\)\}\)\) \}/,
   /format(?:__hx\d+)?\.html \{ self\.redirect_to\(self\.todos_path\(\), status: :see_other\) \}/,
   /titles(?:__hx\d+)? = Todo\.where\(is_completed: true, user_id: current_user(?:__hx\d+)?\.id\)\.order\(title: :asc\)\.pluck\(:title\)/,
   /self\.render\(plain: \("Completed todos: " \+ titles(?:__hx\d+)?\.join\(", "\)\), status: :ok\)/,
@@ -887,7 +889,8 @@ const usersControllerRuby = readFileSync(join(outputDir, "app", "controllers", "
 for (const expected of [
   /class UsersController < ApplicationController/,
   /before_action :authenticate_user!/,
-  /current_user(?:__hx\d+)? = self\.require_admin\(\)/,
+  /before_action :require_admin/,
+  /def require_admin\(\)/,
   /users(?:__hx\d+)? = User\.order\(name: :asc\)\.to_a\(\)/,
   /self\.render\(template: "users\/index", locals: \{users: users(?:__hx\d+)?, current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application"\)/,
   /self\.render\(template: "users\/index", locals: \{users: users(?:__hx\d+)?, current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application", status: :unprocessable_entity\)/,
@@ -937,7 +940,7 @@ for (const expected of [
   "change_column :todos, :title, :string, null: false",
   "reversible do |dir|",
   "dir.up do",
-  'add_foreign_key :todos, :users, column: :user_id, name: "fk_todos_users", on_delete: :cascade, if_not_exists: true, validate: false, deferrable: :deferred',
+  'add_foreign_key :todos, :users, column: :user_id, name: "fk_todos_users", if_not_exists: true, validate: false, deferrable: :deferred',
   "dir.down do",
   'remove_foreign_key :todos, name: "fk_todos_users", if_exists: true',
   "change_column :todos, :title, :string",
@@ -948,13 +951,24 @@ for (const expected of [
   'add_index :todos, [:user_id, :priority], name: "index_todos_on_user_id_and_priority"',
   'rename_index :todos, "index_todos_on_user_id_and_priority", "index_todos_priority_by_user"',
   'remove_index :todos, name: "index_todos_priority_by_user", if_exists: true',
-  "execute \"UPDATE todos SET priority = 0 WHERE priority IS NULL\"",
-  "execute \"UPDATE todos SET priority = NULL WHERE priority = 0\"",
 ]) {
   if (!updateMigrationRuby.includes(expected)) {
     console.error(`todoapp_rails generated update migration missing expected line: ${expected}`);
     process.exit(1);
   }
+}
+// `priority` is NOT NULL DEFAULT 0, so the database fills existing rows. A data statement here would be
+// dead on the way up and would violate NOT NULL on the way down.
+// A cascading foreign key to `users` loses todos on SQLite: a later table rebuild of `users`
+// (change_column_null, remove_column) drops the table inside the migration transaction and the
+// cascade deletes the child rows. `test:rails-integration` proves the rows survive.
+if (updateMigrationRuby.includes("on_delete: :cascade")) {
+  console.error("todoapp_rails UpdateTodos migration must not add an ON DELETE CASCADE foreign key to users.");
+  process.exit(1);
+}
+if (updateMigrationRuby.includes("execute ")) {
+  console.error("todoapp_rails UpdateTodos migration must not carry raw SQL: the priority default needs no backfill.");
+  process.exit(1);
 }
 
 const chatMigrationRuby = readFileSync(join(outputDir, "db", "migrate", "20260101000003_create_chat_messages.rb"), "utf8");
@@ -976,9 +990,14 @@ const updateUsersMigrationRuby = readFileSync(join(outputDir, "db", "migrate", "
 for (const expected of [
   "# Generated by RailsHx from @:railsMigration.",
   "class UpdateUsers < ActiveRecord::Migration[7.1]",
-  'add_column :users, :email, :string, null: false, default: "owner@example.test"',
-  'add_column :users, :role, :string, null: false, default: "member"',
+  // A required unique column on a populated table: nullable column, per-row backfill, NOT NULL, then
+  // the unique index. One shared default plus a unique index fails with two or more rows.
+  "add_column :users, :email, :string\n",
+  "execute \"UPDATE users SET email = 'user-' || id || '@example.invalid' WHERE email IS NULL\"",
+  "execute \"UPDATE users SET email = NULL WHERE email LIKE 'user-%@example.invalid'\"",
+  "change_column_null :users, :email, false",
   "add_index :users, :email, unique: true",
+  'add_column :users, :role, :string, null: false, default: "member"',
   "add_index :users, :role, if_not_exists: true",
 ]) {
   if (!updateUsersMigrationRuby.includes(expected)) {
@@ -1107,12 +1126,9 @@ for (const expected of [
   "class TodoHooks",
   "abstract CssClass(String)",
   'public static inline var formClass:CssClass = "todo-form";',
-  'public static inline var sessionFormClass:CssClass = "session-form";',
-  'public static inline var sessionFooterClass:CssClass = "session-footer";',
   'public static inline var chatFormClass:CssClass = "chat-form";',
   'public static inline var chatPanelId:DomId = "railshx-chat-panel";',
   'public static inline var chatListId:DomId = "railshx-chat-list";',
-  'public static inline var chatMessageKeyAttr:DataAttr = "data-railshx-chat-message-key";',
   'public static inline var openWorkId:DomId = "open-work";',
   'public static inline var boundAttr:DataAttr = "data-railshx-bound";',
   'public static inline var sessionAttr:DataAttr = "data-railshx-session";',
@@ -1204,13 +1220,10 @@ const hookManifest = readFileSync(join(sourceDir, "e2e", "todo_hooks.ts"), "utf8
 for (const expected of [
   "// Generated by examples/todoapp_rails/src/tools/ExportTodoHooks.hx.",
   'form: "todo-form"',
-  'sessionForm: "session-form"',
-  'sessionFooter: "session-footer"',
   'chatForm: "chat-form"',
   'chatPanel: "railshx-chat-panel"',
   'scrollLinks: "[data-railshx-scroll]"',
   'sessionForms: "[data-railshx-session]"',
-  'sessionFooter: ".session-footer"',
   'chatForms: ".chat-form"',
   'chatPanel: "#railshx-chat-panel"',
   'chatRoom: "todoapp:chat"',
@@ -1248,9 +1261,9 @@ for (const expected of [
   '<turbo-frame id="railshx-user-frame" class="user-management-frame"></turbo-frame>',
   '<%= render partial: "todos/composer", locals: {current_user: current_user} %>',
   '<%= render partial: "todos/list", locals: {todos: todos} %>',
-  '<%= render partial: "todos/chat_panel", locals: {messages: chat_messages, current_user: current_user, users: users} %>',
+  '<%= render partial: "todos/chat_panel", locals: {messages: chat_messages} %>',
   "todo-shell",
-  '<%= render partial: "todos/dashboard", locals: {todos: todos, users: users, chat_messages: chat_messages, todo_count: todo_count, typed_column_count: typed_column_count, current_user: current_user} %>',
+  '<%= render partial: "todos/dashboard", locals: {todos: todos} %>',
 ]) {
   if (!view.includes(expected)) {
     console.error(`todoapp_rails view missing expected content: ${expected}`);
@@ -1372,7 +1385,7 @@ for (const expected of [
 
 const typedCard = readFileSync(join(outputDir, "app", "views", "todos", "_card.html.erb"), "utf8");
 for (const expected of [
-  '<section class="<%= ("card typed-dashboard") %>">',
+  '<section class="card typed-dashboard">',
   '<span class="eyebrow"><%= eyebrow %></span>',
   "<h2><%= title %></h2>",
   "<%= body %>",
@@ -1434,7 +1447,7 @@ for (const expected of [
   '<%= form_with url: todos_path(), scope: :todo, local: true, class: "todo-form" do |form| %>',
   '<p class="form-owner-note">New tasks will be assigned to <%= current_user_name %>.</p>',
   '<%= form.label :title, "What should ship next?" %>',
-  '<%= form.search_field :title, placeholder: "Write the HHX form DSL", required: true %>',
+  '<%= form.text_field :title, placeholder: "Write the HHX form DSL", required: true %>',
   '<% (form.object.respond_to?(:errors) ? form.object.errors[:title] : []).each do |message| %><p class="field-error" aria-live="polite"><%= message %></p><% end %>',
   '<%= form.label :notes, "Why does it matter?" %>',
   '<%= form.text_area :notes, placeholder: "Add a short implementation note", rows: 3 %>',
@@ -1641,6 +1654,9 @@ function compileWithFirstAvailableReflaxe() {
       "reflaxe_runtime",
       "-D",
       "reflaxe_ruby_rails",
+      // Same define as `scripts/rails/todoapp.js compile`.
+      "-D",
+      "railshx_strict_required_filters",
       "-cp",
       join(root, "src"),
       "-cp",

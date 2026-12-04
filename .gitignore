@@ -39,3 +39,6 @@ examples/todoapp_rails/build/release/
 # Local analysis artifacts
 repomix-output*.xml
 repomix-output*.zip
+
+# Agent and local scratch output (worktrees use .scratch/ for temporary files)
+.scratch/

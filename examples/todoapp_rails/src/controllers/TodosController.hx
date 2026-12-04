@@ -21,7 +21,6 @@ import views.TodoListView.TodoListLocals;
 
 typedef TodoIndexLocals = {
 	var todos:Array<Todo>;
-	var users:Array<User>;
 	var chatMessages:Array<ChatMessage>;
 	var todoCount:Int;
 	var typedColumnCount:Int;
@@ -32,8 +31,8 @@ typedef TodoIndexLocals = {
 //
 // Demonstrates: typed ActiveRecord queries, typed route helpers, typed strong
 // params, and typed template rendering in one Rails controller.
-// Type safety: `Todo.a.user` and `Todo.f.title` are generated association/field
-// refs; `Template.of(TodoIndexView) : Template<TodoIndexLocals>` checks render
+// Type safety: `Todo.openFor(...)` and `Todo.f.title` come from the model;
+// `Template.of(TodoIndexView) : Template<TodoIndexLocals>` checks render
 // locals; `ParamsMacro.requirePermit` derives permitted fields from model refs.
 // IntelliSense: editors should complete model refs, relation chains,
 // `Routes.todosPath`, locals fields, and controller helper methods.
@@ -45,21 +44,18 @@ class TodosController extends ApplicationController {
 	static final lifecycle = {
 		// The board is a real authenticated Rails surface. Devise owns the
 		// redirect/filter; RailsHx only gives the filter a typed Haxe ref.
-		beforeAction(UserAuth.authenticate, {});
+		beforeAction(UserAuth.authenticate);
 	};
 
+	// Try it: delete the `todoCount:` line below and recompile. Haxe fails with
+	// "renderTemplate locals do not match the Template<TLocals> contract".
+	// In plain Rails the view raises `undefined local variable` at request time.
 	public function index() {
 		var currentUser = UserAuth.currentRequired(this);
-		var todos = Todo.where({isCompleted: false, userId: currentUser.id})
-			.includes(Todo.a.user)
-			.order(Todo.f.title.asc())
-			.limit(10)
-			.toArray();
-		var users = User.order(User.f.name.asc()).toArray();
+		var todos = Todo.openFor(currentUser.id).toArray();
 		var chatMessages = ChatMessage.latest().toArray();
 		ViewMacro.renderTemplateWithLayout(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), {
 			todos: todos,
-			users: users,
 			chatMessages: chatMessages,
 			todoCount: todos.length,
 			typedColumnCount: Todo.typedColumnCount(),
@@ -67,6 +63,10 @@ class TodosController extends ApplicationController {
 		}, Template.layout(ApplicationLayoutView));
 	}
 
+	// Try it: change the permit list to `[Todo.f.title, User.f.email]` and
+	// recompile. Haxe fails with "requirePermit field refs must belong to the
+	// same model as the typed params root". In plain Rails a wrong permit key is
+	// a silently dropped param.
 	public function create() {
 		var currentUser = UserAuth.currentRequired(this);
 		var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.notes]);
@@ -76,11 +76,8 @@ class TodosController extends ApplicationController {
 			format.turboStream(function() {
 				render({
 					turboStream: TurboStreams.replace(StreamTarget.named(TodoHooks.todoListId), (Template.of(TodoListView) : Template<TodoListLocals>), {
-						todos: Todo.where({isCompleted: false, userId: currentUser.id})
-							.includes(Todo.a.user)
-							.order(Todo.f.title.asc())
-							.limit(10)
-							.toArray()})
+						todos: Todo.openFor(currentUser.id).toArray()
+					})
 				});
 			});
 			format.html(function() {

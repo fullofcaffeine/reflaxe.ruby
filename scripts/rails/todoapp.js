@@ -106,6 +106,10 @@ function serverHaxeArgs(reflaxeSrc) {
     "reflaxe_runtime",
     "-D",
     "reflaxe_ruby_rails",
+    // The canonical app opts in to the flow check: a `currentRequired` call in an action that no
+    // matching `beforeAction` guard covers is a compile error instead of a nil user at run time.
+    "-D",
+    "railshx_strict_required_filters",
     "-cp",
     join(root, "src"),
     "-cp",

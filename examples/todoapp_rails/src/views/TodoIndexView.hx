@@ -12,6 +12,7 @@ import views.AppTopBarView.AppTopBarLocals;
 import views.TodoComposerView.TodoComposerLocals;
 import views.TodoListView.TodoListLocals;
 import views.TodoDashboardView;
+import views.TodoDashboardView.TodoDashboardLocals;
 
 // Todo index page authored as typed HHX.
 //
@@ -79,20 +80,9 @@ class TodoIndexView {
 					</div>
 				</section>
 
-				<partial template=${(Template.of(ChatPanelView) : Template<ChatPanelLocals>)} locals=${{
-					messages: locals.chatMessages,
-					currentUser: locals.currentUser,
-					users: locals.users
-				}} />
+				<partial template=${(Template.of(ChatPanelView) : Template<ChatPanelLocals>)} locals=${{messages: locals.chatMessages}} />
 
-				<partial template=${(Template.of(TodoDashboardView) : Template<TodoIndexLocals>)} locals=${{
-					todos: locals.todos,
-					users: locals.users,
-						chatMessages: locals.chatMessages,
-						todoCount: locals.todoCount,
-						typedColumnCount: locals.typedColumnCount,
-						currentUser: locals.currentUser
-					}} />
+				<partial template=${(Template.of(TodoDashboardView) : Template<TodoDashboardLocals>)} locals=${{todos: locals.todos}} />
 			</main></>;
 	}
 }

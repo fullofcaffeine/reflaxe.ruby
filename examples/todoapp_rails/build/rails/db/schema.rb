@@ -37,7 +37,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_01_01_000004) do
 
   create_table "users", force: :cascade do |t|
     t.datetime "created_at", null: false
-    t.string "email", default: "owner@example.test", null: false
+    t.string "email", null: false
     t.string "encrypted_password", default: "", null: false
     t.string "name", null: false
     t.string "role", default: "member", null: false
@@ -49,5 +49,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_01_01_000004) do
 
   add_foreign_key "chat_messages", "users"
   add_foreign_key "todos", "users", deferrable: :deferred
-  add_foreign_key "todos", "users", on_delete: :cascade, deferrable: :deferred
+  add_foreign_key "todos", "users", deferrable: :deferred
 end
