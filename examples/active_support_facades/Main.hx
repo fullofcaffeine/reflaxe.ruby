@@ -1,4 +1,12 @@
-// ActiveSupport typed facade tour.
+// Rails example: ActiveSupport receiver methods and zoned time.
+//
+// Mistake prevented: an ActiveSupport method called on a receiver that does
+// not have it.
+// In plain Rails (general knowledge): `42.squish` raises `NoMethodError` when
+// the line runs.
+// Try it: change `Sys.println(normalized);` to `Sys.println((42).squish());`
+// -> Int has no field squish
+// Negative fixtures: `scripts/ci/active-support-facades-smoke.js`.
 //
 // Demonstrates: consuming Rails/ActiveSupport receiver extensions through typed
 // Haxe `using` imports rather than dynamic calls or runtime wrappers.

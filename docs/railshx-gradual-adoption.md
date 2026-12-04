@@ -291,7 +291,11 @@ Haxe->Ruby self-hosted generators may be useful later for dogfooding and greenfi
 
 ## Ruby Consumes Generated Haxe
 
-Generated Haxe services/classes are normal Rails constants under `app/haxe_gen`.
+Generated Haxe services/classes are normal Rails constants under
+`app/lib/railshx/generated`. For example, `services.TypedStats` is written to
+`app/lib/railshx/generated/services/typed_stats.rb`. (`app/haxe_gen` is the
+legacy layout. The compiler uses it only when the build sets
+`reflaxe_ruby_rails_output_root`.)
 
 ```erb
 <%= Services::TypedStats.summary(["legacy shell", "typed service"]) %>

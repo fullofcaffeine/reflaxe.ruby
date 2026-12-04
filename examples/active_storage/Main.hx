@@ -6,7 +6,18 @@ import rails.action_view.HtmlNode;
 import ruby.File;
 import views.ProfileUploadView;
 
-// ActiveStorage dogfood entrypoint.
+// Rails example: ActiveStorage attachments.
+//
+// Mistake prevented: a misspelled attachment name, or an attachment used on a
+// model that does not declare it.
+// In plain Rails (general knowledge): `profile.avatr` raises `NoMethodError`
+// when the line runs.
+// Try it: change `Profile.attachments.avatar` to `Profile.attachments.avatr`
+// -> ... has no field avatr (Suggestion: avatar)
+// Negative fixtures: `scripts/ci/active-storage-smoke.js` (`invalidUnknown`,
+// `invalidKind`, `invalidAttach`).
+// Limit: `uploadedBlob` below is `cast null`, so this `main` would raise if it
+// ran. The example is compiled and its output compared; it is not run.
 //
 // Demonstrates: typed attachment refs, signed-id/blob attachables, typed blob
 // metadata/direct-upload helpers, and a typed HHX upload partial. IntelliSense

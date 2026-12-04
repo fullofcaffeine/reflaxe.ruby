@@ -26,6 +26,11 @@ haxe build.hxml
 ruby out/ruby/run.rb ../../test/fixtures/rubyhx_cli/sample.txt
 ```
 
+The generated program is larger than its source: at the time of writing, the
+build writes about 3,200 lines of Ruby in 80 files, and about 110 of those
+lines are this project's code. The rest is the `hxruby` runtime
+(`hxruby/core.rb` is about 1,100 lines) and Haxe standard-library files.
+
 The smoke test compiles the current source, runs successful and failing CLI
 paths, calls the generated library from handwritten Ruby, and proves an invalid
 typed call fails during Haxe compilation. The Haxelib package gate separately

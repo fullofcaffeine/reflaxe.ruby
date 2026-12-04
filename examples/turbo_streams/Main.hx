@@ -8,6 +8,27 @@ import rails.turbo.TurboStreams;
 import views.TodoRowView;
 import views.TodoRowView.TodoRowLocals;
 
+// Rails example: Turbo Stream renders and broadcasts.
+//
+// Demonstrates: `TurboStreams.*` calls that emit ordinary
+// `turbo_stream.append(...)` and `Turbo::StreamsChannel.broadcast_*` Ruby.
+// Mistake prevented: a locals object that does not match the declared locals
+// type, and a stream target or stream name written as a loose String.
+// In plain Rails (general knowledge): a missing local raises when the partial
+// renders, and a misspelled target id matches no element, so the page does
+// not change and nothing reports it.
+// Try it: delete `completed: false` from `appendLocals` in `main`
+// -> Object requires field completed
+// Try it: change the first argument of `TurboStreams.append(...)` to `"todos"`
+// -> String should be rails.turbo.StreamTarget
+// Negative fixtures: `scripts/ci/turbo-streams-smoke.js` (`invalidLocals`,
+// `invalidTarget`, `invalidDelayedLocals`, `invalidDelayedStream`,
+// `invalidDelayedTarget`, `invalidDelayedTemplate`).
+// Limit: each call repeats `(Template.of(TodoRowView) : Template<TodoRowLocals>)`.
+// The locals type comes from that ascription, not from `TodoRowView.render`.
+// An ascription with the wrong type compiles. Bead `haxe_ruby-jlqg.64`.
+// Limit: the `refresh*` functions return `Dynamic`, and `dynamicLocals` below
+// is unchecked. Bead `haxe_ruby-fj0j.8`.
 class TodoStreams {
 	// Demonstrates: central typed stream targets instead of repeating app-level
 	// string literals. `StreamTarget.named(...)` is an explicit boundary: the
@@ -110,8 +131,8 @@ class Main {
 			completed: false
 		});
 
-		// Demonstrates: dynamic locals stay explicit pass-through values. This is
-		// the escape hatch for Ruby/Rails-owned runtime hashes.
+		// Compiler fixture: a `Dynamic` locals value passes through with no
+		// check. This call pins that output. Do not copy it into app code.
 		TurboStreams.prepend(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), dynamicLocals);
 
 		// Demonstrates: positional insert actions map to normal

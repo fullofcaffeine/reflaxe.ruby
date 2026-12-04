@@ -1,12 +1,23 @@
-// Ruby call-shape interop smoke.
+// Ruby interop example: keyword arguments, blocks, symbols, method values.
 //
 // Demonstrates: Ruby keyword arguments, block arguments, Ruby symbols, native
 // method names, first-class method values, and direct Kernel extern calls from
 // typed Haxe.
+// Mistake prevented: a misspelled or missing keyword argument.
+// In plain Ruby (general knowledge): `ArgumentError (missing keyword)` when
+// the call runs.
+// Try it: change `describe({name: "ruby", count: 2})` to
+// `describe({nme: "ruby", count: 2})` -> Object requires field name
 // Type safety: inline and stored kwargs are checked by Haxe structural typing;
 // `@:optional` plus field-level `@:native` preserves optional Ruby labels;
-// block functions have typed parameters; and `Symbol.of(...)` lowers literal
-// or typed runtime String values without raw symbol strings at call sites.
+// and block functions have typed parameters.
+// Limit: `ruby.Symbol` still converts from String without a check. Always
+// write `Symbol.of(...)`. A bare String, as in `accept_symbol("ready")`,
+// compiles and reaches Ruby as a String, not a Symbol. Bead
+// `haxe_ruby-jlqg.71`.
+// Limit: the Ruby side (`support/native_interop.rb`) is written by
+// `scripts/ci/ruby-call-shapes-smoke.js`. Run this example with
+// `npm run test:ruby-call-shapes`.
 // IntelliSense: editors should complete typed extern methods, required/optional
 // kwargs, block function signatures, captured method-value signatures, and
 // `Kernel` helpers.
