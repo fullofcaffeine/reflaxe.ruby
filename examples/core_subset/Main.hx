@@ -1,4 +1,4 @@
-// Core expression/control-flow smoke.
+// Compiler fixture: core expressions and control flow.
 //
 // Demonstrates: arithmetic precedence, typed locals, `if`/`else`, `while`,
 // array literals, object literals, and `Sys.println` lowering.
@@ -6,8 +6,9 @@
 // operands, and literal shapes before Ruby is generated.
 // IntelliSense: editors should infer `total`/`i` as `Int` and expose Haxe
 // members for arrays/anonymous structures where applicable.
-// Ruby output: ordinary Ruby assignments, conditionals, loops, arrays, hashes,
-// and `puts` calls without a parallel runtime DSL.
+// Ruby output: ordinary Ruby assignments, conditionals, loops, arrays and
+// hashes. Every print goes through the runtime: `Sys.println(x)` emits
+// `puts(HXRuby.stringify(x))`, which keeps the Haxe text form of each value.
 class Main {
 	static function main():Void {
 		var total = 1 + 2 * 3;

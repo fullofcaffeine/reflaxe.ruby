@@ -1,4 +1,4 @@
-// Native Ruby constant/method mapping smoke.
+// Ruby interop example: `@:native` names for Ruby constants and methods.
 //
 // Demonstrates: wrapping existing Ruby constants with `@:native` while exposing
 // a Haxe-friendly API surface.
@@ -6,7 +6,11 @@
 // static methods with declared argument/return types.
 // IntelliSense: editors should complete `encode`/`baseName`; generated Ruby
 // still calls `JSON.generate` and `File.basename`.
-// Ruby output: direct calls to existing Ruby constants, not generated wrappers.
+// Ruby output: the two calls are direct (`JSON.generate(...)`,
+// `File.basename(...)`), with no wrapper class. The build still emits the
+// `hxruby` runtime and Haxe standard-library files next to `main.rb`.
+// Limit: `encode(value:Dynamic)` accepts any value, so Haxe checks only the
+// String result of that call.
 
 @:rubyRequire("json")
 @:native("JSON")

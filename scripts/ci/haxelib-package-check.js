@@ -109,6 +109,7 @@ for (const required of [
   "lib/hxruby.rb",
   "lib/hxruby/support_matrix.json",
   "lib/hxruby/support_matrix.rb",
+  "lib/hxruby/compile_server.rb",
   "lib/hxruby/development_watcher.rb",
   "lib/hxruby/stdlib_coverage.json",
   "lib/hxruby/rbs.rb",

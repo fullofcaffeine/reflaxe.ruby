@@ -1,4 +1,4 @@
-// Standard-library MVP coverage.
+// Compiler fixture: the supported part of the Haxe standard library.
 //
 // Demonstrates: the currently supported Haxe std surface for `Std`,
 // `StringTools`, `Math`, `Sys`, reflection-ish `Type`, arrays, and maps.
