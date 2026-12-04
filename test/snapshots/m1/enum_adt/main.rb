@@ -12,19 +12,33 @@ class Main
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["main"]}
+    {instance: [], static: ["describe", "main"]}
+  end
+  def self.describe(maybe)
+    return case maybe.__hx_index
+    when 0
+      "none"
+    when 1
+      g = maybe.value
+      value = g
+      ("some " + HXRuby.stringify((value + 1)))
+    when 2
+      g__hx1 = maybe.value
+      value__hx1 = g__hx1
+      if (value__hx1 == nil)
+        "optional, empty"
+      else
+        ("optional " + HXRuby.stringify(value__hx1))
+      end
+    end
   end
   def self.main()
-    value = MaybeInt.some(41)
-    empty = MaybeInt.none()
-    optional = MaybeInt.optional()
-    puts(HXRuby.stringify("constructed"))
-    if (optional.__hx_index == 2)
-      g = optional.value
-      value__hx1 = g
-      puts(HXRuby.stringify((value__hx1 == nil)))
-    else
-      puts(HXRuby.stringify(false))
+    values = [MaybeInt.some(41), MaybeInt.none(), MaybeInt.optional(), MaybeInt.optional(7)]
+    g = 0
+    while (g < values.length)
+      maybe = values[g]
+      g = (g + 1)
+      puts(HXRuby.stringify(Main.describe(maybe)))
     end
   end
 end
