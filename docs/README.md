@@ -58,6 +58,7 @@ Future Ruby framework layers should reuse the same split: add typed std/macros/g
 - [Hosted Release Identity And Repair](release-hosting-and-repair.md): draft verification, exact hosted bytes, immutable releases/tags, and existing-tag-only recovery.
 - [Live Release Protocol Evidence](release-live-evidence.md): stable `v1.0.0` publication, first protocol publication, tag/channel transition, exact artifact identities, immutable normal/repair proofs, and hosted no-release continuity.
 - [Ruby Profiles](profiles.md): `ruby_first` vs `portable`.
+- [String Index Units](string-index-units.md): every String position and length counts code points, in both profiles.
 - [Ruby Extension Interop](ruby-extension-interop.md): typed `include`, `extend`, monkey patches, externs, and metaprogramming-heavy library adoption.
 - [Std Ownership](stdlib-ownership.md): how Ruby/Haxe std coverage is tracked.
 - [Ruby Stdlib Parity Audit](ruby-stdlib-parity-audit.md): upstream Haxe std candidate accounting for Ruby.

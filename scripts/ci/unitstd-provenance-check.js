@@ -303,7 +303,9 @@ function writeProvenance(haxeRoot) {
         provenance.reason = formattingOnly
           ? "The checked-in fixture is formatter-normalized for this repository; reviewable expressions and assertions derive from the pinned upstream bytes."
           : entry.reason;
-        provenance.owner = formattingOnly ? "scripts/ci/unitstd-provenance-check.js --write" : "haxe_ruby-xm15";
+        // An adapted entry may name its own owner; the first adaptations
+        // belong to haxe_ruby-xm15.
+        provenance.owner = formattingOnly ? "scripts/ci/unitstd-provenance-check.js --write" : (entry.owner ?? "haxe_ruby-xm15");
         if (formattingOnly) {
           assert(normalizedBytes.equals(localBytes), `enabled fixture contains more than formatter normalization: ${entry.source}`);
         } else {

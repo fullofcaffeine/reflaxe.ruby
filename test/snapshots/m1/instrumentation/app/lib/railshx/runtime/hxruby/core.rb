@@ -56,21 +56,11 @@ module HXRuby
   # A whole-number Float in this range passes Std.isOfType(value, Int), as on
   # the other Haxe targets.
   INT32_RANGE = (-2_147_483_648..2_147_483_647)
-  # Matches a character outside the Basic Multilingual Plane. Such a character
-  # is one Ruby codepoint but two Haxe UTF-16 code units.
   # Haxe std root types that the compiler writes under another Ruby constant,
   # so that Ruby's own `Math` module and `date` library stay untouched. The
   # Haxe name still resolves to the Haxe type, never to the native constant.
   HAXE_STD_CONSTANTS = {"Math" => :HxMath, "Date" => :HxDate}.freeze
 
-  STRING_ASTRAL_CHARACTER = /[\u{10000}-\u{10FFFF}]/
-  # Strings shorter than this are rescanned on each call; the scan costs less
-  # than a cache entry.
-  STRING_UNIT_CACHE_MIN_BYTES = 256
-  # Remembers, per String object, the result of the scan for characters outside
-  # the Basic Multilingual Plane. Keys are compared by identity and held weakly,
-  # so an entry disappears with its string.
-  STRING_UNIT_CACHE = ObjectSpace::WeakMap.new
   RUBY_RESERVED_METHOD_NAMES = %w[
     BEGIN END alias and begin break case class def defined? do else elsif end
     ensure false for if in module next nil not or redo rescue retry return self
@@ -240,62 +230,26 @@ module HXRuby
     match[0].to_f
   end
 
-  # True when every UTF-16 code unit offset of `string` equals its Ruby
-  # character offset, so `String#[]` can replace a walk from the start.
-  #
-  # ASCII strings answer in constant time (Ruby caches that scan). Other UTF-8
-  # strings need one scan for characters outside the Basic Multilingual Plane.
-  # Character loops call this once per character, so the scan result of a large
-  # string is cached. The cached value is the byte size at scan time: a string
-  # that grew or shrank since then is scanned again. A native Ruby caller that
-  # mutates a cached string in place without changing its byte size can get a
-  # stale answer; Haxe strings are immutable, so generated code cannot.
-  def string_units_match_characters?(string)
-    return true if string.ascii_only?
-    return false unless string.encoding == Encoding::UTF_8 && string.valid_encoding?
-
-    size = string.bytesize
-    return !string.match?(STRING_ASTRAL_CHARACTER) if size < STRING_UNIT_CACHE_MIN_BYTES
-
-    cached = STRING_UNIT_CACHE[string]
-    return true if cached == size
-    return false if cached == -1
-
-    matches = !string.match?(STRING_ASTRAL_CHARACTER)
-    STRING_UNIT_CACHE[string] = matches ? size : -1
-    matches
-  end
+  # String positions and lengths count Unicode code points, the unit of Ruby
+  # `String#length` and `String#[]` and of the Haxe interpreter. The helpers
+  # below exist for the Haxe rules that Ruby does not share: a negative or
+  # out-of-range position, an empty search text, and the split rules. See
+  # docs/string-index-units.md.
 
   def string_substr(value, position, count = nil)
     string = value.to_s
-    direct = string_units_match_characters?(string)
-    total_units = direct ? string.length : string.each_char.sum { |char| char.ord > 0xffff ? 2 : 1 }
+    total = string.length
     start = position.to_i
-    start = total_units + start if start.negative?
-    start = 0 if start.negative?
-    return "" if start >= total_units
+    start = [total + start, 0].max if start.negative?
+    return "" if start >= total
+    return string[start..] if count.nil?
 
-    finish = nil
-    unless count.nil?
-      count_units = count.to_i
-      finish = count_units.negative? ? total_units + count_units : start + count_units
-    end
-    return "" if !finish.nil? && finish <= start
-    return string[start, (finish || total_units) - start] if direct
-
-    out = +""
-    offset = 0
-    string.each_char do |char|
-      units = char.ord > 0xffff ? 2 : 1
-      next_offset = offset + units
-      out << char if next_offset > start && (finish.nil? || offset < finish)
-      offset = next_offset
-    end
-    out
+    length = count.to_i
+    # A negative length ends that many characters before the end.
+    length = total + length - start if length.negative?
+    length.positive? ? string[start, length] : ""
   end
 
-  # `charAt` counts Ruby characters, so `String#[]` gives the same answer as a
-  # walk from the start. It is constant time for ASCII strings.
   def string_char_at(value, position)
     index = position.to_i
     return "" if index.negative?
@@ -303,53 +257,45 @@ module HXRuby
     value.to_s[index] || ""
   end
 
+  # ASCII strings answer from the byte, in constant time. For other text Ruby
+  # walks to the character.
   def string_char_code_at(value, position)
-    target = position.to_i
-    return nil if target.negative?
+    index = position.to_i
+    return nil if index.negative?
 
     string = value.to_s
-    return string.getbyte(target) if string.ascii_only?
-    return string[target]&.ord if string_units_match_characters?(string)
+    return string.getbyte(index) if string.ascii_only?
 
-    offset = 0
-    string.each_char do |char|
-      code = char.ord
-      if code > 0xffff
-        high = 0xd800 + ((code - 0x10000) >> 10)
-        low = 0xdc00 + ((code - 0x10000) & 0x3ff)
-        return high if offset == target
-        return low if offset + 1 == target
-
-        offset += 2
-      else
-        return code if offset == target
-
-        offset += 1
-      end
-    end
-    nil
+    string[index]&.ord
   end
 
+  # A negative start counts from the end, as on the Haxe interpreter; an empty
+  # search text with a negative start gives 0 there.
   def string_index_of(value, search, start = 0)
     string = value.to_s
     needle = search.to_s
     index = start.to_i
-    index = 0 if index.negative?
+    if index.negative?
+      return 0 if needle.empty?
+
+      index = [string.length + index, 0].max
+    end
     return [index, string.length].min if needle.empty?
 
-    found = string.index(needle, index)
-    found.nil? ? -1 : found
+    string.index(needle, index) || -1
   end
 
   def string_last_index_of(value, search, start = nil)
     string = value.to_s
     needle = search.to_s
     index = start.nil? ? string.length : [start.to_i, string.length].min
-    index = 0 if index.negative?
+    if index.negative?
+      # Ruby would count a negative start from the end.
+      return needle.empty? ? 0 : -1
+    end
     return index if needle.empty?
 
-    found = string.rindex(needle, index)
-    found.nil? ? -1 : found
+    string.rindex(needle, index) || -1
   end
 
   def string_split(value, delimiter)
@@ -383,42 +329,9 @@ module HXRuby
     string[start_index...finish_index] || ""
   end
 
+  # Code point order. A nil operand compares as empty text.
   def string_compare(value, other)
-    left_units = string_utf16_units(value.to_s)
-    right_units = string_utf16_units(other.to_s)
-    limit = [left_units.length, right_units.length].min
-    index = 0
-
-    while index < limit
-      left = left_units[index]
-      right = right_units[index]
-      return -1 if left < right
-      return 1 if left > right
-
-      index += 1
-    end
-
-    return -1 if left_units.length < right_units.length
-    return 1 if left_units.length > right_units.length
-    0
-  end
-
-  def string_utf16_units(value)
-    units = []
-    value.each_char do |char|
-      code = char.ord
-      if code > 0xffff
-        units << (0xd800 + ((code - 0x10000) >> 10))
-        units << (0xdc00 + ((code - 0x10000) & 0x3ff))
-      else
-        units << code
-      end
-    end
-    units
-  end
-
-  def string_utf16_key_value_units(value)
-    string_utf16_units(value).each_with_index.map { |code, index| KeyValueEntry.new(index, code) }
+    value.to_s <=> other.to_s
   end
 
   def native_iterator(values)
@@ -441,7 +354,7 @@ module HXRuby
     fill = pad.to_s
     return out if fill.empty?
 
-    out = fill + out while string_utf16_units(out).length < length.to_i
+    out = fill + out while out.length < length.to_i
     out
   end
 
@@ -450,7 +363,7 @@ module HXRuby
     fill = pad.to_s
     return out if fill.empty?
 
-    out += fill while string_utf16_units(out).length < length.to_i
+    out += fill while out.length < length.to_i
     out
   end
 
@@ -947,20 +860,32 @@ module HXRuby
   end
 
   def reflect_get_property(object, field)
-    getter = reflect_member_name(object, "get_#{field}")
+    getter = reflect_accessor_name(object, "get_", field)
     return object.public_send(getter) if !object.is_a?(Hash) && object&.respond_to?(getter)
 
     reflect_field(object, field)
   end
 
   def reflect_set_property(object, field, value)
-    setter = reflect_member_name(object, "set_#{field}")
+    setter = reflect_accessor_name(object, "set_", field)
     if !object.is_a?(Hash) && object&.respond_to?(setter)
       object.public_send(setter, value)
     else
       reflect_set_field(object, field, value)
     end
     value
+  end
+
+  # The Ruby name of the Haxe accessor `get_<field>` or `set_<field>`. A member
+  # that `__hx_ruby_names` lists keeps its Ruby name in the accessor: the field
+  # `_v` next to the property `v` is `_v`, and its accessor would be `get__v`.
+  # The default conversion gives `get_v`, the getter of the property `v`.
+  def reflect_accessor_name(object, prefix, field)
+    source_name = field.to_s
+    renamed = haxe_reflection_receiver?(object) ? reflect_renamed_members(object) : {}
+    return "#{prefix}#{renamed[source_name]}" if renamed.key?(source_name) && !renamed.key?("#{prefix}#{source_name}")
+
+    reflect_member_name(object, "#{prefix}#{source_name}")
   end
 
   def reflect_call_method(_object, function, args)
@@ -975,6 +900,10 @@ module HXRuby
     # A compiled class lists its static members by Haxe name. Its Ruby methods
     # would add `new`, `superclass`, and each method of a reopened Ruby module.
     return type_class_fields(object).sort if object.is_a?(Module) && haxe_type_field_metadata?(object)
+    # A String or an Array has one Haxe field. Other Ruby core values have none:
+    # their Ruby methods are not Haxe fields.
+    return ["length"] if object.is_a?(String) || object.is_a?(Array)
+    return [] if object.is_a?(Numeric) || object == true || object == false || function_value?(object)
     return reflect_instance_variable_fields(object) if haxe_type_field_metadata?(object.class)
 
     names = object.public_methods(false).map(&:to_s).reject { |name| name.end_with?("=") || name.start_with?("__hx_") }

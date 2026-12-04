@@ -24,6 +24,14 @@ private typedef ClassMemberNames = {
 	var reflectedInstance:Map<String, String>;
 
 	var reflectedStatics:Map<String, String>;
+
+	/**
+		Ruby name -> Haxe name of each instance property that has accessors and
+		no storage, declared here or inherited. Such a property has no Ruby
+		member, but Haxe code and `Reflect` know its name.
+	**/
+	var instanceProperties:Map<String, String>;
+
 	var errors:Array<MemberNameError>;
 }
 
@@ -59,6 +67,12 @@ private typedef MemberCandidate = {
 	5. If rule 4 cannot separate them (`fooBar` and `foo_bar`), compilation
 	   stops with an error that names both members and the Ruby name.
 
+	A property that has accessors and no storage (`var v(get, set)`) has no
+	Ruby member, but it holds its Ruby name as in rule 4: a member that would
+	get that name (the backing field `_v`) takes its Haxe spelling. If `_v`
+	were the Ruby `v`, `Reflect.field(o, "v")` would read the backing field
+	and Ruby callers would take `o.v` for the property.
+
 	A member without a collision or a reserved name keeps the name that
 	`RubyNaming.toMethodName` gives, so existing output does not change.
 
@@ -70,9 +84,16 @@ private typedef MemberCandidate = {
 	already needs is an error, not a rename (interface `_m` is `m`; a class
 	that implements it and also declares `m` must use `@:native`).
 
+	Limit: a parent's member keeps its name when a child class adds the
+	property (`_n` in the parent, `var n(get, never)` in the child), so
+	`Reflect.field(child, "n")` still reads the parent's field and
+	`Reflect.getProperty(child, "_n")` calls the getter of `n`.
+
 	Reflection: `Reflect` and `Dynamic` access convert a Haxe name at run time.
 	`reflectionMetadata` lists the members whose Ruby name differs from that
 	conversion; the compiler emits them as `__hx_ruby_names` on the class.
+	The runtime builds the accessor name of a listed member from its Ruby name;
+	see `listAccessorsOfRenamedMembers`.
 	A `@:native` member is not listed (Haxe itself stores it under the native
 	name), so reflection by its Haxe name is still not supported.
 **/
@@ -270,6 +291,7 @@ class RubyMemberNames {
 			statics: [],
 			reflectedInstance: [],
 			reflectedStatics: [],
+			instanceProperties: [],
 			errors: []
 		};
 		// Store before allocation so a cyclic interface or constraint graph ends.
@@ -298,17 +320,20 @@ class RubyMemberNames {
 			for (haxeName => rubyName in parentNames.reflectedInstance) {
 				names.reflectedInstance.set(haxeName, rubyName);
 			}
+			for (rubyName => haxeName in parentNames.instanceProperties) {
+				names.instanceProperties.set(rubyName, haxeName);
+			}
 		}
 
 		var interfaces = classType.isInterface ? [] : implementedInterfaces(classType, []);
-		allocate(label, classType.fields.get(), false, names, names.instance, names.reflectedInstance,
+		allocate(label, classType.fields.get(), false, names, names.instance, names.reflectedInstance, names.instanceProperties,
 			(haxeName) -> externAncestorName(classType, haxeName) ?? interfaceName(interfaces, haxeName));
-		allocate(label, classType.statics.get(), true, names, names.statics, names.reflectedStatics, (_) -> null);
+		allocate(label, classType.statics.get(), true, names, names.statics, names.reflectedStatics, [], (_) -> null);
 		return names;
 	}
 
 	static function allocate(label:String, fields:Array<ClassField>, isStatic:Bool, names:ClassMemberNames, table:Map<String, String>,
-			reflected:Map<String, String>, fixedName:String->Null<String>):Void {
+			reflected:Map<String, String>, properties:Map<String, String>, fixedName:String->Null<String>):Void {
 		var reserved = isStatic ? RESERVED_STATIC : RESERVED_INSTANCE;
 		var kind = isStatic ? "Static members" : "Members";
 		// Ruby name -> the Haxe member that owns it in this class.
@@ -348,6 +373,11 @@ class RubyMemberNames {
 		// `@:native` value arrive here with one `name`. Key -> source spelling.
 		var declared:Map<String, String> = [];
 		for (field in fields) {
+			if (isStoragelessProperty(field)) {
+				properties.set(nativeName(field) ?? RubyNaming.toMethodName(field.name), field.name);
+			}
+		}
+		for (field in fields) {
 			if (!occupiesRubyName(field)) {
 				// A property without storage has no Ruby member of its own; only
 				// its accessors do.
@@ -385,7 +415,7 @@ class RubyMemberNames {
 		}
 		for (base in order) {
 			var group = groups.get(base);
-			if (group.length == 1 && !taken.exists(base)) {
+			if (group.length == 1 && !taken.exists(base) && !properties.exists(base)) {
 				assign(group[0].haxeName, base, group[0].pos, false);
 				continue;
 			}
@@ -397,6 +427,26 @@ class RubyMemberNames {
 				var spelling = RubyNaming.toMethodNameKeepingEdgeUnderscores(candidate.haxeName);
 				var isReserved = RubyNaming.isKeyword(spelling) || reserved.indexOf(spelling) != -1;
 				assign(candidate.haxeName, isReserved ? spelling + "_" : spelling, candidate.pos, false);
+			}
+		}
+		listAccessorsOfRenamedMembers(table, reflected);
+	}
+
+	/**
+		`Reflect.getProperty(o, "_v")` looks for the accessor `get__v`. The
+		run-time name conversion would make that `get_v`, the getter of another
+		property, so the runtime builds the accessor of a listed member from the
+		member's Ruby name: `get_` + `_v`. A listed member whose real accessor
+		has another Ruby name (`hash` is `hash_`, its getter is `get_hash`) gets
+		that accessor listed too.
+	**/
+	static function listAccessorsOfRenamedMembers(table:Map<String, String>, reflected:Map<String, String>):Void {
+		for (haxeName => rubyName in reflected.copy()) {
+			for (prefix in ["get_", "set_"]) {
+				var accessor = table.get(prefix + haxeName);
+				if (accessor != null && accessor != prefix + rubyName) {
+					reflected.set(prefix + haxeName, accessor);
+				}
 			}
 		}
 	}
@@ -467,6 +517,11 @@ class RubyMemberNames {
 			case FVar(AccCall, AccCall | AccNever | AccNo) | FVar(AccNever | AccNo, AccCall): field.meta.has(":isVar");
 			case FVar(_, _): true;
 		}
+	}
+
+	/** True for `var v(get, set)` and its one-sided forms without `@:isVar`. **/
+	static function isStoragelessProperty(field:ClassField):Bool {
+		return field.kind.match(FVar(_, _)) && !occupiesRubyName(field);
 	}
 
 	/** The name written in Haxe source; `@:realPath` keeps it under `@:native`. **/

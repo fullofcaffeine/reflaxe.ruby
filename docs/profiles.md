@@ -77,7 +77,9 @@ Expected behavior:
 Good candidates for portable-specific enforcement include:
 
 - `Array` edge cases such as `splice`, `slice`, negative indexes, and mutation behavior.
-- `String` indexing and Unicode-sensitive behavior.
+- `String` edge cases such as negative and out-of-range positions. The index
+  unit itself is the code point in both profiles
+  ([`docs/string-index-units.md`](string-index-units.md)).
 - `Reflect` field access, anonymous object semantics, and `Hash`/object differences.
 - `Std.string` formatting for target-native values.
 - enum/reflection metadata retention.
@@ -192,6 +194,69 @@ element; it is portable and stays plain Ruby.
 The differential fixture `area_cast_index` checks these rules against the
 interpreter.
 
+## Null And Basic Types
+
+Haxe types the Ruby build with the rules of a static target, and the generated
+Ruby keeps the values of a dynamic target. Both profiles use this contract.
+
+Haxe 4.3.7 gives each build a platform configuration. A build with no built-in
+target, which is how every Reflaxe target runs, gets the default
+configuration, and its `static` flag is set (`default_config` in
+`src/context/common.ml`). Haxe 4.3 has no macro call that changes the flag:
+`haxe.macro.Compiler.getConfiguration()` only reads it. The Reflaxe targets
+for Lua, GDScript, and Elixir do not change it either.
+
+The flag has these effects, and all of them are in the Haxe typer and
+optimizer, before this compiler sees the program:
+
+- `null` is refused where the type is `Int`, `Float`, or `Bool`:
+  `var i:Int = null`, `f(null)`, and `i == null` stop with `On static
+  platforms, null can't be used as basic type Int`. Use `Null<Int>` for a
+  value that can be absent. This is stricter than the interpreter, and no
+  accepted program gets a different result from it.
+- `#if static` is true. It tells library code the truth about the typer: code
+  in an `#else` branch that writes `null` into an `Int` would not compile.
+- A call of an `inline` function does not test an `Int`, `Float`, or `Bool`
+  argument for null before it uses the parameter default
+  (`src/optimization/inline.ml`). `inline function f(x:Int = 7)` gives null
+  for a null argument, where the same function without `inline` gives 7 in
+  Ruby and on the interpreter. To get the default, declare the parameter
+  `Null<Int>` or pass a value that is not null.
+
+At run time an `Int`, `Float`, or `Bool` that has no value is `nil`, as it is
+`null` on the interpreter and on the JS, Python, PHP, and Lua targets:
+
+- An instance or static field without an initializer is `null`, not `0`,
+  `0.0`, or `false`.
+- A read past the end of an `Array`, `pop` or `shift` on an empty `Array`, and
+  a missing `Map` key give `null` (see
+  [Array Index and Checked Cast](#array-index-and-checked-cast)).
+- A `Null<T>` or `Dynamic` value that holds `null` stays `null` when the
+  program assigns it to a `T`. A static target would make it `0`.
+- A parameter default replaces a missing argument and a null argument, except
+  in the `inline` case above.
+
+Thus the type `Int` does not prove that a value is present: initialize each
+field, and read a possibly absent element into a `Null<Int>` and test it.
+
+The compiler does not add zero values to make the run time agree with the
+flag. An absent `Int` would then be `0` in Ruby and `null` on the interpreter,
+which is the reference for the differential lane. Each conversion from
+`Null<T>` to `T` and each element read would need a default (`value || 0`,
+`array.fetch(index, 0)`), and Ruby and Rails code that reads a generated
+object would get `0` where it expects `nil`.
+
+The exact correction is a dynamic platform configuration. It needs Haxe 5
+(`--custom-target` with `haxe.macro.Compiler.setPlatformConfiguration`), which
+this compiler does not support yet. With that configuration, Haxe 5.0.0
+preview 1 accepts `var i:Int = null` and gives the default for the `inline`
+case, and `#if static` stays true because Haxe defines it before macros run.
+
+The differential fixture `null_basic_type_values` checks the run-time values
+against the interpreter. The fixture `target_static_define` holds the
+`#if static` line and the `inline` default, and is listed as an intentional
+difference.
+
 ## Text Output And Trimming
 
 Two std functions have a Ruby method that is the natural spelling and that
@@ -213,6 +278,22 @@ differs from Haxe in one edge case. `ruby_first` keeps the Ruby method;
 A function value such as `var f = StringTools.trim` or `Sys.println` follows
 the same rule as a direct call. The differential fixture
 `std_println_trim_profile` checks both rules against the interpreter.
+
+## String Positions
+
+Every `String` position and length counts Unicode code points in both
+profiles. This is the unit of Ruby `String#length` and `String#[]` and of the
+Haxe interpreter, so the two profiles have no reason to differ.
+`"a😀b".length` is 3, and a position from `indexOf` is valid for `charAt`,
+`charCodeAt`, `substr`, and `substring`. UTF-16 targets such as JavaScript
+count 4 for that text; code that must agree with them on a limit counts UTF-16
+code units explicitly.
+
+[`docs/string-index-units.md`](string-index-units.md) records the decision, the
+interpreter evidence, the rule for each API, and the differences that stay
+(Unicode full case mapping for `toUpperCase`, and no half surrogate pairs).
+The differential fixture `string_index_units` checks the rules against the
+interpreter.
 
 ## Dynamic Addition
 

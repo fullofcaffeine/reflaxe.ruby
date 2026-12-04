@@ -21,9 +21,9 @@
       "upstreamPath": "tests/unit/src/unitstd/StringBuf.unit.hx",
       "localPath": "test/upstream_unitstd/upstream/StringBuf.unit.hx",
       "classification": "adapted",
-      "transformation": "formatter-normalized",
+      "transformation": "ruby-lane-adaptation",
       "upstreamSha256": "03de9a22d3576a462773b04682de3db2cc665337849cb14a6b3875a16d88ae41",
-      "localSha256": "2fad28a2ce8cfcf5b2b82861efb0562d81e1e536b2b46d6101ecf2e7f1cdc55c",
+      "localSha256": "f4522a3ad17b44b816eacd9d3e8b937cd164b87f6b05ef0dbbad117390e2467e",
       "protectedClaim": "The active StringBuf unitstd expression contract survives the existing adapter, public-package compilation, and Ruby execution."
     },
     {

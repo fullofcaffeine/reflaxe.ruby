@@ -86,6 +86,7 @@ compiled class. Extern classes are not changed.
 | The Ruby name is one that Ruby or `hxruby` calls on each object: `initialize`, `hash`, `send`, `method`, `inspect`, `to_s`, `freeze`, `dup`, `object_id`, `instance_variable_get`, and the others in `RESERVED_INSTANCE` | A trailing underscore is added (`hash_`). Ruby keywords already use this rule (`end_`). |
 | A static member has the name of a method of each Ruby class object: `new`, `name`, `allocate`, `superclass`, `include`, `private`, `attr_accessor`, and the others in `RESERVED_STATIC` | A trailing underscore is added (`name_`). |
 | Two members differ only in leading or trailing underscores (`_x` and `x`; `__format` and `format`) | Each keeps its Haxe underscores. A member that has no such neighbor keeps the short name (`_x` alone is `x`), so existing output does not change. |
+| A member has the name of a property that has accessors and no storage (the backing field `_v` next to `var v(get, set)`) | The member keeps its Haxe underscores (`_v`). The property has no Ruby member; only `get_v` and `set_v` exist. If `_v` were the Ruby `v`, `Reflect.field(o, "v")` would read the backing field. A member of a parent class keeps the name it has when a child class adds the property. |
 | Two members still have one name (`fooBar` and `foo_bar`; `getX` and the accessor `get_x`; `userId` and `userID`; `nil` and `nil_`) | Compile error. |
 
 The error names both members and the Ruby name:
@@ -100,6 +101,10 @@ Ruby's own `to_s`, `inspect`, or `hash` from Haxe, use `@:native("to_s")`.
 `Reflect` and `Dynamic` access convert a Haxe name to a Ruby name at run time.
 A class with a member whose Ruby name is not that default lists it in
 `self.__hx_ruby_names`, and `HXRuby.reflect_member_name` reads the list.
+`Reflect.getProperty` and `Reflect.setProperty` make the accessor name of a
+listed member from its Ruby name: for the field `_v` they look for `get__v`,
+not for `get_v`, which is the getter of the property `v`. The differential
+fixture `property_backing_field` checks these rules.
 
 ### Types
 
