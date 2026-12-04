@@ -116,5 +116,3 @@ These do not use Rails.
   files. `hello_world` is one `puts` and emits about 50 Ruby files.
 - Printing goes through `HXRuby.stringify`, so the output is
   `puts(HXRuby.stringify("..."))`, not a bare `puts "..."`.
-- `ruby.Symbol` converts from a String without a check. Write `Symbol.of(...)`.
-  See the comment in [`ruby_call_shapes`](ruby_call_shapes/Main.hx).
