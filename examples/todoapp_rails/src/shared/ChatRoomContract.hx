@@ -15,6 +15,10 @@ import views.ChatMessageView.ChatMessageLocals;
 	`ChatMessageLocals` type. The browser-safe hook module still owns the literal
 	values, while this server contract adds the Rails template and the explicit
 	domain-model-to-locals mapping the macro cannot truthfully infer.
+
+	Try it: change `messageLocals` to return `{msg: message}` and recompile. Haxe
+	fails with "Object requires field message". In plain Rails the wrong local
+	raises inside a background broadcast, far from the controller that sent it.
 **/
 @:hotwireContract
 class ChatRoomContract {

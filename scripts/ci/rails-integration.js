@@ -79,10 +79,56 @@ stage("exact migration rollback contract", () => run("bundle", ["exec", "ruby", 
   env: { ...process.env, RAILS_ENV: "test" },
 }));
 
+// The migrations must work on a populated database, not only on an empty one. Start from version
+// zero, apply only the first migration, insert rows through plain SQL (the models already expect
+// later columns), then apply the rest. Two users prove that UpdateUsers can add its unique email
+// index to a table with several rows; the todo proves that UpdateTodos and every `down` step run
+// against existing data. The rollback first stops at the first migration and requires the seeded
+// rows to be intact, then continues to zero, which drops them, so the request tests below still
+// start from an empty schema.
+// This gate found a real data loss: with an ON DELETE CASCADE foreign key from todos to users, the
+// SQLite table rebuild behind `change_column_null :users, ...` deleted every todo.
+stage("migration reset", () => run("bundle", ["exec", "rails", "db:migrate"], {
+  cwd: appDir,
+  env: { ...process.env, RAILS_ENV: "test", VERSION: "0" },
+}));
+stage("first migration", () => run("bundle", ["exec", "rails", "db:migrate"], {
+  cwd: appDir,
+  env: { ...process.env, RAILS_ENV: "test", VERSION: "20260101000000" },
+}));
+stage("seed rows before later migrations", () => railsRunner([
+  "connection = ActiveRecord::Base.connection",
+  "now = connection.quote(Time.now.utc.strftime('%Y-%m-%d %H:%M:%S'))",
+  "%w[Ada Grace].each { |name| connection.execute(%(INSERT INTO users (name, created_at, updated_at) VALUES (#{connection.quote(name)}, #{now}, #{now}))) }",
+  "owner_id = connection.select_value('SELECT MIN(id) FROM users')",
+  "connection.execute(%(INSERT INTO todos (title, notes, is_completed, user_id, created_at, updated_at) VALUES ('seeded before later migrations', '', 0, #{owner_id}, #{now}, #{now})))",
+]));
 stage("migration", () => run("bundle", ["exec", "rails", "db:migrate"], {
   cwd: appDir,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
+stage("seeded rows after migration", () => railsRunner([
+  "connection = ActiveRecord::Base.connection",
+  "emails = connection.select_values('SELECT email FROM users ORDER BY id')",
+  "raise %(expected two distinct backfilled emails, got #{emails.inspect}) unless emails.length == 2 && emails.uniq.length == 2 && emails.none?(&:nil?)",
+  "roles = connection.select_values('SELECT role FROM users')",
+  "raise %(expected the default role on existing users, got #{roles.inspect}) unless roles == %w[member member]",
+  "priorities = connection.select_values('SELECT priority FROM todos')",
+  "raise %(expected the default priority on the existing todo, got #{priorities.inspect}) unless priorities == [0]",
+]));
+stage("migration rollback to the first migration", () => run("bundle", ["exec", "rails", "db:migrate"], {
+  cwd: appDir,
+  env: { ...process.env, RAILS_ENV: "test", VERSION: "20260101000000" },
+}));
+stage("seeded rows after rollback", () => railsRunner([
+  "connection = ActiveRecord::Base.connection",
+  "names = connection.select_values('SELECT name FROM users ORDER BY id')",
+  "raise %(expected both seeded users after rollback, got #{names.inspect}) unless names == %w[Ada Grace]",
+  "titles = connection.select_values('SELECT title FROM todos')",
+  "raise %(expected the seeded todo after rollback, got #{titles.inspect}) unless titles == ['seeded before later migrations']",
+  "columns = connection.columns('users').map(&:name) + connection.columns('todos').map(&:name)",
+  "raise %(rollback left later columns behind: #{columns.inspect}) if (columns & %w[email role encrypted_password priority]).any?",
+]));
 stage("migration rollback", () => run("bundle", ["exec", "rails", "db:migrate"], {
   cwd: appDir,
   env: { ...process.env, RAILS_ENV: "test", VERSION: "0" },
@@ -95,6 +141,15 @@ stage("request tests", () => run("bundle", ["exec", "rails", "test"], {
   cwd: appDir,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
+
+// Runs Ruby inside the generated app. The script uses the database connection directly because the
+// schema is only partly migrated at this point.
+function railsRunner(lines) {
+  return run("bundle", ["exec", "rails", "runner", lines.join("\n")], {
+    cwd: appDir,
+    env: { ...process.env, RAILS_ENV: "test" },
+  });
+}
 
 function syntaxCheck(relativeFiles) {
   for (const relativeFile of relativeFiles) {

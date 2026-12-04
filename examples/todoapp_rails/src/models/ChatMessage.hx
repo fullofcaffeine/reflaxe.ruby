@@ -6,9 +6,8 @@ import models.User;
 //
 // Demonstrates: a second typed domain model with association-backed ownership
 // and a model-owned scope for newest-first chat rendering.
-// Type safety: `ChatMessage.f.body`, `ChatMessage.f.userId`, and
-// `ChatMessage.a.user` are generated from this class and shared by controllers,
-// params, HHX forms, and tests.
+// Type safety: `ChatMessage.f.body` and `ChatMessage.f.userId` are generated
+// from this class and shared by controllers, params, HHX forms, and tests.
 // IntelliSense: editors should complete chat fields, association refs, and the
 // inherited ActiveRecord relation methods.
 // Ruby/Rails output: a normal `ApplicationRecord` model with `belongs_to` and
@@ -38,7 +37,9 @@ class ChatMessage extends rails.active_record.Base<ChatMessage> {
 		}
 	}
 
+	// No `includes(ChatMessage.a.user)` here: the row partial reads only
+	// `userId`, so preloading users would be a wasted query.
 	public static function latest() {
-		return ChatMessage.includes(ChatMessage.a.user).order(ChatMessage.f.id.desc()).limit(6);
+		return ChatMessage.order(ChatMessage.f.id.desc()).limit(6);
 	}
 }

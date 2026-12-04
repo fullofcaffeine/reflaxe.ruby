@@ -31,27 +31,27 @@ typedef UserIndexLocals = {
 @:railsController
 class UsersController extends ApplicationController {
 	static final lifecycle = {
-		beforeAction(UserAuth.authenticate, {});
+		// Order matters, as in Rails: Devise signs the user in first, then the
+		// app-owned admin guard runs. `requireAdmin` is a typed method ref, so a
+		// renamed or removed guard is a compile error, not a Rails boot error.
+		beforeAction(UserAuth.authenticate);
+		beforeAction(requireAdmin);
 	};
 
 	public function index() {
-		var currentUser = requireAdmin();
-		if (currentUser == null) {
-			return;
-		}
-		renderIndex(currentUser, User.build({role: "member"}));
+		renderIndex(UserAuth.currentRequired(this), User.build({role: "member"}));
 	}
 
+	// The two password keys are raw strings because Devise owns them as
+	// transient attributes, not columns, so there is no `User.f.password` ref.
+	// Known limit: raw permit strings are not checked. A typo such as
+	// "pasword" compiles and Rails silently drops the param.
 	public function create() {
-		var currentUser = requireAdmin();
-		if (currentUser == null) {
-			return;
-		}
 		var attrs = ParamsMacro.requirePermit(this.params(), User.railsParamKey, [User.f.name, User.f.email, User.f.role, "password", "password_confirmation"]);
 		var user = User.create(attrs);
 		if (!user.persisted()) {
 			this.flash.alertNow("Could not save user. Review the highlighted details and try again.");
-			renderIndexUnprocessable(currentUser, user);
+			renderIndexUnprocessable(UserAuth.currentRequired(this), user);
 			return;
 		}
 		this.flash.notice("User saved");
@@ -59,15 +59,11 @@ class UsersController extends ApplicationController {
 	}
 
 	public function update() {
-		var currentUser = requireAdmin();
-		if (currentUser == null) {
-			return;
-		}
 		var attrs = ParamsMacro.requirePermit(this.params(), User.railsParamKey, [User.f.name, User.f.email, User.f.role]);
 		var user = User.find(paramId());
 		if (!user.update(attrs)) {
 			this.flash.alertNow("Could not update user. Review the details and try again.");
-			renderIndexUnprocessable(currentUser, User.build({role: "member"}));
+			renderIndexUnprocessable(UserAuth.currentRequired(this), User.build({role: "member"}));
 			return;
 		}
 		this.flash.notice("User updated");
@@ -75,12 +71,8 @@ class UsersController extends ApplicationController {
 	}
 
 	public function destroy() {
-		var currentUser = requireAdmin();
-		if (currentUser == null) {
-			return;
-		}
 		var user = User.find(paramId());
-		if (user.id == currentUser.id) {
+		if (user.id == UserAuth.currentRequired(this).id) {
 			this.flash.alert("Admins cannot delete their own active session");
 		} else {
 			user.destroy();
@@ -107,14 +99,14 @@ class UsersController extends ApplicationController {
 		}, Template.layout(ApplicationLayoutView), Status.unprocessableEntity);
 	}
 
-	function requireAdmin():Null<User> {
-		var currentUser = UserAuth.currentRequired(this);
-		if (currentUser.canManageUsers()) {
-			return currentUser;
+	// `before_action :require_admin`. Rails halts the action when a filter
+	// redirects, so the actions above never run for a non-admin.
+	function requireAdmin():Void {
+		if (UserAuth.currentRequired(this).canManageUsers()) {
+			return;
 		}
 		this.flash.alert("Admin access is required for user management");
 		redirectToLocation(Routes.todosPath(), {status: Status.seeOther});
-		return null;
 	}
 
 	function paramId():Int {

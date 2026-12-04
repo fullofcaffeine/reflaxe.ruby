@@ -10,9 +10,13 @@ import rails.migration.MigrationOperation.CreateTableItem;
 // `bin/rails generate hxruby:migration CreateTodos ...` writes: the migration
 // records historical table operations explicitly instead of depending on the
 // current model metadata forever.
-// Type safety: `MigrationOperation` and `CreateTableItem` constrain tables,
-// columns, references, indexes, null/default options, and Rails migration
-// version metadata before Ruby/Rails runs.
+// Type safety: `MigrationOperation` and `CreateTableItem` constrain the option
+// shapes. `knownModels` checks references to existing schema against today's
+// `models.User` and `models.Todo`: here, the `Index` column names. A typo such
+// as `Index(["titel"], {})` is a compile error.
+// Known limit: a `CreateTable` defines its own table and column names, so
+// those are not compared with the model. `CreateTable("userz", ...)` and
+// `Column("titel", ...)` compile.
 // IntelliSense: editors should complete `CreateTable`, `Column`, `Reference`,
 // `Index`, column constructors, and typed option object fields.
 // Ruby/Rails output: timestamped `db/migrate/**` ActiveRecord files with normal
@@ -21,7 +25,8 @@ import rails.migration.MigrationOperation.CreateTableItem;
 	timestamp: "20260101000000",
 	className: "CreateTodos",
 	version: "7.1",
-	models: []
+	models: [],
+	knownModels: ["models.User", "models.Todo"]
 })
 class CreateTodos extends Migration {
 	public static final operations:Array<MigrationOperation> = [

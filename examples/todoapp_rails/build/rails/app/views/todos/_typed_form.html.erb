@@ -3,7 +3,7 @@
 			<p class="form-owner-note">New tasks will be assigned to <%= current_user_name %>.</p>
 			<div>
 				<%= form.label :title, "What should ship next?" %>
-				<%= form.search_field :title, placeholder: "Write the HHX form DSL", required: true %>
+				<%= form.text_field :title, placeholder: "Write the HHX form DSL", required: true %>
 				<% (form.object.respond_to?(:errors) ? form.object.errors[:title] : []).each do |message| %><p class="field-error" aria-live="polite"><%= message %></p><% end %>
 			</div>
 			<div>

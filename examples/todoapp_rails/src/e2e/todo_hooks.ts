@@ -5,17 +5,11 @@ export const hooks = {
     bound: "data-railshx-bound",
     scroll: "data-railshx-scroll",
     flash: "data-railshx-flash",
-    session: "data-railshx-session",
-    sessionZone: "data-railshx-session-zone",
-    chat: "data-railshx-chat",
-    chatForm: "data-railshx-chat-form",
-    chatMessageKey: "data-railshx-chat-message-key"
+    session: "data-railshx-session"
   },
   classes: {
     shell: "todo-shell",
     form: "todo-form",
-    sessionForm: "session-form",
-    sessionFooter: "session-footer",
     userFrame: "user-management-frame",
     chatForm: "chat-form",
     chatList: "chat-list",
@@ -45,8 +39,6 @@ export const hooks = {
     dots: ".todo-item .todo-dot",
     scrollLinks: "[data-railshx-scroll]",
     sessionForms: "[data-railshx-session]",
-    sessionFooter: ".session-footer",
-    sessionZone: "[data-railshx-session-zone]",
     userFrame: "#railshx-user-frame",
     chatPanel: "#railshx-chat-panel",
     chatList: "#railshx-chat-list",
