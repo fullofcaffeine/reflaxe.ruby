@@ -368,7 +368,19 @@ Each category records an owner, executable evidence, and a disposition:
 - AST infrastructure; and
 - the single final output boundary.
 
-Regenerate only after reviewing the classified diff:
+Each entry is keyed by a stable site identity: the file, the enclosing
+function, the token, the trimmed text of the source line, and the occurrence
+of that text within the function. The committed file stores no line or column
+numbers and orders entries by that identity. An edit elsewhere in a file
+therefore leaves the inventory byte-identical, and two compiler changes
+conflict in the JSON only when they change neighbouring sites. The gate still
+fails when a site has no entry, when an entry has no site, or when a site
+moves to another function or changes its text. Its diagnostics print the
+current `file:line:column` of each unlisted site, and it re-proves these
+properties in memory against `RubyCompiler.hx` on every run.
+
+Regenerate only when the gate reports a stale inventory, and review the
+classified diff:
 
 ```bash
 UPDATE_RUBY_AST_INVENTORY=1 npm run test:ruby-ast-inventory
