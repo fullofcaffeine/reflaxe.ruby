@@ -92,6 +92,32 @@ for (const negative of [
     what: "a statement before the @:railsTemplateAst return",
   },
   {
+    // A block used as a child node keeps only its last expression.
+    main: "InvalidDroppedNodeBlockStatementMain",
+    diagnostic: /DroppedNodeBlockStatementView\.hx:\d+: .*@:railsTemplateAst method body must be a single `return` of HHX markup\. This statement would be dropped/,
+    what: "a statement inside a block used as a template node",
+  },
+  {
+    main: "InvalidDroppedIfBranchStatementMain",
+    diagnostic: /DroppedIfBranchStatementView\.hx:\d+: .*@:railsTemplateAst method body must be a single `return` of HHX markup\. This statement would be dropped/,
+    what: "a statement inside an HtmlNode.If branch",
+  },
+  {
+    main: "InvalidDroppedForStatementMain",
+    diagnostic: /DroppedForStatementView\.hx:\d+: .*@:railsTemplateAst method body must be a single `return` of HHX markup\. This statement would be dropped/,
+    what: "a statement inside an HtmlNode.For render function",
+  },
+  {
+    main: "InvalidDroppedHelperStatementMain",
+    diagnostic: /View-local helper views\.DroppedHelperStatementView\.greeting body must be a single `return` expression\. This statement would be dropped from the generated ERB/,
+    what: "a statement before the return of a view-local value helper",
+  },
+  {
+    main: "InvalidDroppedMarkupHelperStatementMain",
+    diagnostic: /View-local helper views\.DroppedMarkupHelperStatementView\.badge body must be a single `return` expression\. This statement would be dropped from the generated ERB/,
+    what: "a statement before the return of a view-local markup helper",
+  },
+  {
     main: "InvalidAttributeNameMain",
     diagnostic: /HtmlAttr\.Static name must be a non-empty HTML name without whitespace/,
     what: "an unsafe hand-built attribute name",
@@ -159,6 +185,38 @@ for (const negative of [
     main: "InvalidSinkHrefConcatMain",
     diagnostic: /Rails HHX URL attribute "href" cannot take an arbitrary String expression/,
     what: "a concatenation that starts with user data in href",
+  },
+  {
+    // `"/" + "/evil.example"` is `//evil.example`, a URL to another host.
+    main: "InvalidSinkHrefSlashPrefixMain",
+    diagnostic: /Rails HHX URL attribute "href" joins the literal prefix "\/" directly to a String value, so the value could turn the URL into "\/\/host\/\.\.\.", a protocol-relative URL to another origin .*"\/todos\/" \+ value.*route helper.*SafeUrl\.checked\(\.\.\.\)/,
+    what: "a lone slash prefix before a String value in href",
+  },
+  {
+    main: "InvalidSinkHrefSlashInterpolationMain",
+    diagnostic: /Rails HHX URL attribute "href" joins the literal prefix "\/" directly to a String value/,
+    what: "a lone slash before an interpolated String value in href",
+  },
+  {
+    main: "InvalidSinkHrefHostPrefixMain",
+    diagnostic: /Rails HHX URL attribute "href" starts a host with a literal "\/\/" prefix and lets a value finish it, so the value could turn the URL into/,
+    what: "a literal host prefix that a value finishes",
+  },
+  {
+    main: "InvalidSinkImageTagSlashPrefixMain",
+    diagnostic: /Rails HHX <image_tag> source joins the literal prefix "\/" directly to a String value/,
+    what: "a lone slash prefix before a String value as the image_tag source",
+  },
+  {
+    // `root_path` returns "/", so the value has the same hazard.
+    main: "InvalidSinkRouteHelperJoinMain",
+    diagnostic: /Rails HHX <link_to> url joins a String value to a URL that can be exactly "\/" \(for example root_path\) with no literal path segment between them, so the value could turn the URL into/,
+    what: "a String value joined directly to a route helper",
+  },
+  {
+    main: "InvalidSinkRouteHelperSlashJoinMain",
+    diagnostic: /Rails HHX URL attribute "href" joins a String value to a URL that can be exactly "\/" \(for example root_path\) with no literal path segment between them/,
+    what: "a String value joined to a route helper by a lone slash",
   },
   {
     main: "InvalidSinkStyleExpressionMain",
