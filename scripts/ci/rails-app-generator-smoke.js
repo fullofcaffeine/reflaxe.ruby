@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
 const { spawnSync } = require("node:child_process");
@@ -121,10 +121,14 @@ try {
     "bundle exec rake hxruby:test",
     "bin/rails generate hxruby:adopt --gem devise --discover",
     "bin/rails generate hxruby:adopt --gem devise --write contracts",
-    "railshx-devisehx-gpt55-prompt.md",
+    "Any capable model can do this step.",
+    "/docs/railshx-devisehx-design.md",
     "Uncertain APIs should stay review-marked",
     "login/logout/login-as-guest",
   ]);
+  // The gem-layer guide must stay model-neutral and must not name a prompt
+  // file, because no generator emits one.
+  expectFileOmits("docs/railshx/gem_layers.md", ["GPT", "gpt55"]);
   expectFile("docs/railshx/hotwire.md", [
     "RailsHx Typed Hotwire Scaffold",
     "bin/rails generate hxruby:scaffold Message body:String --controller --hotwire",
@@ -149,7 +153,32 @@ try {
     "response.status()",
     "Target-shaped Haxe is valid when intentional",
     "generated Ruby or ERB path and line",
-    "Browser builds use Haxe source maps",
+    "Browser source maps are not emitted today",
+    // This run uses a custom output root, which selects the legacy layout.
+    "generated Ruby in `engines/blog/app/haxe_gen/**`",
+    "## Reading A Compile Error",
+    "app_haxe/controllers/HomeController.hx:12: characters 5-20 : message",
+    "Ignore a trailing `Build failure` line",
+    "-D message.reporting=pretty",
+    "## Common Slips",
+    "bundle exec rake hxruby:gen:routes",
+    "Template.of(HomeIndexView)",
+    "DSLs must be valid Haxe",
+    "## Escape Hatches To Avoid",
+    "`Template.external(",
+    "`SafeUrl.unchecked(value)`",
+    "`@:railsAllowRawErb`",
+    "Raw SQL strings",
+    "`Dynamic`",
+    "`cast`",
+    "`untyped __ruby__(...)`",
+    "/docs/agent-workflow.md",
+  ]);
+  expectFileOmits("AGENTS.md", ["Browser builds use Haxe source maps"]);
+  expectFile("CLAUDE.md", [
+    "@AGENTS.md",
+    "## Claude Code notes",
+    "bundle exec rake hxruby:check",
   ]);
   expectFile("Procfile.railshx.dev", [
     "dev: bundle exec rake hxruby:dev",
@@ -177,6 +206,8 @@ try {
     ["docs/railshx/hotwire.md", "docs", "hxruby:install"],
     ["config/importmap.rb", "rails_config", "hxruby:install"],
     ["bin/railshx-dev", "bin_script", "hxruby:install"],
+    ["AGENTS.md", "app_scaffold", "hxruby:install"],
+    ["CLAUDE.md", "app_scaffold", "hxruby:install"],
   ]);
   compileGeneratedStarter();
 
@@ -218,6 +249,8 @@ try {
   } finally {
     rmSync(collisionRoot, { force: true, recursive: true });
   }
+
+  expectClaudeFileProtection();
 
   expectRouteMode("snippet", {
     appRoutes: false,
@@ -289,6 +322,66 @@ function expectFile(relativePath, expectedParts) {
     if (!content.includes(expected)) {
       fail(`${relativePath} missing expected content: ${expected}`);
     }
+  }
+}
+
+function expectFileOmits(relativePath, forbiddenParts) {
+  const content = readFileSync(join(tempRoot, relativePath), "utf8");
+  for (const forbidden of forbiddenParts) {
+    if (content.includes(forbidden)) {
+      fail(`${relativePath} contains stale content: ${forbidden}`);
+    }
+  }
+}
+
+// CLAUDE.md is the user's own agent configuration. The generator must keep a
+// hand-written file (even with --force) and a generated file that the user has
+// changed, and the rest of the install must still complete.
+function expectClaudeFileProtection() {
+  const claudeRoot = mkdtempSync(join(tmpdir(), "railshx-app-claude."));
+  const claudePath = join(claudeRoot, "CLAUDE.md");
+  const generate = (extraArgs = []) => run(ruby, [
+    "-I",
+    join(root, "lib"),
+    join(root, "scripts", "rails", "app.rb"),
+    "--output",
+    claudeRoot,
+    ...extraArgs,
+  ]);
+  try {
+    const userContent = "# My own Claude notes\n";
+    writeFileSync(claudePath, userContent);
+    for (const extraArgs of [[], ["--force"]]) {
+      const result = generate(extraArgs);
+      if (readFileSync(claudePath, "utf8") !== userContent) {
+        fail(`rails app generator overwrote a user CLAUDE.md (args: ${extraArgs.join(" ") || "none"})`);
+      }
+      if (!result.stdout.includes("Kept the existing CLAUDE.md")) {
+        fail("rails app generator did not report the kept CLAUDE.md");
+      }
+    }
+    const manifest = JSON.parse(readFileSync(join(claudeRoot, ".railshx", "manifest.json"), "utf8"));
+    if (manifest.outputs.some((entry) => entry.output === "CLAUDE.md")) {
+      fail("rails app generator recorded a user CLAUDE.md as RailsHx-owned");
+    }
+    // The default layout is Rails-native, so the guidance must not name the
+    // legacy output root.
+    const agents = readFileSync(join(claudeRoot, "AGENTS.md"), "utf8");
+    if (!agents.includes("app/lib/railshx/generated/**") || agents.includes("app/haxe_gen")) {
+      fail("default-layout AGENTS.md does not describe the Rails-native generated paths");
+    }
+
+    rmSync(claudePath);
+    generate();
+    const note = "\n- A note that the user added.\n";
+    appendFileSync(claudePath, note);
+    generate();
+    const edited = readFileSync(claudePath, "utf8");
+    if (!edited.startsWith("@AGENTS.md") || !edited.endsWith(note)) {
+      fail("rails app generator replaced a generated CLAUDE.md that the user had changed");
+    }
+  } finally {
+    rmSync(claudeRoot, { force: true, recursive: true });
   }
 }
 

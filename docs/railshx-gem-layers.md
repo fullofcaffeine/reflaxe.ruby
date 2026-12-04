@@ -93,8 +93,9 @@ remains the gatekeeper:
 bin/rails generate hxruby:adopt --gem devise --discover
 bin/rails generate hxruby:adopt --gem devise --write contracts
 bin/rails generate hxruby:adopt --gem devise --write contracts --devise-hhx-views
-# Ask an LLM to draft patches using tmp/devisehx-prompt.md, the deterministic
-# inventory, the gem docs/source, and the RailsHx companion-layer templates.
+# Ask an LLM to draft patches from the deterministic inventory, the gem
+# docs/source, and the RailsHx companion-layer docs. No generator emits a
+# prompt file; those inputs are the prompt.
 bundle exec rake hxruby:compile
 bundle exec rake hxruby:test
 ```
@@ -104,12 +105,13 @@ unmarked guesses, keep uncertain APIs as TODO/review markers, and pass the same
 Ruby syntax, Rails runtime, route/schema/helper parity, and security checks as
 hand-written contracts.
 
-For DeviseHx specifically, use
-[`railshx-devisehx-gpt55-prompt.md`](railshx-devisehx-gpt55-prompt.md) before
-implementation. That prompt asks GPT 5.5 Pro for the focused design review
-required by `haxe.ruby-bjv.6.4`: reusable package boundaries, deterministic
-metadata inputs, typed model/controller/route APIs, current-user typing,
-escape-hatch policy, tests, docs, and bead mutations.
+For DeviseHx specifically, the design review required by `haxe.ruby-bjv.6.4`
+is complete. It covered reusable package boundaries, deterministic metadata
+inputs, typed model/controller/route APIs, current-user typing, escape-hatch
+policy, tests, docs, and bead mutations. The prompt that was used is kept as a
+historical record in
+[`railshx-devisehx-gpt55-prompt.md`](railshx-devisehx-gpt55-prompt.md); it is
+not a step in the workflow, and no particular model is required.
 
 The folded design review lives in
 [`railshx-devisehx-design.md`](railshx-devisehx-design.md). Treat it as the

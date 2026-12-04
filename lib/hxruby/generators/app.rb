@@ -52,6 +52,7 @@ module HXRuby
         write("build-client.hxml", render_client_build)
         write(".haxerc", render_haxerc)
         write("AGENTS.md", render_agents)
+        write_claude_import
         write("haxe_libraries/railshx.client.hxml", render_railshx_client_hxml)
         write("haxe_libraries/genes.hxml", render_genes_hxml)
         write("haxe_libraries/helder.set.hxml", render_helder_set_hxml)
@@ -118,6 +119,29 @@ module HXRuby
           kind: generator_kind(relative_path),
           source: "hxruby:install"
         )
+      end
+
+      # Claude Code reads `CLAUDE.md`, not `AGENTS.md`, so the app gets a small
+      # `CLAUDE.md` that imports the generated `AGENTS.md`.
+      #
+      # Many apps already keep a hand-written `CLAUDE.md`. That file is the
+      # user's own agent configuration, so this writer is stricter than
+      # `Common.write_file`: it writes only when the file is missing or is the
+      # unchanged file that RailsHx generated (manifest entry with a matching
+      # checksum). Any other file is kept as it is, with or without `--force`,
+      # and the install continues. The user gets one line that says how to
+      # import `AGENTS.md` by hand.
+      def write_claude_import
+        relative_path = "CLAUDE.md"
+        path = File.join(@output_dir, relative_path)
+        if File.exist?(path) || File.symlink?(path)
+          entry = Common.manifest_entry(Common.read_manifest(@output_dir), @output_dir, path)
+          unless entry && File.file?(path) && !File.symlink?(path) && Common.manifest_checksum_matches?(entry, path)
+            puts "[rails:app] Kept the existing #{relative_path}. Add the line `@AGENTS.md` to it so that Claude Code reads the RailsHx rules."
+            return
+          end
+        end
+        write(relative_path, render_claude)
       end
 
       def generator_kind(relative_path)
@@ -191,6 +215,38 @@ module HXRuby
         ].join("\n")
       end
 
+      # Documentation links in generated files point at the tag of the
+      # installed gem, so the linked text matches the installed behaviour. The
+      # `0.0.0` development version has no tag; it links to `main`.
+      def upstream_doc_url(doc_path)
+        ref = HXRuby::VERSION == "0.0.0" ? "main" : "v#{HXRuby::VERSION}"
+        "https://github.com/fullofcaffeine/reflaxe.ruby/blob/#{ref}/docs/#{doc_path}"
+      end
+
+      # With the default Rails-native layout, generated Ruby goes to the
+      # ordinary Rails paths. A custom `--rails-output-root` selects the legacy
+      # layout, which writes generated Ruby under that root.
+      def generated_ruby_locations
+        if @rails_output_root == DEFAULTS.fetch(:rails_output_root)
+          "generated Ruby in `app/models`, `app/controllers`, and the other Rails paths, generated support code in `app/lib/railshx/generated/**`"
+        else
+          "generated Ruby in `#{@rails_output_root}/**`"
+        end
+      end
+
+      def render_claude
+        [
+          "@AGENTS.md",
+          "",
+          "## Claude Code notes",
+          "",
+          "- `AGENTS.md` (imported above) has the RailsHx rules for this app. Claude Code does not load nested `AGENTS.md` files automatically: if a subdirectory has one, read it before you change files there.",
+          "- After each Haxe or HHX edit, run `bundle exec rake hxruby:check`. Fix the first error in the Haxe source, not in generated Ruby, ERB, or JavaScript.",
+          "- Add your own Claude-specific notes below. RailsHx does not overwrite this file after you change it.",
+          "",
+        ].join("\n")
+      end
+
       def render_agents
         [
           "# RailsHx App Agent Instructions",
@@ -209,9 +265,42 @@ module HXRuby
           "- Use `bundle exec rake hxruby:gen:template PATH=... LOCALS=...` for focused Haxe-owned HHX views/partials and `bundle exec rake hxruby:gen:test NAME=... TYPE=model|request` when a Rails test benefits from typed Haxe contracts. Vanilla Rails tests/templates remain valid for Rails-owned/adoption seams.",
           "- Use `bundle exec rake hxruby:rails TASK=zeitwerk:check` for less common Rails tasks that should run after Haxe-owned artifacts are refreshed.",
           "- Run `bundle exec rake hxruby:compile`, `bundle exec rake hxruby:compile:client`, `bundle exec rake hxruby:gen:routes`, and Rails tests before landing changes that affect generated artifacts.",
-          "- Generated Rails files are build output unless they are explicitly Rails-owned adoption files. Do not hand-edit generated `app/haxe_gen/**`, generated HHX ERB, generated importmap client modules, or RailsHx-owned migration artifacts.",
+          "- Generated Rails files are build output unless they are explicitly Rails-owned adoption files. Do not hand-edit #{generated_ruby_locations}, generated HHX ERB in `app/views/**`, generated importmap client modules in `app/javascript/railshx/**`, or RailsHx-owned migration artifacts.",
           "- For server failures, use the generated Ruby or ERB path and line from the Ruby/Rails backtrace as the supported line-level debugging source. Use `.railshx/manifest.json` and generated headers to confirm ownership, then fix the owning Haxe/HHX and regenerate.",
-          "- Browser builds use Haxe source maps. Server-side Ruby does not currently map backtrace lines directly to Haxe/HHX, so keep Ruby/Rails debugging knowledge in the loop.",
+          "- Browser source maps are not emitted today, so debug client code in the generated ES modules in `app/javascript/railshx/**`. Server-side Ruby does not currently map backtrace lines directly to Haxe/HHX either, so keep Ruby/Rails debugging knowledge in the loop.",
+          "",
+          "## Reading A Compile Error",
+          "",
+          "- A compile error has this shape: `#{@source_dir}/controllers/HomeController.hx:12: characters 5-20 : message`. The parts are the Haxe file, the line, the character range on that line, and the message.",
+          "- Fix the first line that has this shape. Later errors are often effects of the first one.",
+          "- The file in the message is always Haxe or HHX source. Fix that file, then run `bundle exec rake hxruby:check` again.",
+          "- Ignore a trailing `Build failure` line. After an HHX markup error it points into `RailsInlineMarkup.hx`; the line before it has your file and the real message.",
+          "- A typo in a `where` or `create` argument prints several lines about overloads. Find the line that names the problem, such as `has extra field isCompletd`.",
+          "- Add `-D message.reporting=pretty` to `build.hxml` to print the source line with a marker under the failing range. This format is easier for a person. The default one-line format is easier to parse.",
+          "- The full guide is #{upstream_doc_url("agent-workflow.md")}",
+          "",
+          "## Common Slips",
+          "",
+          "- Do not edit generated Ruby, ERB, or JavaScript. The next compile overwrites it. The generated header or `.railshx/manifest.json` shows that RailsHx owns a file; change the Haxe class in `#{@source_dir}/**` that owns it. A file with no generated header and no manifest entry is Rails-owned: edit it directly.",
+          "- A stale route helper, such as `Class<routes.Routes> has no field missingPath`, means that the route externs are old. Add the route, then run `bundle exec rake hxruby:gen:routes` (or `bundle exec rake hxruby:check ROUTES=1`).",
+          "- Template locals come from the view. `Template.of(HomeIndexView)` carries the locals type that the view declares, so pass exactly those locals. Do not add a `Template<...>` type ascription; remove an old one instead of editing it.",
+          "- DSLs must be valid Haxe. Use `static final routes = { ... }`, `static final lifecycle = { ... }`, and HHX markup. Ruby class-body calls, `nil`, `unless`, and statement modifiers do not parse.",
+          "- An HHX view method must be one `return` of markup. Pass computed values as typed locals or move them to a static view helper.",
+          "- Haxe members use camelCase (`userId`, `todosPath`). The compiler emits the Ruby names (`user_id`, `todos_path`).",
+          "- String interpolation needs single quotes: `'Hello ${name}'`.",
+          "",
+          "## Escape Hatches To Avoid",
+          "",
+          "Each of these turns a compile-time check off. Do not use them to make the types fit. If one is really necessary, add a comment that gives the reason, and ask a person to review it.",
+          "",
+          "- `Template.external(\"path\")` skips the check that the template file exists. Use `Template.of(ViewClass)` for HHX views and `Template.existing(\"path\")` for Rails-owned ERB.",
+          "- `SafeUrl.unchecked(value)` skips the URL scheme check. Use a route helper or `SafeUrl.checked(value)`.",
+          "- `@:railsAllowRawErb` permits raw ERB strings in a RailsHx-owned view. Use HHX tags, and keep raw ERB only in Rails-owned files.",
+          "- Raw SQL strings such as `Todo.where(\"is_completed = 0\")` do not compile in the canonical query API. Use typed fields and values, such as `Todo.where({isCompleted: false})` and `Todo.f.title.asc()`.",
+          "- `Dynamic` removes all type checks on a value. Use a typedef, an enum, an extern, or a typed facade.",
+          "- `cast` removes the type check at one expression. Correct the type, or add a typed conversion.",
+          "- `untyped __ruby__(...)` injects raw Ruby that the compiler cannot check. Use a typed `ruby.*` or `rails.*` facade, or declare an extern for the Ruby API.",
+          "- Other names that contain `unchecked`, `external`, or `raw` have the same purpose. The full list is #{upstream_doc_url("railshx-escape-hatch-security-audit.md")}",
           "",
           "## RailsHx Authoring Rules",
           "",
@@ -579,8 +668,10 @@ module HXRuby
           "",
           "   Give it this file, the generated `docs/railshx/gems/<gem>.md` inventory, the gem docs/source, and the RailsHx docs for extension contracts/gem layers. Ask it for a patch that follows RailsHx patterns, not for unchecked dynamic code.",
           "",
-          "   For Devise, start from the upstream GPT 5.5 Pro design packet before implementing a reusable companion layer:",
-          "   https://github.com/fullofcaffeine/reflaxe.ruby/blob/main/docs/railshx-devisehx-gpt55-prompt.md",
+          "   Any capable model can do this step. RailsHx does not generate a prompt file: the inputs above are the prompt, and the compile and test gates in step 5 decide if the patch is accepted.",
+          "",
+          "   For Devise, read the upstream DeviseHx design before you implement a reusable companion layer.:",
+          "   #{upstream_doc_url("railshx-devisehx-design.md")}",
           "",
           "5. Validate the result.",
           "",
@@ -599,7 +690,7 @@ module HXRuby
           "- Popular layers such as Devise can graduate into reusable packages like `devisehx` or `hxruby-devise`; app-local contracts are still useful for project-specific policy.",
           "- Keep Devise login/logout/login-as-guest examples in a dedicated DeviseHx example once that companion layer exists; the starter's generic gem-layer flow is dependency-light by default.",
           "",
-          "See the upstream RailsHx guide: https://github.com/fullofcaffeine/reflaxe.ruby/blob/main/docs/railshx-gem-layers.md",
+          "See the upstream RailsHx guide: #{upstream_doc_url("railshx-gem-layers.md")}",
           "",
         ].join("\n")
       end
