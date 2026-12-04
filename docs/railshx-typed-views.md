@@ -50,6 +50,7 @@ fails during Haxe compilation.
 | Templates and layouts | `Template.of(ViewClass)` and `Template.layout(ViewClass)` prove that a Haxe-owned view class exists and owns a template path. `Template.of(ViewClass)` also reads the locals type from the view, so each render call checks its locals against that view. |
 | Partials and components | Typed locals objects and `Component<TLocals>` contracts catch missing or wrongly typed composition inputs and invalid slot names. |
 | Routes and model/form fields | Generated route helpers and model field refs replace many repeated strings and catch supported rename or schema drift. |
+| Form scope | Inside `<form_with scope=${Model.railsParamKey}>`, a field tag rejects a field or attachment ref of another model. See [Form Fields Belong To The Form Scope](#form-fields-belong-to-the-form-scope). |
 | Script, URL, and CSS sinks | A `String` expression is rejected in `<script>`/`<style>` bodies, `javascript_tag` content, `on*` handlers, URL positions such as `href` or `<link_to url=...>`, script and asset-helper sources, and `style`, `srcdoc`, and `srcset` attributes. Literals, route helpers, `SafeUrl`, `TrustedScript`, `SafeCss`, and `SafeSrcset` are accepted where they apply. |
 | Existing ERB | `Template.existing(...)` and `Component.existing(...)` check discoverable Rails-owned files while keeping their Haxe locals boundary typed. |
 
@@ -103,6 +104,62 @@ Three boundaries stay with the caller:
 - `Template.existing(...)`, `Template.external(...)` and `Template.named(...)`
   refer to a file or a path, not to a Haxe view. The caller names their locals
   type.
+
+## Form Fields Belong To The Form Scope
+
+A Rails form builder posts every field under the form scope. `form_with scope:
+:todo` with `form.text_area :email` posts `todo[email]`. If `email` is a `User`
+column, strong params drop or reject the value and Rails reports nothing at
+render time.
+
+When the scope is a typed model key, HHX checks each field tag against the
+model of that key:
+
+```haxe
+return <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>
+	<text_field name=${Todo.f.title} />
+	<text_area name=${User.f.email} />
+</form_with>;
+```
+
+The `<text_field>` compiles. The `<text_area>` stops the compile:
+
+```text
+Rails form field refs must belong to the same model as the typed <form_with>
+scope: "email" is a models.User field ref, but the form is scoped to
+models.Todo, so Rails would post it as a models.Todo attribute. Use a Todo
+field ref such as Todo.f.<field>, or move this field into a form scoped to
+User.railsParamKey.
+```
+
+The error position is the field ref. `ParamsMacro.requirePermit` applies the
+same rule to the permit list in the controller, so the form and the strong
+params agree on one model.
+
+The rule covers every tag that takes a form-builder field name:
+`<hidden_field>`, `<field_label>`, `<text_field>`, `<search_field>`,
+`<email_field>`, `<password_field>`, `<file_field>`, `<text_area>`,
+`<check_box>`, `<select>`, and `<field_errors>`. The matching `H.*` calls
+(`H.formWith`, `H.textField`, and the others) build the same nodes and get the
+same check. It applies to column refs (`Todo.f.title`, `Todo.fields.title`,
+`Todo.titleField`) and to Active Storage attachment refs
+(`Profile.attachments.avatar`). Tags nested in other markup inside the form are
+checked too. A nested `<form_with>` uses its own scope.
+
+The check needs a typed scope and a typed ref. These cases compile as before
+and are not checked:
+
+- A string literal scope such as `scope="user"` carries no model. Any field
+  ref is accepted in that form. Devise and other Rails-owned forms use this
+  shape. Prefer `scope=${Model.railsParamKey}` for a form that a RailsHx model
+  owns.
+- A string literal field name (`name="terms"`) and a plain `@:railsField`
+  marker such as `DeviseFormFields.email` carry no model. They are accepted in
+  every form, also in a model-scoped one. Use them for virtual attributes.
+- `<submit>` and the standalone `*_tag` helpers (`<text_field_tag>`,
+  `<hidden_field_tag>`, and the others) do not post under the form scope.
+
+The check does not change the emitted ERB.
 
 ## Why This Is More Than Template Syntax
 
@@ -251,6 +308,7 @@ for a full page, typed partials, forms, routes, Turbo, and production workflow.
 ```bash
 npm run test:components
 npm run test:todoapp-rails
+npm run test:rails-literal-escaping   # sink rules and the form-scope rule
 rake test:rails:runtime
 rake todoapp:playwright
 rake todoapp:production

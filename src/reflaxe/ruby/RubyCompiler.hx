@@ -166,7 +166,9 @@ typedef RailsTemplateScope = {
 	localNames:Map<Int, String>,
 	localObjectNames:Map<Int, String>,
 	viewHelpers:Map<String, RailsTemplateHelper>,
-	?formBuilderName:String
+	?formBuilderName:String,
+	// Model of the enclosing typed `<form_with scope=...>`; null when untyped.
+	?formScopeModel:reflaxe.ruby.rails.RailsFormScopePolicy.RailsFormScopeModel
 }
 
 typedef RailsTemplateHelper = {
@@ -11888,6 +11890,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		helperArgs = helperArgs.concat(lowerTemplateHelperAttrs(attrs, scope));
 		var formScope = cloneTemplateScope(scope);
 		formScope.formBuilderName = formVar;
+		// Always assigned: a nested form with a literal scope must not inherit
+		// the model of an outer typed form.
+		formScope.formScopeModel = reflaxe.ruby.rails.RailsFormScopePolicy.scopeModel(scopeExpr);
 		var out = "<%= form_with " + helperArgs.join(", ") + " do |" + formVar + "| %>";
 		for (child in expectTemplateArray(childrenExpr, "HtmlNode.FormWith children must be an array literal.")) {
 			out += lowerTemplateNode(child, formScope);
@@ -11900,7 +11905,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return "<%= "
 			+ form
 			+ ".hidden_field "
-			+ rubySymbolLiteral(expectTemplateFieldName(name, "H.hiddenField name must be a string literal or RailsHx model field ref."))
+			+ rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.hiddenField name must be a string literal or RailsHx model field ref."))
 			+ ", value: "
 			+ printTemplateExpr(value, scope)
 			+ " %>";
@@ -11909,7 +11914,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormLabel(name:TypedExpr, text:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.label name must be a string literal or RailsHx model field ref.")),
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.label name must be a string literal or RailsHx model field ref.")),
 			printTemplateExpr(text, scope)
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".label " + args.join(", ") + " %>";
@@ -11918,7 +11923,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormTextField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.textField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.textField name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".text_field " + args.join(", ") + " %>";
 	}
@@ -11926,7 +11931,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormSearchField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.searchField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.searchField name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".search_field " + args.join(", ") + " %>";
 	}
@@ -11934,7 +11939,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormEmailField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.emailField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.emailField name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".email_field " + args.join(", ") + " %>";
 	}
@@ -11942,7 +11947,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormPasswordField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.passwordField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.passwordField name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".password_field " + args.join(", ") + " %>";
 	}
@@ -11950,7 +11955,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormFileField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.fileField name must be a string literal, RailsHx model field ref, or RailsHx attachment ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope,
+				"H.fileField name must be a string literal, RailsHx model field ref, or RailsHx attachment ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".file_field " + args.join(", ") + " %>";
 	}
@@ -11958,7 +11964,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormTextArea(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.textArea name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.textArea name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".text_area " + args.join(", ") + " %>";
 	}
@@ -11966,7 +11972,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormCheckBox(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.checkBox name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.checkBox name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".check_box " + args.join(", ") + " %>";
 	}
@@ -11975,7 +11981,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var form = requireFormBuilder(scope, name);
 		var selectAttrs = lowerTemplateSelectAttrs(attrs, scope);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.select name must be a string literal or RailsHx model field ref.")),
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.select name must be a string literal or RailsHx model field ref.")),
 			lowerTemplateSelectOptions(options, scope)
 		];
 		if (selectAttrs.options.length > 0 || selectAttrs.html.length > 0) {
@@ -12090,7 +12096,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function lowerTemplateFormFieldErrors(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
-		var fieldName = rubySymbolLiteral(expectTemplateFieldName(name, "H.fieldErrors name must be a string literal or RailsHx model field ref."));
+		var fieldName = rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.fieldErrors name must be a string literal or RailsHx model field ref."));
 		var attrText = [
 			for (attr in expectTemplateArray(attrs, "HtmlNode.FormFieldErrors attrs must be an array literal."))
 				lowerTemplateAttr(attr, scope)
@@ -12961,7 +12967,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			localNames: localNames,
 			localObjectNames: localObjectNames,
 			viewHelpers: scope.viewHelpers,
-			formBuilderName: scope.formBuilderName
+			formBuilderName: scope.formBuilderName,
+			formScopeModel: scope.formScopeModel
 		};
 	}
 
@@ -13028,6 +13035,17 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 		}
 		return null;
+	}
+
+	/**
+		Field name of a form-builder tag. Besides resolving the Rails name, it
+		rejects a model field ref that does not belong to the model of the
+		enclosing typed `<form_with>` scope (`RailsFormScopePolicy`).
+	**/
+	static function expectTemplateFormFieldName(expr:TypedExpr, scope:RailsTemplateScope, message:String):String {
+		var fieldName = expectTemplateFieldName(expr, message);
+		reflaxe.ruby.rails.RailsFormScopePolicy.checkFieldRef(scope.formScopeModel, expr, fieldName);
+		return fieldName;
 	}
 
 	static function expectTemplateFieldName(expr:TypedExpr, message:String):String {
