@@ -3,6 +3,7 @@
 const { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { delimiter, join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const { tmpdir } = require("node:os");
 const { sha256File, verifyArtifactManifest } = require("../release/artifact-utils");
 
@@ -517,55 +518,102 @@ function smokeCheckTask(unpackedRoot) {
   ]);
   writeFileSync(join(appRoot, "Rakefile"), 'require "hxruby/tasks"\n');
 
-  run(activeRuby, [activeRake, "hxruby:check"], {
-    cwd: appRoot,
-    env: {
-      ...process.env,
-      HXRUBY_TASK_LOG: logPath,
-      RUBYLIB: [join(unpackedRoot, "lib"), process.env.RUBYLIB].filter(Boolean).join(delimiter),
-      PATH: [fakeBin, process.env.PATH].filter(Boolean).join(delimiter),
-    },
-  });
+  const env = {
+    ...process.env,
+    HXRUBY_TASK_LOG: logPath,
+    RUBYLIB: [join(unpackedRoot, "lib"), process.env.RUBYLIB].filter(Boolean).join(delimiter),
+    PATH: [fakeBin, process.env.PATH].filter(Boolean).join(delimiter),
+  };
+  run(activeRuby, [activeRake, "hxruby:check"], { cwd: appRoot, env });
 
   const actual = readFileSync(logPath, "utf8");
   if (actual !== "haxe build.hxml\n") {
     fail(`hxruby:check task compile order mismatch:\n${actual}`);
   }
+
+  // The documented loop is "edit the Haxe source, run hxruby:check". A
+  // generator-written file that the user edited or deleted is not drift.
+  const sha256Text = (text) => createHash("sha256").update(text).digest("hex");
+  const scaffolds = [
+    { output: "build.hxml", kind: "app_scaffold", source: "hxruby:install", sha256: sha256Text("# as generated\n") },
+    { output: "src_haxe/Removed.hx", kind: "haxe_adopted_service", source: "hxruby:adopt", sha256: sha256Text("removed\n") },
+  ];
+  const compiled = (content) => ({ output: "generated/ok.rb", kind: "ruby_source", source: "reflaxe.ruby:compile", sha256: sha256Text(content) });
+  const writeManifest = (outputs) => {
+    mkdirSync(join(appRoot, ".railshx"), { recursive: true });
+    writeFileSync(join(appRoot, ".railshx", "manifest.json"), JSON.stringify({ version: 1, outputs }, null, 2) + "\n");
+  };
+
+  writeManifest([...scaffolds, compiled("class GeneratedOk; end\n")]);
+  const edited = run(activeRuby, [activeRake, "hxruby:check"], { cwd: appRoot, env });
+  if (!edited.stdout.includes("[hxruby:check] INFO: 1 scaffolded file(s) edited and 1 removed since generation") || !edited.stdout.includes("[hxruby:check] OK")) {
+    fail(`hxruby:check did not accept edited and removed scaffolds:\n${edited.stdout}${edited.stderr}`);
+  }
+
+  // The file on disk differs from the bytes the compiler recorded: a hand edit.
+  writeManifest([...scaffolds, compiled("class RecordedByTheCompiler; end\n")]);
+  const drifted = run(activeRuby, [activeRake, "hxruby:check"], { cwd: appRoot, env, allowFailure: true });
+  if (drifted.status === 0 || !drifted.stderr.includes("[hxruby:check] ERROR: manifest output checksum drifted: generated/ok.rb")) {
+    fail(`hxruby:check accepted drift in generated output:\n${drifted.stdout}${drifted.stderr}`);
+  }
 }
 
+// `hxruby:clean` removes compiler output only. A generator-written source or
+// config file (a scaffold) is user-owned after generation, so the task keeps
+// it even when the user has edited it, and keeps its manifest entry.
 function smokeCleanTask(unpackedRoot) {
   const appRoot = join(tempRoot, "clean-smoke-app");
   mkdirSync(join(appRoot, ".railshx"), { recursive: true });
   mkdirSync(join(appRoot, "generated"), { recursive: true });
   const ownedPath = join(appRoot, "generated", "owned.rb");
+  const scaffoldPath = join(appRoot, "build.hxml");
   writeFileSync(ownedPath, "class Owned; end\n");
+  writeFileSync(scaffoldPath, "# generated build file\n");
   writeFileSync(join(appRoot, "generated", "rails_owned.rb"), "class RailsOwned; end\n");
+  const scaffoldEntry = {
+    output: "build.hxml",
+    kind: "app_scaffold",
+    source: "hxruby:install",
+    sha256: sha256File(scaffoldPath),
+  };
   writeFileSync(join(appRoot, ".railshx", "manifest.json"), JSON.stringify({
     version: 1,
     outputs: [
+      scaffoldEntry,
       {
         output: "generated/owned.rb",
-        kind: "ruby",
-        source: "test",
+        kind: "ruby_source",
+        source: "reflaxe.ruby:compile",
         sha256: sha256File(ownedPath),
       },
     ],
   }, null, 2) + "\n");
+  writeFileSync(scaffoldPath, "# build file edited by the user\n");
   writeFileSync(join(appRoot, "Rakefile"), 'require "hxruby/tasks"\n');
+  const env = {
+    ...process.env,
+    RUBYLIB: [join(unpackedRoot, "lib"), process.env.RUBYLIB].filter(Boolean).join(delimiter),
+  };
 
-  run(activeRuby, [activeRake, "hxruby:clean"], {
-    cwd: appRoot,
-    env: {
-      ...process.env,
-      RUBYLIB: [join(unpackedRoot, "lib"), process.env.RUBYLIB].filter(Boolean).join(delimiter),
-    },
-  });
+  const dryRun = run(activeRuby, [activeRake, "hxruby:clean", "DRY_RUN=1"], { cwd: appRoot, env });
+  if (!dryRun.stdout.includes("[hxruby:clean] would remove generated/owned.rb") || !existsSync(ownedPath)) {
+    fail(`hxruby:clean DRY_RUN=1 did not only list the generated output:\n${dryRun.stdout}`);
+  }
 
-  if (existsSync(join(appRoot, "generated", "owned.rb"))) {
+  run(activeRuby, [activeRake, "hxruby:clean"], { cwd: appRoot, env });
+
+  if (existsSync(ownedPath)) {
     fail("hxruby:clean did not remove manifest-owned output");
   }
   if (!existsSync(join(appRoot, "generated", "rails_owned.rb"))) {
     fail("hxruby:clean removed a non-manifest-owned file");
+  }
+  if (readFileSync(scaffoldPath, "utf8") !== "# build file edited by the user\n") {
+    fail("hxruby:clean removed or changed a scaffolded config file");
+  }
+  const manifest = JSON.parse(readFileSync(join(appRoot, ".railshx", "manifest.json"), "utf8"));
+  if (JSON.stringify(manifest.outputs) !== JSON.stringify([scaffoldEntry])) {
+    fail("hxruby:clean did not keep exactly the scaffold entry in the manifest");
   }
 }
 

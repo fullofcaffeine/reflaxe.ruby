@@ -209,7 +209,7 @@ bundle exec rake hxruby:rails TASK=zeitwerk:check
 bundle exec rake hxruby:gen:routes    # regenerate typed Routes.hx from Rails
 bundle exec rake hxruby:doctor        # non-mutating environment/artifact health report
 bundle exec rake hxruby:check         # compile and ruby -c generated Ruby
-bundle exec rake hxruby:clean         # remove manifest-owned generated artifacts
+bundle exec rake hxruby:clean         # remove compiled output; keep scaffolded sources and config
 bundle exec rake hxruby:production    # compile, zeitwerk:check, assets
 ```
 
@@ -436,16 +436,24 @@ Keep RailsHx tasks as composition and validation helpers:
 - `hxruby:doctor`: environment, manifest, output-root, route freshness, and
   collision diagnostics. It is intentionally non-mutating: it checks Haxe,
   build files, JSON manifests, Rails command availability, and configured
-  generated Ruby roots without compiling. It also reports manifest-owned output
-  drift/missing files, Haxe-owned route manifest/extern freshness, duplicate
+  generated Ruby roots without compiling. It also reports generated-output
+  drift/missing files (an edited or removed scaffold is one `INFO` line, not a
+  warning), Haxe-owned route manifest/extern freshness, duplicate
   Rails migration timestamps/classes, and common Haxe-authored client JS/importmap
   setup gaps.
 - `hxruby:check`: compile, syntax-check generated Ruby, and optionally run
   Rails-owned checks such as `zeitwerk:check`. Set `CLIENT=1` to compile the
   Haxe-authored JavaScript lane, `ROUTES=1` to run route extern/parity sync, and
   `ZEITWERK=1` to delegate to Rails' `zeitwerk:check` after generated Ruby
-  passes `ruby -c`.
-- `hxruby:clean`: remove only manifest-owned generated artifacts.
+  passes `ruby -c`. It fails on drift in generated output, which is a hand
+  edit of a compiled file. It does not fail when a generator-written source or
+  config file (a scaffold) was edited or deleted, because the app author owns
+  those files.
+- `hxruby:clean`: remove only the compiler output that the manifest lists.
+  Scaffolds (Haxe/HHX sources, `.hxml` files, `.haxerc`, `AGENTS.md`,
+  `CLAUDE.md`, docs) and the `hxruby:routes` extern stay. `DRY_RUN=1` lists the
+  files and removes nothing. The rule is in
+  [RailsHx Generated Artifact Ownership](railshx-generated-artifact-ownership.md#scaffolds-and-generated-output).
 - `hxruby:production`: compile RailsHx outputs, then delegate to Rails-owned
   production checks and asset compilation.
 - `hxruby:gen:template`: generate a typed Rails HHX source skeleton for a view

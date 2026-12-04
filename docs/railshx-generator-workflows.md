@@ -478,11 +478,21 @@ Use generated-artifact checks in CI:
 bundle exec rake hxruby:check CLIENT=1 ROUTES=1 ZEITWERK=1
 ```
 
-Clean only RailsHx-owned generated files:
+`hxruby:check` accepts edits to the files that a generator wrote for you to
+edit: Haxe/HHX sources, `.hxml` files, `.haxerc`, `AGENTS.md`, `CLAUDE.md`, and
+docs. It prints one `INFO` line with the number of edited and removed files. It
+fails when a compiled Ruby, ERB, migration, or route file was edited by hand.
+
+Remove only the compiled output:
 
 ```bash
+bundle exec rake hxruby:clean DRY_RUN=1   # list the files, remove nothing
 bundle exec rake hxruby:clean
 ```
+
+`hxruby:clean` keeps the generator-written sources and config, so
+`bundle exec rake hxruby:compile` restores the removed files. See
+[Scaffolds And Generated Output](railshx-generated-artifact-ownership.md#scaffolds-and-generated-output).
 
 Repository gates that keep these docs honest include:
 

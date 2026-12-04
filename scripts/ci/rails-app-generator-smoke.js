@@ -268,24 +268,7 @@ try {
     snippetDoc: false,
   });
 
-  writeFileSync(join(tempRoot, "hand_written.rb"), "# app-owned file\n");
-  run(ruby, [
-    "-I",
-    join(root, "lib"),
-    "-e",
-    "require 'hxruby/generators/common'; HXRuby::Generators::Common.clean_owned_outputs(ARGV.fetch(0))",
-    tempRoot,
-  ]);
-  if (existsSync(join(tempRoot, "build.hxml")) || existsSync(join(tempRoot, "app_haxe", "Boot.hx"))) {
-    fail("manifest cleanup did not remove generated outputs");
-  }
-  if (!existsSync(join(tempRoot, "hand_written.rb"))) {
-    fail("manifest cleanup removed a non-owned file");
-  }
-  const cleanedManifest = JSON.parse(readFileSync(join(tempRoot, ".railshx", "manifest.json"), "utf8"));
-  if (cleanedManifest.outputs.length !== 0) {
-    fail("manifest cleanup did not clear output entries");
-  }
+  expectScaffoldAndOutputRoles();
 } finally {
   rmSync(tempRoot, { force: true, recursive: true });
 }
@@ -309,6 +292,109 @@ function expectManifest(entries) {
     if (entry.kind !== kind || entry.source !== source || !entry.sha256) {
       fail(`manifest entry for ${output} has wrong metadata`);
     }
+  }
+}
+
+// The manifest at this point is a real one: generator entries from the install
+// and compiler entries from `compileGeneratedStarter`. Scaffolds (sources,
+// config, guidance) are user-owned after generation, so `hxruby:check` must
+// accept edits to them and `hxruby:clean` must keep them. Compiler output is
+// the opposite: its drift fails the check and the cleanup removes it.
+function expectScaffoldAndOutputRoles() {
+  const manifestPath = join(tempRoot, ".railshx", "manifest.json");
+  const before = JSON.parse(readFileSync(manifestPath, "utf8")).outputs;
+  const isCompilerOutput = (entry) => entry.source === "reflaxe.ruby:compile" || entry.source.startsWith("@:rails");
+  const compiled = before.filter(isCompilerOutput).map((entry) => entry.output);
+  const scaffolds = before.filter((entry) => !isCompilerOutput(entry)).map((entry) => entry.output);
+  const compiledRuby = compiled.find((output) => output.endsWith(".rb"));
+  if (!compiledRuby || !compiled.some((output) => output.endsWith(".erb"))) {
+    fail("the compiled starter recorded no Ruby or ERB output in the manifest");
+  }
+  for (const required of ["build.hxml", ".haxerc", "AGENTS.md", "CLAUDE.md", "haxe_libraries/genes.hxml", "app_haxe/Boot.hx", "app_haxe/client/Boot.hx", "app_haxe/routes/Routes.hx"]) {
+    if (!scaffolds.includes(required)) {
+      fail(`the install did not record the scaffold ${required}`);
+    }
+  }
+  const task = (expression, env = {}) => spawnSync(ruby, ["-I", join(root, "lib"), "-e", `require 'hxruby/tasks'; ${expression}`], {
+    cwd: tempRoot,
+    env: { ...process.env, ...env },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const check = () => task("HXRuby::Tasks.validate_generated_artifacts_for_check");
+
+  const untouched = check();
+  if (untouched.status !== 0 || untouched.stdout.includes("INFO")) {
+    fail(`artifact check of an untouched app failed or reported scaffold changes:\n${untouched.stdout}${untouched.stderr}`);
+  }
+
+  // The documented loop: edit generator-written sources, then run the check.
+  const editedSource = join(tempRoot, "app_haxe", "client", "Boot.hx");
+  const editedContent = `${readFileSync(editedSource, "utf8")}// edited by the app author\n`;
+  writeFileSync(editedSource, editedContent);
+  appendFileSync(join(tempRoot, "AGENTS.md"), "\n- A rule that the app author added.\n");
+  rmSync(join(tempRoot, "docs", "railshx", "hotwire.md"));
+  const afterEdits = check();
+  if (afterEdits.status !== 0) {
+    fail(`artifact check failed after edits to scaffolded files:\n${afterEdits.stdout}${afterEdits.stderr}`);
+  }
+  if (!afterEdits.stdout.includes("[hxruby:check] INFO: 2 scaffolded file(s) edited and 1 removed since generation")) {
+    fail(`artifact check did not report the scaffold changes as information:\n${afterEdits.stdout}`);
+  }
+
+  // A hand edit of compiled output is still the error it was.
+  const compiledPath = join(tempRoot, compiledRuby);
+  const compiledContent = readFileSync(compiledPath, "utf8");
+  writeFileSync(compiledPath, `${compiledContent}# hand edit\n`);
+  const afterOutputEdit = check();
+  if (afterOutputEdit.status === 0 || !afterOutputEdit.stderr.includes(`manifest output checksum drifted: ${compiledRuby}`)) {
+    fail(`artifact check accepted a hand-edited generated Ruby file:\n${afterOutputEdit.stdout}${afterOutputEdit.stderr}`);
+  }
+  const blockedClean = task("HXRuby::Tasks.clean");
+  if (blockedClean.status === 0 || !blockedClean.stderr.includes("Refusing to clean modified RailsHx output") || !existsSync(join(tempRoot, compiled[0]))) {
+    fail("hxruby:clean did not stop on a hand-edited generated Ruby file");
+  }
+  writeFileSync(compiledPath, compiledContent);
+
+  writeFileSync(join(tempRoot, "hand_written.rb"), "# app-owned file\n");
+  const dryRun = task("HXRuby::Tasks.clean", { DRY_RUN: "1" });
+  if (dryRun.status !== 0 || !dryRun.stdout.includes(`[hxruby:clean] would remove ${compiledRuby}`)) {
+    fail(`hxruby:clean DRY_RUN=1 did not list the generated output:\n${dryRun.stdout}${dryRun.stderr}`);
+  }
+  if (compiled.some((output) => !existsSync(join(tempRoot, output))) || readFileSync(manifestPath, "utf8") !== `${JSON.stringify({ version: 1, outputs: before }, null, 2)}\n`) {
+    fail("hxruby:clean DRY_RUN=1 changed the app");
+  }
+
+  const clean = task("HXRuby::Tasks.clean");
+  if (clean.status !== 0) {
+    fail(`hxruby:clean failed:\n${clean.stdout}${clean.stderr}`);
+  }
+  for (const output of compiled) {
+    if (existsSync(join(tempRoot, output))) {
+      fail(`hxruby:clean kept generated output: ${output}`);
+    }
+  }
+  for (const output of [...scaffolds, "hand_written.rb"]) {
+    if (output !== "docs/railshx/hotwire.md" && !existsSync(join(tempRoot, output))) {
+      fail(`hxruby:clean removed a scaffolded or app-owned file: ${output}`);
+    }
+  }
+  if (readFileSync(editedSource, "utf8") !== editedContent) {
+    fail("hxruby:clean changed an edited scaffold");
+  }
+  const after = JSON.parse(readFileSync(manifestPath, "utf8")).outputs.map((entry) => entry.output);
+  if (JSON.stringify(after) !== JSON.stringify(scaffolds)) {
+    fail("hxruby:clean did not keep exactly the scaffold entries in the manifest");
+  }
+
+  // Overwrite protection for an edited scaffold is unchanged.
+  const rerun = spawnSync(ruby, ["-I", join(root, "lib"), join(root, "scripts", "rails", "app.rb"), "--output", tempRoot, "--name", "TypedTasks", "--source", "app_haxe", "--main", "Boot", "--rails-output-root", "engines/blog/app/haxe_gen"], {
+    cwd: root,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  if (rerun.status === 0 || !rerun.stderr.includes("Refusing to overwrite modified RailsHx output") || readFileSync(editedSource, "utf8") !== editedContent) {
+    fail("the install generator did not protect an edited scaffold after hxruby:clean");
   }
 }
 
