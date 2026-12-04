@@ -322,7 +322,8 @@ const cases = [
   },
   {
     name: "todoapp_rails",
-    defines: ["reflaxe_ruby_rails"],
+    // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
+    defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters"],
 	    extraClassPaths: ["examples/todoapp_rails/src"],
 	    files: [
 	      "app/models/todo.rb",

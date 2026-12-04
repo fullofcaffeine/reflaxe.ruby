@@ -16,6 +16,8 @@ typedef TodoListLocals = {
 // IntelliSense: editors should complete `locals.todos`, loop variable `todo`,
 // and `Todo` model fields inside the `<for>` body.
 // Ruby/Rails output: ERB conditional/iteration over the Rails local `todos`.
+// Shared hooks: the list, item, and dot classes come from `TodoHooks`, the
+// same constants that `tools.ExportTodoHooks` turns into Playwright selectors.
 // Turbo safety: the outer `railshx-todo-list` target is always present, even
 // when the list is empty, so Rails `turbo_stream.replace(...)` has a stable
 // target after the first task is created.
@@ -25,10 +27,10 @@ class TodoListView {
 	public static function render(locals:TodoListLocals):HtmlNode {
 		return <div id=${TodoHooks.todoListId} class="todo-list-frame">
 			<if ${locals.todos.length > 0}>
-				<ul class="todo-list">
+				<ul class=${TodoHooks.listClass}>
 					<for ${todo in locals.todos}>
-						<li class="todo-item">
-							<span class="todo-dot" aria-hidden="true"></span>
+						<li class=${TodoHooks.itemClass}>
+							<span class=${TodoHooks.dotClass} aria-hidden="true"></span>
 							<div>
 								<span>${todo.title}</span>
 								<if ${todo.notes != ""}>

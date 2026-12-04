@@ -1,6 +1,6 @@
 package views;
 
-import controllers.TodosController.TodoIndexLocals;
+import models.Todo;
 import rails.action_view.Component as RailsComponent;
 import rails.action_view.HtmlNode;
 import rails.action_view.Slot;
@@ -9,6 +9,10 @@ import routes.Routes;
 import shared.TodoHooks;
 import views.TodoCardView.TodoCardLocals;
 import views.TodoSummaryView.TodoSummaryLocals;
+
+typedef TodoDashboardLocals = {
+	var todos:Array<Todo>;
+}
 
 // Typed component/slot dashboard.
 //
@@ -25,7 +29,7 @@ import views.TodoSummaryView.TodoSummaryLocals;
 @:railsTemplate("todos/_dashboard")
 @:railsTemplateAst("render")
 class TodoDashboardView {
-	public static function render(locals:TodoIndexLocals):HtmlNode {
+	public static function render(locals:TodoDashboardLocals):HtmlNode {
 		// The second link below consumes a Rails-owned route from typed Haxe.
 		// `legacy_health_path` is not authored in AppRoutes.hx; it comes from
 		// the Rails-owned route snippet under rails/config and is surfaced to

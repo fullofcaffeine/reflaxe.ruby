@@ -38,6 +38,14 @@ final class UserAuth {
 		return Auth.current(controller, scope);
 	}
 
+	// The todoapp compiles with `-D railshx_strict_required_filters`, which
+	// reads this metadata. Try it: call `UserAuth.currentRequired(this)` in
+	// `SessionsController.createGuest`, which has no
+	// `beforeAction(UserAuth.authenticate)`, and recompile. Haxe fails with
+	// `Controller action "createGuest" calls a value requiring filter
+	// "authenticate_user!" and requires a matching beforeAction guard`.
+	// Without the define the same call is a nil `current_user` at run time.
+
 	@:railsRequiresFilter("authenticate_user!")
 	public static inline function currentRequired(controller:Base):User {
 		return Auth.currentRequired(controller, scope);

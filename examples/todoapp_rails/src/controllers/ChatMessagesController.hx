@@ -2,7 +2,6 @@ package controllers;
 
 import app.auth.UserAuth;
 import models.ChatMessage;
-import models.User;
 import rails.action_controller.Status;
 import rails.action_view.Template;
 import rails.macros.ControllerDsl.beforeAction;
@@ -30,7 +29,7 @@ import views.ChatPanelView.ChatPanelLocals;
 @:railsController
 class ChatMessagesController extends ApplicationController {
 	static final lifecycle = {
-		beforeAction(UserAuth.authenticate, {});
+		beforeAction(UserAuth.authenticate);
 	};
 
 	public function index() {
@@ -38,9 +37,7 @@ class ChatMessagesController extends ApplicationController {
 			format.turboStream(function() {
 				render({
 					turboStream: TurboStreams.replace(ChatRoomContract.panelTarget(), (Template.of(ChatPanelView) : Template<ChatPanelLocals>), {
-						messages: ChatMessage.latest().toArray(),
-						currentUser: UserAuth.currentRequired(this),
-						users: User.order(User.f.name.asc()).toArray()
+						messages: ChatMessage.latest().toArray()
 					})
 				});
 			});

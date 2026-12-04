@@ -318,7 +318,7 @@ The board is protected with:
 
 ```haxe
 static final lifecycle = {
-  beforeAction(UserAuth.authenticate, {});
+  beforeAction(UserAuth.authenticate);
 };
 ```
 
@@ -402,7 +402,7 @@ return <div id=${TodoHooks.todoListId} class="todo-list-frame">
 That lets Rails respond with:
 
 ```ruby
-turbo_stream.replace("railshx-todo-list", partial: "controllers/todos/list")
+turbo_stream.replace("railshx-todo-list", partial: "todos/list")
 ```
 
 No custom client-side DOM patching is needed.

@@ -202,11 +202,6 @@ class TodoClient {
 			flash.removeAttribute("hidden");
 			TodoClient.hideAfterDelay(flash, 2200);
 		};
-		let zone = window.document.querySelector("[" + "data-railshx-session-zone" + "]");
-		if (zone != null) {
-			zone.classList.add("is-warm");
-			TodoClient.removeClassAfterDelay(zone, "is-warm", 900);
-		};
 	}
 	static announceChatChange() {
 		let shouldAnnounce = false;

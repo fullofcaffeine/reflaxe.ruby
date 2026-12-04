@@ -23,6 +23,11 @@ import rails.macros.RoutesDsl.*;
 // model classes, and the RoutesDsl calls from this file.
 // Ruby/Rails output: ordinary `config/routes.rb`; route helper externs remain
 // generated from Rails output in `Routes.hx`.
+//
+// Try it: change `to(TodosController, completed)` to
+// `to(TodosController, completd)` and recompile. Haxe fails with
+// `to references missing controller action "completd"`. Rails reports
+// `ActionNotFound` only when someone requests the URL.
 @:railsRoutes
 class AppRoutes {
 	static final routes = {
