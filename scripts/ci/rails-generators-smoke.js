@@ -108,6 +108,24 @@ begin
   assert(File.read(File.join(temp, "install", "app_haxe", "client", "Boot.hx")).include?("TypedTasks RailsHx client boot"), "install generator did not use app name in client boot")
   assert(File.exist?(File.join(temp, "install", "app_haxe", "routes", "AppRoutes.hx")), "install generator did not default to Haxe-owned routes")
 
+  # The Rails generator must document that --force keeps Rails-owned files,
+  # and its default route mode must keep a Rails-owned config/routes.rb.
+  install_options = Hxruby::InstallGenerator.declared_options
+  assert(install_options.fetch(:force).fetch(:desc).include?("Never replaces a Rails-owned"), "install generator --force help does not state what it keeps")
+  assert(install_options.fetch(:routes).fetch(:default) == "auto", "install generator does not default to --routes auto")
+  existing_root = File.join(temp, "install_existing")
+  FileUtils.mkdir_p(File.join(existing_root, "app", "javascript"))
+  FileUtils.mkdir_p(File.join(existing_root, "config"))
+  File.write(File.join(existing_root, "app", "javascript", "application.js"), "import \"controllers\"\n")
+  File.write(File.join(existing_root, "config", "application.rb"), "# Rails-owned\n")
+  File.write(File.join(existing_root, "config", "routes.rb"), "Rails.application.routes.draw do\nend\n")
+  existing = Hxruby::InstallGenerator.new([], {})
+  existing.destination_root = existing_root
+  existing.install_railshx
+  assert(File.read(File.join(existing_root, "app", "javascript", "application.js")) == "import \"controllers\"\n", "install generator changed a Rails-owned application.js")
+  assert(File.exist?(File.join(existing_root, "config", "initializers", "railshx_autoload.rb")), "install generator did not write the autoload initializer")
+  assert(!File.exist?(File.join(existing_root, "src_haxe", "routes", "AppRoutes.hx")), "install generator added a Haxe route source beside a Rails-owned config/routes.rb")
+
   routes_root = File.join(temp, "routes")
   FileUtils.mkdir_p(routes_root)
   routes_fixture = File.join(root, "test", "fixtures", "rails_routes", "routes.txt")
