@@ -10,13 +10,6 @@
       "reason": "In mk(\"A\").x = mk(\"B\").x + f(\"C\", 1) Ruby evaluates the assignment target before the right side, as it does for every assignment; the interpreter moves the operands of a right-side operator ahead of the target in this one shape."
     },
     {
-      "fixture": "area_str_gaps",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "String gaps: indexOf of an empty needle past the end, split drops empty parts, toUpperCase of ß, charCodeAt on a non-BMP character, and concatenation with null raises.",
-      "bead": "haxe_ruby-jlqg.16"
-    },
-    {
       "fixture": "int_modulo_sign",
       "profiles": ["ruby_first"],
       "status": "DIFF",
@@ -31,13 +24,6 @@
       "intentional": true,
       "doc": "docs/profiles.md#int-arithmetic",
       "reason": "Ordinary Haxe Int is not wrapped at 32 bits in either profile, Std.int does not wrap a large Float, and >>> 0 gives the unsigned 32-bit view; only haxe.Int32 results wrap."
-    },
-    {
-      "fixture": "string_utf16_code_units",
-      "profiles": ["ruby_first", "portable"],
-      "status": "DIFF",
-      "reason": "charAt, charCodeAt, substr, and indexOf on a string with a non-BMP character mix UTF-16 code units and characters.",
-      "bead": "haxe_ruby-jlqg.16"
     },
     {
       "fixture": "target_static_define",
@@ -70,6 +56,14 @@
       "intentional": true,
       "doc": "docs/profiles.md#text-of-values",
       "reason": "ruby_first keeps Ruby Array#join for a String, Int, or Bool array, and Ruby joins a nil element as empty text; only the portable profile joins it as null."
+    },
+    {
+      "fixture": "string_case_mapping",
+      "profiles": ["ruby_first", "portable"],
+      "status": "DIFF",
+      "intentional": true,
+      "doc": "docs/string-index-units.md#case-mapping",
+      "reason": "Both profiles keep Ruby upcase and downcase, which use Unicode full case mapping as JavaScript does (ß gives SS); the interpreter maps one character to one character."
     }
   ]
 }

@@ -77,7 +77,9 @@ Expected behavior:
 Good candidates for portable-specific enforcement include:
 
 - `Array` edge cases such as `splice`, `slice`, negative indexes, and mutation behavior.
-- `String` indexing and Unicode-sensitive behavior.
+- `String` edge cases such as negative and out-of-range positions. The index
+  unit itself is the code point in both profiles
+  ([`docs/string-index-units.md`](string-index-units.md)).
 - `Reflect` field access, anonymous object semantics, and `Hash`/object differences.
 - `Std.string` formatting for target-native values.
 - enum/reflection metadata retention.
@@ -276,6 +278,22 @@ differs from Haxe in one edge case. `ruby_first` keeps the Ruby method;
 A function value such as `var f = StringTools.trim` or `Sys.println` follows
 the same rule as a direct call. The differential fixture
 `std_println_trim_profile` checks both rules against the interpreter.
+
+## String Positions
+
+Every `String` position and length counts Unicode code points in both
+profiles. This is the unit of Ruby `String#length` and `String#[]` and of the
+Haxe interpreter, so the two profiles have no reason to differ.
+`"a😀b".length` is 3, and a position from `indexOf` is valid for `charAt`,
+`charCodeAt`, `substr`, and `substring`. UTF-16 targets such as JavaScript
+count 4 for that text; code that must agree with them on a limit counts UTF-16
+code units explicitly.
+
+[`docs/string-index-units.md`](string-index-units.md) records the decision, the
+interpreter evidence, the rule for each API, and the differences that stay
+(Unicode full case mapping for `toUpperCase`, and no half surrogate pairs).
+The differential fixture `string_index_units` checks the rules against the
+interpreter.
 
 ## Dynamic Addition
 

@@ -18,8 +18,8 @@ Source provenance:
 - `manifest.json` records exact upstream/local SHA-256 values and inventories
   all 67 official files. The bounded Ruby lane has 44 active files and 23
   explicitly inactive files; inactive is not a pass.
-- One active fixture is byte-identical. Thirty-seven are formatter-only
-  adaptations, and six Ruby-lane adaptations have reasons, owners, and minimal
+- One active fixture is byte-identical. Thirty-four are formatter-only
+  adaptations, and nine Ruby-lane adaptations have reasons, owners, and minimal
   patches under `adaptations/`. Adapted evidence is never counted as
   unmodified official coverage.
 - `active-assertions.json` locks 2,264 assertion identities found after
@@ -38,7 +38,7 @@ Coverage policy:
 Current upstream runtime fixtures:
 
 - Enabled: `Array`, `Date`, `DateTools`, `EReg`, `EvaluationOrder`, `Float`, `IntIterator`,
-  `Lambda`, `List`, `Map`, `Math`, `String`, `StringBuf`, `StringTools`,
+  `Lambda`, `List`, `Map`, `Math`,
   `haxe.DynamicAccess`, `haxe.EnumFlags`, `haxe.Int32`, `haxe.crypto.Base64`,
   `haxe.crypto.Crc32`, `haxe.crypto.Hmac`, `haxe.crypto.Md5`,
   `haxe.crypto.Sha1`, `haxe.crypto.Sha224`, `haxe.crypto.Sha256`,
@@ -46,8 +46,12 @@ Current upstream runtime fixtures:
   `haxe.ds.IntMap`, `haxe.ds.ObjectMap`, `haxe.ds.StringMap`,
   `haxe.extern.EitherType`, `haxe.io.BytesBuffer`, `haxe.io.FPHelper`,
   `haxe.io.Path`, `haxe.Log`, `haxe.Template`, `haxe.rtti.Rtti`, `sys.io.File`.
-- Adapted: `Reflect`, `Std`, `Type`, `haxe.ds.Vector`, `haxe.zip.Compress`, and
-  `haxe.zip.Uncompress`. The ZIP fixtures only extend upstream target guards to
+- Adapted: `Reflect`, `Std`, `String`, `StringBuf`, `StringTools`, `Type`,
+  `haxe.ds.Vector`, `haxe.zip.Compress`, and `haxe.zip.Uncompress`. `String`,
+  `StringBuf`, and `StringTools` only exclude Ruby from three upstream
+  `#if utf16` branches: Haxe defines `utf16` for every custom target, but
+  String positions on Ruby count code points (`docs/string-index-units.md`),
+  so the lane runs the upstream non-UTF-16 assertions unchanged. The ZIP fixtures only extend upstream target guards to
   Ruby; all exact-byte and one-shot `execute` assertions remain unchanged.
   `Reflect` and `Type` add lexical blocks around upstream sections whose locals
   collide when expanded into one method; `Type` also uses upstream-package

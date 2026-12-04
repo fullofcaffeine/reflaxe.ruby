@@ -1,0 +1,11 @@
+--- a/String.unit.hx
++++ b/String.unit.hx
+@@ -172,7 +172,7 @@ String.fromCharCode(65) == "A";
+ ("𠜎zя" >= "abя") == true;
+ ("𠜎zя" < "abя") == false;
+ ("𠜎zя" <= "abя") == false;
+-#if target.utf16
++#if (target.utf16 && !ruby)
+ // since U+10002 in UTF16 is D800 DC02
+ ("\u{FF61}" < "\u{10002}") == false;
+ #else

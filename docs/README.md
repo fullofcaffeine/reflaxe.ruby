@@ -40,6 +40,7 @@ design records.
   generated Ruby/ERB backtraces, ownership provenance, and the limits of
   source correlation.
 - [Ruby Profiles](profiles.md): `ruby_first` vs `portable`.
+- [String Index Units](string-index-units.md): every String position and length counts code points, in both profiles.
 - [Compiler Metadata](compiler-metadata.md): the `@:ruby*` and `@:rails*`
   metadata reference.
 - [Support And Maintenance](../SUPPORT.md): public issue and security channels,

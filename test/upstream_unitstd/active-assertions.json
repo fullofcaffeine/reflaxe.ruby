@@ -2195,7 +2195,7 @@
     {
       "source": "String.unit.hx",
       "count": 135,
-      "sha256": "af44f5e3d579cd1eb359a8e6f897af8f2e0a5125bd0b37a81ff3f67d31b8d72b",
+      "sha256": "d5e5e203ddbc5f8596c50deaa60e1c06612da7334ec1189150815e763b433f87",
       "identities": [
         "String.unit.hx@53",
         "String.unit.hx@81",
@@ -2331,13 +2331,13 @@
         "String.unit.hx@4613",
         "String.unit.hx@4639",
         "String.unit.hx@4665",
-        "String.unit.hx@4748"
+        "String.unit.hx@4802"
       ]
     },
     {
       "source": "StringBuf.unit.hx",
       "count": 10,
-      "sha256": "9763dd21ad108f83987def2ab4c329056bb3ff0c184d10a5c321c6d7ac86cda7",
+      "sha256": "369cd7a472d3d086dcbc354904fe3763de450bbec12db4adba68abe335f8e69b",
       "identities": [
         "StringBuf.unit.hx@43",
         "StringBuf.unit.hx@76",
@@ -2347,14 +2347,14 @@
         "StringBuf.unit.hx@390",
         "StringBuf.unit.hx@486",
         "StringBuf.unit.hx@552",
-        "StringBuf.unit.hx@666",
-        "StringBuf.unit.hx@754"
+        "StringBuf.unit.hx@677",
+        "StringBuf.unit.hx@765"
       ]
     },
     {
       "source": "StringTools.unit.hx",
       "count": 110,
-      "sha256": "1cdb4ea2080a69efeb5301da3f938d6a674c2b29c13f3eb95ded61ba24e070a6",
+      "sha256": "24c0ab169af5850cce29e161a813a2e720d9a6f0109fa1f7a4381bffad8575a3",
       "identities": [
         "StringTools.unit.hx@196",
         "StringTools.unit.hx@242",
@@ -2463,9 +2463,9 @@
         "StringTools.unit.hx@4716",
         "StringTools.unit.hx@4775",
         "StringTools.unit.hx@5008",
-        "StringTools.unit.hx@5350",
-        "StringTools.unit.hx@5505",
-        "StringTools.unit.hx@5549"
+        "StringTools.unit.hx@5361",
+        "StringTools.unit.hx@5516",
+        "StringTools.unit.hx@5560"
       ]
     },
     {

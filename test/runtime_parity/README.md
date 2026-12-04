@@ -25,11 +25,12 @@ cd test/runtime_parity/src_haxe && haxe -main Main --interp > ../expected.stdout
 
 ## Cases that are left out, and where they are tested instead
 
-- **Characters outside the Basic Multilingual Plane (for example emoji).** The
-  Ruby target counts `charCodeAt` and `substr` positions in UTF-16 code units;
-  the interpreter counts characters. That index model is a separate decision.
-  `test/runtime/hxruby_test.rb` checks that the fast paths return exactly what
-  the previous walk returned for such strings.
+- **Characters outside the Basic Multilingual Plane (for example emoji).** Every
+  String position counts code points, as on the interpreter
+  (`docs/string-index-units.md`). The differential fixture
+  `test/differential/string_index_units` compares such strings with the
+  interpreter, and `test/runtime/hxruby_test.rb` checks the runtime helpers
+  against a plain code point walk.
 - **`EReg.split` with an empty match where targets disagree.** The interpreter
   loses the last character of `~//g.split("ab")` and adds empty fields around
   `~/(?=n)/g.split("banana")`. `std/ruby/_std/EReg.hx` documents the Ruby rule;
