@@ -328,7 +328,13 @@ module HXRuby
       signal_group("TERM", pid)
       deadline = clock + STOP_GRACE
       sleep(0.05) while owned?(state) && clock < deadline
-      signal_group("KILL", pid) if owned?(state)
+      return unless owned?(state)
+
+      # TERM did not end it within the grace period. KILL cannot be ignored, but the process can
+      # still be listed for a moment while it exits, so wait briefly until it is gone.
+      signal_group("KILL", pid)
+      deadline = clock + STOP_GRACE
+      sleep(0.05) while owned?(state) && clock < deadline
     end
 
     def signal_group(signal, pid)

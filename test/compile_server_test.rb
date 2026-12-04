@@ -211,7 +211,9 @@ class CompileServerTest < Minitest::Test
     wait_until("the stand-in server command line") { `ps -o command= -p #{ours}`.include?("--wait 45678") }
     File.write(server.state_file, JSON.generate("pid" => ours, "port" => 45_678, "ready" => true))
     server.stop
-    refute(process_running?(ours), "a proven leftover server must be killed")
+    # The signal is asynchronous: an exiting process can still be listed for a moment (state E on
+    # macOS), so wait for it to go instead of checking once.
+    wait_until("a proven leftover server must be killed") { !process_running?(ours) }
   ensure
     kill_group(stranger) if stranger
   end

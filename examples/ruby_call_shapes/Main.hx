@@ -11,10 +11,9 @@
 // Type safety: inline and stored kwargs are checked by Haxe structural typing;
 // `@:optional` plus field-level `@:native` preserves optional Ruby labels;
 // and block functions have typed parameters.
-// Limit: `ruby.Symbol` still converts from String without a check. Always
-// write `Symbol.of(...)`. A bare String, as in `accept_symbol("ready")`,
-// compiles and reaches Ruby as a String, not a Symbol. Bead
-// `haxe_ruby-jlqg.71`.
+// Symbols: a String passed where `ruby.Symbol` is expected becomes a real
+// Ruby Symbol (`:ready`, or `value.to_sym` for a runtime String), the same as
+// `Symbol.of(...)`.
 // Limit: the Ruby side (`support/native_interop.rb`) is written by
 // `scripts/ci/ruby-call-shapes-smoke.js`. Run this example with
 // `npm run test:ruby-call-shapes`.

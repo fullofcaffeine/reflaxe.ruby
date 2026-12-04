@@ -6,6 +6,10 @@ const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = re
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "ruby_call_shapes");
+// Runtime fixture for the implicit String <-> ruby.Symbol conversions (haxe_ruby-jlqg.71).
+// It lives outside the example so the example stays a short teaching file.
+const implicitSymbolFixtureDir = join(root, "test", "fixtures", "ruby_call_shapes", "implicit_symbol");
+const implicitSymbolOutputDir = join(root, "test", ".generated", "ruby_call_shapes_implicit_symbol");
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -23,7 +27,7 @@ function run(command, args, options = {}) {
 
 rmSync(outputDir, { force: true, recursive: true });
 
-if (!compileWithFirstAvailableReflaxe()) {
+if (!compileWithFirstAvailableReflaxe(join(root, "examples", "ruby_call_shapes"), outputDir)) {
   console.error("Unable to compile ruby_call_shapes through Reflaxe.");
   process.exit(1);
 }
@@ -104,20 +108,82 @@ if (actual !== expected) {
   process.exit(1);
 }
 
-function compileWithFirstAvailableReflaxe() {
+checkImplicitSymbolConversions();
+
+// Generated shape and runtime result must both hold: the shape shows the direct
+// Ruby lowering (no helper call), and the Ruby run shows which class arrived.
+function checkImplicitSymbolConversions() {
+  rmSync(implicitSymbolOutputDir, { force: true, recursive: true });
+  if (!compileWithFirstAvailableReflaxe(implicitSymbolFixtureDir, implicitSymbolOutputDir)) {
+    console.error("Unable to compile the ruby_call_shapes implicit_symbol fixture through Reflaxe.");
+    process.exit(1);
+  }
+
+  const fixtureSupportDir = join(implicitSymbolOutputDir, "support");
+  mkdirSync(fixtureSupportDir, { recursive: true });
+  writeFileSync(join(fixtureSupportDir, "symbol_probe.rb"), [
+    "module SymbolProbe",
+    "  def self.kind(value)",
+    "    \"#{value.class}:#{value}\"",
+    "  end",
+    "",
+    "  def self.tags(tags:)",
+    "    tags.map { |tag| kind(tag) }.join('|')",
+    "  end",
+    "",
+    "  def self.string_kind(value)",
+    "    kind(value)",
+    "  end",
+    "end",
+    "",
+  ].join("\n"));
+
+  const fixtureRuby = readFileSync(join(implicitSymbolOutputDir, "main.rb"), "utf8");
+  for (const expectedShape of [
+    /SymbolProbe\.kind\(:ready\)/,
+    /SymbolProbe\.kind\(:"needs quoting"\)/,
+    /SymbolProbe\.kind\(dynamic_name(?:__hx\d+)?\.to_sym\(\)\)/,
+    /stored(?:__hx\d+)? = :stored/,
+    /SymbolProbe\.kind\(stored(?:__hx\d+)?\)/,
+    /SymbolProbe\.tags\(tags: \[:fast, :typed, dynamic_name(?:__hx\d+)?\.to_sym\(\)\]\)/,
+    /SymbolProbe\.string_kind\(stored(?:__hx\d+)?\.to_s\(\)\)/,
+  ]) {
+    if (!expectedShape.test(fixtureRuby)) {
+      console.error(`Expected implicit symbol shape missing from implicit_symbol main.rb: ${expectedShape}`);
+      process.exit(1);
+    }
+  }
+  for (const forbiddenShape of [/SymbolProbe\.kind\("/, /SymbolImpl\.to_string/]) {
+    if (forbiddenShape.test(fixtureRuby)) {
+      console.error(`Unconverted Symbol shape found in implicit_symbol main.rb: ${forbiddenShape}`);
+      process.exit(1);
+    }
+  }
+
+  const fixtureActual = run("ruby", [join(implicitSymbolOutputDir, "run.rb")]).stdout;
+  const fixtureExpected = readFileSync(join(implicitSymbolFixtureDir, "expected.stdout"), "utf8");
+  if (fixtureActual !== fixtureExpected) {
+    console.error("ruby_call_shapes implicit_symbol stdout mismatch");
+    console.error(`expected: ${JSON.stringify(fixtureExpected)}`);
+    console.error(`actual:   ${JSON.stringify(fixtureActual)}`);
+    process.exit(1);
+  }
+}
+
+function compileWithFirstAvailableReflaxe(classPath, targetDir) {
   for (const reflaxeSrc of reflaxeCandidates) {
     if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
       continue;
     }
     const result = run("haxe", [
       "-D",
-      `ruby_output=${outputDir}`,
+      `ruby_output=${targetDir}`,
       "-D",
       "reflaxe_runtime",
       "-cp",
       join(root, "src"),
       "-cp",
-      join(root, "examples", "ruby_call_shapes"),
+      classPath,
       "-cp",
       reflaxeSrc,
       "--macro",
