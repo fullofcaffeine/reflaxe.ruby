@@ -161,10 +161,10 @@ These are the mistakes that an agent trained mostly on Ruby tends to make.
 - **A new route without new externs.** After you add a route, run
   `bundle exec rake hxruby:gen:routes` (or `hxruby:check ROUTES=1`) so that
   `Routes.*Path()` exists.
-- **A wrong locals type on a template reference.** In
-  `(Template.of(TodoListView) : Template<TodoListLocals>)`, the type after the
-  colon is written by hand. Use the locals typedef that the view declares. A
-  wrong one compiles today (`haxe_ruby-jlqg.64`).
+- **Wrong locals for a template.** `Template.of(TodoListView)` carries the
+  locals type that the view declares. Wrong or missing locals fail at the call,
+  and an ascription such as `(Template.of(V) : Template<L>)` must match the
+  view exactly. Remove an old ascription rather than editing it.
 - **An edit to a generated file.** See the section above.
 - **Client code for something that Rails can render.** If a normal Hotwire
   app needs no JavaScript for a behaviour, a RailsHx app needs none either.

@@ -196,8 +196,7 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
 
 **Not yet:** browser source maps (`haxe_ruby-5ef1.14`); Haxe positions in server backtraces
 (`haxe_ruby-5ef1.5`); JSON diagnostics (`haxe_ruby-5ef1.16`); enum-backed model columns
-(`haxe_ruby-5ef1.18`); template locals derived from the view (`haxe_ruby-jlqg.64`); macOS, Windows,
-PostgreSQL, and MySQL in CI.
+(`haxe_ruby-5ef1.18`); macOS, Windows, PostgreSQL, and MySQL in CI.
 
 **Costs:** a build step (6 to 10 s for a direct compile of the reference app in one local sample); a second language;
 typed contracts to write for gems that have none; packages on GitHub Releases only, not RubyGems.org

@@ -9,6 +9,8 @@ const outputDir = join(root, "test", ".generated", "turbo_streams");
 const runtimeAppDir = join(root, "test", ".generated", "turbo_streams_runtime");
 const invalidSourceDir = join(root, "test", ".generated", "turbo_streams_invalid_src");
 const invalidOutputDir = join(root, "test", ".generated", "turbo_streams_invalid_out");
+const templateOfSourceDir = join(root, "test", ".generated", "turbo_streams_template_of_src");
+const templateOfOutputDir = join(root, "test", ".generated", "turbo_streams_template_of_out");
 const invalidStringTargetSourceDir = join(root, "test", ".generated", "turbo_streams_invalid_string_target_src");
 const invalidStringTargetOutputDir = join(root, "test", ".generated", "turbo_streams_invalid_string_target_out");
 const invalidRefreshStreamSourceDir = join(root, "test", ".generated", "turbo_streams_invalid_refresh_stream_src");
@@ -177,6 +179,60 @@ if (!/String should be rails\.action_view\.Template|Template|Cannot unify/.test(
   process.stdout.write(invalidDelayedTemplate.stdout);
   process.stderr.write(invalidDelayedTemplate.stderr);
   fail("Invalid delayed Turbo render template failed for an unexpected reason.");
+}
+
+// `Template.of(ViewClass)` reads `Template<TLocals>` from the view's
+// `@:railsTemplateAst` method. A snapshot cannot own these checks: the positive
+// case proves that an un-ascribed call type-checks its locals and still emits
+// the same Rails call, and the negative cases prove the compile diagnostics.
+writeTemplateOfFixtures();
+
+compileTurboStreams(templateOfOutputDir, { classPath: templateOfSourceDir, main: "InferredLocalsMain" });
+const inferredRuby = readFileSync(join(templateOfOutputDir, "app", "lib", "railshx", "generated", "inferred_locals_main.rb"), "utf8");
+for (const expected of [
+  'turbo_stream.append(target, partial: "todos/todo", locals: {dom_id: "todo_1", title: "inferred", completed: false})',
+  'turbo_stream.replace(target, partial: "todos/todo", locals: {dom_id: "todo_1", title: "same shape", completed: true})',
+  'turbo_stream.update(target, partial: "todos/count", locals: {count: 2})',
+  'turbo_stream.update(target, partial: "todos/count", locals: {count: 2, note: "optional"})',
+  'turbo_stream.update(target, partial: "todos/empty", locals: {})',
+]) {
+  if (!inferredRuby.includes(expected)) {
+    process.stdout.write(inferredRuby);
+    fail(`Template.of inferred-locals output is missing: ${expected}`);
+  }
+}
+
+for (const negative of [
+  {
+    main: "WrongAscriptionMain",
+    why: "an ascription to another view's locals",
+    pattern: /WrongAscriptionMain\.hx:\d+: .*Template\.of\(TodoRowView\) is Template<views\.TodoRowLocals>, not Template<views\.BadgeLocals>/,
+  },
+  {
+    main: "SubsetAscriptionMain",
+    why: "an ascription that omits required locals",
+    pattern: /SubsetAscriptionMain\.hx:\d+: .*Template\.of\(TodoRowView\) is Template<views\.TodoRowLocals>, not Template<\{ domId : String \}>/,
+  },
+  {
+    main: "WrongLocalsMain",
+    why: "wrong locals without an ascription",
+    pattern: /WrongLocalsMain\.hx:\d+: .*Object requires fields: (?:title|domId|completed)/,
+  },
+  {
+    main: "NoLocalsAscriptionMain",
+    why: "locals for a view that reads none",
+    pattern: /NoLocalsAscriptionMain\.hx:\d+: .*Template\.of\(EmptyView\) is Template<\{ \}>, not Template<views\.BadgeLocals>/,
+  },
+]) {
+  const result = compileTurboStreams(templateOfOutputDir, { classPath: templateOfSourceDir, main: negative.main, allowFailure: true });
+  if (result.status === 0) {
+    fail(`Expected Template.of to reject ${negative.why}.`);
+  }
+  if (!negative.pattern.test(result.stderr + result.stdout)) {
+    process.stdout.write(result.stdout);
+    process.stderr.write(result.stderr);
+    fail(`Template.of rejected ${negative.why} for an unexpected reason.`);
+  }
 }
 
 writeInvalidStringTargetFixture();
@@ -418,6 +474,65 @@ function writeInvalidFixtures() {
     "}",
     "",
   ].join("\n"));
+}
+
+function writeTemplateOfFixtures() {
+  rmSync(templateOfSourceDir, { recursive: true, force: true });
+  mkdirSync(join(templateOfSourceDir, "views"), { recursive: true });
+  const view = (name, path, signature, extra = []) => writeFileSync(join(templateOfSourceDir, "views", `${name}.hx`), [
+    "package views;",
+    "",
+    "import rails.action_view.HtmlNode;",
+    "",
+    ...extra,
+    `@:railsTemplate("${path}")`,
+    "@:railsTemplateAst(\"render\")",
+    `class ${name} {`,
+    `\tpublic static function render(${signature}):HtmlNode {`,
+    "\t\treturn <span>row</span>;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  // A `locals` object, one parameter for each Rails local, and no locals.
+  view("BadgeView", "todos/_badge", "locals:BadgeLocals", ["typedef BadgeLocals = {", "\tvar label:String;", "}", ""]);
+  view("CountView", "todos/_count", "count:Int, ?note:String");
+  view("EmptyView", "todos/_empty", "");
+  const main = (name, body) => writeFileSync(join(templateOfSourceDir, `${name}.hx`), [
+    "import rails.action_view.Template;",
+    "import rails.turbo.StreamTarget;",
+    "import rails.turbo.TurboStreams;",
+    "import views.BadgeView;",
+    "import views.BadgeView.BadgeLocals;",
+    "import views.CountView;",
+    "import views.EmptyView;",
+    "import views.TodoRowView;",
+    "",
+    "typedef SameShapeLocals = {",
+    "\tvar domId:String;",
+    "\tvar title:String;",
+    "\tvar completed:Bool;",
+    "}",
+    "",
+    `class ${name} {`,
+    "\tstatic function main():Void {",
+    "\t\tvar target = StreamTarget.named(\"todos\");",
+    ...body.map((line) => `\t\t${line}`),
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  main("InferredLocalsMain", [
+    "TurboStreams.append(target, Template.of(TodoRowView), {domId: \"todo_1\", title: \"inferred\", completed: false});",
+    "TurboStreams.replace(target, (Template.of(TodoRowView) : Template<SameShapeLocals>), {domId: \"todo_1\", title: \"same shape\", completed: true});",
+    "TurboStreams.update(target, Template.of(CountView), {count: 2});",
+    "TurboStreams.update(target, Template.of(CountView), {count: 2, note: \"optional\"});",
+    "TurboStreams.update(target, Template.of(EmptyView), {});",
+  ]);
+  main("WrongAscriptionMain", ["TurboStreams.replace(target, (Template.of(TodoRowView) : Template<BadgeLocals>), {label: \"x\"});"]);
+  main("SubsetAscriptionMain", ["TurboStreams.replace(target, (Template.of(TodoRowView) : Template<{domId:String}>), {domId: \"todo_1\"});"]);
+  main("WrongLocalsMain", ["TurboStreams.replace(target, Template.of(TodoRowView), {label: \"x\"});"]);
+  main("NoLocalsAscriptionMain", ["TurboStreams.replace(target, (Template.of(EmptyView) : Template<BadgeLocals>), {label: \"x\"});"]);
 }
 
 function writeInvalidStringTargetFixture() {

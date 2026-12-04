@@ -413,10 +413,6 @@ Limits of this table:
   inside about eight lines of overload-resolution context.
 - Some are plain Haxe type errors with no Rails hint, for example the missing
   route helper. The fix (regenerate the route externs) is not in the message.
-- The locals type of a template is written by the caller:
-  `(Template.of(TodoListView) : Template<TodoListLocals>)`. The compiler does
-  not derive it from the view yet, so a wrong ascription compiles
-  (`haxe_ruby-jlqg.64`).
 - Association options that name another model (`inverseOf`, `source`, a
   has-many `foreignKey`) are checked only when the target is a RailsHx model.
   A target declared as an `extern` Rails-owned model is accepted as written.
@@ -468,10 +464,9 @@ This moves several common view failures earlier:
   during Haxe type checking;
 - supported Rails helper tags validate argument types;
 - typed template, route, model-field, params-field, and component references
-  catch many rename and composition mistakes. One limit: the locals type of a
-  template reference is written by the caller today, as in
-  `(Template.of(TodoListView) : Template<TodoListLocals>)`. The compiler does
-  not yet derive it from the view (`haxe_ruby-jlqg.64`);
+  catch many rename and composition mistakes. `Template.of(TodoListView)`
+  carries the locals type that the view declares, so wrong locals fail at the
+  call;
 - editors can complete and refactor locals, model values, helpers, components,
   and shared hooks instead of treating an ERB body as loosely connected text.
 

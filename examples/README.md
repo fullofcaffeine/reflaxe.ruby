@@ -1,0 +1,120 @@
+# Examples
+
+Each directory here is a small Haxe program that the compiler turns into Ruby.
+`npm run test:examples-compile` compiles all of them, and
+[`test/example-contracts.json`](../test/example-contracts.json) names the test
+that owns each one.
+
+The examples are in three groups:
+
+- [Language tour](#language-tour): read these first. Each one shows a Haxe
+  feature and a compile error you can cause with a one-line edit.
+- [Compiler fixtures](#compiler-fixtures): these pin compiler output. They are
+  not written as teaching material.
+- [Rails examples](#rails-examples) and
+  [Ruby interop examples](#ruby-interop-examples): one feature each, with the
+  mistake that the type checker catches.
+
+## Compile One Example
+
+Run this from the repository root. Replace `hello_world` with the example name.
+
+```bash
+haxe -D ruby_output=out/hello_world -D reflaxe_runtime \
+  -cp src -cp examples/hello_world -cp vendor/reflaxe/src \
+  --macro "reflaxe.ruby.CompilerBootstrap.Start()" \
+  --macro "reflaxe.ruby.CompilerInit.Start()" -main Main
+ruby out/hello_world/run.rb
+```
+
+- Rails examples also need `-D reflaxe_ruby_rails`. Their output is a set of
+  Rails files (`app/models`, `app/views`, and so on), not a program to run.
+- `ruby_interop`, `ruby_call_shapes`, `ruby_extensions` and `require_metadata`
+  call Ruby files that only their smoke test writes. Compile them with the
+  command above, but run them with their `npm run test:*` command.
+
+To compare with the Haxe interpreter, run `haxe -main Main --interp` inside the
+example directory. An example that imports `ruby.*` (`hello_world`,
+`exception_flow`) also needs `-cp ../../std`. Examples that depend on Ruby
+behavior (`exception_flow`, the interop examples and the Rails examples) have
+no interpreter result to compare with.
+
+## Try A Compile Error
+
+Most examples have a `Try it:` comment. It names one edit and the compile
+error that the edit causes. Each error text was copied from a real compile.
+Make the edit, run the compile command, and read the error.
+
+## Language Tour
+
+| Example | What it shows | Try it |
+|---|---|---|
+| [`hello_world`](hello_world/Main.hx) | The smallest program. | Misspell `puts` as `putz`: `Unknown identifier : putz`. |
+| [`enum_adt`](enum_adt/Main.hx) | Enums whose constructors carry typed values. | `Some("41")`: `String should be Int`. |
+| [`switch_cases`](switch_cases/Main.hx) | A `switch` must handle every enum constructor. | Delete `case Blue:`: `Unmatched patterns: Blue`. |
+| [`lambda_values`](lambda_values/Main.hx) | Function values with checked argument types. | `addOne("2")`: `String should be Int`. |
+| [`exception_flow`](exception_flow/Main.hx) | A typed error class, `FlowError`, with its own field. | `error.kode`: `FlowError has no field kode (Suggestion: code)`. |
+
+In `exception_flow`, only `FlowError` and `catchTypedError` are tour material.
+The other functions are regression cases for catch order and native Ruby
+errors.
+
+## Compiler Fixtures
+
+| Example | What it pins |
+|---|---|
+| [`core_subset`](core_subset/Main.hx) | Arithmetic, `if`, `while`, array and object literals, printing. |
+| [`class_members`](class_members/Main.hx) | Static state, static initializers, rebindable `dynamic` methods. |
+| [`stdlib_mvp`](stdlib_mvp/Main.hx) | The supported part of the Haxe standard library. |
+| [`require_metadata`](require_metadata/Main.hx) | Order and de-duplication of `require` lines from `@:rubyRequire`. |
+| [`rails_autoload`](rails_autoload/Main.hx) | Rails output paths and constant names that Zeitwerk can load. |
+| [`engine_plugin`](engine_plugin/Main.hx) | Output under an engine-local root (`reflaxe_ruby_rails_output_root`). |
+
+## Rails Examples
+
+The canonical application is [`todoapp_rails`](todoapp_rails/README.md). Start
+there for a full app with a developer loop, Rails tests and browser tests.
+
+Each example below shows one Rails feature. The "Rails behavior" column is
+general Rails knowledge. This repository does not test it. It says what
+happens in a plain Rails app, where the same mistake is found only when the
+code runs.
+
+| Example | What it shows | Mistake caught at compile time | Rails behavior without the check |
+|---|---|---|---|
+| [`active_record_model`](active_record_model/README.md) | Typed queries, scopes and associations. | An unknown column, or a value of the wrong type, in `where`. | An unknown column raises when the query runs. Rails casts a wrong-typed value without an error. |
+| [`action_controller_params`](action_controller_params/README.md) | A controller: filters, strong params, responses. | A `beforeAction` that names a method that does not exist. | `NoMethodError` on the first request. |
+| [`rails_routes_dsl`](rails_routes_dsl/README.md) | Routes written in Haxe. | A route to an action that the controller does not have. | `ActionNotFound` when the route is requested. |
+| [`action_mailer`](action_mailer/README.md) | A mailer with HHX templates. | A local that the mail template needs is missing. | The error is raised when the mail renders, often in a job. |
+| [`active_job`](active_job/README.md) | Jobs with typed `performLater`. | `performLater("42", ...)` when `perform` takes an `Int`. | The job is enqueued. Any failure comes later, in the worker. |
+| [`action_cable`](action_cable/README.md) | A channel with a typed broadcast payload. | A payload field of the wrong type. | The browser receives the bad payload. Nothing fails on the server. |
+| [`turbo_streams`](turbo_streams/README.md) | Turbo Stream renders and broadcasts. | A missing partial local. A target id repeated as a loose String. | The partial raises when it renders. A misspelled target id matches no element, and nothing reports it. |
+| [`components`](components/README.md) | A partial used as a component with a slot. | A missing component local. | The error is raised when the partial renders. |
+| [`active_storage`](active_storage/Main.hx) | Attachment refs generated from the model. | A misspelled attachment name. | `NoMethodError` when the line runs. |
+| [`active_support_facades`](active_support_facades/Main.hx) | ActiveSupport receiver methods through `using`. | `squish()` on a value that is not a String. | `NoMethodError` when the line runs. |
+| [`instrumentation`](instrumentation/Main.hx) | `ActiveSupport::Notifications` with a typed payload. | A payload field of the wrong type. | A subscriber reads a wrong or missing value. |
+| [`rails_test_adapters`](rails_test_adapters/Main.hx) | Tests written in Haxe, emitted as Minitest and RSpec files. | None shown. The output is compile-only: no Rails or RSpec process runs it. | |
+| [`rails_interop_app`](rails_interop_app/README.md) | Haxe added to an existing Rails app with ERB and Ruby services. | A wrong local for an existing ERB partial, a missing ERB file, a wrong argument to a Ruby service. | The error is raised when the page renders. |
+
+## Ruby Interop Examples
+
+These do not use Rails.
+
+| Example | What it shows | Mistake caught at compile time |
+|---|---|---|
+| [`ruby_interop`](ruby_interop/Main.hx) | One Ruby boundary with constants, `require`, keywords, blocks and symbols. | A wrong argument type or a missing keyword in a call to Ruby. |
+| [`native_mapping`](native_mapping/Main.hx) | `@:native` names for existing Ruby constants and methods. | A call to a method that the extern does not declare. |
+| [`ruby_call_shapes`](ruby_call_shapes/Main.hx) | Keyword arguments, blocks, symbols and method values. | A misspelled keyword: `Object requires field name`. |
+| [`ruby_callable_abi`](ruby_callable_abi/README.md) | Haxe functions that become Ruby `yield` and `&block`. | A block that returns the wrong type: `String should be Int`. |
+| [`ruby_extensions`](ruby_extensions/README.md) | `include`, `extend` and monkey patches as typed contracts. | A misspelled mixed-in method: `LegacyPost has no field slugg (Suggestion: slug)`. |
+| [`rubyhx_cli`](rubyhx_cli/README.md) | A library and a command-line tool with no Rails. | A wrong argument to the library API. |
+| [`shared_domain`](shared_domain/README.md) | One validation contract compiled to Ruby and JavaScript. | A `switch` that omits an error constructor: `Unmatched patterns: PriorityOutOfRange`. |
+
+## Limits To Know
+
+- A small program still emits the `hxruby` runtime and Haxe standard-library
+  files. `hello_world` is one `puts` and emits about 50 Ruby files.
+- Printing goes through `HXRuby.stringify`, so the output is
+  `puts(HXRuby.stringify("..."))`, not a bare `puts "..."`.
+- `ruby.Symbol` converts from a String without a check. Write `Symbol.of(...)`.
+  See the comment in [`ruby_call_shapes`](ruby_call_shapes/Main.hx).

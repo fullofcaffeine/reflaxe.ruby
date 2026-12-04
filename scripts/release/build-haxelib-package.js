@@ -130,6 +130,7 @@ const requiredFiles = [
   "std/rails/active_support/TimeWithZone.hx",
   "std/rails/active_support/TimeZone.hx",
   "lib/hxruby/stdlib_coverage.json",
+  "lib/hxruby/compile_server.rb",
   "lib/hxruby/development_watcher.rb",
   "lib/hxruby/rbs.rb",
   "lib/hxruby/rbs/source_parser.rb",

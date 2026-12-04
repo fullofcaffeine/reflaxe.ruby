@@ -10,7 +10,20 @@ import rails.active_record.Projection;
 import rails.active_record.Sql;
 import rails.active_record.TransactionIsolation;
 
-// Typed ActiveRecord query smoke.
+// Rails example: typed ActiveRecord queries.
+//
+// Mistake prevented: a `where` on a column that the model does not have, a
+// value of the wrong type, or an association that belongs to another model.
+// In plain Rails (general knowledge): an unknown column raises
+// `ActiveRecord::StatementInvalid` when the query runs, and Rails casts a
+// value of the wrong type without an error.
+// Try it: in the first query, change `title:` to `titel:`
+// -> { titel : String, status : String } has extra field titel
+// Try it: change `.where({completed: false})` to `.where({completed: "no"})`
+// -> String should be Null<Bool>
+// (Both errors are printed inside a "Could not find a suitable overload" list.)
+// Negative fixtures: the `expectInvalid*Failure` functions in
+// `scripts/ci/active-record-model-smoke.js`.
 //
 // Demonstrates: Rails-native query chains (`where`, `includes`, `joins`,
 // `all`, `distinct`, `none`, `reverseOrder`, `readOnly`, `lock`, `transaction`, `select`, `where`, `whereNot`, `whereIn`, `whereNotIn`, `whereBetween`, `whereNotBetween`, `whereGt`, `whereLte`, `whereNull`, `whereNotNull`, `rewhere`, `or`, `merge`, `includes`, `preload`, `joins`, `eagerLoad`, `order`, `reorder`, `limit`,

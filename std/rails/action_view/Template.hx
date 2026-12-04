@@ -30,11 +30,39 @@ class Template<TLocals> {
 		Prefer this over `Template.named("...")` for HHX templates: renaming or
 		deleting the Haxe view class now fails at compile time instead of becoming a
 		stale Rails render string.
+
+		The result is `Template<TLocals>`, where `TLocals` is read from the view's
+		`@:railsTemplateAst` method (see `viewLocalsType`). No caller ascription is
+		needed, and `(Template.of(View) : Template<Other>)` is a compile error
+		unless `Other` has the same required fields with compatible types (see
+		`rejectMismatchedAscription`). A typedef with the same fields is accepted;
+		a subset, superset or unrelated structure is rejected.
 	**/
 	public static macro function of(view:Expr):Expr {
 		#if macro
-		var path = ownedTemplatePath(view, false);
-		return macro rails.action_view.Template.named($v{path});
+		var classType = ownedViewClass(view);
+		var path = ownedTemplatePath(classType, view.pos, false);
+		var named = macro rails.action_view.Template.named($v{path});
+		var localsType = viewLocalsType(classType);
+		if (localsType == null) {
+			return named;
+		}
+		// Why a typed expression: `Template.named` is generic, so typing the
+		// call leaves `TLocals` as an unbound monomorph. Unifying that
+		// monomorph with the view's locals type binds it, and
+		// `storeTypedExpr` hands the already-typed call back to the typer. The
+		// call the Ruby compiler sees is the same `Template.named("path")` as
+		// before; only its static type changes.
+		var typed = Context.typeExpr(named);
+		switch (typed.t) {
+			case TInst(templateRef, [_]):
+				if (!Context.unify(typed.t, TInst(templateRef, [localsType]))) {
+					Context.error("Template.of could not bind the locals type of " + classType.name + ".", view.pos);
+				}
+			case _:
+		}
+		rejectMismatchedAscription(classType, localsType);
+		return Context.storeTypedExpr(typed);
 		#else
 		return macro null;
 		#end
@@ -45,7 +73,7 @@ class Template<TLocals> {
 	**/
 	public static macro function layout(view:Expr):ExprOf<Layout> {
 		#if macro
-		var path = ownedTemplatePath(view, true);
+		var path = ownedTemplatePath(ownedViewClass(view), view.pos, true);
 		return macro rails.action_view.Layout.named($v{path});
 		#else
 		return macro null;
@@ -69,21 +97,118 @@ class Template<TLocals> {
 	}
 
 	#if macro
-	static function ownedTemplatePath(view:Expr, layoutMode:Bool):String {
-		var classType = switch (Context.typeExpr(view).expr) {
+	static function ownedViewClass(view:Expr):ClassType {
+		return switch (Context.typeExpr(view).expr) {
 			case TTypeExpr(TClassDecl(classRef)):
 				classRef.get();
 			case _:
 				Context.error("Template.of/layout expects a RailsHx view class reference.", view.pos);
-				return "";
 		}
+	}
+
+	static function ownedTemplatePath(classType:ClassType, pos:Position, layoutMode:Bool):String {
 		var path = metaStringParam(classType.meta, ":railsTemplate", 0);
 		if (path == null) {
-			Context.error("Template.of/layout expects a class annotated with @:railsTemplate(\"path\").", view.pos);
+			Context.error("Template.of/layout expects a class annotated with @:railsTemplate(\"path\").", pos);
 			return "";
 		}
-		validateTemplatePath(path, view.pos, "@:railsTemplate");
+		validateTemplatePath(path, pos, "@:railsTemplate");
 		return layoutMode ? normalizeLayoutPath(path) : normalizeRenderPath(path);
+	}
+
+	/**
+		Locals contract of a RailsHx-owned view, read from the static method that
+		`@:railsTemplateAst("method")` names. It follows the rule the Ruby
+		compiler uses when it lowers that method to ERB:
+
+		- one parameter named `locals`: its declared type is the locals object;
+		- no parameters: the template reads no locals, so the contract is `{}`;
+		- other parameters: each one is a Rails local of the same name, so the
+		  contract is a structure with one field for each parameter.
+
+		Returns `null` when no contract can be read: a view without
+		`@:railsTemplateAst` (for example a raw ERB body), a missing method, or a
+		signature that mixes `locals` with other parameters. `Template.of` then
+		keeps its earlier behavior and the caller's ascription names the type.
+	**/
+	static function viewLocalsType(classType:ClassType):Null<Type> {
+		var methodName = metaStringParam(classType.meta, ":railsTemplateAst", 0);
+		if (methodName == null) {
+			return null;
+		}
+		var method = Lambda.find(classType.statics.get(), field -> field.name == methodName);
+		if (method == null) {
+			return null;
+		}
+		// `follow` resolves the lazy field type only. It does not look inside
+		// the function type, so a locals typedef keeps its name in diagnostics.
+		var args = switch (Context.follow(method.type)) {
+			case TFun(args, _): args;
+			case _: return null;
+		}
+		if (args.length == 1 && args[0].name == "locals") {
+			return args[0].t;
+		}
+		var fields:Array<Field> = [];
+		for (arg in args) {
+			var argType = arg.name == "locals" ? null : Context.toComplexType(arg.t);
+			if (argType == null) {
+				return null;
+			}
+			fields.push({
+				name: arg.name,
+				pos: method.pos,
+				kind: FVar(argType),
+				meta: arg.opt ? [{name: ":optional", pos: method.pos}] : []
+			});
+		}
+		return Context.resolveType(TAnonymous(fields), method.pos);
+	}
+
+	/**
+		Reject `(Template.of(View) : Template<Other>)` and
+		`var t:Template<Other> = Template.of(View)` when `Other` is not the view's
+		locals contract.
+
+		Haxe alone does not do this. It compares the type parameters of a class
+		invariantly, except for two structures: there it accepts
+		`Template<{a, b}>` where `Template<{a}>` is expected. A caller could then
+		ascribe a subset, pass only that subset, and get a Rails `NameError` when
+		the partial reads the missing local. The macro therefore reads the type
+		the call site expects and requires the two locals types to unify in both
+		directions: the same required fields with compatible types. An optional
+		field may be absent, and `Template<Dynamic>` stays an explicit opt-out.
+
+		An expected type that is still an unbound type parameter, such as the
+		`TLocals` of `TurboStreams.replace`, is left to the typer, which binds it
+		to the view's locals type and then checks the locals argument.
+	**/
+	static function rejectMismatchedAscription(classType:ClassType, localsType:Type):Void {
+		var expectedLocals = switch (Context.getExpectedType()) {
+			case null: return;
+			case expected:
+				switch (Context.follow(expected)) {
+					case TInst(_.get() => {pack: ["rails", "action_view"], name: "Template"}, [locals]): locals;
+					case _: return;
+				}
+		}
+		switch (Context.follow(expectedLocals)) {
+			case TMono(_):
+				return;
+			case _:
+		}
+		if (!Context.unify(localsType, expectedLocals) || !Context.unify(expectedLocals, localsType)) {
+			Context.error("Template.of("
+				+ classType.name
+				+ ") is Template<"
+				+ haxe.macro.TypeTools.toString(localsType)
+				+ ">, not Template<"
+				+ haxe.macro.TypeTools.toString(expectedLocals)
+				+ ">. The locals type comes from "
+				+ classType.name
+				+ "'s @:railsTemplateAst method. Remove the ascription or make it match.",
+				Context.currentPos());
+		}
 	}
 
 	static function metaStringParam(meta:Null<MetaAccess>, name:String, index:Int):Null<String> {
