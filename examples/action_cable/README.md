@@ -1,0 +1,62 @@
+# ActionCable Example
+
+A Haxe-authored ActionCable channel with a typed broadcast payload.
+
+## What It Shows
+
+- `channels/TodosChannel.hx` emits a normal `ActionCable::Channel::Base`
+  subclass that calls `stream_from`, `transmit`, `reject` and
+  `stop_all_streams`.
+- `TodoCable.listStream(...)` returns a `Stream<TodoBroadcast>`. The stream
+  name carries the payload type, so `ActionCable.broadcast(...)` accepts only
+  a `TodoBroadcast`.
+- `client/TodosCableClient.hx` is the browser side. It uses the same payload
+  types.
+- `test_haxe/channels/*` are channel and connection tests written in Haxe.
+
+## The Mistake It Prevents
+
+A broadcast payload with a missing field or a field of the wrong type.
+
+In a plain Rails app, `ActionCable.server.broadcast` sends any hash. Nothing
+fails on the server. The browser code receives the bad payload.
+(This is general Rails knowledge. This repository does not test it.)
+
+Try it: in `TodosChannel.announce`, change `completed: false` to
+`completed: "no"`. The compile fails:
+
+```text
+String should be Bool
+... For function argument 'payload'
+```
+
+## Run It
+
+```bash
+npm run test:action-cable
+```
+
+The smoke test compiles the example, checks the generated Ruby, and compiles
+the invalid fixtures in
+`scripts/ci/action-cable-smoke.js`. Each invalid fixture must fail.
+
+To see the error yourself, make the edit above. Then use the compile command
+in [`examples/README.md`](../README.md#compile-one-example) with
+`-D reflaxe_ruby_rails`.
+
+## Generated Output
+
+The reviewed output is in `test/snapshots/m1/action_cable`:
+
+- `app/channels/todos_channel.rb`
+- `app/channels/application_cable/connection.rb`
+
+`npm run test:snapshots` compares a fresh compile with these files.
+
+## Limits
+
+- `npm run test:examples-compile` compiles only `Main.hx`, which does not
+  import the browser client. `npm run test:action-cable` compiles the client.
+- The tests use `@:test` methods, which is the compatibility form. New tests
+  should use `@:railsTests static function define()`.
+- This example does not start Rails. The Rails runtime tests own that.

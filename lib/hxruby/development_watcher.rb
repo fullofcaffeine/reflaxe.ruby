@@ -11,6 +11,10 @@ module HXRuby
   # invocations. This watcher owns only the long-running developer loop: it
   # discovers checked HXML/classpath inputs, snapshots relevant files, debounces
   # edit bursts, and rebuilds each affected target at most once per burst.
+  # How a target compiles is the caller's business: the Rake tasks compile the
+  # server target through `HXRuby::CompileServer` and the client target
+  # directly. A compile callback may return an object with `label` (for example
+  # `server` or `direct: <reason>`), which the rebuild line then shows.
   class DevelopmentWatcher
     class Error < StandardError; end
 
@@ -18,8 +22,14 @@ module HXRuby
 
     WATCHED_EXTENSIONS = %w[.hx .hhx .hxml .json].freeze
     IGNORED_DIRECTORIES = %w[.git .generated build log node_modules tmp].freeze
-    DEFAULT_INTERVAL = 0.2
-    DEFAULT_DEBOUNCE = 0.1
+    # One poll is a `stat` walk of the watched roots (about 10 ms for the
+    # repository todoapp's roots on the reference machine). A rebuild starts on
+    # the first poll that sees no new change after the debounce, so an edit burst
+    # must be quiet for one whole interval, and a single save starts its rebuild
+    # 50-150 ms after the write. The earlier 0.2 s / 0.1 s pair waited 200-400 ms.
+    # A burst that outlasts the window costs one extra rebuild, never a stale one.
+    DEFAULT_INTERVAL = 0.1
+    DEFAULT_DEBOUNCE = 0.05
 
     class << self
       # Builds one validated watch target from its real Haxe build contract.
@@ -155,7 +165,7 @@ module HXRuby
       prime!(initial_compile: initial_compile)
       @out.puts("[hxruby:watch] Watching #{target_names.join(', ')} inputs every #{format_seconds(@interval)}; debounce #{format_seconds(@debounce)}.")
       loop do
-        @sleeper.call(@interval)
+        @sleeper.call(next_wait)
         poll_once
       end
     rescue Interrupt
@@ -201,11 +211,24 @@ module HXRuby
 
     private
 
+    # While a rebuild is pending, wake up when its debounce ends instead of
+    # waiting for a whole interval.
+    def next_wait
+      return @interval unless @deadline
+
+      [[@deadline - @clock.call, 0.005].max, @interval].min
+    end
+
+    # Prints one line per rebuild with the elapsed time and how it compiled:
+    # `[hxruby] rebuilt the server target in 812 ms (server)` or
+    # `(direct: <reason>)`.
     def compile_targets(targets, fail_fast:)
       targets.each do |target|
         @out.puts("[hxruby:watch] Building #{target.name} (#{display_path(target.hxml)})...")
-        target.compile.call
-        @out.puts("[hxruby:watch] #{target.name} build ready.")
+        started = @clock.call
+        result = target.compile.call
+        label = result.respond_to?(:label) ? result.label : "direct"
+        @out.puts("[hxruby] rebuilt the #{target.name} target in #{((@clock.call - started) * 1000).round} ms (#{label})")
       rescue StandardError => error
         raise if fail_fast
 

@@ -34,16 +34,18 @@ file count and bytes. The JSON includes the exact Git SHA, OS, architecture,
 CPU, available memory, CI image metadata, and Node/npm/Haxe/Ruby versions.
 
 “Cold” means the first clean-output invocation in that process; repeat samples
-still clean their outputs but may benefit from operating-system caches. RubyHx
-does not currently promise a persistent incremental compiler server, so this
-contract does not relabel repeated clean builds as incremental compilation.
-The RailsHx development watcher still improves the edit loop materially by
-staying idle on unchanged inputs, removing duplicate initial compiles, and
-debouncing each affected HXML target. Those rebuilds remain direct Haxe
-invocations; a future managed `haxe --wait` claim needs separate lifecycle and
-performance evidence.
+still clean their outputs but may benefit from operating-system caches. Every
+benchmark workload is a direct compile, so this contract does not relabel
+repeated clean builds as incremental compilation, and it does not claim a
+rebuild time for any app.
 
-A server that a developer starts by hand gives correct output, and
+The RailsHx development watcher is a separate path. It stays idle on unchanged
+inputs, removes duplicate initial compiles, debounces each affected HXML
+target, and compiles the server target through a managed `haxe --wait` compile
+server (see [Development Rebuild Latency](#development-rebuild-latency)).
+One-shot, test, CI and production compiles remain direct Haxe invocations.
+
+A compile through a server gives correct output, and
 `npm run test:warm-server-parity` proves that. The Ruby target does not use
 Reflaxe's partial generation on a server, because that generation dropped
 loader requires and kept the files of deleted types. One local sample of the
@@ -59,6 +61,53 @@ values as a ratio and not as a promise):
 The whole-program generation costs about 0.7 s for each rebuild of this app.
 The server still saves the larger part: typing the compiler and the unchanged
 user modules.
+
+## Development Rebuild Latency
+
+The watch and dev commands (`hxruby:dev`, `hxruby:watch`, `rake todoapp:dev`)
+own a compile server for the server target. The lifecycle, the opt-out
+(`HXRUBY_NO_SERVER=1`) and troubleshooting are in
+[RailsHx Development Loop](railshx-development-loop.md#managed-compile-server).
+`npm run test:compile-server` proves the lifecycle without timing gates.
+
+What changed in the edit loop:
+
+| Step | Before | Now |
+| --- | --- | --- |
+| Wait from a save to the start of the rebuild | 200 to 400 ms (0.2 s poll, 0.1 s debounce) | 50 to 150 ms in the Rake watcher, 100 to 200 ms in the todoapp watcher |
+| Haxe launcher for each compile | lix shim, about 0.25 s of Node startup | the Haxe binary behind the shim; the health probe takes about 40 ms |
+| Ruby target compile | direct: types the compiler and the app again | compile server: types only what changed, generates the whole program |
+| Todoapp client compile | after the Ruby compile | beside the Ruby compile |
+
+One local sample of the repository todoapp watcher
+(`node scripts/rails/todoapp.js watch`, Apple Silicon, 12 cores, 2026-12-03).
+Each row is the median of five rebuilds, each after one touched controller,
+model or view file, with the range in parentheses. The machine was shared and
+loaded (1-minute load average 40 to 49 during the runs), so every value is
+slower than on an idle machine. Read the ratio, not the seconds:
+
+| Watcher mode | Ruby target compile | Whole rebuild (Ruby, client, copy into the Rails app) | Load average |
+| --- | --- | --- | --- |
+| `HXRUBY_NO_SERVER=1` (direct compile) | 9.5 s (6.9 to 11.0) | 10.6 s (7.6 to 11.8) | 42 to 49 |
+| Managed compile server | 3.1 s (1.9 to 3.3) | 3.6 s (2.4 to 4.0) | 40 to 41 |
+
+Both rows already run the client compile beside the Ruby compile. The earlier
+watcher ran it afterwards, so its whole rebuild was the direct Ruby compile
+plus the client compile. A sample of that earlier sequence at a load average
+of 65 to 83 was 28.7 s for the Ruby compile and 33.2 s for the whole rebuild.
+
+An earlier sample of the same Ruby compile at a load average of 24 to 33,
+taken by hand without the watcher, was 10.4 s direct and 1.7 to 2.2 s through
+a server. The samples give a rebuild that is three to five times shorter.
+
+Costs that remain:
+
+- The first compile of a new server is a cold compile. `hxruby:dev` and
+  `rake todoapp:dev` pay it in the initial build, before Rails starts.
+- A rebuild after the server was replaced (a changed `build.hxml`, a new Haxe
+  version, an edit to the compiler sources in this repository) is a direct
+  compile, and the next one is the cold compile of the new server.
+- The Genes client target still compiles directly.
 
 ## Profiling a Slow Compile
 

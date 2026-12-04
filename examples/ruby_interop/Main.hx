@@ -1,4 +1,4 @@
-// End-to-end Ruby interop smoke.
+// Ruby interop example: one Ruby boundary with several call shapes.
 //
 // Demonstrates: combining native constants, `require`, keyword args, block args,
 // symbols, and Kernel calls in one realistic Ruby boundary.
@@ -9,6 +9,11 @@
 // Haxe classes while preserving Ruby names through metadata.
 // Ruby output: direct `JSON`, `File`, and `RubyInterop` calls with Ruby-native
 // kwargs/block syntax.
+// Limit: the Ruby side (`support/ruby_interop.rb`) is written by
+// `scripts/ci/ruby-interop-smoke.js`. Run this example with
+// `npm run test:ruby-interop`.
+// Limit: `RubyJSON.encode(value:Dynamic)` accepts any value, so Haxe checks
+// only the String result of that call.
 import ruby.Kernel;
 import ruby.Symbol;
 

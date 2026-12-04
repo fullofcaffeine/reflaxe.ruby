@@ -21,9 +21,16 @@ typedef HaxeShellLocals = {
 // Demonstrates: a Haxe-owned template that composes existing ERB and generated
 // HHX partials in the same Rails page.
 // Type safety: `HaxeShellLocals` drives completion for `locals.*`; the
-// `Template.existing("legacy/badge") : Template<LegacyBadgeLocals>` cast checks
-// the locals object passed to an external Rails partial; `Template.of` checks
-// the generated HHX partial class.
+// `Template.existing("legacy/badge") : Template<LegacyBadgeLocals>` type
+// ascription checks the locals object passed to an external Rails partial, and
+// `Template.existing` checks that the ERB file exists. `Template.of` checks
+// that the HHX view class exists.
+// Limit: `LegacyBadgeLocals` is written by hand. Nothing compares it with the
+// variables that `legacy/_badge.html.erb` reads.
+// Try it: change `tone: "warm"` to `tine: "warm"` -> Object requires field tone
+// Try it: change `"legacy/badge"` to `"legacy/badges"` in the `<partial>` tag
+// -> Template.existing could not find a Rails ERB template for `legacy/badges`
+//    under app/views or rails/app/views.
 // IntelliSense: editors should complete `locals.title`, `locals.formattedPrice`,
 // `Template.existing`, `Template.of`, and the required locals fields for each
 // partial call.

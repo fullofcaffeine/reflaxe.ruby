@@ -12,9 +12,13 @@ typedef TodoRowLocals = {
 //
 // Demonstrates: a RailsHx-owned HHX partial that can be rendered by
 // `TurboStreams.*` helpers instead of passing a raw partial string.
-// Type safety: callers use `Template.of(TodoRowView) : Template<TodoRowLocals>`,
-// so stream append/replace/update/broadcast calls must provide `domId`, `title`,
-// and `completed` with the expected Haxe types.
+// Type safety: callers write `Template.of(TodoRowView) : Template<TodoRowLocals>`.
+// The stream append/replace/update/broadcast calls then require `domId`,
+// `title`, and `completed` with the expected Haxe types.
+// Limit: today the locals type comes from the caller's ascription.
+// `Template.of(TodoRowView)` does not read the `render(locals)` parameter type,
+// so an ascription with a different type also compiles. Bead
+// `haxe_ruby-jlqg.64`.
 // IntelliSense: editors complete `TodoRowLocals`, `locals.domId`,
 // `locals.title`, and `locals.completed` both inside the view and at call sites.
 // Ruby/Rails output: `_todo.html.erb`, renderable by normal Rails

@@ -1,6 +1,23 @@
 import mailers.UserMailer;
 import rails.active_job.Base;
 
+// Rails example: ActionMailer with HHX templates and typed params.
+//
+// Demonstrates: `mailers/UserMailer.hx` emits a normal `ActionMailer::Base`
+// subclass. `MailerMacro.mailMultipart(...)` checks the locals object against
+// the `Template<WelcomeEmailLocals>` type that the call site gives.
+// Mistake prevented: a mail template that reads a local the mailer did not
+// pass.
+// In plain Rails (general knowledge): the template raises when the mail
+// renders. With `deliver_later`, that is inside a background job.
+// Try it: in `UserMailer.welcome`, delete `productName: "RailsHx"` from
+// `locals` -> Object requires field productName
+// Negative fixtures: `scripts/ci/action-mailer-smoke.js` (`invalid`,
+// `invalidOptions`, `invalidAttachment`, `invalidParams`, `invalidPreview`).
+// Limit: `previews/UserMailerPreview.hx` is not imported here, so
+// `npm run test:examples-compile` does not compile it. The snapshot test does.
+// Rails output: `app/mailers/user_mailer.rb` and
+// `app/views/mailers/user_mailer/welcome.{html,text}.erb`.
 class Main {
 	static function main() {
 		var mailer = new UserMailer();

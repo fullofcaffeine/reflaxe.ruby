@@ -524,7 +524,9 @@ expectIncludes(docsIndex, "railshx-typed-views.md", "docs index typed views");
 expectIncludes(docsIndex, "railshx-client-javascript.md", "docs index Genes architecture");
 expectIncludes(docsIndex, "railshx-development-loop.md", "docs index development loop");
 expectIncludes(developmentLoop, "Stay idle while", "RailsHx change-aware development contract");
-expectIncludes(developmentLoop, "does not claim a persistent `haxe --wait`", "RailsHx watcher performance boundary");
+expectIncludes(developmentLoop, "One-shot commands (`hxruby:compile`, `hxruby:check`", "RailsHx one-shot compiles stay direct");
+expectIncludes(developmentLoop, "HXRUBY_NO_SERVER=1", "RailsHx managed compile server opt-out");
+expectIncludes(developmentLoop, "only when the recorded pid still runs `--wait <recorded port>`", "RailsHx compile server ownership proof");
 
 // Public prose uses compact punctuation consistently. Keeping this automated
 // prevents the README and detailed guides from drifting back to em dashes.

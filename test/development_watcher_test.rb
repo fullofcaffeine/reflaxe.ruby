@@ -122,6 +122,16 @@ class DevelopmentWatcherTest < Minitest::Test
     assert_equal([:server], @events)
   end
 
+  def test_each_rebuild_reports_its_time_and_how_it_compiled
+    result = Struct.new(:label).new("direct: the server said no")
+    server = build_target(:server, "build.hxml") { result }
+    client = build_target(:client, "build-client.hxml") { nil }
+    watcher_for([server, client]).prime!
+
+    assert_match(/^\[hxruby\] rebuilt the server target in \d+ ms \(direct: the server said no\)$/, @out.string)
+    assert_match(/^\[hxruby\] rebuilt the client target in \d+ ms \(direct\)$/, @out.string)
+  end
+
   def test_non_haxe_files_under_classpaths_do_not_trigger_rebuilds
     watcher = build_watcher
     watcher.prime!
@@ -164,6 +174,9 @@ class DevelopmentWatcherTest < Minitest::Test
     rake = Gem.bin_path("rake", "rake")
     environment = {
       "HXRUBY_TEST_WATCH_LOG" => task_log,
+      # These tests own scheduling. The fake `haxe` cannot be a compile server;
+      # test/compile_server_test.rb owns the managed-server lifecycle.
+      "HXRUBY_NO_SERVER" => "1",
       "HXRUBY_WATCH_INTERVAL" => "0.05",
       "HXRUBY_WATCH_DEBOUNCE" => "0.02",
       "PATH" => [fake_bin, ENV.fetch("PATH", nil)].compact.join(File::PATH_SEPARATOR),
@@ -224,6 +237,9 @@ class DevelopmentWatcherTest < Minitest::Test
     rake = Gem.bin_path("rake", "rake")
     environment = {
       "HXRUBY_TEST_WATCH_LOG" => task_log,
+      # These tests own scheduling. The fake `haxe` cannot be a compile server;
+      # test/compile_server_test.rb owns the managed-server lifecycle.
+      "HXRUBY_NO_SERVER" => "1",
       "PATH" => [fake_bin, ENV.fetch("PATH", nil)].compact.join(File::PATH_SEPARATOR),
       "RAKE" => Shellwords.join([RbConfig.ruby, rake]),
       "RUBYLIB" => [LIB_ROOT, ENV.fetch("RUBYLIB", nil)].compact.join(File::PATH_SEPARATOR),
