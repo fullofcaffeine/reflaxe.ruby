@@ -416,10 +416,6 @@ Limits of this table:
 - Errors in model metadata (`@:validates`, `@:belongsTo` options) are reported
   as an uncaught macro exception with a stack trace today, not at the field
   (`haxe_ruby-jlqg.65`).
-- The locals type of a template is written by the caller:
-  `(Template.of(TodoListView) : Template<TodoListLocals>)`. The compiler does
-  not derive it from the view yet, so a wrong ascription compiles
-  (`haxe_ruby-jlqg.64`).
 - `inverseOf` names are not validated yet.
 - A model column cannot be backed by a Haxe enum yet (`haxe_ruby-5ef1.18`).
   Exhaustive `switch` helps Haxe domain code, not ActiveRecord columns.
@@ -469,10 +465,9 @@ This moves several common view failures earlier:
   during Haxe type checking;
 - supported Rails helper tags validate argument types;
 - typed template, route, model-field, params-field, and component references
-  catch many rename and composition mistakes. One limit: the locals type of a
-  template reference is written by the caller today, as in
-  `(Template.of(TodoListView) : Template<TodoListLocals>)`. The compiler does
-  not yet derive it from the view (`haxe_ruby-jlqg.64`);
+  catch many rename and composition mistakes. `Template.of(TodoListView)`
+  carries the locals type that the view declares, so wrong locals fail at the
+  call;
 - editors can complete and refactor locals, model values, helpers, components,
   and shared hooks instead of treating an ERB body as loosely connected text.
 
