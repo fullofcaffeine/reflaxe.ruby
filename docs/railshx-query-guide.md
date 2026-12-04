@@ -55,6 +55,45 @@ class Todo extends rails.active_record.Base<Todo> {
 The compiler uses this metadata to generate typed query stubs and Rails-native
 Ruby model output. App code does not define a parallel query runtime.
 
+### Model Metadata Diagnostics
+
+The compiler checks the model metadata and stops the build when it finds a
+mistake. Each error is reported at your source: the metadata entry, the
+metadata argument, or the field. For a typo in a name, the message suggests the
+closest declared name.
+
+```text
+models/Todo.hx:12: characters 14-18 : @:validates unknown option presense. Did you mean "presence"? Supported options: presence, uniqueness, ...
+models/Todo.hx:20: characters 27-34 : @:belongsTo field user requires a @:railsColumn foreign key named usrId. Did you mean "userId"? ...
+models/Todo.hx:20: characters 46-53 : @:belongsTo option inverseOf on Todo.user names "todoz", but User has no association with that name. Did you mean "todos"? ...
+```
+
+The association options are checked as follows:
+
+| Option | Check |
+| --- | --- |
+| `dependent` | Must be `destroy`, `deleteAll`, `nullify`, `restrictWithError`, or `restrictWithException`. Not valid on `@:belongsTo`. |
+| `optional` | Must be a `Bool` literal. Only valid on `@:belongsTo`. |
+| `foreignKey` on `@:belongsTo` | Must name an `Int` `@:railsColumn` field of the same model. Without the option, the key is `<field>Id`. |
+| `foreignKey` on `@:hasMany`/`@:hasOne` | Must name a `@:railsColumn` field of the target model. Not checked on a `through` association, or when the target declares no columns. |
+| `inverseOf` | Must name an association of the target model. |
+| `through` | Must name another association of the same model. Not valid on `@:belongsTo`. |
+| `source` | Must name an association of the model that the `through` association points to. Not valid on `@:belongsTo`. |
+| `className` | Must have the shape of a Ruby constant path, such as `User` or `Billing::Invoice`. The compiler does not check that the class exists, because Rails resolves it at runtime and the class can be Rails-owned. |
+
+A name can be written as the Haxe field name (`userId`) or as the Ruby name
+(`user_id`).
+
+The checks that read another model apply only when that model is Haxe-owned.
+An `extern` `@:railsModel` class is a contract for a Rails-owned model: its
+associations and columns are in Ruby, so the compiler accepts `inverseOf`,
+`source`, and `foreignKey` values that point at it as written. Rails then
+checks them at runtime.
+
+Rails options that this metadata does not support yet (for example
+`polymorphic`, `as`, `primaryKey`, `counterCache`, and `touch`) are rejected as
+unknown options. They are not passed through unchecked.
+
 ## Criteria Objects
 
 `where({...})` and `findBy({...})` use Haxe object literals checked against

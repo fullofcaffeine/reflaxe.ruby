@@ -196,8 +196,11 @@ const cases = [
 	    name: "rails_autoload",
 	    defines: ["reflaxe_ruby_rails"],
 	    files: [
+	      "app/lib/railshx/generated/admin/todo_defaults.rb",
 	      "app/lib/railshx/generated/admin/todo_item.rb",
 	      "app/lib/railshx/generated/main.rb",
+	      "app/lib/railshx/generated/rules/title_rules.rb",
+	      "app/lib/railshx/generated/rules/words.rb",
 	      "app/lib/railshx/runtime/hxruby/core.rb",
 	      "run.rb",
 	    ],
@@ -387,6 +390,7 @@ const cases = [
     includePackages: ["views"],
     files: [
       "app/lib/railshx/generated/services/inventory_report.rb",
+      "app/lib/railshx/generated/services/stock_units.rb",
       "app/lib/railshx/runtime/haxe_std/haxe/ds/list.rb",
       "app/lib/railshx/runtime/haxe_std/haxe/ds/list/list_iterator.rb",
       "app/lib/railshx/runtime/haxe_std/haxe/ds/list/list_node.rb",

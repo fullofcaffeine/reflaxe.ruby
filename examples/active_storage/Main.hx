@@ -2,7 +2,6 @@ import models.Profile;
 import rails.active_storage.Attachable;
 import rails.active_storage.Attachables;
 import rails.active_storage.Blob;
-import rails.action_view.HtmlNode;
 import ruby.File;
 import views.ProfileUploadView;
 
@@ -21,9 +20,10 @@ import views.ProfileUploadView;
 //
 // Demonstrates: typed attachment refs, signed-id/blob attachables, typed blob
 // metadata/direct-upload helpers, and a typed HHX upload partial. IntelliSense
-// should complete `Profile.attachments.*`, `Blob.signedId()`, and the generated
-// template render call. Ruby output remains ordinary ActiveStorage receiver
-// calls and ordinary Rails ERB for the upload form.
+// should complete `Profile.attachments.*` and `Blob.signedId()`. Ruby output
+// remains ordinary ActiveStorage receiver calls and ordinary Rails ERB for the
+// upload form. The `ProfileUploadView` import compiles that partial; Rails
+// renders the ERB, so runtime code does not call the view class.
 class Main {
 	static function main() {
 		var profile = new Profile();
@@ -46,6 +46,5 @@ class Main {
 			Attachable.io(File.open("two.png"), "two.png", {contentType: "image/png"})
 		]));
 		Profile.attachments.gallery.purge(profile);
-		var uploadForm:HtmlNode = ProfileUploadView.render({profile: profile});
 	}
 }

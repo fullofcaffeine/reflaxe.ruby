@@ -20,4 +20,5 @@ require_relative "app/lib/railshx/runtime/haxe_std/ruby/native_hash_entry"
 require_relative "app/lib/railshx/runtime/haxe_std/ruby/native_iterator"
 require_relative "app/lib/railshx/generated/main"
 require_relative "app/lib/railshx/generated/services/inventory_report"
+require_relative "app/lib/railshx/generated/services/stock_units"
 Main.main

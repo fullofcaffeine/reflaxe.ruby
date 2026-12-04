@@ -829,7 +829,7 @@ function writeInvalidChannelTestFixtures() {
     "\t@:test public function fails():Void {}",
     "}",
     "class InvalidChannelTestContractMain {",
-    "\tstatic function main():Void { var owner:Class<WrongContractTest> = WrongContractTest; }",
+    "\tstatic function main():Void { var owner:Class<WrongContractTest> = null; }",
     "}",
     "",
   ].join("\n"));
@@ -842,7 +842,7 @@ function writeInvalidChannelTestFixtures() {
     "\t@:test public function fails():Void {}",
     "}",
     "class InvalidChannelTestOwnerMain {",
-    "\tstatic function main():Void { var owner:Class<WrongOwnerTest> = WrongOwnerTest; }",
+    "\tstatic function main():Void { var owner:Class<WrongOwnerTest> = null; }",
     "}",
     "",
   ].join("\n"));
@@ -855,7 +855,7 @@ function writeInvalidChannelTestFixtures() {
     "\t@:test public function fails():Void {}",
     "}",
     "class InvalidChannelTestRspecMain {",
-    "\tstatic function main():Void { var owner:Class<WrongAdapterTest> = WrongAdapterTest; }",
+    "\tstatic function main():Void { var owner:Class<WrongAdapterTest> = null; }",
     "}",
     "",
   ].join("\n"));
@@ -868,7 +868,7 @@ function writeInvalidChannelTestFixtures() {
     "\t@:test public function fails():Void {}",
     "}",
     "class InvalidConnectionTestOwnerMain {",
-    "\tstatic function main():Void { var owner:Class<WrongConnectionOwnerTest> = WrongConnectionOwnerTest; }",
+    "\tstatic function main():Void { var owner:Class<WrongConnectionOwnerTest> = null; }",
     "}",
     "",
   ].join("\n"));
@@ -881,7 +881,7 @@ function writeInvalidChannelTestFixtures() {
     "\t@:test public function fails():Void {}",
     "}",
     "class InvalidConnectionTestRspecMain {",
-    "\tstatic function main():Void { var owner:Class<WrongConnectionAdapterTest> = WrongConnectionAdapterTest; }",
+    "\tstatic function main():Void { var owner:Class<WrongConnectionAdapterTest> = null; }",
     "}",
     "",
   ].join("\n"));
@@ -896,7 +896,7 @@ function writeInvalidChannelTestFixtures() {
     "\t}",
     "}",
     "class InvalidConnectionTestValueMain {",
-    "\tstatic function main():Void { var owner:Class<WrongConnectionValueTest> = WrongConnectionValueTest; }",
+    "\tstatic function main():Void { var owner:Class<WrongConnectionValueTest> = null; }",
     "}",
     "",
   ].join("\n"));

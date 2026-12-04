@@ -16,17 +16,13 @@ import views.TemplateExpressionView;
 // escaped output, and `npm run test:rails-literal-escaping` renders and loads
 // the output with Ruby to prove that the text survives unchanged and that
 // nothing executes.
+//
+// The imports compile every artifact. Views, migrations, routes and tests
+// become ERB or Rails-loaded files without a Ruby constant, so `main` names
+// only the model, which is the one class here that Ruby can load by name.
 class Main {
 	static function main():Void {
-		var view:Class<HostileLiteralView> = HostileLiteralView;
-		var migration:Class<CreateHostileNotes> = CreateHostileNotes;
-		var routes:Class<HostileRoutes> = HostileRoutes;
-		var test:Class<HostileLiteralHaxeTest> = HostileLiteralHaxeTest;
-		var handBuilt:Class<HandBuiltMarkupView> = HandBuiltMarkupView;
 		var model:Class<HostileAccount> = HostileAccount;
-		var sinks:Class<AllowedSinkView> = AllowedSinkView;
-		var expressions:Class<TemplateExpressionView> = TemplateExpressionView;
-		Sys.println(view != null && migration != null && routes != null && test != null && handBuilt != null && model != null && sinks != null
-			&& expressions != null);
+		Sys.println(model != null);
 	}
 }

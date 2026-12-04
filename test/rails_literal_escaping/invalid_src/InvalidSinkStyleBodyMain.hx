@@ -3,7 +3,7 @@ import views.UnsafeSinkStyleBodyView;
 // Entry point for the negative fixture `views.UnsafeSinkStyleBodyView`.
 class InvalidSinkStyleBodyMain {
 	static function main():Void {
-		var view:Class<UnsafeSinkStyleBodyView> = UnsafeSinkStyleBodyView;
-		Sys.println(view != null);
+		// The import above compiles the view. A template class has no Ruby
+		// constant, so it is not used as a value here.
 	}
 }
