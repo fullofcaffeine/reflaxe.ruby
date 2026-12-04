@@ -17,13 +17,9 @@ import views.TypedWidgetView;
 class Main {
 	static function main() {
 		var controller:MixedController = null;
-		var layoutView:Class<ApplicationLayoutView> = ApplicationLayoutView;
-		var shellView:Class<HaxeShellView> = HaxeShellView;
-		var widgetView:Class<TypedWidgetView> = TypedWidgetView;
+		// The view imports compile the HHX classes into ERB. A template
+		// class has no Ruby constant, so runtime code does not name it.
 		Sys.println(controller == null);
-		Sys.println(layoutView != null);
-		Sys.println(shellView != null);
-		Sys.println(widgetView != null);
 		Sys.println(TypedStats.summary(["legacy Ruby", "typed Haxe"]));
 	}
 }

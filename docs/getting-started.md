@@ -106,6 +106,10 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_ruby_strict`: rejects raw `__ruby__` injection in user/project
   sources.
 - `reflaxe_ruby_strict_policy=auto|on|off`: controls the strict boundary policy.
+- `reflaxe_ruby_strict_erased_values`: in Rails mode, makes a runtime use of a
+  class that has no Ruby constant (a view, routes, migration, test, or mailer
+  preview class) a compile error. Without it the compiler prints a warning.
+  The error becomes the default in the next major release.
 
 See [Ruby Profiles](profiles.md) before choosing a non-default profile and
 [Compiler Metadata](compiler-metadata.md) before using target metadata.

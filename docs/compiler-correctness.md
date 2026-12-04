@@ -217,9 +217,31 @@ Limits:
 - After a direct load of a deferred class file, `ruby -w` can print "circular
   require considered harmful" when a subclass file requires that file again.
   The class is already defined at that point, so the warning has no effect.
-- Rails output keeps its earlier requires and its earlier `run.rb` and
-  `main.rb`, defers nothing, and has no loader: Zeitwerk owns the load order
-  there.
+- Rails output has no loader and defers nothing: Zeitwerk owns the load
+  order there. It keeps its earlier `run.rb` and `main.rb`.
+  - An application class requires its superclass, its interfaces, and every
+    emitted class that its static initializers can run. The requires use the
+    real output paths and never name a file that the build did not write.
+    They never name a Rails-native artifact (`app/models/todo.rb`): Zeitwerk
+    autoloads those.
+  - An initializer that calls a method of its own class is written below
+    the methods. This also applies to controllers, mailers, jobs, channels,
+    and cable connections.
+  - A static initializer of a plain class that reaches a subclass of that
+    class is a compile error at the static variable. Example:
+    `Shape.fallback = new Circle()` where `Circle` extends `Shape`. When
+    Rails loads `Circle` first, the body of `Shape` runs before `Circle`
+    exists. Compute such a value on first use, in a static function that
+    caches its result.
+  - Not checked: the same shape in a Rails artifact class (a controller, a
+    job), and two classes whose initializers use each other without
+    inheritance.
+  - A compiled std type keeps the earlier untyped requires.
+  - A `@:railsModel` class does not emit static variables.
+
+  `npm run test:rails-autoload` covers these rules: it runs `run.rb`, loads
+  the output with a Zeitwerk loader in every first-load order, and compiles
+  the negative fixture `test/fixtures/rails_autoload/invalid_static_cycle`.
 
 The differential fixture `area_static_init` and the snapshot case
 `static_init_order` use one program for these cases. `npm run

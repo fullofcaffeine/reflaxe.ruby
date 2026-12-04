@@ -5,7 +5,15 @@ require_relative "../lib/railshx/runtime/hxruby/core"
 class RetryProbeJob < ActiveJob::Base
   queue_as :critical
   retry_on StandardError, wait: 5.seconds, attempts: 2, queue: :retries
+  class << self
+    attr_accessor :attempt_label
+  end
   def perform(attempt)
     raise HxException.wrap(("retry:" + HXRuby.stringify(attempt)))
   end
+  def self.default_attempt_label()
+    return "retry"
+  end
+  # Static initializers run after the methods above because they call into this class.
+  @attempt_label = RetryProbeJob.default_attempt_label()
 end

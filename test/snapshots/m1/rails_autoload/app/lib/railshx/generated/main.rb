@@ -10,6 +10,9 @@ class Main
   def self.main()
     todo = nil
     puts(HXRuby.stringify((todo == nil)))
+    puts(HXRuby.stringify(Admin::TodoDefaults.title))
+    puts(HXRuby.stringify(Admin::TodoDefaults.limit))
+    puts(HXRuby.stringify(Admin::TodoDefaults.summary))
   end
 end
 if __FILE__ == $PROGRAM_NAME

@@ -4,9 +4,9 @@ import test_haxe.models.AdapterModelHaxeTest;
 
 class Main {
 	static function main():Void {
-		var minitest:Class<AdapterModelHaxeTest> = AdapterModelHaxeTest;
-		var rspecModel:Class<AdapterModelHaxeSpec> = AdapterModelHaxeSpec;
-		var rspecRequest:Class<AdapterRequestHaxeSpec> = AdapterRequestHaxeSpec;
-		Sys.println(minitest != null && rspecModel != null && rspecRequest != null);
+		// The imports compile the three test classes into Rails test files.
+		// Only the test runner loads those files, so runtime code does not
+		// name the classes.
+		Sys.println("test adapters");
 	}
 }

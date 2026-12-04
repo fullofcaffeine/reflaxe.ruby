@@ -15,7 +15,7 @@ class Main {
 	static function main():Void {
 		var controller:Class<OwnedNotesController> = OwnedNotesController;
 		var model:Class<OwnedNote> = OwnedNote;
-		var view:Class<OwnedNoteView> = OwnedNoteView;
-		Sys.println(controller != null && model != null && view != null);
+		// The OwnedNoteView import compiles the view into ERB; it has no Ruby constant.
+		Sys.println(controller != null && model != null);
 	}
 }

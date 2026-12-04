@@ -8,9 +8,7 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
-    card = Views::ComponentCardView
-    shell = Views::ComponentShellView
-    puts(HXRuby.stringify(((card != nil) && (shell != nil))))
+    puts(HXRuby.stringify("components"))
   end
 end
 if __FILE__ == $PROGRAM_NAME

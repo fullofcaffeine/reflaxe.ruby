@@ -238,10 +238,11 @@ module MigrationAdoptionSqliteParity
     def main_source(class_names)
       lines = class_names.map { |name| "import #{HAXE_PACKAGE}.#{name};" }
       lines.concat(["", "class #{HAXE_MAIN} {", "\tstatic function main():Void {"])
-      # A typed reference keeps each migration class in the compilation.
+      # A typed reference keeps each migration class in the compilation. A
+      # migration compiles to a db/migrate file and has no Ruby constant, so
+      # the reference is typed only.
       class_names.each_with_index do |name, index|
-        lines << "\t\tvar migration#{index}:Class<#{name}> = #{name};"
-        lines << "\t\tif (migration#{index} == null) throw \"Adopted migration type was removed.\";"
+        lines << "\t\tvar migration#{index}:Class<#{name}> = null;"
       end
       lines.concat(["\t}", "}", ""])
       lines.join("\n")

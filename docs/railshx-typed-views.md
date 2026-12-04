@@ -171,7 +171,19 @@ HHX only claims what the compiler and typed facades can prove:
 - supported helper tags have typed coverage, but an unmodeled Rails helper may
   require a typed extern/facade or an explicit escape hatch;
 - generated ERB still needs Rails request/view tests, and user-visible behavior
-  still needs browser tests where the compiler cannot prove it.
+  still needs browser tests where the compiler cannot prove it;
+- a view class is not a runtime value. It compiles to ERB, and Rails mode
+  writes no Ruby constant for it. `var view:Class<TodoIndexView> = TodoIndexView;`
+  in emitted code, or a runtime call such as `TodoIndexView.render(...)`,
+  would raise `uninitialized constant` when it runs. The compiler prints a
+  warning at that position, and `-D reflaxe_ruby_strict_erased_values` makes
+  it a compile error. The error becomes the default in the next major
+  release. Pass the class to a compile-time API
+  (`Template.of(TodoIndexView)`), or keep a typed reference with
+  `var view:Class<TodoIndexView> = null;`. The same rule holds for
+  `@:railsRoutes`, `@:railsMigration`, `@:railsTest`, and
+  `@:railsMailerPreview` classes. A compile sentinel that is itself marked
+  `@:rubyNoEmit` (the todoapp `Main`) is not emitted, so it may name them.
 
 The todoapp therefore combines compiler diagnostics and snapshots with Rails
 runtime tests, real Chromium tests, and a production build. Typed views reduce

@@ -12,7 +12,7 @@ class Main {
 	static function main():Void {
 		var controller:Class<NotesController> = NotesController;
 		var model:Class<Note> = Note;
-		var view:Class<NoteView> = NoteView;
-		Sys.println(controller != null && model != null && view != null);
+		// The NoteView import compiles the view into ERB; it has no Ruby constant.
+		Sys.println(controller != null && model != null);
 	}
 }
