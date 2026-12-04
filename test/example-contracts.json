@@ -422,7 +422,7 @@
       "profiles": [
         "ruby_first"
       ],
-      "claim": "Ruby mixin, prepend, extend, and patch contracts compile and execute.",
+      "claim": "Ruby mixin, extend, and patch contracts compile and execute.",
       "evidence": "snapshot+smoke",
       "proves": [
         "generation",

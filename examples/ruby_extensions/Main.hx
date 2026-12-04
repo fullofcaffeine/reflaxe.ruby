@@ -1,8 +1,20 @@
-// Ruby extension interop tour.
+// Ruby interop example: `include`, `extend` and monkey patches as typed
+// contracts. The README lists the 11 scenarios in this file.
 //
 // Demonstrates: simple `include`, simple `extend`, wrapping an existing Ruby
 // class gradually, creating Haxe-owned Ruby modules/classes, and using a narrow
 // raw Ruby island for target-specific metaprogramming.
+// Mistake prevented: a call to a mixed-in or patched method that the receiver
+// does not have.
+// In plain Ruby (general knowledge): `NoMethodError` when the line runs.
+// Try it: in `main`, change `legacy.slug()` to `legacy.slugg()`
+// -> LegacyPost has no field slugg (Suggestion: slug)
+// Try it: change `"typed patch".headline()` to `"typed patch".headlin()`
+// -> String has no field headlin
+// Negative fixtures: `scripts/ci/ruby-extensions-smoke.js` (a duplicate
+// injected member, and a malformed `@:rubyPatch` contract).
+// Limit: the Ruby side (`support/extensions.rb`) is written by that smoke
+// script. Run this example with `npm run test:ruby-extensions`.
 // Type safety: extension contracts inject typed instance/static members into
 // Haxe classes/externs; duplicates are compile errors unless explicitly
 // overridden; `@:native` keeps Ruby method names while preserving Haxe-friendly
@@ -60,8 +72,8 @@ extern class LegacyPost {
 
 // Scenario 4: describe Ruby mixins that a Haxe-owned class wants to use.
 //
-// The Ruby modules are still implemented externally in this first slice, but
-// the receiving class below is Haxe-owned. These contracts give Haxe typed
+// The Ruby modules are implemented in Ruby, but the receiving class below is
+// Haxe-owned. These contracts give Haxe typed
 // access to the mixed-in members while telling the Ruby compiler which module
 // constant to emit in `include Decorated` and `extend Decorated`.
 
@@ -85,8 +97,10 @@ extern class PureHaxeDecoratedClassMethods {
 // The generated file contains a regular Ruby class with `include Decorated` and
 // `extend Decorated`. The injected `decorated()` and `buildLabel()` members are
 // type stubs only; they are erased from the class body so Ruby dispatch uses the
-// real module methods. Ruby callers can consume `HaxeOwnedPost` as if it had
-// been hand-written.
+// real module methods. Ruby callers use `HaxeOwnedPost` as a normal Ruby
+// class. The generated class also carries the `__hx_name`/`__hx_fields`
+// reflection shell, which hand-written Ruby would not have; `__hx_fields`
+// lists the erased stubs by name.
 
 @:rubyInclude(PureHaxeDecoratedInstance)
 @:rubyExtend(PureHaxeDecoratedClassMethods)
@@ -174,11 +188,14 @@ class HaxeRawBackedPost {
 
 // Scenario 10: consume monkey-patched Ruby receiver methods through `using`.
 //
-// `StringMonkeyPatch` is an extern `@:rubyPatch(String)` contract in
-// `StringMonkeyPatch.hx`. It models methods that Ruby adds directly to `String`
-// by reopening the class. Haxe gets completion/type-checking for
-// `"value".headline()` and `"value".surround(...)`; generated Ruby calls those
-// patched receiver methods directly, without a wrapper class or helper object.
+// This scenario has no declaration here. Its contract is the extern
+// `@:rubyPatch(String)` class in `StringMonkeyPatch.hx`, brought in by the
+// `using StringMonkeyPatch;` line at the top of this file. It models methods
+// that Ruby adds directly to `String` by reopening the class. Haxe gets
+// completion/type-checking for `"value".headline()` and
+// `"value".surround(...)`; generated Ruby calls those patched receiver methods
+// directly, without a wrapper class or helper object. `main` calls them below.
+//
 // Scenario 11: create and consume a pure Haxe library with no Ruby support file.
 //
 // This class does not wrap Ruby and does not use `__ruby__`. It proves that the
@@ -208,8 +225,8 @@ class Main {
 		Sys.println(HaxeOwnedPost.buildLabel("abc"));
 		Sys.println(owned.displayTitle());
 
-		// Haxe-owned modules: generated Ruby defines modules and includes/extends
-		// them exactly like hand-written Ruby.
+		// Haxe-owned modules: generated Ruby defines modules and uses plain
+		// `include`/`extend` for them.
 		var modulePost = new HaxeModulePost();
 		Sys.println(modulePost.haxeBadge("typed"));
 		Sys.println(HaxeModulePost.haxeClassBadge("typed"));

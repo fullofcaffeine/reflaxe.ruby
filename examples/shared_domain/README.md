@@ -13,6 +13,16 @@ Run the focused contract with:
 npm run test:full-stack-shared-behavior
 ```
 
+CI compiles the Ruby side with `-D reflaxe_ruby_profile=portable`. The default
+`ruby_first` profile prints the same seven lines.
+
+`TodoDraftError` is a closed enum. When you add a constructor, every `switch`
+that does not handle it fails to compile, on both targets. Without the shared
+type, the server and the browser can each forget the new error and still run.
+Try it: delete the `case PriorityOutOfRange(...)` branch of `encodeError` in
+`domain/TodoDraftContract.hx`. The compile fails with
+`Unmatched patterns: PriorityOutOfRange`.
+
 `domain/TodoDraftContract.hx` demonstrates the useful shared middle of a
 full-stack application. Rails params, persistence, transactions, and localized
 error presentation remain Ruby/Rails-owned. DOM events, browser storage, and
