@@ -97,7 +97,7 @@
     "test:instrumentation": "node scripts/ci/instrumentation-smoke.js",
     "test:components": "node scripts/ci/component-smoke.js",
     "test:rails-literal-escaping": "node scripts/ci/rails-literal-escaping-smoke.js",
-    "test:rails-output-ownership": "node scripts/ci/rails-output-ownership-smoke.js",
+    "test:rails-output-ownership": "haxe -cp src -cp test -main RailsSha256HexTestMain --interp && node scripts/ci/rails-output-ownership-smoke.js",
     "test:rails-std-support": "node scripts/ci/rails-std-support-smoke.js",
     "test:turbo": "node scripts/ci/turbo-smoke.js",
     "test:turbo-streams": "node scripts/ci/turbo-streams-smoke.js",
