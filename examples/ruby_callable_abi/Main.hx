@@ -1,8 +1,15 @@
-// Pure RubyHx callable ABI tour.
+// Ruby interop example: Haxe functions as Ruby blocks and keywords.
 //
 // Demonstrates: Haxe-owned direct, captured, forwarded, optional, and
 // keyword-plus-block methods and a Ruby stdlib extern whose callback becomes a
 // native block.
+// Mistake prevented: a block that returns the wrong type, or a call that
+// omits a required keyword.
+// In plain Ruby (general knowledge): a block may return any value, and a
+// missing keyword raises `ArgumentError` when the call runs.
+// Try it: change `value -> value * 2` to `value -> "x"` -> String should be Int
+// Try it: change `{prefix: "typed-", suffix: "!"}` to `{prefix: "typed-"}`
+// -> Object requires field suffix
 // Type safety: callback arguments/results and keyword fields are completed and
 // checked by Haxe; no Dynamic carrier or Ruby-syntax escape is involved.
 // IntelliSense: editors expose each precise callback signature, the optional

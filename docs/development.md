@@ -120,6 +120,13 @@ It owns HXML/classpath discovery, idle polls, target selection, debounce,
 failure recovery, and duplicate-initial-build suppression. See
 [RailsHx Development Loop](railshx-development-loop.md).
 
+The watcher's managed Haxe compile server has its own lifecycle gate, which
+uses the real compiler:
+
+```bash
+npm run test:compile-server
+```
+
 Do not broadly retest Ruby or Rails behavior unless RubyHx/RailsHx introduces a
 custom semantic boundary.
 

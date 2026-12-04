@@ -1,8 +1,8 @@
-<h1 align="center">reflaxe.ruby</h1>
+<h1 align="center">RubyHx and RailsHx</h1>
 
 <p align="center">
   <strong>Write typed Haxe. Ship ordinary Ruby.</strong><br>
-  A typed Ruby authoring path and a Rails-native framework layer, without a new runtime.
+  A typed way to write Ruby and Rails applications. The compiler package is <code>reflaxe.ruby</code>.
 </p>
 
 <p align="center">
@@ -10,227 +10,226 @@
   <img alt="Maturity: stable 1.x" src="https://img.shields.io/badge/maturity-stable_1.x-2ea44f">
   <img alt="Haxe 4.3.7" src="https://img.shields.io/badge/Haxe-4.3.7-ea8220?logo=haxe&logoColor=white">
   <img alt="Ruby 3.3, 3.4, and 4.0" src="https://img.shields.io/badge/Ruby-3.3_%7C_3.4_%7C_4.0-cc342d?logo=ruby&logoColor=white">
-  <a href="LICENSE"><img alt="GPL-3.0 license" src="https://img.shields.io/badge/license-GPL--3.0-2563eb"></a>
+  <a href="LICENSE"><img alt="GPL-3.0-only license" src="https://img.shields.io/badge/license-GPL--3.0--only-2563eb"></a>
 </p>
 
 <p align="center">
   <a href="docs/why-rubyhx.md">Why RubyHx?</a> ·
   <a href="#try-it">Try it</a> ·
   <a href="#railshx">RailsHx</a> ·
-  <a href="docs/railshx-gradual-adoption.md">Gradual adoption</a> ·
+  <a href="docs/agent-workflow.md">Coding agents</a> ·
   <a href="docs/getting-started.md">Getting started</a> ·
   <a href="docs/README.md">Docs</a>
 </p>
 
-`reflaxe.ruby` compiles typed Haxe to readable Ruby. **RubyHx** is the
-framework-independent compiler and interop layer. **RailsHx** adds typed Rails
-authoring while Rails remains the runtime.
+> **Status:** stable `1.x` for the documented and tested surface. Every green `main` build can publish a
+> release: see [GitHub Releases](https://github.com/fullofcaffeine/reflaxe.ruby/releases) and the
+> [compatibility matrix](docs/compatibility-matrix.md).
+
+**RubyHx** compiles typed [Haxe](https://haxe.org) to readable Ruby. **RailsHx** puts that compiler in
+front of Rails: you write models, controllers, routes, migrations, views, and tests in Haxe, and the
+compiler emits normal `app/models/*.rb`, `app/controllers/*.rb`, `.html.erb`, and `db/migrate/*.rb` files.
+
+**For Ruby and Rails developers.** Rails resolves most names at run time: columns, params, route
+helpers, partial locals. RailsHx checks the supported ones at compile time, then gives Rails the files it
+expects. Rails, Bundler, and your gems still run the application. There is no new server or runtime.
+
+**For Haxe developers.** RubyHx is a Reflaxe target with typed access to Ruby blocks, keywords,
+modules, mixins, gems, and the Ruby standard library. It opens the Ruby and Rails ecosystem to Haxe code.
 
 You can add one typed Haxe island to an existing Ruby system. You can also go
-Haxe-first: write nearly all application or library code in Haxe/HHX, emit Ruby
-artifacts, and use the Ruby runtime, gems, Bundler, Rails, and deployment
-ecosystem without making Ruby your day-to-day authoring language.
+Haxe-first: write nearly all owned code in Haxe, and use the Ruby ecosystem
+without making Ruby your day-to-day authoring language. Haxe is a build
+dependency, not a second production runtime.
 
-Keep Ruby, Rails, Bundler, gems, and deployment conventions. Add static types,
-closed domain states, compile-time Rails checks, generated references, and
-selected Ruby/JavaScript code sharing where they are worth the build step.
+## See It: One Mistake, Four Views
 
-The deployable result is Ruby source, not a hidden VM or parallel app server.
-When Haxe semantics need support, they use explicit, versioned `hxruby` helpers.
+**1. Plain Rails** (general Rails behaviour, not a test in this repository). The permit list has a typo:
 
-## Why It Exists
+```ruby
+attrs = params.require(:todo).permit(:titel, :notes)
+Todo.create(attrs) # Rails filters out the real :title key. Nothing fails on this line.
+```
 
-- **Type the risky parts.** Start with one high-change service, domain module,
-  Rails feature, or shared package; the rest can remain Ruby.
-- **Make Haxe the primary language.** Build libraries, CLIs, or Rails
-  apps almost entirely in Haxe/HHX when you want the Ruby ecosystem and runtime
-  but prefer not to write much Ruby.
-- **Catch drift earlier.** Supported fields, params, routes, templates,
-  associations, migrations, and helpers become checked Haxe contracts.
-- **Type the view layer.** Author Rails views in TSX-like HHX so markup,
-  embedded expressions, locals, helpers, partials, routes, and form fields can
-  fail during Haxe compilation before Rails renders ERB.
-- **Adopt in either direction.** Ruby can call Haxe-generated Ruby, while Haxe
-  can consume existing Ruby, gems, RBS, YARD, routes, schemas, and ERB.
-- **Type native Ruby APIs.** Supported Ruby core and stdlib contracts remain
-  direct Ruby calls while Haxe supplies completion and compile-time checking.
-- **Share selected behavior, not just schemas.** [`shared_domain`](examples/shared_domain)
-  runs one typed validation/serialization contract on Ruby and JavaScript; target-specific framework code stays at the edges.
-- **Keep the output recognizable.** Ruby blocks, keywords, modules, mixins,
-  exceptions, Rails declarations, and native library calls stay Ruby-shaped.
+**2. RailsHx source**, from [`TodosController.hx`](examples/todoapp_rails/src/controllers/TodosController.hx),
+with the same typo. The permit list uses field references that the `Todo` model generates:
 
-RubyHx is not “Ruby is obsolete.” It supports both selective adoption inside a
-Ruby system and Haxe-first authoring. In either mode, the deployed target is
-still Ruby, so Ruby familiarity remains useful for ecosystem integration,
-operations, and debugging even when most source is Haxe.
+```haxe
+var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.titel, Todo.f.notes]);
+```
 
-## One Ruby Pipeline, Two Product Layers
+**3. The compile error.** The compiler prints every `Todo` field; the list is shortened to `…` here:
 
-| RubyHx | RailsHx |
-| --- | --- |
-| Pure Ruby target, Haxe std/runtime semantics, typed stdlib and gem interop, modules, concerns, blocks, keywords, and extension APIs. | Rails-native models, queries, controllers, params, routes, migrations, HHX views, Hotwire, jobs, mailers, storage, tests, and generators. |
-| Useful for pure Ruby programs, libraries, CLIs, or one typed island inside Ruby. | Built on RubyHx; Rails still owns migrations, tests, Zeitwerk, assets, jobs, gems, and app boot. |
+```text
+examples/todoapp_rails/src/controllers/TodosController.hx:72: characters 84-89 : { userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel
+```
+
+**4. The emitted Ruby**, after the fix ([snapshot](test/snapshots/m1/todoapp_rails/app/controllers/todos_controller.rb)):
+
+```ruby
+attrs = self.params().require("todo").permit([:title, :notes])
+```
+
+The form in [`TodoFormView.hx`](examples/todoapp_rails/src/views/TodoFormView.hx) and the Haxe request
+test use the same `Todo.f.title`. Rename the column once, and all three places compile again or fail.
+
+## Rails Over Rails
+
+Rails is already productive. Its conventions, generators, console, and tests find many mistakes fast.
+RailsHx does not replace them. It adds a compile step that checks names before Rails resolves them.
+
+| Idiomatic Rails | What RailsHx adds | Rails behaviour retained |
+| --- | --- | --- |
+| `Todo.where(is_completed: false).order(title: :asc)` | Column names and value types come from the model. A typo, a wrong value type, or another model's field fails the compile. | The same ActiveRecord chain is emitted. |
+| `params.require(:todo).permit(:title)` | The permit list takes model field references. | `require(...).permit([...])` is emitted. |
+| `form.text_field :title` in ERB | Typed HHX markup: tags, locals, and field references are checked together. | ERB is emitted; ActionView renders it. |
+| `resources :todos` and `todos_path` | Routes name real controller actions. Helper signatures are generated from `rails routes`. | `config/routes.rb` is emitted; Rails names the helpers. |
+| `add_index :todos, :priority` | Unknown tables and columns, and a foreign key before its table, fail the compile. | A normal migration is emitted; `bin/rails db:migrate` runs it. |
+| `WelcomeJob.perform_later(42, "a@b.c")` | `performLater` takes the argument types of `perform`. | An `ActiveJob::Base` subclass is emitted. |
+| Stream names, DOM ids, CSS hooks as strings | One Haxe module holds each name for the view, the browser code, and the browser test. | Turbo, ActionCable, and importmap work as usual. |
+
+Each row has real source, real diagnostics, and limits in [Why RubyHx](docs/why-rubyhx.md).
+
+## Why Haxe
+
+- **Types with inference.** Most local code needs no annotations.
+- **Enums and exhaustive `switch`.** A missed case in Haxe domain code is a compile error.
+- **Macros.** Compile-time code reads your model, route, and template declarations and generates
+  typed references. This is how RailsHx turns Rails naming conventions into checked names.
+- **Markup in the language.** HHX views are Haxe expressions. See [Typed Views](docs/railshx-typed-views.md).
+- **More than one target.** The same Haxe compiles to Ruby for the server and JavaScript for the browser.
+
+## One Pipeline, Two Layers
 
 ```text
 server Haxe / HHX  →  reflaxe.ruby  →  Ruby + Rails + ERB       →  Ruby/Rails runtime
 shared/client Haxe →  Haxe + Genes  →  Rails importmap modules  →  browser
 ```
 
+RubyHx is the pure-Ruby layer: compiler, runtime helpers, typed gem and stdlib interop. RailsHx adds
+the Rails layer on the same pipeline. The browser lane uses a vendored Genes `0.4.14`, which emits
+classic ES modules with no bundler. See [Client JavaScript](docs/railshx-client-javascript.md).
+
+## Built For People And Coding Agents
+
+- **Today.** Supported mistakes fail at compile time with a file and a character range. Names come from
+  generated references, missing files fail closed, and generated apps carry an `AGENTS.md`. The loop is
+  one command: `bundle exec rake hxruby:check`. See the [agent workflow](docs/agent-workflow.md).
+- **Hypothesis.** A coding agent writes Rails names from memory. We expect faster, safer agent work when
+  a wrong name fails in seconds instead of in a later request. This is not measured yet.
+- **Costs.** Models know less Haxe than Ruby. Diagnostics are text only, and some are plain Haxe type
+  errors without a Rails hint. Server backtraces point to generated Ruby, not to Haxe.
+
 ## Start Where It Pays
 
 | Goal | Start here |
 | --- | --- |
-| See Haxe compile and run as Ruby | [`examples/hello_world`](examples/hello_world) |
-| Author a Ruby library or CLI primarily in Haxe | [`examples/rubyhx_cli`](examples/rubyhx_cli) |
-| Expose native blocks, keywords, and methods to Ruby | [`examples/ruby_callable_abi`](examples/ruby_callable_abi) |
-| Add Haxe to an existing Ruby/ERB app | [`examples/rails_interop_app`](examples/rails_interop_app) |
-| Author a Rails app primarily in Haxe/HHX | [`examples/todoapp_rails`](examples/todoapp_rails) |
+| Write a Rails app mainly in Haxe/HHX | [`examples/todoapp_rails`](examples/todoapp_rails) |
+| Add Haxe to an existing Ruby/ERB app | [`examples/rails_interop_app`](examples/rails_interop_app), [Gradual Adoption](docs/railshx-gradual-adoption.md) |
+| Share validation between Ruby and JavaScript | [`examples/shared_domain`](examples/shared_domain) |
+| Write a Ruby library or CLI in Haxe | [`examples/rubyhx_cli`](examples/rubyhx_cli) |
+| Expose blocks, keywords, and methods to Ruby callers | [`examples/ruby_callable_abi`](examples/ruby_callable_abi) |
 | Install packages or generate an app | [Packages And Installation](docs/packages-and-installation.md) |
 
 No all-at-once rewrite is required.
 
-## A Ruby-Native ABI From Typed Haxe
-
-Haxe authors use an ordinary typed function parameter:
-
-```haxe
-class CallableApi {
-  @:rubyBlockArg
-  public static function direct(value:Int, block:Int->Int):Int {
-    return block(value);
-  }
-}
-```
-
-Handwritten Ruby sees a normal block API:
-
-```ruby
-puts CallableApi.direct(4) { |value| value * 3 }
-```
-
-The compiler chooses native `yield` or captured `&block` from actual usage.
-Haxe authors keep one typed contract; Ruby callers keep familiar Ruby syntax.
-The executable example covers blocks, keywords, forwarding, optional callbacks,
-method values, and Ruby stdlib block lifecycles without semantic runtime helpers.
-
 ## Try It
 
+You need Node.js `>= 22.14` and Ruby `>= 3.3`. `npm install` fetches Haxe `4.3.7` through lix.
+
 ```bash
-git clone https://github.com/fullofcaffeine/reflaxe.ruby.git
-cd reflaxe.ruby
+git clone https://github.com/fullofcaffeine/reflaxe.ruby.git && cd reflaxe.ruby
 npm install
-npm run test:hello-world
+npx haxe -D ruby_output=out/todoapp -D reflaxe_runtime -D reflaxe_ruby_rails \
+  -cp src -cp examples/todoapp_rails/src -cp vendor/reflaxe/src \
+  --macro "reflaxe.ruby.CompilerBootstrap.Start()" \
+  --macro "reflaxe.ruby.CompilerInit.Start()" -main Main
+cat out/todoapp/app/controllers/todos_controller.rb
 ```
 
-That compiles the smallest Haxe entrypoint, runs the generated Ruby, and checks
-its real stdout. Continue with [Getting Started](docs/getting-started.md) for
-direct compiler use, profiles, defines, package consumption, and Rails setup.
+That compiles the reference Rails app and prints one generated controller. Then make a typo in
+`examples/todoapp_rails/src/controllers/TodosController.hx` and compile again to read the error.
+To run the app, use `rake todoapp:start`; it also needs Bundler and SQLite.
+
+For pure Ruby, `npm run test:hello-world` compiles and runs
+[`examples/hello_world`](examples/hello_world). Pure-Ruby output still carries support code: this
+one-line program emits its `Main` class, Haxe standard-library shell files, and the `hxruby` helper.
+Continue with [Getting Started](docs/getting-started.md).
 
 ## RailsHx
 
-RailsHx authors Haxe and HHX, then emits ordinary Rails-shaped artifacts:
+Each row is real source in the reference app and the file that the compiler emits for it.
 
-- ActiveRecord models, typed relations, associations, validations, and scopes;
-- controllers, lifecycle hooks, strong params, statuses, and route helpers;
-- migrations, Haxe-owned routes, HHX-to-ERB views, layouts, and components;
-- Turbo, ActionCable, jobs, mailers, storage, zoned time, instrumentation, and DeviseHx;
-- Haxe-authored browser code emitted by Genes as readable ES modules, plus
-  Rails tests, Playwright, and production assets.
+| Check in Haxe | What ships |
+| --- | --- |
+| [`models/Todo.hx`](examples/todoapp_rails/src/models/Todo.hx) | [`app/models/todo.rb`](test/snapshots/m1/todoapp_rails/app/models/todo.rb) |
+| [`controllers/TodosController.hx`](examples/todoapp_rails/src/controllers/TodosController.hx) | [`app/controllers/todos_controller.rb`](test/snapshots/m1/todoapp_rails/app/controllers/todos_controller.rb) |
+| [`views/TodoFormView.hx`](examples/todoapp_rails/src/views/TodoFormView.hx) | [`app/views/todos/_typed_form.html.erb`](test/snapshots/m1/todoapp_rails/app/views/todos/_typed_form.html.erb) |
+| [`routes/AppRoutes.hx`](examples/todoapp_rails/src/routes/AppRoutes.hx) | [`config/routes.rb`](test/snapshots/m1/todoapp_rails/config/routes.rb) |
+| [`migrations/UpdateTodos.hx`](examples/todoapp_rails/src/migrations/UpdateTodos.hx) | [`db/migrate/20260101000001_update_todos.rb`](test/snapshots/m1/todoapp_rails/db/migrate/20260101000001_update_todos.rb) |
+| [`test_haxe/…/TodosHaxeRequestTest.hx`](examples/todoapp_rails/src/test_haxe/controllers/TodosHaxeRequestTest.hx) | [`todos_haxe_request_test.rb`](test/snapshots/m1/todoapp_rails/test/generated/controllers/todos_haxe_request_test.rb) |
+| [`client/TodoClient.hx`](examples/todoapp_rails/src/client/TodoClient.hx) | [`railshx/client/TodoClient.js`](examples/todoapp_rails/build/rails/app/javascript/railshx/client/TodoClient.js) |
 
-HHX gives server-rendered Rails views a TSX-like typed authoring experience.
-Haxe parses the markup and type-checks embedded expressions, locals, helper
-arguments, template refs, routes, and model/form fields, then emits normal ERB.
-There is no client view runtime or hydration layer.
+The output is readable and Rails-shaped. It is not identical to hand-written Rails: you will see
+explicit `self.` and `return`, method parentheses, and a few `HXRuby` helper calls. Existing apps can
+keep Ruby and ERB as the source of truth and add typed boundaries step by step.
 
-This can be the default authoring path, not only an incremental migration tool.
-A Haxe-first team can keep nearly all owned application source in Haxe/HHX while
-Rails, Ruby, Bundler, and gems continue to own runtime and deployment behavior.
+The typed surface also covers Turbo Streams, ActionCable, jobs, mailers, storage, zoned time,
+instrumentation, and DeviseHx (a typed layer over Devise). See the
+[todoapp tutorial](docs/railshx-skeleton-and-todoapp-tutorial.md) and [RailsHx guides](docs/README.md#railshx-guides).
 
-Run the canonical app:
+## What Is Proven, And What Is Not
 
-```bash
-rake todoapp:start
-```
+- **Generated shape.** Ruby, ERB, routes, and migrations are compared with committed snapshots, and two
+  full compiler runs must match: `npm run test:snapshots`.
+- **Compile-time checks.** Negative fixtures must fail with the expected message:
+  `npm run test:todoapp-rails`, `test:routes-dsl`, `test:hotwire-contract`, `test:rails-literal-escaping`.
+- **Rails runs the output.** `npm run test:rails-integration` builds the reference app and runs its Rails
+  tests. `npm run test:todoapp-playwright` drives it in Chromium.
+- **Production build.** `npm run test:todoapp-production` precompiles assets and checks the release
+  archive. It does not run a browser against production mode.
+- **Shared behaviour.** One validation module gives byte-identical results on Ruby and JavaScript for
+  seven vectors: `npm run test:full-stack-shared-behavior`.
+- **Haxe semantics.** Fixtures must print the same output under `haxe --interp` and as Ruby: `npm run test:differential`.
+- **Versions.** Haxe `4.3.7`; Node.js `>= 22.14.0` (Node 22 and 24 are tested); MRI Ruby `3.3`, `3.4`,
+  and `4.0`; Rails `8.1` (CI locks `8.1.4.1`). CI runs on Ubuntu 24.04 x86_64 with SQLite.
 
-For the build-once, change-aware RailsHx edit loop, run `rake todoapp:dev`.
+**Not yet:** browser source maps (`haxe_ruby-5ef1.14`); Haxe positions in server backtraces
+(`haxe_ruby-5ef1.5`); JSON diagnostics (`haxe_ruby-5ef1.16`); enum-backed model columns
+(`haxe_ruby-5ef1.18`); template locals derived from the view (`haxe_ruby-jlqg.64`); source positions on
+some model-macro errors (`haxe_ruby-jlqg.65`); macOS, Windows, PostgreSQL, and MySQL in CI.
 
-The app proves a protected Devise-backed board, scoped data, typed Rails APIs,
-HHX views, Turbo Streams chat, browser code, runtime tests, and a production
-build. See the [todoapp tutorial](docs/railshx-skeleton-and-todoapp-tutorial.md)
-or [RailsHx guides](docs/README.md#railshx-guides).
-
-Existing apps can keep Ruby/ERB as source of truth and adopt typed boundaries
-incrementally. See [Gradual Adoption](docs/railshx-gradual-adoption.md).
-
-## Evidence, Not Just A Pitch
-
-- Unsupported typed lowering fails with a source-positioned diagnostic instead
-  of silently generating a placeholder.
-- Exact Ruby/Rails/ERB/JS output is snapshot-tested and rebuilt twice for
-  determinism.
-- Every example compiles under one inventory gate and owns an output, negative,
-  runtime, or browser contract.
-- Ruby runtime, Rails runtime, Playwright, production-build, security, package,
-  and reproducible-release lanes cover what snapshots cannot prove.
-- The supported baseline is Haxe `4.3.7`, Node.js `>= 22.14.0` (Node 22 and
-  Node 24 are the tested lines), and MRI Ruby `3.3`, `3.4`, and `4.0`. Ruby `3.3` is transitional through
-  2027-03-31; Ruby `3.4` and `4.0` are the primary branches.
-- RailsHx supports the Rails `8.1` line and exercises Rails `8.1.4.1` in canonical
-  CI. Other Rails lines may work and warn as unverified rather than being blocked.
-
-Read the [compiler correctness contract](docs/compiler-correctness.md),
-[testing strategy](docs/railshx-testing-strategy.md), and
-[compatibility matrix](docs/compatibility-matrix.md). The stable
-[public contract](docs/public-contract.md) classifies SemVer and upgrade
-boundaries without turning tested versions into compatibility ceilings.
-Representative build, startup, memory, and output-size evidence is documented in the
-[performance viability contract](docs/performance.md).
+**Costs:** a build step (6 to 10 s for a direct compile of the reference app in one local sample); a second language;
+typed contracts to write for gems that have none; packages on GitHub Releases only, not RubyGems.org
+or the Haxelib registry. See [trade-offs](docs/why-rubyhx.md#trade-offs-and-when-not-to-use-it).
 
 ## Maturity
 
-The current claim is **stable `1.x` for the documented and tested surface**.
-Stable major 1 governs the public source, callable/runtime ABI, command,
-diagnostic, and versioned-data boundaries classified in the public contract.
-It does not imply every Ruby gem, Rails API, database, browser, or platform is
-supported.
-
-Teams using it today should pin a release, use the tested matrix as the
-maintained guarantee, and run the documented compiler, Rails, browser,
-production, and package gates when validating newer combinations.
-
-The stable-major approval follows a cross-dimensional evidence review covering
-compiler and runtime correctness, Ruby/Rails interop, UX/API stability, gradual
-adoption, security, performance, debugging, upgrades, packaging, docs, and
-maintenance. See [Production Readiness](docs/railshx-production-readiness.md)
-and the [independent review record](docs/reviews/rubyhx-railshx-1.0-readiness-review.md).
+The current claim is **stable `1.x` for the documented and tested surface**. The
+[public contract](docs/public-contract.md) classifies what SemVer covers. It does not mean that every
+Ruby gem, Rails API, database, browser, or platform is supported. Pin a release, and treat the tested
+matrix as the guarantee. See [Production Readiness](docs/railshx-production-readiness.md).
 
 ## Explore
 
 | Topic | Guide |
 | --- | --- |
-| Product thesis and honest tradeoffs | [Why RubyHx](docs/why-rubyhx.md) |
+| Product thesis, comparisons, and trade-offs | [Why RubyHx](docs/why-rubyhx.md) |
 | Setup, compiler defines, and first apps | [Getting Started](docs/getting-started.md) |
-| Blocks, keywords, modules, gems, and extensions | [Ruby Interop](docs/ruby-extension-interop.md) |
-| Typed Ruby core and standard-library APIs | [Ruby Stdlib Facades](docs/ruby-stdlib-facades.md) |
-| Rails APIs and workflows | [RailsHx Docs](docs/README.md#railshx-guides) |
-| TSX-like typed Rails views and HHX | [Typed Views](docs/railshx-typed-views.md) |
-| Haxe-authored browser JS and Genes | [Client JavaScript](docs/railshx-client-javascript.md) |
-| Server backtraces, generated ownership, and browser source maps | [Debugging](docs/debugging.md) |
-| Representative compile/startup resource evidence | [Performance](docs/performance.md) |
-| Release ZIP, gem, and verified installation | [Packages And Installation](docs/packages-and-installation.md) |
-| Support, reporting, and maintenance ownership | [Support And Maintenance](SUPPORT.md) |
-| Contributor gates and repository map | [Repository Development](docs/development.md) |
+| Working with coding agents | [Agent Workflow](docs/agent-workflow.md) |
+| Typed Rails views (HHX) | [Typed Views](docs/railshx-typed-views.md) |
+| Haxe-authored browser JavaScript and Genes | [Client JavaScript](docs/railshx-client-javascript.md) |
+| Blocks, keywords, modules, gems, and stdlib | [Ruby Interop](docs/ruby-extension-interop.md), [Stdlib Facades](docs/ruby-stdlib-facades.md) |
+| Compiler errors, server backtraces, and generated-file ownership | [Debugging](docs/debugging.md) |
+| Compile time and resource evidence | [Performance](docs/performance.md) |
+| Support and reporting | [Support And Maintenance](SUPPORT.md) |
 | Everything else | [Documentation Index](docs/README.md) |
 
 ## Development
 
-```bash
-npm test
-```
-
-The full Rails/browser/production stack and contributor workflow live in
-[Repository Development](docs/development.md).
+`npm test` runs the full local matrix. Contributor workflow: [Repository Development](docs/development.md).
 
 ## License
 
-[GPL-3.0](LICENSE)
+The compiler is licensed under [GPL-3.0-only](LICENSE). The licence terms for generated output and for
+the `hxruby` runtime files that the compiler copies into it are not yet stated (tracked as `haxe_ruby-z3lb.8`).

@@ -201,6 +201,7 @@ module HXRuby
           "",
           "- Prefer `bundle exec rake hxruby:start` for a one-command compile-and-run loop.",
           "- Prefer `bin/railshx-dev` (or `bundle exec rake hxruby:dev`) while editing Haxe/HHX/Haxe JS. It builds server/client once, starts Rails, debounces edit bursts, and rebuilds only affected HXML targets. `hxruby:start:watch` remains a compatibility alias.",
+          "- The watcher compiles the server target through a managed Haxe compile server (`haxe --wait`) and prints one line per rebuild, such as `[hxruby] rebuilt the server target in 812 ms (server)`. If the server has a problem the rebuild runs as a direct compile and the line ends with `(direct: <reason>)`. Set `HXRUBY_NO_SERVER=1` to keep every rebuild direct. The server state is in `tmp/hxruby/`; one-shot tasks such as `hxruby:compile` and `hxruby:check` never use the server.",
           "- Use `bundle exec rake hxruby:doctor` for non-mutating Haxe/build-file/manifest/output-root diagnostics while onboarding or debugging.",
           "- Use `bundle exec rake hxruby:check` for a fast compile plus generated Ruby `ruby -c` gate; add `CLIENT=1`, `ROUTES=1`, or `ZEITWERK=1` when that lane should cover more RailsHx/Rails seams.",
           "- Use `bundle exec rake hxruby:clean` only when you want to remove manifest-owned RailsHx generated artifacts; it must not delete Rails-owned files.",

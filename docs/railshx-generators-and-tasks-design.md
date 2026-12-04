@@ -89,8 +89,10 @@ RailsHx-owned surfaces:
 
 - Haxe source under `src_haxe/**`, `test_haxe/**`, and generator-owned Haxe
   paths.
-- Compiler output such as `app/haxe_gen/**/*.rb`, generated HHX `.html.erb`
-  files, generated test files, generated client JS, and generated migrations.
+- Compiler output such as manifest-owned `app/models/**/*.rb` and
+  `app/controllers/**/*.rb`, `app/lib/railshx/generated/**/*.rb`, generated HHX
+  `.html.erb` files, generated test files, generated client JS, and generated
+  migrations. (`app/haxe_gen/**` is the legacy layout.)
 - Generated route externs derived from Rails routes.
 - Haxe-owned route declarations such as `src_haxe/routes/AppRoutes.hx` in
   greenfield RailsHx apps, which emit normal `config/routes.rb` artifacts.

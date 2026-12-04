@@ -1,7 +1,14 @@
-// Exception flow smoke.
+// Language tour: typed exceptions (`FlowError` and `catchTypedError`).
+// Compiler fixture: every other function here is a regression case for catch
+// order, native Ruby errors and rethrow.
 //
 // Demonstrates: Haxe `throw`/`try`/`catch` lowering to Ruby exception control
 // flow while preserving Haxe's typed catch value.
+// Mistake prevented: a misspelled field on a rescued error.
+// In plain Ruby (general knowledge): `error.kode` raises `NoMethodError`
+// inside the rescue block, when that error path runs.
+// Try it: in `catchTypedError`, change `error.code` to `error.kode`
+// -> FlowError has no field kode (Suggestion: code)
 // Type safety: the catch binding is declared as `String`, so downstream code
 // sees a typed `message` instead of an untyped Ruby exception object.
 // IntelliSense: editors should expose String members on `message`.

@@ -1,4 +1,4 @@
-// Class/static member smoke.
+// Compiler fixture: class and static members.
 //
 // Demonstrates: a Haxe-owned class with static state, a static expression
 // initializer, normal methods, and rebindable static/instance dynamic methods.

@@ -2,8 +2,9 @@
 
 This guide contains the setup and compiler details intentionally kept out of
 the project README. Start with the source checkout when evaluating the current
-major-zero release line; packaged installation is covered in
-[Packages And Installation](packages-and-installation.md).
+stable `1.x` release line; packaged installation is covered in
+[Packages And Installation](packages-and-installation.md). Packages are
+distributed through GitHub Releases only.
 
 ## Choose An Adoption Direction
 
@@ -36,6 +37,11 @@ The exact supported versions live in the
 The Rails examples also need the generated app bundles. The mandatory Rails
 runtime task installs them when needed.
 
+You do not install Haxe separately. `npm install` fetches the pinned Haxe
+`4.3.7` through lix; on a fresh checkout, run it as `npx haxe`. CI verifies
+Ubuntu 24.04 on x86_64 with SQLite. macOS works in practice for development
+but has no CI lane; see the matrix for the other unverified platforms.
+
 ## Try The Smallest Ruby Program
 
 From a source checkout:
@@ -47,7 +53,9 @@ npm run test:hello-world
 
 The command compiles [`examples/hello_world/Main.hx`](../examples/hello_world/Main.hx),
 runs the generated Ruby entrypoint, and compares real stdout with the committed
-fixture.
+fixture. Pure-Ruby output carries support code: besides `main.rb`, this
+one-line program emits Haxe standard-library shell files, a loader, and the
+`hxruby` helper. Rails output is leaner; see [Try RailsHx](#try-railshx).
 
 For a multi-file Haxe-first library and CLI with filesystem input, typed JSON,
 failure exit codes, and a handwritten Ruby caller, run:
@@ -85,6 +93,10 @@ haxe \
 ruby out/ruby/main.rb
 ```
 
+A direct compile takes several seconds. Use `npx haxe` when `haxe` is not on
+your `PATH`. [Performance](performance.md) describes the compile-server recipe
+for a faster edit loop.
+
 For an installed Haxelib-compatible package, use `-lib reflaxe.ruby` instead of
 source-checkout classpaths and macro wiring. See
 [Haxelib Packaging](haxelib-packaging.md) for the exact consumer form.
@@ -97,10 +109,19 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_runtime`: emits/copies required `hxruby` helpers.
 - `reflaxe_ruby_profile=ruby_first|portable`: selects the semantic profile.
   `ruby_first` is the default; `idiomatic` remains a compatibility alias.
-- `reflaxe_ruby_rails`: enables Rails artifact layout under `app/haxe_gen` and
-  emits the Rails autoload initializer.
-- `reflaxe_ruby_rails_output_root=<path>`: chooses a safe relative Rails output
-  root, including engine/plugin layouts.
+- `reflaxe_ruby_rails`: enables Rails output. The default layout is
+  Rails-native: models, controllers, views, migrations, and routes go to
+  `app/models`, `app/controllers`, `app/views`, `db/migrate`, and
+  `config/routes.rb`. Generated support code goes to
+  `app/lib/railshx/generated`, and runtime helpers to
+  `app/lib/railshx/runtime`.
+- `reflaxe_ruby_rails_layout=rails_native|legacy_haxe_gen`: selects the Rails
+  layout. `legacy_haxe_gen` is the older layout that writes everything under
+  `app/haxe_gen` and emits an autoload initializer. Keep it only for apps that
+  already use it.
+- `reflaxe_ruby_rails_output_root=<path>`: chooses a safe relative output root
+  for the legacy layout, including engine/plugin layouts. Setting it without
+  `reflaxe_ruby_rails_layout` selects the legacy layout.
 - `reflaxe_ruby_strict_examples`: rejects raw `__ruby__` injection in repository
   examples and snapshots.
 - `reflaxe_ruby_strict`: rejects raw `__ruby__` injection in user/project
@@ -190,12 +211,14 @@ The complete command and ownership contract lives in
 
 For failures, use Haxe/HHX locations from compile diagnostics and generated
 Ruby/ERB paths from server backtraces. [Debugging Generated Applications](debugging.md)
-documents the ownership lookup, browser source maps, and current source-correlation
-limits.
+documents the ownership lookup and the current source-correlation limits.
+If a coding agent writes the code, give it
+[Working With Coding Agents](agent-workflow.md).
 
 ## Where To Go Next
 
 - [Why RubyHx](why-rubyhx.md) for the product model and tradeoffs.
+- [Working With Coding Agents](agent-workflow.md) for the edit-check-fix loop.
 - [Docs Index](README.md) for all RubyHx/RailsHx guides.
 - [Production Readiness](railshx-production-readiness.md) for supported scope
   and mandatory gates.

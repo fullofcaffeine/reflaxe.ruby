@@ -14,7 +14,10 @@ autoloading authority.
 ## Engine-Local Output Root
 
 Use `reflaxe_ruby_rails_output_root` when generated code should live under an
-engine/plugin subtree instead of the app default `app/haxe_gen`:
+engine/plugin subtree. Without this define, a Rails build uses the Rails-native
+layout (`app/models`, `app/controllers`, `app/lib/railshx/generated`, and so
+on). With it, the build uses the legacy single-root layout: the generated Ruby
+classes and the `hxruby` runtime are written under the root you give:
 
 ```hxml
 -lib reflaxe.ruby

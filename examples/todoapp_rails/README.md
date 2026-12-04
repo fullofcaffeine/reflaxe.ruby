@@ -142,8 +142,14 @@ coordinated loop. The watcher refreshes generated Ruby/ERB plus the
 Haxe-authored JS client while Rails keeps serving the app.
 
 The standalone watcher builds once by default. Set
-`HXRUBY_WATCH_INTERVAL_MS` and `HXRUBY_WATCH_DEBOUNCE_MS` to tune its source
-scan and edit-burst windows.
+`HXRUBY_WATCH_INTERVAL_MS` (default 100) and `HXRUBY_WATCH_DEBOUNCE_MS`
+(default 50) to tune its source scan and edit-burst windows.
+
+The watcher compiles the Ruby target through a managed Haxe compile server
+and prints `[todoapp] rebuilt in <ms> ms (server)` for each rebuild. If the
+server has a problem, that rebuild runs as a direct compile and the line ends
+with `(direct: <reason>)`. `HXRUBY_NO_SERVER=1` keeps every rebuild direct.
+See [RailsHx Development Loop](../../docs/railshx-development-loop.md#managed-compile-server).
 
 ```bash
 rake todoapp:test
