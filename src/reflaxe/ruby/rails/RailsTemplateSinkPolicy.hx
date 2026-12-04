@@ -2,6 +2,7 @@ package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
+import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
@@ -30,10 +31,18 @@ import haxe.macro.TypedExprTools;
 	This service walks the typed `HtmlNode`/`HtmlAttr` tree of one
 	`@:railsTemplateAst` body before `RubyCompiler` lowers it. It rejects a
 	value at those sinks unless the compiler can see a literal, a shape that
-	pins the URL scheme (Rails route helper, literal prefix), or one of the
+	pins the URL scheme and origin (Rails route helper, literal prefix that a
+	value cannot turn into `//host`), or one of the
 	explicit trust abstracts in `rails.action_view`: `TrustedScript`, `SafeUrl`,
 	`SafeCss`, and `SafeSrcset`. It never changes the tree and emits no Ruby.
 **/
+/** What the shape of a URL expression fixes; see `RailsTemplateSinkPolicy.urlShape`. **/
+private enum UrlShape {
+	Pinned;
+	Unpinned;
+	OpenOrigin(reason:String, pos:Position);
+}
+
 class RailsTemplateSinkPolicy {
 	static final URL_ATTRIBUTES = [
 		"href",
@@ -275,51 +284,148 @@ class RailsTemplateSinkPolicy {
 			}
 			return;
 		}
-		if (!isStringLike(value.t) || pinsUrlScheme(value)) {
+		if (!isStringLike(value.t)) {
 			return;
+		}
+		switch (urlShape(value)) {
+			case Pinned:
+				return;
+			case OpenOrigin(reason, pos):
+				Context.error('Rails HHX $sink $reason, so the value could turn the URL into "//host/...", a protocol-relative URL to another origin (open redirect or off-site resource). Keep a literal path segment before the value, such as "/todos/" + value, pass the value to a Rails route helper (*_path/*_url), or use SafeUrl.checked(...) on the whole URL when a link to another host is intended.',
+					pos);
+				return;
+			case Unpinned:
 		}
 		Context.error('Rails HHX $sink cannot take an arbitrary String expression: Rails does not check URL schemes, so a "javascript:" value would run as script. Use a Rails route helper (*_path/*_url), a string literal, a literal-prefixed path such as "/todos/" + id, SafeUrl.checked(value) for a runtime scheme allow-list, or SafeUrl.unchecked(value) as the explicit escape hatch.',
 			value.pos);
 	}
 
 	/**
-		True when the expression shape fixes the URL scheme regardless of runtime
-		data: a Rails route helper call, a concatenation that starts with a
-		literal scheme or path prefix, or a conditional whose branches all do.
+		Classifies a URL expression by what its shape fixes regardless of
+		runtime data.
+
+		`Pinned` needs both the scheme and the origin to be fixed: a Rails route
+		helper call, a `SafeUrl`, a concatenation that starts with a literal
+		scheme or path prefix, or a conditional whose branches all are.
+		`OpenOrigin` is a relative literal prefix that a String value can turn
+		into `//host` (see `relativePrefixHazard`). `Unpinned` is everything
+		else, where the value can choose the scheme.
 	**/
-	static function pinsUrlScheme(value:TypedExpr):Bool {
+	static function urlShape(value:TypedExpr):UrlShape {
 		if (hasTrustType(value, "SafeUrl")) {
-			return true;
+			return Pinned;
 		}
 		var unwrapped = unwrap(value);
 		var literal = staticString(unwrapped);
 		if (literal != null) {
-			return leadingScheme(normalizeUrl(literal), SCRIPT_SCHEMES) == null;
+			return leadingScheme(normalizeUrl(literal), SCRIPT_SCHEMES) == null ? Pinned : Unpinned;
 		}
 		return switch (unwrapped.expr) {
-			case TCall(fn, params): isRouteHelperCall(fn, params);
-			case TBinop(OpAdd, left, _): pinsUrlPrefix(left);
-			case TIf(_, thenBranch, elseBranch): elseBranch != null && pinsUrlScheme(thenBranch) && pinsUrlScheme(elseBranch);
-			case TBlock(exprs) if (exprs.length == 1): pinsUrlScheme(exprs[0]);
-			case _: false;
+			case TCall(fn, params): isRouteHelperCall(fn, params) ? Pinned : Unpinned;
+			case TBinop(OpAdd, _, _):
+				var parts:Array<TypedExpr> = [];
+				concatParts(unwrapped, parts);
+				concatShape(parts);
+			case TIf(_, thenBranch, elseBranch):
+				if (elseBranch == null) {
+					Unpinned;
+				} else {
+					switch [urlShape(thenBranch), urlShape(elseBranch)] {
+						case [OpenOrigin(reason, pos), _] | [_, OpenOrigin(reason, pos)]: OpenOrigin(reason, pos);
+						case [Pinned, Pinned]: Pinned;
+						case _: Unpinned;
+					}
+				}
+			case TBlock(exprs) if (exprs.length == 1): urlShape(exprs[0]);
+			case _: Unpinned;
 		}
 	}
 
-	static function pinsUrlPrefix(left:TypedExpr):Bool {
-		var unwrapped = unwrap(left);
-		var literal = staticString(unwrapped);
-		if (literal != null) {
-			var normalized = normalizeUrl(literal);
-			// A `/`, `?`, or `#` before any `:` makes the value a relative
-			// reference; otherwise the literal must spell a complete scheme.
-			if (~/^[^:]*[\/?#]/.match(normalized)) {
-				return true;
-			}
-			return ~/^[a-z][a-z0-9+.-]*:/.match(normalized) && leadingScheme(normalized, DYNAMIC_DENIED_SCHEMES) == null;
+	/** Operands of a String `+` chain, left to right. A numeric `+` stays one operand. **/
+	static function concatParts(expr:TypedExpr, parts:Array<TypedExpr>):Void {
+		var unwrapped = unwrap(expr);
+		switch (unwrapped.expr) {
+			case TBinop(OpAdd, left, right) if (isStringLike(unwrapped.t)):
+				concatParts(left, parts);
+				concatParts(right, parts);
+			case _:
+				parts.push(unwrapped);
 		}
-		return switch (unwrapped.expr) {
-			case TBinop(OpAdd, inner, _): pinsUrlPrefix(inner);
-			case _: pinsUrlScheme(unwrapped);
+	}
+
+	static function concatShape(parts:Array<TypedExpr>):UrlShape {
+		var prefixEnd = literalRunEnd(parts, 0);
+		if (prefixEnd == 0) {
+			// The head is not a literal (route helper, SafeUrl, conditional). It
+			// can be exactly "/" (`root_path`), so the text after it is read as
+			// if it followed a literal "/".
+			var head = urlShape(parts[0]);
+			var joinEnd = literalRunEnd(parts, 1);
+			if (!head.match(Pinned) || joinEnd == parts.length) {
+				return head;
+			}
+			var join = StringTools.replace(normalizeUrl(literalRun(parts, 1, joinEnd)), "\\", "/");
+			var opensHost = join == "" || (StringTools.startsWith(join, "/") && !~/[\/?#]/.match(join.substr(1)));
+			return opensHost
+				&& !printsWithoutSlash(parts[joinEnd].t) ? OpenOrigin("joins a String value to a URL that can be exactly \"/\" (for example root_path) with no literal path segment between them",
+					parts[joinEnd].pos) : Pinned;
+		}
+		var normalized = normalizeUrl(literalRun(parts, 0, prefixEnd));
+		if (prefixEnd == parts.length) {
+			return leadingScheme(normalized, SCRIPT_SCHEMES) == null ? Pinned : Unpinned;
+		}
+		// A `/`, `?`, or `#` before any `:` makes the value a relative
+		// reference; otherwise the literal must spell a complete scheme.
+		if (~/^[^:]*[\/?#]/.match(normalized)) {
+			var reason = relativePrefixHazard(normalized, parts[prefixEnd]);
+			return reason == null ? Pinned : OpenOrigin(reason, parts[prefixEnd].pos);
+		}
+		return ~/^[a-z][a-z0-9+.-]*:/.match(normalized) && leadingScheme(normalized, DYNAMIC_DENIED_SCHEMES) == null ? Pinned : Unpinned;
+	}
+
+	/**
+		Index after the run of compile-time strings that starts at `start`.
+		Adjacent literals are read as one text, so `"/" + "/" + x` and
+		`"//" + x` get the same answer whether or not Haxe folds them.
+	**/
+	static function literalRunEnd(parts:Array<TypedExpr>, start:Int):Int {
+		var end = start;
+		while (end < parts.length && staticString(parts[end]) != null) {
+			end++;
+		}
+		return end;
+	}
+
+	static function literalRun(parts:Array<TypedExpr>, start:Int, end:Int):String {
+		return [for (index in start...end) staticString(parts[index])].join("");
+	}
+
+	/**
+		Why the value after the relative literal prefix `normalized` can choose
+		the host, or null when it cannot.
+
+		A URL that starts with two slashes names a host. Browsers read `\` as
+		`/` there and drop tabs and newlines first, so a value such as
+		`/evil.example`, `\evil.example`, or a tab followed by one of them joins a
+		lone `/` prefix into `//evil.example`. A prefix that already starts with
+		two slashes must end its host before the value starts.
+	**/
+	static function relativePrefixHazard(normalized:String, next:TypedExpr):Null<String> {
+		var prefix = StringTools.replace(normalized, "\\", "/");
+		if (prefix == "/") {
+			return printsWithoutSlash(next.t) ? null : "joins the literal prefix \"/\" directly to a String value";
+		}
+		if (StringTools.startsWith(prefix, "//") && !~/[\/?#]/.match(prefix.substr(2))) {
+			return "starts a host with a literal \"//\" prefix and lets a value finish it";
+		}
+		return null;
+	}
+
+	/** Int, Float, and Bool print as text that cannot start with `/` or `\`. **/
+	static function printsWithoutSlash(type:Type):Bool {
+		return switch (TypeTools.followWithAbstracts(type)) {
+			case TAbstract(ref, _): ["Int", "Float", "Bool"].indexOf(ref.toString()) != -1;
+			case _: false;
 		}
 	}
 
