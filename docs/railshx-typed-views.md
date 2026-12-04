@@ -126,6 +126,14 @@ or as a URL, so HHX fails closed there:
 <a href=${SafeUrl.checked(locals.website)}>Website</a>
 ```
 
+A literal prefix must also fix the origin. `"/" + locals.next` is rejected for
+a `String` value, because `/evil.example` would make the URL
+`//evil.example`, a link to another host. The same applies to
+`"//cdn.example" + value` and to `Routes.rootPath() + value`. Keep a literal
+path segment before the value (`"/todos/" + locals.slug`), pass the value to a
+route helper, or use `SafeUrl.checked(...)` when a link to another host is
+intended. A number after `"/"` is accepted.
+
 `SafeUrl.checked(value)` adds a runtime scheme allow-list and renders `"#"` for
 anything else, such as a `javascript:` URL. `SafeUrl.unchecked(value)` and
 `TrustedScript.unchecked(value)` are the named escape hatches; the compiler

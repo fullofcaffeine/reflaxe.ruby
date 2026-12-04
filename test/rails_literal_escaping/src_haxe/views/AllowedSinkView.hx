@@ -32,7 +32,9 @@ extern class SinkRoutes {
 // - `TrustedScript.unchecked(...)`, the named escape hatch for script text;
 // - URL sinks fed by a literal, a route helper, a literal-prefixed path,
 //   `SafeUrl.checked(...)` (runtime scheme allow-list), or
-//   `SafeUrl.unchecked(...)` (named escape hatch);
+//   `SafeUrl.unchecked(...)` (named escape hatch). The literal prefix must
+//   also fix the origin: a lone `/` takes a number and not a String, a `//`
+//   prefix ends its host, and a route helper is followed by a literal;
 // - `style` fed by a literal, `SafeCss.declarations({...})` (compile-time
 //   property names, runtime value filter), or `SafeCss.unchecked(...)`;
 // - a literal `srcdoc`;
@@ -58,6 +60,9 @@ class AllowedSinkView {
 			<a id="literal-href" href="/hostile">Literal</a>
 			<a id="prefixed-href" href=${"/hostile/" + locals.noteSlug}>Prefixed</a>
 			<a id="route-href" href=${SinkRoutes.hostileNotesPath()}>Route</a>
+			<a id="numbered-href" href=${"/" + locals.layer}>Numbered</a>
+			<a id="host-href" href=${"//cdn.example/" + locals.noteSlug}>Host</a>
+			<a id="route-query-href" href=${SinkRoutes.hostileNotesPath() + "?slug=" + locals.noteSlug}>Route query</a>
 			<a id="checked-href" href=${SafeUrl.checked(locals.website)}>Checked</a>
 			<a id="unchecked-href" href=${SafeUrl.unchecked(locals.website)}>Unchecked</a>
 			<img id="literal-data-image" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="pixel" />

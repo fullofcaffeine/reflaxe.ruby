@@ -11,7 +11,9 @@ import haxe.macro.Expr;
 	Rails does not check URL schemes, so a `javascript:` value in a link runs
 	script when clicked. RailsHx therefore rejects arbitrary `String` expressions
 	at URL sinks. Literals, Rails route helpers, and literal-prefixed paths are
-	accepted directly; every other string must become a `SafeUrl` first.
+	accepted directly; every other string must become a `SafeUrl` first. A
+	literal prefix that a value can turn into `//host`, such as `"/" + value`,
+	is not accepted directly either.
 
 	There is no implicit conversion from `String`. Both constructors are macros
 	that expand in place to one compiler-erased carrier call typed as `SafeUrl`
