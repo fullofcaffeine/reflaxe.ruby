@@ -81,13 +81,12 @@ Four patterns need a second look:
 - **A trailing `Build failure` line.** An HHX markup error is followed by a
   line that points into `RailsInlineMarkup.hx`. Ignore that line. The line
   before it has your file and the real message.
-- **A stack trace instead of a position.** Some errors in model metadata
-  (`@:validates`, `@:belongsTo` options) are reported today as
-  `Uncaught exception` with a compiler stack trace
-  (`haxe_ruby-jlqg.65`). For example, a misspelled validation option prints
-  `Uncaught exception @:validates unknown option presense.` and then several
-  `Called from here` lines. The message text is correct. The last
-  `Called from here` line names your model file; find the field there.
+- **Model metadata errors.** Errors in model metadata (`@:validates`,
+  `@:belongsTo` options) point at the metadata entry, its argument, or the
+  field, and suggest a close name. For example, a misspelled validation option
+  prints `@:validates unknown option presense. Did you mean "presence"?` at the
+  option. Haxe may add a `Build failure` line at the model class; the line
+  before it is the real message.
 
 ### Pretty reporting
 
