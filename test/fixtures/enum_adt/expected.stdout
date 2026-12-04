@@ -1,2 +1,4 @@
-constructed
-true
+some 42
+none
+optional, empty
+optional 7

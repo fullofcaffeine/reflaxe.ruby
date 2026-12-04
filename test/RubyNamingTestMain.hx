@@ -25,6 +25,21 @@ class RubyNamingTestMain {
 		eq("constant runtime", RubyNaming.toConstantName("HXRuby"), "HXRuby_");
 		eq("constant math stays", RubyNaming.toConstantName("Math"), "Math");
 		eq("module path core", RubyNaming.modulePath(["app", "Process"]).join("."), "App.Process_");
+		// Acronym and digit boundaries, then characters outside ASCII:
+		// `toSnakeCase` lowers them and an identifier replaces them.
+		eq("snake acronym", RubyNaming.toSnakeCase("getURL2Path"), "get_url2_path");
+		eq("snake leading acronym", RubyNaming.toSnakeCase("HTTPServer"), "http_server");
+		eq("snake non-ASCII", RubyNaming.toSnakeCase("ÉclairCase"), "éclair_case");
+		eq("local non-ASCII", RubyNaming.toLocalName("naïveCase"), "na_ve_case");
+		eq("constant non-ASCII", RubyNaming.toConstantName("café_bar"), "CafBar");
+		// A second call is answered from the memo table and must not differ,
+		// also after the tables are emptied.
+		eq("local memo", RubyNaming.toLocalName("tempResult"), "temp_result");
+		eq("method memo", RubyNaming.toMethodName("return"), "return_");
+		eq("constant memo", RubyNaming.toConstantName("class"), "Class_");
+		RubyNaming.resetMemo();
+		eq("local after reset", RubyNaming.toLocalName("tempResult"), "temp_result");
+		eq("separate tables", RubyNaming.toMethodName("end") + " " + RubyNaming.toConstantName("end"), "end_ End");
 	}
 
 	static function eq(label:String, actual:String, expected:String):Void {

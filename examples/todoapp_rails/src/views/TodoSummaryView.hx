@@ -9,8 +9,9 @@ typedef TodoSummaryLocals = {
 
 // Typed summary partial.
 //
-// Demonstrates: a partial can accept a directly typed argument (`Array<Todo>`)
-// instead of only a locals object when the template shape is simple.
+// Demonstrates: `<if>`/`<else>` and `<for>` over typed model instances. The
+// `render` argument is named after the Rails local (`todos`), so the body reads
+// `todos` directly; callers still pass a checked `TodoSummaryLocals` object.
 // Type safety: `todos` is an `Array<Todo>`, so loop bodies get typed `Todo`
 // fields and bad property names fail in Haxe.
 // IntelliSense: editors should complete array members (`length`) and `Todo`

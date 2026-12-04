@@ -176,6 +176,45 @@ class RubyNaming {
 		"HxMath"
 	];
 
+	/**
+		Memo tables for the three name conversions that the compiler calls for
+		almost every identifier it prints, and for `toSnakeCase`.
+
+		Key: the Haxe name alone. Each conversion is a pure function of that
+		string, so a hit returns exactly what a fresh computation would and no
+		build setting can make an entry stale. `resetMemo` empties the tables at
+		the start of each compile, so a compile server keeps nothing from the
+		compile before, and `remember` empties them when they hold `MEMO_LIMIT`
+		names, which bounds the memory of one very large build.
+	**/
+	static var localNames:Map<String, String> = [];
+
+	static var methodNames:Map<String, String> = [];
+	static var constantNames:Map<String, String> = [];
+	static var snakeNames:Map<String, String> = [];
+	static var memoEntries = 0;
+	static inline final MEMO_LIMIT = 32768;
+
+	/** Empties the name memo tables; the compiler calls this at the start of each build. **/
+	public static function resetMemo():Void {
+		localNames = [];
+		methodNames = [];
+		constantNames = [];
+		snakeNames = [];
+		memoEntries = 0;
+	}
+
+	static function remember(table:Map<String, String>, name:String, value:String):String {
+		if (memoEntries >= MEMO_LIMIT) {
+			resetMemo();
+			// `table` was replaced by the reset; the next call stores the value.
+			return value;
+		}
+		memoEntries++;
+		table.set(name, value);
+		return value;
+	}
+
 	public static function isKeyword(name:String):Bool {
 		return RESERVED_KEYWORDS.indexOf(name) != -1;
 	}
@@ -188,14 +227,22 @@ class RubyNaming {
 		if (name == "this") {
 			return "self";
 		}
-		return escapeKeyword(lowerIdent(name, "hx_tmp"));
+		if (name == null) {
+			return escapeKeyword(lowerIdent(name, "hx_tmp"));
+		}
+		var known = localNames.get(name);
+		return known != null ? known : remember(localNames, name, escapeKeyword(lowerIdent(name, "hx_tmp")));
 	}
 
 	public static function toMethodName(name:String):String {
 		if (name == "new") {
 			return "initialize";
 		}
-		return escapeKeyword(lowerIdent(name, "hx_method"));
+		if (name == null) {
+			return escapeKeyword(lowerIdent(name, "hx_method"));
+		}
+		var known = methodNames.get(name);
+		return known != null ? known : remember(methodNames, name, escapeKeyword(lowerIdent(name, "hx_method")));
 	}
 
 	/**
@@ -225,6 +272,14 @@ class RubyNaming {
 	}
 
 	public static function toConstantName(name:String):String {
+		if (name == null) {
+			return constantNameOf(name);
+		}
+		var known = constantNames.get(name);
+		return known != null ? known : remember(constantNames, name, constantNameOf(name));
+	}
+
+	static function constantNameOf(name:String):String {
 		var sanitized = sanitizeIdent(stripBackticks(name), "HxConst");
 		var parts = sanitized.split("_");
 		var out = new StringBuf();
@@ -276,25 +331,38 @@ class RubyNaming {
 		if (name == null || name == "") {
 			return "";
 		}
+		var known = snakeNames.get(name);
+		return known != null ? known : remember(snakeNames, name, snakeCaseOf(name));
+	}
 
+	/**
+		Works on character codes: one `charAt` String for each character made
+		this the most called allocation in the compiler. A character outside
+		ASCII is never an upper-case boundary here, and it still goes through
+		`String.toLowerCase` so that its spelling does not change.
+	**/
+	static function snakeCaseOf(name:String):String {
 		var out = new StringBuf();
-		for (i in 0...name.length) {
-			var ch = name.charAt(i);
-			var lower = ch.toLowerCase();
-			var isUpper = ch != lower && ch >= "A" && ch <= "Z";
-			if (isUpper && i > 0) {
-				var prev = name.charAt(i - 1);
-				var prevIsLowerOrDigit = (prev >= "a" && prev <= "z") || (prev >= "0" && prev <= "9");
-				var nextIsLower = false;
-				if (i + 1 < name.length) {
-					var next = name.charAt(i + 1);
-					nextIsLower = next >= "a" && next <= "z";
-				}
-				if (prevIsLowerOrDigit || nextIsLower) {
-					out.add("_");
-				}
+		var length = name.length;
+		for (i in 0...length) {
+			var code = StringTools.fastCodeAt(name, i);
+			if (code >= 128) {
+				out.add(name.charAt(i).toLowerCase());
+				continue;
 			}
-			out.add(lower);
+			if (isUpperCode(code)) {
+				if (i > 0) {
+					var prev = StringTools.fastCodeAt(name, i - 1);
+					var prevIsLowerOrDigit = isLowerCode(prev) || isDigitCode(prev);
+					var nextIsLower = i + 1 < length && isLowerCode(StringTools.fastCodeAt(name, i + 1));
+					if (prevIsLowerOrDigit || nextIsLower) {
+						out.addChar("_".code);
+					}
+				}
+				out.addChar(code + 32);
+			} else {
+				out.addChar(code);
+			}
 		}
 		return out.toString();
 	}
@@ -316,16 +384,14 @@ class RubyNaming {
 		var out = new StringBuf();
 		var prevUnderscore = false;
 		for (i in 0...name.length) {
-			var ch = name.charAt(i);
-			var valid = isIdentChar(ch);
-			var next = valid ? ch : "_";
-			if (next == "_") {
+			var code = StringTools.fastCodeAt(name, i);
+			if (code == "_".code || !isIdentCode(code)) {
 				if (!prevUnderscore) {
-					out.add("_");
+					out.addChar("_".code);
 				}
 				prevUnderscore = true;
 			} else {
-				out.add(next);
+				out.addChar(code);
 				prevUnderscore = false;
 			}
 		}
@@ -338,21 +404,33 @@ class RubyNaming {
 		return name == null ? "" : name.split("`").join("");
 	}
 
-	static function isIdentChar(ch:String):Bool {
-		return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || (ch >= "0" && ch <= "9") || ch == "_";
+	static inline function isUpperCode(code:Int):Bool {
+		return code >= "A".code && code <= "Z".code;
+	}
+
+	static inline function isLowerCode(code:Int):Bool {
+		return code >= "a".code && code <= "z".code;
+	}
+
+	static inline function isDigitCode(code:Int):Bool {
+		return code >= "0".code && code <= "9".code;
+	}
+
+	static inline function isIdentCode(code:Int):Bool {
+		return isLowerCode(code) || isUpperCode(code) || isDigitCode(code) || code == "_".code;
 	}
 
 	static function startsWithDigit(value:String):Bool {
-		return value != null && value.length > 0 && value.charAt(0) >= "0" && value.charAt(0) <= "9";
+		return value != null && value.length > 0 && isDigitCode(StringTools.fastCodeAt(value, 0));
 	}
 
 	static function trimEdgeUnderscores(value:String):String {
 		var start = 0;
 		var end = value.length;
-		while (start < end && value.charAt(start) == "_") {
+		while (start < end && StringTools.fastCodeAt(value, start) == "_".code) {
 			start++;
 		}
-		while (end > start && value.charAt(end - 1) == "_") {
+		while (end > start && StringTools.fastCodeAt(value, end - 1) == "_".code) {
 			end--;
 		}
 		return value.substring(start, end);

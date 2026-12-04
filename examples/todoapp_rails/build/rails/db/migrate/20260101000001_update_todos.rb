@@ -4,7 +4,7 @@ class UpdateTodos < ActiveRecord::Migration[7.1]
     reversible do |dir|
       dir.up do
         change_column :todos, :title, :string, null: false
-        add_foreign_key :todos, :users, column: :user_id, name: "fk_todos_users", on_delete: :cascade, if_not_exists: true, validate: false, deferrable: :deferred
+        add_foreign_key :todos, :users, column: :user_id, name: "fk_todos_users", if_not_exists: true, validate: false, deferrable: :deferred
       end
       dir.down do
         remove_foreign_key :todos, name: "fk_todos_users", if_exists: true
@@ -28,14 +28,6 @@ class UpdateTodos < ActiveRecord::Migration[7.1]
       end
       dir.down do
         remove_index :todos, name: "index_todos_priority_by_user", if_exists: true
-      end
-    end
-    reversible do |dir|
-      dir.up do
-        execute "UPDATE todos SET priority = 0 WHERE priority IS NULL"
-      end
-      dir.down do
-        execute "UPDATE todos SET priority = NULL WHERE priority = 0"
       end
     end
   end

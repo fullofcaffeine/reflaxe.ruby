@@ -203,11 +203,6 @@ class TodoClient {
 			flash.removeAttribute("hidden");
 			hideAfterDelay(flash, 2200);
 		}
-		var zone = Browser.document.querySelector(TodoHooks.attrSelector(TodoHooks.sessionZoneAttr));
-		if (zone != null) {
-			zone.classList.add("is-warm");
-			removeClassAfterDelay(zone, "is-warm", 900);
-		}
 	}
 
 	static function announceChatChange():Void {
