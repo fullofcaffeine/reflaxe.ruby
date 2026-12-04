@@ -26,8 +26,12 @@ design records.
 - [Why RubyHx](why-rubyhx.md): what it is, what RailsHx catches that plain
   Rails finds at run time, comparisons, coding agents, trade-offs, and how to
   evaluate it.
-- [Getting Started](getting-started.md): prerequisites, first compile/run,
-  compiler defines, Ruby interop, RailsHx setup, and generator entrypoints.
+- [Getting Started](getting-started.md): prerequisites, `npm run hello`,
+  compile times to expect, supported Haxe versions, compiler defines, Ruby
+  interop, RailsHx setup, and generator entrypoints.
+- [Add RailsHx To An Existing Rails App](add-railshx-to-an-existing-app.md):
+  a linear path from the release files to the first typed controller and HHX
+  view, with the expected result of each step and the rough edges of today.
 - [Working With Coding Agents](agent-workflow.md): the edit-check-fix loop,
   how to read a compile error, common slips, escape hatches to avoid, and
   current limits.
