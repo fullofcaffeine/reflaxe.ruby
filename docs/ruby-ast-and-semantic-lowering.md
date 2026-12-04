@@ -102,7 +102,9 @@ Ordinary migrated syntax is structural:
 - `haxe.Int32` casts, arithmetic result clamps, and signed/unsigned shifts use
   nested `RubyBinary`/`RubyCall` expressions rather than rendered fragments;
   and
-- `ruby.Symbol.of`, canonical Rails `PermitSpec.field`, and literal-key
+- `ruby.Symbol.of` (also the implicit String to Symbol conversion, which is the
+  same `@:from` call), `ruby.Symbol.toString` (`RubyCall` to `to_s`, also the
+  implicit Symbol to String conversion), canonical Rails `PermitSpec.field`, and literal-key
   `PermitSpec.nested` use `RubySymbol`, `RubyCall`, and `RubySymbolHash` rather
   than rendered symbol/hash fragments; and
 - Ruby callable receivers, positional values, literal keyword values, splats,

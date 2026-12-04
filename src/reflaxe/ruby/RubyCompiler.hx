@@ -3655,8 +3655,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (actionMailerStaticCall != null) {
 			return actionMailerStaticCall;
 		}
-		if ((info.owner == "ruby.Symbol" || StringTools.endsWith(info.owner, ".Symbol_Impl_")) && info.name == "of") {
-			return compileRubySymbol(params);
+		if (info.owner == "ruby.Symbol" || StringTools.endsWith(info.owner, ".Symbol_Impl_")) {
+			// `ruby.Symbol` conversions are `@:from`/`@:to` functions, so implicit String <-> Symbol
+			// casts arrive here as the same calls as the explicit `Symbol.of(...)`/`toString()`.
+			if (info.name == "of") {
+				return compileRubySymbol(params);
+			}
+			if (info.name == "toString" && params.length == 1) {
+				return RubyCall(compileExpr(params[0]), "to_s", []);
+			}
 		}
 		return switch [info.owner, info.name] {
 			case ["rails.action_controller.PermitSpec", "field"]:
