@@ -2653,6 +2653,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function compileRailsModelImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>,
 			moduleRequires:RequireRegistry):RubyFile {
+		reflaxe.ruby.rails.RailsAssociationValidator.validateModel(classType);
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		var tableName = railsModelTableName(classType);

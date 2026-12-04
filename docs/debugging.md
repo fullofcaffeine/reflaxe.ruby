@@ -8,11 +8,10 @@ They do not add a second server runtime or a Ruby source-map subsystem.
 Use the source location that owns each stage:
 
 - A Haxe compiler or RailsHx macro error points to the Haxe or HHX source that
-  must change. One exception exists today: some model-metadata errors
-  (`@:validates` and association options) print `Uncaught exception` with a
-  macro stack trace whose last frame is the model class, not the field
-  (`haxe_ruby-jlqg.65`). [Working With Coding Agents](agent-workflow.md)
-  explains how to read each diagnostic shape.
+  must change. Model-metadata errors (`@:validates` and association options)
+  point at the metadata entry, its argument, or the field.
+  [Working With Coding Agents](agent-workflow.md) explains how to read each
+  diagnostic shape.
 - A Ruby or Rails server backtrace points to generated Ruby or ERB. That exact
   generated file and line is the supported line-level debugging source for
   server failures in 1.0.

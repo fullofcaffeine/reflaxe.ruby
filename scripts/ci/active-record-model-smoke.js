@@ -98,6 +98,7 @@ const invalidAssociationThroughBelongsToSourceDir = join(root, "test", ".generat
 const invalidAssociationThroughBelongsToOutputDir = join(root, "test", ".generated", "active_record_model_invalid_association_through_belongs_to_out");
 const invalidAssociationSourceShapeSourceDir = join(root, "test", ".generated", "active_record_model_invalid_association_source_shape_src");
 const invalidAssociationSourceShapeOutputDir = join(root, "test", ".generated", "active_record_model_invalid_association_source_shape_out");
+const positionedDiagnosticsRoot = join(root, "test", ".generated", "active_record_model_positioned_diagnostics");
 const invalidValidationTargetSourceDir = join(root, "test", ".generated", "active_record_model_invalid_validation_target_src");
 const invalidValidationTargetOutputDir = join(root, "test", ".generated", "active_record_model_invalid_validation_target_out");
 const invalidValidationOptionSourceDir = join(root, "test", ".generated", "active_record_model_invalid_validation_option_src");
@@ -186,6 +187,7 @@ function run(command, args, options = {}) {
 }
 
 rmSync(outputDir, { force: true, recursive: true });
+rmSync(positionedDiagnosticsRoot, { force: true, recursive: true });
 rmSync(invalidSourceDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
 rmSync(invalidColumnPrecisionSourceDir, { force: true, recursive: true });
@@ -819,6 +821,8 @@ expectInvalidAggregateFieldOwnerFailure();
 expectInvalidAggregateNumericFieldFailure();
 expectInvalidScopeInstanceFailure();
 expectInvalidDefaultScopeArgsFailure();
+expectPositionedModelDiagnostics();
+expectExternAssociationTargetAccepted();
 
 function compileWithFirstAvailableReflaxe() {
   for (const reflaxeSrc of reflaxeCandidates) {
@@ -2793,7 +2797,276 @@ function expectInvalidDefaultScopeArgsFailure() {
   );
 }
 
-function expectInvalidCompile(sourceDir, rubyOutputDir, successMessage, expectedDiagnostic) {
+// Positioned model diagnostics (haxe_ruby-jlqg.65, haxe_ruby-jlqg.66).
+//
+// Each case is one model with one mistake on a known line. The check asserts
+// the message, the user file and line, and (through expectInvalidCompile) that
+// no "Uncaught exception" stack trace is printed. Snapshots cannot own this:
+// the contract is compiler output for source that must not compile.
+// `body` starts at line 8 of invalid/BadTodo.hx. This is a function because the
+// fixture calls at the top of this script run before a `const` here is set.
+function positionedModelDiagnosticCases() {
+  return [
+    {
+      name: "validation_target_typo",
+      body: [
+        "\t@:validates({presence: true})",
+        "\tpublic var titelValidation:rails.ActiveRecord.Validation<String>;",
+      ],
+      line: 9,
+      diagnostic: '@:validates target titel must match a @:railsColumn field. Did you mean "title"?',
+    },
+    {
+      name: "validation_explicit_target_typo",
+      body: [
+        "\t@:validates(\"titel\", {presence: true})",
+        "\tpublic var titleRule:rails.ActiveRecord.Validation<String>;",
+      ],
+      line: 8,
+      diagnostic: '@:validates target titel must match a @:railsColumn field. Did you mean "title"?',
+    },
+    {
+      name: "validation_unknown_option",
+      body: [
+        "\t@:validates({presense: true})",
+        "\tpublic var titleValidation:rails.ActiveRecord.Validation<String>;",
+      ],
+      line: 8,
+      diagnostic: '@:validates unknown option presense. Did you mean "presence"?',
+    },
+    {
+      name: "belongs_to_foreign_key",
+      body: [
+        "\t@:belongsTo({foreignKey: \"usrId\"})",
+        "\tpublic var user:rails.ActiveRecord.BelongsTo<User>;",
+      ],
+      line: 8,
+      diagnostic: '@:belongsTo field user requires a @:railsColumn foreign key named usrId. Did you mean "userId"?',
+    },
+    {
+      name: "belongs_to_inferred_foreign_key",
+      body: [
+        "\t@:belongsTo",
+        "\tpublic var owner:rails.ActiveRecord.BelongsTo<User>;",
+      ],
+      line: 8,
+      diagnostic: "@:belongsTo field owner requires a @:railsColumn foreign key named ownerId.",
+    },
+    {
+      name: "dependent_value",
+      body: [
+        "",
+        "\t@:hasMany({dependent: \"destory\"})",
+        "\tpublic var todos:rails.ActiveRecord.HasMany<Todo>;",
+      ],
+      line: 9,
+      diagnostic: '@:association option dependent has unsupported value destory. Did you mean "destroy"?',
+    },
+    {
+      name: "association_unknown_option",
+      body: [
+        "\t@:hasMany({inversOf: \"user\"})",
+        "\tpublic var todos:rails.ActiveRecord.HasMany<Todo>;",
+      ],
+      line: 8,
+      diagnostic: '@:association unknown option inversOf. Did you mean "inverseOf"?',
+    },
+    {
+      name: "class_name_shape",
+      body: [
+        "\t@:belongsTo({className: \"not a constant\"})",
+        "\tpublic var user:rails.ActiveRecord.BelongsTo<User>;",
+      ],
+      line: 8,
+      diagnostic: "@:association option className must be a Ruby constant path",
+    },
+    {
+      name: "through_typo",
+      body: [
+        "\t@:hasMany public var todos:rails.ActiveRecord.HasMany<Todo>;",
+        "\t@:hasMany({through: \"todoz\", source: \"user\"})",
+        "\tpublic var owners:rails.ActiveRecord.HasMany<User>;",
+      ],
+      line: 9,
+      diagnostic: '@:association through option on owners must reference a model association named todoz. Did you mean "todos"?',
+    },
+    // The three cases below name something on another model, so the compiler
+    // checks them when it emits the model (RailsAssociationValidator).
+    {
+      name: "inverse_of_typo",
+      body: [
+        "\t@:belongsTo({foreignKey: \"userId\", inverseOf: \"todoz\"})",
+        "\tpublic var user:rails.ActiveRecord.BelongsTo<User>;",
+      ],
+      line: 8,
+      diagnostic: '@:belongsTo option inverseOf on BadTodo.user names "todoz", but User has no association with that name. Did you mean "todos"?',
+    },
+    {
+      name: "source_typo",
+      body: [
+        "\t@:hasMany public var todos:rails.ActiveRecord.HasMany<Todo>;",
+        "\t@:hasMany({through: \"todos\", source: \"usr\"})",
+        "\tpublic var owners:rails.ActiveRecord.HasMany<User>;",
+      ],
+      line: 9,
+      diagnostic: '@:hasMany option source on BadTodo.owners names "usr", but Todo has no association with that name. Did you mean "user"?',
+    },
+    {
+      name: "has_many_foreign_key",
+      body: [
+        "\t@:hasMany({foreignKey: \"ownerId\"})",
+        "\tpublic var todos:rails.ActiveRecord.HasMany<Todo>;",
+      ],
+      line: 8,
+      diagnostic: '@:hasMany option foreignKey on BadTodo.todos names "ownerId", but Todo has no @:railsColumn field with that name.',
+    },
+    {
+      name: "callback_name",
+      body: [
+        "\t@:railsCallback(\"after_comit\")",
+        "\tpublic function audit():Void {}",
+      ],
+      line: 8,
+      diagnostic: '@:railsCallback unknown callback after_comit. Did you mean "after_commit"?',
+    },
+    {
+      name: "column_unknown_option",
+      body: [
+        "\t@:railsColumn({nulable: true})",
+        "\tpublic var notes:String;",
+      ],
+      line: 8,
+      diagnostic: '@:railsColumn unknown option nulable. Did you mean "nullable"?',
+    },
+  ];
+}
+
+function writePositionedModelFixture(sourceDir, body) {
+  mkdirSync(join(sourceDir, "invalid"), { recursive: true });
+  writeFileSync(join(sourceDir, "Main.hx"), [
+    "import invalid.BadTodo;",
+    "",
+    "class Main {",
+    "\tstatic function main() {",
+    "\t\tSys.println(BadTodo == null);",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "invalid", "BadTodo.hx"), [
+    "package invalid;",
+    "import models.Todo;",
+    "import models.User;",
+    "@:railsModel(\"bad_todos\")",
+    "class BadTodo extends rails.active_record.Base<BadTodo> {",
+    "\t@:railsColumn public var title:String;",
+    "\t@:railsColumn public var userId:Int;",
+    ...body,
+    "}",
+    "",
+  ].join("\n"));
+}
+
+function expectPositionedModelDiagnostics() {
+  for (const testCase of positionedModelDiagnosticCases()) {
+    const sourceDir = join(positionedDiagnosticsRoot, `${testCase.name}_src`);
+    writePositionedModelFixture(sourceDir, testCase.body);
+    expectInvalidCompile(
+      sourceDir,
+      join(positionedDiagnosticsRoot, `${testCase.name}_out`),
+      `Invalid model fixture ${testCase.name} compiled successfully.`,
+      testCase.diagnostic,
+      join("invalid", "BadTodo.hx") + `:${testCase.line}:`
+    );
+  }
+}
+
+// An extern @:railsModel class is a contract for a Rails-owned model. Its
+// associations and columns live in Ruby, so names that point at it are
+// accepted as written and reach the generated Ruby unchanged.
+function expectExternAssociationTargetAccepted() {
+  const sourceDir = join(positionedDiagnosticsRoot, "extern_target_src");
+  const rubyOutputDir = join(positionedDiagnosticsRoot, "extern_target_out");
+  mkdirSync(join(sourceDir, "adopted"), { recursive: true });
+  writeFileSync(join(sourceDir, "Main.hx"), [
+    "import adopted.Note;",
+    "",
+    "class Main {",
+    "\tstatic function main() {",
+    "\t\tSys.println(Note == null);",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "adopted", "LegacyAccount.hx"), [
+    "package adopted;",
+    "",
+    "@:native(\"LegacyAccount\")",
+    "@:railsModel(\"legacy_accounts\")",
+    "extern class LegacyAccount extends rails.active_record.Base<LegacyAccount> {}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "adopted", "Note.hx"), [
+    "package adopted;",
+    "",
+    "@:railsModel(\"notes\")",
+    "class Note extends rails.active_record.Base<Note> {",
+    "\t@:railsColumn public var legacyAccountId:Int;",
+    "\t@:belongsTo({foreignKey: \"legacyAccountId\", inverseOf: \"notes\"})",
+    "\tpublic var legacyAccount:rails.ActiveRecord.BelongsTo<LegacyAccount>;",
+    "\t@:hasMany({foreignKey: \"noteId\", inverseOf: \"note\"})",
+    "\tpublic var accounts:rails.ActiveRecord.HasMany<LegacyAccount>;",
+    "}",
+    "",
+  ].join("\n"));
+  let compiled = false;
+  for (const reflaxeSrc of reflaxeCandidates) {
+    if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
+      continue;
+    }
+    run("haxe", [
+      "-D",
+      `ruby_output=${rubyOutputDir}`,
+      "-D",
+      "reflaxe_runtime",
+      "-D",
+      "reflaxe_ruby_rails",
+      "-cp",
+      join(root, "src"),
+      "-cp",
+      sourceDir,
+      "-cp",
+      reflaxeSrc,
+      "--macro",
+      "reflaxe.ruby.CompilerBootstrap.Start()",
+      "--macro",
+      "reflaxe.ruby.CompilerInit.Start()",
+      "-main",
+      "Main",
+    ]);
+    compiled = true;
+    break;
+  }
+  if (!compiled) {
+    console.error("Unable to find Reflaxe source for the extern association target check.");
+    process.exit(1);
+  }
+  const note = readFileSync(join(rubyOutputDir, "app", "models", "note.rb"), "utf8");
+  for (const expected of [
+    'belongs_to :legacy_account, foreign_key: "legacy_account_id", inverse_of: :notes',
+    'has_many :accounts, foreign_key: "note_id", inverse_of: :note',
+  ]) {
+    if (!note.includes(expected)) {
+      console.error(`Extern association target output is missing: ${expected}`);
+      process.exit(1);
+    }
+  }
+}
+
+// `expectedLocation` is the `file:line:` prefix Haxe prints for the diagnostic.
+// A model mistake must be reported at the user's source, never as an
+// "Uncaught exception" macro stack trace that starts in the RailsHx std.
+function expectInvalidCompile(sourceDir, rubyOutputDir, successMessage, expectedDiagnostic, expectedLocation = null) {
   let sawCandidate = false;
   for (const reflaxeSrc of reflaxeCandidates) {
     if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
@@ -2832,6 +3105,21 @@ function expectInvalidCompile(sourceDir, rubyOutputDir, successMessage, expected
       process.stderr.write(result.stderr);
       console.error(`Invalid ActiveRecord compile failed without expected diagnostic: ${expectedDiagnostic}`);
       process.exit(1);
+    }
+    if (output.includes("Uncaught exception")) {
+      process.stdout.write(result.stdout);
+      process.stderr.write(result.stderr);
+      console.error(`Invalid ActiveRecord compile reported an uncaught macro exception instead of a positioned diagnostic: ${expectedDiagnostic}`);
+      process.exit(1);
+    }
+    if (expectedLocation !== null) {
+      const diagnosticLine = output.split("\n").find((line) => line.includes(expectedDiagnostic)) ?? "";
+      if (!diagnosticLine.includes(expectedLocation)) {
+        process.stdout.write(result.stdout);
+        process.stderr.write(result.stderr);
+        console.error(`Invalid ActiveRecord diagnostic is not positioned at ${expectedLocation}: ${expectedDiagnostic}`);
+        process.exit(1);
+      }
     }
     return;
   }

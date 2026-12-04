@@ -413,10 +413,9 @@ Limits of this table:
   inside about eight lines of overload-resolution context.
 - Some are plain Haxe type errors with no Rails hint, for example the missing
   route helper. The fix (regenerate the route externs) is not in the message.
-- Errors in model metadata (`@:validates`, `@:belongsTo` options) are reported
-  as an uncaught macro exception with a stack trace today, not at the field
-  (`haxe_ruby-jlqg.65`).
-- `inverseOf` names are not validated yet.
+- Association options that name another model (`inverseOf`, `source`, a
+  has-many `foreignKey`) are checked only when the target is a RailsHx model.
+  A target declared as an `extern` Rails-owned model is accepted as written.
 - A model column cannot be backed by a Haxe enum yet (`haxe_ruby-5ef1.18`).
   Exhaustive `switch` helps Haxe domain code, not ActiveRecord columns.
 
@@ -719,9 +718,8 @@ plain Rails app.
   [Agent Workflow](agent-workflow.md).
 - Diagnostics are text. There are no stable error codes and no JSON output yet
   (`haxe_ruby-5ef1.16`).
-- Some failures are plain Haxe type errors without a Rails hint. Some model
-  metadata errors print a macro stack trace instead of a source position
-  (`haxe_ruby-jlqg.65`).
+- Some failures are plain Haxe type errors without a Rails hint
+  (`haxe_ruby-5ef1.15`).
 - Server backtraces point to generated Ruby or ERB, not to Haxe
   (`haxe_ruby-5ef1.5`).
 - A compile takes seconds, not milliseconds. See [Performance](performance.md).
@@ -950,9 +948,8 @@ Use these wording rules:
 - Say **“readable and Rails-shaped”**, not “looks hand-written.”
 - Say **“closed states in Haxe domain code”** until enum-backed model columns
   exist (`haxe_ruby-5ef1.18`).
-- Say **“supported mistakes fail at compile time”**, not “every diagnostic has
-  a source position”: some model-macro errors are stack traces today
-  (`haxe_ruby-jlqg.65`).
+- Say **“supported mistakes fail at compile time”**, not “every Rails mistake
+  fails at compile time”: the checks cover the documented surface.
 - Say **“distributed through GitHub Releases”**, not “on RubyGems” or “on
   Haxelib.”
 - Say **“verified on Ubuntu x86_64 with SQLite”** next to any platform claim.

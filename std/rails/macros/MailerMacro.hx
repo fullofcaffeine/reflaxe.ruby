@@ -282,10 +282,14 @@ class MailerMacro {
 						validateExternalTemplateExists(value, path.pos);
 						normalizeRenderPath(value);
 					case _:
-						throw "MailerMacro expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument.";
+						Context.error("MailerMacro expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument.",
+							template.pos);
+						"";
 				}
 			case _:
-				throw "MailerMacro expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument.";
+				Context.error("MailerMacro expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument.",
+					template.pos);
+				"";
 		}
 	}
 
@@ -323,7 +327,7 @@ class MailerMacro {
 
 	static function validateLocalsObject(locals:Expr):Void {
 		if (localsFields(locals).length == 0) {
-			throw "MailerMacro locals must include at least one typed field.";
+			Context.error("MailerMacro locals must include at least one typed field. Pass an object literal such as {user: user}.", locals.pos);
 		}
 	}
 
@@ -389,7 +393,9 @@ class MailerMacro {
 	static function extractString(expr:Expr, message:String):String {
 		return switch (expr.expr) {
 			case EConst(CString(value, _)): value;
-			case _: throw message;
+			case _:
+				Context.error(message, expr.pos);
+				"";
 		}
 	}
 
