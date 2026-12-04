@@ -550,11 +550,15 @@ src_haxe/
 The default `ruby_first` contract is usually the right fit for Rails apps:
 
 ```hxml
--D ruby_output=app/haxe_gen
+-D ruby_output=.
 -D reflaxe_runtime
 -D reflaxe_ruby_rails
 -D reflaxe_ruby_profile=ruby_first
 ```
+
+`ruby_output` is the Rails app root. The compiler writes Rails classes to
+`app/models`, `app/controllers` and the other Rails directories, and other
+Haxe classes to `app/lib/railshx/generated`.
 
 Use `portable` intentionally for shared-library and std-parity builds:
 

@@ -12,7 +12,7 @@ const {
   writeFileSync,
 } = require("node:fs");
 const { dirname, join, relative, resolve } = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -22,6 +22,15 @@ const buildDir = join(exampleDir, "build");
 const tmpDir = join(exampleDir, "tmp");
 const compiledDir = join(tmpDir, "compiler");
 const compiledClientDir = join(tmpDir, "client");
+// The dev loop compiles the Ruby target through a managed `haxe --wait` server.
+// The lifecycle lives in lib/hxruby/compile_server.rb, the same code that the
+// packaged `hxruby:watch` tasks use; this script calls its command line.
+const compileServerScript = join(root, "lib", "hxruby", "compile_server.rb");
+const compileServerSessionEnv = "HXRUBY_COMPILE_SERVER_SESSION";
+let compileServerStarted = false;
+let compileServerStopped = false;
+let lastServerCompile = null;
+let clientCompileProcess = null;
 const appDir = join(buildDir, "rails");
 const releaseArchive = join(buildDir, "release", "todoapp_rails_release.tgz");
 const port = process.env.PORT ?? "3000";
@@ -52,7 +61,15 @@ switch (command) {
     runStreaming("bundle", ["exec", "ruby", "bin/rails", "server", "-b", bind, "-p", port], { cwd: appDir });
     break;
   case "watch":
-    watch();
+    watch().catch((error) => {
+      console.error(error.stack ?? error.message ?? String(error));
+      process.exit(error.status ?? 1);
+    });
+    break;
+  case "stop-server":
+    // `rake todoapp:dev` calls this on exit, in case the watcher never started.
+    // By hand it stops a server that a killed watcher left behind.
+    compileServer("stop");
     break;
   case "test":
     compileAndMaterialize();
@@ -81,37 +98,107 @@ function compileAndMaterialize() {
   console.log(`[todoapp] Rails app materialized at ${relative(root, appDir)}`);
 }
 
+function serverHaxeArgs(reflaxeSrc) {
+  return [
+    "-D",
+    `ruby_output=${compiledDir}`,
+    "-D",
+    "reflaxe_runtime",
+    "-D",
+    "reflaxe_ruby_rails",
+    // The canonical app opts in to the flow check: a `currentRequired` call in an action that no
+    // matching `beforeAction` guard covers is a compile error instead of a nil user at run time.
+    "-D",
+    "railshx_strict_required_filters",
+    "-cp",
+    join(root, "src"),
+    "-cp",
+    sourceDir,
+    "-cp",
+    reflaxeSrc,
+    "--macro",
+    "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro",
+    "reflaxe.ruby.CompilerInit.Start()",
+    "-main",
+    "Main",
+  ];
+}
+
+// Only the dev loop uses the compile server: the watcher itself, and a command
+// that runs inside a dev session. `rake todoapp:dev` sets the session id before
+// its `prepare`, so the watcher adopts the server that the initial build
+// warmed. Without a session id, `compile`, `prepare`, `test` and
+// `production-smoke` stay direct.
+function usesCompileServer() {
+  return command === "watch" || Boolean(process.env[compileServerSessionEnv]);
+}
+
+function compileServerConfig() {
+  const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
+  if (!reflaxeSrc) {
+    console.error("Unable to find a Reflaxe source tree for todoapp_rails.");
+    process.exit(1);
+  }
+  process.env[compileServerSessionEnv] ??= `${process.pid}-${Date.now()}`;
+  return JSON.stringify({
+    name: "server",
+    root,
+    args: serverHaxeArgs(reflaxeSrc),
+    state_dir: join(tmpDir, "hxruby"),
+    // The app sources live inside the repository, so the compiler sources
+    // whose change must restart the server are named here.
+    source_root: root,
+    identity_paths: [join(root, "src"), join(root, "std"), reflaxeSrc],
+    session: process.env[compileServerSessionEnv],
+    owner_pid: process.pid,
+  });
+}
+
+function compileServer(action, extraArgs = []) {
+  return spawnSync("ruby", [compileServerScript, action, "--config", compileServerConfig(), ...extraArgs], { cwd: root, stdio: "inherit" });
+}
+
+function stopCompileServer() {
+  if (compileServerStopped) {
+    return;
+  }
+  compileServerStopped = true;
+  compileServer("stop");
+}
+
+function compileHaxeThroughServer() {
+  if (!compileServerStarted) {
+    compileServerStarted = true;
+    compileServer("start");
+  }
+  const resultPath = join(tmpDir, "hxruby", `compile-result-${process.pid}.json`);
+  const result = compileServer("compile", ["--result", resultPath]);
+  lastServerCompile = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, "utf8")) : null;
+  rmSync(resultPath, { force: true });
+  if (result.status !== 0) {
+    const error = new Error(`haxe failed with status ${result.status ?? 1}`);
+    error.status = result.status ?? 1;
+    if (command === "watch") {
+      throw error;
+    }
+    process.exit(error.status);
+  }
+  console.log(`[todoapp] Haxe compiled in ${lastServerCompile?.elapsed_ms ?? "?"} ms (${lastServerCompile?.label ?? "direct"})`);
+}
+
 function compileHaxe() {
   rmSync(compiledDir, { force: true, recursive: true });
+  if (usesCompileServer()) {
+    compileHaxeThroughServer();
+    return;
+  }
   for (const reflaxeSrc of reflaxeCandidates) {
     if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
       continue;
     }
 
-    const result = run("haxe", [
-      "-D",
-      `ruby_output=${compiledDir}`,
-      "-D",
-      "reflaxe_runtime",
-      "-D",
-      "reflaxe_ruby_rails",
-      // The canonical app opts in to the flow check: a `currentRequired` call in an action that no
-      // matching `beforeAction` guard covers is a compile error instead of a nil user at run time.
-      "-D",
-      "railshx_strict_required_filters",
-      "-cp",
-      join(root, "src"),
-      "-cp",
-      sourceDir,
-      "-cp",
-      reflaxeSrc,
-      "--macro",
-      "reflaxe.ruby.CompilerBootstrap.Start()",
-      "--macro",
-      "reflaxe.ruby.CompilerInit.Start()",
-      "-main",
-      "Main",
-    ], { allowFailure: true });
+    const result = run("haxe", serverHaxeArgs(reflaxeSrc), { allowFailure: true });
 
     if (result.status === 0) {
       console.log(`[todoapp] Haxe compiled with ${relative(root, reflaxeSrc)}`);
@@ -131,6 +218,30 @@ function compileClientHaxe() {
   mkdirSync(compiledClientDir, { recursive: true });
   run("haxe", [join(exampleDir, "build-client.hxml")]);
   console.log("[todoapp] Haxe client JS compiled.");
+}
+
+// Watcher only: starts the Genes client compile without waiting, so that it
+// runs beside the Ruby compile. The two targets share no output and the client
+// compile is always a direct `haxe` run. Resolves with `{ status, output }`.
+function startClientCompile() {
+  rmSync(compiledClientDir, { force: true, recursive: true });
+  mkdirSync(compiledClientDir, { recursive: true });
+  return new Promise((resolvePromise) => {
+    const child = spawn("haxe", [join(exampleDir, "build-client.hxml")], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    clientCompileProcess = child;
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    const finish = (status) => {
+      clientCompileProcess = null;
+      resolvePromise({ status, output });
+    };
+    child.on("error", (error) => {
+      output += `${error.message}\n`;
+      finish(1);
+    });
+    child.on("close", (status) => finish(status ?? 1));
+  });
 }
 
 function materializeRailsApp() {
@@ -449,19 +560,34 @@ function productionSmoke() {
   console.log(`[todoapp] Production smoke passed; release archive: ${relative(root, releaseArchive)}`);
 }
 
-function watch() {
-  if (process.env.HXRUBY_WATCH_SKIP_INITIAL !== "1") {
-    compileAndMaterialize();
+async function watch() {
+  // The watcher owns the compile server: Ctrl-C, SIGTERM, SIGHUP and a normal
+  // exit all stop it. A signal that arrives during the Ruby compile is handled
+  // when that synchronous step returns.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(signal, () => {
+      clientCompileProcess?.kill();
+      stopCompileServer();
+      process.exit(signal === "SIGINT" ? 130 : 143);
+    });
   }
-  const intervalMs = watchMilliseconds("HXRUBY_WATCH_INTERVAL_MS", 200, false);
-  const debounceMs = watchMilliseconds("HXRUBY_WATCH_DEBOUNCE_MS", 100, true);
+  process.on("exit", stopCompileServer);
+  if (process.env.HXRUBY_WATCH_SKIP_INITIAL !== "1") {
+    await rebuild();
+  }
+  // One poll is a `stat` walk of the watched roots. A rebuild starts on the
+  // first poll after the debounce that sees no new change, so a single save
+  // starts its rebuild 100-200 ms after the write (it was 200-400 ms with the
+  // earlier 200 ms / 100 ms pair). A longer burst costs one extra rebuild.
+  const intervalMs = watchMilliseconds("HXRUBY_WATCH_INTERVAL_MS", 100, false);
+  const debounceMs = watchMilliseconds("HXRUBY_WATCH_DEBOUNCE_MS", 50, true);
   console.log(`[todoapp] Watching Haxe/RailsHx sources every ${intervalMs}ms with ${debounceMs}ms debounce. Use \`rake todoapp:dev\` to run Rails and this watcher together.`);
 
   let lastSnapshot = snapshot();
   let compiling = false;
   let pending = false;
   let deadline = 0;
-  setInterval(() => {
+  setInterval(async () => {
     const nextSnapshot = snapshot();
     if (nextSnapshot !== lastSnapshot) {
       lastSnapshot = nextSnapshot;
@@ -476,13 +602,39 @@ function watch() {
     compiling = true;
     console.log("[todoapp] Recompiling Haxe and refreshing generated Rails files.");
     try {
-      compileAndMaterialize();
+      await rebuild();
     } catch (error) {
       console.error(error.stack ?? error.message ?? String(error));
     } finally {
       compiling = false;
     }
   }, intervalMs);
+}
+
+// One watcher rebuild. The client compile runs beside the Ruby compile, so
+// the wall time is the longer of the two plus the copy into the Rails app. It
+// prints one line with the total time and how the Ruby target compiled.
+async function rebuild() {
+  const started = Date.now();
+  const client = startClientCompile();
+  let serverFailure = null;
+  try {
+    compileHaxe();
+  } catch (error) {
+    serverFailure = error;
+  }
+  const clientResult = await client;
+  if (serverFailure) {
+    throw serverFailure;
+  }
+  if (clientResult.status !== 0) {
+    process.stderr.write(clientResult.output);
+    throw new Error(`haxe build-client.hxml failed with status ${clientResult.status}`);
+  }
+  console.log("[todoapp] Haxe client JS compiled.");
+  materializeRailsApp();
+  console.log(`[todoapp] Rails app materialized at ${relative(root, appDir)}`);
+  console.log(`[todoapp] rebuilt in ${Date.now() - started} ms (${lastServerCompile?.label ?? "direct"})`);
 }
 
 function watchMilliseconds(name, fallback, allowZero) {
@@ -723,11 +875,15 @@ Commands:
   prepare   Compile, bundle, prepare the SQLite DB, and seed demo data.
   server    Start Rails at http://${bind}:${port}/.
   watch     Build once, then debounce Haxe/HHX rebuilds when sources change.
+            The Ruby target compiles through a managed haxe --wait server.
+  stop-server
+            Stop the watcher's compile server if one is still running.
   test      Compile, materialize, and run the Rails test suite.
   production-smoke
            Compile, test, zeitwerk-check, precompile assets, and archive.
 
 Environment:
   PORT=3001 BIND=0.0.0.0 HXRUBY_WATCH_INTERVAL_MS=250 HXRUBY_WATCH_DEBOUNCE_MS=100 rake todoapp:dev
+  HXRUBY_NO_SERVER=1 keeps every watcher compile a direct haxe run.
 `);
 }

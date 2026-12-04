@@ -8,6 +8,7 @@ require "shellwords"
 require "pathname"
 require "tempfile"
 require "digest"
+require "hxruby/compile_server"
 require "hxruby/development_watcher"
 require "hxruby/generators/adopt"
 require "hxruby/generators/app"
@@ -297,6 +298,30 @@ module HXRuby
       sh(env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", hxml].map(&:shellescape)).join(" "))
     end
 
+    # The compile server of the watch/dev commands for the server (Ruby)
+    # target. One-shot tasks never call this: they stay direct `haxe` runs.
+    # A session id in the environment lets `hxruby:dev` hand the server that
+    # its initial build warmed to its child watcher.
+    def managed_compile_server(hxml)
+      HXRuby::CompileServer.new(
+        name: "server",
+        root: Dir.pwd,
+        args: [hxml],
+        env: { "HXRUBY_GEM_ROOT" => gem_root },
+        # Classpaths outside the app are found from the resolved arguments.
+        # These two also cover a `-lib` that only haxelib can resolve.
+        identity_paths: %w[src std].map { |directory| File.join(gem_root, directory) }.select { |path| File.directory?(path) },
+        session: ENV[HXRuby::CompileServer::SESSION_ENV]
+      )
+    end
+
+    def compile_haxe_through(server, hxml)
+      result = server.compile
+      raise "haxe #{hxml} failed with status #{result.status}" unless result.success?
+
+      result
+    end
+
     def sync_routes
       mode = ENV.fetch("MODE", "auto")
       unless ["rails-owned", "haxe-owned", "auto"].include?(mode)
@@ -515,7 +540,16 @@ module HXRuby
 
     def start_with_watch
       previous_term_handler = Signal.trap("TERM") { raise Interrupt }
-      compile_haxe(ENV.fetch("HXRUBY_HXML", "build.hxml"))
+      $stdout.sync = true
+      # The initial server build goes through the compile server, so the first
+      # edit already gets a warm rebuild. The child watcher adopts this server
+      # through the session id and both processes stop it on exit.
+      ENV[HXRuby::CompileServer::SESSION_ENV] ||= HXRuby::CompileServer.new_session
+      hxml = ENV.fetch("HXRUBY_HXML", "build.hxml")
+      server = managed_compile_server(hxml)
+      server.start
+      initial = compile_haxe_through(server, hxml)
+      puts "[hxruby] built the server target in #{initial.elapsed_ms} ms (#{initial.label})"
       compile_client_haxe(ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml"))
       puts "[hxruby] Starting Rails and the change-aware RailsHx watcher. Press Ctrl-C to stop both."
       pids = [
@@ -527,29 +561,47 @@ module HXRuby
       puts "\n[hxruby] Stopping Rails and the RailsHx watcher."
       pids&.each { |pid| stop_process_group(pid) }
     ensure
+      server&.stop
       Signal.trap("TERM", previous_term_handler) if previous_term_handler
     end
 
+    # Runs the watcher and owns the compile server of the server target for
+    # as long as it runs. Ctrl-C, SIGTERM and SIGHUP all leave through the
+    # `ensure`, which kills the server's process group.
     def watch_projects(names)
-      targets = names.map { |name| development_watch_target(name) }
+      # Rebuild lines must appear when they happen, also in a pipe or a log file.
+      $stdout.sync = true
+      previous_handlers = (%w[TERM HUP] & Signal.list.keys).to_h { |signal| [signal, Signal.trap(signal) { raise Interrupt }] }
+      server = names.include?(:server) ? managed_compile_server(ENV.fetch("HXRUBY_HXML", "build.hxml")) : nil
+      targets = names.map { |name| development_watch_target(name, server) }
       watcher = HXRuby::DevelopmentWatcher.new(
         targets: targets,
         interval: ENV.fetch("HXRUBY_WATCH_INTERVAL", HXRuby::DevelopmentWatcher::DEFAULT_INTERVAL),
         debounce: ENV.fetch("HXRUBY_WATCH_DEBOUNCE", HXRuby::DevelopmentWatcher::DEFAULT_DEBOUNCE)
       )
+      server&.start
       watcher.run(initial_compile: !truthy?(ENV["HXRUBY_WATCH_SKIP_INITIAL"]))
     rescue HXRuby::DevelopmentWatcher::Error => error
       abort("[hxruby:watch] #{error.message}")
+    rescue Interrupt
+      nil
+    ensure
+      server&.stop
+      previous_handlers&.each { |signal, handler| Signal.trap(signal, handler) }
     end
 
-    def development_watch_target(name)
+    def development_watch_target(name, server = nil)
       case name
       when :server
         hxml = ENV.fetch("HXRUBY_HXML", "build.hxml")
-        compile = -> { compile_haxe(hxml) }
+        compile = server ? -> { compile_haxe_through(server, hxml) } : -> { compile_haxe(hxml) }
       when :client
         hxml = ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml")
-        compile = -> { compile_client_haxe(hxml) }
+        # The Genes client target is not served: see docs/railshx-development-loop.md.
+        compile = lambda do
+          compile_client_haxe(hxml)
+          HXRuby::CompileServer.direct_result("the client target always compiles directly")
+        end
       else
         raise HXRuby::DevelopmentWatcher::Error, "unknown Haxe watch target #{name.inspect}"
       end
@@ -575,8 +627,21 @@ module HXRuby
       Process.spawn(command, pgroup: true)
     end
 
+    # Waits until Rails or the watcher exits. It waits for these two pids
+    # only: the compile server is also a child of this process, and its exit
+    # (a crash that the watcher recovers from) must not end the dev session.
     def wait_for_processes(pids)
-      Process.wait2(-1)
+      finished = Queue.new
+      pids.each do |pid|
+        Thread.new do
+          Process.wait(pid)
+        rescue Errno::ECHILD
+          nil
+        ensure
+          finished << pid
+        end
+      end
+      finished.pop
     ensure
       pids.each { |pid| stop_process_group(pid) }
       pids.each do |pid|

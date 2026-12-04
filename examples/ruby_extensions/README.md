@@ -1,18 +1,69 @@
 # Ruby Extension Interop Example
 
-This example shows RubyHx extension interop from simple to more advanced adoption shapes.
+This example shows how Haxe types Ruby's `include`, `extend` and monkey
+patches. It starts with existing Ruby code that Haxe only describes, and ends
+with modules and classes that Haxe owns.
 
-Run it through the smoke gate:
+## The Mistake It Prevents
+
+A call to a mixed-in or patched method that the receiver does not have.
+
+In plain Ruby, that is a `NoMethodError` when the line runs. (This is general
+Ruby knowledge. This repository does not test it.)
+
+Try it: in `main`, change `legacy.slug()` to `legacy.slugg()`. The compile
+fails:
+
+```text
+LegacyPost has no field slugg (Suggestion: slug)
+```
+
+## Scenarios
+
+`Main.hx` numbers its scenarios 1 to 11 in comments.
+
+1. `SluggableInstance`: a typed contract for an existing Ruby module that adds
+   instance methods (`include Sluggable`).
+2. `SlugSearchClassMethods`: a typed contract for an existing Ruby module that
+   adds class methods (`extend SlugSearch`). `findBySlug` keeps its Ruby name
+   `find_by_slug` through `@:native`.
+3. `LegacyPost`: an extern for a Ruby-owned class that already includes and
+   extends those modules. No Ruby file is generated for it.
+4. `PureHaxeDecoratedInstance` and `PureHaxeDecoratedClassMethods`: contracts
+   for a Ruby module that a Haxe-owned class will use.
+5. `HaxeOwnedPost`: a Haxe-owned class that emits `include Decorated` and
+   `extend Decorated`. The injected members are type stubs and have no method
+   body in the generated class.
+6. `HaxeAuthoredDecorated`: a Ruby module written in Haxe with `@:rubyModule`,
+   then included.
+7. `HaxeAuthoredClassMethods`: a Ruby module written in Haxe, then extended.
+   `HaxeModulePost` uses both.
+8. `RawDecoratedInstance`: a mixin contract used by the raw-backed class below.
+9. `HaxeRawBackedPost`: one `__ruby__` call behind a typed method, allowed by
+   `@:rubyAllowRaw` on that class only.
+10. `StringMonkeyPatch` (in `StringMonkeyPatch.hx`): a `@:rubyPatch(String)`
+    contract. With `using StringMonkeyPatch`, `"text".headline()` type-checks
+    and emits a direct call on the String.
+11. `HaxeOnlyLibrary`: a class with no Ruby support file and no raw Ruby.
+
+## Limits
+
+- The Ruby side (`support/extensions.rb`) is not in this directory.
+  `scripts/ci/ruby-extensions-smoke.js` writes it, so run the example through
+  the smoke test.
+- A Haxe-owned class such as `HaxeOwnedPost` is a normal Ruby class, but it
+  also carries the `__hx_name`/`__hx_fields` reflection shell. `__hx_fields`
+  lists the erased stubs by name.
+- There is no `@:rubyPrepend` scenario and no `@:rubyConcern` scenario here.
+
+## Run It
 
 ```bash
 npm run test:ruby-extensions
 ```
 
-## Scenarios
+The reviewed output is in `test/snapshots/m1/ruby_extensions`.
 
-1. Existing Ruby library, gradual wrapper: `LegacyPost` is an extern for a Ruby-owned class. `SluggableInstance` and `SlugSearchClassMethods` describe methods provided by existing Ruby modules. Haxe can call `legacy.slug()` and `LegacyPost.findBySlug(...)` with types, while Ruby ownership stays untouched.
-2. Haxe-only library: `HaxeOnlyLibrary` is authored only in Haxe and emitted as normal Ruby. Ruby callers can require and call the generated constant as ordinary Ruby.
-3. Haxe-owned class with Ruby mixins: `HaxeOwnedPost` is authored in Haxe and emits normal `include Decorated` / `extend Decorated`. Haxe gets typed members from extension contracts; generated Ruby does not contain fake stub methods.
-4. Haxe plus explicit raw Ruby island: `HaxeRawBackedPost` is marked `@:rubyAllowRaw` and keeps a small `__ruby__` call behind a typed public method. Use this only for Ruby-specific metaprogramming that is not covered by typed std/compiler APIs yet.
-
-For more patterns, including metaprogramming-heavy libraries and generator-assisted contracts, see [`docs/ruby-extension-interop.md`](../../docs/ruby-extension-interop.md).
+For more patterns, including metaprogramming-heavy libraries and
+generator-assisted contracts, see
+[`docs/ruby-extension-interop.md`](../../docs/ruby-extension-interop.md).

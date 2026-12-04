@@ -29,7 +29,9 @@ RubyHx lets a team opt into those properties without moving the application to
 a non-Ruby runtime or requiring Ruby to remain its main authoring language:
 
 - Haxe supplies static types, inference, algebraic enums, pattern matching,
-  macros, editor tooling, and multiple compilation targets.
+  macros, editor tooling, and multiple compilation targets. Closed states
+  apply to Haxe domain code today; enum-backed model columns are tracked as
+  `haxe_ruby-5ef1.18`.
 - RubyHx lowers that program to inspectable Ruby and models Ruby blocks,
   keywords, modules, mixins, patched receivers, exceptions, gems, and stdlib
   APIs through typed contracts.
@@ -55,6 +57,10 @@ result stays in the Ruby ecosystem.
 - **RailsHx** is the Rails layer built on that same compiler pipeline.
 - **`hxruby`** is the Ruby gem/tooling namespace used for runtime helpers,
   generators, and Rails tasks.
+- **HHX** is the typed markup syntax for Rails views. It is written inside
+  Haxe source and compiles to ERB.
+- **Genes** is the JavaScript generator that the RailsHx browser lane uses.
+  RailsHx vendors upstream Genes `0.4.14`, which emits classic ES modules.
 
 RubyHx must remain useful without Rails. RailsHx must remain Rails-native rather
 than becoming a separate backend or application runtime.
@@ -103,6 +109,321 @@ That boundary may be one critical component, a new bounded context, a shared
 domain package, a Rails engine, or an entire application. The rest can remain
 Ruby, or Haxe can be the default for new owned source.
 
+## What Goes Wrong In Plain Rails, And What RailsHx Catches
+
+Rails is productive because it resolves names by convention at run time. A
+column, a param key, a route helper, a partial path, and a template local are
+all strings or symbols until the line runs. A test or a request finds a wrong
+name. The compiler does not, because there is no compiler.
+
+RailsHx keeps the conventions and checks the names. The examples below use
+real source from [`examples/todoapp_rails`](../examples/todoapp_rails) and
+[`examples/active_job`](../examples/active_job). The emitted code is quoted
+from the committed snapshots under `test/snapshots/m1/`, which
+`npm run test:snapshots` compares on every change.
+
+The "plain Rails" lines show the usual hand-written form. Statements about how
+plain Rails fails are general Rails knowledge. They are not tests in this
+repository.
+
+### One schema fact, used everywhere
+
+The model declares its columns once
+([`models/Todo.hx`](../examples/todoapp_rails/src/models/Todo.hx)):
+
+```haxe
+@:railsModel("todos")
+@:railsTimestamps
+class Todo extends rails.active_record.Base<Todo> {
+	@:railsColumn({index: true})
+	public var title:String;
+
+	@:railsColumn({defaultValue: false})
+	public var isCompleted:Bool;
+
+	@:railsColumn({index: true})
+	public var userId:Int;
+
+	@:belongsTo({optional: false, foreignKey: "userId", inverseOf: "todos"})
+	public var user:rails.ActiveRecord.BelongsTo<User>;
+}
+```
+
+A build macro generates `Todo.f.title`, `Todo.f.isCompleted`, and `Todo.a.user`
+from those fields. Queries, forms, strong params, and request tests take these
+references, so they cannot name a column that the model does not have.
+
+### Query
+
+Plain Rails:
+
+```ruby
+Todo.where(is_completed: false, user_id: current_user.id).includes(:user).order(title: :asc).limit(10).to_a
+```
+
+RailsHx
+([`TodosController.hx`](../examples/todoapp_rails/src/controllers/TodosController.hx)):
+
+```haxe
+var todos = Todo.where({isCompleted: false, userId: currentUser.id})
+	.includes(Todo.a.user)
+	.order(Todo.f.title.asc())
+	.limit(10)
+	.toArray();
+```
+
+Emitted Ruby:
+
+```ruby
+todos = Todo.where(is_completed: false, user_id: current_user.id).includes(:user).order(title: :asc).limit(10).to_a()
+```
+
+The emitted chain is the plain Rails chain. The Haxe source adds three checks:
+the keys of `where` must be `Todo` columns, each value must have the column
+type, and `order` and `includes` accept only references that belong to `Todo`.
+The canonical API has no `where("raw sql")` overload; raw SQL is a named escape
+hatch under the [SQL string policy](railshx-sql-string-policy.md).
+
+### Strong params
+
+Plain Rails:
+
+```ruby
+attrs = params.require(:todo).permit(:title, :notes)
+```
+
+RailsHx (same controller):
+
+```haxe
+var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.notes]);
+```
+
+Emitted Ruby:
+
+```ruby
+attrs = self.params().require("todo").permit([:title, :notes])
+```
+
+In plain Rails, a typo in the permit list does not fail. Rails filters out the
+key that is not permitted, and the value is missing later. In RailsHx the list
+is made of field references, so a typo or a field of another model stops the
+compile.
+
+### Form
+
+RailsHx
+([`views/TodoFormView.hx`](../examples/todoapp_rails/src/views/TodoFormView.hx),
+trimmed):
+
+```haxe
+return <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey} local class=${TodoHooks.formClass}>
+	<field_label name=${Todo.f.title}>What should ship next?</field_label>
+	<search_field name=${Todo.f.title} placeholder="Write the HHX form DSL" required />
+	<submit type="submit">Add task</submit>
+</form_with>;
+```
+
+Emitted ERB (`app/views/todos/_typed_form.html.erb`, trimmed):
+
+```erb
+<%= form_with url: todos_path(), scope: :todo, local: true, class: "todo-form" do |form| %>
+	<%= form.label :title, "What should ship next?" %>
+	<%= form.search_field :title, placeholder: "Write the HHX form DSL", required: true %>
+	<%= form.submit "Add task", type: "submit" %>
+<% end %>
+```
+
+The form, the permit list, and the request test all take the field from
+`Todo.f.title`. In plain Rails these are three separate `:title` symbols in
+three files.
+
+### Routes
+
+RailsHx
+([`routes/AppRoutes.hx`](../examples/todoapp_rails/src/routes/AppRoutes.hx),
+trimmed):
+
+```haxe
+@:railsRoutes
+class AppRoutes {
+	static final routes = {
+		root(to(TodosController, index));
+		resources(Todo, TodosController, {only: [index, create]}, {
+			member({
+				patch("complete", to(TodosController, complete));
+			});
+		});
+	};
+}
+```
+
+Emitted `config/routes.rb` (trimmed):
+
+```ruby
+root "todos#index"
+resources :todos, controller: "todos", only: [:index, :create] do
+  member do
+    patch "complete", to: "todos#complete"
+  end
+end
+```
+
+`to(TodosController, complete)` must name a real action. Rails still names the
+route helpers: RailsHx runs `rails routes` and generates typed externs such as
+`Routes.completeTodoPath(id)` from that output, so a missing helper or a
+missing `id` argument fails the compile.
+
+### Migration
+
+RailsHx
+([`migrations/UpdateTodos.hx`](../examples/todoapp_rails/src/migrations/UpdateTodos.hx),
+trimmed):
+
+```haxe
+AddColumnIfNotExists("todos", "priority", IntegerColumn({nullable: false, defaultValue: 0})),
+AddIndex("todos", "priority", {unique: false, name: "index_todos_on_priority"}),
+```
+
+Emitted `db/migrate/20260101000001_update_todos.rb` (trimmed):
+
+```ruby
+add_column :todos, :priority, :integer, null: false, default: 0, if_not_exists: true
+add_index :todos, :priority, name: "index_todos_on_priority"
+```
+
+The compiler checks each operation against the model metadata named in
+`knownModels` and against earlier operations in the same migration. Rails
+still runs the migration with `bin/rails db:migrate`. Table and column names in
+migration operations are strings today; the check is what makes them safe.
+
+### Job
+
+RailsHx
+([`jobs/SendWelcomeEmailJob.hx`](../examples/active_job/jobs/SendWelcomeEmailJob.hx),
+trimmed):
+
+```haxe
+@:railsJob
+class SendWelcomeEmailJob extends rails.active_job.Base {
+	static final lifecycle = {
+		queueAs("mailers");
+		retryOn(StandardError, {waitSeconds: 5, attempts: 3});
+	}
+
+	public function perform(userId:Int, email:String):Void { /* ... */ }
+}
+
+// A caller:
+SendWelcomeEmailJob.performLater(42, "reader@example.test");
+```
+
+Emitted Ruby (trimmed):
+
+```ruby
+class SendWelcomeEmailJob < ActiveJob::Base
+  queue_as :mailers
+  retry_on StandardError, wait: 5.seconds, attempts: 3
+  def perform(user_id, email)
+```
+
+A macro generates `performLater` and `performNow` with the argument types of
+`perform`. Plain Ruby does not check job arguments when the job is enqueued.
+
+### Test
+
+RailsHx
+([`TodosHaxeRequestTest.hx`](../examples/todoapp_rails/src/test_haxe/controllers/TodosHaxeRequestTest.hx),
+trimmed):
+
+```haxe
+test("signed-in users can view their board", () -> {
+	IntegrationHelpers.signIn(UserAuth.scope, user);
+	assertNoDifference(() -> Todo.count(), () -> {
+		get(Routes.todosPath());
+		assertResponse(Status.ok);
+	});
+});
+```
+
+Emitted Minitest (trimmed):
+
+```ruby
+class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+  test "signed-in users can view their board" do
+    sign_in(:user, user)
+    assert_no_difference(-> { Todo.count() }) do
+      get(self.todos_path())
+      assert_response(:ok)
+    end
+```
+
+The test reuses the route helpers, model fields, and auth scope of the
+application. Hand-written Ruby tests stay valid; both kinds run under
+`bin/rails test`.
+
+### Rails runtime error → RailsHx compile error
+
+Every message in the right-hand column is real compiler output from Haxe
+`4.3.7` at the commit that added this section. Long type names are shortened
+with `…`; nothing else is changed. The "Source" column says where the failing
+input comes from:
+
+- **Edit** means the named todoapp file with only the described edit, compiled
+  with the command below.
+- **Fixture** means a committed file.
+- **Gate** means that a CI script builds the failing input and asserts the
+  message.
+
+```bash
+haxe -D ruby_output=out/probe -D reflaxe_runtime -D reflaxe_ruby_rails \
+  -cp src -cp examples/todoapp_rails/src -cp vendor/reflaxe/src \
+  --macro "reflaxe.ruby.CompilerBootstrap.Start()" \
+  --macro "reflaxe.ruby.CompilerInit.Start()" -main Main
+```
+
+| Mistake | Plain Rails (general knowledge) | RailsHx compile error | Source |
+| --- | --- | --- | --- |
+| Column typo in `where` | `ActiveRecord::StatementInvalid` when the query runs | `{ userId : Null<Int>, isCompletd : Bool } has extra field isCompletd` | Edit: `isCompleted` → `isCompletd` in `TodosController.index` |
+| Wrong value type in `where` | Rails casts the value; no error | `String should be Null<Bool>` | Edit: `isCompleted: "yes"` |
+| `order` by a field of another model | `StatementInvalid` when the query runs | `models.User should be models.Todo` … `want: rails.active_record.Order<models.Todo>` | Edit: `.order(User.f.name.asc())` on a `Todo` relation |
+| Permit a field of another model | The key is filtered out; no error | `ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.` | Edit: `[Todo.f.title, User.f.name]`. Gate: `test:todoapp-rails` |
+| Unknown field in a form tag | An error at render time, or a wrong param name | `{ userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel` | Edit: `<search_field name=${Todo.f.titel}>` in `TodoFormView` |
+| Typo in a template local | `NameError` when the template renders | `views.TodoFormLocals has no field currentUserNam (Suggestion: currentUserName)` | Edit: `${locals.currentUserNam}` in `TodoFormView` |
+| Wrong closing tag | ERB renders it; the browser repairs the HTML | `Mismatched closing tag: expected </p> but found </div>` | Edit: `</p>` → `</div>` in `TodoFormView` |
+| Partial called without a required local | `NameError` when the partial renders | `Object requires field todos` | Edit: `locals=${{items: locals.todos}}` in `TodoIndexView` |
+| Render without a required local | `NameError` when the template renders | `ViewMacro.renderTemplate locals do not match the Template<TLocals> contract.` | Edit: remove `todoCount` in `TodosController.index`. Gate: `test:todoapp-rails` |
+| Route to a missing action | `AbstractController::ActionNotFound` at request time | `to references missing controller action "completeAll".` | Edit in `AppRoutes`. Gate: `test:routes-dsl` |
+| `only:` names a missing action | The route exists; the request fails | `resources only references missing controller action "destroy".` | Edit: `only: [index, destroy]` in `AppRoutes` |
+| Missing route helper | `NoMethodError` or `NameError` when the line runs | `Class<routes.Routes> has no field missingPath` | Edit: `Routes.missingPath()`. Gate: `test:todoapp-rails` |
+| Route helper without its `id` | `ActionController::UrlGenerationError` | `Not enough arguments, expected id:rails.routing.RouteParam` | Edit: `Routes.completeTodoPath()` |
+| `before_action` names a missing method | `NoMethodError` at request time | `before_action references missing controller method "loadTodoo".` | Edit: `beforeAction(loadTodoo, {})` |
+| Typo in a status name | An error when the action renders | `Abstract<rails.action_controller.Status> has no field notFund (Suggestion: notFound)` | Edit: `Status.notFund` |
+| Index on a missing column | `db:migrate` fails | `@:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.` | Edit in `UpdateTodos`. Gate: `test:todoapp-rails` |
+| Foreign key to a table created later | `db:migrate` fails on a database that enforces the key | `@:railsMigration foreign key target table "users" is created by migrations.BadCreateUsersLater at 20260101000008, after migrations.BadCreateTodosFirst at 20260101000007. Move the foreign key to a later migration or adjust timestamps.` | Gate: `test:todoapp-rails` (`expectMigrationForeignKeyOrderFailure`) |
+| Wrong job argument type | No check; the job fails or misbehaves in the worker | `String should be Int` … `For function argument 'userId'` | Gate: `test:active-job` (same shape) |
+| Unknown field in request-test params | The test posts a key that the app ignores | `RequestParams.model field "missing" is not a @:railsColumn field on Todo.` | Edit in `TodosHaxeRequestTest`. Gate: `test:todoapp-rails` |
+| Turbo Stream target id not in the view | The browser ignores the stream action | `@:railsDomTargets could not find static id="missing-room-rows" in this HHX view.` | Fixture: `test/hotwire_contract/invalid/hhx_missing`. Gate: `test:hotwire-contract` |
+| Reference to a missing Rails-owned ERB file | `ActionView::MissingTemplate` at render time | `StreamTarget.existing could not find Rails ERB template "rooms/missing" under app/views or rails/app/views.` | Fixture: `test/hotwire_contract/invalid/erb_missing`. Gate: `test:hotwire-contract` |
+| `switch` that omits an enum case | `case/in` raises `NoMatchingPatternError` at run time | `Unmatched patterns: Refunded` | A three-case Haxe enum with a two-case `switch` (plain Haxe typing) |
+
+Limits of this table:
+
+- Some errors come with extra lines. A `where` typo prints the useful line
+  inside about eight lines of overload-resolution context.
+- Some are plain Haxe type errors with no Rails hint, for example the missing
+  route helper. The fix (regenerate the route externs) is not in the message.
+- Errors in model metadata (`@:validates`, `@:belongsTo` options) are reported
+  as an uncaught macro exception with a stack trace today, not at the field
+  (`haxe_ruby-jlqg.65`).
+- The locals type of a template is written by the caller:
+  `(Template.of(TodoListView) : Template<TodoListLocals>)`. The compiler does
+  not derive it from the view yet, so a wrong ascription compiles
+  (`haxe_ruby-jlqg.64`).
+- `inverseOf` names are not validated yet.
+- A model column cannot be backed by a Haxe enum yet (`haxe_ruby-5ef1.18`).
+  Exhaustive `switch` helps Haxe domain code, not ActiveRecord columns.
+
 ## Why Haxe Fits The Job
 
 Haxe is statically typed, but it does not require every local expression to be
@@ -148,7 +469,10 @@ This moves several common view failures earlier:
   during Haxe type checking;
 - supported Rails helper tags validate argument types;
 - typed template, route, model-field, params-field, and component references
-  catch many rename and composition mistakes;
+  catch many rename and composition mistakes. One limit: the locals type of a
+  template reference is written by the caller today, as in
+  `(Template.of(TodoListView) : Template<TodoListLocals>)`. The compiler does
+  not yet derive it from the view (`haxe_ruby-jlqg.64`);
 - editors can complete and refactor locals, model values, helpers, components,
   and shared hooks instead of treating an ERB body as loosely connected text.
 
@@ -164,6 +488,101 @@ Browser tests remain necessary for HTML semantics, accessibility, CSS, Turbo,
 and runtime data that compilation cannot prove. See
 [Typed Views And HHX](railshx-typed-views.md) for the exact guarantees and
 limits.
+
+## One Language On Both Sides Of The Wire
+
+A Rails app with TypeScript has two type systems that meet at strings: DOM
+ids, data attributes, stream names, channel names, param keys, and JSON
+shapes. RailsHx lets one Haxe module own those names. In the todoapp, the same
+`TodoHooks.formClass` is used by the HHX view that renders the form, by the
+browser module that binds it, and by the generated constants that the
+Playwright suite imports. Rename it once, and all of them compile again or
+fail to compile.
+
+The output stays ordinary. The view emits ERB with `class: "todo-form"`. The
+browser module emits `querySelector("." + "todo-form")`. There is no client
+framework, no hydration, and no bundler: Genes emits split ES modules that
+Rails serves through importmap and Propshaft.
+
+One declaration, three consumers
+([`shared/ChatRoomHooks.hx`](../examples/todoapp_rails/src/shared/ChatRoomHooks.hx),
+trimmed):
+
+```haxe
+@:hotwireHooks
+class ChatRoomHooks {
+	static final stream:ChatRoomStream = "todoapp:chat";
+	static final target:DomId = TodoHooks.chatListId;
+	static final ready:Selector = "turbo-cable-stream-source[connected]";
+}
+```
+
+```haxe
+// views/ChatPanelView.hx (HHX, compiled to ERB)
+<turbo_stream_from stream=${ChatRoomContract.streamName()} />
+
+// controllers/ChatMessagesController.hx (compiled to Ruby)
+TurboStreams.broadcastPrependTo(ChatRoomContract.streamName(), ChatRoomContract.streamTarget(), ChatRoomContract.rowTemplate(),
+	ChatRoomContract.messageLocals(message));
+
+// e2e_haxe/TodoappBrowserSpec.hx (compiled to a Playwright spec)
+await(PW.see(page.locator(ChatRoomHooks.readySelector())).toBeVisible());
+```
+
+What ships:
+
+```erb
+<%= turbo_stream_from "todoapp:chat" %>
+```
+
+```ruby
+Turbo::StreamsChannel.broadcast_prepend_to("todoapp:chat", target: "railshx-chat-list", partial: "todos/chat_message", locals: {message: message})
+```
+
+```javascript
+page.locator("turbo-cable-stream-source[connected]")
+```
+
+| Concern | Rails + TypeScript (general knowledge) | RailsHx + Genes | Evidence |
+| --- | --- | --- | --- |
+| DOM hooks in the view, the client code, and the browser test | A copy of each string in each layer | One typed constant. A rename, an unknown hook, or a `DomId` passed where a `CssClass` is expected fails the compile. | `npm run test:todoapp-rails`, `npm run test:todoapp-playwright` |
+| Stream name, target, and partial locals | Convention | `@:hotwireContract` generates the three accessors from one declaration | `npm run test:hotwire-contract`, `npm run test:turbo-streams` |
+| ActionCable params and payload | Hand-written TypeScript types that mirror Ruby | Client subscribe and perform types derive from the server channel | `npm run test:action-cable` (compile and negative tests; not run in a browser) |
+| Validation and serialization | Written twice, or shared as a schema only | The same source compiled to Ruby and JavaScript, byte-identical on seven vectors | `npm run test:full-stack-shared-behavior` |
+| Async browser code | TypeScript toolchain plus a bundler | `@:async` and `await` become native ES modules; no bundler | `npm run test:examples-compile`, `npm run test:todoapp-playwright` |
+| Browser tests | TypeScript Playwright | TypeScript Playwright with generated hook constants, or Haxe-authored Playwright | `npm run test:haxe-playwright`, `npm run test:todoapp-playwright` |
+
+Two of those compile errors, as printed:
+
+```text
+shared.DomId should be shared.CssClass
+Class<shared.TodoHooks> has no field nopeClass (Suggestion: formClass)
+```
+
+Both come from one-line edits of todoapp source: `TodoHooks.classSelector(TodoHooks.todoListId)`
+in a controller, and `class=${TodoHooks.nopeClass}` in `TodoFormView`.
+
+Limits to keep next to this claim:
+
+- The hook types accept raw string literals. `classSelector("typo-class")`
+  compiles, and an HHX `class=` attribute accepts any string-like hook. The
+  honest claim is "renames and kind mix-ups in typed positions fail at compile
+  time", not "selectors cannot drift".
+- The todoapp shares names and contracts. It does not share validation or
+  serialization between server and browser; `examples/shared_domain` owns
+  that proof.
+- The typed ActionCable client is compile-checked. No browser test runs it.
+  The todoapp uses `<turbo_stream_from>`, which the browser lane does run.
+- The Haxe-authored Playwright lane is small: one Haxe test beside fourteen
+  TypeScript tests in the todoapp.
+- RailsHx uses a vendored upstream Genes `0.4.14`. It emits classic ES
+  modules. It does not emit TypeScript, type declarations, or React
+  components.
+- Browser source maps are not emitted today. The client build files pass
+  `-D source-map`, but this Genes version needs a different define
+  (`haxe_ruby-5ef1.14`).
+- The production lane precompiles assets and checks the release archive. It
+  does not drive a browser in production mode.
 
 ## Full-Stack Sharing Without A Shared-Code Trap
 
@@ -186,8 +605,10 @@ isomorphic. Additional domain enums, payloads, state transitions, or formatting
 rules need their own two-target vectors before they widen the maintained claim.
 
 The canonical RailsHx browser lane uses the Haxe JavaScript target with Genes
-installed as its custom emitter. Genes produces readable ES modules for Rails
-importmap/Propshaft instead of the stock Haxe emitter's flattened output. This
+installed as its custom emitter. RailsHx vendors upstream Genes `0.4.14`,
+which produces readable classic ES modules for Rails importmap/Propshaft
+instead of the stock Haxe emitter's flattened output. It does not emit
+TypeScript. This
 client build is separate from Reflaxe.Ruby and optional for Ruby-only programs.
 See [Client JavaScript And Genes](railshx-client-javascript.md).
 
@@ -207,6 +628,111 @@ The boundary should stay deliberate:
 “One language where it helps” is the benefit. “Everything must be isomorphic”
 is not the goal.
 
+## Compared With Typed Ruby And With Rails Plus TypeScript
+
+This section is general background about other tools. It is not evidence from
+this repository, and those tools change. Check their current documentation
+before you decide.
+
+**Sorbet, RBS with Steep, and Tapioca** add types to the Ruby you already
+have. You annotate methods with signatures, and Tapioca generates signatures
+for many Rails DSL methods. This is a real and mature option, and it needs no
+second language.
+
+| Question | Typed Ruby (Sorbet, RBS, Tapioca) | Rails plus TypeScript | RubyHx and RailsHx |
+| --- | --- | --- | --- |
+| What do you write? | Ruby plus signatures | Ruby on the server, TypeScript in the browser | Haxe and HHX; Ruby where you choose |
+| Does it need a compile step for the server? | No. The checker runs beside Ruby. | No | Yes |
+| Are ERB bodies and partial locals type-checked? | Not as part of the Ruby type check, as far as we know | No | Yes, for HHX views; see the limits above |
+| Are permit lists, forms, and migrations checked against the model columns? | Not in general | No | Yes, for the supported APIs |
+| Exhaustive sum types | Limited (sealed classes and enums with checked `case`) | Yes, in the browser code | Yes, in Haxe code |
+| Can server and browser share source? | No | No; they share schemas or generated clients | Yes, for selected portable code |
+| Size of the community and tooling | Large | Very large | Small |
+
+The honest reverse statement:
+
+- If your main need is signatures on existing Ruby, typed Ruby gets you there
+  with less change. It annotates the code you have. RubyHx asks you to write
+  new source in another language.
+- If your browser code is a large application of its own, TypeScript has far
+  more libraries, tools, and people. RailsHx browser code targets progressive
+  enhancement around Rails and Hotwire, not a single-page application.
+- These options combine. A Rails app can keep Sorbet or RBS on its Ruby, keep
+  TypeScript in the browser, and add RailsHx only for one bounded context.
+  RailsHx-generated Ruby does not carry Sorbet or RBS signatures today.
+
+What Haxe adds that the other two do not: macros that run compile-time checks
+inside the language, typed markup for server-rendered views, algebraic enums,
+and one language for server code, browser code, and tests.
+
+## Built For Coding Agents
+
+A coding agent that writes Rails works from memory of names: a column, a
+route helper, a partial path, a local. In plain Rails a wrong name fails when
+the line runs, if a test reaches it. In RailsHx the supported cases fail when
+the code compiles, with the file and the character range.
+
+### What holds today
+
+- **Names come from generated references.** `Todo.f.title`,
+  `Routes.todosPath()`, `Template.of(TodoListView)`, and
+  `ChatRoomContract.streamName()` exist only if the model field, the route,
+  the view class, and the contract exist. An invented name does not compile.
+- **Missing things fail closed.** A missing template file, a missing DOM id,
+  an unknown column in a migration, or a statement that the template compiler
+  would drop stops the build. These are real messages from the compiler:
+
+  ```text
+  @:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.
+  @:railsMigration foreign key target table "users" is created by migrations.BadCreateUsersLater at 20260101000008, after migrations.BadCreateTodosFirst at 20260101000007. Move the foreign key to a later migration or adjust timestamps.
+  StreamTarget.existing could not find Rails ERB template "rooms/missing" under app/views or rails/app/views.
+  @:railsDomTargets could not find static id="missing-room-rows" in this HHX view.
+  @:railsTemplateAst method body must be a single `return` of HHX markup. This statement would be dropped from the generated ERB, so the template could not see its result. Inline the expression into the markup, pass the value as a typed local, or move it to a static view helper.
+  to references missing controller action "completeAll".
+  String should be Int
+  ... For function argument 'userId'
+  ```
+
+  The best of them say what is wrong, why, and how to fix it. The table in
+  [What Goes Wrong In Plain Rails](#what-goes-wrong-in-plain-rails-and-what-railshx-catches)
+  names the source of each message.
+- **One check command.** `bundle exec rake hxruby:check` compiles the Haxe
+  source and syntax-checks the generated Ruby. `bundle exec rake hxruby:doctor`
+  reports the toolchain and the ownership manifest without changing files.
+- **The output can be reviewed.** Generated Rails files are Rails-shaped, and
+  they carry a `Generated by` header. A reviewer, human or agent, can read the
+  Ruby that will run.
+- **Generators are deterministic first.** Adoption and gem-layer generators
+  read schemas, routes, RBS, YARD, and Ruby source mechanically. Language-model
+  output is advisory: it must still compile and pass the same gates. See
+  [Gem Layers](railshx-gem-layers.md).
+- **The app carries its own instructions.** `hxruby:gen:app` writes an
+  `AGENTS.md` into the generated application
+  (`npm run test:rails-app-generator` asserts it).
+
+### The hypothesis
+
+We expect an agent to finish Rails tasks with fewer wrong-name failures and
+fewer repair cycles when the compiler rejects wrong names in seconds. This is
+a hypothesis. This repository has no measurement of agent results against a
+plain Rails app.
+
+### Known costs
+
+- Language models have seen much less Haxe than Ruby. Expect more syntax slips
+  in Haxe, and give the agent the rules in
+  [Agent Workflow](agent-workflow.md).
+- Diagnostics are text. There are no stable error codes and no JSON output yet
+  (`haxe_ruby-5ef1.16`).
+- Some failures are plain Haxe type errors without a Rails hint. Some model
+  metadata errors print a macro stack trace instead of a source position
+  (`haxe_ruby-jlqg.65`).
+- Server backtraces point to generated Ruby or ERB, not to Haxe
+  (`haxe_ruby-5ef1.5`).
+- A compile takes seconds, not milliseconds. See [Performance](performance.md).
+- No setting rejects `Dynamic` or `cast` in application code. The reference
+  app avoids them by convention.
+
 ## What Ordinary Ruby Output Means
 
 The compiler output is Ruby source that Ruby tools can parse and execute. The
@@ -216,11 +742,24 @@ and direct receiver calls when they preserve the selected profile contract.
 Generated Rails artifacts should look recognizable to a Rails developer and
 remain consumable by Ruby-owned code.
 
+Recognizable does not mean identical to hand-written code. The generated
+`todo.rb` of the reference app is an ordinary `ApplicationRecord` subclass with
+`belongs_to`, `validates`, and `before_validation`. It also has an
+`initialize(*args, **kwargs)` override, methods defined with empty
+parentheses, `if (self.title != nil)`, an explicit `return`, and
+`# haxe column` comments. The accurate words are "readable and Rails-shaped".
+
 “Ordinary Ruby” does not promise zero support code in every program. Some Haxe
 semantics need small, versioned `hxruby` helpers. Those helpers are explicit,
 packaged, tested, and subject to the same compatibility and security gates as
 the compiler. There is no alternate application runtime hidden underneath the
 generated Ruby.
+
+The amount of support code differs by target shape. Rails output is lean.
+Pure-Ruby output still carries more: a one-line hello world emits its `Main`
+class, Haxe standard-library shell files, and a loader, and `Main` carries
+`__hx_name` and `__hx_fields` reflection methods. Lead with the Rails output
+when you show the project, and say this plainly when you show pure Ruby.
 
 Readable generation matters for more than aesthetics. It supports code review,
 Ruby syntax validation, Rails autoloading, runtime diagnosis, gradual adoption,
@@ -271,28 +810,124 @@ adapters at the edges.
 These modes can coexist. A team does not need to decide between “all Ruby” and
 “all Haxe” before receiving value.
 
-## Honest Costs And Non-Goals
+## Trade-Offs And When Not To Use It
 
-RubyHx adds a compiler and build pipeline. Teams must learn enough Haxe to own
-the source, pin and upgrade the target, and include generated-artifact checks in
-CI and deployment. Generated-code debugging, stack-trace/source correlation,
-compile times, runtime performance, memory use, and editor workflows must be
-measured and documented rather than assumed.
+RubyHx adds a compiler and a build pipeline. These are the costs, stated as
+facts.
 
-Ruby metaprogramming can expose behavior that no static contract can infer
-perfectly. RubyHx should use deterministic metadata, conservative externs, and
-explicit reviewed escapes, not `Dynamic` everywhere or invented certainty.
-Some highly dynamic code will remain clearer in Ruby.
+- **Build step.** Every change to Haxe source needs a compile before Rails
+  sees it. One local sample of the reference app took 6 to 10 seconds for a
+  direct compile, and 1.3 to 2.0 seconds for each edit with a compile server
+  that the developer starts by hand. There is no managed incremental server
+  yet. See [Performance](performance.md).
+- **A second language.** The team must learn enough Haxe to own the source.
+  Haxe has no open classes and no `method_missing`, and a DSL must be valid
+  Haxe before a macro can read it. You still need Ruby, because the output,
+  the gems, and the backtraces are Ruby.
+- **Debugging.** Compile errors point to Haxe or HHX. Server backtraces point
+  to generated Ruby or ERB and are not mapped back to Haxe lines
+  (`haxe_ruby-5ef1.5`). `haxe.Exception.stack` is empty on Ruby. Browser
+  source maps are not emitted yet (`haxe_ruby-5ef1.14`). See
+  [Debugging](debugging.md).
+- **Metaprogramming-heavy gems.** A gem needs a typed contract before Haxe can
+  call it with checks: an extern, an RBS- or YARD-backed adoption, or a named
+  unchecked escape. Devise has a companion layer (DeviseHx). Most gems do not.
+  Some highly dynamic code stays clearer in Ruby.
+- **Support code in the output.** Rails output is lean: the reference app
+  emits 17 Ruby files and 13 ERB files from its server compile, with one
+  runtime helper file. Pure-Ruby output is heavier: a one-line hello world
+  emits its `Main` class plus Haxe standard-library shell files and a loader.
+  The `hxruby` runtime helpers are about 1,470 lines of Ruby.
+- **Generated code is not hand-written code.** It is readable and
+  Rails-shaped, but you will see explicit `self.`, `return`, method
+  parentheses, `# haxe column` comments, and an `initialize` override in
+  models.
+- **Verified platform.** CI verifies Ubuntu 24.04 on x86_64, MRI Ruby 3.3,
+  3.4, and 4.0, Rails 8.1.4.1, SQLite, and Chromium. Development on macOS
+  works in practice, but no CI lane proves it. Windows, ARM Linux, PostgreSQL,
+  and MySQL at run time are unverified. See the
+  [Compatibility Matrix](compatibility-matrix.md).
+- **Haxe version.** Haxe `4.3.7` only. Haxe 5 is not supported, and there is
+  no published plan for it.
+- **Distribution and ecosystem.** Packages are GitHub Release assets only.
+  They are not on RubyGems.org or the Haxelib registry. The project has one
+  maintainer. Haxe has far fewer libraries and answered questions than Ruby.
+- **Licence.** The compiler is GPL-3.0-only. The licence terms for generated
+  output and for the `hxruby` runtime files copied into it are not yet stated
+  (`haxe_ruby-z3lb.8`). If that question matters to you, wait for the answer.
 
-RubyHx also has a smaller authoring ecosystem than Ruby. It should leverage
-Ruby gems at runtime instead of recreating them, while reusable companion
-packages and generated app-local contracts improve typed consumption over time.
+The project does not promise that every Haxe library is Ruby-compatible, that
+every Ruby or Rails API already has a typed facade, that every shared function
+belongs on two targets, or that generated Ruby is byte-for-byte what a
+particular person would have written. Unsupported surfaces must fail clearly
+or stay outside the documented contract.
 
-The project does not promise that every Haxe library is Ruby-compatible, every
-Ruby/Rails API already has a typed facade, every shared function belongs on two
-targets, or generated Ruby is byte-for-byte what a particular human would have
-written. Unsupported surfaces must fail clearly or remain explicitly outside
-the documented contract.
+## Choose Plain Ruby Or Rails When
+
+- the application is small or short-lived;
+- the team does not want a second language or a build step;
+- the code is mostly glue over dynamic gems that have no typed contract;
+- you depend on changing code live in the console;
+- you need a platform or database that the matrix does not verify, and you
+  cannot verify it yourself;
+- the open licence question blocks you.
+
+RubyHx and RailsHx pay off when:
+
+- renames and schema changes are frequent;
+- views, params, and routes drift apart;
+- domain states should be closed enums with exhaustive handling;
+- server and browser must agree on names or on selected logic;
+- coding agents write much of the code, and you want a fast check on names.
+
+## How To Evaluate It
+
+1. **Read the output first.** Open
+   [`todos_controller.rb`](../test/snapshots/m1/todoapp_rails/app/controllers/todos_controller.rb)
+   and
+   [`_typed_form.html.erb`](../test/snapshots/m1/todoapp_rails/app/views/todos/_typed_form.html.erb).
+   Decide whether your team would accept this Ruby in review.
+2. **Compile the reference app.** Run the command in the README "Try It"
+   section. It needs Node.js and no Ruby.
+3. **Break it.** Rename a column in `models/Todo.hx`, or make a typo in
+   `TodosController.hx`, and read the error. Judge the messages yourself.
+4. **Run it.** `rake todoapp:start` prepares and starts the Rails app.
+   `npm run test:rails-integration` runs its Rails tests.
+5. **Try one boundary of your own.** Wrap one existing service or ERB partial
+   with a typed contract. Follow
+   [Gradual Adoption](railshx-gradual-adoption.md). Keep the Ruby as the
+   source of truth.
+6. **Check the limits against your needs.** Read the "Not yet" list in the
+   README, the [Compatibility Matrix](compatibility-matrix.md), and the
+   licence note above.
+
+## Is It For Me Today?
+
+| Your situation | Answer today |
+| --- | --- |
+| New Rails 8.1 app, SQLite or a database you will verify, team open to Haxe | Yes. Start from `examples/todoapp_rails` and the [tutorial](railshx-skeleton-and-todoapp-tutorial.md). |
+| Existing Rails app, one area with frequent rename or drift bugs | Yes, for that area. Keep the rest in Ruby. |
+| Ruby library or CLI where you want types | Yes, with support code in the output. See `examples/rubyhx_cli`. |
+| You need signatures on a large existing Ruby codebase | Typed Ruby (Sorbet or RBS) is the closer fit. |
+| Large single-page browser application | Keep TypeScript. RailsHx browser code targets Hotwire-style enhancement. |
+| You need Haxe 5, Windows, or a registry install | Not yet. |
+| You must know the licence of generated code now | Not yet (`haxe_ruby-z3lb.8`). |
+
+## Sibling Projects
+
+RubyHx is not the only Haxe compiler of this kind. Reflaxe.Elixir and its
+Phoenix layer, PhoenixHx, apply the same idea to Elixir and Phoenix: typed
+Haxe in, the host framework's own source out. RailsHx borrowed its typed
+markup design from that project. The two share ideas, not a runtime, and each
+is versioned on its own.
+
+This matters to a RubyHx reader for one reason: Haxe source is less tied to
+one target. The Reflaxe.Elixir repository contains an example,
+[`17-railshx-to-phoenixhx-todo`](https://github.com/fullofcaffeine/reflaxe.elixir/tree/main/examples/17-railshx-to-phoenixhx-todo),
+that ports the user-facing shape of the RailsHx todoapp to Phoenix. It is a
+port with Phoenix-native concepts, not a recompile of the same files, and its
+own README says that its browser check is a manual check, not required CI
+evidence. Treat it as an illustration, not as a portability guarantee.
 
 ## Maturity And Claim Policy
 
@@ -315,6 +950,19 @@ Use these wording rules:
   universal replacement for Ruby.”
 - Say **“stable `1.x` for the documented and tested surface”** and keep the
   support-matrix limits adjacent to broader production claims.
+- Say **“readable and Rails-shaped”**, not “looks hand-written.”
+- Say **“closed states in Haxe domain code”** until enum-backed model columns
+  exist (`haxe_ruby-5ef1.18`).
+- Say **“supported mistakes fail at compile time”**, not “every diagnostic has
+  a source position”: some model-macro errors are stack traces today
+  (`haxe_ruby-jlqg.65`).
+- Say **“distributed through GitHub Releases”**, not “on RubyGems” or “on
+  Haxelib.”
+- Say **“verified on Ubuntu x86_64 with SQLite”** next to any platform claim.
+- Present agent benefits as **mechanism plus hypothesis plus costs**, not as a
+  measured result.
+- Do not print a “latest version” number in prose. A release can ship from
+  every `main` push; link to GitHub Releases instead.
 
 Stable `1.0` is a compatibility and operating commitment, not a synonym for
 “many features.” Major 1 was approved only after the cross-dimensional gate in
@@ -348,6 +996,7 @@ Short form:
 - [Ruby Callable And Method ABI](ruby-callable-abi.md)
 - [Ruby Extension Interop](ruby-extension-interop.md)
 - [Ruby Profiles](profiles.md)
+- [Agent Workflow](agent-workflow.md)
 - [RailsHx Gradual Adoption](railshx-gradual-adoption.md)
 - [RailsHx Typed Views And HHX](railshx-typed-views.md)
 - [RailsHx Client JavaScript And Genes](railshx-client-javascript.md)

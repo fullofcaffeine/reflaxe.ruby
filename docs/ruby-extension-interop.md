@@ -337,10 +337,15 @@ These facades are still Ruby/Rails-owned APIs. Haxe provides the typed contract 
 - adding typed extension contracts to an extern;
 - generating a Haxe-owned class that emits normal `include` and `extend`;
 - authoring Haxe-owned Ruby modules with `@:rubyModule`;
-- statically verifying `@:rubyConcern` output for ActiveSupport::Concern-style modules;
 - consuming monkey-patched receiver methods through `@:rubyPatch` and Haxe `using`;
 - keeping injected Haxe type stubs out of generated Ruby;
 - using a small `@:rubyAllowRaw` type for a deliberately raw-backed method.
+
+The example has no `@:rubyConcern` and no `@:rubyPrepend` scenario.
+`npm run test:ruby-extensions` checks the `@:rubyConcern` output shape with a
+fixture that the smoke script writes (`expectConcernOutput` in
+`scripts/ci/ruby-extensions-smoke.js`), and `npm run test:rails-concerns` is
+the Rails-backed lane.
 
 Run:
 

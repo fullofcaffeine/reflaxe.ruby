@@ -16,8 +16,8 @@ Haxe / HHX / Haxe JS source
 RailsHx compiler and generators
         |
         v
-ordinary Rails app files: app/haxe_gen, app/views, db/migrate,
-config/routes.rb, app/javascript, config/importmap.rb
+ordinary Rails app files: app/models, app/controllers, app/views,
+db/migrate, config/routes.rb, app/javascript, config/importmap.rb
         |
         v
 Rails runtime, Rails tests, Hotwire, Devise, Bundler, assets
@@ -268,13 +268,16 @@ hand.
 
 Common generated paths:
 
-- `app/haxe_gen/**`: Ruby classes emitted from Haxe models/controllers/services
+- `app/models/**`, `app/controllers/**`, `app/jobs/**`, `app/mailers/**`,
+  `app/channels/**`: Rails classes emitted from the matching Haxe classes
+- `app/lib/railshx/generated/**`: other Haxe classes, such as services
+- `app/lib/railshx/runtime/hxruby/**`: the `HXRuby` runtime helpers
 - `app/views/**/*.erb`: ERB emitted from HHX templates
 - `db/migrate/*.rb`: ActiveRecord migrations emitted from Haxe migration snapshots
 - `config/routes.rb`: emitted from `@:railsRoutes` when routes are Haxe-owned
 - `app/javascript/railshx/**`: Haxe-authored JavaScript output
 - `config/initializers/hxruby_autoload.rb`: Rails autoload wiring
-- `app/haxe_gen/hxruby/haxe_std/**` and
+- `app/lib/railshx/runtime/haxe_std/**` and
   `config/initializers/railshx_haxe_std.rb`: the compiled Haxe std types that
   your code uses at runtime (for example `haxe.ds.List`, `Lambda`, or
   `haxe.Json`) and the initializer that loads them. They appear only when the

@@ -91,6 +91,7 @@ try {
     "lib/hxruby/rbs/haxe_extern_renderer.rb",
     "lib/hxruby/rbs/extern_generator.rb",
     "lib/hxruby/rbs/cli.rb",
+    "lib/hxruby/compile_server.rb",
     "lib/hxruby/development_watcher.rb",
     "lib/hxruby/generators/migration_parser.rb",
     "lib/hxruby/generators/migration_parser_profile.rb",

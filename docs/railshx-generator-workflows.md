@@ -53,7 +53,7 @@ as `zeitwerk:check` and `assets:precompile`.
 
 | Command | Haxe source of truth | Rails artifact after compile | Rails consumer |
 | --- | --- | --- | --- |
-| `hxruby:install` | `src_haxe/**`, `client_haxe/**`, route skeleton | `app/haxe_gen/**`, generated views, JS/importmap wiring | Rails boot/server |
+| `hxruby:install` | `src_haxe/**`, `client_haxe/**`, route skeleton | Rails-native files (`app/controllers`, `app/models`, `app/views`), support code under `app/lib/railshx/**`, JS/importmap wiring | Rails boot/server |
 | `hxruby:routes` | Rails-owned `config/routes.rb` or Haxe-owned `@:railsRoutes` | `src_haxe/routes/Routes.hx` externs | Haxe compile |
 | `hxruby:model` | `src_haxe/models/*.hx` plus migration snapshot | model Ruby and `db/migrate/*.rb` | ActiveRecord, `db:migrate` |
 | `hxruby:migration` | `src_haxe/migrations/*.hx` operation snapshot | timestamped ActiveRecord migration | `db:migrate` |

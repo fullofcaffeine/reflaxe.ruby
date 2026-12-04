@@ -19,6 +19,12 @@ The precise relationship is:
 Genes is therefore a compile-time JavaScript emitter, not a Ruby runtime, Rails
 runtime, browser server, or second application framework.
 
+RailsHx vendors upstream [Genes](https://github.com/benmerckx/genes) `0.4.14`.
+The vendored copy emits `async` functions for `@:async`, and it emits classic
+ES modules.
+It does not emit TypeScript, type declaration files, or React components. A
+move to a newer Genes line is tracked as `haxe_ruby-5ef1.7`.
+
 ## Build Architecture
 
 ```text
@@ -63,6 +69,11 @@ the typed `await(expression)` helper directly, so it does not need that extra
 syntax macro. Both forms emit native JavaScript `await` inside a Genes-emitted
 `@:async` function.
 
+The `-D source-map` line does not produce source maps today. The vendored
+Genes `0.4.14` writes maps only for a debug build or with `-D js_source_map`,
+so the build emits no `.map` file. Do not rely on browser source maps until
+`haxe_ruby-5ef1.14` is fixed.
+
 `-lib railshx.client` supplies the shared/browser-safe RailsHx APIs, including
 typed Turbo helpers and shared hooks. `-lib genes` resolves the vendored Genes
 source. The `-js` path tells Haxe and Genes where to root the module graph.
@@ -92,7 +103,10 @@ asset tree unless an app deliberately owns an equivalent post-process.
 - **Readable generated code.** Modules, imports, classes, and native browser
   calls remain easier to inspect and diagnose than a monolithic compiler blob.
 - **Typed Haxe authoring.** Haxe still owns type checking, completion, macros,
-  target guards, extern contracts, and dead-code elimination before Genes emits.
+  target guards, a typed event and handler surface, and dead-code elimination
+  before Genes emits. Parts of the Turbo facade still use raw JavaScript
+  escapes and `Dynamic` event details inside, so the typed surface is the
+  public one, not every internal line.
 - **Native async/await.** Genes consumes `@:async`; RailsHx's typed
   `reflaxe.js.Async` helper lowers `@:await` or `await(...)` to normal JavaScript
   `await` without a RailsHx async runtime.
@@ -126,8 +140,10 @@ An application may deliberately own another browser setup, including:
 
 RailsHx does not require all browser code to be Haxe. Those alternatives are
 valid application ownership choices, but the generated starter, importmap
-rewrite, async helpers, examples, and production evidence specifically test the
-Genes path. A different emitter or bundler needs its own build and runtime
+rewrite, async helpers, examples, and browser evidence specifically test the
+Genes path. The production evidence for that path is asset precompilation and
+a release-archive file check; no browser runs against a production-mode
+server. A different emitter or bundler needs its own build and runtime
 tests rather than being treated as equivalent automatically.
 
 The focused [`shared_domain`](../examples/shared_domain) example deliberately
@@ -155,7 +171,7 @@ Both the Haxelib-compatible ZIP and `hxruby` gem contain the pinned
 `haxe_libraries/genes.hxml`, while `railshx.client.hxml` points at the packaged
 browser-safe `std/` surface.
 
-A Genes upgrade is a compiler-output change. It must retain source provenance,
+A Genes upgrade is a compiler-output change (`haxe_ruby-5ef1.7`). It must retain source provenance,
 rebuild exact client snapshots, validate the importmap rewrite, compile the
 generated app, run the real browser sentinel, and pass the production asset
 lane before the pinned version changes.
@@ -173,6 +189,17 @@ npm run test:gem-package
 rake todoapp:playwright
 rake todoapp:production
 ```
+
+What these prove, and what they do not:
+
+- `rake todoapp:playwright` runs `npm run test:todoapp-playwright`: Chromium
+  against the reference app in development mode.
+- `rake todoapp:production` precompiles the assets in production mode and
+  checks the file list of the release archive. It does not run a browser.
+- `npm run test:full-stack-shared-behavior` uses the stock Haxe JavaScript
+  emitter under Node, not Genes.
+- The typed ActionCable client is compile-checked by `npm run test:action-cable`.
+  No browser test runs it.
 
 See [RailsHx Turbo](railshx-turbo-guide.md) for the app-facing Hotwire APIs and
 [RailsHx Full-Stack Hotwire](railshx-full-stack-hotwire-design.md) for shared

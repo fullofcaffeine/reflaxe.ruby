@@ -1,7 +1,10 @@
-// Require metadata smoke.
+// Compiler fixture: `require` lines from metadata.
 //
 // Demonstrates: `@:rubyRequire` and `@:rubyRequireRelative` collection,
 // de-duplication, and ordering for Ruby support files/gems.
+// The output is compiled and compared, not run: `NativeJson`, `NativeDate` and
+// the `support/*.rb` files do not exist. `npm run test:require-registry`
+// checks only the generated `require` lines.
 // Type safety: extern classes give Haxe a typed boundary for Ruby constants even
 // though the implementation lives in Ruby. Missing Haxe methods fail at compile
 // time; missing Ruby files are caught when the generated Ruby is executed.
