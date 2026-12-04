@@ -251,6 +251,36 @@ The fix that this gate protects is in
 generates the whole program. Use `--only NAME`, `--keep-going` and `--timings`
 to work on one scenario.
 
+## Managed Compile-Server Lifecycle
+
+`npm run test:compile-server` (`test/compile_server_test.rb`, part of
+`npm test`) owns the process lifecycle of the compile server that the RailsHx
+watch and dev commands manage (`lib/hxruby/compile_server.rb`). The parity gate
+above proves that warm output is correct; this lane proves that the watcher
+uses, replaces and removes its server correctly. It runs the real
+`rake hxruby:watch` against a copy of `test/warm_server_parity/pure` and
+checks, with rebuild-line counts and output-tree comparisons and no timing:
+
+- the first rebuild and a rebuild after an edit report `(server)`, and the
+  output tree equals a direct compile each time
+- a server that is killed between rebuilds gives a `(direct: <reason>)`
+  rebuild with the same output, then a background restart, then `(server)`
+  again
+- an edited `build.hxml` changes the digest, so that rebuild is direct and
+  the old server is replaced
+- `HXRUBY_NO_SERVER=1` keeps every rebuild direct and creates no ownership
+  file
+- after `SIGTERM` to the watcher, no recorded server pid is running and the
+  ownership file is gone
+- `stop` kills a leftover process only when the ownership file proves it
+- the command line that the Node-owned todoapp watcher uses serves, falls
+  back and stops, and a background restart does not start a server after
+  `stop`
+- a `haxe` that cannot serve still compiles directly, with one message
+
+`npm run test:development-watcher` sets `HXRUBY_NO_SERVER=1`, because its fake
+`haxe` records invocations and cannot be a server.
+
 ## Current-State Gap Matrix
 
 Evidence labels mean: **Observed** was read or executed in this checkout;

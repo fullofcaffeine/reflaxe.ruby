@@ -1,0 +1,668 @@
+# frozen_string_literal: true
+
+require "digest"
+require "fileutils"
+require "json"
+require "rbconfig"
+require "securerandom"
+require "socket"
+require "timeout"
+
+require_relative "development_watcher"
+
+module HXRuby
+  # Owns one Haxe compile server (`haxe --wait`) for one build target of a
+  # development watcher, and compiles that target through it.
+  #
+  # Why: a direct `haxe build.hxml` parses and types the Ruby compiler, the
+  # Haxe standard library and the whole app on every rebuild. A compile server
+  # keeps that work in memory, so a rebuild after an edit costs a fraction of a
+  # cold compile. The compiler still generates the whole program on each compile
+  # (`RubyCompileServerPolicy`), so the output equals the output of a direct
+  # compile; `npm run test:warm-server-parity` proves that.
+  #
+  # Contract:
+  # - Only watch/dev commands use this class. One-shot, test, CI and production
+  #   compiles stay direct.
+  # - A server problem never fails a rebuild. `compile` falls back to a direct
+  #   compile, says why in one line, and restarts the server in the background.
+  # - One server serves one target. A server that compiled a Genes client build
+  #   failed later Ruby builds (`Type not found 'genes.Register'`), so targets
+  #   never share a server.
+  # - One launcher runs both `--wait` and `--connect`. A server started with the
+  #   real Haxe binary rejects a `--connect` that goes through the lix shim
+  #   (`unknown option '--haxe-version'`).
+  # - The ownership file `<state_dir>/compile-server-<name>.json` records pid,
+  #   port and a digest of everything the server's answers depend on. A digest
+  #   mismatch restarts the server. A leftover server is killed only when the
+  #   recorded pid still runs `--wait <recorded port>`.
+  # - `HXRUBY_NO_SERVER=1` keeps every compile direct.
+  #
+  # State lives in files, not in this object, so that the Node-owned todoapp
+  # watcher can use the same implementation through the command line at the end
+  # of this file, and so that a background restart can run in its own process.
+  class CompileServer
+    # The outcome of one compile. `mode` is `:server` or `:direct`; `reason`
+    # says why a compile was direct. `label` is the text for the rebuild line.
+    Result = Struct.new(:mode, :reason, :status, :elapsed_ms, keyword_init: true) do
+      def success?
+        status.zero?
+      end
+
+      def label
+        mode == :server ? "server" : ["direct", reason].compact.join(": ")
+      end
+
+      def to_h
+        { "mode" => mode.to_s, "reason" => reason, "status" => status, "elapsed_ms" => elapsed_ms, "label" => label }
+      end
+    end
+
+    OPT_OUT_ENV = "HXRUBY_NO_SERVER"
+    SESSION_ENV = "HXRUBY_COMPILE_SERVER_SESSION"
+    # Deadlines are generous because they only bound a fault: a healthy probe
+    # answers in about 40 ms and a healthy server binds its port in under 1 s.
+    DEFAULT_PROBE_TIMEOUT = 5.0
+    DEFAULT_START_TIMEOUT = 20.0
+    DEFAULT_COMPILE_TIMEOUT = 600.0
+    STOP_GRACE = 3.0
+    RESTART_JOIN = 30.0
+    STARTING_REASON = "the compile server is still starting"
+    IDENTITY_EXTENSIONS = %w[.hx .hhx .hxml .json].freeze
+    IDENTITY_IGNORED = %w[.git node_modules].freeze
+
+    class << self
+      def direct_result(reason, status: 0, elapsed_ms: 0)
+        Result.new(mode: :direct, reason: reason, status: status, elapsed_ms: elapsed_ms)
+      end
+
+      def new_session
+        SecureRandom.hex(8)
+      end
+
+      def from_config(config, **options)
+        new(
+          name: config.fetch("name"),
+          root: config.fetch("root"),
+          args: config.fetch("args"),
+          env: config.fetch("env", {}),
+          state_dir: config["state_dir"],
+          identity_paths: config.fetch("identity_paths", []),
+          source_root: config["source_root"],
+          session: config["session"],
+          owner_pid: config["owner_pid"],
+          **options
+        )
+      end
+    end
+
+    attr_reader :name, :session
+
+    # `args` is the Haxe argument list of the target (for a generated app:
+    # `["build.hxml"]`). `env` is merged into the environment of the server and
+    # of every compile. `source_root` holds the app's own sources: classpaths
+    # outside it, and every `identity_paths` entry, count as compiler source
+    # whose change restarts the server. `session` identifies one watcher run;
+    # `owner_pid` is the process that must be alive for a restart to happen.
+    def initialize(name:, root:, args:, env: {}, state_dir: nil, identity_paths: [], source_root: nil, session: nil,
+      owner_pid: nil, out: $stdout, err: $stderr, environment: ENV.to_h)
+      @name = name.to_s
+      raise ArgumentError, "compile server name must be a simple word" unless @name.match?(/\A[A-Za-z0-9_-]+\z/)
+
+      @root = File.expand_path(root)
+      @args = Array(args).map(&:to_s)
+      @env = env.to_h.transform_keys(&:to_s).transform_values(&:to_s)
+      @state_dir = File.expand_path(state_dir || File.join("tmp", "hxruby"), @root)
+      @identity_paths = Array(identity_paths).map { |path| File.expand_path(path, @root) }
+      @source_root = File.expand_path(source_root || @root)
+      @session = (session || self.class.new_session).to_s
+      @owner_pid = (owner_pid || Process.pid).to_i
+      @out = out
+      @err = err
+      @environment = environment.to_h
+    end
+
+    def config
+      {
+        "name" => @name, "root" => @root, "args" => @args, "env" => @env, "state_dir" => @state_dir,
+        "identity_paths" => @identity_paths, "source_root" => @source_root, "session" => @session,
+        "owner_pid" => @owner_pid,
+      }
+    end
+
+    def state_file
+      File.join(@state_dir, "compile-server-#{@name}.json")
+    end
+
+    # Why no server is used at all, or nil.
+    def disabled_reason
+      return "#{OPT_OUT_ENV} is set" if truthy?(@environment[OPT_OUT_ENV])
+      return "the compile server is not managed on Windows" if RbConfig::CONFIG["host_os"].match?(/mswin|mingw|cygwin/)
+
+      nil
+    end
+
+    # Makes a ready server for this session exist. Kills a leftover server that
+    # the ownership file proves is ours. Never raises for a server problem: it
+    # returns false and the next compile is direct.
+    def start(quiet: false)
+      return false if disabled_reason
+
+      with_lock do
+        next false if stopped_session? || !process_alive?(@owner_pid)
+
+        state = read_state
+        next true if state && state["session"] == @session && unusable_reason(state).nil?
+
+        kill_owned(state)
+        state = launch
+        @out.puts("[hxruby] Compile server for the #{@name} target is ready on 127.0.0.1:#{state['port']} (pid #{state['pid']}, #{state['launcher']['kind']}).") unless quiet
+        true
+      rescue StandardError => error
+        kill_owned(read_state)
+        remove_state
+        @err.puts("[hxruby] Compile server for the #{@name} target did not start (#{error.message}); compiles stay direct.") unless quiet
+        false
+      end
+    end
+
+    # Compiles the target once: through the server when it is healthy and its
+    # digest still matches, directly otherwise. Compiler output goes to the
+    # inherited standard streams in both modes.
+    def compile
+      started = clock
+      reason = disabled_reason
+      return finish(:direct, reason, run_direct, started) if reason
+
+      state = read_state
+      reason = unusable_reason(state)
+      if reason.nil?
+        status = run(server_command(state) + state.fetch("resolved_args"), env: server_env(state), timeout: timeout_setting("HXRUBY_SERVER_COMPILE_TIMEOUT", DEFAULT_COMPILE_TIMEOUT))
+        # A compile error and a dead server both end with a failure status. The
+        # probe tells them apart: a server that still answers reported an error
+        # in the user's code, and a direct compile would only repeat it.
+        return finish(:server, nil, status, started) if status&.zero? || (status && probe(state))
+
+        reason = status ? "the compile server stopped during the compile" : "the compile server did not finish in time"
+      end
+
+      starting = reason == STARTING_REASON
+      unless starting
+        with_lock do
+          current = read_state
+          if current && state && current["pid"] == state["pid"]
+            kill_owned(current)
+            remove_state
+          end
+        end
+      end
+      @err.puts("[hxruby] Compile server unavailable for the #{@name} target (#{reason}); compiling directly#{starting ? '' : ' and restarting it in the background'}.")
+      status = run_direct
+      restart_in_background unless starting
+      finish(:direct, reason, status, started)
+    end
+
+    # Kills the server's process group and marks this session stopped, so that
+    # a background restart that is still on its way does not start a new one.
+    def stop
+      FileUtils.mkdir_p(@state_dir)
+      with_lock do
+        File.write(stopped_file, @session)
+        kill_owned(read_state)
+        remove_state
+      end
+      # A restart that this process started has seen the mark by now or sees
+      # it when it gets the lock. Wait for it, so that nothing of this session
+      # is still on its way when the caller goes on (or removes the directory).
+      @restart&.join(RESTART_JOIN)
+      nil
+    end
+
+    # The ownership record plus liveness, for diagnostics and tests.
+    def status
+      state = read_state
+      { "state" => state, "alive" => !state.nil? && owned?(state), "disabled" => disabled_reason }
+    end
+
+    private
+
+    def finish(mode, reason, status, started)
+      Result.new(mode: mode, reason: reason, status: status || 1, elapsed_ms: ((clock - started) * 1000).round)
+    end
+
+    def clock
+      Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    end
+
+    def truthy?(value)
+      !value.nil? && !["", "0", "false", "no"].include?(value.to_s.downcase)
+    end
+
+    def timeout_setting(name, fallback)
+      value = Float(@environment.fetch(name, fallback))
+      value.positive? ? value : fallback
+    rescue ArgumentError, TypeError
+      fallback
+    end
+
+    def process_env
+      @environment.merge(@env)
+    end
+
+    # ---- ownership file -------------------------------------------------
+
+    def stopped_file
+      File.join(@state_dir, "compile-server-#{@name}.stopped")
+    end
+
+    def stopped_session?
+      File.file?(stopped_file) && File.read(stopped_file).strip == @session
+    end
+
+    def with_lock
+      FileUtils.mkdir_p(@state_dir)
+      File.open(File.join(@state_dir, "compile-server-#{@name}.lock"), File::RDWR | File::CREAT, 0o600) do |lock|
+        lock.flock(File::LOCK_EX)
+        yield
+      end
+    end
+
+    def read_state
+      state = JSON.parse(File.read(state_file))
+      state.is_a?(Hash) && state["pid"].is_a?(Integer) && state["port"].is_a?(Integer) ? state : nil
+    rescue Errno::ENOENT, JSON::ParserError
+      nil
+    end
+
+    def write_state(state)
+      FileUtils.mkdir_p(@state_dir)
+      temporary = "#{state_file}.#{Process.pid}.tmp"
+      File.write(temporary, "#{JSON.pretty_generate(state)}\n", perm: 0o600)
+      File.rename(temporary, state_file)
+    end
+
+    def remove_state
+      FileUtils.rm_f(state_file)
+    end
+
+    # ---- process identity -----------------------------------------------
+
+    def process_alive?(pid)
+      Process.kill(0, pid)
+      true
+    rescue Errno::ESRCH
+      false
+    rescue Errno::EPERM
+      true
+    end
+
+    # A pid alone proves nothing after a reboot or pid reuse. The recorded pid
+    # is ours only while its command line is still `... --wait <recorded port>`.
+    # A zombie (killed, not yet reaped by its parent) has no such command line
+    # on Linux and state `Z` on macOS, so it counts as gone.
+    def owned?(state)
+      return false unless state
+
+      words = process_words(state["pid"])
+      index = words.index("--wait")
+      !index.nil? && words[index + 1] == state["port"].to_s
+    end
+
+    # The words of `ps` for a running process: state, then the command line.
+    # Empty for a missing process and for a zombie.
+    def process_words(pid)
+      return [] unless process_alive?(pid)
+
+      words = IO.popen(["ps", "-o", "stat=,command=", "-p", pid.to_s], err: File::NULL, &:read).split
+      words.first.to_s.start_with?("Z") ? [] : words
+    rescue SystemCallError
+      []
+    end
+
+    # The server runs in its own process group (the lix shim is a Node process
+    # that starts the real compiler), so the whole group is signalled.
+    def kill_owned(state)
+      return unless owned?(state)
+
+      pid = state["pid"]
+      signal_group("TERM", pid)
+      deadline = clock + STOP_GRACE
+      sleep(0.05) while owned?(state) && clock < deadline
+      signal_group("KILL", pid) if owned?(state)
+    end
+
+    def signal_group(signal, pid)
+      Process.kill(signal, -pid)
+    rescue Errno::ESRCH, Errno::EPERM
+      nil
+    end
+
+    # ---- launcher ---------------------------------------------------------
+
+    def which(command)
+      return command if command.include?(File::SEPARATOR) && File.executable?(command)
+
+      @environment.fetch("PATH", "").split(File::PATH_SEPARATOR).each do |directory|
+        candidate = File.join(directory, command)
+        return candidate if File.file?(candidate) && File.executable?(candidate)
+      end
+      nil
+    end
+
+    def direct_haxe
+      explicit = @environment["HXRUBY_HAXE"].to_s
+      explicit.empty? ? "haxe" : explicit
+    end
+
+    # lix installs `haxe` as a script (or a link to `haxeshim.js`) that reads
+    # `.haxerc`, expands `-lib` through `haxe_libraries/*.hxml`, and then starts
+    # the real compiler. Each call costs about 0.25 s of Node startup.
+    def lix_shim?(path)
+      real = File.realpath(path)
+      File.basename(real).include?("haxeshim") || File.open(real, "rb") { |file| file.read(4096).to_s }.include?("haxeshim")
+    rescue SystemCallError
+      false
+    end
+
+    # Picks the one command that runs both `--wait` and `--connect`, and the
+    # argument list a compile sends.
+    #
+    # Behind the lix shim the real binary is used when the shim itself can
+    # give both facts this needs: `--run show-version` names the installation,
+    # and `--run resolve-args` returns the argument list with every `-lib`
+    # already expanded. If either call fails, or a `-lib` is left over, the shim
+    # stays the launcher for both sides, with the original arguments.
+    def resolve_launcher
+      haxe = which(direct_haxe)
+      raise "#{direct_haxe} is not on PATH" unless haxe
+
+      original = { "command" => [haxe], "env" => {}, "kind" => "haxe on PATH", "resolved_args" => @args }
+      return original.merge("kind" => "HXRUBY_HAXE") unless @environment["HXRUBY_HAXE"].to_s.empty?
+      return original unless lix_shim?(haxe)
+
+      shim = original.merge("kind" => "lix shim")
+      version_status, version_output = capture([haxe, "--run", "show-version"])
+      std = version_output[/^-cp (.+)$/, 1]
+      return shim unless version_status&.zero? && std
+
+      binary = File.join(File.dirname(std), "haxe")
+      args_status, args_output = capture([haxe, "--run", "resolve-args", *@args])
+      resolved = args_output.split("\n").reject(&:empty?)
+      safe = args_status&.zero? && File.file?(binary) && File.executable?(binary) && !resolved.empty? &&
+        (resolved & %w[-lib -L --library]).empty? && resolved.none? { |arg| arg.match?(/\A(?:-lib|-L|--library)=/) }
+      return shim unless safe
+
+      { "command" => [binary], "env" => { "HAXE_STD_PATH" => std }, "kind" => "Haxe binary behind the lix shim", "resolved_args" => resolved }
+    end
+
+    def server_command(state)
+      state.fetch("launcher").fetch("command") + ["--connect", state.fetch("port").to_s]
+    end
+
+    def server_env(state)
+      process_env.merge(state.fetch("launcher").fetch("env"))
+    end
+
+    # ---- digest -----------------------------------------------------------
+
+    def sha(value)
+      Digest::SHA256.hexdigest(JSON.generate(value))
+    end
+
+    def hxml_arguments
+      @args.select { |arg| arg.end_with?(".hxml") && !arg.start_with?("-") }
+    end
+
+    def build_inputs
+      inputs = hxml_arguments.flat_map { |hxml| DevelopmentWatcher.discover_build_inputs(hxml, root: @root, environment: process_env) }
+      (inputs + [File.join(@root, ".haxerc")]).uniq.sort
+    end
+
+    # Everything that decides which launcher and which resolved arguments a
+    # start would pick: the request itself and the content of the HXML files,
+    # `.haxerc` and library resolver files behind it. Cheap enough for every
+    # compile, and it tells when the stored resolved arguments are stale.
+    def config_digest
+      files = build_inputs.reject { |path| File.directory?(path) }
+      sha([
+        @args, @env.sort, @root, @environment["HXRUBY_HAXE"].to_s, which(direct_haxe).to_s,
+        files.map { |path| [path, File.file?(path) ? Digest::SHA256.file(path).hexdigest : "missing"] },
+      ])
+    end
+
+    def classpaths(resolved_args)
+      found = build_inputs.select { |path| File.directory?(path) }
+      resolved_args.each_with_index do |arg, index|
+        found << File.expand_path(resolved_args[index + 1], @root) if %w[-cp -p --class-path].include?(arg) && resolved_args[index + 1]
+      end
+      found
+    end
+
+    def inside?(path, directory)
+      path == directory || path.start_with?(directory + File::SEPARATOR)
+    end
+
+    # Size and modification time of every Haxe source outside the app's own
+    # source root: the Ruby compiler, its standard library, Reflaxe and other
+    # libraries. The server can reload changed macro code by itself, but a
+    # restart is the one behaviour that is the same for every kind of change.
+    def source_identity(resolved_args)
+      roots = classpaths(resolved_args).reject { |path| inside?(path, @source_root) } + @identity_paths
+      entries = []
+      roots.uniq.sort.each { |path| collect_identity(path, entries) }
+      Digest::SHA256.hexdigest(entries.join("\0"))
+    end
+
+    def collect_identity(path, entries)
+      stat = File.stat(path)
+      if stat.directory?
+        Dir.children(path).sort.each do |entry|
+          collect_identity(File.join(path, entry), entries) unless IDENTITY_IGNORED.include?(entry)
+        end
+      elsif IDENTITY_EXTENSIONS.include?(File.extname(path))
+        entries << "#{path}:#{stat.size}:#{stat.mtime.to_i}:#{stat.mtime.nsec}"
+      end
+    rescue SystemCallError
+      entries << "missing:#{path}"
+    end
+
+    def file_identity(path)
+      stat = File.stat(path)
+      "#{path}:#{stat.size}:#{stat.mtime.to_i}"
+    rescue SystemCallError
+      "missing:#{path}"
+    end
+
+    def full_digest(config, launcher, version)
+      sha([
+        config, launcher.fetch("command"), launcher.fetch("command").map { |part| file_identity(part) },
+        launcher.fetch("env").sort, version, launcher.fetch("resolved_args"), source_identity(launcher.fetch("resolved_args")),
+      ])
+    end
+
+    # ---- health -----------------------------------------------------------
+
+    # Why this ownership record cannot serve a compile now, or nil.
+    def unusable_reason(state)
+      return "the compile server is not running" unless state
+      unless state["ready"]
+        # A start that died half way must not block the server for the rest of the session.
+        patience = timeout_setting("HXRUBY_SERVER_START_TIMEOUT", DEFAULT_START_TIMEOUT) + timeout_setting("HXRUBY_SERVER_PROBE_TIMEOUT", DEFAULT_PROBE_TIMEOUT) + 5
+        return owned?(state) && Time.now.to_f - state["started_epoch"].to_f < patience ? STARTING_REASON : "the compile server did not become ready"
+      end
+
+      config = config_digest
+      if state["config_digest"] != config || state["digest"] != full_digest(config, state.fetch("launcher").merge("resolved_args" => state.fetch("resolved_args")), state["haxe_version"])
+        return "the build configuration, the Haxe toolchain or the compiler sources changed"
+      end
+      return "the compile server process #{state['pid']} is gone" unless owned?(state)
+      return "the compile server did not answer the health probe" unless probe(state)
+
+      nil
+    rescue KeyError
+      "the ownership file is incomplete"
+    end
+
+    # `haxe --connect <port> -version` prints the version of the server. A
+    # wrong answer means another program now owns the port.
+    def probe(state)
+      status, output = capture(server_command(state) + ["-version"], env: server_env(state), timeout: timeout_setting("HXRUBY_SERVER_PROBE_TIMEOUT", DEFAULT_PROBE_TIMEOUT))
+      !status.nil? && status.zero? && (state["haxe_version"].nil? || output.strip == state["haxe_version"])
+    end
+
+    def port_open?(port)
+      Socket.tcp("127.0.0.1", port, connect_timeout: 1) { true }
+    rescue SystemCallError, SocketError
+      false
+    end
+
+    # ---- processes --------------------------------------------------------
+
+    # Starts a server on a free loopback port that the OS picks, records it
+    # before it is ready (so `stop` can always find it), then waits for it.
+    def launch
+      config = config_digest
+      launcher = resolve_launcher
+      port = TCPServer.open("127.0.0.1", 0) { |probe_socket| probe_socket.addr[1] }
+      FileUtils.mkdir_p(@state_dir)
+      log = File.join(@state_dir, "compile-server-#{@name}.log")
+      pid = Process.spawn(
+        process_env.merge(launcher.fetch("env")), *launcher.fetch("command"), "--wait", port.to_s,
+        chdir: @root, pgroup: true, in: File::NULL, out: [log, "w"], err: %i[child out]
+      )
+      Process.detach(pid)
+      state = {
+        "pid" => pid, "port" => port, "ready" => false, "session" => @session, "owner_pid" => @owner_pid,
+        "name" => @name, "root" => @root, "config_digest" => config, "digest" => nil, "haxe_version" => nil,
+        "launcher" => launcher.reject { |key, _| key == "resolved_args" }, "resolved_args" => launcher.fetch("resolved_args"),
+        "started_epoch" => Time.now.to_f,
+      }
+      write_state(state)
+
+      deadline = clock + timeout_setting("HXRUBY_SERVER_START_TIMEOUT", DEFAULT_START_TIMEOUT)
+      until port_open?(port)
+        raise "haxe --wait exited at once; see #{log}" if process_words(pid).empty?
+        raise "haxe --wait did not listen on port #{port} in time" if clock > deadline
+
+        sleep(0.05)
+      end
+      status, output = capture(server_command(state) + ["-version"], env: server_env(state), timeout: timeout_setting("HXRUBY_SERVER_PROBE_TIMEOUT", DEFAULT_PROBE_TIMEOUT))
+      raise "the new server did not answer the health probe" unless status&.zero?
+
+      state["haxe_version"] = output.strip
+      state["digest"] = full_digest(config, launcher, state["haxe_version"])
+      state["ready"] = true
+      write_state(state)
+      state
+    rescue StandardError
+      # This process started that group, so it may stop it without the proof
+      # that a leftover server needs.
+      signal_group("KILL", pid) if pid
+      raise
+    end
+
+    # A restart must not delay the rebuild that just fell back, so it runs as
+    # a separate detached process through the command line below. `start`
+    # refuses there when this session has stopped or its owner is gone.
+    def restart_in_background
+      FileUtils.mkdir_p(@state_dir)
+      log = File.join(@state_dir, "compile-server-#{@name}.restart.log")
+      pid = Process.spawn(
+        # RUBYOPT can carry `-rbundler/setup`; the restart needs only the standard library.
+        @environment.merge("RUBYOPT" => nil), RbConfig.ruby, __FILE__, "start", "--config", JSON.generate(config),
+        chdir: @root, pgroup: true, in: File::NULL, out: [log, "w"], err: %i[child out], unsetenv_others: true
+      )
+      @restart = Process.detach(pid)
+    rescue SystemCallError => error
+      @err.puts("[hxruby] Compile server restart did not start: #{error.message}")
+    end
+
+    def run_direct
+      run([direct_haxe, *@args], env: process_env, timeout: nil)
+    rescue Errno::ENOENT
+      @err.puts("[hxruby] #{direct_haxe} is not on PATH.")
+      127
+    end
+
+    # Runs with inherited standard streams. Returns the exit status, or nil
+    # when the deadline stopped the process.
+    def run(command, env:, timeout:)
+      pid = Process.spawn(env, *command, chdir: @root, unsetenv_others: true)
+      wait(pid, timeout)
+    end
+
+    def capture(command, env: process_env, timeout: 30)
+      reader, writer = IO.pipe
+      pid = Process.spawn(env, *command, chdir: @root, in: File::NULL, out: writer, err: writer, unsetenv_others: true)
+      writer.close
+      output = Thread.new { reader.read }
+      output.report_on_exception = false
+      status = wait(pid, timeout)
+      # After a timeout a grandchild can still hold the pipe open; do not wait for it.
+      [status, status.nil? ? "" : output.value.to_s]
+    rescue SystemCallError, IOError
+      [nil, ""]
+    ensure
+      writer.close if writer && !writer.closed?
+      reader.close if reader && !reader.closed?
+    end
+
+    def wait(pid, timeout)
+      _, status = timeout ? Timeout.timeout(timeout) { Process.wait2(pid) } : Process.wait2(pid)
+      status.exitstatus || 1
+    rescue Timeout::Error
+      begin
+        Process.kill("KILL", pid)
+        Process.wait(pid)
+      rescue SystemCallError
+        nil
+      end
+      nil
+    end
+
+    # Command line for callers that are not Ruby (the repository's Node-owned
+    # todoapp watcher) and for the detached background restart:
+    #
+    #   ruby lib/hxruby/compile_server.rb start|compile|stop|status \
+    #     --config '<json of CompileServer#config>' [--result FILE] [--quiet]
+    #
+    # `compile` exits with the compiler's status and writes the result as JSON
+    # to `--result`, so the caller can print its own rebuild line.
+    module CLI
+      module_function
+
+      def run(argv)
+        command = argv.shift
+        options = {}
+        until argv.empty?
+          flag = argv.shift
+          case flag
+          when "--config" then options[:config] = JSON.parse(argv.shift.to_s)
+          when "--result" then options[:result] = argv.shift
+          when "--quiet" then options[:quiet] = true
+          else abort("[hxruby] compile_server: unknown option #{flag}")
+          end
+        end
+        abort("[hxruby] compile_server: --config is required") unless options[:config]
+
+        server = CompileServer.from_config(options[:config])
+        case command
+        when "start"
+          server.start(quiet: options[:quiet])
+        when "compile"
+          result = server.compile
+          File.write(options[:result], JSON.generate(result.to_h)) if options[:result]
+          exit(result.status)
+        when "stop"
+          server.stop
+        when "status"
+          puts JSON.generate(server.status)
+        else
+          abort("[hxruby] compile_server: unknown command #{command.inspect}")
+        end
+      end
+    end
+  end
+end
+
+HXRuby::CompileServer::CLI.run(ARGV.dup) if $PROGRAM_NAME == __FILE__
