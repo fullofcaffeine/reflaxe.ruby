@@ -190,26 +190,33 @@ purpose. The full list and its security rules are in the
 compiler setting rejects `Dynamic` or `cast` in application code today, so
 this rule depends on review.
 
-## The Generated `AGENTS.md`
+## The Generated `AGENTS.md` And `CLAUDE.md`
 
-`hxruby:gen:app` writes an `AGENTS.md` file into the new application. Agents
-that read `AGENTS.md` get these rules without more setup:
+`hxruby:gen:app` and `bin/rails generate hxruby:install` write an `AGENTS.md`
+file into the application. Agents that read `AGENTS.md` get these rules
+without more setup:
 
 - the development loop commands (`hxruby:start`, `hxruby:dev`, `hxruby:check`,
   `hxruby:doctor`, `hxruby:test`);
 - generated files are build output and must not be edited by hand;
+- how to read a compile error;
+- the common slips and the escape hatches from this guide, in a short form;
 - views are typed HHX, not raw ERB strings;
 - typed references are preferred over strings;
 - normal Hotwire comes before custom JavaScript.
 
-Keep your own project rules in that file. Two sentences in the generated text
-are out of date today:
+The generators also write a short `CLAUDE.md` that imports `AGENTS.md`,
+because Claude Code does not read `AGENTS.md` unaided.
 
-- It names `app/haxe_gen/**` as the generated Ruby location. With the default
-  layout, Rails artifacts go to `app/models`, `app/controllers`, `app/views`,
-  and the other Rails paths, and support code goes to `app/lib/railshx/**`.
-- It says that browser builds use Haxe source maps. They are not emitted today
-  (`haxe_ruby-5ef1.14`).
+The two files have different rules when a file is already there:
+
+- **`CLAUDE.md`.** The generator writes it only when it is missing, or when it
+  is the unchanged file that RailsHx generated. It keeps your own `CLAUDE.md`,
+  and a generated one that you changed, also with `--force`. It then prints a
+  line that tells you to add `@AGENTS.md` to your file. The install continues.
+- **`AGENTS.md`.** The generator stops with an error when the file is yours, or
+  when you changed the generated one. `--force` replaces it. Keep project rules
+  that must survive a new install in `CLAUDE.md` or in a nested `AGENTS.md`.
 
 ## Limits Today
 
@@ -218,9 +225,6 @@ are out of date today:
   (`haxe_ruby-5ef1.16`).
 - **Server backtraces are not mapped to Haxe.** They point to generated Ruby
   or ERB (`haxe_ruby-5ef1.5`).
-- **No `CLAUDE.md` in generated apps.** Only `AGENTS.md` is written. If your
-  agent reads `CLAUDE.md`, create one that imports `AGENTS.md`
-  (`haxe_ruby-5ef1.17`).
 - **Browser source maps are not emitted** (`haxe_ruby-5ef1.14`).
 - **A compile takes seconds.** Batch related edits before each check. See
   [Performance](performance.md).
