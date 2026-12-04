@@ -293,10 +293,82 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyStringConcatSemantics.reset();
 		RubyDynamicValueSemantics.reset();
 		RubyMemberNames.reset();
+		RubyNaming.resetMemo();
 		RubyOutputLayout.reset();
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
+	}
+
+	/**
+		Reflaxe tracks the types that a module uses here, for every module.
+		Only `collectModuleRequires` reads the result, so `getTypeUsage` computes
+		it on first use: an erased or deferred type, a typedef and an abstract
+		never pay for the walk. The walk reads typed fields that no longer
+		change, so the later moment gives the same map.
+	**/
+	override public function setupModule(module:Null<haxe.macro.Type.ModuleType>):Void {
+		currentModule = module;
+		typeUsage = null;
+	}
+
+	override public function getTypeUsage():Null<reflaxe.compiler.TypeUsageTracker.TypeUsageMap> {
+		if (typeUsage == null && currentModule != null) {
+			typeUsage = reflaxe.compiler.TypeUsageTracker.trackTypesInModuleType(currentModule);
+		}
+		return typeUsage;
+	}
+
+	// Rails mode compiles a std candidate only when the output refers to it: see `RailsStdSupport`.
+	override public function shouldGenerateClass(classType:ClassType):Bool {
+		if (!super.shouldGenerateClass(classType)) {
+			return false;
+		}
+		if (buildContext.railsMode
+			&& currentModule != null
+			&& railsStdSupport.isCandidate(classType.pack, classType.name, true)
+			&& !isRailsArtifactType(classType)) {
+			railsStdSupport.defer(rubyPathOf(classType.pack, classType.name), rubyClassConstantPath(classType), currentModule, false, classes.length);
+			return false;
+		}
+		return true;
+	}
+
+	override public function shouldGenerateEnum(enumType:EnumType):Bool {
+		if (!super.shouldGenerateEnum(enumType)) {
+			return false;
+		}
+		if (buildContext.railsMode && currentModule != null && railsStdSupport.isCandidate(enumType.pack, enumType.name, false)) {
+			railsStdSupport.defer(rubyPathOf(enumType.pack, enumType.name), enumRubyConstantPath(enumType), currentModule, true, enums.length);
+			return false;
+		}
+		return true;
+	}
+
+	/**
+		Compiles and prints one deferred std type for `RailsStdSupport.resolve`.
+
+		`transpileClass` and `transpileEnum` are the private Reflaxe steps that
+		collect the fields of a type and call `compileClass`/`compileEnum`, so
+		a late type takes the same path as a type compiled in its turn.
+		`@:privateAccess` keeps the vendored Reflaxe unpatched. Reflaxe appends
+		the result to `classes` or `enums`; those lists were printed already,
+		so the new entries are taken out and printed here.
+	**/
+	function realizeRailsStdType(module:haxe.macro.Type.ModuleType):Array<DataAndFileInfo<StringOrBytes>> {
+		var classCount = classes.length;
+		var enumCount = enums.length;
+		setupModule(module);
+		switch (module) {
+			case TClassDecl(ref):
+				@:privateAccess reflaxe.ReflectCompiler.transpileClass(ref.get(), this);
+			case TEnumDecl(ref):
+				@:privateAccess reflaxe.ReflectCompiler.transpileEnum(ref.get(), this);
+			case _:
+		}
+		setupModule(null);
+		var files = classes.splice(classCount, classes.length - classCount).concat(enums.splice(enumCount, enums.length - enumCount));
+		return [for (file in files) RubyOutputIterator.print(currentCompilationContext, file)];
 	}
 
 	override public function onCompileEnd():Void {
@@ -1424,7 +1496,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		initializer that loads the kept files. Returns the files to write.
 	**/
 	function finalizeRailsStdSupport(printed:Array<DataAndFileInfo<StringOrBytes>>):Array<DataAndFileInfo<StringOrBytes>> {
-		var plan = railsStdSupport.resolve(printed, options.fileOutputExtension, extraFiles, needsActiveRecordMaps);
+		var plan = railsStdSupport.resolve(printed, options.fileOutputExtension, extraFiles, needsActiveRecordMaps, classes.length, realizeRailsStdType);
+		if (Context.defined("reflaxe_ruby_stats")) {
+			Context.info(railsStdSupport.statsLine(plan), Context.currentPos());
+		}
 		emittedRubyPaths = emittedRubyPaths.filter(path -> !railsStdSupport.owns(path));
 		needsCoreRuntime = needsCoreRuntime || plan.needs.core;
 		needsDataDefine = needsDataDefine || plan.needs.dataDefine;
@@ -1473,13 +1548,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	function rememberRubyPath(pack:Array<String>, typeName:String):String {
-		var path = RubyOutputLayout.outputFileName(pack, typeName) + ".rb";
-		var dir = outputRelativeDir(RubyNaming.fileDir(pack), !RailsStdSupport.isStdRubyType(pack, typeName));
-		if (dir != null && dir != "") {
-			path = dir + "/" + path;
-		}
+		var path = rubyPathOf(pack, typeName);
 		rememberRubyPathFromPath(path, !RailsStdSupport.isStdRubyType(pack, typeName));
 		return path;
+	}
+
+	function rubyPathOf(pack:Array<String>, typeName:String):String {
+		var path = RubyOutputLayout.outputFileName(pack, typeName) + ".rb";
+		var dir = outputRelativeDir(RubyNaming.fileDir(pack), !RailsStdSupport.isStdRubyType(pack, typeName));
+		return dir != null && dir != "" ? dir + "/" + path : path;
 	}
 
 	function rememberRubyPathFromPath(path:String, appOwned:Bool):Void {

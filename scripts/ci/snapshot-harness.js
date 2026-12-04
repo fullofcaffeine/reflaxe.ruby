@@ -11,9 +11,27 @@ const cases = [
   { name: "core_subset", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "class_members", files: ["hxruby/core.rb", "counter.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "lambda_values", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  {
+    // The annotated function literals and the explicit `.iterator()` loop that
+    // examples/lambda_values pinned before it became a language-tour example.
+    // The source is a differential fixture, so the same program is also run
+    // against the Haxe interpreter.
+    name: "lambda_explicit_iterator",
+    sourceRoot: "test/differential/lambda_explicit_iterator",
+    files: ["main.rb"],
+  },
   { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  {
+    // Catch-order, native-error and rethrow shapes. These cases were in
+    // examples/exception_flow before it became a language-tour example;
+    // scripts/ci/exception-flow-smoke.js runs the same program.
+    name: "exception_flow_regressions",
+    sourceRoot: "test/fixtures/exception_flow_regressions/src_haxe",
+    files: ["main.rb", "hx_loader.rb", "run.rb"],
+  },
+  { name: "null_safety", files: ["main.rb", "hx_loader.rb", "run.rb"] },
   // hx_math.rb is the plain-output shape of Haxe Math: a module named HxMath,
   // so that Ruby's core Math is not reopened.
   { name: "stdlib_mvp", files: ["hx_math.rb", "hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
@@ -322,7 +340,8 @@ const cases = [
   },
   {
     name: "todoapp_rails",
-    defines: ["reflaxe_ruby_rails"],
+    // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
+    defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters"],
 	    extraClassPaths: ["examples/todoapp_rails/src"],
 	    files: [
 	      "app/models/todo.rb",

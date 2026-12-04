@@ -20,12 +20,11 @@ typedef ChatMessageLocals = {
 // `locals.message.userId`, and chat room contract helpers.
 // Ruby/Rails output: normal `_chat_message.html.erb` rendered by ActionView and
 // `Turbo::StreamsChannel.broadcast_prepend_to`.
-// `@:railsTemplate(...)` binds this Haxe view class to the Rails partial path
-// the compiler will materialize under `app/views`. `@:railsTemplateAst("render")`
-// tells RailsHx to parse the `render` method's HHX return value as a typed
-// ActionView AST, then emit ERB from it instead of treating the method as normal
-// Ruby code. Together they make the Haxe class the source of truth for a normal
-// Rails partial.
+//
+// Known limit: the row shows `User <id>`, not the author's name.
+// `locals.message.user.name` does not compile today
+// ("rails.BelongsTo<models.User> has no field name") because typed association
+// traversal is not implemented yet.
 @:railsTemplate("todos/_chat_message")
 @:railsTemplateAst("render")
 class ChatMessageView {

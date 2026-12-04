@@ -5,7 +5,7 @@ import models.User;
 // Todo ActiveRecord model source of truth.
 //
 // Demonstrates: typed Rails columns, belongs-to association metadata,
-// validation metadata, timestamps, and a model-owned scope.
+// validation metadata, timestamps, and a model-owned Rails scope.
 // Type safety: `@:railsColumn` drives generated field refs (`Todo.f.title`,
 // `Todo.f.userId`), `@:belongsTo` drives association refs (`Todo.a.user`), and
 // `Base<Todo>` makes query chains return typed `Relation<Todo>`.
@@ -13,6 +13,24 @@ import models.User;
 // `Todo.where`, `Todo.incomplete`, and relation methods.
 // Ruby/Rails output: a normal `ApplicationRecord` model with Rails macros;
 // typed schema facts stay in Haxe metadata unless a Rails artifact needs them.
+//
+// Try it: rename `title` to `name` below and recompile. Haxe stops at every
+// stale use before Rails runs:
+// 1. first in this file: "@:validates target title must match a
+//    @:railsColumn field" for `titleValidation`;
+// 2. after you fix this file, one error per stale use in the same run:
+//    `Todo.f.title` in `TodosController` and `TodoFormView` ("has no field
+//    title"), `${todo.title}` in `TodoListView` and `TodoSummaryView`
+//    ("models.Todo has no field title"), and the typed test params;
+// 3. after those, `UpdateTodos`: `ChangeColumn("todos", "title", ...)` fails
+//    with `references unknown column "title" on table "todos"` because the
+//    migration lists `knownModels`.
+// In plain Rails each of these is a `NoMethodError` at request time, a
+// silently dropped param, or a migration that fails on deploy.
+//
+// Known limit: `inverseOf: "todos"` is not checked against `User` yet. A typo
+// such as `inverseOf: "todoz"` compiles and fails in Rails (bead
+// `haxe_ruby-jlqg.66`).
 @:railsModel("todos")
 @:railsTimestamps
 class Todo extends rails.active_record.Base<Todo> {
@@ -28,6 +46,12 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:railsColumn({defaultValue: false})
 	public var isCompleted:Bool;
 
+	// Added by `migrations.UpdateTodos` as `integer NOT NULL DEFAULT 0` with a
+	// `priority >= 0` check constraint. The validation below mirrors that
+	// constraint so a bad value is a model error, not a database exception.
+	@:railsColumn({index: true, defaultValue: 0})
+	public var priority:Int;
+
 	@:railsColumn({index: true})
 	public var userId:Int;
 
@@ -39,6 +63,9 @@ class Todo extends rails.active_record.Base<Todo> {
 
 	@:validates({length: {maximum: 500}, allowBlank: true})
 	public var notesValidation:rails.ActiveRecord.Validation<String>;
+
+	@:validates({numericality: {onlyInteger: true, greaterThanOrEqualTo: 0}})
+	public var priorityValidation:rails.ActiveRecord.Validation<Int>;
 
 	@:validates({numericality: {onlyInteger: true, greaterThan: 0}})
 	public var userIdValidation:rails.ActiveRecord.Validation<Int>;
@@ -53,7 +80,23 @@ class Todo extends rails.active_record.Base<Todo> {
 		}
 	}
 
+	// `@:railsScope` emits `scope :incomplete, -> { where(is_completed: false) }`,
+	// the shape Rails developers expect in `app/models`. Callers still get a
+	// typed `Relation<Todo>` and can keep chaining typed criteria.
+
+	@:railsScope
 	public static function incomplete() {
 		return Todo.where({isCompleted: false});
+	}
+
+	// The board's "open work" query, owned by the model so the page render and
+	// the Turbo Stream refresh cannot drift. Highest priority first, then title.
+	// The `(user_id, priority)` index from `migrations.UpdateTodos` serves it.
+	public static function openFor(userId:Int) {
+		return Todo.incomplete()
+			.where({userId: userId})
+			.order(Todo.f.priority.desc())
+			.order(Todo.f.title.asc())
+			.limit(10);
 	}
 }

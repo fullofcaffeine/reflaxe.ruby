@@ -189,9 +189,10 @@
       "surface": "compiler-conformance",
       "owner": "examples/enum_adt",
       "profiles": [
-        "ruby_first"
+        "ruby_first",
+        "portable"
       ],
-      "claim": "Haxe enum/ADT behavior compiles and executes under Ruby.",
+      "claim": "Haxe enum constructors with typed payloads and an exhaustive switch compile and print the same stdout on the Haxe interpreter and on Ruby under both profiles.",
       "evidence": "snapshot+smoke",
       "proves": [
         "generation",
@@ -205,9 +206,10 @@
       "surface": "ruby-runtime-stdlib",
       "owner": "examples/exception_flow",
       "profiles": [
-        "ruby_first"
+        "ruby_first",
+        "portable"
       ],
-      "claim": "Portable and native exception flow compiles and executes under Ruby.",
+      "claim": "A typed Haxe exception class with its own field compiles and executes under Ruby in both profiles; the same lane runs the catch-order, native-error and rethrow regression fixture (test/fixtures/exception_flow_regressions).",
       "evidence": "snapshot+smoke",
       "proves": [
         "generation",
@@ -221,7 +223,8 @@
       "surface": "examples-downstream",
       "owner": "examples/hello_world",
       "profiles": [
-        "ruby_first"
+        "ruby_first",
+        "portable"
       ],
       "claim": "The smallest authored Haxe entrypoint compiles and executes with exact stdout under Ruby.",
       "evidence": "smoke",
@@ -255,9 +258,10 @@
       "surface": "compiler-conformance",
       "owner": "examples/lambda_values",
       "profiles": [
-        "ruby_first"
+        "ruby_first",
+        "portable"
       ],
-      "claim": "Haxe lambda values compile and execute under Ruby.",
+      "claim": "Haxe function values with inferred types compile and print the same stdout on the Haxe interpreter and on Ruby under both profiles.",
       "evidence": "snapshot+smoke",
       "proves": [
         "generation",
@@ -280,6 +284,23 @@
         "real-ruby-execution"
       ],
       "command": "test:native-mapping"
+    },
+    {
+      "id": "null_safety",
+      "tier": "capability-showcase",
+      "surface": "compiler-conformance",
+      "owner": "examples/null_safety",
+      "profiles": [
+        "ruby_first",
+        "portable"
+      ],
+      "claim": "A @:nullSafety(Strict) program compiles and prints the same stdout on the Haxe interpreter and on Ruby under both profiles, and an unchecked access to a nullable value fails the Ruby compile.",
+      "evidence": "snapshot+smoke",
+      "proves": [
+        "generation",
+        "real-ruby-execution"
+      ],
+      "command": "test:null-safety"
     },
     {
       "id": "rails_autoload",
@@ -485,7 +506,8 @@
       "surface": "compiler-conformance",
       "owner": "examples/switch_cases",
       "profiles": [
-        "ruby_first"
+        "ruby_first",
+        "portable"
       ],
       "claim": "Haxe switch behavior compiles and executes under Ruby.",
       "evidence": "snapshot+smoke",

@@ -1,7 +1,6 @@
 package views;
 
 import models.ChatMessage;
-import models.User;
 import rails.action_view.HtmlNode;
 import routes.Routes;
 import shared.ChatRoomContract;
@@ -9,8 +8,6 @@ import shared.TodoHooks;
 
 typedef ChatPanelLocals = {
 	var messages:Array<ChatMessage>;
-	var currentUser:User;
-	var users:Array<User>;
 }
 
 // Typed chat panel partial.
@@ -19,8 +16,8 @@ typedef ChatPanelLocals = {
 // panel subscribes with `<turbo_stream_from>`, Rails broadcasts server-rendered
 // `_chat_message` partials, and Haxe JS does not maintain a duplicate room DOM.
 // Type safety: chat form fields use `ChatMessage.f.*`; authorship comes from
-// the authenticated `currentUser` in the controller, not a spoofable hidden
-// field; the loop body sees each message as a `ChatMessage` with typed fields.
+// the authenticated user in the controller, not a spoofable hidden field; the
+// loop body sees each message as a `ChatMessage` with typed fields.
 // IntelliSense: editors should complete `locals.messages`, `message.body`,
 // `message.userId`, `ChatMessage.f.body`, `Routes.chatMessagesPath`, and chat
 // room contract helpers.
@@ -28,6 +25,11 @@ typedef ChatPanelLocals = {
 // partial renders, loops, conditionals, and Rails route helpers.
 @:railsTemplate("todos/_chat_panel")
 @:railsTemplateAst("render")
+// `@:railsDomTargets` proves that this template renders the element a Turbo
+// Stream will target. Try it: change the `<ul id=...>` below to the literal
+// "railshx-chat-lst" and recompile. Haxe fails with
+// `@:railsDomTargets could not find static id="railshx-chat-list"`.
+// In plain Rails a Turbo Stream aimed at a missing target is a silent no-op.
 @:railsDomTargets(TodoHooks.chatListId)
 class ChatPanelView {
 	public static function render(locals:ChatPanelLocals):HtmlNode {

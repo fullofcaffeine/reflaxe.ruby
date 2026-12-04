@@ -95,6 +95,9 @@ design records.
 
 ## Examples
 
+- [`examples/README.md`](../examples/README.md): index of every example, grouped as
+  language tour, compiler fixtures, and Rails and Ruby interop, with the mistake
+  each one prevents.
 - `examples/hello_world`: smallest pure Ruby compile/run path.
 - `examples/rubyhx_cli`: maintained multi-file Haxe-first library/CLI with
   filesystem input, typed JSON, failure paths, a handwritten Ruby consumer, and

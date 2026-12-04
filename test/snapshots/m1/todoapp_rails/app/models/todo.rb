@@ -6,13 +6,16 @@ require "uri"
 class Todo < ApplicationRecord
   self.table_name = "todos"
   belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :todos
+  scope :incomplete, -> { where(is_completed: false) }
   # haxe column id: Int
   # haxe column title: String
   # haxe column notes: String
   # haxe column is_completed: Bool
+  # haxe column priority: Int
   # haxe column user_id: Int
   validates :title, presence: true
   validates :notes, length: {maximum: 500}, allow_blank: true
+  validates :priority, numericality: {only_integer: true, greater_than_or_equal_to: 0}
   validates :user_id, numericality: {only_integer: true, greater_than: 0}
   before_validation :normalize_title
   def initialize(*args, **kwargs)
@@ -27,7 +30,7 @@ class Todo < ApplicationRecord
       self.notes = self.notes.strip()
     end
   end
-  def self.incomplete()
-    return Todo.where(is_completed: false)
+  def self.open_for(user_id)
+    return Todo.incomplete().where(user_id: user_id).order(priority: :desc).order(title: :asc).limit(10)
   end
 end

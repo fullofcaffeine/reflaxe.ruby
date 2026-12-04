@@ -240,11 +240,24 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
 
   test "non-admin users cannot manage users" do
     user = create_user!(name: "member", email: "member-denied@example.test", role: "member")
+    managed = create_user!(name: "managed", email: "managed-denied@example.test", role: "member")
     sign_in user
 
     get "/users"
 
     assert_redirected_to "/todos"
+
+    # `before_action :require_admin` halts every action, not only `index`.
+    assert_no_difference "User.count" do
+      post "/users", params: { user: { name: "Sneaky", email: "sneaky@example.test", role: "admin", password: USER_PASSWORD, password_confirmation: USER_PASSWORD } }
+      delete "/users/#{managed.id}"
+    end
+    assert_redirected_to "/todos"
+
+    patch "/users/#{managed.id}", params: { user: { name: "Renamed", email: "managed-denied@example.test", role: "admin" } }
+
+    assert_redirected_to "/todos"
+    assert_equal "member", managed.reload.role
   end
 
   test "chat message create permits haxe-authored params and server-owns user assignment" do

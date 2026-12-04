@@ -13,19 +13,16 @@ typedef AppTopBarLocals = {
 
 // Authenticated app top bar authored as Rails HHX.
 //
-// Demonstrates: the board no longer carries a login/demo panel. Devise owns the
-// session; Haxe owns a typed `currentUser` local, typed route helpers, and a
-// standard Rails `button_to` logout form.
+// Demonstrates: Devise owns the session; Haxe owns a typed `currentUser`
+// local, typed route helpers, and a standard Rails `button_to` logout form.
 // Type safety: `currentUser` is non-null because `TodosController` is protected
 // by `UserAuth.authenticate`; `Routes.*` helpers are generated from Rails route
-// output; `AuthLinks.signOutPath(UserAuth.scope)` validates the generated
-// Devise scope before ordinary `button_to` emits
-// `destroy_user_session_path`;
-// The Users link performs a normal visit to `/users` so the admin panel is a
-// real deep link: the browser URL changes and refresh opens the same page.
+// output; `AuthLinks.signOutPath(UserAuth.scope)` validates the Devise scope
+// before `button_to` emits `destroy_user_session_path`.
+// The Users link is a normal visit to `/users`, so the admin page is a real
+// deep link: the browser URL changes and a refresh opens the same page.
 // IntelliSense: editors should complete `currentUser.initials`,
-// `currentUser.roleLabel`, `UserAuth.scope`, HHX tags, and
-// typed route helpers.
+// `currentUser.roleLabel`, `UserAuth.scope`, HHX tags, and typed route helpers.
 // Ruby/Rails output: normal `link_to`, `button_to`, and HTML header markup.
 @:railsTemplate("todos/_app_top_bar")
 @:railsTemplateAst("render")

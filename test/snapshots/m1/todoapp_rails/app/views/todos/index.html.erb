@@ -48,7 +48,7 @@
 					</div>
 				</section>
 
-				<%= render partial: "todos/chat_panel", locals: {messages: chat_messages, current_user: current_user, users: users} %>
+				<%= render partial: "todos/chat_panel", locals: {messages: chat_messages} %>
 
-				<%= render partial: "todos/dashboard", locals: {todos: todos, users: users, chat_messages: chat_messages, todo_count: todo_count, typed_column_count: typed_column_count, current_user: current_user} %>
+				<%= render partial: "todos/dashboard", locals: {todos: todos} %>
 			</main>
