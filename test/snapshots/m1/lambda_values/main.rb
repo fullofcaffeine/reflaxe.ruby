@@ -17,18 +17,15 @@ class Main
   def self.main()
     add_one = ->(x) { (x + 1) }
     puts(HXRuby.stringify(add_one.call(2)))
-    sum = ->(values) do
-      total = 0
-      g_current = nil
-      g_array = nil
-      g_current = 0
-      g_array = values
-      while (g_current < g_array.length)
-        value = g_array[(g_current).tap { g_current = g_current + 1 }]
-        total = (total + value)
-      end
-      total
+    twice = ->(x__hx1) { (x__hx1 * 2) }
+    values = [1, 2, 3]
+    total = 0
+    g = 0
+    while (g < values.length)
+      value = values[g]
+      g = (g + 1)
+      total = (total + twice.call(add_one.call(value)))
     end
-    puts(HXRuby.stringify(sum.call([1, 2, 3])))
+    puts(HXRuby.stringify(total))
   end
 end
