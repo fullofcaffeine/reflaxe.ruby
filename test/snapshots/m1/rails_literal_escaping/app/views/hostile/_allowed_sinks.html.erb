@@ -9,6 +9,9 @@
 			<a id="literal-href" href="/hostile">Literal</a>
 			<a id="prefixed-href" href="<%= "/hostile/#{note_slug}" %>">Prefixed</a>
 			<a id="route-href" href="<%= hostile_notes_path() %>">Route</a>
+			<a id="numbered-href" href="<%= "/#{layer}" %>">Numbered</a>
+			<a id="host-href" href="<%= "//cdn.example/#{note_slug}" %>">Host</a>
+			<a id="route-query-href" href="<%= "#{hostile_notes_path()}?slug=#{note_slug}" %>">Route query</a>
 			<a id="checked-href" href="<%= (website).to_s.then { |url| url.match?(/\A(?:https?:|mailto:|tel:|\/|#|\?)/i) ? url : "#" } %>">Checked</a>
 			<a id="unchecked-href" href="<%= website %>">Unchecked</a>
 			<img id="literal-data-image" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt="pixel">
