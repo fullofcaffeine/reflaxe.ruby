@@ -174,6 +174,8 @@ typedef RailsTemplateHelper = {
 	field:ClassField,
 	args:Array<ClassFuncArg>,
 	body:TypedExpr,
+	// First helper statement that `body` does not include; an error at a call.
+	droppedStatement:Null<Position>,
 	ret:Type
 }
 
@@ -11042,7 +11044,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				return null;
 			}
 			var scope = templateScopeFor(classType, field, funcFields);
-			var node = extractTemplateAstReturn(field.expr);
+			var node = reflaxe.ruby.rails.RailsTemplateStatementPolicy.returnedMarkup(field.expr);
 			if (node == null) {
 				Context.error("@:railsTemplateAst method must return a rails.action_view.HtmlNode expression.", field.field.pos);
 				return null;
@@ -11078,7 +11080,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				|| hasMeta(helper.field.meta, ":rubyExternStub")) {
 				continue;
 			}
-			var body = reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(extractTemplateHelperReturn(helper.expr));
+			var returned = reflaxe.ruby.rails.RailsTemplateStatementPolicy.helperReturn(helper.expr);
+			var body = reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(returned.body);
 			if (body == null) {
 				continue;
 			}
@@ -11087,6 +11090,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				field: helper.field,
 				args: helper.args,
 				body: body,
+				droppedStatement: returned.statement,
 				ret: helper.ret
 			});
 		}
@@ -11095,36 +11099,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function templateViewHelperKey(owner:String, fieldName:String):String {
 		return owner + "." + fieldName;
-	}
-
-	static function extractTemplateHelperReturn(expr:TypedExpr):Null<TypedExpr> {
-		var unwrapped = unwrapTemplateExpr(expr);
-		return switch (unwrapped.expr) {
-			case TReturn(value): value == null ? null : unwrapTemplateExpr(value);
-			case TBlock(exprs):
-				if (exprs == null || exprs.length == 0) {
-					null;
-				} else {
-					extractTemplateHelperReturn(exprs[exprs.length - 1]);
-				}
-			case _: unwrapped;
-		}
-	}
-
-	static function extractTemplateAstReturn(expr:TypedExpr):Null<TypedExpr> {
-		var unwrapped = unwrapTemplateExpr(expr);
-		return switch (unwrapped.expr) {
-			case TReturn(value): value == null ? null : unwrapTemplateExpr(value);
-			case TBlock(exprs):
-				if (exprs == null || exprs.length == 0) {
-					null;
-				} else {
-					if (exprs.length > 1)
-						Context.error(RubyStringLiteral.TEMPLATE_AST_STATEMENT_ERROR, exprs[0].pos);
-					extractTemplateAstReturn(exprs[exprs.length - 1]);
-				}
-			case _: unwrapped;
-		}
 	}
 
 	static function unwrapTemplateExpr(expr:TypedExpr):TypedExpr {
@@ -11867,11 +11841,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						"";
 				}
 			case TBlock(exprs):
-				if (exprs == null || exprs.length == 0) {
+				// A block is one node: a statement before it is rejected, not dropped.
+				var blockNode = reflaxe.ruby.rails.RailsTemplateStatementPolicy.blockNode(exprs);
+				if (blockNode == null) {
 					Context.error("@:railsTemplateAst node block is empty.", node.pos);
 					"";
 				} else {
-					lowerTemplateNode(exprs[exprs.length - 1], scope);
+					lowerTemplateNode(blockNode, scope);
 				}
 			case _:
 				Context.error("@:railsTemplateAst expected a rails.action_view.HtmlNode constructor expression.", node.pos);
@@ -11961,7 +11937,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					var nextScope = cloneTemplateScope(scope);
 					var binderName = RubyNaming.toLocalName(haxeSourceLocalName(binder.name));
 					nextScope.localNames.set(binder.id, binderName);
-					var body = extractTemplateAstReturn(func.expr);
+					var body = reflaxe.ruby.rails.RailsTemplateStatementPolicy.returnedMarkup(func.expr);
 					if (body == null) {
 						Context.error("HtmlNode.For render function must return a HtmlNode.", fn.pos);
 						"";
@@ -13354,6 +13330,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function validateTemplateViewHelperBody(helper:RailsTemplateHelper, scope:RailsTemplateScope):Void {
+		reflaxe.ruby.rails.RailsTemplateStatementPolicy.rejectHelperStatement(helper.owner, helper.field.name, helper.droppedStatement);
 		var allowedLocals:Map<Int, Bool> = [];
 		for (arg in helper.args) {
 			if (arg.tvar != null) {

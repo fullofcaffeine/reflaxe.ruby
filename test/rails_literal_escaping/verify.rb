@@ -254,6 +254,10 @@ end
   check("SafeUrl.unchecked href for #{website.inspect}", website, sink_href.call(html, "unchecked-href"))
   check("route helper href for #{website.inspect}", "/hostile_notes", sink_href.call(html, "route-href"))
   check("literal-prefixed href for #{website.inspect}", "/hostile/first", sink_href.call(html, "prefixed-href"))
+  # The accepted prefix forms fix the origin whatever the other locals hold.
+  check("number after a lone slash for #{website.inspect}", "/3", sink_href.call(html, "numbered-href"))
+  check("literal host prefix for #{website.inspect}", "//cdn.example/first", sink_href.call(html, "host-href"))
+  check("route helper with a literal query for #{website.inspect}", "/hostile_notes?slug=first", sink_href.call(html, "route-query-href"))
 end
 
 # --- Asset helper sources, `style`, and `srcset`. ---
