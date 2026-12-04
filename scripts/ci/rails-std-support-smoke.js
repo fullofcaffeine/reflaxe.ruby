@@ -18,6 +18,11 @@
 //      Ruby's own Math and Date behave natively.
 //   4. Negative fixture: a reference to compiler source under `reflaxe.*` must
 //      fail the compile and name the type.
+//   5. Application classes without a Ruby constant: a class with only static
+//      inline functions is emitted when code still names it
+//      (services.StockUnits). A template class used as a runtime value gets
+//      a warning at the Haxe position, and a compile error with
+//      -D reflaxe_ruby_strict_erased_values.
 
 const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { join, relative, resolve } = require("node:path");
@@ -65,6 +70,7 @@ if (JSON.stringify(actualStdFiles) !== JSON.stringify(expectedStdFiles)) {
 for (const file of [
   "app/lib/railshx/generated/main.rb",
   "app/lib/railshx/generated/services/inventory_report.rb",
+  "app/lib/railshx/generated/services/stock_units.rb",
   "app/lib/railshx/runtime/hxruby/core.rb",
   "app/lib/railshx/runtime/hxruby/data_define.rb",
   "app/views/inventory/_summary.html.erb",
@@ -130,6 +136,38 @@ if (!diagnostic.test(negative.stderr + negative.stdout)) {
   process.stdout.write(negative.stdout);
   process.stderr.write(negative.stderr);
   fail("The compiler-type reference failed for an unexpected reason.");
+}
+
+// Major 1 keeps such code compiling (apps from earlier generators hold it in a
+// Main that never runs), so the default is a warning.
+const templateWarning = compile(invalidOutputDir, {
+  classPath: join(fixtureDir, "invalid_src"),
+  main: "InvalidTemplateValueMain",
+  allowFailure: true,
+});
+const templateWarningText =
+  /InvalidTemplateValueMain\.hx:11: characters 40-58 : Warning : views\.ErasedTemplateView cannot be used as a runtime value: .*This becomes a compile error in the next major release; define reflaxe_ruby_strict_erased_values to make it an error now\./;
+if (templateWarning.status !== 0 || !templateWarningText.test(templateWarning.stderr + templateWarning.stdout)) {
+  process.stdout.write(templateWarning.stdout);
+  process.stderr.write(templateWarning.stderr);
+  fail("Expected a template class used as a runtime value to compile with a warning by default.");
+}
+rmSync(invalidOutputDir, { force: true, recursive: true });
+const templateValue = compile(invalidOutputDir, {
+  classPath: join(fixtureDir, "invalid_src"),
+  main: "InvalidTemplateValueMain",
+  defines: ["reflaxe_ruby_strict_erased_values"],
+  allowFailure: true,
+});
+if (templateValue.status === 0) {
+  fail("Expected a template class used as a runtime value to fail compilation with reflaxe_ruby_strict_erased_values.");
+}
+const templateDiagnostic =
+  /InvalidTemplateValueMain\.hx:11: characters 40-58 : views\.ErasedTemplateView cannot be used as a runtime value: RailsHx compiles a @:railsTemplate class to an ERB template under app\/views and emits no Ruby constant for it\. For a compile-time reference, pass the class to a typed API such as Template\.of\(views\.ErasedTemplateView\), or declare a typed null local/;
+if (/Warning/.test(templateValue.stderr + templateValue.stdout) || !templateDiagnostic.test(templateValue.stderr + templateValue.stdout)) {
+  process.stdout.write(templateValue.stdout);
+  process.stderr.write(templateValue.stderr);
+  fail("The template-value use failed for an unexpected reason.");
 }
 
 console.log("[rails-std-support] OK");
@@ -202,6 +240,9 @@ function compile(targetDir, options) {
     "--macro",
     "reflaxe.ruby.CompilerInit.Start()",
   ];
+  for (const define of options.defines ?? []) {
+    args.push("-D", define);
+  }
   for (const includePackage of options.includePackages ?? []) {
     args.push("--macro", `include("${includePackage}")`);
   }

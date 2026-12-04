@@ -273,8 +273,7 @@ module HXRuby
         imports << "import routes.AppRoutes;" if @route_mode == "haxe"
         route_lines = if @route_mode == "haxe"
                         [
-                          "\t\tvar routes:Class<AppRoutes> = AppRoutes;",
-                          "\t\tSys.println(routes != null);",
+                          "\t\tvar routes:Class<AppRoutes> = null;",
                         ]
                       else
                         [
@@ -290,15 +289,15 @@ module HXRuby
           "// empty Haxe project: a controller, layout, HHX view, and Haxe-owned",
           "// routes. Keeping these classes referenced here means renames fail during",
           "// Haxe compilation before Rails can receive stale generated artifacts.",
+          "// Views and routes compile to ERB and config/routes.rb. They have no Ruby",
+          "// constant, so each reference is a typed `null` local, not a class value.",
           "class #{@main_class} {",
           "\tstatic function main() {",
           "\t\tvar controller:HomeController = null;",
-          "\t\tvar layout:Class<ApplicationLayoutView> = ApplicationLayoutView;",
-          "\t\tvar home:Class<HomeIndexView> = HomeIndexView;",
-          "\t\tSys.println(controller == null);",
+          "\t\tvar layout:Class<ApplicationLayoutView> = null;",
+          "\t\tvar home:Class<HomeIndexView> = null;",
           *route_lines,
-          "\t\tSys.println(layout != null);",
-          "\t\tSys.println(home != null);",
+          "\t\tSys.println(controller == null && layout == null && home == null);",
           "\t}",
           "}",
           "",

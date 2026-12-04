@@ -3,7 +3,7 @@ import views.UnsafeSinkSafeCssPropertyView;
 // Entry point for the negative fixture `views.UnsafeSinkSafeCssPropertyView`.
 class InvalidSinkSafeCssPropertyMain {
 	static function main():Void {
-		var view:Class<UnsafeSinkSafeCssPropertyView> = UnsafeSinkSafeCssPropertyView;
-		Sys.println(view != null);
+		// The import above compiles the view. A template class has no Ruby
+		// constant, so it is not used as a value here.
 	}
 }

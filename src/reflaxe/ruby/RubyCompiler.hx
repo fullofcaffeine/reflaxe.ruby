@@ -68,6 +68,7 @@ import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsRouteDecl;
 import reflaxe.ruby.rails.RailsRouteTarget;
+import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
 import reflaxe.ruby.rails.RailsTemplateExpressionLowering;
@@ -265,6 +266,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	// Reflaxe calls this once per build, before any type is compiled.
 	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
 		RubyStaticInitOrder.reset(moduleTypes);
+		RailsRuntimeConstants.reset(moduleTypes);
 		return moduleTypes;
 	}
 
@@ -372,7 +374,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	override public function onCompileEnd():Void {
 		if (!buildContext.railsMode) {
 			writeRuntimeAndRunner([]);
+			return;
 		}
+		// Rails mode prints the class files before `finalizeRailsStdSupport`
+		// runs, so the typed requires of the application classes are written here.
+		RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom, {
+			enumPath: (pack, name) -> RailsStdSupport.isStdRubyType(pack, name) ? null : rubyPathOf(pack, name),
+			relative: relativeRequirePath
+		});
 	}
 
 	/** Rails mode calls this after std pruning, which settles the runtime needs and the std load order. **/
@@ -513,8 +522,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			requireRegistry.addRequire("active_support/concern");
 			moduleRequires.addRequire("active_support/concern");
 		}
-		addHaxeHierarchyRequires(moduleRequires, classType);
-		addStaticVarInitializerRequires(moduleRequires, classType, varFields, !buildContext.railsMode);
+		var typedRequires = RubyStaticInitOrder.usesTypedRequires(classType, !buildContext.railsMode);
+		// A Rails application class gets its hierarchy requires from the recorded output paths.
+		if (!buildContext.railsMode || !typedRequires) {
+			addHaxeHierarchyRequires(moduleRequires, classType);
+		} else {
+			RubyStaticInitOrder.checkRailsLoadCycle(classType);
+		}
+		addStaticVarInitializerRequires(moduleRequires, classType, varFields, typedRequires);
 		var staticInit = RubyStaticInitOrder.placement(classType, !buildContext.railsMode);
 		var lateInits:Null<Array<String>> = staticInit == Inline ? null : [];
 		var hxrubyCallsBefore = hxrubyCallCount;
@@ -709,8 +724,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	// The untyped guess remains for Rails output and for an initializer that
-	// has no typed expression; RubyStaticInitOrder owns the typed requires.
+	// The untyped guess remains for a compiled std type in Rails output and for
+	// an initializer that has no typed expression; RubyStaticInitOrder owns the
+	// typed requires.
 	static function addStaticVarInitializerRequires(moduleRequires:RequireRegistry, classType:ClassType, varFields:Array<ClassVarData>, typed:Bool):Void {
 		for (field in varFields) {
 			if (field.isStatic && !(typed && field.field.expr() != null)) {
@@ -1429,7 +1445,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// Std candidates are pruned by reference instead, so an interface such as
 		// haxe.IMap survives. Other std classes here are the erased `rails.*` facades.
 		var std = RailsStdSupport.isStdRubyType(classType.pack, classType.name);
-		return !railsStdSupport.isolating && (std || RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields));
+		// An inline-only class that code still names keeps its constant.
+		return !railsStdSupport.isolating
+			&& (std
+				|| (RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields) && !RailsRuntimeConstants.isNamedByCode(classType)));
 	}
 
 	static function isRailsArtifactType(classType:ClassType):Bool {
@@ -1514,10 +1533,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return plan.outputs;
 	}
 
-	function setRubyOutputPath(pack:Array<String>, typeName:String, constantPath:String, pos:haxe.macro.Expr.Position):Void {
+	function setRubyOutputPath(pack:Array<String>, typeName:String, constantPath:String, pos:haxe.macro.Expr.Position):String {
 		setOutputFileName(RubyOutputLayout.outputFileName(pack, typeName));
 		setOutputFileDir(outputRelativeDir(RubyNaming.fileDir(pack), !RailsStdSupport.isStdRubyType(pack, typeName)));
-		RubyOutputLayout.claim(rememberRubyPath(pack, typeName), constantPath, fullTypeName(pack, typeName), pos);
+		var path = rememberRubyPath(pack, typeName);
+		RubyOutputLayout.claim(path, constantPath, fullTypeName(pack, typeName), pos);
+		return path;
 	}
 
 	function setRubyOutputPathForClass(classType:ClassType):Void {
@@ -1526,9 +1547,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			setRubyOutputFilePath(railsNativePath, true);
 			RubyOutputLayout.claim(railsNativePath, rubyClassConstantPath(classType), fullTypeName(classType.pack, classType.name), classType.pos,
 				RailsArtifactNamespace.collisionWayOut(railsNativeRoot(classType) ?? "channels"));
-			return;
 		}
-		setRubyOutputPath(classType.pack, classType.name, rubyClassConstantPath(classType), classType.pos);
+		var path = railsNativePath ?? setRubyOutputPath(classType.pack, classType.name, rubyClassConstantPath(classType), classType.pos);
+		// A compiled std type is not recorded: std files load first, from their own root.
+		if (buildContext.railsMode && !railsStdSupport.isolating) {
+			RubyStaticInitOrder.recordOutput(classType, path, railsNativePath != null);
+		}
 	}
 
 	function setRubyOutputFilePath(path:String, appOwned:Bool):Void {
@@ -1555,6 +1579,20 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var path = RubyOutputLayout.outputFileName(pack, typeName) + ".rb";
 		var dir = outputRelativeDir(RubyNaming.fileDir(pack), !RailsStdSupport.isStdRubyType(pack, typeName));
 		return dir != null && dir != "" ? dir + "/" + path : path;
+	}
+
+	/**
+		The list for the late static initializers of a Rails artifact class, or
+		null when they stay inline. An initializer that calls a method of its
+		own class runs below the methods (`RubyStaticInitOrder.placement`).
+	**/
+	static function railsArtifactLateInits(classType:ClassType):Null<Array<String>> {
+		return RubyStaticInitOrder.placement(classType, false) == Inline ? null : [];
+	}
+
+	static function railsArtifactLateInitLines(classType:ClassType, lateInits:Null<Array<String>>):Array<String> {
+		return lateInits == null ? [] : renderStatements(RubyStaticInitOrder.lateStatements(classType, rubyClassConstantPath(classType),
+			RubyStaticInitOrder.placement(classType, false), lateInits));
 	}
 
 	function rememberRubyPathFromPath(path:String, appOwned:Bool):Void {
@@ -1670,11 +1708,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsControllerLifecycleLines(classType, varFields));
 		body = body.concat(railsControllerFilterLines(funcFields));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
 			if (isRailsControllerLifecycleField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1682,6 +1721,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails controller generated by reflaxe.ruby");
 		}
@@ -1712,11 +1752,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
 			if (hasMeta(field.field.meta, ":rubyExternStub")) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1724,6 +1765,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails mailer generated by reflaxe.ruby");
 		}
@@ -1754,11 +1796,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsJobLifecycleLines(varFields));
 		body = body.concat(railsJobMetadataLines(classType));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
 			if (isRailsJobLifecycleField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1766,6 +1809,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails job generated by reflaxe.ruby");
 		}
@@ -1794,8 +1838,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1803,6 +1848,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails ActionCable channel generated by reflaxe.ruby");
 		}
@@ -1832,11 +1878,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsCableConnectionIdentifierLines(classType, varFields));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
 			if (isRailsCableConnectionInternalField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1844,6 +1891,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails ActionCable connection generated by reflaxe.ruby");
 		}
@@ -3117,6 +3165,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(target, access):
 				RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access));
 			case TTypeExpr(moduleType):
+				if (activeBuildContext.railsMode) {
+					RailsRuntimeConstants.requireConstant(moduleType, expr.pos);
+				}
 				RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));
 			case TIdent(name):
 				unsupportedTypedValueExpr(expr, "TIdent", "unconsumed compiler identifier `" + name + "`");

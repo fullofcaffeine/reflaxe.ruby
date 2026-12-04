@@ -301,18 +301,20 @@ module HXRuby
           ("import test_haxe.controllers.#{hotwire_test_class};" if @with_hotwire && @with_tests),
         ].compact
         controller_line = @with_controller ? "\t\tvar controller:#{@controller_name} = null;\n\t\tSys.println(controller == null);" : ""
-        routes_line = (@route_mode == "haxe" && @with_controller) ? "\t\tvar routes:Class<AppRoutes> = AppRoutes;\n\t\tSys.println(routes != null);" : ""
-        test_line = @with_tests ? "\t\tvar modelTest:Class<#{scaffold_test_class}> = #{scaffold_test_class};\n\t\tSys.println(modelTest != null);" : ""
-        hotwire_test_line = (@with_hotwire && @with_tests) ? "\t\tvar hotwireTest:Class<#{hotwire_test_class}> = #{hotwire_test_class};\n\t\tSys.println(hotwireTest != null);" : ""
+        # Routes, tests, and migrations compile to Rails-loaded files without a
+        # Ruby constant, so each reference is a typed `null` local.
+        routes_line = (@route_mode == "haxe" && @with_controller) ? "\t\tvar routes:Class<AppRoutes> = null;\n\t\tSys.println(routes == null);" : ""
+        test_line = @with_tests ? "\t\tvar modelTest:Class<#{scaffold_test_class}> = null;\n\t\tSys.println(modelTest == null);" : ""
+        hotwire_test_line = (@with_hotwire && @with_tests) ? "\t\tvar hotwireTest:Class<#{hotwire_test_class}> = null;\n\t\tSys.println(hotwireTest == null);" : ""
         [
           *imports,
           "",
           "class Main {",
           "\tstatic function main() {",
           "\t\tvar model:#{@model_name} = null;",
-          "\t\tvar migration:Class<#{@migration_name}> = #{@migration_name};",
+          "\t\tvar migration:Class<#{@migration_name}> = null;",
           "\t\tSys.println(model == null);",
-          "\t\tSys.println(migration != null);",
+          "\t\tSys.println(migration == null);",
           controller_line,
           routes_line,
           test_line,

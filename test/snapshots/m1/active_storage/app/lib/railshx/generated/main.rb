@@ -25,7 +25,6 @@ class Main
     profile.gallery().attach(["one.png", "two.png"])
     profile.gallery().attach([{"io" => File.open("one.png"), "filename" => "one.png", "content_type" => "image/png"}, {"io" => File.open("two.png"), "filename" => "two.png", "content_type" => "image/png"}])
     profile.gallery().purge()
-    upload_form = Views::ProfileUploadView.render({"profile" => profile})
   end
 end
 if __FILE__ == $PROGRAM_NAME
