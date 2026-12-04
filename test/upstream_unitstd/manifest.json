@@ -257,56 +257,77 @@
     },
     {
       "module": "String",
-      "status": "enabled",
+      "status": "adapted",
       "source": "String.unit.hx",
       "fixture": "test/upstream_unitstd/upstream/String.unit.hx",
+      "reason": "Adapted to exclude Ruby from the upstream UTF-16 branch. Haxe defines utf16 for every custom target and a macro cannot remove the define, but String positions on Ruby count code points (docs/string-index-units.md), so the lane runs the upstream non-UTF-16 assertions unchanged.",
+      "owner": "haxe_ruby-jlqg.16",
       "provenance": {
         "classification": "adapted",
         "upstreamSha256": "5a25d684b40456e9ed2752e329643e7b02fece0c8cbb88777f986ae17bdf0c5b",
-        "localSha256": "7504630625d2c02e951d94d3901c73ce98962807f722eaaedfc77a82b71aeec9",
-        "transformation": "formatter-normalized",
-        "reason": "The checked-in fixture is formatter-normalized for this repository; reviewable expressions and assertions derive from the pinned upstream bytes.",
-        "owner": "scripts/ci/unitstd-provenance-check.js --write"
+        "localSha256": "c0aa4e5df36a40cae07e8e74c31e07702a5b2109585f115376d4ecf5648b9945",
+        "transformation": "ruby-lane-adaptation",
+        "reason": "Adapted to exclude Ruby from the upstream UTF-16 branch. Haxe defines utf16 for every custom target and a macro cannot remove the define, but String positions on Ruby count code points (docs/string-index-units.md), so the lane runs the upstream non-UTF-16 assertions unchanged.",
+        "owner": "haxe_ruby-jlqg.16",
+        "normalizedUpstreamSha256": "7504630625d2c02e951d94d3901c73ce98962807f722eaaedfc77a82b71aeec9",
+        "diff": {
+          "path": "test/upstream_unitstd/adaptations/String.unit.hx.patch",
+          "sha256": "9237c4b1e7b7af53ca6247557cc176520f900d81c694eace774a4657061874f6"
+        }
       },
       "activeAssertions": {
         "count": 135,
-        "sha256": "af44f5e3d579cd1eb359a8e6f897af8f2e0a5125bd0b37a81ff3f67d31b8d72b"
+        "sha256": "d5e5e203ddbc5f8596c50deaa60e1c06612da7334ec1189150815e763b433f87"
       }
     },
     {
       "module": "StringBuf",
-      "status": "enabled",
+      "status": "adapted",
       "source": "StringBuf.unit.hx",
       "fixture": "test/upstream_unitstd/upstream/StringBuf.unit.hx",
+      "reason": "Adapted to exclude Ruby from the upstream UTF-16 branch. Haxe defines utf16 for every custom target and a macro cannot remove the define, but String positions on Ruby count code points (docs/string-index-units.md), so the lane runs the upstream non-UTF-16 assertions unchanged.",
+      "owner": "haxe_ruby-jlqg.16",
       "provenance": {
         "classification": "adapted",
         "upstreamSha256": "03de9a22d3576a462773b04682de3db2cc665337849cb14a6b3875a16d88ae41",
-        "localSha256": "2fad28a2ce8cfcf5b2b82861efb0562d81e1e536b2b46d6101ecf2e7f1cdc55c",
-        "transformation": "formatter-normalized",
-        "reason": "The checked-in fixture is formatter-normalized for this repository; reviewable expressions and assertions derive from the pinned upstream bytes.",
-        "owner": "scripts/ci/unitstd-provenance-check.js --write"
+        "localSha256": "f4522a3ad17b44b816eacd9d3e8b937cd164b87f6b05ef0dbbad117390e2467e",
+        "transformation": "ruby-lane-adaptation",
+        "reason": "Adapted to exclude Ruby from the upstream UTF-16 branch. Haxe defines utf16 for every custom target and a macro cannot remove the define, but String positions on Ruby count code points (docs/string-index-units.md), so the lane runs the upstream non-UTF-16 assertions unchanged.",
+        "owner": "haxe_ruby-jlqg.16",
+        "normalizedUpstreamSha256": "2fad28a2ce8cfcf5b2b82861efb0562d81e1e536b2b46d6101ecf2e7f1cdc55c",
+        "diff": {
+          "path": "test/upstream_unitstd/adaptations/StringBuf.unit.hx.patch",
+          "sha256": "6a859ca6cbaef09331497d8af56d4b0a54de30c686e248e058b058c4d1545988"
+        }
       },
       "activeAssertions": {
         "count": 10,
-        "sha256": "9763dd21ad108f83987def2ab4c329056bb3ff0c184d10a5c321c6d7ac86cda7"
+        "sha256": "369cd7a472d3d086dcbc354904fe3763de450bbec12db4adba68abe335f8e69b"
       }
     },
     {
       "module": "StringTools",
-      "status": "enabled",
+      "status": "adapted",
       "source": "StringTools.unit.hx",
       "fixture": "test/upstream_unitstd/upstream/StringTools.unit.hx",
+      "reason": "Adapted to exclude Ruby from the upstream UTF-16 branch. Haxe defines utf16 for every custom target and a macro cannot remove the define, but String positions on Ruby count code points (docs/string-index-units.md), so the lane runs the upstream non-UTF-16 assertions unchanged.",
+      "owner": "haxe_ruby-jlqg.16",
       "provenance": {
         "classification": "adapted",
         "upstreamSha256": "6b1964143cd3046747b012bf09cc6bc96de981c65a84cf79cc17a9e32a8fc72d",
-        "localSha256": "3215d01c2f555e70f985437ef75c3862934f1b3ab55cc459e783234ea2a3e5b5",
-        "transformation": "formatter-normalized",
-        "reason": "The checked-in fixture is formatter-normalized for this repository; reviewable expressions and assertions derive from the pinned upstream bytes.",
-        "owner": "scripts/ci/unitstd-provenance-check.js --write"
+        "localSha256": "f59533e078699026aca55fe61b0e3e563465220a9a63bf560117c9be734ad4ee",
+        "transformation": "ruby-lane-adaptation",
+        "reason": "Adapted to exclude Ruby from the upstream UTF-16 branch. Haxe defines utf16 for every custom target and a macro cannot remove the define, but String positions on Ruby count code points (docs/string-index-units.md), so the lane runs the upstream non-UTF-16 assertions unchanged.",
+        "owner": "haxe_ruby-jlqg.16",
+        "normalizedUpstreamSha256": "3215d01c2f555e70f985437ef75c3862934f1b3ab55cc459e783234ea2a3e5b5",
+        "diff": {
+          "path": "test/upstream_unitstd/adaptations/StringTools.unit.hx.patch",
+          "sha256": "261db3b9d466e04a3187e67d2873855942a2036d47657143b2d2d6bd696b05bb"
+        }
       },
       "activeAssertions": {
         "count": 110,
-        "sha256": "1cdb4ea2080a69efeb5301da3f938d6a674c2b29c13f3eb95ded61ba24e070a6"
+        "sha256": "24c0ab169af5850cce29e161a813a2e720d9a6f0109fa1f7a4381bffad8575a3"
       }
     },
     {

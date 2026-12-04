@@ -32,7 +32,9 @@ Recent examples:
 - `Std.parseInt` and `Std.parseFloat` must use compact `HXRuby` helpers because
   Haxe parses valid numeric prefixes while Ruby `Integer(...)` and `Float(...)`
   parse whole strings.
-- UTF-16-style string indexing, enum/type reflection, Haxe array boundary
+- Haxe string boundary rules (negative and out-of-range positions; the unit is
+  the code point, see `docs/string-index-units.md`), enum/type reflection, Haxe
+  array boundary
   behavior, stable `Std.string`, and Haxe math domain/NaN behavior remain real
   runtime-helper territory.
 

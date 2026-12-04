@@ -59,16 +59,16 @@ Passing one card never changes another card's status.
 | Surface ID / status | `upstream-provenance` / **partial** |
 | Owner | `test/upstream_unitstd/manifest.json`, active assertion inventory, adaptation patches, and review-only sync |
 | Claim | Every official fixture byte used by the bounded lane has an exact source identity, an honest transformation classification, and active post-macro assertion accounting. Provenance quality is not a runtime pass. |
-| Active inventory | Haxe 4.3.7 contains 67 official `.unit.hx` files: 44 active here and 23 explicitly inactive. Of the 44 active copies, 1 is byte-identical, 37 are formatter-only adaptations, and 6 are Ruby-lane adaptations with reviewed patches. Repository-authored regressions are counted separately. |
+| Active inventory | Haxe 4.3.7 contains 67 official `.unit.hx` files: 44 active here and 23 explicitly inactive. Of the 44 active copies, 1 is byte-identical, 34 are formatter-only adaptations, and 9 are Ruby-lane adaptations with reviewed patches. Repository-authored regressions are counted separately. |
 | Oracle / pin | Official Haxe tag 4.3.7 and commit `e0b355c6be312c1b17382603f018cf52522ec651`; upstream/local/diff SHA-256; Haxe std MIT license bytes |
 | Active proof | `test/upstream_unitstd/active-assertions.json` locks 2,264 unique assertion identities visible after macro expansion and Ruby emission |
 | Static owner | `npm run test:unitstd-provenance` |
 | Vertical owner | `npm run test:unitstd-ruby` compiles active official-derived source with the custom backend and runs Ruby |
-| Public-install tracer | `test/public_install_official/manifest.json` separately pins two byte-identical official sources and one formatter-adapted unitstd source; `npm run test:public-install-official` installs the release-shaped ZIP in an isolated Haxelib repository and executes all three on MRI. |
+| Public-install tracer | `test/public_install_official/manifest.json` separately pins two byte-identical official sources and one Ruby-lane-adapted unitstd source; `npm run test:public-install-official` installs the release-shaped ZIP in an isolated Haxelib repository and executes all three on MRI. |
 | Update owner | `scripts/sync-upstream-unitstd-specs.sh` verifies and reports only; it cannot overwrite local adaptations |
 | Backstop / release | Full local contract and exact-SHA canonical CI |
 | Last clean proof | 44 active / 23 inactive official fixtures and 2,264 active identities passed CI [`30741233313`](https://github.com/fullofcaffeine/reflaxe.ruby/actions/runs/30741233313) |
-| Residual risk | Active identity proves registration, not semantic correctness. Inactive fixtures are not passes, and the six adapted fixtures are never counted as unmodified official coverage. |
+| Residual risk | Active identity proves registration, not semantic correctness. Inactive fixtures are not passes, and the nine adapted fixtures are never counted as unmodified official coverage. |
 
 ## Executable examples and downstream consumers
 

@@ -11,16 +11,8 @@ Responsibilities:
 
 ## Contract for hand-written Ruby callers
 
-A Haxe `String` is immutable, so the runtime treats every Ruby `String` it
-receives as a value that does not change. `HXRuby.string_units_match_characters?`
-(in `core.rb`) remembers, for each String object of 256 bytes or more, whether
-the string holds a character outside the Basic Multilingual Plane. The entry is
-checked against the byte size only. If hand-written Ruby changes such a string
-in place (`setbyte`, `[]=`, `replace`, `tr!`, and so on) and the byte size stays
-the same, `charCodeAt`, `substr`, and the other UTF-16 offset helpers can use a
-stale entry and return a wrong value.
-
-Generated Haxe code cannot do this. In hand-written Ruby, pass a copy (`dup`)
-to Haxe code, or do not mutate a string after Haxe code received it. A sound
-check would have to scan the string again on each call, which is the cost the
-cache removes from character loops.
+String positions and lengths count Unicode code points, the unit of Ruby
+`String#length` and `String#[]` (`docs/string-index-units.md`). The string
+helpers keep no state for a String, so hand-written Ruby may pass any String,
+and may change it in place between calls. A binary String counts one position
+for each byte.

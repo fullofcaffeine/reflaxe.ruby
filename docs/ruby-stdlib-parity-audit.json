@@ -160,15 +160,15 @@
       "module": "String",
       "source": "String.unit.hx",
       "classification": "covered-upstream-fallback",
-      "unitstdStatus": "enabled",
+      "unitstdStatus": "adapted",
       "next": "Keep covered by npm run test:unitstd-ruby.",
-      "notes": "No local String module override exists; compiler lowerings and runtime helpers cover Ruby/Haxe semantic gaps."
+      "notes": "No local String module override exists; compiler lowerings and runtime helpers cover Ruby/Haxe semantic gaps. Positions count code points (docs/string-index-units.md); the fixture adaptation excludes Ruby from the upstream UTF-16 branch."
     },
     {
       "module": "StringBuf",
       "source": "StringBuf.unit.hx",
       "classification": "covered-ruby-override",
-      "unitstdStatus": "enabled",
+      "unitstdStatus": "adapted",
       "owner": "std/ruby/_std/StringBuf.hx",
       "next": "Keep covered by npm run test:unitstd-ruby, test:runtime-parity, and test:runtime-scaling.",
       "notes": "One mutable Ruby String appended with <<, so append loops are linear; toString returns a copy so results stay immutable."
@@ -177,10 +177,10 @@
       "module": "StringTools",
       "source": "StringTools.unit.hx",
       "classification": "covered-ruby-override",
-      "unitstdStatus": "enabled",
+      "unitstdStatus": "adapted",
       "owner": "std/ruby/_std/StringTools.hx",
       "next": "Keep covered by npm run test:unitstd-ruby.",
-      "notes": "Ruby string helpers and HXRuby seams preserve Haxe StringTools semantics."
+      "notes": "Ruby string helpers and HXRuby seams preserve Haxe StringTools semantics. Positions count code points (docs/string-index-units.md); the fixture adaptation excludes Ruby from the upstream UTF-16 branch."
     },
     {
       "module": "Type",
@@ -196,8 +196,8 @@
       "source": "Unicode.unit.hx",
       "classification": "ruby-override-needed",
       "unitstdStatus": "not-tracked",
-      "next": "Audit with String and haxe.Utf8 before enabling; expect UTF-16 versus Ruby codepoint seams.",
-      "notes": "Ruby strings are encoding-aware, while Haxe string APIs often expose UTF-16-style positions."
+      "next": "Audit with String and haxe.Utf8 before enabling; positions count code points on this target (docs/string-index-units.md), so the upstream UTF-16 expectations do not apply.",
+      "notes": "Ruby strings are encoding-aware and count code points, as the Haxe interpreter does; UTF-16 targets count code units."
     },
     {
       "module": "UnicodeString",
@@ -205,7 +205,7 @@
       "classification": "ruby-override-needed",
       "unitstdStatus": "not-tracked",
       "next": "Audit with Unicode and String iterator fixtures.",
-      "notes": "Likely exercises the same UTF-16/codepoint boundary as String and haxe.Utf8."
+      "notes": "The upstream UTF-16 branch follows the code point rule through the StringTools override (docs/string-index-units.md); test/differential/string_index_units covers length, charAt, charCodeAt, search, substr, and the iterators."
     },
     {
       "module": "haxe.CallStack",
