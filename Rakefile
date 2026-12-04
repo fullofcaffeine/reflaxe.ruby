@@ -65,6 +65,9 @@ end
 
 def start_todoapp_with_watch
   previous_term_handler = Signal.trap("TERM") { raise Interrupt }
+  # One session id for the whole dev run: `prepare` warms the managed Haxe
+  # compile server with the initial build and the watcher adopts it.
+  ENV["HXRUBY_COMPILE_SERVER_SESSION"] ||= "todoapp-dev-#{Process.pid}-#{Time.now.to_i}"
   node_script("scripts/rails/todoapp.js", "prepare")
   puts "[todoapp] Starting Rails and the change-aware RailsHx watcher. Press Ctrl-C to stop both."
   pids = [
@@ -76,6 +79,8 @@ rescue Interrupt
   puts "\n[todoapp] Stopping Rails server and watcher."
   pids&.each { |pid| stop_process_group(pid) }
 ensure
+  # The watcher stops the compile server itself; this covers a run that ended before the watcher started.
+  system("node", "scripts/rails/todoapp.js", "stop-server")
   Signal.trap("TERM", previous_term_handler) if previous_term_handler
 end
 

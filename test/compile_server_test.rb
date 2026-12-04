@@ -1,0 +1,386 @@
+# frozen_string_literal: true
+
+# Managed compile server of the RailsHx development watcher
+# (`npm run test:compile-server`).
+#
+# Why this is a runtime test: the contract is process lifecycle. A watcher must
+# compile through its own `haxe --wait` server, write the same files as a
+# direct compile, fall back when the server dies, stay direct on request, and
+# leave no server behind. Snapshots cannot see any of that.
+#
+# The checks count rebuild lines and compare output trees. They never compare
+# times: the lane must pass on a loaded machine and on CI without a terminal.
+# `npm run test:warm-server-parity` owns the wider question of whether warm
+# output equals fresh output across adds, deletes and renames.
+
+require "fileutils"
+require "json"
+require "minitest/autorun"
+require "rbconfig"
+require "shellwords"
+require "stringio"
+require "hxruby/compile_server"
+
+class CompileServerTest < Minitest::Test
+  REPO_ROOT = File.expand_path("..", __dir__)
+  LIB_ROOT = File.join(REPO_ROOT, "lib")
+  FIXTURE = File.join(REPO_ROOT, "test", "warm_server_parity", "pure")
+  # Inside the repository, so that the lix shim finds the pinned `.haxerc`.
+  WORK_ROOT = File.join(REPO_ROOT, "test", ".generated", "compile_server")
+  WAIT_SECONDS = Float(ENV.fetch("HXRUBY_COMPILE_SERVER_TEST_TIMEOUT", "600"))
+  SERVER_LINE = /rebuilt the server target in \d+ ms \(server\)/
+  DIRECT_LINE = /rebuilt the server target in \d+ ms \(direct: ([^)]*)\)/
+
+  def setup
+    @app = File.join(WORK_ROOT, "#{name}-#{Process.pid}")
+    FileUtils.rm_rf(@app)
+    FileUtils.mkdir_p(File.join(@app, "src"))
+    FileUtils.cp_r(Dir[File.join(FIXTURE, "*.hx")], File.join(@app, "src"))
+    write("build.hxml", hxml("out"))
+    write("build-direct.hxml", hxml("out_direct"))
+    write("Rakefile", "require \"hxruby/tasks\"\n")
+    @edit_clock = Time.now.to_i
+    @server_pids = []
+    @watcher = nil
+  end
+
+  def teardown
+    stop_watcher
+    HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new).stop
+    @server_pids.each { |pid| kill_group(pid) }
+    FileUtils.rm_rf(@app)
+  end
+
+  def test_watcher_compiles_through_its_server_falls_back_and_leaves_no_server_behind
+    start_watcher
+    wait_for_lines(SERVER_LINE, 1, "the first rebuild through the server")
+    first = ownership
+    assert(first["ready"], "the ownership file must record a ready server")
+    assert_match(/\A\h{64}\z/, first["digest"])
+    assert_same_as_direct_compile("the first server build")
+    assert_equal("hello warm\nbase\n", run_output)
+
+    edit("src/Greeter.hx", '"hello " + name', '"hi " + name.toUpperCase()')
+    wait_for_lines(SERVER_LINE, 2, "the rebuild after an edit through the server")
+    assert_same_as_direct_compile("the server build after an edit")
+    assert_equal("hi WARM\nbase\n", run_output)
+    assert_equal(first["pid"], ownership["pid"], "an app edit must not restart the server")
+
+    # The server dies between two rebuilds. The next rebuild must still succeed.
+    kill_group(first["pid"], "KILL")
+    wait_until("the killed server to be gone") { !process_running?(first["pid"]) }
+    edit("src/Greeter.hx", '"hi " + name.toUpperCase()', '"hey " + name')
+    wait_for_lines(DIRECT_LINE, 1, "a direct rebuild after the server was killed")
+    assert_includes(watcher_log, "Compile server unavailable for the server target")
+    assert_same_as_direct_compile("the direct fallback build")
+    assert_equal("hey warm\nbase\n", run_output)
+
+    # The fallback restarts the server in the background; the session recovers.
+    wait_until("the background restart") { ownership && ownership["ready"] && ownership["pid"] != first["pid"] }
+    second = ownership
+    edit("src/Greeter.hx", '"hey " + name', '"yo " + name')
+    wait_for_lines(SERVER_LINE, 3, "a server rebuild after the background restart")
+    assert_same_as_direct_compile("the server build after the restart")
+
+    # A changed build file changes the digest: this rebuild is direct, and the
+    # server that answered for the old configuration is replaced.
+    File.write(File.join(@app, "build.hxml"), "#{hxml('out')}-D compile_server_test_marker\n")
+    wait_for_lines(DIRECT_LINE, 2, "a direct rebuild after the build file changed")
+    assert_match(/build configuration/, watcher_log.scan(DIRECT_LINE).last.first)
+    wait_until("the restart for the new configuration") { ownership && ownership["ready"] && ownership["pid"] != second["pid"] }
+    third = ownership
+    refute_equal(second["digest"], third["digest"])
+    refute(process_running?(second["pid"]), "the server of the old configuration must be stopped")
+
+    stop_watcher
+    [first, second, third].each do |state|
+      refute(process_running?(state["pid"]), "server #{state['pid']} is still running after the watcher exited")
+      refute(serving?(state["port"]), "port #{state['port']} still has a compile server after the watcher exited")
+    end
+    refute(File.exist?(ownership_file), "the ownership file must be removed on exit")
+  end
+
+  def test_opt_out_keeps_every_rebuild_direct_and_starts_no_server
+    start_watcher({ "HXRUBY_NO_SERVER" => "1" })
+    wait_for_lines(DIRECT_LINE, 1, "the first direct rebuild")
+    edit("src/Greeter.hx", '"hello " + name', '"hi " + name')
+    wait_for_lines(DIRECT_LINE, 2, "the direct rebuild after an edit")
+    assert_equal(["HXRUBY_NO_SERVER is set"], watcher_log.scan(DIRECT_LINE).flatten.uniq)
+    refute_match(SERVER_LINE, watcher_log)
+    refute(File.exist?(ownership_file), "the opt-out must not create an ownership file")
+    assert_equal("hi warm\nbase\n", run_output)
+    stop_watcher
+  end
+
+  # `hxruby:dev` builds once before Rails starts. That build must warm the
+  # server that the child watcher then uses, without a second server.
+  def test_dev_runner_hands_its_warmed_server_to_the_child_watcher
+    write("build-client.hxml", "-cp src\n-main Main\n--interp\n")
+    write("bin/rails", "#!/usr/bin/env ruby\nsleep 3600\n")
+    FileUtils.chmod(0o755, File.join(@app, "bin", "rails"))
+    start_watcher({ "RAKE" => Shellwords.join([RbConfig.ruby, Gem.bin_path("rake", "rake")]) }, task: "hxruby:dev")
+
+    wait_until("the initial dev build through the server") { watcher_log.match?(/built the server target in \d+ ms \(server\)/) }
+    wait_until("the child watcher") { watcher_log.include?("[hxruby:watch] Watching server, client") }
+    warmed = ownership
+    refute_match(/rebuilt the server target/, watcher_log, "the child watcher must not repeat the initial build")
+
+    edit("src/Greeter.hx", '"hello " + name', '"hi " + name')
+    wait_for_lines(SERVER_LINE, 1, "the child watcher's rebuild through the adopted server")
+    assert_equal(warmed["pid"], ownership["pid"], "the child watcher must adopt the server of the initial build")
+    assert_same_as_direct_compile("the dev runner's server build")
+
+    stop_watcher
+    wait_until("the adopted server to stop") { !process_running?(warmed["pid"]) }
+    refute(File.exist?(ownership_file), "the ownership file must be removed on exit")
+  end
+
+  # The repository todoapp watcher is a Node process. It uses the same
+  # lifecycle through this command line.
+  def test_command_line_serves_falls_back_and_stops
+    # Stands in for compiler sources that are not on a classpath of this build.
+    write("compiler_stub/Stub.hx", "class Stub {}\n")
+    # The owner stands in for the Node watcher. A restart refuses when its
+    # owner is gone, so ending it bounds every restart of this test.
+    owner = Process.spawn(RbConfig.ruby, "-e", "sleep 3600")
+    config = {
+      "name" => "server", "root" => @app, "args" => ["build.hxml"], "session" => "cli-test", "owner_pid" => owner,
+      "identity_paths" => ["compiler_stub"],
+    }
+    result_file = File.join(@app, "result.json")
+    cli = lambda do |action, *extra|
+      system(RbConfig.ruby, File.join(LIB_ROOT, "hxruby", "compile_server.rb"), action, "--config", JSON.generate(config), *extra, chdir: @app)
+    end
+
+    assert(cli.call("start"))
+    state = ownership
+    assert(state && state["ready"], "start must leave a ready server")
+    assert(cli.call("compile", "--result", result_file))
+    assert_equal("server", JSON.parse(File.read(result_file)).fetch("label"))
+    assert_same_as_direct_compile("the command-line server build")
+
+    # A changed compiler source changes the digest: direct now, a new server next.
+    edit("compiler_stub/Stub.hx", "class Stub {}", "class Stub { static var changed = true; }")
+    assert(cli.call("compile", "--result", result_file))
+    changed = JSON.parse(File.read(result_file))
+    assert_equal("direct", changed.fetch("mode"))
+    assert_match(/compiler sources changed/, changed.fetch("reason"))
+    wait_until("the restart after the compiler change") { ownership && ownership["ready"] && ownership["pid"] != state["pid"] }
+    refute(process_running?(state["pid"]), "the server of the old compiler must be stopped")
+    state = ownership
+    assert(cli.call("compile", "--result", result_file))
+    assert_equal("server", JSON.parse(File.read(result_file)).fetch("label"))
+
+    kill_group(state["pid"], "KILL")
+    wait_until("the killed server to be gone") { !process_running?(state["pid"]) }
+    assert(cli.call("compile", "--result", result_file))
+    fallback = JSON.parse(File.read(result_file))
+    assert_equal("direct", fallback.fetch("mode"))
+    assert_match(/gone|not answer|not running/, fallback.fetch("reason"))
+
+    assert(cli.call("stop"))
+    refute(File.exist?(ownership_file))
+    # `stop` marked the session, so the restart of the fallback must not bring a server back.
+    sleep(2)
+    restarted = ownership
+    @server_pids << restarted["pid"] if restarted
+    assert_nil(restarted, "a background restart started a server after stop")
+  ensure
+    if owner
+      Process.kill("KILL", owner)
+      Process.wait(owner)
+    end
+  end
+
+  def test_a_leftover_server_is_killed_only_when_the_ownership_file_proves_it
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new)
+    FileUtils.mkdir_p(File.dirname(server.state_file))
+
+    # A live process that reuses the recorded pid but is not `--wait <port>`.
+    stranger = Process.spawn(RbConfig.ruby, "-e", "sleep 120", pgroup: true)
+    @server_pids << stranger
+    File.write(server.state_file, JSON.generate("pid" => stranger, "port" => 45_678, "ready" => true))
+    server.stop
+    assert(process_running?(stranger), "a process that the ownership file does not prove must survive")
+    refute(File.exist?(server.state_file))
+
+    # A process whose command line is `... --wait <recorded port>`.
+    ours = Process.spawn(RbConfig.ruby, "-e", "sleep 120", "--", "--wait", "45678", pgroup: true)
+    @server_pids << ours
+    Process.detach(ours)
+    wait_until("the stand-in server command line") { `ps -o command= -p #{ours}`.include?("--wait 45678") }
+    File.write(server.state_file, JSON.generate("pid" => ours, "port" => 45_678, "ready" => true))
+    server.stop
+    refute(process_running?(ours), "a proven leftover server must be killed")
+  ensure
+    kill_group(stranger) if stranger
+  end
+
+  def test_a_haxe_that_cannot_serve_still_compiles_directly
+    fake_bin = File.join(@app, "fake-bin")
+    log = File.join(@app, "fake-haxe.log")
+    write("fake-bin/haxe", <<~RUBY)
+      #!/usr/bin/env ruby
+      File.open(#{log.inspect}, "a") { |file| file.puts(ARGV.join(" ")) }
+      exit(ARGV.first == "--wait" ? 3 : 0)
+    RUBY
+    FileUtils.chmod(0o755, File.join(fake_bin, "haxe"))
+    err = StringIO.new
+    environment = ENV.to_h.merge("PATH" => [fake_bin, ENV.fetch("PATH")].join(File::PATH_SEPARATOR))
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: err, environment: environment)
+
+    refute(server.start, "start must report that no server is available")
+    assert_includes(err.string, "did not start")
+    result = server.compile
+    assert_equal(:direct, result.mode)
+    assert(result.success?)
+    assert_equal("the compile server is not running", result.reason)
+    assert_includes(File.readlines(log, chomp: true), "build.hxml")
+    assert_equal(1, err.string.scan("Compile server unavailable").length, "a fallback prints one line")
+  ensure
+    server&.stop
+  end
+
+  private
+
+  def hxml(output)
+    <<~HXML
+      -D ruby_output=#{output}
+      -D reflaxe_runtime
+      -cp #{File.join(REPO_ROOT, 'src')}
+      -cp src
+      -cp #{File.join(REPO_ROOT, 'vendor', 'reflaxe', 'src')}
+      --macro reflaxe.ruby.CompilerBootstrap.Start()
+      --macro reflaxe.ruby.CompilerInit.Start()
+      -main Main
+    HXML
+  end
+
+  def write(relative_path, content)
+    path = File.join(@app, relative_path)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.write(path, content)
+  end
+
+  # Each edit gets a later modification time than the one before, because the
+  # compile server and the watcher both compare file times.
+  def edit(relative_path, from, to)
+    path = File.join(@app, relative_path)
+    before = File.read(path)
+    raise "#{relative_path} does not contain #{from.inspect}" unless before.include?(from)
+
+    File.write(path, before.sub(from, to))
+    @edit_clock = [@edit_clock + 2, Time.now.to_i].max
+    File.utime(@edit_clock, @edit_clock, path)
+  end
+
+  def start_watcher(extra_environment = {}, task: "hxruby:watch")
+    @watcher_log = File.join(@app, "watcher.log")
+    environment = {
+      "HXRUBY_NO_SERVER" => nil,
+      "HXRUBY_COMPILE_SERVER_SESSION" => nil,
+      "RUBYLIB" => [LIB_ROOT, ENV.fetch("RUBYLIB", nil)].compact.join(File::PATH_SEPARATOR),
+    }.merge(extra_environment)
+    @watcher = Process.spawn(
+      environment, RbConfig.ruby, Gem.bin_path("rake", "rake"), task,
+      chdir: @app, in: File::NULL, out: @watcher_log, err: @watcher_log, pgroup: true
+    )
+  end
+
+  # SIGTERM is what `hxruby:dev` sends to its child watcher.
+  def stop_watcher
+    return unless @watcher
+
+    pid = @watcher
+    @watcher = nil
+    Process.kill("TERM", pid)
+    Timeout.timeout(60) { Process.wait(pid) }
+  rescue Errno::ESRCH, Errno::ECHILD
+    nil
+  rescue Timeout::Error
+    kill_group(pid, "KILL")
+    flunk("the watcher did not exit after SIGTERM:\n#{watcher_log}")
+  end
+
+  def watcher_log
+    File.file?(@watcher_log.to_s) ? File.read(@watcher_log) : ""
+  end
+
+  def ownership_file
+    File.join(@app, "tmp", "hxruby", "compile-server-server.json")
+  end
+
+  def ownership
+    state = JSON.parse(File.read(ownership_file))
+    @server_pids << state["pid"] unless @server_pids.include?(state["pid"])
+    state
+  rescue Errno::ENOENT, JSON::ParserError
+    nil
+  end
+
+  def wait_for_lines(pattern, count, label)
+    wait_until(label) do
+      flunk("the watcher exited while waiting for #{label}:\n#{watcher_log}") if @watcher && Process.wait(@watcher, Process::WNOHANG)
+      watcher_log.scan(pattern).length >= count
+    end
+  end
+
+  def wait_until(label)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + WAIT_SECONDS
+    until yield
+      flunk("timed out waiting for #{label}:\n#{watcher_log}") if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+
+      sleep(0.1)
+    end
+  end
+
+  def process_running?(pid)
+    Process.kill(0, pid)
+    !`ps -o stat= -p #{pid}`.strip.start_with?("Z")
+  rescue Errno::ESRCH
+    false
+  rescue Errno::EPERM
+    true
+  end
+
+  def serving?(port)
+    !`ps -A -o command=`.lines.grep(/--wait #{port}\b/).empty?
+  end
+
+  def kill_group(pid, signal = "KILL")
+    Process.kill(signal, -pid)
+  rescue Errno::ESRCH, Errno::EPERM
+    nil
+  end
+
+  def run_output
+    IO.popen([RbConfig.ruby, File.join(@app, "out", "run.rb")], &:read)
+  end
+
+  def assert_same_as_direct_compile(label)
+    FileUtils.rm_rf(File.join(@app, "out_direct"))
+    output = IO.popen(["haxe", "build-direct.hxml"], chdir: @app, err: %i[child out], &:read)
+    assert($?.success?, "the direct comparison compile failed:\n#{output}")
+    watched = tree(File.join(@app, "out"))
+    direct = tree(File.join(@app, "out_direct"))
+    assert_equal(direct.keys, watched.keys, "#{label}: the file set differs from a direct compile")
+    direct.each { |path, content| assert_equal(content, watched[path], "#{label}: #{path} differs from a direct compile") }
+  end
+
+  def tree(directory)
+    Dir.glob("**/*", File::FNM_DOTMATCH, base: directory).sort.each_with_object({}) do |path, files|
+      full = File.join(directory, path)
+      next unless File.file?(full)
+
+      files[path] = path == "_GeneratedFiles.json" ? normalized_file_list(full) : File.binread(full)
+    end
+  end
+
+  # Reflaxe counts the builds of one output directory in `id`.
+  def normalized_file_list(path)
+    data = JSON.parse(File.read(path))
+    data["id"] = 0
+    data["filesGenerated"] = data["filesGenerated"].sort
+    JSON.generate(data)
+  end
+end
