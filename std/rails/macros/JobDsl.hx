@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import reflaxe.ruby.naming.RubyNaming;
+import rails.macros.RailsDiagnosticCodes;
 #else
 import haxe.macro.Expr;
 #end
@@ -31,7 +32,8 @@ class JobDsl {
 	public static macro function queueAs(queue:String):Expr {
 		#if macro
 		if (queue.length == 0) {
-			Context.error("queueAs expects a non-empty queue name. Pass the ActiveJob queue as a string literal, for example queueAs(\"mailers\").",
+			Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.JOB_QUEUE_NAME_EMPTY)
+				+ "queueAs expects a non-empty queue name. Pass the ActiveJob queue as a string literal, for example queueAs(\"mailers\").",
 				Context.currentPos());
 		}
 		return macro @:pos(Context.currentPos()) rails.active_job.LifecycleDecl.queue($v{queue});

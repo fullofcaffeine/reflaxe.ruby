@@ -24,7 +24,8 @@ The reasons behind this workflow are in
    `ruby -c`, and validates the generated-file manifest. On success it prints
    `[hxruby:check] OK`. Add `CLIENT=1` to compile the browser code,
    `ROUTES=1` to refresh the route externs, and `ZEITWERK=1` to run
-   `zeitwerk:check`.
+   `zeitwerk:check`. An agent should add `FORMAT=json` and read the result
+   as data: see [Machine-readable output](#machine-readable-output).
 3. **Read the first error.** Later errors are often effects of the first one.
 4. **Fix the Haxe owner.** Never fix the generated Ruby, ERB, or JavaScript
    file. The next compile overwrites it.
@@ -43,7 +44,69 @@ Rails still owns its own tasks. Use `bin/rails db:migrate`, `bin/rails test`,
 and `bin/rails server` as usual, or the `hxruby:*` wrappers that compile
 first.
 
+## Machine-Readable Output
+
+Add `FORMAT=json` to `hxruby:check` (also `hxruby:compile`,
+`hxruby:compile:client` and `hxruby:doctor`):
+
+```bash
+bundle exec rake hxruby:check FORMAT=json 2>/dev/null
+```
+
+Standard output then has exactly one line, a JSON document. The usual text
+goes to the error stream. The status is `0` when the check passed and `1`
+when it failed.
+
+```json
+{
+  "schemaVersion": 1,
+  "tool": "hxruby",
+  "task": "hxruby:check",
+  "ok": false,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "source": "haxe",
+      "code": "RHX3001",
+      "file": "src_haxe/views/TodoListView.hx",
+      "line": 9,
+      "column": 36,
+      "endLine": 9,
+      "endColumn": 47,
+      "message": "Class<routes.Routes> has no field missingPath",
+      "hint": "`missingPath` is not a route helper. For a new route, add the route and run `bundle exec rake hxruby:gen:routes` to refresh the route externs. For a wrong name, use a helper that the route extern declares."
+    }
+  ]
+}
+```
+
+Use it like this:
+
+1. Read `ok`. When it is `true`, continue with the tests.
+2. Take the first diagnostic with the severity `error`. Later errors are
+   often effects of the first one.
+3. Open `file` at `line`. For `source` `haxe` the file is Haxe or HHX source.
+4. When `hint` is not `null`, it is the next step. When `code` is not `null`,
+   look it up in [Diagnostic Codes](diagnostic-codes.md#codes). Match on the
+   code, not on the message text, because the text can change.
+5. Fix the Haxe owner and run the check again.
+
+For example, this prints the first error as `file:line: [code] message`:
+
+```bash
+bundle exec rake hxruby:check FORMAT=json 2>/dev/null \
+  | jq -r '.diagnostics | map(select(.severity == "error")) | first | "\(.file):\(.line): [\(.code)] \(.message)"'
+```
+
+The fields, the JSON Schema, the codes and the limits are in
+[Machine-Readable Diagnostics And Codes](diagnostic-codes.md). A first set of
+diagnostics has a code. The others have `code` `null`, with the position and
+the message still in the document.
+
 ## How To Read A Diagnostic
+
+The rest of this section is about the text output, which a person reads and
+which `FORMAT=json` sends to the error stream.
 
 A compile error has this shape:
 
@@ -123,11 +186,13 @@ The hints have these limits:
   direct `haxe build.hxml` run prints no hints, and neither does a rebuild
   through the compile server of `hxruby:watch` and `hxruby:dev`.
 - One build prints at most eight hints. Fix the first error and build again.
-- A hint is text, not a stable code (`haxe_ruby-5ef1.16`).
+- The printed hint line shows no code. With `FORMAT=json`, each hint shape
+  has a stable code (`RHX3001` to `RHX3008`) in the `code` of its diagnostic.
 
 Errors that RailsHx reports itself need no hint. Each one states the rule and
 then the fix in the same message, as in the form-field example under
-[Common Slips](#common-slips).
+[Common Slips](#common-slips). Some of them start with a stable code as a
+tag, such as `[RHX2003]`: see [Diagnostic Codes](diagnostic-codes.md#codes).
 
 ### Pretty reporting
 
@@ -148,8 +213,9 @@ The same error then prints like this (colour codes removed):
     | ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.
 ```
 
-This format is easier for a person. It uses terminal colour codes, so the
-default one-line format is usually easier for an agent to parse.
+This format is easier for a person. It uses terminal colour codes, so an
+agent should not parse it. `FORMAT=json` reads both formats and gives the same
+fields.
 
 ## Fix The Owner, Not The Output
 
@@ -196,7 +262,7 @@ These are the mistakes that an agent trained mostly on Ruby tends to make.
 - **A form field outside a form.**
 
   ```text
-  Rails form field helpers must be used inside <form_with> or H.formWith(...). A form field tag needs the form builder of its form. Move the tag inside <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey}>...</form_with>. For a field without a form builder, use a *_tag helper such as <text_field_tag>.
+  [RHX2003] Rails form field helpers must be used inside <form_with> or H.formWith(...). A form field tag needs the form builder of its form. Move the tag inside <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey}>...</form_with>. For a field without a form builder, use a *_tag helper such as <text_field_tag>.
   ```
 
 - **A new route without new externs.** After you add a route, run
@@ -262,9 +328,10 @@ The two files have different rules when a file is already there:
 
 ## Limits Today
 
-- **No JSON diagnostics and no stable error codes.** `hxruby:check` prints
-  compiler text and `[hxruby:check] OK`. An agent must parse the text
-  (`haxe_ruby-5ef1.16`).
+- **Only a first set of diagnostics has a stable code.** `FORMAT=json` gives
+  every diagnostic a file, a line, a range and a message, but most compiler
+  errors have `code` `null`. The full catalogue is `haxe_ruby-z3lb.10`. The
+  watch tasks and `hxruby:test` print text only.
 - **Server backtraces are not mapped to Haxe.** They point to generated Ruby
   or ERB (`haxe_ruby-5ef1.5`).
 - **Browser source maps are not emitted** (`haxe_ruby-5ef1.14`).

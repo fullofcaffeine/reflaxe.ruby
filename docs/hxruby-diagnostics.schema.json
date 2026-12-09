@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/fullofcaffeine/reflaxe.ruby/docs/hxruby-diagnostics.schema.json",
+  "title": "hxruby FORMAT=json document",
+  "description": "The one JSON document that an hxruby Rake task prints on standard output with FORMAT=json. See docs/diagnostic-codes.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "tool", "task", "ok", "diagnostics"],
+  "properties": {
+    "schemaVersion": {
+      "description": "Changes only with an incompatible change of this shape.",
+      "const": 1
+    },
+    "tool": {
+      "const": "hxruby"
+    },
+    "task": {
+      "description": "The Rake task that wrote the document.",
+      "enum": ["hxruby:check", "hxruby:compile", "hxruby:compile:client", "hxruby:doctor"]
+    },
+    "ok": {
+      "description": "True when the task passed. The process status is 0 when true and 1 when false.",
+      "type": "boolean"
+    },
+    "diagnostics": {
+      "description": "In the order the task found them. A failed task has at least one diagnostic with the severity error.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/diagnostic"
+      }
+    }
+  },
+  "$defs": {
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severity", "source", "code", "file", "line", "column", "endLine", "endColumn", "message", "hint"],
+      "properties": {
+        "severity": {
+          "enum": ["error", "warning", "info"]
+        },
+        "source": {
+          "description": "haxe: the Haxe compiler wrote the message. hxruby: a Rake task wrote it.",
+          "enum": ["haxe", "hxruby"]
+        },
+        "code": {
+          "description": "A stable code from lib/hxruby/diagnostic_codes.json, or null for a diagnostic that has no code yet.",
+          "type": ["string", "null"],
+          "pattern": "^RHX[0-9]{4}$"
+        },
+        "file": {
+          "description": "The path as the tool printed it: relative to the directory of the task, or absolute. For source haxe this is Haxe or HHX source. Null when the diagnostic has no file.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "line": {
+          "description": "First line, counted from 1.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "column": {
+          "description": "First column on line, counted from 1. Null when the compiler gave a line range only.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "endLine": {
+          "description": "Last line, counted from 1.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "endColumn": {
+          "description": "The column after the last character on endLine, counted from 1.",
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "message": {
+          "description": "The message without its code tag. Following lines of one compiler message are joined with a line feed.",
+          "type": "string",
+          "minLength": 1
+        },
+        "hint": {
+          "description": "The Rails-level next step for a plain Haxe type error (the text of the [hxruby] hint line, without the location), or null.",
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

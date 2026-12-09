@@ -1203,6 +1203,9 @@ expectIncludes(hxrubyTasks, "HXRuby::HaxeLibraries.arguments", "hxruby tasks pla
 expectIncludes(hxrubyTasks, "HXRuby::HaxeLibraries.missing_library_help", "hxruby tasks missing library message");
 expectIncludes(packageJson.scripts.test, "test:haxe-libraries", "npm test");
 expectIncludes(packageJson.scripts.test, "test:diagnostic-hints", "npm test");
+expectIncludes(packageJson.scripts.test, "test:diagnostics", "npm test");
+expectIncludes(packageJson.scripts.test, "test:diagnostic-codes", "npm test");
+expectIncludes(packageJson.scripts.test, "test:check-json-diagnostics", "npm test");
 expectIncludes(railsAppGenerator, "The optional `--rbs` and `--yard` commands are service-specific", "generated app RBS guidance");
 expectIncludes(railsAppGenerator, "-lib railshx.client", "RailsHx app generator");
 expectIncludes(railsAppGenerator, "HomeController", "RailsHx app generator");
