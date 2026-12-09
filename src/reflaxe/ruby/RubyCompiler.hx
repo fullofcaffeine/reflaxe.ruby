@@ -88,6 +88,7 @@ import reflaxe.ruby.rails.RailsCableConnectionIdentifiers;
 import reflaxe.ruby.rails.RailsCallArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsLocalsArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
+import reflaxe.ruby.rails.RailsControllerLifecycle;
 import reflaxe.ruby.rails.RailsJobLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
 import reflaxe.ruby.rails.RailsColumnInfo;
@@ -188,6 +189,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		isIdentifierType: isActionCableConnectionIdentifierType,
 		identifierName: actionCableConnectionIdentifierName
 	});
+	var railsControllerLifecycle:RailsControllerLifecycle = new RailsControllerLifecycle({metadataValueCode: expr -> metadataValueCode(expr)});
 	var railsMigrations:RailsMigrationsCompiler = new RailsMigrationsCompiler({tableName: railsModelTableName, columnInfo: railsColumnInfoFromField});
 	var requireRegistry:RequireRegistry = new RequireRegistry();
 	var buildContext:RubyBuildContext;
@@ -1647,14 +1649,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	function compileRailsControllerImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>,
 			moduleRequires:RequireRegistry):RubyFile {
 		var hxrubyCallsBefore = hxrubyCallCount;
-		validateRequiredControllerFilters(varFields, funcFields);
+		var lifecycle = RailsControllerLifecycle.declaration(varFields);
+		validateRequiredControllerFilters(lifecycle, funcFields);
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
-		body = body.concat(railsControllerLifecycleLines(classType, varFields));
-		body = body.concat(railsControllerFilterLines(funcFields));
+		body = body.concat(railsControllerLifecycle.lines(classType, lifecycle));
+		body = body.concat(railsControllerLifecycle.metadataLines(funcFields));
 		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
-			if (isRailsControllerLifecycleField(field)) {
+			if (RailsControllerLifecycle.isLifecycleField(field)) {
 				continue;
 			}
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
@@ -1878,188 +1881,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return ~/^[a-z][a-z0-9_]*$/.match(value);
 	}
 
-	static function railsControllerLifecycleLines(classType:ClassType, varFields:Array<ClassVarData>):Array<String> {
-		var lifecycle = railsControllerLifecycleField(varFields);
-		if (lifecycle == null) {
-			var name = classType.name;
-			Context.error('@:railsController class $name must declare `static final lifecycle = { ... }`. Use `[]` when the controller has no filters or rescues.',
-				classType.pos);
-			return [];
-		}
-		if (!lifecycle.isStatic) {
-			Context.error("Rails controller lifecycle must be static: `static final lifecycle = { ... }`.", lifecycle.field.pos);
-			return [];
-		}
-		var expr = lifecycle.field.expr();
-		if (expr == null) {
-			Context.error("Rails controller lifecycle must have a block initializer: `static final lifecycle = { ... }`.", lifecycle.field.pos);
-			return [];
-		}
-		var lines:Array<String> = [];
-		for (entry in railsControllerLifecycleEntries(expr)) {
-			var decl = railsControllerLifecycleDecl(entry);
-			switch (decl.kind) {
-				case "before_action" | "after_action" | "around_action" | "skip_before_action" | "skip_after_action" | "skip_around_action":
-					lines.push(decl.kind + " " + railsControllerLifecycleMethodSymbol(decl.method) + railsControllerLifecycleOptions(decl));
-				case "protect_from_forgery":
-					lines.push("protect_from_forgery " + railsControllerForgeryProtectionOptions(decl));
-				case "rescue_from":
-					if (decl.exceptions.length == 0) {
-						Context.error("rescueFrom lifecycle declaration must include at least one exception.", entry.pos);
-					} else {
-						lines.push("rescue_from " + decl.exceptions.join(", ") + ", with: " + rubySymbolLiteral(RubyNaming.toMethodName(decl.method)));
-					}
-				case other:
-					Context.error('Unsupported Rails controller lifecycle declaration "$other". Use beforeAction, afterAction, aroundAction, skipBeforeAction, skipAfterAction, skipAroundAction, protectFromForgery, or rescueFrom.',
-						entry.pos);
-			}
-		}
-		return lines;
-	}
-
-	static function railsControllerLifecycleMethodSymbol(method:String):String {
-		return isRubyBangOrPredicateMethodName(method) ? rubySymbolLiteral(method) : rubySymbolLiteral(RubyNaming.toMethodName(method));
-	}
-
-	static function railsControllerLifecycleField(varFields:Array<ClassVarData>):Null<ClassVarData> {
-		var found:Null<ClassVarData> = null;
-		for (field in varFields) {
-			if (field.field.name == "lifecycle") {
-				found = field;
-			}
-		}
-		return found;
-	}
-
-	static function isRailsControllerLifecycleField(field:ClassVarData):Bool {
-		return field.field.name == "lifecycle";
-	}
-
-	static function railsControllerLifecycleEntries(expr:TypedExpr):Array<TypedExpr> {
-		var unwrapped = unwrapTypedExpr(expr);
-		return switch (unwrapped.expr) {
-			case TBlock(entries):
-				entries;
-			case TArrayDecl(values) if (values.length == 0):
-				[];
-			case TCall(_, _):
-				[unwrapped];
-			case _:
-				Context.error("Rails controller lifecycle must be a Haxe block: `static final lifecycle = { beforeAction(...); rescueFrom(...); }`.",
-					unwrapped.pos);
-				[];
-		}
-	}
-
-	static function railsControllerLifecycleDecl(expr:TypedExpr):{
-		kind:String,
-		method:String,
-		only:Array<String>,
-		except:Array<String>,
-		exceptions:Array<String>,
-		strategy:String,
-		prepend:Bool
-	} {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TCall(callee, params) if (isRailsControllerLifecycleMarker(callee, "filter") && params.length == 4):
-				var kind = railsControllerLifecycleStringValue(params[0], "filter kind");
-				var method = railsControllerLifecycleStringValue(params[1], "filter method");
-				{
-					kind: kind,
-					method: method,
-					only: railsControllerLifecycleStringArray(params[2], "only"),
-					except: railsControllerLifecycleStringArray(params[3], "except"),
-					exceptions: [],
-					strategy: "",
-					prepend: false
-				};
-			case TCall(callee, params) if (isRailsControllerLifecycleMarker(callee, "rescue") && params.length == 2):
-				{
-					kind: "rescue_from",
-					method: railsControllerLifecycleStringValue(params[0], "rescue method"),
-					only: [],
-					except: [],
-					exceptions: railsControllerLifecycleStringArray(params[1], "exceptions"),
-					strategy: "",
-					prepend: false
-				};
-			case TCall(callee, params) if (isRailsControllerLifecycleMarker(callee, "protectFromForgery") && params.length == 4):
-				{
-					kind: "protect_from_forgery",
-					method: "",
-					only: railsControllerLifecycleStringArray(params[2], "only"),
-					except: railsControllerLifecycleStringArray(params[3], "except"),
-					exceptions: [],
-					strategy: railsControllerLifecycleStringValue(params[0], "forgery protection strategy"),
-					prepend: railsControllerLifecycleBoolValue(params[1], "forgery protection prepend")
-				};
-			case _:
-				Context.error("Rails controller lifecycle entries must be produced by rails.macros.ControllerDsl declarations.", expr.pos);
-				{
-					kind: "",
-					method: "",
-					only: [],
-					except: [],
-					exceptions: [],
-					strategy: "",
-					prepend: false
-				};
-		}
-	}
-
-	static function isRailsControllerLifecycleMarker(expr:TypedExpr, name:String):Bool {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TField(_, FStatic(classRef, fieldRef)): fullTypeName(classRef.get().pack,
-					classRef.get().name) == "rails.action_controller.LifecycleDecl" && fieldRef.get().name == name;
-			case _:
-				false;
-		}
-	}
-
-	static function railsControllerLifecycleOptions(decl:{
-		kind:String,
-		method:String,
-		only:Array<String>,
-		except:Array<String>,
-		exceptions:Array<String>
-	}):String {
-		var options:Array<String> = [];
-		if (decl.only.length > 0) {
-			options.push("only: [" + [for (action in decl.only) rubySymbolLiteral(RubyNaming.toMethodName(action))].join(", ") + "]");
-		}
-		if (decl.except.length > 0) {
-			options.push("except: [" + [for (action in decl.except) rubySymbolLiteral(RubyNaming.toMethodName(action))].join(", ") + "]");
-		}
-		return options.length == 0 ? "" : ", " + options.join(", ");
-	}
-
-	static function railsControllerForgeryProtectionOptions(decl:{
-		kind:String,
-		method:String,
-		only:Array<String>,
-		except:Array<String>,
-		exceptions:Array<String>,
-		strategy:String,
-		prepend:Bool
-	}):String {
-		var options:Array<String> = ["with: " + rubySymbolLiteral(decl.strategy)];
-		if (decl.prepend) {
-			options.push("prepend: true");
-		}
-		if (decl.only.length > 0) {
-			options.push("only: [" + [for (action in decl.only) rubySymbolLiteral(RubyNaming.toMethodName(action))].join(", ") + "]");
-		}
-		if (decl.except.length > 0) {
-			options.push("except: [" + [for (action in decl.except) rubySymbolLiteral(RubyNaming.toMethodName(action))].join(", ") + "]");
-		}
-		return options.join(", ");
-	}
-
-	static function validateRequiredControllerFilters(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Void {
+	static function validateRequiredControllerFilters(lifecycle:RailsControllerLifecycleDecl, funcFields:Array<ClassFuncData>):Void {
 		if (!Context.defined("railshx_strict_required_filters")) {
 			return;
 		}
-		var protectedFiltersByAction = protectedControllerFiltersByAction(varFields, funcFields);
+		var protectedFiltersByAction = lifecycle.protectedFiltersByAction(funcFields);
 		for (field in funcFields) {
 			if (field.isStatic || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
 				continue;
@@ -2087,58 +1913,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		TypedExprTools.iter(expr, function(child:TypedExpr) {
 			iterTypedExprRecursive(child, visit);
 		});
-	}
-
-	static function protectedControllerFiltersByAction(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Map<String, Map<String, Bool>> {
-		var out:Map<String, Map<String, Bool>> = new Map();
-		var actions = [
-			for (field in funcFields)
-				if (!field.isStatic && field.expr != null && !hasMeta(field.field.meta, ":rubyExternStub")) field.field.name
-		];
-		var lifecycle = railsControllerLifecycleField(varFields);
-		if (lifecycle == null || lifecycle.field.expr() == null) {
-			return out;
-		}
-		for (entry in railsControllerLifecycleEntries(lifecycle.field.expr())) {
-			var decl = railsControllerLifecycleDecl(entry);
-			switch (decl.kind) {
-				case "before_action":
-					for (action in actions) {
-						if (!railsLifecycleCoversAction(decl.only, decl.except, action)) {
-							continue;
-						}
-						var filters = out.get(action);
-						if (filters == null) {
-							filters = new Map();
-							out.set(action, filters);
-						}
-						filters.set(decl.method, true);
-					}
-				case "skip_before_action":
-					for (action in actions) {
-						if (!railsLifecycleCoversAction(decl.only, decl.except, action)) {
-							continue;
-						}
-						var filters = out.get(action);
-						if (filters != null) {
-							filters.remove(decl.method);
-						}
-					}
-				case _:
-					continue;
-			}
-		}
-		return out;
-	}
-
-	static function railsLifecycleCoversAction(only:Array<String>, except:Array<String>, action:String):Bool {
-		if (only.length > 0 && only.indexOf(action) == -1) {
-			return false;
-		}
-		if (except.indexOf(action) != -1) {
-			return false;
-		}
-		return true;
 	}
 
 	static function requiredControllerFilter(expr:TypedExpr):Null<String> {
@@ -2174,162 +1948,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function validateRubyMethodName(value:String, pos:Position, context:String):Void {
 		if (!~/^[a-z_][A-Za-z0-9_]*[!?=]?$/.match(value)) {
 			Context.error('$context must be a safe Ruby method name.', pos);
-		}
-	}
-
-	static function railsControllerLifecycleStringValue(expr:TypedExpr, name:String):String {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TString(value)): value;
-			case _:
-				Context.error('Rails controller lifecycle "$name" must be a string marker value.', expr.pos);
-				"";
-		}
-	}
-
-	static function railsControllerLifecycleBoolValue(expr:TypedExpr, name:String):Bool {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TBool(value)): value;
-			case _:
-				Context.error('Rails controller lifecycle "$name" must be a boolean marker value.', expr.pos);
-				false;
-		}
-	}
-
-	static function railsControllerLifecycleStringArray(expr:TypedExpr, name:String):Array<String> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values):
-				[for (value in values) railsControllerLifecycleStringArrayValue(value, name)];
-			case _:
-				Context.error('Rails controller lifecycle "$name" must be an array marker value.', expr.pos);
-				[];
-		}
-	}
-
-	static function railsControllerLifecycleStringArrayValue(expr:TypedExpr, name:String):String {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TString(value)): value;
-			case _:
-				Context.error('Rails controller lifecycle field "$name" must contain only string carrier values.', expr.pos);
-				"";
-		}
-	}
-
-	static function railsControllerFilterLines(funcFields:Array<ClassFuncData>):Array<String> {
-		var lines:Array<String> = [];
-		for (field in funcFields) {
-			for (filter in railsControllerFilters(field)) {
-				lines.push(filter.kind + " " + rubySymbolLiteral(filter.method) + filter.options);
-			}
-		}
-		return lines;
-	}
-
-	static function railsControllerFilters(field:ClassFuncData):Array<{kind:String, method:String, options:String}> {
-		var filters:Array<{kind:String, method:String, options:String}> = [];
-		var meta = field.field.meta;
-		if (meta == null || meta.extract == null) {
-			return filters;
-		}
-		var pairs:Array<{metaName:String, rubyName:String}> = [
-			{metaName: ":beforeAction", rubyName: "before_action"},
-			{metaName: ":afterAction", rubyName: "after_action"},
-			{metaName: ":aroundAction", rubyName: "around_action"}
-		];
-		for (pair in pairs) {
-			for (entry in meta.extract(pair.metaName)) {
-				railsControllerValidateFilter(field, pair.metaName);
-				filters.push({
-					kind: pair.rubyName,
-					method: RubyNaming.toMethodName(field.field.name),
-					options: railsControllerFilterOptions(entry.params)
-				});
-			}
-		}
-		for (entry in meta.extract(":railsFilter")) {
-			railsControllerValidateFilter(field, ":railsFilter");
-			if (entry.params == null || entry.params.length == 0) {
-				Context.error("@:railsFilter expects a Rails filter name such as \"before_action\".", field.field.pos);
-				continue;
-			}
-			var kind = switch (entry.params[0].expr) {
-				case EConst(CString(value, _)) if (isSupportedRailsControllerFilter(value)):
-					RubyNaming.toMethodName(value);
-				case EConst(CString(value, _)):
-					Context.error('@:railsFilter unsupported filter "$value". Use before_action, after_action, or around_action.', entry.params[0].pos);
-					"before_action";
-				case _:
-					Context.error("@:railsFilter first argument must be a string literal.", entry.params[0].pos);
-					"before_action";
-			}
-			filters.push({
-				kind: kind,
-				method: RubyNaming.toMethodName(field.field.name),
-				options: railsControllerFilterOptions(entry.params.slice(1))
-			});
-		}
-		return filters;
-	}
-
-	static function railsControllerValidateFilter(field:ClassFuncData, metaName:String):Void {
-		if (field.isStatic) {
-			Context.error(metaName + " must annotate an instance method.", field.field.pos);
-		}
-		if (field.field.name == "new") {
-			Context.error(metaName + " cannot annotate a constructor.", field.field.pos);
-		}
-		if (field.args.length > 0) {
-			Context.error(metaName + " callback method must not declare Haxe arguments; Rails calls controller filters without Haxe parameters.",
-				field.field.pos);
-		}
-	}
-
-	static function isSupportedRailsControllerFilter(value:String):Bool {
-		var normalized = RubyNaming.toMethodName(value);
-		return normalized == "before_action" || normalized == "after_action" || normalized == "around_action";
-	}
-
-	static function railsControllerFilterOptions(params:Null<Array<haxe.macro.Expr>>):String {
-		if (params == null || params.length == 0) {
-			return "";
-		}
-		var options = switch (params[0].expr) {
-			case EObjectDecl(fields):
-				[for (field in fields) railsControllerFilterOption(field.field, field.expr)];
-			case _:
-				Context.error("@:beforeAction/@:afterAction/@:aroundAction filter options must be an object literal.", params[0].pos);
-				[];
-		}
-		return options.length == 0 ? "" : ", " + options.join(", ");
-	}
-
-	static function railsControllerFilterOption(name:String, expr:haxe.macro.Expr):String {
-		var rubyName = RubyNaming.toMethodName(name);
-		var value = switch (name) {
-			case "only" | "except":
-				railsControllerActionListOption(expr);
-			case _:
-				metadataValueCode(expr);
-		}
-		return rubyName + ": " + value;
-	}
-
-	static function railsControllerActionListOption(expr:haxe.macro.Expr):String {
-		return switch (expr.expr) {
-			case EArrayDecl(values):
-				"[" + [for (value in values) railsControllerActionSymbolOption(value)].join(", ") + "]";
-			case EConst(CString(value, _)):
-				rubySymbolLiteral(RubyNaming.toMethodName(value));
-			case _:
-				metadataValueCode(expr);
-		}
-	}
-
-	static function railsControllerActionSymbolOption(expr:haxe.macro.Expr):String {
-		return switch (expr.expr) {
-			case EConst(CString(value, _)):
-				rubySymbolLiteral(RubyNaming.toMethodName(value));
-			case _:
-				metadataValueCode(expr);
 		}
 	}
 
@@ -9692,10 +9310,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TLazy(lazy): typeLabel(lazy());
 			case TMono(_): "Unknown";
 		}
-	}
-
-	static function isRubyBangOrPredicateMethodName(value:String):Bool {
-		return value != null && ~/^[a-z_][a-z0-9_]*[!?]$/.match(value);
 	}
 
 	static function withLocalNameScope<T>(args:Array<TVar>, build:Void->T):T {
