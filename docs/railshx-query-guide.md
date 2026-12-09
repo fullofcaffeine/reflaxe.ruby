@@ -118,6 +118,104 @@ Generated Ruby stays ordinary ActiveRecord:
 Models::Todo.where(title: "ship", completed: false, external_id: "ship-1")
 ```
 
+## Enum Columns
+
+A column with a closed set of values is a Haxe `enum abstract` plus
+`@:railsEnum`. The Rails enum names come from the Haxe type, so the two cannot
+drift.
+
+```haxe
+// models/Role.hx
+enum abstract Role(String) {
+	var Member = "member";
+	var Admin = "admin";
+}
+
+// models/User.hx
+@:railsColumn({index: true, defaultValue: "member"})
+@:railsEnum({validate: true})
+public var role:Role;
+```
+
+Generated Ruby is the ordinary Rails declaration:
+
+```ruby
+enum :role, {member: "member", admin: "admin"}, validate: true
+```
+
+In Haxe the attribute is a `Role` everywhere:
+
+```haxe
+User.where({role: Admin});                 // where(role: "admin")
+User.whereIn(User.f.role, [Member, Admin]); // where(role: ["member", "admin"])
+User.create({name: "Ada", role: Admin});   // create(name: "Ada", role: "admin")
+user.role == Admin;                        // user.role == "admin"
+
+// Exhaustive: a new Role value is a compile error here until it has a case.
+var label = switch (user.role) {
+	case Member: "Member";
+	case Admin: "Admin";
+}
+```
+
+`Role.Owner`, `User.where({role: "admin"})`, and `user.role == "admin"` do not
+compile. Forms and strong params use the field ref as for any column:
+`<select name=${User.f.role} ...>` and
+`ParamsMacro.requirePermit(params(), User.railsParamKey, [User.f.role])`.
+
+### Rules
+
+- **The abstract is backed by `String`, and each value is one Rails enum
+  name.** Rails reads an enum attribute as its name, a Ruby String, whatever
+  the column stores. An `Int`-backed abstract could never equal that
+  attribute, so it is a compile error on a `@:railsEnum` field.
+- **A name is a lower snake_case identifier**, because Rails defines `admin?`,
+  `admin!`, and the `User.admin` scope from it. Two values with the same
+  String are a compile error.
+- **An integer column keeps the String-backed abstract and adds `values`.**
+  Every value of the abstract needs an entry, no name may be unknown, and no
+  two names may share a stored value. Each of these is a compile error.
+
+  ```haxe
+  enum abstract TodoPriority(String) {
+  	var Low = "low";
+  	var Normal = "normal";
+  	var High = "high";
+  }
+
+  @:railsColumn({defaultValue: 1})
+  @:railsEnum({values: {low: 0, normal: 1, high: 2}})
+  public var priority:TodoPriority;
+  ```
+
+  ```ruby
+  enum :priority, {low: 0, normal: 1, high: 2}
+  ```
+
+  `Todo.where({priority: High})` still emits `where(priority: "high")`; Rails
+  maps the name to the stored integer.
+- **`defaultValue` is the database default**, so it is a stored value: a name
+  for a string column, an integer when `values` maps to integers. Another
+  literal is a compile error. The column type follows the stored values
+  (`string` or `integer`) unless `dbType` is set.
+- **`validate: true` is the Rails option of the same name.** Without it, Rails
+  raises `ArgumentError` when an unknown value is assigned, for example from a
+  form. With it, the record is invalid and the form can show the error. On a
+  `Null<Role>` field RailsHx emits `validate: {allow_nil: true}`.
+- **Leave out `to String` on the abstract** unless you accept that
+  `user.role == "admn"` then compiles. For an HTML `value` attribute, add an
+  explicit `public inline function toString():String return this;` and call
+  it, as `examples/todoapp_rails/src/models/Role.hx` does.
+
+Typed Haxe code cannot build a `Role` from a String. Values that come from
+outside (a form, an existing row) are still checked by Rails, not by Haxe:
+use `validate: true`, and keep the column free of values the type does not
+declare.
+
+The 1.x literal form on a `String` or `Int` field is unchanged:
+`@:railsEnum({open: "open", done: "done"}) public var status:String;`. It
+emits the same Rails `enum`, but Haxe sees a plain `String`.
+
 ## Typed Writes And External Attributes
 
 `create`, `createBang`, `build`, and instance `update` use a schema-derived

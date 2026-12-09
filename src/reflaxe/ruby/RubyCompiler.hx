@@ -9435,7 +9435,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (entries.length == 0 || entries[0].params == null || entries[0].params.length == 0) {
 			return "{}";
 		}
-		return metadataValueCode(entries[0].params[0]);
+		return [metadataValueCode(entries[0].params[0])].concat(entries[0].params.length > 1 ? metadataObjectOptions(entries[0].params[1]) : []).join(", ");
 	}
 
 	static function railsAssociationOptionsSuffix(meta:Null<haxe.macro.Type.MetaAccess>, name:String, type:Type):String {

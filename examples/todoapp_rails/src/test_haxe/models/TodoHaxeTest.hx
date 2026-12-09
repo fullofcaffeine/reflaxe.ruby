@@ -28,7 +28,7 @@ class TodoHaxeTest extends ModelTestCase {
 			var user = User.create({
 				name: "haxe test owner",
 				email: "haxe-test-owner@example.test",
-				role: "admin",
+				role: Admin,
 				password: "password123",
 				passwordConfirmation: "password123"
 			});

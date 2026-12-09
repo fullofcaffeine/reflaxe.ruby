@@ -26,7 +26,7 @@ class SessionsController extends ApplicationController {
 			guest = User.create({
 				name: "Guest Workspace",
 				email: "guest@example.test",
-				role: "guest",
+				role: Guest,
 				password: "password123",
 				passwordConfirmation: "password123"
 			});

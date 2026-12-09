@@ -450,7 +450,14 @@ class ModelMacro {
 						if (!isRailsColumn(field)) {
 							Context.error("@:railsEnum requires the same field to be marked @:railsColumn. Add @:railsColumn to this field.", meta.pos);
 						}
-						validateEnumMetadata(field, meta);
+						// A `String`/`Int` field keeps the 1.x literal mapping. Any other
+						// field type must be an enum abstract: `ModelEnumMacro` reads the
+						// values from the type and rewrites the metadata to that mapping.
+						if (ModelEnumMacro.isAbstractBacked(field)) {
+							ModelEnumMacro.normalize(field, meta);
+						} else {
+							validateEnumMetadata(field, meta);
+						}
 					case ":validates":
 						if (!isVarField(field)) {
 							Context.error("@:validates can only be used on model fields. Declare a `public var titleValidation:rails.ActiveRecord.Validation<String>;` field.",
@@ -1598,6 +1605,13 @@ class ModelMacro {
 	static function isBoolExpr(expr:Expr):Bool {
 		return switch (expr.expr) {
 			case EConst(CIdent("true" | "false")): true;
+			case _: false;
+		}
+	}
+
+	static function isTrueExpr(expr:Expr):Bool {
+		return switch (expr.expr) {
+			case EConst(CIdent("true")): true;
 			case _: false;
 		}
 	}

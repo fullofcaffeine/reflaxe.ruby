@@ -21,6 +21,8 @@ ActiveRecord::Schema.define do
     table.boolean :completed, null: false, default: false
     table.string :status, null: false, default: "open"
     table.text :notes
+    table.integer :priority, null: false, default: 1
+    table.string :review
     table.string :external_id, null: false
     table.integer :user_id, null: false
   end
@@ -39,5 +41,20 @@ Todo.create!(title: "beta", status: "open", external_id: "beta-1", user_id: read
 Todo.create!(title: "gamma", status: "done", external_id: "gamma-1", user_id: owner.id)
 
 ActiveRecordResultRuntimeMain.main
+
+# Enum abstract columns (`TodoPriority`, `ReviewState`). Haxe code passes the
+# Rails enum name. These checks prove what the compile-time contract assumes:
+# Rails stores the mapped integer, reads the name back, and the generated
+# `case` on the attribute matches that name.
+urgent = Todo.create!(title: "urgent", external_id: "urgent-1", user_id: owner.id, priority: "high", review: "pending")
+stored_priority = Todo.connection.select_value("SELECT priority FROM todos WHERE id = #{urgent.id}")
+raise "integer enum stored #{stored_priority.inspect}, expected 2" unless stored_priority == 2
+raise "integer enum read #{urgent.reload.priority.inspect}, expected the name" unless urgent.priority == "high"
+raise "enum scope missed the row" unless Todo.unscoped.with_priority("high").to_a == [urgent]
+raise "enum switch returned #{urgent.priority_weight.inspect}" unless urgent.priority_weight == 3
+raise "database default is not the normal priority" unless Todo.unscoped.find_by(title: "alpha").priority == "normal"
+raise "nullable enum rejected nil" unless Todo.unscoped.find_by(title: "alpha").valid?
+urgent.review = "rejected"
+raise "validate: true accepted an unknown review state" if urgent.valid?
 # The ABI must not expose its Ruby implementation mixin as a Haxe superclass.
 puts(Haxe::Ds::StringMap.superclass == Object && Haxe::Ds::IntMap.superclass == Object)

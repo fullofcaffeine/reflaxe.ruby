@@ -272,6 +272,19 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "member-user-errors@example.test"
   end
 
+  test "users create rejects a role outside the Role enum" do
+    user = create_user!(name: "owner", email: "owner-role-errors@example.test", role: "admin")
+    sign_in user
+
+    assert_no_difference "User.count" do
+      post "/users", params: { user: { name: "Owner Role", email: "owner-role-new@example.test", role: "owner", password: USER_PASSWORD, password_confirmation: USER_PASSWORD } }
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes @response.body, "Could not save user"
+    assert_includes @response.body, "Role is not included in the list"
+  end
+
   test "non-admin users cannot manage users" do
     user = create_user!(name: "member", email: "member-denied@example.test", role: "member")
     managed = create_user!(name: "managed", email: "managed-denied@example.test", role: "member")

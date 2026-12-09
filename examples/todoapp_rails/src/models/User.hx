@@ -8,15 +8,17 @@ import models.ChatMessage;
 // User ActiveRecord model source of truth.
 //
 // Demonstrates: a typed Rails model with user-facing profile fields, a role
-// column, `has_many` associations, validation metadata, and small app-owned
-// helpers that still emit plain Ruby methods.
+// enum column, `has_many` associations, validation metadata, and small
+// app-owned helpers that still emit plain Ruby methods.
 // Type safety: `User.f.name`, `User.f.email`, `User.f.role`, and `User.a.todos`
 // are generated from this class; query helpers inherited from `Base<User>`
-// preserve `User` relation types.
+// preserve `User` relation types. `role` is a `Role`, not a String: see
+// `models/Role.hx`.
 // IntelliSense: editors should complete model fields, field refs, association
 // refs, and inherited ActiveRecord-style query methods.
-// Ruby/Rails output: a normal `ApplicationRecord` model with Rails association
-// and validation macros, plus Devise's ordinary `devise :...` class macro.
+// Ruby/Rails output: a normal `ApplicationRecord` model with Rails association,
+// validation and `enum` macros, plus Devise's ordinary `devise :...` class
+// macro.
 @:railsModel("users")
 @:railsTimestamps
 @:devise(UserAuth.scope, [databaseAuthenticatable, validatable])
@@ -33,8 +35,15 @@ class User extends rails.active_record.Base<User> implements DeviseResource<User
 	@:railsColumn({dbType: "string", nullable: false, defaultValue: ""})
 	public var encryptedPassword:String;
 
+	// `@:railsEnum` on a field typed as an enum abstract takes its values from
+	// the type: this emits `enum :role, {member: "member", ...}, validate: true`.
+	// `validate: true` is the Rails option that turns an unknown role from a
+	// form into a validation error, not an `ArgumentError`. The model needs no
+	// separate String inclusion list for the role.
+	// `defaultValue` is the database default; it is checked against `Role`.
 	@:railsColumn({index: true, defaultValue: "member"})
-	public var role:String;
+	@:railsEnum({validate: true})
+	public var role:Role;
 
 	// Devise owns these transient runtime accessors rather than database columns.
 	// The generic external-attribute contract adds them to typed create/update
@@ -66,15 +75,22 @@ class User extends rails.active_record.Base<User> implements DeviseResource<User
 	@:validates({presence: true, uniqueness: true, format: {with: ~/^[^@]+@[^@]+$/}})
 	public var emailValidation:rails.ActiveRecord.Validation<String>;
 
-	@:validates({inclusion: {within: ["member", "admin", "maintainer", "guest"]}})
-	public var roleValidation:rails.ActiveRecord.Validation<String>;
-
+	// The switch is exhaustive: add `var Owner = "owner";` to `Role` and this
+	// method stops compiling until it has a label for the new role.
 	public function roleLabel():String {
-		return role == "admin" ? "Admin" : role == "maintainer" ? "Maintainer" : role == "guest" ? "Guest" : "Member";
+		return switch (role) {
+			case Member: "Member";
+			case Admin: "Admin";
+			case Maintainer: "Maintainer";
+			case Guest: "Guest";
+		}
 	}
 
+	// Try it: change `Admin` below to `Role.Owner` and recompile. Haxe fails with
+	// `Abstract<models.Role> has no field Owner`. In plain Rails,
+	// `role == "owner"` is always false and nothing reports it.
 	public function canManageUsers():Bool {
-		return role == "admin";
+		return role == Admin;
 	}
 
 	public function initials():String {

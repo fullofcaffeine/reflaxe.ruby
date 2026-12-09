@@ -388,6 +388,7 @@ const cases = [
 	      "db/migrate/20260101000003_create_chat_messages.rb",
 	      "db/migrate/20260101000004_add_devise_to_users.rb",
 	      "test/generated/models/todo_haxe_test.rb",
+	      "test/generated/models/user_haxe_test.rb",
 	      "test/generated/controllers/todos_haxe_request_test.rb",
 	      "config/routes.rb",
 	      ".railshx/routes.haxe.json",
