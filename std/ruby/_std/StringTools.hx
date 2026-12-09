@@ -1,6 +1,6 @@
 package;
 
-@:rubyRequire("cgi")
+@:rubyRequire("uri")
 @:rubyRequire("uri")
 class StringTools {
 	public static function htmlEscape(s:String, ?quotes:Bool = false):String {
