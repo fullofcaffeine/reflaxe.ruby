@@ -4100,15 +4100,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					|| fieldAccessRawName(access) == "build")
 					&& params.length == 1):
 				var attrs = activeRecordCriteriaArg(params[0]);
-				if (attrs == null) {
-					null;
-				} else {
-					var methodName = switch (fieldAccessRawName(access)) {
-						case "createBang": "create!";
-						case "build": "new";
-						case _: "create";
-					}
+				var methodName = reflaxe.ruby.rails.RailsActiveRecordFactoryCall.methodName(fieldAccessRawName(access));
+				if (attrs != null) {
 					RubyCall(compileExpr(target), methodName, [RubyRawExpr(attrs)]);
+				} else if (reflaxe.ruby.rails.RailsActiveRecordFactoryCall.needsRename(methodName, target)) {
+					RubyCall(compileExpr(target), methodName, [compileExpr(params[0])]);
+				} else {
+					null;
 				}
 			case TField(target, access) if ((fieldAccessRawName(access) == "findBy" || fieldAccessRawName(access) == "find_by")
 				&& params.length == 1):
