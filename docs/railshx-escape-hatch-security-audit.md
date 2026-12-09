@@ -186,6 +186,26 @@ hatch, and the sink rules above read the typed tree first, so they still apply.
 | `HtmlNode`/`HtmlAttr` value in a text or attribute expression | Compile error. It is compile-time markup, and no Ruby constant exists for it. |
 | Static call on an `@:rubyNoEmit` type that has no `@:native` name, or a static call that returns `HtmlNode` | Compile error. The receiver would be a missing constant when Rails renders the template. |
 
+A model registry ref (`Todo.f.title`, `Todo.fields.title`, `Todo.titleField`,
+`Todo.attachments.cover`, an association ref) follows the same fail-closed
+rule, in `reflaxe.ruby.rails.RailsTemplateRefPolicy`. The ref is a
+compile-time name: a field tag reads the Rails name from it
+(`<text_field name=${Todo.f.title} />` emits `:title`), and the registry has
+no Ruby form. The ref types unify with `String`, so Haxe accepts one as a
+label or as text. The compiler rejects it there, because the template would
+print the Haxe path as Ruby (`form.submit Todo.f.title`): a `NameError` at
+render time, or a call on an unrelated Ruby constant of that name.
+
+| Position | Result |
+| --- | --- |
+| Label of `<submit>`, `<field_label>`, `<link_to>`, `<button_to>`, `<submit_tag>`, `<button_tag>`, `<mail_to>`, `<phone_to>`, `<sms_to>`, `<time_tag>` (`text=...` or child expression) | Compile error that names the tag and the ref. Pass the label as a String. |
+| Element text, a printed attribute value, a helper argument, or an operand of a larger expression | Compile error from the template printer. |
+| An attribute that takes a ref, such as `name=` of the form field tags | Unchanged: the Rails name. |
+
+The negative fixtures `InvalidRefLabel*Main` and `InvalidRefPrinted*Main` and
+the exact-ERB check of `views.StringLabelView` in
+`npm run test:rails-literal-escaping` cover this rule.
+
 A static call on an extern, on a type with `@:native`, or on a class that the
 compiler emits is still printed as a normal Ruby call. The negative fixtures
 `InvalidExpressionMarkupValueMain`, `InvalidExpressionNoEmitCallMain`, and
