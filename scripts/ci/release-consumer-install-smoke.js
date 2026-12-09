@@ -29,7 +29,7 @@
 // The plain lane downloads `helder.set` from the Haxelib registry, as the
 // guide tells an app author to do.
 
-const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } = require("node:fs");
+const { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { delimiter, dirname, join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { tmpdir } = require("node:os");
@@ -115,10 +115,11 @@ function toolchainLanes(tempRoot) {
   // lix keeps Neko, which the Haxelib client needs, beside its Haxe versions.
   // The lix `haxelib` command downloads Neko on its first run, so run it once.
   run("haxelib", ["version"]);
-  const neko = join(dirname(dirname(versionDir)), "neko");
-  if (!existsSync(neko)) {
+  const nekoRoot = join(dirname(dirname(versionDir)), "neko");
+  const neko = nekoLibraryDir(nekoRoot);
+  if (!neko) {
     return [
-      { name: "plain", skip: `Neko was not found at ${neko}` },
+      { name: "plain", skip: `the Neko library was not found under ${nekoRoot}` },
       { name: "lix", path },
     ];
   }
@@ -136,6 +137,21 @@ function toolchainLanes(tempRoot) {
     { name: "plain", path: [plainBin, path].join(delimiter) },
     { name: "lix", path },
   ];
+}
+
+// The directory that holds libneko. lix puts Neko's files directly in
+// ~/haxe/neko on macOS, but in ~/haxe/neko/versions/<version>/ on Linux.
+function nekoLibraryDir(nekoRoot) {
+  const hasLibrary = (dir) => existsSync(dir) && readdirSync(dir).some((entry) => /^libneko\.(so|dylib)|^libneko\.\d.*\.dylib$/.test(entry));
+  if (hasLibrary(nekoRoot)) {
+    return nekoRoot;
+  }
+  const versions = join(nekoRoot, "versions");
+  if (!existsSync(versions)) {
+    return null;
+  }
+  const found = readdirSync(versions).sort().reverse().map((entry) => join(versions, entry)).find(hasLibrary);
+  return found ?? null;
 }
 
 function verifySidecar(artifactPath, hostedFilename, sourceSha) {
