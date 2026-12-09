@@ -8,9 +8,10 @@ package reflaxe.ruby.rails;
 	These messages are longer than one line of code, and `RubyCompiler` is at
 	its line ceiling, so the wording lives here and the call sites stay short.
 
-	Each message starts with the short rule that the compiler has always
-	reported. Documentation and tests match on that first sentence. The
-	sentences after it give the fix and, where it helps, one example.
+	Each message starts with its stable code as a tag (`RailsDiagnosticCodes`),
+	then the short rule that the compiler has always reported. Documentation
+	and tests match on that first sentence. The sentences after it give the
+	fix and, where it helps, one example.
 
 	The functions only build strings. The caller reports the error at its own
 	position.
@@ -18,11 +19,14 @@ package reflaxe.ruby.rails;
 class RailsDiagnosticText {
 	/** `metadata` is the Rails artifact metadata, for example `@:railsRoutes`. **/
 	public static function requiresRailsMode(metadata:String):String {
-		return metadata + " requires -D reflaxe_ruby_rails. Add the line `-D reflaxe_ruby_rails` to the Haxe build file of the Rails app (build.hxml).";
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.REQUIRES_RAILS_MODE)
+			+ metadata
+			+ " requires -D reflaxe_ruby_rails. Add the line `-D reflaxe_ruby_rails` to the Haxe build file of the Rails app (build.hxml).";
 	}
 
 	public static function formFieldOutsideForm():String {
-		return "Rails form field helpers must be used inside <form_with> or H.formWith(...). "
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.FORM_FIELD_OUTSIDE_FORM)
+			+ "Rails form field helpers must be used inside <form_with> or H.formWith(...). "
 			+ "A form field tag needs the form builder of its form. Move the tag inside "
 			+ "<form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey}>...</form_with>. "
 			+ "For a field without a form builder, use a *_tag helper such as <text_field_tag>.";
@@ -30,7 +34,8 @@ class RailsDiagnosticText {
 
 	/** `operation` is the migration operation name: `ExecuteSql` or `DataMigration`. **/
 	public static function migrationSqlNotLiteral(operation:String):String {
-		return "@:railsMigration "
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MIGRATION_SQL_NOT_LITERAL)
+			+ "@:railsMigration "
 			+ operation
 			+ " expects non-empty literal up and rollback SQL strings. "
 			+ "Write both arguments as string literals: first the SQL to run, then the SQL that undoes it, for example "
@@ -40,12 +45,14 @@ class RailsDiagnosticText {
 	}
 
 	public static function templatePathMissing():String {
-		return "@:railsTemplate expects a Rails template path string. Write the path relative to app/views, without the extension, "
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEMPLATE_PATH_MISSING)
+			+ "@:railsTemplate expects a Rails template path string. Write the path relative to app/views, without the extension, "
 			+ "for example @:railsTemplate(\"todos/index\").";
 	}
 
 	public static function routesBlockEmpty():String {
-		return "@:railsRoutes routes block must declare at least one route. Add a route declaration to the block, for example "
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ROUTES_BLOCK_EMPTY)
+			+ "@:railsRoutes routes block must declare at least one route. Add a route declaration to the block, for example "
 			+ "root(to(TodosController, index)); or resources(Todo, TodosController, {only: [index]});.";
 	}
 
@@ -54,7 +61,8 @@ class RailsDiagnosticText {
 		class must carry, and `example` a legal use.
 	**/
 	public static function testOwnerNotAnnotated(metadata:String, owner:String, example:String):String {
-		return metadata
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEST_OWNER_NOT_ANNOTATED)
+			+ metadata
 			+ " expects a class annotated with "
 			+ owner
 			+ ". Pass the Haxe class that carries "

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "diagnostic_codes"
+
 module HXRuby
   # Rails-level hints for plain Haxe type errors.
   #
@@ -15,8 +17,9 @@ module HXRuby
   # message, and output that matches no shape gets no hint.
   #
   # The shapes are matched as text because Haxe 4.3 has no hook that lets a
-  # macro add to a typer error. Stable codes and a machine-readable format are
-  # separate work (`haxe_ruby-5ef1.16`).
+  # macro add to a typer error. Each shape has a stable code in
+  # HXRuby::DiagnosticCodes (`RHX3001`, ...). The printed hint lines do not
+  # show it; `FORMAT=json` output does (HXRuby::Diagnostics).
   module DiagnosticHints
     PREFIX = "hint: "
     # A failed build can repeat one mistake many times. More hints than this
@@ -39,20 +42,32 @@ module HXRuby
     LOCALS_FIELD_MISSING = /(?:\A|[\s:])([\w.]*Locals) has no field (\w+)/
     ACTIVE_RECORD = /rails\.active_record\./
 
+    # One hint: the index of the output line that it explains, the stable
+    # code of its shape, the source location when one is known, and the text.
+    Entry = Struct.new(:index, :code, :file, :line, :text, keyword_init: true)
+
     module_function
+
+    # Every hint for the error output of one failed `haxe` run, in the order
+    # of the errors, with no limit. `HXRuby::Diagnostics` attaches each one to
+    # the compiler error that covers its output line.
+    def entries(output, root: Dir.pwd)
+      lines = output.to_s.gsub(ANSI, "").lines.map(&:chomp)
+      lines.each_with_index.filter_map do |line, index|
+        code, text = coded_hint_for(line, index, lines, root)
+        next if text.nil?
+
+        file, number = location_before(lines, index)
+        Entry.new(index: index, code: code, file: file, line: number&.to_i, text: text)
+      end
+    end
 
     # The hints for the error output of one failed `haxe` run, in the order of
     # the errors. `root` is the directory that the compiler ran in; a relative
     # source path in a message is read from there.
     def hints(output, root: Dir.pwd)
-      lines = output.to_s.gsub(ANSI, "").lines.map(&:chomp)
-      found = []
-      lines.each_with_index do |line, index|
-        text = hint_for(line, index, lines, root)
-        next if text.nil?
-
-        location = location_before(lines, index)
-        found << (location ? "#{location.join(':')}: #{text}" : text)
+      found = entries(output, root: root).map do |entry|
+        entry.file ? "#{entry.file}:#{entry.line}: #{entry.text}" : entry.text
       end
       found.uniq.first(LIMIT)
     end
@@ -63,39 +78,50 @@ module HXRuby
     end
 
     def hint_for(line, index, lines, root)
+      coded_hint_for(line, index, lines, root)&.last
+    end
+
+    # The code name and the hint text for one output line, or nil.
+    def coded_hint_for(line, index, lines, root)
+      name, text = named_hint_for(line, index, lines, root)
+      text.nil? ? nil : [HXRuby::DiagnosticCodes.code(name), text]
+    end
+
+    def named_hint_for(line, index, lines, root)
       if (match = ROUTE_MISSING.match(line))
-        "`#{match[1]}` is not a route helper. For a new route, add the route and run `#{ROUTES_COMMAND}` " \
-          "to refresh the route externs. For a wrong name, use a helper that the route extern declares."
+        ["route-helper-missing", "`#{match[1]}` is not a route helper. For a new route, add the route and run `#{ROUTES_COMMAND}` " \
+          "to refresh the route externs. For a wrong name, use a helper that the route extern declares."]
       elsif (match = ROUTE_PARAM_MISSING.match(line))
-        "The route helper needs a value for its `#{match[1]}` path param, for example `Routes.todoPath(todo.id)`."
+        ["route-param-missing",
+         "The route helper needs a value for its `#{match[1]}` path param, for example `Routes.todoPath(todo.id)`."]
       elsif TOO_MANY_ARGUMENTS.match?(line) && route_call?(lines, index, root)
-        "The route helper takes one value for each `:param` of its path, and no other argument. " \
-          "See its signature in the route extern. If the route changed, run `#{ROUTES_COMMAND}`."
+        ["route-helper-extra-argument", "The route helper takes one value for each `:param` of its path, and no other argument. " \
+          "See its signature in the route extern. If the route changed, run `#{ROUTES_COMMAND}`."]
       elsif (match = MISSING_FIELDS.match(line)) && argument(lines, index) == "locals"
         missing = match[1].split(",").map(&:strip).reject(&:empty?).map { |name| "`#{name}`" }
         subject = missing.length > 1 ? "locals #{missing.join(', ')}. Add them" : "local #{missing.first}. Add it"
-        "The render does not pass the template #{subject} to the locals object. " \
-          "The locals type of the view class declares the required names."
+        ["render-local-missing", "The render does not pass the template #{subject} to the locals object. " \
+          "The locals type of the view class declares the required names."]
       elsif (match = EXTRA_FIELD.match(line))
         extra_field_hint(match[1], lines, index)
       elsif (match = FIELD_REF_MISSING.match(line) || MODEL_FIELD_MISSING.match(line))
-        "`#{match[2]}` is not a column of #{match[1]}. Use a field that the model declares. " \
-          "For a new column, add a `@:railsColumn` field to the model and a migration."
+        ["model-column-unknown", "`#{match[2]}` is not a column of #{match[1]}. Use a field that the model declares. " \
+          "For a new column, add a `@:railsColumn` field to the model and a migration."]
       elsif (match = LOCALS_FIELD_MISSING.match(line))
-        "The template reads `#{match[2]}`, which its locals type #{match[1]} does not declare. " \
-          "Correct the name, or add the field to #{match[1]} and pass it at each render."
+        ["template-local-undeclared", "The template reads `#{match[2]}`, which its locals type #{match[1]} does not declare. " \
+          "Correct the name, or add the field to #{match[1]} and pass it at each render."]
       end
     end
 
     def extra_field_hint(name, lines, index)
       case argument(lines, index)
       when "locals"
-        "The render passes `#{name}`, which the template's locals type does not declare. " \
-          "Remove it, or add the field to the locals type of the view class."
+        ["render-local-undeclared", "The render passes `#{name}`, which the template's locals type does not declare. " \
+          "Remove it, or add the field to the locals type of the view class."]
       when "attrs"
         return nil unless same_position_block(lines, index).any? { |other| ACTIVE_RECORD.match?(other) }
 
-        "`#{name}` is not a model column. Use the camelCase name of a field that the model declares."
+        ["model-attribute-unknown", "`#{name}` is not a model column. Use the camelCase name of a field that the model declares."]
       end
     end
 

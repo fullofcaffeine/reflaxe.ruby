@@ -3,6 +3,7 @@ package rails.macros;
 #if macro
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.ruby.rails.RailsDiagnosticCodes;
 
 /**
 	Message text for the template-reference macros.
@@ -12,9 +13,10 @@ import haxe.macro.TypeTools;
 	module owns the wording of the errors they share, so that every entry
 	point gives the same rule, the same fix and the same example.
 
-	Each message starts with the short rule that the API has always reported.
-	Documentation and tests match on that first sentence. The sentences after
-	it say what to change.
+	Each message starts with its stable code as a tag (`RailsDiagnosticCodes`),
+	then the short rule that the API has always reported. Documentation and
+	tests match on that first sentence. The sentences after it say what to
+	change.
 
 	The functions only build strings. The caller reports the error at its own
 	position.
@@ -22,14 +24,16 @@ import haxe.macro.TypeTools;
 class TemplateDiagnostics {
 	/** `api` is the call as the author wrote it, for example `Template.of/layout`. **/
 	public static function notAViewClass(api:String):String {
-		return api
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.NOT_A_VIEW_CLASS)
+			+ api
 			+ " expects a RailsHx view class reference. Pass the view class itself, for example "
 			+ exampleCall(api)
 			+ ". For a Rails-owned ERB file, use Template.existing(\"todos/list\").";
 	}
 
 	public static function missingTemplatePath(api:String, className:String):String {
-		return api
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.VIEW_CLASS_WITHOUT_TEMPLATE)
+			+ api
 			+ " expects a class annotated with @:railsTemplate(\"path\"). "
 			+ className
 			+ " has no @:railsTemplate metadata. Add @:railsTemplate(\"todos/list\") and @:railsTemplateAst(\"render\") to "
@@ -45,7 +49,7 @@ class TemplateDiagnostics {
 		alone do not show it. For any other pair it prints both types.
 	**/
 	public static function localsMismatch(context:String, expected:Type, actual:Type):String {
-		var rule = context + " locals do not match the Template<TLocals> contract.";
+		var rule = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEMPLATE_LOCALS_MISMATCH) + context + " locals do not match the Template<TLocals> contract.";
 		var expectedFields = anonymousFields(expected);
 		var actualFields = anonymousFields(actual);
 		if (expectedFields == null || actualFields == null) {

@@ -1,0 +1,189 @@
+# Machine-Readable Diagnostics And Codes
+
+The `hxruby:*` Rake tasks can print their result as one JSON document, and a
+first set of RailsHx diagnostics has stable codes. Coding agents and editors
+use both, so that they do not parse message text.
+
+For the work loop of an agent, read
+[Working With Coding Agents](agent-workflow.md).
+
+## `FORMAT=json`
+
+These tasks accept `FORMAT=json`:
+
+| Task | The document reports |
+| --- | --- |
+| `hxruby:check` | The compile, the `ruby -c` check of the generated Ruby, and the manifest check |
+| `hxruby:compile` | The server compile |
+| `hxruby:compile:client` | The client compile |
+| `hxruby:doctor` | Each `INFO`, `WARN` and `ERROR` line |
+
+```bash
+bundle exec rake hxruby:check FORMAT=json 2>/dev/null
+```
+
+With `FORMAT=json`:
+
+- Standard output has exactly one line, and that line is the JSON document.
+  This is true for a passing task and for a failed task.
+- The text that the task prints without `FORMAT=json` goes to the error
+  stream. This includes the compiler output and the `[hxruby] hint:` lines.
+- The process status is `0` when `ok` is `true`, and `1` when it is `false`.
+  The Rake trace (`rake aborted!`) is not printed.
+- `FORMAT=text`, or no `FORMAT`, gives the usual text. Any other value stops
+  the task.
+
+## The Document
+
+The checked JSON Schema is
+[`hxruby-diagnostics.schema.json`](hxruby-diagnostics.schema.json).
+`schemaVersion` is `1`. It changes only when a reader of version 1 would read
+a document wrongly. A new optional value, such as a new code or a new task
+name, does not change it.
+
+| Key | Value |
+| --- | --- |
+| `schemaVersion` | `1` |
+| `tool` | `"hxruby"` |
+| `task` | The Rake task, for example `"hxruby:check"` |
+| `ok` | `true` when the task passed |
+| `diagnostics` | An array, in the order the task found them. A failed task has at least one diagnostic with the severity `error`. |
+
+Each diagnostic has all of these keys. A value that is not known is `null`.
+
+| Key | Value |
+| --- | --- |
+| `severity` | `"error"`, `"warning"` or `"info"` |
+| `source` | `"haxe"` when the Haxe compiler wrote the message (this includes RailsHx macros and the RailsHx compiler); `"hxruby"` when a Rake task wrote it |
+| `code` | A code from the table below, or `null` when the diagnostic has no code yet |
+| `file` | The path as the tool printed it: relative to the directory of the task, or absolute. For `source` `haxe` it is Haxe or HHX source, never generated Ruby. |
+| `line` | The first line, from 1 |
+| `column` | The first column on `line`, from 1. `null` when the compiler gave only a line range. |
+| `endLine` | The last line, from 1 |
+| `endColumn` | The column after the last character on `endLine`, from 1 |
+| `message` | The message, without the code tag. The following lines of one compiler message are joined with a line feed. |
+| `hint` | The Rails-level next step for a plain Haxe type error, or `null`. It is the text of the `[hxruby] hint:` line without the file and line. See [What the hints mean](agent-workflow.md#what-the-hints-mean). |
+
+This is the document for a build with a missing route helper. It is printed
+on one line; it is formatted here.
+
+```json
+{
+  "schemaVersion": 1,
+  "tool": "hxruby",
+  "task": "hxruby:check",
+  "ok": false,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "source": "haxe",
+      "code": "RHX3001",
+      "file": "src_haxe/views/TodoListView.hx",
+      "line": 9,
+      "column": 36,
+      "endLine": 9,
+      "endColumn": 47,
+      "message": "Class<routes.Routes> has no field missingPath",
+      "hint": "`missingPath` is not a route helper. For a new route, add the route and run `bundle exec rake hxruby:gen:routes` to refresh the route externs. For a wrong name, use a helper that the route extern declares."
+    }
+  ]
+}
+```
+
+### How the compiler text is read
+
+Haxe 4.3 has no structured error output, so the tasks parse the compiler
+text. The parser reads the default report format, `-D message.reporting=indent`
+and `-D message.reporting=pretty`, and reads the same fields from each.
+
+- `characters 36-47` becomes `column` 36 and `endColumn` 47. `lines 9-11`
+  becomes `line` 9 and `endLine` 11 with no columns.
+- The following lines of one message (`... For function argument 'locals'`)
+  belong to the diagnostic before them.
+- Haxe prints the reasons for a failed overload as separate errors at one
+  position. Each one is a diagnostic. Read them in order.
+- A failed build always gives at least one error. When the parser finds no
+  error in the text, the whole text is the `message` of one error without a
+  file. A missing main class is an example.
+- A line of the default format that has no position and no code tag is not a
+  diagnostic, because a build can print other text on its error stream.
+
+## Codes
+
+A code is `RHX` and four digits. The first digit is the origin:
+
+| Range | Origin | How the code reaches you |
+| --- | --- | --- |
+| `RHX1xxx` | The `hxruby` Rake tasks and generators | In `code` of the JSON document. The text of these messages does not show the code. |
+| `RHX2xxx` | The RailsHx compiler and macros | The message starts with the code as a tag: `[RHX2008] Template.of/layout expects ...`. The tag is in every output, also from a direct `haxe build.hxml` run. The JSON document has the code in `code` and the message without the tag. |
+| `RHX3xxx` | A plain Haxe type error that has a known RailsHx meaning | In `code` of the JSON document, with the hint in `hint`. The compiler text is not changed. |
+
+Rules:
+
+- A code never changes its meaning, and a retired code is never used again.
+- The message text can change. Match on the code, not on the text.
+- One table holds the codes:
+  [`lib/hxruby/diagnostic_codes.json`](../lib/hxruby/diagnostic_codes.json).
+  The Rake tasks read it. The Haxe constants in
+  `src/reflaxe/ruby/rails/RailsDiagnosticCodes.hx` and the table below are
+  generated from it with `node scripts/ci/diagnostic-codes-check.js --write`.
+  `npm run test:diagnostic-codes` fails when a code is repeated, is not in
+  use, or is not in this document.
+- To add a code, add an entry to the JSON file, run the command above, and
+  use the new constant (Haxe) or name (Ruby) at the message.
+
+<!-- diagnostic-codes:start (generated by scripts/ci/diagnostic-codes-check.js --write) -->
+
+| Code | Name | Origin | Meaning |
+| --- | --- | --- | --- |
+| `RHX1001` | `compiled-output-edited` | Rake task or generator | A compiled file was edited by hand. The manifest checksum no longer matches. Move the change into the Haxe source and run hxruby:compile. |
+| `RHX1002` | `generated-file-edited` | Rake task or generator | A generator-owned file was edited by hand. Run its generator again with --force, or remove its manifest entry and generated header to keep the edit. |
+| `RHX1003` | `manifest-output-missing` | Rake task or generator | The manifest lists a generated file that is not on disk. Run hxruby:compile or hxruby:clean. |
+| `RHX1004` | `manifest-invalid` | Rake task or generator | The generated-file manifest is not valid: bad JSON, an unsupported version, or an entry with an unsafe path or a bad checksum. |
+| `RHX1010` | `unowned-file-refused` | Rake task or generator | A generator or Rake task refused to overwrite a file that RailsHx does not own. Keep the file, or run again with --force (FORCE=1 for a Rake task) to take ownership. |
+| `RHX1011` | `modified-output-refused` | Rake task or generator | A generator or hxruby:clean refused to replace or remove a RailsHx output that was edited by hand. |
+| `RHX1012` | `unowned-migration-refused` | Rake task or generator | The migration generator refused to replace a migration file that RailsHx does not own. |
+| `RHX1020` | `haxe-library-missing` | Rake task or generator | The build names a Haxe library that the toolchain cannot find. The message gives the install command. |
+| `RHX1021` | `lix-shim-failed` | Rake task or generator | The lix haxe command stopped with status 244 before the compiler started. Check .haxerc and haxe_libraries/, then run lix download. |
+| `RHX1022` | `haxe-not-on-path` | Rake task or generator | The haxe command is not on the PATH. |
+| `RHX1023` | `build-file-missing` | Rake task or generator | The server Haxe build file (build.hxml or HXRUBY_HXML) is missing. |
+| `RHX1030` | `generated-ruby-syntax-error` | Rake task or generator | ruby -c rejected a generated Ruby file. This is a compiler defect or an unchecked raw Ruby escape; fix the Haxe owner, not the generated file. |
+| `RHX2001` | `requires-rails-mode` | Compiler or macro | Rails artifact metadata such as @:railsRoutes needs -D reflaxe_ruby_rails in the build file. |
+| `RHX2002` | `template-path-missing` | Compiler or macro | @:railsTemplate needs a Rails template path string. |
+| `RHX2003` | `form-field-outside-form` | Compiler or macro | A form field tag is used outside <form_with> or H.formWith(...). |
+| `RHX2004` | `migration-sql-not-literal` | Compiler or macro | A migration ExecuteSql or DataMigration operation needs non-empty literal up and rollback SQL strings. |
+| `RHX2005` | `routes-block-empty` | Compiler or macro | A @:railsRoutes routes block declares no route. |
+| `RHX2006` | `test-owner-not-annotated` | Compiler or macro | @:railsChannelTest or @:railsConnectionTest names a class that does not carry the required Rails metadata. |
+| `RHX2007` | `not-a-view-class` | Compiler or macro | Template.of, Template.layout or Component.of got something that is not a RailsHx view class reference. |
+| `RHX2008` | `view-class-without-template` | Compiler or macro | The view class passed to Template.of, Template.layout or Component.of has no @:railsTemplate metadata. |
+| `RHX2009` | `template-locals-mismatch` | Compiler or macro | The locals of a render do not match the Template<TLocals> contract of the view. The message names the missing and the undeclared locals. |
+| `RHX2010` | `controller-method-missing` | Compiler or macro | A controller lifecycle declaration names a method that the controller does not declare. |
+| `RHX2011` | `controller-action-missing` | Compiler or macro | A controller lifecycle declaration or a route names an action that the controller does not declare. |
+| `RHX2012` | `job-queue-name-empty` | Compiler or macro | queueAs needs a non-empty queue name. |
+| `RHX2020` | `output-ownership-refused` | Compiler or macro | The compiler refused to overwrite a Rails file that RailsHx does not own. Keep it Rails-owned, or compile once with the force define to take ownership. |
+| `RHX2021` | `output-ownership-check-failed` | Compiler or macro | The compile stopped because of one or more RHX2020 refusals. No output was written. |
+| `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
+| `RHX3002` | `route-param-missing` | Hint for a Haxe type error | A route helper call does not pass a path param. |
+| `RHX3003` | `route-helper-extra-argument` | Hint for a Haxe type error | A route helper call passes more arguments than the path has params. |
+| `RHX3004` | `render-local-missing` | Hint for a Haxe type error | A render does not pass a local that the template requires. |
+| `RHX3005` | `render-local-undeclared` | Hint for a Haxe type error | A render passes a local that the locals type of the template does not declare. |
+| `RHX3006` | `model-attribute-unknown` | Hint for a Haxe type error | An attributes object (where, create, update) names a field that is not a model column. |
+| `RHX3007` | `model-column-unknown` | Hint for a Haxe type error | A model or field reference names a column that the model does not declare. |
+| `RHX3008` | `template-local-undeclared` | Hint for a Haxe type error | A template reads a local that its locals type does not declare. |
+
+<!-- diagnostic-codes:end -->
+
+## What Has No Code Yet
+
+This is the first set. A diagnostic that is not in the table has `code`
+`null`, and its `file`, `line`, range and `message` are still in the
+document. The compiler has about 990 other error sites. The full catalogue,
+generated from the negative test fixtures, is tracked as `haxe_ruby-z3lb.10`.
+
+Other limits:
+
+- Only the four tasks above accept `FORMAT=json`. `hxruby:test`, the
+  generators and the watch tasks print text.
+- The compile server of `hxruby:watch` and `hxruby:dev` does not give JSON.
+- A Haxe type error that has no hint has no code. Haxe 4.3 gives its own
+  errors no code.

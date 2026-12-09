@@ -27,6 +27,7 @@ Gem::Specification.new do |spec|
     *Dir["lib/**/*.rb"],
     "lib/hxruby/support_matrix.json",
     "lib/hxruby/stdlib_coverage.json",
+    "lib/hxruby/diagnostic_codes.json",
     *Dir["runtime/hxruby/**/*.rb"],
     *Dir["scripts/rails/*.rb"],
     *Dir["scripts/rbs/*.rb"],

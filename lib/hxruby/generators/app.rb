@@ -541,6 +541,7 @@ module HXRuby
           "## Reading A Compile Error",
           "",
           "- A compile error has this shape: `#{@source_dir}/controllers/HomeController.hx:12: characters 5-20 : message`. The parts are the Haxe file, the line, the character range on that line, and the message.",
+          "- For data in place of text, run `bundle exec rake hxruby:check FORMAT=json`. Standard output is then one JSON line: `ok`, and `diagnostics` with `severity`, `file`, `line`, `column`, `endLine`, `endColumn`, `message`, `code` and `hint` for each entry. The usual text goes to the error stream. A `code` such as `RHX3001` is stable; match on it, not on the message text. The codes are in #{upstream_doc_url("diagnostic-codes.md")}",
           "- Fix the first line that has this shape. Later errors are often effects of the first one.",
           "- The file in the message is always Haxe or HHX source. Fix that file, then run `bundle exec rake hxruby:check` again.",
           "- Ignore a trailing `Build failure` line. After an HHX markup error it points into `RailsInlineMarkup.hx`; the line before it has your file and the real message.",

@@ -716,8 +716,9 @@ plain Rails app.
 - Language models have seen much less Haxe than Ruby. Expect more syntax slips
   in Haxe, and give the agent the rules in
   [Agent Workflow](agent-workflow.md).
-- Diagnostics are text. There are no stable error codes and no JSON output yet
-  (`haxe_ruby-5ef1.16`).
+- `hxruby:check FORMAT=json` gives diagnostics as data, but only a first set
+  has a stable code. See [Diagnostic Codes](diagnostic-codes.md); the full
+  catalogue is `haxe_ruby-z3lb.10`.
 - Some failures are plain Haxe type errors without a Rails hint
   (`haxe_ruby-5ef1.15`).
 - Server backtraces point to generated Ruby or ERB, not to Haxe

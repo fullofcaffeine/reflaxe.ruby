@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsDiagnosticCodes;
 #else
 import haxe.macro.Expr;
 #end
@@ -148,7 +149,12 @@ class ControllerDsl {
 		var name = identifier(expr, context + " expects a method reference such as authenticateUser.");
 		var field = findInstanceMethod(name);
 		if (field == null) {
-			Context.error(context + " references missing controller method \"" + name + "\". Declare an instance method " + name
+			Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CONTROLLER_METHOD_MISSING)
+				+ context
+				+ " references missing controller method \""
+				+ name
+				+ "\". Declare an instance method "
+				+ name
 				+ " on this controller or a superclass, or correct the name.",
 				expr.pos);
 			return name;
@@ -230,7 +236,12 @@ class ControllerDsl {
 	static function actionReference(expr:Expr, context:String):String {
 		var name = identifier(expr, context + " expects action method references, e.g. {only: [create]}.");
 		if (findInstanceMethod(name) == null) {
-			Context.error(context + " references missing controller action \"" + name + "\". Declare a public instance method " + name
+			Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CONTROLLER_ACTION_MISSING)
+				+ context
+				+ " references missing controller action \""
+				+ name
+				+ "\". Declare a public instance method "
+				+ name
 				+ " on this controller, or correct the name.",
 				expr.pos);
 		}

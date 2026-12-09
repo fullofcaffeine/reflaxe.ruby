@@ -154,7 +154,8 @@ class RailsOutputOwnership {
 				continue;
 			}
 			refused++;
-			Context.reportError("RailsHx refuses to overwrite non-owned Rails artifact "
+			Context.reportError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_OWNERSHIP_REFUSED)
+				+ "RailsHx refuses to overwrite non-owned Rails artifact "
 				+ entry.output
 				+ ". The file exists, is not listed in "
 				+ MANIFEST_PATH
@@ -165,7 +166,11 @@ class RailsOutputOwnership {
 				entry.pos);
 		}
 		if (refused > 0) {
-			Context.fatalError("RailsHx output ownership check failed for " + refused + " file(s); no output was written.", fallbackPos);
+			Context.fatalError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_OWNERSHIP_CHECK_FAILED)
+				+ "RailsHx output ownership check failed for "
+				+ refused
+				+ " file(s); no output was written.",
+				fallbackPos);
 		}
 
 		return renderManifest(previous, outputs);

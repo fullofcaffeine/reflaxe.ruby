@@ -11,6 +11,7 @@ require "digest"
 require "hxruby/compile_server"
 require "hxruby/development_watcher"
 require "hxruby/diagnostic_hints"
+require "hxruby/diagnostics"
 require "hxruby/haxe_libraries"
 require "hxruby/generators/adopt"
 require "hxruby/generators/app"
@@ -38,13 +39,13 @@ module HXRuby
       namespace :hxruby do
         desc "Compile Haxe sources with HXRUBY_HXML or build.hxml"
         task :compile do
-          compile_haxe(ENV.fetch("HXRUBY_HXML", "build.hxml"))
+          with_output_format("hxruby:compile") { compile_haxe(ENV.fetch("HXRUBY_HXML", "build.hxml")) }
         end
 
         namespace :compile do
           desc "Compile Haxe-authored JavaScript with HXRUBY_CLIENT_HXML or build-client.hxml"
           task :client do
-            compile_client_haxe(ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml"))
+            with_output_format("hxruby:compile:client") { compile_client_haxe(ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml")) }
           end
         end
 
@@ -135,12 +136,12 @@ module HXRuby
 
         desc "Check RailsHx local environment, build files, manifests, and configured output roots"
         task :doctor do
-          doctor
+          with_output_format("hxruby:doctor") { doctor }
         end
 
-        desc "Compile RailsHx artifacts and syntax-check generated Ruby. CLIENT=1 ROUTES=1 ZEITWERK=1 for optional gates"
+        desc "Compile RailsHx artifacts and syntax-check generated Ruby. CLIENT=1 ROUTES=1 ZEITWERK=1 for optional gates; FORMAT=json for one JSON document"
         task :check do
-          check
+          with_output_format("hxruby:check") { check }
         end
 
         desc "Remove only RailsHx compiler output listed in the manifest; keep scaffolded sources and config. ROOT=. by default; DRY_RUN=1 lists without deleting"
@@ -295,6 +296,53 @@ module HXRuby
       ENV.fetch("RAILS", "bin/rails")
     end
 
+    # Runs a task body in the output format that `FORMAT` names.
+    #
+    # `FORMAT=text` (the default) changes nothing. With `FORMAT=json`, standard
+    # output gets exactly one line: the JSON document of HXRuby::Diagnostics.
+    # The text that the task and its child processes write to standard output
+    # goes to the error stream for that time, so a person still sees it. The
+    # task stops with status 1 when the body fails, without the Rake trace.
+    def with_output_format(task_name)
+      format = ENV.fetch("FORMAT", "text").downcase
+      return yield if ["", "text"].include?(format)
+
+      abort("FORMAT must be text or json, got #{ENV['FORMAT'].inspect}") unless format == "json"
+
+      report = HXRuby::Diagnostics::Report.new(task: task_name, root: Dir.pwd)
+      failure = nil
+      document = STDOUT.dup
+      STDOUT.flush
+      # The file descriptor is redirected, not only `$stdout`, because `haxe`,
+      # `ruby -c` and Rails inherit it.
+      STDOUT.reopen(STDERR)
+      begin
+        @diagnostic_report = report
+        yield
+      rescue SystemExit => error
+        failure = error unless error.success?
+      rescue StandardError => error
+        warn error.message
+        failure = error
+      ensure
+        @diagnostic_report = nil
+        STDOUT.flush
+        STDOUT.reopen(document)
+        document.close
+      end
+
+      # A failure that no step recorded still gives one error.
+      report.add_message(failure.message.sub(/\A\[hxruby[^\]]*\] /, "")) if failure && !report.errors?
+      puts report.to_json(ok: failure.nil?)
+      exit(1) if failure
+    end
+
+    # Records a task message for `FORMAT=json`. Without that format there is
+    # no report and the message is only printed by its caller.
+    def report_diagnostic(message, severity: "error")
+      @diagnostic_report&.add_message(message, severity: severity)
+    end
+
     # Runs one direct `haxe` build. With plain Haxe, a `-lib` that only a
     # `haxe_libraries/*.hxml` file can answer (the client libraries in the
     # gem) is expanded first: see HXRuby::HaxeLibraries.
@@ -308,6 +356,7 @@ module HXRuby
       command = env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", *arguments].map(&:shellescape)).join(" ")
       Rake.rake_output_message(command) if verbose == true
       status, errors = run_with_error_copy(env, ["haxe", *arguments])
+      @diagnostic_report&.add_compiler_output(errors, failed: !status.zero?)
       return if status.zero?
 
       explain_haxe_errors(errors)
@@ -336,6 +385,7 @@ module HXRuby
       [process_status.exitstatus || 1, captured]
     rescue Errno::ENOENT
       warn "[hxruby] #{command.first} is not on PATH."
+      report_diagnostic("#{command.first} is not on PATH.")
       [127, ""]
     ensure
       writer.close if writer && !writer.closed?
@@ -361,6 +411,7 @@ module HXRuby
       environment = ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root)
       HXRuby::HaxeLibraries.missing_library_help(hxml, root: Dir.pwd, environment: environment, status: status).each do |message|
         warn "[hxruby] #{message}"
+        report_diagnostic(message)
       end
     rescue StandardError
       # The help is an addition to the build failure and must not replace it.
@@ -583,10 +634,13 @@ module HXRuby
 
       info.each { |message| puts "[hxruby:doctor] INFO: #{message}" }
       warnings.each { |message| puts "[hxruby:doctor] WARN: #{message}" }
+      info.each { |message| report_diagnostic(message, severity: "info") }
+      warnings.each { |message| report_diagnostic(message, severity: "warning") }
       if errors.empty?
         puts "[hxruby:doctor] OK"
       else
         errors.each { |message| warn "[hxruby:doctor] ERROR: #{message}" }
+        errors.each { |message| report_diagnostic(message) }
         abort("[hxruby:doctor] failed")
       end
     end
@@ -1018,11 +1072,31 @@ module HXRuby
         next unless File.directory?(root)
 
         Dir.glob(File.join(root, "**", "*.rb")).sort.each do |path|
-          sh(["ruby", "-c", path].map(&:shellescape).join(" "))
+          command = ["ruby", "-c", path].map(&:shellescape).join(" ")
+          @diagnostic_report ? syntax_check_for_report(path, command) : sh(command)
           checked += 1
         end
       end
       puts "[hxruby:check] ruby -c checked #{checked} generated Ruby files"
+    end
+
+    # The `FORMAT=json` form of one `ruby -c` run: a failure becomes a
+    # diagnostic with the file and the line that Ruby names.
+    def syntax_check_for_report(path, command)
+      output, status = Open3.capture2e("ruby", "-c", path)
+      return if status.success?
+
+      $stderr.write(output)
+      line = output[/#{Regexp.escape(path)}:(\d+):/, 1]
+      @diagnostic_report.add(
+        severity: "error",
+        source: "hxruby",
+        code: HXRuby::DiagnosticCodes.code("generated-ruby-syntax-error"),
+        file: path,
+        line: line&.to_i,
+        message: "ruby -c rejected the generated file #{path}: #{output.strip}"
+      )
+      raise "Command failed with status (#{status.exitstatus}): [#{command}]"
     end
 
     # A compile replaces every compiled file that the manifest lists. The
@@ -1034,7 +1108,9 @@ module HXRuby
       return if edited.empty?
 
       edited.each do |output|
-        warn "[hxruby:check] ERROR: manifest output checksum drifted: #{output} (this compiled file was edited outside RailsHx, and a compile replaces it)"
+        message = "manifest output checksum drifted: #{output} (this compiled file was edited outside RailsHx, and a compile replaces it)"
+        warn "[hxruby:check] ERROR: #{message}"
+        report_diagnostic(message)
       end
       abort("[hxruby:check] stopped before compiling, so the edits are still on disk. Move each change into the Haxe source, then run bundle exec rake hxruby:compile, which replaces the edited files.")
     end
@@ -1069,10 +1145,12 @@ module HXRuby
       notes = []
       errors, warnings = diagnose_manifest_outputs(".railshx/manifest.json", notes: notes)
       notes.each { |message| puts "[hxruby:check] INFO: #{message}" }
+      notes.each { |message| report_diagnostic(message, severity: "info") }
       problems = errors + warnings
       return if problems.empty?
 
       problems.each { |message| warn "[hxruby:check] ERROR: #{message}" }
+      problems.each { |message| report_diagnostic(message) }
       abort("[hxruby:check] generated artifact validation failed")
     end
 
