@@ -1,4 +1,5 @@
 import controllers.AuthorReportsController;
+import reports.PostDigest;
 import views.AuthorReportView;
 
 // Fixture: typed association traversal.
@@ -19,5 +20,8 @@ class Main {
 	static function main() {
 		var controller:AuthorReportsController = null;
 		Sys.println(controller == null);
+		// Keeps `PostDigest` in the build; `runtime.rb` calls its methods.
+		var titles = PostDigest.titles;
+		Sys.println(titles != null);
 	}
 }

@@ -938,10 +938,36 @@ Without `@:nullSafety`, Haxe does not enforce the check, as for any other
 `Null<T>` value.
 
 A relation is iterable. In HHX, `<for ${todo in user.todos}>` emits
-`<% user.todos.each do |todo| %>`. In Haxe code, call `toArray()` to loop over
-a plain Ruby array; a direct `for (todo in user.todos)` also compiles and uses
-the shared `HXRuby.iterator` bridge. `size()` and `isEmpty()` emit Rails `size`
-and `empty?`.
+`<% user.todos.each do |todo| %>`. In Haxe code, loop over the relation
+directly:
+
+```haxe
+var open = 0;
+for (todo in user.todos.order(Todo.f.id.asc())) {
+	if (todo.completed) {
+		continue;
+	}
+	open++;
+}
+```
+
+```ruby
+open = 0
+user.todos.order(id: :asc).each do |todo|
+  if todo.completed
+    next
+  end
+  open = (open + 1)
+end
+```
+
+Haxe `continue`, `break` and `return` become Ruby `next`, `break` and `return`
+in the block. A comprehension that collects one value for each row,
+`[for (todo in user.todos) todo.title]`, emits `user.todos.map { |todo|
+todo.title }`. The loop loads the rows once, when it starts. You do not need
+`toArray()` to loop; call it when you want the loaded rows as an
+`Array<Todo>`, for example to pass them to a view or to index them. `size()`
+and `isEmpty()` emit Rails `size` and `empty?`.
 
 Reading through an association in a loop runs one query per row unless the
 relation preloads it. Use the association ref: `Todo.includes(Todo.a.user)`.

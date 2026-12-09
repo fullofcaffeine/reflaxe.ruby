@@ -1,9 +1,12 @@
 package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Context;
+import haxe.macro.Type.ClassType;
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.TVar;
 import haxe.macro.Type.TypedExpr;
+import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
@@ -24,9 +27,9 @@ typedef RubyArrayLoopLowerer = {
 	var statements:Array<TypedExpr>->Array<RubyStatement>;
 }
 
-/** The parts of one recognised index loop over an Array. **/
+/** The parts of one recognised loop over an Array or a Ruby `Enumerable`. **/
 private typedef ArrayLoop = {
-	/** The Array expression; Ruby evaluates it once, as the receiver. **/
+	/** The Array or `Enumerable` expression; Ruby evaluates it once, as the receiver. **/
 	var source:TypedExpr;
 
 	/** The loop variable, which becomes the block parameter. **/
@@ -35,7 +38,7 @@ private typedef ArrayLoop = {
 	/** The whole loop body; statement 0 declares `variable`. **/
 	var body:Array<TypedExpr>;
 
-	/** The body after the element read and the index step. **/
+	/** The body after the element read and, for an Array, the index step. **/
 	var rest:Array<TypedExpr>;
 }
 
@@ -49,7 +52,8 @@ private typedef ArrayCollect = {
 }
 
 /**
-	Owns the Ruby block form of a Haxe loop over an Array.
+	Owns the Ruby block form of a Haxe loop over an Array or over a Ruby
+	`Enumerable` extern.
 
 	Haxe rewrites `for (x in array)` before the compiler sees it. An array
 	comprehension and the inline `Array.map` and `Array.filter` contain the same
@@ -100,6 +104,40 @@ private typedef ArrayCollect = {
 	(`for (i => x in array)`), a range, and the filter shape `if (cond)
 	result.push(x)`: `Array#select` reads the element again after the condition
 	runs, so a condition that changes the array would select another value.
+
+	## A Ruby `Enumerable` extern
+
+	A value that is not an Array but has `iterator()` reaches the compiler as an
+	iterator loop:
+
+	```haxe
+	{
+		var it = relation.iterator();
+		while (it.hasNext()) {
+			var x = it.next();
+			// body
+		}
+	}
+	```
+
+	Lowered as written, that is `it = HXRuby.iterator(relation)` and a `while`
+	over `has_next`/`next_`. When the class of `relation` is an extern marked
+	`@:rubyEnumerable`, the same two entry points emit
+	`relation.each do |x| ... end` and `relation.map { |x| value }`.
+
+	- The marker is the author's statement that the Ruby value has `each`, and
+	  that `each` visits the elements that `length` and `[index]` give, in that
+	  order. `HXRuby.iterator` reads the value through `length` and `[index]`
+	  when it has no Ruby `iterator` method, so both forms visit the same
+	  elements. `rails.active_record.Relation` carries the marker: Rails sends
+	  `length`, `[]`, `each` and `map` of a relation to its loaded records.
+	- The receiver is evaluated once in both forms.
+	- The body must not name the iterator. Haxe makes it, so a body cannot
+	  name it; the check keeps a hand-written loop of the same shape correct.
+	- `break`, `next`, `return` and the scope of the loop variable follow the
+	  Array rules above.
+
+	A loop over any other iterable keeps the `HXRuby.iterator` lowering.
 **/
 class RubyArrayLoopLowering {
 	/** Bundles the compiler entry points; see `RubyArrayLoopLowerer`. **/
@@ -219,6 +257,81 @@ class RubyArrayLoopLowering {
 	}
 
 	static function recognise(statements:Array<TypedExpr>, isArray:TypedExpr->Bool):Null<ArrayLoop> {
+		return recogniseIndexLoop(statements, isArray) ?? recogniseIteratorLoop(statements);
+	}
+
+	/**
+		Recognises `var it = source.iterator(); while (it.hasNext()) { var x =
+		it.next(); ... }` when the class of `source` is marked `@:rubyEnumerable`.
+	**/
+	static function recogniseIteratorLoop(statements:Array<TypedExpr>):Null<ArrayLoop> {
+		if (statements.length != 2) {
+			return null;
+		}
+		var iterator:TVar;
+		var source:TypedExpr;
+		switch (statements[0].expr) {
+			case TVar(variable, {expr: TCall({expr: TField(receiver, access)}, [])}) if (fieldName(access) == "iterator" && isRubyEnumerable(receiver)):
+				iterator = variable;
+				source = receiver;
+			case _:
+				return null;
+		}
+		var body = switch (statements[1].expr) {
+			case TWhile(condition, {expr: TBlock(inner)}, true) if (inner.length >= 1
+				&& isIteratorCall(condition, iterator, "hasNext")): inner;
+			case _: return null;
+		}
+		var variable = switch (body[0].expr) {
+			case TVar(declared, init) if (init != null && isIteratorCall(init, iterator, "next")): declared;
+			case _: return null;
+		}
+		var rest = body.slice(1);
+		for (statement in rest) {
+			if (mentions(statement, iterator.id)) {
+				return null;
+			}
+		}
+		return {
+			source: source,
+			variable: variable,
+			body: body,
+			rest: rest
+		};
+	}
+
+	/** True for `iterator.method()` with no argument. **/
+	static function isIteratorCall(expr:TypedExpr, iterator:TVar, method:String):Bool {
+		return switch (unwrap(expr).expr) {
+			case TCall({expr: TField(receiver, FAnon(field) | FInstance(_, _, field))}, []): isLocal(receiver, iterator) && field.get().name == method;
+			case _: false;
+		}
+	}
+
+	/**
+		True when the static type of `expr` is a class marked `@:rubyEnumerable`,
+		or a subclass of one. The marker is read from the type, so the compiler
+		names no library; see `docs/compiler-metadata.md`.
+	**/
+	static function isRubyEnumerable(expr:TypedExpr):Bool {
+		var current:Null<ClassType> = switch (TypeTools.follow(expr.t)) {
+			case TInst(classRef, _): classRef.get();
+			case _: null;
+		}
+		while (current != null) {
+			if (current.meta.has(":rubyEnumerable")) {
+				var entry = current.meta.extract(":rubyEnumerable")[0];
+				if (!current.isExtern || entry.params.length > 0) {
+					Context.error("@:rubyEnumerable marks an extern class whose Ruby value has `each`, and takes no arguments.", entry.pos);
+				}
+				return true;
+			}
+			current = current.superClass == null ? null : current.superClass.t.get();
+		}
+		return false;
+	}
+
+	static function recogniseIndexLoop(statements:Array<TypedExpr>, isArray:TypedExpr->Bool):Null<ArrayLoop> {
 		if (statements.length != 2 && statements.length != 3) {
 			return null;
 		}

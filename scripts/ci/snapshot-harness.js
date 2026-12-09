@@ -348,7 +348,8 @@ const cases = [
   {
     // Typed association traversal: `post.author.name`, a typed `has_many`
     // relation, `Null<T>` readers for an optional `belongs_to` and a
-    // `has_one`, and `<for>` over a relation.
+    // `has_one`, `<for>` over a relation, and a Haxe `for` over a relation
+    // (`relation.each do |post|`, with `next`, `break` and `return`).
     // scripts/ci/rails-association-traversal-smoke.js owns the negative fixtures.
     name: "rails_association_traversal",
     sourceRoot: "test/fixtures/rails_association_traversal/src_haxe",
@@ -359,6 +360,7 @@ const cases = [
       "app/models/author.rb",
       "app/models/post.rb",
       "app/models/profile.rb",
+      "app/lib/railshx/generated/reports/post_digest.rb",
     ],
   },
   {
