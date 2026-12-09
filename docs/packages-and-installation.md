@@ -114,6 +114,12 @@ Generated Rails client builds use `-lib railshx.client` plus `-lib genes`.
 layout without pulling Ruby compiler wiring into JavaScript builds. Ruby server
 builds continue to use `-lib reflaxe.ruby`.
 
+`railshx.client` and `genes` are not Haxelib packages. `hxruby:install` writes
+`haxe_libraries/*.hxml` files that point at their sources in the installed
+gem. lix reads those files. With plain Haxe, build the client through the
+`hxruby:*` Rake tasks, which read the same files, and install the Genes
+dependency once with `haxelib install helder.set 0.3.1`.
+
 This client lane still uses Haxe's `-js` typing pipeline, but
 `genes.Generator.use()` installs Genes as the final custom emitter instead of
 the stock Haxe JavaScript generator. The result is a split ES-module graph for

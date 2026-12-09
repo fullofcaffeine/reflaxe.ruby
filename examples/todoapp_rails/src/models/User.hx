@@ -48,8 +48,9 @@ class User extends rails.active_record.Base<User> implements DeviseResource<User
 	@:railsExternalAttribute
 	public var passwordConfirmation:String;
 
-	// `dependent` is checked: "destory" is a compile error. `inverseOf` is not
-	// checked against the other model yet (bead `haxe_ruby-jlqg.66`).
+	// `dependent` is checked: "destory" is a compile error. `inverseOf` is
+	// checked against the associations that `Todo` declares: "usr" is a
+	// compile error that suggests "user".
 	@:hasMany({dependent: "destroy", inverseOf: "user"})
 	public var todos:rails.ActiveRecord.HasMany<Todo>;
 

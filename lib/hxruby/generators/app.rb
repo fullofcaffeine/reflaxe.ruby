@@ -15,9 +15,31 @@ module HXRuby
         source: "src_haxe",
         main: "Main",
         rails_output_root: "app/haxe_gen",
-        routes: "haxe",
+        routes: "auto",
         force: false,
       }.freeze
+
+      # The marker comment above the pins that the install adds to a
+      # Rails-owned `config/importmap.rb`.
+      IMPORTMAP_MARKER = "# RailsHx client modules (added by hxruby:install)."
+      IMPORTMAP_PINS = [
+        ['pin "railshx/app", to: "railshx/app.js"', %r{^\s*pin\s+["']railshx/app["']}],
+        ['pin_all_from "app/javascript/railshx", under: "railshx"', %r{^\s*pin_all_from\s+["']app/javascript/railshx["']}],
+      ].freeze
+
+      # Zeitwerk wiring for the Rails-native layout. The legacy layout gets
+      # `config/initializers/hxruby_autoload.rb` from the compiler instead.
+      AUTOLOAD_INITIALIZER_PATH = "config/initializers/railshx_autoload.rb"
+
+      # Where the agent rules go when the app keeps its own `AGENTS.md`.
+      KEPT_AGENTS_RULES_PATH = "docs/railshx/agent_rules.md"
+
+      # The same text documents `--force` for the Rails generator and for the
+      # repository script.
+      FORCE_HELP = "Replace existing RailsHx scaffold files (build.hxml, build-client.hxml, .haxerc, " \
+        "haxe_libraries, the starter Haxe sources, docs/railshx, bin/railshx-*, Procfile.railshx.dev, " \
+        "lib/tasks/hxruby.rake, config/initializers/railshx_autoload.rb), also hand-written or edited ones. " \
+        "Never replaces a Rails-owned AGENTS.md, CLAUDE.md, application.js, application.css, or config/importmap.rb."
 
       def self.run(argv)
         new(parse(argv)).run
@@ -31,8 +53,8 @@ module HXRuby
           parser.on("--source PATH") { |value| options[:source] = value }
           parser.on("--main CLASS") { |value| options[:main] = value }
           parser.on("--rails-output-root PATH") { |value| options[:rails_output_root] = value }
-          parser.on("--routes MODE", "Route mode: haxe, snippet, rails, or none") { |value| options[:routes] = value }
-          parser.on("--force") { options[:force] = true }
+          parser.on("--routes MODE", "Route mode: auto, haxe, snippet, rails, or none") { |value| options[:routes] = value }
+          parser.on("--force", FORCE_HELP) { options[:force] = true }
         end.parse!(argv)
         options
       end
@@ -43,36 +65,37 @@ module HXRuby
         @source_dir = options.fetch(:source)
         @main_class = options.fetch(:main)
         @rails_output_root = Common.safe_relative_path(options.fetch(:rails_output_root), label: "--rails-output-root")
-        @route_mode = validate_route_mode(options.fetch(:routes))
         @force = options.fetch(:force)
+        @notices = []
+        @route_mode = resolve_route_mode(validate_route_mode(options.fetch(:routes)))
       end
 
+      # The install has three kinds of file, and each kind has its own rule
+      # for a file that already exists:
+      #
+      # - Scaffold files (`build.hxml`, `.haxerc`, `bin/railshx-dev`, ...) are
+      #   RailsHx-owned. An existing file that RailsHx did not write, or that
+      #   was changed after RailsHx wrote it, stops the install unless `--force`
+      #   is given.
+      # - Starter Haxe sources are written one time. After that they are the
+      #   user's source: an existing file with other content is kept.
+      # - Rails-shared files (`AGENTS.md`, `application.js`, `application.css`,
+      #   `config/importmap.rb`) are replaced only while they are the unchanged
+      #   file that RailsHx generated. A Rails-owned file is never replaced,
+      #   with or without `--force`: see `shared_action`.
+      #
+      # `preflight!` checks every scaffold file before the first write, so a
+      # refusal leaves the app as it was.
       def run
-        write("build.hxml", render_build)
-        write("build-client.hxml", render_client_build)
-        write(".haxerc", render_haxerc)
-        write("AGENTS.md", render_agents)
+        @agents_action = shared_action("AGENTS.md")
+        @layout_owner = layout_owner
+        plan = build_plan
+        preflight!(plan)
+        plan.each { |step| apply(step) }
         write_claude_import
-        write("haxe_libraries/railshx.client.hxml", render_railshx_client_hxml)
-        write("haxe_libraries/genes.hxml", render_genes_hxml)
-        write("haxe_libraries/helder.set.hxml", render_helder_set_hxml)
-        write(File.join(@source_dir, "#{@main_class}.hx"), render_main)
-        write(File.join(@source_dir, "client", "Boot.hx"), render_client_boot)
-        write(File.join(@source_dir, "controllers", "HomeController.hx"), render_home_controller)
-        write(File.join(@source_dir, "views", "ApplicationLayoutView.hx"), render_application_layout_view)
-        write(File.join(@source_dir, "views", "HomeIndexView.hx"), render_home_index_view)
-        write_route_files
-        write("docs/railshx/gem_layers.md", render_gem_layers_doc)
-        write("docs/railshx/hotwire.md", render_hotwire_doc)
-        write("app/javascript/application.js", render_application_js)
-        write("app/assets/stylesheets/application.css", render_application_css)
-        write("config/importmap.rb", render_importmap)
-        write("lib/tasks/hxruby.rake", render_rake_task)
-        write("Procfile.railshx.dev", render_procfile)
-        write("bin/railshx-dev", render_dev_runner, executable: true)
-        write("bin/railshx-prod", render_prod_runner, executable: true)
 
         puts "[rails:app] Generated RailsHx app files in #{@output_dir}"
+        @notices.each { |notice| puts "[rails:app] #{notice}" }
         puts "[rails:app] Next:"
         puts "  bundle exec rake hxruby:start"
         puts "  bin/railshx-dev"
@@ -88,36 +111,269 @@ module HXRuby
 
       def validate_route_mode(value)
         mode = value.to_s
-        return mode if %w[haxe snippet rails none].include?(mode)
+        return mode if %w[auto haxe snippet rails none].include?(mode)
 
-        raise Error, "Invalid --routes #{value.inspect}. Expected haxe, snippet, rails, or none."
+        raise Error, "Invalid --routes #{value.inspect}. Expected auto, haxe, snippet, rails, or none."
       end
 
-      def write_route_files
+      # `auto` keeps the route owner that the app already has. A Haxe route
+      # source emits `config/routes.rb`, and the compiler refuses to replace a
+      # Rails-owned file. So an app that has its own `config/routes.rb` keeps
+      # Rails-owned routes, and a new skeleton gets Haxe-owned routes.
+      def resolve_route_mode(mode)
+        rails_owned = rails_owned?("config/routes.rb")
+        if mode == "auto"
+          return "haxe" unless rails_owned
+
+          @notices << "config/routes.rb stays Rails-owned (--routes rails). Add a route such as `get \"railshx\", to: \"home#index\"` to it, then run `bundle exec rake hxruby:gen:routes`."
+          return "rails"
+        end
+        if mode == "haxe" && rails_owned
+          @notices << "WARNING: --routes haxe adds a Haxe route source that emits config/routes.rb, and that file is Rails-owned. The compile refuses to replace it. Use --routes rails to keep the Rails routes."
+        end
+        mode
+      end
+
+      Step = Struct.new(:kind, :path, :content, :executable, :header)
+
+      def build_plan
+        plan = []
+        scaffold = ->(path, content, executable: false, header: false) { plan << Step.new(:scaffold, path, content, executable, header) }
+        starter = ->(path, content) { plan << Step.new(:starter, path, content, false, false) }
+        shared = ->(path, content) { plan << Step.new(:shared, path, content, false, false) }
+
+        scaffold.call("build.hxml", render_build)
+        scaffold.call("build-client.hxml", render_client_build)
+        scaffold.call(".haxerc", render_haxerc)
+        shared.call("AGENTS.md", render_agents)
+        scaffold.call(KEPT_AGENTS_RULES_PATH, render_agents) if @agents_action == :keep
+        scaffold.call("haxe_libraries/reflaxe.ruby.hxml", render_reflaxe_ruby_hxml)
+        scaffold.call("haxe_libraries/railshx.client.hxml", render_railshx_client_hxml)
+        scaffold.call("haxe_libraries/genes.hxml", render_genes_hxml)
+        scaffold.call("haxe_libraries/helder.set.hxml", render_helder_set_hxml)
+        starter.call(File.join(@source_dir, "#{@main_class}.hx"), render_main)
+        starter.call(File.join(@source_dir, "client", "Boot.hx"), render_client_boot)
+        starter.call(File.join(@source_dir, "controllers", "HomeController.hx"), render_home_controller)
+        starter.call(File.join(@source_dir, "views", "ApplicationLayoutView.hx"), render_application_layout_view) if @layout_owner == :haxe
+        starter.call(File.join(@source_dir, "views", "HomeIndexView.hx"), render_home_index_view)
         case @route_mode
         when "haxe"
-          write(File.join(@source_dir, "routes", "AppRoutes.hx"), render_app_routes)
-          write(File.join(@source_dir, "routes", "Routes.hx"), render_routes)
+          starter.call(File.join(@source_dir, "routes", "AppRoutes.hx"), render_app_routes)
+          starter.call(File.join(@source_dir, "routes", "Routes.hx"), render_routes)
         when "rails"
-          write(File.join(@source_dir, "routes", "Routes.hx"), render_routes)
+          starter.call(File.join(@source_dir, "routes", "Routes.hx"), render_routes)
         when "snippet"
-          write(File.join(@source_dir, "routes", "Routes.hx"), render_routes)
-          write("docs/railshx/routes.md", render_routes_snippet)
+          starter.call(File.join(@source_dir, "routes", "Routes.hx"), render_routes)
+          scaffold.call("docs/railshx/routes.md", render_routes_snippet)
         when "none"
           # Deliberately leave route source/helper files alone. This is useful
           # for apps that already have a separate route ownership policy.
         end
+        scaffold.call("docs/railshx/gem_layers.md", render_gem_layers_doc)
+        scaffold.call("docs/railshx/hotwire.md", render_hotwire_doc)
+        shared.call("app/javascript/application.js", render_application_js)
+        shared.call("app/assets/stylesheets/application.css", render_application_css)
+        shared.call("config/importmap.rb", render_importmap)
+        scaffold.call(AUTOLOAD_INITIALIZER_PATH, render_autoload_initializer, header: true) if native_layout?
+        scaffold.call("lib/tasks/hxruby.rake", render_rake_task)
+        scaffold.call("Procfile.railshx.dev", render_procfile)
+        scaffold.call("bin/railshx-dev", render_dev_runner, executable: true)
+        scaffold.call("bin/railshx-prod", render_prod_runner, executable: true)
+        plan
       end
 
-      def write(relative_path, content, executable: false)
+      # Runs before the first write. It collects every file that the install
+      # would refuse, so one error names them all and nothing is
+      # half-installed. Only scaffold files can refuse on ownership. A
+      # Rails-shared file is skipped here: `shared_action` keeps anything that
+      # is not a plain RailsHx-generated file, symlinks included.
+      def preflight!(plan)
+        manifest = Common.read_manifest(@output_dir)
+        conflicts = []
+        plan.each do |step|
+          next if step.kind == :shared
+
+          path = File.join(@output_dir, step.path)
+          begin
+            Common.assert_canonical_inside_root!(path, @output_dir, reject_leaf_symlink: true)
+          rescue Error => error
+            conflicts << error.message
+            next
+          end
+          next unless step.kind == :scaffold
+          next if @force || !File.exist?(path)
+
+          entry = Common.manifest_entry(manifest, @output_dir, path)
+          if entry && !Common.manifest_checksum_matches?(entry, path)
+            conflicts << "Refusing to overwrite modified RailsHx output #{path}."
+          elsif !entry && !Common.generated_header?(path)
+            conflicts << "Refusing to overwrite non-RailsHx-owned file #{path}."
+          end
+        end
+        return if conflicts.empty?
+
+        raise Error, [
+          "RailsHx install stopped before it wrote a file. #{conflicts.length} existing path(s) are in the way:",
+          *conflicts.map { |conflict| "  #{conflict}" },
+          "Move each file aside, or re-run with --force to replace RailsHx scaffold files. --force never replaces a Rails-owned file such as app/javascript/application.js.",
+        ].join("\n")
+      end
+
+      def apply(step)
+        case step.kind
+        when :scaffold
+          write(step.path, step.content, executable: step.executable, header: step.header)
+        when :starter
+          apply_starter(step)
+        when :shared
+          apply_shared(step)
+        end
+      end
+
+      # A starter source is a first draft that the user is expected to change,
+      # and `hxruby:gen:routes` rewrites `Routes.hx`. A second install must not
+      # put the first draft back, so an existing file with other content stays
+      # unless `--force` is given.
+      def apply_starter(step)
+        path = File.join(@output_dir, step.path)
+        if File.exist?(path) && !@force
+          @notices << "Kept the existing #{step.path}." unless File.file?(path) && File.read(path) == step.content
+          return
+        end
+        write(step.path, step.content, force: true)
+      end
+
+      def apply_shared(step)
+        action = step.path == "AGENTS.md" ? @agents_action : shared_action(step.path)
+        return write(step.path, step.content, force: true) if action == :write
+
+        case step.path
+        when "AGENTS.md"
+          @notices << "Kept the existing AGENTS.md. The RailsHx agent rules are in #{KEPT_AGENTS_RULES_PATH}: add a line to AGENTS.md that tells agents to read that file."
+        when "config/importmap.rb"
+          merge_importmap(action)
+        when "app/javascript/application.js"
+          note_application_js(action)
+        when "app/assets/stylesheets/application.css"
+          @notices << "Kept the existing app/assets/stylesheets/application.css. The starter styles for `.railshx-home` and `.railshx-card` were not installed." if action == :keep
+        end
+      end
+
+      # Decides what to do with a file that Rails or the user can own.
+      #
+      # - `:write`: the file is missing in a new skeleton, or it is the
+      #   unchanged file that RailsHx generated. `--force` also replaces a
+      #   RailsHx-generated file that was changed later.
+      # - `:keep`: the file exists and RailsHx does not own it, or the user
+      #   changed the generated file. It is not replaced.
+      # - `:absent`: the file is missing in an existing Rails app. The app has
+      #   chosen not to have it (for example an app without importmap-rails),
+      #   so the install does not create it. `AGENTS.md` is not a Rails file
+      #   and is always created when it is missing.
+      def shared_action(relative_path)
+        path = File.join(@output_dir, relative_path)
+        unless File.exist?(path) || File.symlink?(path)
+          return relative_path != "AGENTS.md" && existing_rails_app? ? :absent : :write
+        end
+        return :keep unless File.file?(path) && !File.symlink?(path)
+
+        entry = Common.manifest_entry(Common.read_manifest(@output_dir), @output_dir, path)
+        return :keep unless entry
+
+        @force || Common.manifest_checksum_matches?(entry, path) ? :write : :keep
+      end
+
+      def existing_rails_app?
+        File.file?(File.join(@output_dir, "config", "application.rb"))
+      end
+
+      # True when the file exists and RailsHx did not write it.
+      def rails_owned?(relative_path)
+        path = File.join(@output_dir, relative_path)
+        return false unless File.exist?(path) || File.symlink?(path)
+
+        !(Common.generated_header?(path) || Common.manifest_entry(Common.read_manifest(@output_dir), @output_dir, path))
+      end
+
+      # The starter Haxe layout emits `app/views/layouts/application.html.erb`.
+      # When the app already has that file as a Rails-owned layout, the
+      # compiler would refuse to replace it. The starter controller then
+      # renders inside the existing layout and no Haxe layout is written.
+      def layout_owner
+        return :haxe unless rails_owned?("app/views/layouts/application.html.erb")
+
+        @notices << "Kept the Rails-owned app/views/layouts/application.html.erb. The starter controller renders inside it, and no Haxe layout was written."
+        :rails
+      end
+
+      def native_layout?
+        @rails_output_root == DEFAULTS.fetch(:rails_output_root)
+      end
+
+      # Adds the two client pins to a Rails-owned `config/importmap.rb`, as
+      # `turbo:install` and `stimulus:install` do with this file. Each pin is
+      # added only when the file does not have it, so a second run adds
+      # nothing. The pins are safe before the first client build:
+      # importmap-rails skips a pin whose asset is missing.
+      def merge_importmap(action)
+        relative_path = "config/importmap.rb"
+        if action == :absent
+          @notices << "#{relative_path} was not found, so this app does not use importmap-rails. RailsHx did not create it. Load app/javascript/railshx/app.js with the app's own JavaScript setup."
+          return
+        end
+
+        path = File.join(@output_dir, relative_path)
+        content = File.file?(path) ? File.read(path) : nil
+        missing = IMPORTMAP_PINS.reject { |_line, pattern| content&.match?(pattern) }.map(&:first)
+        return if missing.empty?
+
+        # A symlink or a path that leaves the app is not written through.
+        if content.nil? || File.symlink?(path) || !inside_app?(path)
+          @notices << "Kept the existing #{relative_path}. Add these lines to it: #{missing.join(" ; ")}"
+          return
+        end
+
+        addition = +""
+        addition << "\n" unless content.empty? || content.end_with?("\n")
+        addition << "\n#{IMPORTMAP_MARKER}\n" unless content.include?(IMPORTMAP_MARKER)
+        addition << missing.join("\n") << "\n"
+        File.write(path, content + addition)
+        @notices << "Added the RailsHx client pins to #{relative_path}. The rest of the file is unchanged."
+      end
+
+      def inside_app?(path)
+        Common.assert_canonical_inside_root!(path, @output_dir, reject_leaf_symlink: true)
+        true
+      rescue Error
+        false
+      end
+
+      # The install does not add the import to a Rails-owned `application.js`.
+      # A static import of a module that does not exist stops the whole
+      # entrypoint in the browser, Turbo included, and the module exists only
+      # after the first client build.
+      def note_application_js(action)
+        relative_path = "app/javascript/application.js"
+        if action == :absent
+          @notices << "#{relative_path} was not found. RailsHx did not create it. Import app/javascript/railshx/app.js from the app's own JavaScript entrypoint."
+          return
+        end
+        path = File.join(@output_dir, relative_path)
+        return if File.file?(path) && File.read(path).match?(%r{^\s*import\s+["']railshx/app["']})
+
+        @notices << "Kept the existing #{relative_path}. After `bundle exec rake hxruby:compile:client` writes app/javascript/railshx/app.js, add this line to load the Haxe client: import \"railshx/app\""
+      end
+
+      def write(relative_path, content, executable: false, header: false, force: @force)
         Common.write_file(
           File.join(@output_dir, relative_path),
           content,
-          force: @force,
+          force: force,
           executable: executable,
           root: @output_dir,
           kind: generator_kind(relative_path),
-          source: "hxruby:install"
+          source: "hxruby:install",
+          header: header
         )
       end
 
@@ -237,14 +493,16 @@ module HXRuby
       def render_claude
         [
           "@AGENTS.md",
+          # The app kept its own AGENTS.md, so the RailsHx rules are in a second file.
+          @agents_action == :keep ? "@#{KEPT_AGENTS_RULES_PATH}" : nil,
           "",
           "## Claude Code notes",
           "",
-          "- `AGENTS.md` (imported above) has the RailsHx rules for this app. Claude Code does not load nested `AGENTS.md` files automatically: if a subdirectory has one, read it before you change files there.",
+          "- `#{@agents_action == :keep ? KEPT_AGENTS_RULES_PATH : "AGENTS.md"}` (imported above) has the RailsHx rules for this app. Claude Code does not load nested `AGENTS.md` files automatically: if a subdirectory has one, read it before you change files there.",
           "- After each Haxe or HHX edit, run `bundle exec rake hxruby:check`. Fix the first error in the Haxe source, not in generated Ruby, ERB, or JavaScript.",
           "- Add your own Claude-specific notes below. RailsHx does not overwrite this file after you change it.",
           "",
-        ].join("\n")
+        ].compact.join("\n")
       end
 
       def render_agents
@@ -260,7 +518,7 @@ module HXRuby
           "- The watcher compiles the server target through a managed Haxe compile server (`haxe --wait`) and prints one line per rebuild, such as `[hxruby] rebuilt the server target in 812 ms (server)`. If the server has a problem the rebuild runs as a direct compile and the line ends with `(direct: <reason>)`. Set `HXRUBY_NO_SERVER=1` to keep every rebuild direct. The server state is in `tmp/hxruby/`; one-shot tasks such as `hxruby:compile` and `hxruby:check` never use the server.",
           "- Use `bundle exec rake hxruby:doctor` for non-mutating Haxe/build-file/manifest/output-root diagnostics while onboarding or debugging.",
           "- Use `bundle exec rake hxruby:check` for a fast compile plus generated Ruby `ruby -c` gate; add `CLIENT=1`, `ROUTES=1`, or `ZEITWERK=1` when that lane should cover more RailsHx/Rails seams.",
-          "- Use `bundle exec rake hxruby:clean` only when you want to remove manifest-owned RailsHx generated artifacts; it must not delete Rails-owned files.",
+          "- Use `bundle exec rake hxruby:clean` only when you want to remove compiled RailsHx output (generated Ruby, ERB, migrations, and routes). It keeps the Haxe sources, `.hxml` files, `.haxerc`, and guidance files that a generator wrote, and it does not delete Rails-owned files. `DRY_RUN=1` lists the files first.",
           "- Prefer `bundle exec rake hxruby:db:migrate`, `bundle exec rake hxruby:db:prepare`, and `bundle exec rake hxruby:test` when Rails should consume generated artifacts; these wrappers compile first, then delegate to ordinary Rails.",
           "- Use `bundle exec rake hxruby:gen:template PATH=... LOCALS=...` for focused Haxe-owned HHX views/partials and `bundle exec rake hxruby:gen:test NAME=... TYPE=model|request` when a Rails test benefits from typed Haxe contracts. Vanilla Rails tests/templates remain valid for Rails-owned/adoption seams.",
           "- Use `bundle exec rake hxruby:rails TASK=zeitwerk:check` for less common Rails tasks that should run after Haxe-owned artifacts are refreshed.",
@@ -320,6 +578,27 @@ module HXRuby
         ].join("\n")
       end
 
+      # For lix only. The `.haxerc` above makes `haxe_libraries/` the one
+      # library source of the lix `haxe` command, so `-lib reflaxe.ruby` needs
+      # a file here. The file points at the package that `haxelib install` put
+      # in the `.haxelib/` directory of the app; Haxelib writes each `.` of a
+      # name or a version as `,` in that path. Plain Haxe does not read this
+      # file: it asks Haxelib.
+      def render_reflaxe_ruby_hxml
+        [
+          "# For lix. Plain Haxe finds reflaxe.ruby through Haxelib and does not read this file.",
+          "# The path is the package that these commands install in the application root:",
+          "#   haxelib newrepo",
+          "#   haxelib install ./reflaxe.ruby-#{HXRuby::VERSION}.zip --skip-dependencies",
+          "# After you install another version, run `bin/rails generate hxruby:install` again.",
+          "-cp ${SCOPE_DIR}/.haxelib/reflaxe,ruby/#{HXRuby::VERSION.tr('.', ',')}/src/",
+          "-D reflaxe.ruby=#{HXRuby::VERSION}",
+          "--macro reflaxe.ruby.CompilerBootstrap.Start()",
+          "--macro reflaxe.ruby.CompilerInit.Start()",
+          "",
+        ].join("\n")
+      end
+
       def render_genes_hxml
         [
           "# RailsHx vendors Genes so generated apps get readable ES module output",
@@ -354,11 +633,12 @@ module HXRuby
       end
 
       def render_main
+        haxe_layout = @layout_owner == :haxe
         imports = [
           "import controllers.HomeController;",
-          "import views.ApplicationLayoutView;",
+          haxe_layout ? "import views.ApplicationLayoutView;" : nil,
           "import views.HomeIndexView;",
-        ]
+        ].compact
         imports << "import routes.AppRoutes;" if @route_mode == "haxe"
         route_lines = if @route_mode == "haxe"
                         [
@@ -375,22 +655,23 @@ module HXRuby
           "// RailsHx compile sentinel.",
           "//",
           "// The generated app starts with a real typed Rails graph instead of an",
-          "// empty Haxe project: a controller, layout, HHX view, and Haxe-owned",
-          "// routes. Keeping these classes referenced here means renames fail during",
-          "// Haxe compilation before Rails can receive stale generated artifacts.",
-          "// Views and routes compile to ERB and config/routes.rb. They have no Ruby",
-          "// constant, so each reference is a typed `null` local, not a class value.",
+          "// empty Haxe project: a controller and an HHX view, plus a layout and",
+          "// routes where Haxe owns them. Keeping these classes referenced here means",
+          "// renames fail during Haxe compilation before Rails can receive stale",
+          "// generated artifacts. Views and routes compile to ERB and",
+          "// config/routes.rb. They have no Ruby constant, so each reference is a",
+          "// typed `null` local, not a class value.",
           "class #{@main_class} {",
           "\tstatic function main() {",
           "\t\tvar controller:HomeController = null;",
-          "\t\tvar layout:Class<ApplicationLayoutView> = null;",
+          haxe_layout ? "\t\tvar layout:Class<ApplicationLayoutView> = null;" : "\t\t// The layout is the Rails-owned app/views/layouts/application.html.erb.",
           "\t\tvar home:Class<HomeIndexView> = null;",
           *route_lines,
-          "\t\tSys.println(controller == null && layout == null && home == null);",
+          haxe_layout ? "\t\tSys.println(controller == null && layout == null && home == null);" : "\t\tSys.println(controller == null && home == null);",
           "\t}",
           "}",
           "",
-        ].join("\n")
+        ].compact.join("\n")
       end
 
       def render_client_boot
@@ -424,12 +705,13 @@ module HXRuby
       end
 
       def render_home_controller
+        haxe_layout = @layout_owner == :haxe
         [
           "package controllers;",
           "",
           "import rails.action_view.Template;",
           "import rails.macros.ViewMacro;",
-          "import views.ApplicationLayoutView;",
+          haxe_layout ? "import views.ApplicationLayoutView;" : nil,
           "import views.HomeIndexView;",
           "",
           "typedef HomeIndexLocals = {",
@@ -438,8 +720,18 @@ module HXRuby
           "",
           "// Generated RailsHx home controller.",
           "//",
-          "// Demonstrates: typed ActionController authoring, typed template locals,",
-          "// and a typed layout reference. Rails receives normal controller Ruby.",
+          *(if haxe_layout
+              [
+                "// Demonstrates: typed ActionController authoring, typed template locals,",
+                "// and a typed layout reference. Rails receives normal controller Ruby.",
+              ]
+            else
+              [
+                "// Demonstrates: typed ActionController authoring and typed template",
+                "// locals. Rails receives normal controller Ruby, and the view renders",
+                "// inside the Rails-owned application layout.",
+              ]
+            end),
           "// Type safety: renaming `HomeIndexView`, changing `HomeIndexLocals`, or",
           "// removing the `index` action breaks Haxe compilation before routes/render",
           "// calls can drift.",
@@ -448,13 +740,23 @@ module HXRuby
           "\tstatic final lifecycle = [];",
           "",
           "\tpublic function index():Void {",
-          "\t\tViewMacro.renderTemplateWithLayout(this, (Template.of(HomeIndexView) : Template<HomeIndexLocals>), {",
-          "\t\t\tappName: #{Common.haxe_string(@app_name)}",
-          "\t\t}, Template.layout(ApplicationLayoutView));",
+          *(if haxe_layout
+              [
+                "\t\tViewMacro.renderTemplateWithLayout(this, (Template.of(HomeIndexView) : Template<HomeIndexLocals>), {",
+                "\t\t\tappName: #{Common.haxe_string(@app_name)}",
+                "\t\t}, Template.layout(ApplicationLayoutView));",
+              ]
+            else
+              [
+                "\t\tViewMacro.renderTemplate(this, (Template.of(HomeIndexView) : Template<HomeIndexLocals>), {",
+                "\t\t\tappName: #{Common.haxe_string(@app_name)}",
+                "\t\t});",
+              ]
+            end),
           "\t}",
           "}",
           "",
-        ].join("\n")
+        ].compact.join("\n")
       end
 
       def render_application_layout_view
@@ -737,6 +1039,31 @@ module HXRuby
           '  warn "RailsHx tasks unavailable: #{error.message}"',
           '  warn "Add the hxruby gem or run with the repository checkout on RUBYLIB."',
           "end",
+          "",
+        ].join("\n")
+      end
+
+      # Rails autoloads `app/lib`, so without this file Zeitwerk expects
+      # `app/lib/railshx/generated/main.rb` to define `Railshx::Generated::Main`.
+      # A file in `config/initializers` can still change the main autoloader:
+      # Rails sets it up after the initializers have run, and keeps the
+      # directories that are already configured.
+      def render_autoload_initializer
+        [
+          "# Zeitwerk wiring for the RailsHx support directories.",
+          "#",
+          "# The compiler writes support classes such as `Main` to",
+          "# `app/lib/railshx/generated`. They are top-level constants, so that",
+          "# directory is its own autoload root. `app/lib/railshx/runtime` holds a",
+          "# copy of the hxruby helpers and the compiled Haxe std types. Those files",
+          "# are loaded with `require` and are not autoloadable.",
+          "railshx_generated_root = Rails.root.join(\"app/lib/railshx/generated\")",
+          "railshx_runtime_root = Rails.root.join(\"app/lib/railshx/runtime\")",
+          "",
+          "Rails.autoloaders.main.ignore(railshx_runtime_root)",
+          "# Zeitwerk accepts only an existing directory. The directory appears with",
+          "# the first compile; restart Rails after that compile.",
+          "Rails.autoloaders.main.push_dir(railshx_generated_root) if railshx_generated_root.directory?",
           "",
         ].join("\n")
       end

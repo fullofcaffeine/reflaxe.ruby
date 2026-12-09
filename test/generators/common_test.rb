@@ -16,6 +16,8 @@ ensure
 end
 
 class HXRubyGeneratorCommonTest < Minitest::Test
+  COMPILER_SOURCE = HXRuby::Generators::Common::COMPILER_SOURCE
+
   def setup
     @tmp = Dir.mktmpdir("hxruby-generator-common.")
     @root = File.join(@tmp, "app")
@@ -34,7 +36,7 @@ class HXRubyGeneratorCommonTest < Minitest::Test
       "class Owned; end\n",
       root: @root,
       kind: "ruby",
-      source: "test"
+      source: COMPILER_SOURCE
     )
 
     assert_equal "class Owned; end\n", File.read(output)
@@ -69,8 +71,8 @@ class HXRubyGeneratorCommonTest < Minitest::Test
   def test_clean_refuses_checksum_drift_before_deleting_any_output
     unchanged = File.join(@root, "generated", "unchanged.rb")
     changed = File.join(@root, "generated", "changed.rb")
-    HXRuby::Generators::Common.write_file(unchanged, "unchanged\n", root: @root, source: "test")
-    HXRuby::Generators::Common.write_file(changed, "original\n", root: @root, source: "test")
+    HXRuby::Generators::Common.write_file(unchanged, "unchanged\n", root: @root, source: COMPILER_SOURCE)
+    HXRuby::Generators::Common.write_file(changed, "original\n", root: @root, source: COMPILER_SOURCE)
     File.write(changed, "hand edited\n")
 
     error = assert_raises(HXRuby::Generators::Error) do
@@ -261,7 +263,145 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     assert_equal "before\n", File.read(outside)
   end
 
+  # The role is derived from the entry, so a manifest written by an earlier
+  # release (the same fields, no role) is classified by the same rule.
+  def test_manifest_role_is_derived_from_the_recorded_lane
+    roles = {
+      ["ruby_source", "reflaxe.ruby:compile"] => :output,
+      ["rails_template", "@:railsTemplate views.TodoIndexView"] => :output,
+      ["rails_migration", "@:railsMigration migrations.CreateTodos"] => :output,
+      ["route_manifest", "@:railsRoutes routes.AppRoutes"] => :output,
+      ["haxe_source", "hxruby:install"] => :scaffold,
+      ["haxe_dependency", "hxruby:install"] => :scaffold,
+      ["haxe_config", "hxruby:install"] => :scaffold,
+      ["app_scaffold", "hxruby:install"] => :scaffold,
+      ["docs", "hxruby:adopt"] => :scaffold,
+      ["haxe_adopted_service", "hxruby:adopt"] => :scaffold,
+      ["haxe_migration_source", "hxruby:scaffold"] => :scaffold,
+      ["file", "hxruby:generator"] => :scaffold,
+      ["route_extern", "hxruby:routes"] => :generated_source,
+      ["ruby", "some-other-tool"] => :generated_source,
+      ["file", nil] => :generated_source,
+    }
+
+    roles.each do |(kind, source), expected|
+      entry = { "output" => "x", "kind" => kind, "source" => source, "sha256" => "0" * 64 }
+      assert_equal expected, HXRuby::Generators::Common.manifest_role(entry), "#{kind} from #{source.inspect}"
+    end
+  end
+
+  def test_clean_removes_compiler_output_and_keeps_scaffolds_and_generated_sources
+    files = old_format_app
+    edited = File.join(@root, "src_haxe", "client", "Boot.hx")
+    File.write(edited, "// edited by the user\n")
+
+    planned = HXRuby::Generators::Common.clean_owned_outputs(@root, dry_run: true)
+    assert_equal ["app/controllers/home_controller.rb", "app/views/home/index.html.erb"], planned
+    files.each_key { |relative| assert_path_exists File.join(@root, relative) }
+    assert_equal files.length, HXRuby::Generators::Common.read_manifest(@root).fetch("outputs").length
+
+    removed = HXRuby::Generators::Common.clean_owned_outputs(@root)
+
+    assert_equal planned, removed
+    removed.each { |relative| refute_path_exists File.join(@root, relative) }
+    refute_path_exists File.join(@root, "app", "views")
+    kept = files.keys - removed
+    kept.each { |relative| assert_path_exists File.join(@root, relative) }
+    assert_equal "// edited by the user\n", File.read(edited)
+    assert_equal kept.sort, HXRuby::Generators::Common.read_manifest(@root).fetch("outputs").map { |entry| entry.fetch("output") }
+  end
+
+  def test_edited_scaffold_still_needs_force_after_clean
+    old_format_app
+    build = File.join(@root, "build.hxml")
+    File.write(build, "# edited by the user\n")
+    HXRuby::Generators::Common.clean_owned_outputs(@root)
+
+    error = assert_raises(HXRuby::Generators::Error) do
+      HXRuby::Generators::Common.write_file(build, "# regenerated\n", root: @root, kind: "app_scaffold", source: "hxruby:install")
+    end
+
+    assert_match(/modified RailsHx output/, error.message)
+    assert_equal "# edited by the user\n", File.read(build)
+  end
+
+  def test_check_accepts_edited_and_deleted_scaffolds
+    old_format_app
+    File.write(File.join(@root, "src_haxe", "client", "Boot.hx"), "// edited by the user\n")
+    File.write(File.join(@root, "AGENTS.md"), "# edited by the user\n")
+    FileUtils.rm_f(File.join(@root, "docs", "railshx", "hotwire.md"))
+
+    notes = []
+    errors, warnings = Dir.chdir(@root) do
+      HXRuby::Tasks.diagnose_manifest_outputs(".railshx/manifest.json", notes: notes)
+    end
+
+    assert_empty errors
+    assert_empty warnings
+    assert_equal ["2 scaffolded file(s) edited and 1 removed since generation; they are user-owned, so this is not drift"], notes
+
+    stdout, stderr = capture_io do
+      Dir.chdir(@root) { HXRuby::Tasks.validate_generated_artifacts_for_check }
+    end
+    assert_match(/\[hxruby:check\] INFO: 2 scaffolded file\(s\) edited and 1 removed/, stdout)
+    assert_empty stderr
+  end
+
+  def test_check_still_fails_on_edited_or_missing_generated_files
+    old_format_app
+    File.write(File.join(@root, "app", "controllers", "home_controller.rb"), "class HandEdited; end\n")
+    FileUtils.rm_f(File.join(@root, "app", "views", "home", "index.html.erb"))
+    File.write(File.join(@root, "src_haxe", "routes", "Routes.hx"), "// hand edited extern\n")
+
+    errors, warnings = Dir.chdir(@root) do
+      HXRuby::Tasks.diagnose_manifest_outputs(".railshx/manifest.json")
+    end
+
+    assert_empty errors
+    assert_equal 3, warnings.length
+    assert_match(/checksum drifted: app\/controllers\/home_controller\.rb/, warnings.join("\n"))
+    assert_match(/is missing: app\/views\/home\/index\.html\.erb/, warnings.join("\n"))
+    assert_match(/checksum drifted: src_haxe\/routes\/Routes\.hx/, warnings.join("\n"))
+
+    _stdout, stderr = capture_io do
+      assert_raises(SystemExit) do
+        Dir.chdir(@root) { HXRuby::Tasks.validate_generated_artifacts_for_check }
+      end
+    end
+    assert_match(/\[hxruby:check\] ERROR: manifest output checksum drifted: app\/controllers\/home_controller\.rb/, stderr)
+    assert_match(/generated artifact validation failed/, stderr)
+  end
+
   private
+
+  # A manifest in the exact shape that earlier releases wrote: generator,
+  # route-task and compiler entries with `output`, `kind`, `source`, `sha256`.
+  def old_format_app
+    files = {
+      "build.hxml" => ["app_scaffold", "hxruby:install"],
+      ".haxerc" => ["haxe_config", "hxruby:install"],
+      "AGENTS.md" => ["app_scaffold", "hxruby:install"],
+      "CLAUDE.md" => ["app_scaffold", "hxruby:install"],
+      "haxe_libraries/genes.hxml" => ["haxe_dependency", "hxruby:install"],
+      "docs/railshx/hotwire.md" => ["docs", "hxruby:install"],
+      "src_haxe/client/Boot.hx" => ["haxe_source", "hxruby:install"],
+      "src_haxe/models/Todo.hx" => ["haxe_source", "hxruby:scaffold"],
+      "src_haxe/adopted/BillingService.hx" => ["haxe_adopted_service", "hxruby:adopt"],
+      "src_haxe/routes/Routes.hx" => ["route_extern", "hxruby:routes"],
+      "app/controllers/home_controller.rb" => ["ruby_source", "reflaxe.ruby:compile"],
+      "app/views/home/index.html.erb" => ["rails_template", "@:railsTemplate views.HomeIndexView"],
+    }
+    entries = files.map do |relative, (kind, source)|
+      path = File.join(@root, relative)
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, "original #{relative}\n")
+      { "output" => relative, "kind" => kind, "source" => source, "sha256" => Digest::SHA256.file(path).hexdigest }
+    end
+    manifest_path = File.join(@root, ".railshx", "manifest.json")
+    FileUtils.mkdir_p(File.dirname(manifest_path))
+    File.write(manifest_path, JSON.pretty_generate({ "version" => 1, "outputs" => entries.sort_by { |entry| entry.fetch("output") } }) + "\n")
+    files
+  end
 
   def write_outside(name, content)
     path = File.join(@tmp, name)

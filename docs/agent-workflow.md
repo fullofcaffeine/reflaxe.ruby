@@ -213,9 +213,11 @@ The two files have different rules when a file is already there:
   is the unchanged file that RailsHx generated. It keeps your own `CLAUDE.md`,
   and a generated one that you changed, also with `--force`. It then prints a
   line that tells you to add `@AGENTS.md` to your file. The install continues.
-- **`AGENTS.md`.** The generator stops with an error when the file is yours, or
-  when you changed the generated one. `--force` replaces it. Keep project rules
-  that must survive a new install in `CLAUDE.md` or in a nested `AGENTS.md`.
+- **`AGENTS.md`.** The generator keeps the file when it is yours, also with
+  `--force`. It writes the RailsHx rules to `docs/railshx/agent_rules.md`
+  instead, and prints a line that tells you to point your `AGENTS.md` at that
+  file. A new `CLAUDE.md` then imports both files. The generator also keeps a
+  generated `AGENTS.md` that you changed; only `--force` replaces that one.
 
 ## Limits Today
 

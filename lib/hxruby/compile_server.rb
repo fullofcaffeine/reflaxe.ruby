@@ -9,6 +9,7 @@ require "socket"
 require "timeout"
 
 require_relative "development_watcher"
+require_relative "haxe_libraries"
 
 module HXRuby
   # Owns one Haxe compile server (`haxe --wait`) for one build target of a
@@ -364,10 +365,7 @@ module HXRuby
     # `.haxerc`, expands `-lib` through `haxe_libraries/*.hxml`, and then starts
     # the real compiler. Each call costs about 0.25 s of Node startup.
     def lix_shim?(path)
-      real = File.realpath(path)
-      File.basename(real).include?("haxeshim") || File.open(real, "rb") { |file| file.read(4096).to_s }.include?("haxeshim")
-    rescue SystemCallError
-      false
+      HaxeLibraries.lix_shim?(path)
     end
 
     # Picks the one command that runs both `--wait` and `--connect`, and the
