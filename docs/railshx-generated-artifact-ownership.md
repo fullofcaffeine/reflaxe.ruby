@@ -159,7 +159,9 @@ signals:
    Reflaxe deletes such files when their Haxe source is removed, so they are
    compiler output by definition. This signal also keeps output from older
    RailsHx versions writable. Those versions wrote ERB without a header and
-   recorded only route outputs in the manifest.
+   recorded only route outputs in the manifest. `hxruby:clean` removes the
+   paths it cleans from this list, so a file that you write by hand at a
+   cleaned path is Rails-owned at the next compile.
 
 If no signal is present, the file is Rails-owned. The compile reports each such
 path at the Haxe declaration that emits it and stops before it writes anything:
