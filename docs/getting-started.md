@@ -48,14 +48,74 @@ From a source checkout:
 
 ```bash
 npm install
-npm run test:hello-world
+npm run hello
 ```
 
-The command compiles [`examples/hello_world/Main.hx`](../examples/hello_world/Main.hx),
-runs the generated Ruby entrypoint, and compares real stdout with the committed
-fixture. Pure-Ruby output carries support code: besides `main.rb`, this
-one-line program emits Haxe standard-library shell files, a loader, and the
-`hxruby` helper. Rails output is leaner; see [Try RailsHx](#try-railshx).
+The command compiles [`examples/hello_world/Main.hx`](../examples/hello_world/Main.hx)
+into `test/.generated/hello/ruby` (Git ignores that directory). It prints the
+generated `main.rb`, runs it with `ruby`, and prints the program output:
+`Hello from reflaxe.ruby`. If Ruby is not on your `PATH`, the command prints
+the generated file and then tells you that the program did not run.
+
+Then break it. In `examples/hello_world/Main.hx`, change `puts` to `putz` and
+run `npm run hello` again. The compile stops with
+`Main.hx:18: characters 3-7 : Unknown identifier : putz`, and no Ruby runs.
+
+For a Rails controller, run `npm run hello:rails`. It compiles the server
+source of the todo application and prints the generated
+`app/controllers/todos_controller.rb`.
+
+`npm run test:hello-world` is the test for the same example. It prints nothing
+when it passes: it compares real stdout with the committed fixture, the Haxe
+interpreter, and the `portable` profile.
+
+Pure-Ruby output carries support code: besides `main.rb`, this one-line
+program emits Haxe standard-library shell files, a loader, and the `hxruby`
+helper. Rails output is leaner; see [Try RailsHx](#try-railshx).
+
+## What To Expect
+
+**A compile takes seconds.** The Ruby compiler is not a prebuilt binary. It is
+Haxe source that runs in the Haxe macro interpreter, so each direct `haxe` run
+parses and types the compiler, the standard library, and your program again.
+
+| Compile | Time |
+| --- | --- |
+| Direct compile of `examples/hello_world` | about 3 to 5 s |
+| Direct compile of the todo application server source | about 5 to 10 s |
+| Rebuild of that source in a development watcher, after one file changed | about 1.3 to 2.0 s |
+
+The watchers (`hxruby:dev`, `hxruby:watch`, `rake todoapp:dev`) start a Haxe
+compile server (`haxe --wait`) and keep it in memory, so a rebuild does only
+the work for what changed. On a busy machine all of these times increase; one
+measured watcher run took about 3 s for each rebuild.
+
+The todo application rows come from [Performance Viability](performance.md),
+which gives the method, the machine, and the limits of each number. The
+hello-world row is two local runs of `npm run hello` on an Apple Silicon
+laptop on 2026-12-04; it is not a benchmark. These are observations, not a
+performance promise. One-shot commands, tests, CI, and production builds
+always compile directly. [Managed Compile Server](railshx-development-loop.md#managed-compile-server)
+describes the server, its fallback, and `HXRUBY_NO_SERVER=1`.
+
+## Haxe Versions
+
+Only Haxe `4.3.7` is supported and tested. `npm install` pins it for this
+checkout, and `hxruby:doctor` checks it in a Rails application.
+
+Haxe 5 is not supported yet, and there is no date for it. No CI job runs the
+compiler on a Haxe 5 build. Support needs at least:
+
+- the compiler and the vendored Reflaxe to compile on Haxe 5, with a CI lane
+  that proves it;
+- a decision on the Haxe 5 dynamic platform configuration
+  (`--custom-target`). With it, the typer accepts `null` for a plain `Int`,
+  `Float`, or `Bool`, and an `inline` parameter default also replaces a null
+  argument. Bead `haxe_ruby-jlqg.61` tracks that change, and
+  [Ruby Profiles](profiles.md#null-and-basic-types) describes the behavior on
+  Haxe 4.3.7.
+
+Until then, stay on Haxe 4.3.7.
 
 For a multi-file Haxe-first library and CLI with filesystem input, typed JSON,
 failure exit codes, and a handwritten Ruby caller, run:
@@ -206,7 +266,10 @@ bundle exec rake hxruby:check
 RAILS_ENV=production bundle exec rake hxruby:production
 ```
 
-The complete command and ownership contract lives in
+To add RailsHx to an application that already exists, follow
+[Add RailsHx To An Existing Rails App](add-railshx-to-an-existing-app.md). It
+goes from the release files to the first typed controller and view, one step
+at a time. The complete command and ownership contract lives in
 [RailsHx Generator Workflows](railshx-generator-workflows.md).
 
 For failures, use Haxe/HHX locations from compile diagnostics and generated
