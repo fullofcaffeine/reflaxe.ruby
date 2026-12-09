@@ -8,6 +8,7 @@
 		"app/controllers/sessions_controller.rb",
 		"app/controllers/chat_messages_controller.rb",
 		"app/controllers/application_controller.rb",
+		"test/generated/models/user_haxe_test.rb",
 		"test/generated/models/todo_haxe_test.rb",
 		"test/generated/controllers/todos_haxe_request_test.rb",
 		"db/migrate/20260101000004_add_devise_to_users.rb",

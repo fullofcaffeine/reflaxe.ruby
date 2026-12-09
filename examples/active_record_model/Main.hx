@@ -56,6 +56,17 @@ class Main {
 		var nestedExists:Bool = Todo.joins(Todo.a.user).exists({user: {id: 1}});
 		var scoped = Todo.incomplete().includes(Todo.a.user).limit(5);
 		var statusScoped = Todo.withStatus("open").order(Todo.f.title.asc()).limit(4);
+		// Enum abstract columns take the Haxe value in every typed query form.
+		// Each lowers to the Rails enum name, for example `where(priority: "high")`.
+		var urgent = Todo.where({priority: High}).whereNot({review: Approved}).limit(5);
+		var lowOrHigh = Todo.withPriority(High).whereIn(Todo.f.priority, [Low, High]);
+		var urgentCreated:Todo = Todo.create({
+			title: "urgent",
+			userId: 1,
+			priority: High,
+			review: Pending
+		});
+		var isUrgent:Bool = urgentCreated.priority == High;
 		var users = User.includes(User.a.todos).joins(User.a.todos).where({name: "owner"});
 		var made:Todo = Todo.create({title: "ship", userId: 1});
 		var logs = AuditLog.where({eventCount: 1}).order(AuditLog.f.eventCount.desc());
@@ -163,6 +174,10 @@ class Main {
 		Sys.println(nestedExists);
 		Sys.println(scoped == null);
 		Sys.println(statusScoped == null);
+		Sys.println(urgent == null);
+		Sys.println(lowOrHigh == null);
+		Sys.println(isUrgent);
+		Sys.println(urgentCreated.priorityWeight());
 		Sys.println(users == null);
 		Sys.println(made == null);
 		Sys.println(logs == null);

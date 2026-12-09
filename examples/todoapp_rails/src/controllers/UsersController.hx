@@ -39,7 +39,7 @@ class UsersController extends ApplicationController {
 	};
 
 	public function index() {
-		renderIndex(UserAuth.currentRequired(this), User.build({role: "member"}), null, Status.ok);
+		renderIndex(UserAuth.currentRequired(this), User.build({role: Member}), null, Status.ok);
 	}
 
 	// The two password keys are raw strings because Devise owns them as
@@ -66,7 +66,7 @@ class UsersController extends ApplicationController {
 			// Re-render with the record that failed. `update` leaves the
 			// submitted values and the validation errors on `user`, so its card
 			// shows both. A fresh `User.build` here would drop them.
-			renderIndex(UserAuth.currentRequired(this), User.build({role: "member"}), user, Status.unprocessableEntity);
+			renderIndex(UserAuth.currentRequired(this), User.build({role: Member}), user, Status.unprocessableEntity);
 			return;
 		}
 		this.flash.notice("User updated");

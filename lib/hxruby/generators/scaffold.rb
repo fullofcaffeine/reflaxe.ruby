@@ -12,6 +12,8 @@ module HXRuby
       DEFAULT_MAIN_PATH = "src_haxe/Main.hx"
       APP_ROUTES_PATH = "src_haxe/routes/AppRoutes.hx"
       ROUTES_EXTERN_PATH = "src_haxe/routes/Routes.hx"
+      HAXE_SOURCE_DIR = "src_haxe"
+      HOTWIRE_HOOKS_BUILD_PATH = "hotwire-hooks.hxml"
 
       def self.run(argv)
         new(parse(argv)).run
@@ -28,6 +30,7 @@ module HXRuby
           tests: true,
           test_adapter: "minitest",
           hotwire: false,
+          timestamp: nil,
           force: false,
         }
         OptionParser.new do |parser|
@@ -40,6 +43,7 @@ module HXRuby
           parser.on("--test-adapter ADAPTER", "minitest, rspec, or auto") { |value| options[:test_adapter] = value }
           parser.on("--skip-tests") { options[:tests] = false }
           parser.on("--hotwire", "Generate a typed Rails/Turbo realtime resource contract") { options[:hotwire] = true }
+          parser.on("--timestamp VALUE", "Rails migration timestamp (default: the current time, after every existing migration)") { |value| options[:timestamp] = value }
           parser.on("--force") { options[:force] = true }
         end.parse!(argv)
         raise Error, "Missing required argument --model" unless options[:model]
@@ -58,12 +62,14 @@ module HXRuby
         @test_adapter = TestAdapter.resolve(options.fetch(:test_adapter), root: @output_dir)
         @with_hotwire = options.fetch(:hotwire)
         @force = options.fetch(:force)
+        @requested_timestamp = options.fetch(:timestamp)
         @table_name = Common.pluralize(Common.file_name(@model_name))
         @controller_name = "#{Common.pluralize(@model_name)}Controller"
         @migration_name = "Create#{Common.pluralize(@model_name)}"
         @resource_name = Common.file_name(@model_name)
         @controller_file = Common.file_name(@controller_name)
         validate_hotwire_options!
+        validate_timestamp_option!
       end
 
       # The model, migration, test, controller and view sources are new files
@@ -76,8 +82,11 @@ module HXRuby
       # lines that connect the new classes.
       def run
         @notices = []
+        # Resolved before the first write: a `--timestamp` that another
+        # migration has stops the scaffold with no file written.
+        migration_timestamp
         write("src_haxe/models/#{@model_name}.hx", render_model)
-        write("src_haxe/migrations/#{@migration_name}.hx", render_migration)
+        write(migration_source_path, render_migration)
         write_route_files
         write("test_haxe/models/#{scaffold_test_class}.hx", render_model_test) if @with_tests
         write_entrypoint
@@ -95,6 +104,49 @@ module HXRuby
         if @with_tests && @test_adapter != "rails.minitest"
           raise Error, "--hotwire generated broadcast tests currently require --test-adapter minitest; use --skip-tests for an RSpec-owned test seam"
         end
+      end
+
+      def validate_timestamp_option!
+        return if @requested_timestamp.nil? || @requested_timestamp.match?(Common::MIGRATION_TIMESTAMP_PATTERN)
+
+        raise Error, "--timestamp must be a 14-digit Rails migration timestamp"
+      end
+
+      def migration_source_path
+        "#{HAXE_SOURCE_DIR}/migrations/#{@migration_name}.hx"
+      end
+
+      # The version of the scaffold migration. Rails raises on two migrations
+      # with one version, so each scaffold needs its own.
+      #
+      # - `--timestamp` is the caller's choice. A value another migration has
+      #   is an error.
+      # - A second run of the same scaffold keeps the version its migration
+      #   source has. Rails may have applied that version already.
+      # - A new migration gets the current time, or the highest existing
+      #   version plus one (`Common.next_migration_timestamp`).
+      def migration_timestamp
+        @migration_timestamp ||= begin
+          source = File.join(@output_dir, migration_source_path)
+          others = other_migration_timestamps(source)
+          if @requested_timestamp
+            raise Error, "Migration timestamp #{@requested_timestamp} is already used by another migration of this app" if others.include?(@requested_timestamp)
+
+            @requested_timestamp
+          else
+            existing = File.file?(source) ? File.read(source)[/\btimestamp:\s*"([0-9]{14})"/, 1] : nil
+            existing && !others.include?(existing) ? existing : Common.next_migration_timestamp(@output_dir, [HAXE_SOURCE_DIR])
+          end
+        end
+      end
+
+      # The versions of all migrations except this scaffold's own source and
+      # the Ruby file the compiler writes from it.
+      def other_migration_timestamps(own_source)
+        own_ruby = /\A[0-9]{14}_#{Regexp.escape(Common.file_name(@migration_name))}\.rb\z/
+        ruby = Dir.glob(File.join(@output_dir, "db", "migrate", "*.rb")).reject { |path| File.basename(path).match?(own_ruby) }
+        haxe = Dir.glob(File.join(@output_dir, HAXE_SOURCE_DIR, "**", "*.hx")).reject { |path| File.expand_path(path) == own_source }
+        ruby.filter_map { |path| File.basename(path)[/\A([0-9]{14})_/, 1] } + haxe.flat_map { |path| File.read(path).scan(/\btimestamp:\s*"([0-9]{14})"/).flatten }
       end
 
       def validate_route_mode(value)
@@ -280,7 +332,7 @@ module HXRuby
           "haxe_test_source"
         when /\Asrc_haxe\//
           "haxe_source"
-        when "build.hxml", "hotwire-hooks.hxml"
+        when BUILD_PATH, HOTWIRE_HOOKS_BUILD_PATH
           "haxe_build"
         else
           "scaffold"
@@ -326,7 +378,7 @@ module HXRuby
         write("src_haxe/shared/#{hotwire_contract_class}.hx", render_hotwire_contract)
         write("src_haxe/views/#{@table_name}/#{hotwire_row_view_class}.hx", render_hotwire_row_view)
         write("src_haxe/tools/Export#{@model_name}HotwireHooks.hx", render_hotwire_exporter)
-        write("hotwire-hooks.hxml", render_hotwire_export_build)
+        write_hotwire_export_build
         write("test_haxe/controllers/#{hotwire_test_class}.hx", render_hotwire_test) if @with_tests
       end
 
@@ -514,7 +566,7 @@ module HXRuby
           "import rails.migration.Migration;",
           "",
           "@:railsMigration({",
-          "\ttimestamp: \"20260101000000\",",
+          "\ttimestamp: #{Common.haxe_string(migration_timestamp)},",
           "\tclassName: \"#{@migration_name}\",",
           "\tmodels: [\"models.#{@model_name}\"]",
           "})",
@@ -657,11 +709,52 @@ module HXRuby
         ].join("\n")
       end
 
+      # `hotwire-hooks.hxml` is one file for all `--hotwire` scaffolds of the
+      # app: `haxe hotwire-hooks.hxml` runs the exporter of each.
+      #
+      # - Absent: write it.
+      # - It runs this exporter already: keep it.
+      # - It is the unedited file of an earlier scaffold (the manifest
+      #   checksum matches): add a `--next` block for this exporter.
+      # - Anything else is the user's file. Keep it, also with `--force`, and
+      #   print the block to add.
+      def write_hotwire_export_build
+        path = File.join(@output_dir, HOTWIRE_HOOKS_BUILD_PATH)
+        unless shared_file?(path)
+          write(HOTWIRE_HOOKS_BUILD_PATH, render_hotwire_export_build)
+          return
+        end
+
+        existing = File.symlink?(path) ? nil : File.read(path)
+        return if existing&.match?(/(?<![A-Za-z0-9_.])#{Regexp.escape(hotwire_exporter_class)}(?![A-Za-z0-9_])/)
+
+        entry = existing && Common.manifest_entry(Common.read_manifest(@output_dir), @output_dir, path)
+        if entry && Common.manifest_checksum_matches?(entry, path)
+          merged = "#{hotwire_blocks_without_run(existing).rstrip}\n\n--next\n#{render_hotwire_export_build}"
+          write(HOTWIRE_HOOKS_BUILD_PATH, merged)
+          return
+        end
+
+        @notices << "Kept the existing #{HOTWIRE_HOOKS_BUILD_PATH}. It does not export the #{@model_name} hooks yet. Add these lines to the end of it:"
+        ["--next", *render_hotwire_export_build.lines.map(&:chomp)].each { |line| @notices << "  #{line}" }
+        if existing&.match?(/^\s*--run\b/)
+          @notices << "First replace each `--run <class>` line of it with `--main <class>` and `--interp`: Haxe gives every line after `--run` to that program as an argument."
+        end
+      end
+
+      # Older scaffolds wrote `--run <class>`. Haxe gives everything after
+      # `--run` to the program, so a `--next` block after it never runs.
+      # `--main <class>` with `--interp` is the same run without that rule.
+      def hotwire_blocks_without_run(build)
+        build.gsub(/^--run[ \t]+(\S+)[ \t]*$/) { "--main #{Regexp.last_match(1)}\n--interp" }
+      end
+
       def render_hotwire_export_build
         [
           "-cp src_haxe",
           "-lib railshx.client",
-          "--run tools.Export#{@model_name}HotwireHooks",
+          "--main #{hotwire_exporter_class}",
+          "--interp",
           "",
         ].join("\n")
       end
@@ -697,6 +790,10 @@ module HXRuby
 
       def hotwire_hooks_class
         "#{@model_name}HotwireHooks"
+      end
+
+      def hotwire_exporter_class
+        "tools.Export#{@model_name}HotwireHooks"
       end
 
       def hotwire_contract_class

@@ -935,6 +935,14 @@
       "reason": "Build macro for railsModel/railsColumn/association metadata validation, generated typed field refs, association refs, model params keys, typed where/rewhere/findBy/exists criteria, typed primary-key find, and typed create/relation/count/all/distinct/none/reverseOrder/readOnly/select/reorder/first/last/pluck/minimum/maximum/sum/average stubs."
     },
     {
+      "id": "std.rails.model_enum_macro",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/ModelEnumMacro.hx",
+      "surface": "rails.macros.ModelEnumMacro",
+      "reason": "Build-macro helper for @:railsEnum on a String-backed enum abstract field: reads the Rails enum names from the abstract, checks values/validate/defaultValue options fail closed, and rewrites the metadata to the mapping the compiler emits as a Rails enum declaration."
+    },
+    {
       "id": "std.rails.action_controller",
       "owner": "std",
       "status": "implemented",

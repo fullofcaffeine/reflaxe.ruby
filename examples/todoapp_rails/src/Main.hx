@@ -14,6 +14,7 @@ import models.Todo;
 import routes.AppRoutes;
 import test_haxe.controllers.TodosHaxeRequestTest;
 import test_haxe.models.TodoHaxeTest;
+import test_haxe.models.UserHaxeTest;
 import views.ApplicationLayoutView;
 import views.AppTopBarView;
 import views.ChatMessageView;
@@ -48,6 +49,7 @@ class Main {
 		var userAuth:Class<UserAuth> = UserAuth;
 		var routes:Class<AppRoutes> = null;
 		var haxeAuthoredTest:Class<TodoHaxeTest> = TodoHaxeTest;
+		var haxeRoleTest:Class<UserHaxeTest> = UserHaxeTest;
 		var haxeRequestTest:Class<TodosHaxeRequestTest> = TodosHaxeRequestTest;
 		var applicationController:ApplicationController = null;
 		var deviseMigration:Class<AddDeviseToUsers> = AddDeviseToUsers;

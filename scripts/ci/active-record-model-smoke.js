@@ -793,6 +793,7 @@ expectInvalidValidationRegexFlagFailure();
 expectInvalidEnumShapeFailure();
 expectInvalidEnumValueFailure();
 expectInvalidEnumTypeFailure();
+expectInvalidEnumAbstractFailures();
 expectInvalidCallbackStaticFailure();
 expectInvalidCallbackArgsFailure();
 expectInvalidCallbackNameFailure();
@@ -2552,6 +2553,140 @@ function expectInvalidEnumTypeFailure() {
     "Invalid enum field type compiled successfully.",
     "@:railsEnum status values are String literals, so the field must be String"
   );
+}
+
+// `@:railsEnum` on a field typed as a Haxe enum abstract. Each case is one
+// model plus one `Main`, and must fail with the named diagnostic. The cases
+// cover the fail-closed rules of `rails.macros.ModelEnumMacro` (the Rails
+// mapping cannot drift from the Haxe type) and the Haxe typing that the form
+// buys: only a declared `Role` value is accepted in a query, a comparison, or
+// a `switch`.
+function expectInvalidEnumAbstractFailures() {
+  const role = ["var Member = \"member\";", "var Admin = \"admin\";"];
+  const plainField = ["@:railsColumn", "@:railsEnum", "public var role:Role;"];
+  const cases = [
+    {
+      name: "duplicate_value",
+      role: ["var Member = \"member\";", "var Admin = \"admin\";", "var Root = \"admin\";"],
+      field: plainField,
+      diagnostic: "@:railsEnum role: Role.Admin and Role.Root both have the value \"admin\". Rails enum names must be unique.",
+    },
+    {
+      name: "invalid_name",
+      role: ["var Member = \"member\";", "var InReview = \"In-Review\";"],
+      field: plainField,
+      diagnostic: "Role.InReview has the value \"In-Review\", which is not a valid Rails enum name.",
+    },
+    {
+      name: "int_backed",
+      underlying: "Int",
+      role: ["var Member = 0;", "var Admin = 1;"],
+      field: plainField,
+      diagnostic: "Role is backed by Int, but Rails reads an enum attribute as its name, a String, even for an integer column.",
+    },
+    {
+      name: "literal_mapping_on_abstract",
+      role,
+      field: ["@:railsColumn", "@:railsEnum({member: \"member\", admin: \"admin\"})", "public var role:Role;"],
+      diagnostic: "@:railsEnum unknown option member. The enum names come from Role",
+    },
+    {
+      name: "values_missing_entry",
+      role,
+      field: ["@:railsColumn", "@:railsEnum({values: {member: 0}})", "public var role:Role;"],
+      diagnostic: "@:railsEnum values has no entry for admin. Every value of Role needs a stored value",
+    },
+    {
+      name: "values_unknown_name",
+      role,
+      field: ["@:railsColumn", "@:railsEnum({values: {member: 0, admin: 1, owner: 2}})", "public var role:Role;"],
+      diagnostic: "@:railsEnum values names owner, which is not a value of Role.",
+    },
+    {
+      name: "values_duplicate_stored",
+      role,
+      field: ["@:railsColumn", "@:railsEnum({values: {member: 0, admin: 0}})", "public var role:Role;"],
+      diagnostic: "@:railsEnum values stores member and admin as the same value.",
+    },
+    {
+      name: "default_not_a_value",
+      role,
+      field: ["@:railsColumn({defaultValue: \"owner\"})", "@:railsEnum", "public var role:Role;"],
+      diagnostic: "@:railsColumn defaultValue for role must be one of the stored Role values: \"member\", \"admin\".",
+    },
+    {
+      name: "not_an_enum_abstract",
+      role,
+      field: ["@:railsColumn", "@:railsEnum", "public var role:Bool;"],
+      diagnostic: "Bool is an abstract, but not an `enum abstract`.",
+    },
+    {
+      name: "query_string_value",
+      role,
+      field: plainField,
+      main: ["Sys.println(BadUser.where({role: \"admin\"}) == null);"],
+      diagnostic: "String should be Null<invalid.Role>",
+    },
+    {
+      name: "query_unknown_value",
+      role,
+      field: plainField,
+      main: ["Sys.println(BadUser.where({role: invalid.Role.Owner}) == null);"],
+      diagnostic: "Abstract<invalid.Role> has no field Owner",
+    },
+    {
+      name: "string_comparison",
+      role,
+      field: plainField,
+      main: ["var user:BadUser = BadUser.find(1);", "Sys.println(user.role == \"admin\");"],
+      diagnostic: "String should be invalid.Role",
+    },
+    {
+      name: "non_exhaustive_switch",
+      role,
+      field: plainField,
+      main: ["var user:BadUser = BadUser.find(1);", "Sys.println(switch (user.role) { case Member: 1; });"],
+      diagnostic: "Unmatched patterns: Admin",
+    },
+  ];
+  for (const testCase of cases) {
+    const sourceDir = join(root, "test", ".generated", `active_record_model_invalid_enum_abstract_${testCase.name}_src`);
+    const outputDir = join(root, "test", ".generated", `active_record_model_invalid_enum_abstract_${testCase.name}_out`);
+    rmSync(sourceDir, { force: true, recursive: true });
+    rmSync(outputDir, { force: true, recursive: true });
+    mkdirSync(join(sourceDir, "invalid"), { recursive: true });
+    writeFileSync(join(sourceDir, "invalid", "Role.hx"), [
+      "package invalid;",
+      "",
+      `enum abstract Role(${testCase.underlying || "String"}) {`,
+      ...testCase.role.map((line) => `\t${line}`),
+      "}",
+      "",
+    ].join("\n"));
+    writeFileSync(join(sourceDir, "invalid", "BadUser.hx"), [
+      "package invalid;",
+      "",
+      "@:railsModel(\"bad_users\")",
+      "class BadUser extends rails.active_record.Base<BadUser> {",
+      "\t@:railsColumn({primaryKey: true})",
+      "\tpublic var id:Int;",
+      "",
+      ...testCase.field.map((line) => `\t${line}`),
+      "}",
+      "",
+    ].join("\n"));
+    writeFileSync(join(sourceDir, "Main.hx"), [
+      "import invalid.BadUser;",
+      "",
+      "class Main {",
+      "\tstatic function main() {",
+      ...(testCase.main || ["Sys.println(BadUser == null);"]).map((line) => `\t\t${line}`),
+      "\t}",
+      "}",
+      "",
+    ].join("\n"));
+    expectInvalidCompile(sourceDir, outputDir, `Invalid enum abstract case ${testCase.name} compiled successfully.`, testCase.diagnostic);
+  }
 }
 
 function expectInvalidCallbackStaticFailure() {

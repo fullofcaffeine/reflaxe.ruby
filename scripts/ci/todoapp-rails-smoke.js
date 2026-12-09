@@ -561,6 +561,7 @@ for (const file of [
   "db/migrate/20260101000003_create_chat_messages.rb",
   "db/migrate/20260101000004_add_devise_to_users.rb",
   "test/generated/models/todo_haxe_test.rb",
+  "test/generated/models/user_haxe_test.rb",
   "test/generated/controllers/todos_haxe_request_test.rb",
 ]) {
   const fullPath = join(outputDir, file);
@@ -621,11 +622,14 @@ for (const expected of [
   "# haxe column id: Int",
   "# haxe column name: String",
   "# haxe column email: String",
-  "# haxe column role: String",
+  "# haxe column role: Role",
   "validates :name, presence: true, length: {minimum: 2}",
   'validates :name, exclusion: {within: ["admin", "root", "system"]}',
   "validates :email, presence: true, uniqueness: true, format: {with: /\\A[^@]+@[^@]+\\z/}",
-  'validates :role, inclusion: {within: ["member", "admin", "maintainer", "guest"]}',
+  // `role` is a Haxe `Role` enum abstract: the names come from the type, and
+  // comparisons lower to the plain Rails enum name.
+  'enum :role, {member: "member", admin: "admin", maintainer: "maintainer", guest: "guest"}, validate: true',
+  'return (self.role == "admin")',
   'require_relative "../lib/railshx/runtime/hxruby/core"',
   "def role_label()",
   "def initials()",

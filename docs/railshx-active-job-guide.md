@@ -115,16 +115,42 @@ class DiscardProbeJob extends rails.active_job.Base {
 	}
 
 	public function perform(recordId:Int):Void {
-		DeserializationError.raise("discard:" + Std.string(recordId));
+		try {
+			loadRecord(recordId);
+		} catch (error:Exception) {
+			DeserializationError.raise();
+		}
 	}
 }
 ```
 
-`DeserializationError.raise(...)` is a typed RailsHx facade that lowers directly
-to `raise ActiveJob::DeserializationError.new(...)`. It exists so examples and
-apps can exercise Rails' own discard path without app-level `__ruby__`. The
-generated Rails test uses `ActiveJob::TestHelper` and asserts that the job is
-recorded as discarded by Rails' test adapter.
+`DeserializationError.raise()` is a typed RailsHx facade for Rails' own discard
+path, so apps do not need app-level `__ruby__`. It follows the Rails rule for
+this error: `ActiveJob::DeserializationError` has no message parameter and
+wraps the exception that Ruby is rescuing.
+
+- In a `catch`, call `DeserializationError.raise()`. The Ruby output is
+  `raise ActiveJob::DeserializationError` in the `rescue`, and Rails wraps the
+  caught exception. Outside a `catch` there is no exception to wrap, and Rails
+  fails with a `NoMethodError`.
+- When nothing was thrown, call `DeserializationError.raise(message)`. The Ruby
+  output raises the message first and raises the Rails error from a `rescue`:
+
+```ruby
+begin
+  raise ("discard:" + HXRuby.stringify(record_id))
+rescue StandardError
+  raise ActiveJob::DeserializationError
+end
+```
+
+Earlier releases emitted `ActiveJob::DeserializationError.new(message)` for
+`raise(message)`, which Rails rejects with an `ArgumentError`. Existing calls
+compile unchanged and now reach `discard_on`.
+
+The generated Rails test uses `ActiveJob::TestHelper` and asserts that the job
+is recorded as discarded by Rails' test adapter, and that the error carries the
+cause.
 
 ## Runtime Strategy
 

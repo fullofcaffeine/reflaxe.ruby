@@ -74,6 +74,7 @@ import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
@@ -4029,20 +4030,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileActiveJobStaticCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
-		return switch [info.owner, info.name] {
-			case [
-				"rails.active_job.DeserializationError" | "ActiveJob::DeserializationError",
-				"raise"
-			] if (params.length == 0):
-				RubyRawExpr("(raise ActiveJob::DeserializationError.new)");
-			case [
-				"rails.active_job.DeserializationError" | "ActiveJob::DeserializationError",
-				"raise"
-			] if (params.length == 1):
-				RubyRawExpr("(raise ActiveJob::DeserializationError.new(" + printInlineExpr(params[0]) + "))");
-			case _:
-				null;
+		if (!RailsActiveJobErrorLowering.isDeserializationRaise(info.owner, info.name) || params.length > 1) {
+			return null;
 		}
+		var hasMessage = params.length == 1 && !unwrapTypedExpr(params[0]).expr.match(TConst(TNull));
+		return RailsActiveJobErrorLowering.raiseDeserializationError(hasMessage ? compileExpr(params[0]) : null);
 	}
 
 	static function printActiveStorageAttachableValue(value:TypedExpr):String {
@@ -9418,7 +9410,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (entries.length == 0 || entries[0].params == null || entries[0].params.length == 0) {
 			return "{}";
 		}
-		return metadataValueCode(entries[0].params[0]);
+		return [metadataValueCode(entries[0].params[0])].concat(entries[0].params.length > 1 ? metadataObjectOptions(entries[0].params[1]) : []).join(", ");
 	}
 
 	static function railsAssociationOptionsSuffix(meta:Null<haxe.macro.Type.MetaAccess>, name:String, type:Type):String {
