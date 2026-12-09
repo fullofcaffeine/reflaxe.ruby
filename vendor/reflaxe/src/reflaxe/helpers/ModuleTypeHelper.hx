@@ -89,6 +89,21 @@ class ModuleTypeHelper {
 		}
 	}
 
+	/**
+		The memo key of `type`, or `null` when `getCommonData` does not serve
+		`type` from the memo: outside the build window, or when the key is
+		not unique. A caller can key its own data for the current build by
+		this string, and must drop that data when the build ends.
+	**/
+	public static function memoKey(type: ModuleType): Null<String> {
+		final unique = uniqueCommonDataKeys;
+		if(unique == null) {
+			return null;
+		}
+		final key = commonDataKey(type);
+		return unique.exists(key) ? key : null;
+	}
+
 	public static function getCommonData(type: ModuleType): BaseType {
 		final cache = commonDataCache;
 		final unique = uniqueCommonDataKeys;
