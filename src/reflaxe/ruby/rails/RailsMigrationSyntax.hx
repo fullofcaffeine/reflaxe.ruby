@@ -13,11 +13,11 @@ typedef RailsMigrationOperationInfo = {
 }
 
 /**
-	Renders Rails migration syntax after RubyCompiler has validated typed input.
+	Renders Rails migration syntax after RailsMigrationsCompiler has validated
+	typed input.
 
 	This module does not inspect Haxe expressions or decide migration semantics. It
-	owns the structural indentation of explicit Rails `reversible` blocks so the
-	compiler root can remain an orchestration entrypoint.
+	owns the structural indentation of explicit Rails `reversible` blocks.
 **/
 class RailsMigrationSyntax {
 	/** Renders an index removal whose down branch recreates the complete definition. */

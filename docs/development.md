@@ -168,6 +168,10 @@ npm run test:ruby-ast-inventory
 UPDATE_RUBY_AST_INVENTORY=1 npm run test:ruby-ast-inventory
 ```
 
+The inventory stores no line numbers, so regenerate it only when you add,
+remove, move, or reword a raw or print site. The gate prints the current line
+of each site that has no entry.
+
 Review the generated diff rather than treating the count as a score. Every
 category must retain an owner, executable evidence, and a migration or retention
 reason. See [Ruby AST And Semantic Lowering](ruby-ast-and-semantic-lowering.md).
