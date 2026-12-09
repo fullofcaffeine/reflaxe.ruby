@@ -45,19 +45,19 @@
     {
       "output": "app/models/chat_message.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "dab120faa66d947f6a9d9aa9278ccae27696064ad44969e86bc632ac7e4ceec0",
+      "sha256": "5ca33074ad8bbe93dd62a84ed8eadf5f53f54dd6b4952d38e0868131fea23d88",
       "kind": "ruby_source"
     },
     {
       "output": "app/models/todo.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "c5c9f8c17d23cde2bfe33eb8a374835d4552b4a785f5a4fb5cc4dd0665539b25",
+      "sha256": "abcacebc749e0146eed6bc3fae758f90617e1e569a4da4851fb63858ae462888",
       "kind": "ruby_source"
     },
     {
       "output": "app/models/user.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "ccef9764e665a00daa190ab4efbcec2a00bae94c49b653e3841928febce5cbb0",
+      "sha256": "fd06479271c6e24df995e5eea8a5f210329f80d9e39d7f3049b33fc796520a3d",
       "kind": "ruby_source"
     },
     {
