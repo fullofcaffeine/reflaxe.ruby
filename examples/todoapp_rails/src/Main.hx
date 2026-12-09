@@ -7,6 +7,7 @@ import controllers.UsersController;
 import migrations.AddDeviseToUsers;
 import migrations.CreateChatMessages;
 import migrations.CreateTodos;
+import migrations.DeduplicateTodosUserForeignKey;
 import migrations.UpdateTodos;
 import migrations.UpdateUsers;
 import models.ChatMessage;
@@ -55,6 +56,7 @@ class Main {
 		var deviseMigration:Class<AddDeviseToUsers> = AddDeviseToUsers;
 		var chatMigration:Class<CreateChatMessages> = CreateChatMessages;
 		var migration:Class<CreateTodos> = CreateTodos;
+		var foreignKeyMigration:Class<DeduplicateTodosUserForeignKey> = DeduplicateTodosUserForeignKey;
 		var updateMigration:Class<UpdateTodos> = UpdateTodos;
 		var userMigration:Class<UpdateUsers> = UpdateUsers;
 		var chatController:ChatMessagesController = null;

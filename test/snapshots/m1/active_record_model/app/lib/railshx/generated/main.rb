@@ -18,6 +18,7 @@ class Main
     nested_exists = Todo.joins(:user).exists?(user: {id: 1})
     scoped = Todo.incomplete().includes(:user).limit(5)
     status_scoped = Todo.with_status("open").order(title: :asc).limit(4)
+    first_page = Todo.incomplete().limit(Todo.page_size)
     urgent = Todo.where(priority: "high").where.not(review: "approved").limit(5)
     low_or_high = Todo.with_priority("high").where(priority: ["low", "high"])
     urgent_created = Todo.create(title: "urgent", user_id: 1, priority: "high", review: "pending")
@@ -202,6 +203,7 @@ class Main
     puts(HXRuby.stringify((offset_from_model == nil)))
     puts(HXRuby.stringify((transaction_created == nil)))
     puts(HXRuby.stringify((transaction_count >= 0)))
+    puts(HXRuby.stringify((first_page == nil)))
   end
 end
 if __FILE__ == $PROGRAM_NAME

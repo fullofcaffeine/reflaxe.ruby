@@ -42,6 +42,15 @@ Todo.create!(title: "gamma", status: "done", external_id: "gamma-1", user_id: ow
 
 ActiveRecordResultRuntimeMain.main
 
+# Static variables of a model are class-level accessors that plain Ruby can
+# read. The Haxe entry point above set `page_size` to 10. The compile-time ref
+# tables (`Todo.f`, `Todo.a`) must not exist in Ruby.
+raise "model static read #{Todo.page_size.inspect}, expected 10" unless Todo.page_size == 10
+raise "model static read #{Todo.archive_after_days.inspect}, expected 30" unless Todo.archive_after_days == 30
+[:f, :fields, :a, :associations].each do |ref_table|
+  raise "compile-time ref table Todo.#{ref_table} was emitted" if Todo.respond_to?(ref_table)
+end
+
 # Enum abstract columns (`TodoPriority`, `ReviewState`). Haxe code passes the
 # Rails enum name. These checks prove what the compile-time contract assumes:
 # Rails stores the mapped integer, reads the name back, and the generated

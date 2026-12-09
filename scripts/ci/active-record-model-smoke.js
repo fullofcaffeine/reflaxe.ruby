@@ -464,6 +464,26 @@ for (const unexpected of ["def self.where", "def self.create"]) {
   }
 }
 
+// A static variable of the model is emitted as a class-level accessor
+// (haxe_ruby-jlqg.68). The ref tables that ModelMacro adds are compile-time
+// only (`@:rubyNoEmit`) and must stay out of every model.
+for (const expected of ["  class << self\n    attr_accessor :page_size, :archive_after_days\n  end\n", "  @page_size = Todo.default_page_size()\n  @archive_after_days = 30\nend"]) {
+  if (!todoRuby.includes(expected)) {
+    console.error(`ActiveRecord todo model output missing the static variable lines: ${expected}`);
+    process.exit(1);
+  }
+}
+for (const [label, ruby] of [["todo", todoRuby], ["user", userRuby]]) {
+  if (/attr_accessor [^\n]*:(f|fields|a|associations|attachments)\b/.test(ruby) || /^\s*@(f|fields|a|associations|attachments) = /m.test(ruby)) {
+    console.error(`ActiveRecord ${label} model emitted a compile-time ref table (f, fields, a, associations, attachments).`);
+    process.exit(1);
+  }
+}
+if (userRuby.includes("class << self")) {
+  console.error("A model without a static variable must not get a class-level accessor block.");
+  process.exit(1);
+}
+
 for (const unexpected of ["def self.incomplete()", "def self.with_status("]) {
   if (todoRuby.includes(unexpected)) {
     console.error(`Rails scope should be emitted as a scope macro, not a static method: ${unexpected}`);

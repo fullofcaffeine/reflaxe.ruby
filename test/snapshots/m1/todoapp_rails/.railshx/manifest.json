@@ -175,6 +175,12 @@
       "kind": "rails_migration"
     },
     {
+      "output": "db/migrate/20260101000005_deduplicate_todos_user_foreign_key.rb",
+      "source": "@:railsMigration migrations.DeduplicateTodosUserForeignKey",
+      "sha256": "706fcaa92cd23c1606d7229580665d1d29c35c89d5e84510eea54e1121698d2b",
+      "kind": "rails_migration"
+    },
+    {
       "output": "test/generated/controllers/todos_haxe_request_test.rb",
       "source": "reflaxe.ruby:compile",
       "sha256": "7cb2bf18b17452b6abac2a18ae1230aff2c9465cb342353af85fd7df8e9138ff",

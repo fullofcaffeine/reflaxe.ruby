@@ -29,9 +29,15 @@ import rails.migration.MigrationOperation;
 // with the default, so this migration needs no data backfill and no raw SQL.
 // `models.Todo.priority` is the matching typed column.
 //
-// This migration was edited in place because the todoapp database is
-// disposable and the file is a teaching artifact. In a real app, never edit a
-// migration that has already run anywhere: add a new migration instead.
+// Known mistake, kept as history: `CreateTodos` already adds a foreign key on
+// `todos.user_id`, so the `AddForeignKey` below adds a second one.
+// `ifNotExists: true` compares the name and does not find the first key.
+// `DeduplicateTodosUserForeignKey` is the new migration that repairs it.
+//
+// Before that repair, this migration was edited in place because the todoapp
+// database is disposable and the file is a teaching artifact. In a real app,
+// never edit a migration that has already run anywhere: add a new migration
+// instead.
 @:railsMigration({
 	timestamp: "20260101000001",
 	className: "UpdateTodos",
