@@ -43,7 +43,8 @@ class AuthorReportsController extends rails.action_controller.Base {
 		// `has_one`: `profile` is `Null<Profile>`.
 		var profile = post.author.profile;
 		var bio = profile == null ? "" : profile.bio;
-		// A Haxe `for` over a relation uses the shared `HXRuby.iterator` bridge.
+		// A Haxe `for` over a relation emits `post.author.posts.each do |other|`;
+		// `continue` is Ruby `next`. See `reports.PostDigest` for `break`/`return`.
 		var titles:Array<String> = [];
 		for (other in post.author.posts) {
 			if (other.id == post.id) {

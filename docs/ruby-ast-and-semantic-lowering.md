@@ -28,8 +28,9 @@ At this slice:
 - `RubyLoopLowering.hx` owns the fixed structural iterator/`while` expansion
   without retaining a semantic loop node or depending back on the compiler.
 - `RubyArrayLoopLowering.hx` owns the Ruby block form of a Haxe loop over an
-  Array: `array.each do |x| ... end`, and `array.map { |x| value }` for a loop
-  that only collects one value for each element.
+  Array or over a `@:rubyEnumerable` extern: `array.each do |x| ... end`, and
+  `array.map { |x| value }` for a loop that only collects one value for each
+  element.
 - `RubyValueTailLowering.hx` owns the value of a used block, `switch` arm, or
   `try`/`catch` body that ends in a postfix `++`/`--`: it lowers that step in
   value position, so the body yields the value from before the update.
@@ -241,6 +242,33 @@ value. A `null` array raises `NoMethodError` in both forms; only the method
 named in the message changes. The `array_loop_block_form` differential fixture
 owns the behaviour, and the `core_semantics` `LoopCaptureCases` and
 `todoapp_rails` `users_controller.rb` snapshots own the generated shape.
+
+A loop over any other value with `iterator()` reaches the compiler as `var it
+= value.iterator(); while (it.hasNext()) { var x = it.next(); ... }`, which
+lowers to `it = HXRuby.iterator(value)` and a `while` over `has_next`. When the
+class of `value` is an extern marked `@:rubyEnumerable`, `RubyArrayLoopLowering`
+recognises that shape too and emits the same block forms:
+
+```ruby
+author.posts.order(id: :asc).each do |post|
+  if (!post.is_published)
+    break
+  end
+  titles.push(post.title).length()
+end
+```
+
+The marker states that the Ruby value has `each`, and that `each` visits the
+elements that `length` and `[index]` give. The bridge reads such a value
+through `length` and `[index]`, so both forms visit the same elements, and the
+receiver is evaluated once in both. The body must not name the iterator.
+`rails.active_record.Relation` carries the marker: Rails sends `each`, `map`,
+`length` and `[]` of a relation to its loaded records, and loads them once.
+One case differs: a body that calls `reload` or `reset` on the relation it
+iterates. `each` goes on over the rows it loaded, as in hand-written Rails;
+the bridge would query again on its next `length` read. Every unmarked
+iterable keeps the bridge. The `rails_association_traversal` snapshot owns the
+generated shape, and its `runtime.rb` runs the loops against ActiveRecord.
 
 Fixed-width Int32 lowering is another target-earned semantic boundary, but it
 does not earn an `Int32Plan` or IR node. `RubyCompiler` still owns the typed
