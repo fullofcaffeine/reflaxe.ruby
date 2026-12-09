@@ -358,6 +358,34 @@ module HXRuby
         end
       end
 
+      MIGRATION_TIMESTAMP_PATTERN = /\A[0-9]{14}\z/
+
+      # The versions the app already has: the file-name prefix of each
+      # `db/migrate/*.rb`, and the `timestamp: "..."` of each
+      # `@:railsMigration` source under `haxe_dirs`. A Haxe source counts
+      # before its first compile, when it has no Ruby file yet.
+      def used_migration_timestamps(root, haxe_dirs)
+        versions = Dir.glob(File.join(root, "db", "migrate", "*.rb")).filter_map { |path| File.basename(path)[/\A([0-9]{14})_/, 1] }
+        haxe_dirs.each do |haxe_dir|
+          Dir.glob(File.join(File.expand_path(haxe_dir, root), "**", "*.hx")).each do |path|
+            versions.concat(File.read(path).scan(/\btimestamp:\s*"([0-9]{14})"/).flatten)
+          end
+        end
+        versions.uniq
+      end
+
+      # A new, unused migration version. This is the rule of Rails'
+      # `ActiveRecord::Migration.next_migration_number`: the current UTC time,
+      # or the highest existing version plus one when that is not lower. So
+      # two generator runs in the same second get two versions, and a new
+      # migration always sorts after the existing ones.
+      def next_migration_timestamp(root, haxe_dirs, now: Time.now.utc)
+        highest = used_migration_timestamps(root, haxe_dirs).map(&:to_i).max
+        candidates = [now.strftime("%Y%m%d%H%M%S")]
+        candidates << format("%.14d", highest + 1) if highest
+        candidates.max
+      end
+
       def haxe_string(value)
         JSON.generate(value.to_s)
       end

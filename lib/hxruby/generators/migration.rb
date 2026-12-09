@@ -56,7 +56,7 @@ module HXRuby
         @output_dir = File.expand_path(options.fetch(:output))
         @haxe_dir = Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir")
         @package_name = options.fetch(:package)
-        @timestamp = options.fetch(:timestamp) || Time.now.utc.strftime("%Y%m%d%H%M%S")
+        @timestamp = options.fetch(:timestamp) || Common.next_migration_timestamp(@output_dir, [@haxe_dir])
         @migration_version = options.fetch(:migration_version)
         @known_models = Common.split_csv(options.fetch(:known_models))
         @external_tables = options.fetch(:external_tables).map { |table| safe_table_name(table, "--external-table") }
@@ -93,7 +93,7 @@ module HXRuby
 
       def validate_static_options!
         raise Error, "Migration name must be a safe Ruby/Haxe class name" unless @name.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
-        raise Error, "--timestamp must be a 14-digit Rails migration timestamp" unless @timestamp.match?(/\A[0-9]{14}\z/)
+        raise Error, "--timestamp must be a 14-digit Rails migration timestamp" unless @timestamp.match?(Common::MIGRATION_TIMESTAMP_PATTERN)
         raise Error, "--migration-version must look like 7.1 or 8.1" unless @migration_version.match?(/\A[0-9]+[.][0-9]+\z/)
         raise Error, "--package must be a safe Haxe package" unless @package_name.match?(PACKAGE_PATTERN)
 
