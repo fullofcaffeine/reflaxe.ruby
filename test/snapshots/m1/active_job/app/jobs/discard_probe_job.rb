@@ -6,6 +6,21 @@ class DiscardProbeJob < ActiveJob::Base
   queue_as :critical
   discard_on ActiveJob::DeserializationError
   def perform(record_id)
-    (raise ActiveJob::DeserializationError.new(("discard:" + HXRuby.stringify(record_id))))
+    if (record_id < 1)
+      begin
+        raise ("discard:" + HXRuby.stringify(record_id))
+      rescue StandardError
+        raise ActiveJob::DeserializationError
+      end
+    end
+    begin
+      self.load_record(record_id)
+    rescue StandardError => haxe_exception
+      error = HxException.caught(haxe_exception)
+      raise ActiveJob::DeserializationError
+    end
+  end
+  def load_record(record_id)
+    raise HxException.new((("record " + HXRuby.stringify(record_id)) + " is gone"))
   end
 end

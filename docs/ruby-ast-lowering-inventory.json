@@ -571,33 +571,6 @@
       "snippet": "RubyRawExpr(printInlineExpr(params[0]));"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveJobStaticCall::RubyRawExpr::cb2d7df419::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveJobStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(\"(raise ActiveJob::DeserializationError.new(\" + printInlineExpr(params[0]) + \"))\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveJobStaticCall::RubyRawExpr::963b33dfe3::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveJobStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(\"(raise ActiveJob::DeserializationError.new)\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveJobStaticCall::printInlineExpr::cb2d7df419::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveJobStaticCall",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(\"(raise ActiveJob::DeserializationError.new(\" + printInlineExpr(params[0]) + \"))\");"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordGroupStaticCall::RubyRawExpr::a6f46a1789::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileActiveRecordGroupStaticCall",
