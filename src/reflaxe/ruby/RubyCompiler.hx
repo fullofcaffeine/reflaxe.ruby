@@ -56,7 +56,10 @@ import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
+import reflaxe.ruby.compiler.RubyModuleNesting;
+import reflaxe.ruby.compiler.RubyNamespaceRoot;
 import reflaxe.ruby.compiler.RubyOutputLayout;
+import reflaxe.ruby.compiler.RubyTypeShells;
 import reflaxe.ruby.compiler.RubyStaticInitOrder;
 import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
@@ -263,6 +266,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyNaming.resetMemo();
 		RubyRequireCollector.reset();
 		RubyOutputLayout.reset();
+		RubyNamespaceRoot.reset(buildContext.railsMode);
+		RubyTypeShells.reset(buildContext.railsMode);
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
@@ -322,6 +327,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	override public function onCompileEnd():Void {
 		if (!buildContext.railsMode) {
+			abstracts = RubyTypeShells.dropUnused(abstracts, [emittedRubyPaths, emittedAppRubyPaths]);
 			writeRuntimeAndRunner([]);
 			return;
 		}
@@ -407,6 +413,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return null;
 		}
 		if (buildContext.railsMode && shouldSuppressRailsRubyType(classType, varFields, funcFields)) {
+			return null;
+		}
+		if (RubyTypeShells.isMemberlessImplementation(classType, varFields, funcFields)) {
 			return null;
 		}
 		if (hasMeta(classType.meta, ":railsTest")) {
@@ -613,7 +622,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (buildContext.railsMode) {
 			return null;
 		}
-		setRubyOutputPath(abstractType.pack, abstractType.name, rubyConstantPath(abstractType.pack, abstractType.name), abstractType.pos);
+		RubyTypeShells.declare(abstractType.pack, abstractType.name,
+			setRubyOutputPath(abstractType.pack, abstractType.name, rubyConstantPath(abstractType.pack, abstractType.name), abstractType.pos));
 		return typeShell(abstractType.pack, abstractType.name, RubyModuleDecl(RubyNaming.toConstantName(abstractType.name), [
 			RubyComment("Haxe abstract " + fullTypeName(abstractType.pack, abstractType.name) + " has no Ruby runtime body.")
 		]), collectModuleRequires(abstractType.meta));
@@ -944,51 +954,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function wrapInModules(pack:Array<String>, statement:RubyStatement):RubyStatement {
-		if (pack == null || pack.length == 0) {
-			return statement;
-		}
-		var wrapped = statement;
-		var i = pack.length - 1;
-		while (i >= 0) {
-			var constant = rubyConstantName(pack[i]);
-			wrapped = i == 0
-				&& pack[i] == "sys" ? RubyClassDecl(constant,
-					[wrapped]) : isPrivateImplementationPackPart(pack[i]) ? wrapInPrivateImplementationOwner(pack, i, constant,
-					wrapped) : RubyModuleDecl(constant, [wrapped]);
-			i -= 1;
-		}
-		return wrapped;
-	}
-
-	static function isPrivateImplementationPackPart(part:String):Bool {
-		return part != null && part.length > 1 && part.charAt(0) == "_";
-	}
-
-	static function wrapInPrivateImplementationOwner(pack:Array<String>, index:Int, constant:String, wrapped:RubyStatement):RubyStatement {
-		// Haxe stores private module implementation types in packages named
-		// after the owner, such as haxe.ds._List.ListIterator or _Any.Any_Impl_.
-		// Ruby constants care about the owner's runtime kind: classes reopen
-		// with `class`, while abstracts/enums/interfaces reopen with `module`.
-		return privateImplementationOwnerIsClass(pack, index) ? RubyClassDecl(constant, [wrapped]) : RubyModuleDecl(constant, [wrapped]);
-	}
-
-	static function privateImplementationOwnerIsClass(pack:Array<String>, index:Int):Bool {
-		var ownerPack = pack.slice(0, index);
-		ownerPack.push(pack[index].substr(1));
-		try {
-			return switch (Context.getType(ownerPack.join("."))) {
-				case TInst(t, _): var classType = t.get(); !classType.isInterface && !isRubyModuleType(classType) && fullTypeName(classType.pack,
-						classType.name) != "Math";
-				case _:
-					false;
-			}
-		} catch (_:Dynamic) {
-			return false;
-		}
-	}
-
-	static function rubyConstantName(raw:String):String {
-		return RubyNaming.toConstantName(raw);
+		return RubyModuleNesting.wrap(pack, statement, isRubyModuleType, !activeBuildContext.railsMode);
 	}
 
 	static function compileMethod(field:ClassFuncData, ?owner:ClassType):RubyStatement {
@@ -2780,6 +2746,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				rubyNativeName(defType.meta) ?? rubyConstantPath(defType.pack, defType.name);
 			case TAbstract(abstractRef, _):
 				var abstractType = abstractRef.get();
+				RubyTypeShells.use(abstractType.pack, abstractType.name);
 				rubyNativeName(abstractType.meta) ?? rubyConstantPath(abstractType.pack, abstractType.name);
 			case TLazy(lazy):
 				rubyTypeNameFromType(lazy());
@@ -5784,7 +5751,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	function setRuntimeExtraFile(name:String):Void {
-		setExtraFile(OutputPath.fromStr(outputRelativePath("hxruby/" + name, true)), runtimeFileContent(name));
+		setExtraFile(OutputPath.fromStr(outputRelativePath("hxruby/" + name, true)), RubyNamespaceRoot.runtimeFile(name, runtimeFileContent(name)));
 	}
 
 	function setRailsAutoloadInitializer():Void {
@@ -8821,6 +8788,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				rubyNativeName(defType.meta) ?? rubyConstantPath(defType.pack, defType.name);
 			case TAbstract(abstractRef):
 				var abstractType = abstractRef.get();
+				RubyTypeShells.use(abstractType.pack, abstractType.name);
 				rubyNativeName(abstractType.meta) ?? rubyConstantPath(abstractType.pack, abstractType.name);
 		}
 	}
@@ -8832,7 +8800,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// The root Haxe Xml class coexists with the `haxe.xml` package. Use an
 			// absolute constant so code inside Haxe::Xml or Haxe::Rtti cannot resolve
 			// `Xml` lexically to the package module.
-			case "Xml": "::Xml";
+			case "Xml": "::" + RubyNamespaceRoot.qualify("Xml");
 			case _: null;
 		}
 	}

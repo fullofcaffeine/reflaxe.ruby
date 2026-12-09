@@ -21,7 +21,12 @@ This lane finds it.
 npm run test:differential                               # all fixtures, 3 at a time
 npm run test:differential -- --fixture loop_do_while    # one fixture (repeatable)
 npm run test:differential -- --jobs 6 --verbose
+npm run test:differential -- -D reflaxe_ruby_namespace_root=Hx -D reflaxe_ruby_prune_type_shells
 ```
+
+`-D NAME` or `-D NAME=VALUE` (repeatable) adds a define to the Ruby compiles
+only. The oracle does not change, so the run proves that an opt-in output
+shape keeps the behavior of every fixture. CI runs the lane without defines.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |

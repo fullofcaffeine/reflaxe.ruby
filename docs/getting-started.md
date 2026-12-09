@@ -198,9 +198,74 @@ source-checkout classpaths and macro wiring. See
   define it prints a warning, because an existing app can hold such a pair in
   migrations that have already run. A new migration that removes the keys and
   adds one back ends the report.
+- `reflaxe_ruby_namespace_root=<Module>`: in pure Ruby output, declares every
+  generated type, package module, and the `hxruby` runtime below one Ruby
+  module, for example `MyLib::Main`, `MyLib::Std`, `MyLib::Haxe::Ds::StringMap`
+  and `MyLib::HXRuby`. Without it they are top-level constants (`::Std`,
+  `::Type`, `::Haxe`, `::Ruby`, `::HXRuby`). Rails output rejects the define.
+  See [Output Namespace](#output-namespace).
+- `reflaxe_ruby_prune_type_shells`: in pure Ruby output, writes the empty
+  module of a Haxe abstract (`Int`, `Dynamic`, `haxe.ds.Map`) only when the
+  generated code names it, and writes no abstract implementation class that
+  has no members. See [Output Namespace](#output-namespace).
 
 See [Ruby Profiles](profiles.md) before choosing a non-default profile and
 [Compiler Metadata](compiler-metadata.md) before using target metadata.
+
+## Output Namespace
+
+A pure Ruby build declares the Haxe types where Haxe puts them: a type
+without a package is a top-level Ruby constant, and a package is a top-level
+module. "Hello world" therefore defines `Main`, and also `Std`, `Sys`, `Type`,
+`ValueType`, `StringBuf`, `IntIterator`, `Haxe`, `Ruby`, `HXRuby`, and one
+empty module for each Haxe abstract (`Int`, `Bool`, `Float_`, `Dynamic`,
+`Any`, `Null`, `Void`, `Class_`, `Enum`, `EnumValue`). That is harmless in a
+program that owns its process. It is a problem for a library: the host
+application gets all of those constants, a host that already defines `Sys` or
+`Type` as something else fails to load, and Ruby 4.0 reserves `::Ruby`.
+
+Two defines change that shape. Both are opt-in, and neither changes what the
+program does.
+
+```hxml
+-D reflaxe_ruby_namespace_root=MyLib
+-D reflaxe_ruby_prune_type_shells
+```
+
+With `reflaxe_ruby_namespace_root=MyLib`:
+
+- Every generated declaration is nested in `module MyLib`. This includes
+  your own types: `Main` is `MyLib::Main` and `app.Report` is
+  `MyLib::App::Report`. A library gets one namespace, as a Ruby gem does.
+  Ruby callers use those names.
+- The `hxruby` runtime is nested too (`MyLib::HXRuby`, `MyLib::HxException`),
+  so two libraries with different roots do not share one runtime copy.
+- File names and directories do not change. `run.rb` calls `MyLib::Main.main`.
+- Haxe names do not change. `Type.getClassName` still answers `"app.Report"`,
+  and `Type.resolveClass("app.Report")` finds `MyLib::App::Report`.
+  Ruby's own reflection shows the Ruby name: `Module#name` answers
+  `"MyLib::App::Report"`.
+- An extern keeps its Ruby name. A reference such as `JSON` or
+  `@:native("Faraday::Connection")` still finds the Ruby constant outside the
+  root, because Ruby looks in the enclosing modules first and then at the top
+  level.
+- The value is a Ruby module name, or several joined with `::`
+  (`MyCompany::MyLib`). The root must be a module in the host, not a class.
+- On Ruby older than 3.2, `hxruby/data_define.rb` still adds `Data.define`
+  to Ruby's own `Data`; that file is not nested.
+
+With `reflaxe_ruby_prune_type_shells`, "hello world" writes 26 Ruby files
+instead of 51. A shell is kept when the generated code names it, as in
+`Std.isOfType(value, Int)`. What changes is what Ruby code can name: a
+handwritten `Int` or `require "int"` fails when that shell was not written.
+One Haxe lookup changes too, toward what the Haxe interpreter answers:
+`Type.resolveEnum("Int")` returns the empty module in default output and
+`null` when the shell was not written.
+
+These shapes are opt-in for all of `1.x`, because Ruby code that calls the
+generated classes names the top-level constants. The plan is to make both
+the default in the next major release, with a define that restores the
+top-level layout.
 
 ## Try Ruby Interop
 

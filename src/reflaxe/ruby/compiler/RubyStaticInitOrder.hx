@@ -544,7 +544,7 @@ class RubyStaticInitOrder {
 					prelude[0],
 					"# Starts the program: " + LOADER_FILE + " loads every file, then Main.main runs.",
 					"require_relative " + quote(LOADER_FILE.substr(0, LOADER_FILE.length - 3)),
-					"Main.main",
+					RubyNamespaceRoot.qualify("Main") + ".main",
 					""
 				].join("\n")
 			});
@@ -617,7 +617,7 @@ class RubyStaticInitOrder {
 					load(known.get(key));
 				}
 				classLines.push("# Deferred Haxe static initializers of " + constant + "; the class file says why.");
-				classLines.push(constant + "." + DEFERRED_METHOD);
+				classLines.push(RubyNamespaceRoot.qualify(constant) + "." + DEFERRED_METHOD);
 			}
 		}
 		return [for (path in remaining) requireLine(path, quote)].concat(classLines);
