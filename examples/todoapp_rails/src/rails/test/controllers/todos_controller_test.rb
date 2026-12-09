@@ -36,6 +36,7 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     Todo.create!(title: "completed hidden task", is_completed: true, user: user)
     Todo.create!(title: "other user private task", is_completed: false, user: other_user)
     ChatMessage.create!(body: "typed chat note", user: user)
+    ChatMessage.create!(body: "note from another author", user: other_user)
 
     sign_in user
     get "/todos"
@@ -49,6 +50,9 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "Users"
     assert_includes @response.body, "Typed Turbo room"
     assert_includes @response.body, "typed chat note"
+    # Each chat row reads its author through `message.user.name`.
+    assert_select ".chat-message", text: /owner\s+typed chat note/
+    assert_select ".chat-message", text: /member\s+note from another author/
     assert_includes @response.body, "alpha open task"
     assert_includes @response.body, "zed open task"
     assert_not_includes @response.body, "completed hidden task"

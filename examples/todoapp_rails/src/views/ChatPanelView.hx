@@ -19,7 +19,7 @@ typedef ChatPanelLocals = {
 // the authenticated user in the controller, not a spoofable hidden field; the
 // loop body sees each message as a `ChatMessage` with typed fields.
 // IntelliSense: editors should complete `locals.messages`, `message.body`,
-// `message.userId`, `ChatMessage.f.body`, `Routes.chatMessagesPath`, and chat
+// `message.user.name`, `ChatMessage.f.body`, `Routes.chatMessagesPath`, and chat
 // room contract helpers.
 // Ruby/Rails output: normal ERB with `turbo_stream_from`, `form_with`, typed
 // partial renders, loops, conditionals, and Rails route helpers.

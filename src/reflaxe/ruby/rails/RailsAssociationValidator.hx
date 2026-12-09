@@ -168,14 +168,25 @@ class RailsAssociationValidator {
 		}
 	}
 
-	/** The model in `BelongsTo<Model>`, `HasMany<Model>`, or `HasOne<Model>`. **/
-	static function targetModel(associationType:Type):Null<ClassType> {
+	/**
+		The target model class of an association field type.
+
+		`BelongsTo<Model>` and `HasOne<Model>` are aliases of the model (inside
+		`Null<...>` when Rails can return `nil`), so the followed type is the
+		model class. `HasMany<Model>` resolves to `Relation<Model, Criteria>`,
+		where the model is the first type parameter.
+	**/
+	public static function targetModel(associationType:Type):Null<ClassType> {
 		return switch (TypeTools.follow(associationType)) {
-			case TInst(_, [target]) | TAbstract(_, [target]):
-				switch (TypeTools.follow(target)) {
+			case TAbstract(_.get() => {pack: [], name: "Null"}, [inner]):
+				targetModel(inner);
+			case TInst(_.get() => {pack: ["rails", "active_record"], name: "Relation"}, params):
+				params.length == 0 ? null : switch (TypeTools.follow(params[0])) {
 					case TInst(ref, _): ref.get();
 					case _: null;
 				}
+			case TInst(ref, _):
+				ref.get();
 			case _:
 				null;
 		}

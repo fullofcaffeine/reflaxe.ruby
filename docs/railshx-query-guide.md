@@ -894,6 +894,58 @@ Models::Todo
 Association refs are owner-typed. `Todo.includes(User.a.todos)` is rejected
 because the association belongs to `User`, not `Todo`.
 
+## Association Readers
+
+An association field of a model is a typed reader. The declared type names the
+target model, and the metadata says what Rails can return:
+
+| Declaration | Reader type | Reason |
+| --- | --- | --- |
+| `@:belongsTo` (or `optional: false`) with `BelongsTo<User>` | `User` | Rails requires the record. |
+| `@:belongsTo({optional: true})` with `BelongsTo<User>` | `Null<User>` | Rails returns `nil` when the foreign key is empty. |
+| `@:hasOne` with `HasOne<Profile>` | `Null<Profile>` | Rails returns `nil` when no row points at the owner. |
+| `@:hasMany` with `HasMany<Todo>` | `Relation<Todo, ...>` | The same typed relation as `Todo.all()`. |
+
+```haxe
+var ownerName = todo.user.name;
+var open = user.todos.where({completed: false}).order(Todo.f.title.asc());
+var openCount = user.todos.merge(Todo.incomplete()).count();
+```
+
+Generated Ruby:
+
+```ruby
+owner_name = todo.user.name
+open = user.todos.where(completed: false).order(title: :asc)
+open_count = user.todos.merge(Models::Todo.incomplete()).count()
+```
+
+A typo on the far side of an association is a compile error:
+`todo.user.nmae` fails with `models.User has no field nmae`, and
+`user.todos.where({titel: "ship"})` fails with `has extra field titel`.
+
+`Null<T>` readers follow the Haxe null-safety rule. In a class marked
+`@:nullSafety(Strict)`, `post.reviewer.name` fails with
+`Null safety: Cannot access "name" of a nullable value.` until the code checks
+the value:
+
+```haxe
+var reviewer = post.reviewer;
+var reviewerName = reviewer == null ? "unreviewed" : reviewer.name;
+```
+
+Without `@:nullSafety`, Haxe does not enforce the check, as for any other
+`Null<T>` value.
+
+A relation is iterable. In HHX, `<for ${todo in user.todos}>` emits
+`<% user.todos.each do |todo| %>`. In Haxe code, call `toArray()` to loop over
+a plain Ruby array; a direct `for (todo in user.todos)` also compiles and uses
+the shared `HXRuby.iterator` bridge. `size()` and `isEmpty()` emit Rails `size`
+and `empty?`.
+
+Reading through an association in a loop runs one query per row unless the
+relation preloads it. Use the association ref: `Todo.includes(Todo.a.user)`.
+
 ## Find Boundaries
 
 `find(...)` uses the typed primary-key shape and returns the model:
@@ -1085,6 +1137,7 @@ The current query slice intentionally covers the common Rails relation path:
 
 - Typed criteria for flat model columns and nested association filters.
 - Typed association refs for `includes`, `preload`, `joins`, and `eagerLoad`.
+- Typed association readers: `todo.user.name`, `user.todos.where(...)`.
 - Typed null relations through `none`.
 - Typed Rails query helpers through Haxe casing, such as `reverseOrder()` and `readOnly()`.
 - Typed relation composition through `or` and `merge`.

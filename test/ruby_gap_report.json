@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "generatedFrom": "docs/stdlib-inventory.json",
   "summary": {
-    "total": 263,
-    "implemented": 263,
+    "total": 264,
+    "implemented": 264,
     "missing": 0,
     "planned": 0,
     "deferred": 0,
@@ -23,8 +23,8 @@
         "deferred": 0
       },
       "std": {
-        "total": 233,
-        "implemented": 233,
+        "total": 234,
+        "implemented": 234,
         "missing": 0,
         "planned": 0,
         "deferred": 0

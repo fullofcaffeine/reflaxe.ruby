@@ -16,15 +16,20 @@ typedef ChatMessageLocals = {
 // Type safety: `ChatMessageLocals` carries a real `ChatMessage`, and stream
 // broadcasts use `shared.ChatRoomContract` to provide that local before the
 // compiler emits Rails code.
+// Association traversal: `message.user` is the `@:belongsTo` reader of
+// `ChatMessage`. Its type is `User`, so `locals.message.user.name` is checked
+// against the `User` columns and emits the plain Rails call
+// `message.user.name`. `ChatMessage.latest()` preloads the users with
+// `includes(ChatMessage.a.user)`, so the page makes one users query, not one
+// per row.
+// Try it: change `user.name` below to `user.nmae` and recompile. Haxe fails
+// with `models.User has no field nmae`. In plain Rails the row raises
+// `NoMethodError` when it renders, which for a broadcast is inside the
+// request that posted the message.
 // IntelliSense: editors should complete `locals.message.body`,
-// `locals.message.userId`, and chat room contract helpers.
+// `locals.message.user.name`, and chat room contract helpers.
 // Ruby/Rails output: normal `_chat_message.html.erb` rendered by ActionView and
 // `Turbo::StreamsChannel.broadcast_prepend_to`.
-//
-// Known limit: the row shows `User <id>`, not the author's name.
-// `locals.message.user.name` does not compile today
-// ("rails.BelongsTo<models.User> has no field name") because typed association
-// traversal is not implemented yet.
 @:railsTemplate("todos/_chat_message")
 @:railsTemplateAst("render")
 class ChatMessageView {
@@ -32,7 +37,7 @@ class ChatMessageView {
 		return <li class=${TodoHooks.chatMessageClass} data-railshx-chat-message-key=${locals.message.id}>
 			<span class="avatar">#</span>
 			<div>
-				<strong>User ${locals.message.userId}</strong>
+				<strong>${locals.message.user.name}</strong>
 				<p>${locals.message.body}</p>
 			</div>
 		</li>;

@@ -58,6 +58,14 @@ extern class Relation<TModel, TCriteria> {
 	@:native("exists?")
 	public function exists(?criteria:TCriteria):Bool;
 	public function count():Int;
+
+	/** Rails `size`: the loaded length, or a `COUNT` query when not loaded. **/
+	public function size():Int;
+
+	/** Rails `empty?`: true when the relation has no rows. **/
+	@:native("empty?")
+	public function isEmpty():Bool;
+
 	public function first():Null<TModel>;
 	public function last():Null<TModel>;
 	public function pluck<TValue>(field:Field<TModel, TValue>):Array<TValue>;
@@ -68,4 +76,17 @@ extern class Relation<TModel, TCriteria> {
 
 	@:native("to_a")
 	public function toArray():Array<TModel>;
+
+	/**
+		Makes a relation usable in an HHX `<for>` tag and in a Haxe `for` loop.
+
+		Haxe accepts any value with an `iterator()` method as `Iterable<TModel>`.
+		Ruby relations have no `iterator` method, and none is called:
+		`<for ${todo in user.todos}>` emits `user.todos.each do |todo|`, and a
+		Haxe `for (todo in user.todos)` goes through the shared `HXRuby.iterator`
+		bridge, which reads the loaded rows by index so that Haxe `break` and
+		`continue` keep their meaning. Use `toArray()` for a loop over a plain
+		Ruby array.
+	**/
+	public function iterator():Iterator<TModel>;
 }

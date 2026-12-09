@@ -2,7 +2,7 @@
 <li class="chat-message" data-railshx-chat-message-key="<%= message.id %>">
 			<span class="avatar">#</span>
 			<div>
-				<strong>User <%= message.user_id %></strong>
+				<strong><%= message.user.name %></strong>
 				<p><%= message.body %></p>
 			</div>
 		</li>

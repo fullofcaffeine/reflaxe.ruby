@@ -644,7 +644,7 @@
       "status": "implemented",
       "path": "std/rails/ActiveRecord.hx",
       "surface": "rails.ActiveRecord",
-      "reason": "Top-level ActiveRecord marker module plus typed column options, association, and validation marker surfaces."
+      "reason": "Top-level ActiveRecord marker module plus typed column options, association reader types (BelongsTo/HasOne aliases of the target model, HasMany as the target's typed relation), and validation marker surfaces."
     },
     {
       "id": "std.rails.active_record_base",
@@ -788,7 +788,7 @@
       "status": "implemented",
       "path": "std/rails/active_record/Relation.hx",
       "surface": "rails.active_record.Relation",
-      "reason": "Typed ActiveRecord::Relation facade for model query chains such as all/distinct/none/reverseOrder/readOnly/lock/select/where/rewhere/or/merge/includes/preload/joins/eagerLoad/order/reorder/limit/offset/pluck/minimum/maximum/sum/average/find/findBy/exists/count/first/last/toArray."
+      "reason": "Typed ActiveRecord::Relation facade for model query chains such as all/distinct/none/reverseOrder/readOnly/lock/select/where/rewhere/or/merge/includes/preload/joins/eagerLoad/order/reorder/limit/offset/pluck/minimum/maximum/sum/average/find/findBy/exists/count/size/isEmpty/first/last/toArray, iterable in HHX <for> and Haxe for."
     },
     {
       "id": "std.rails.active_record_transaction_isolation",
@@ -932,7 +932,15 @@
       "status": "implemented",
       "path": "std/rails/macros/ModelMacro.hx",
       "surface": "rails.macros.ModelMacro",
-      "reason": "Build macro for railsModel/railsColumn/association metadata validation, generated typed field refs, association refs, model params keys, typed where/rewhere/findBy/exists criteria, typed primary-key find, and typed create/relation/count/all/distinct/none/reverseOrder/readOnly/select/reorder/first/last/pluck/minimum/maximum/sum/average stubs."
+      "reason": "Build macro for railsModel/railsColumn/association metadata validation, generated typed field refs, association refs, typed association readers (target model, Null for optional belongs_to and has_one), model params keys, typed where/rewhere/findBy/exists criteria, typed primary-key find, and typed create/relation/count/all/distinct/none/reverseOrder/readOnly/select/reorder/first/last/pluck/minimum/maximum/sum/average stubs."
+    },
+    {
+      "id": "std.rails.association_type_macro",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/AssociationTypeMacro.hx",
+      "surface": "rails.macros.AssociationTypeMacro",
+      "reason": "Macro-only @:genericBuild resolver that turns rails.ActiveRecord.HasMany<Model> into the model's typed Relation, so a has_many reader takes the same criteria, order, and merge types as Model.all()."
     },
     {
       "id": "std.rails.model_enum_macro",
