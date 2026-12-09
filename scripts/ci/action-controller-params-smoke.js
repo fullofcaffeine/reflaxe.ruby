@@ -49,6 +49,7 @@ for (const file of [
   "app/lib/railshx/generated/main.rb",
   "app/lib/railshx/runtime/hxruby/core.rb",
   "run.rb",
+  "test/generated/controllers/status_assertion_haxe_test.rb",
 ]) {
   const fullPath = join(outputDir, file);
   if (!existsSync(fullPath)) {
@@ -141,6 +142,26 @@ for (const expected of [
     console.error(`ActionController output missing expected line: ${expected}`);
     process.exit(1);
   }
+}
+
+// A runtime Status in an assertion follows the same rule as render, redirect_to
+// and head. `assert_response "accepted"` raises `ArgumentError: Invalid response
+// code: accepted`, so the Haxe-authored request test must pass a Symbol.
+const statusAssertionRuby = readFileSync(join(outputDir, "test", "generated", "controllers", "status_assertion_haxe_test.rb"), "utf8");
+for (const expected of [
+  /class StatusAssertionHaxeTest < ActionDispatch::IntegrationTest/,
+  /status_name(?:__hx\d+)? = "accepted"\n\s+get\("\/runtime-head-named-status"\)\n\s+assert_response\(status_name(?:__hx\d+)?\.to_sym\(\)\)/,
+  /expect_status(?:__hx\d+)? = ->\(status\) \{ assert_response\(status\.to_sym\(\)\) \}/,
+  /get\("\/runtime"\)\n\s+assert_response\(:ok\)/,
+]) {
+  if (!expected.test(statusAssertionRuby)) {
+    console.error(`Haxe-authored status assertion test missing expected line: ${expected}`);
+    process.exit(1);
+  }
+}
+if (/assert_response\(begin/.test(statusAssertionRuby)) {
+  console.error("assert_response received the String carrier of a runtime Status instead of a Symbol");
+  process.exit(1);
 }
 
 if (/gthis(?:__hx\d+)?/.test(controllerRuby)) {
@@ -743,6 +764,9 @@ function writeInvalidFixtures() {
 function materializeRuntimeRailsApp() {
   rmSync(runtimeAppDir, { force: true, recursive: true });
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
+  // The Haxe-authored request tests. `rails test` runs every test/**/*_test.rb,
+  // and the evidence check below requires a passing line for each of them.
+  copyTree(join(outputDir, "test"), join(runtimeAppDir, "test"));
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.
@@ -867,6 +891,7 @@ function syntaxCheckRuntimeRailsApp() {
     "config/environment.rb",
     "config/routes.rb",
     "test/controllers/action_controller_params_runtime_test.rb",
+    "test/generated/controllers/status_assertion_haxe_test.rb",
   ]) {
     run("ruby", ["-c", join(runtimeAppDir, file)]);
   }

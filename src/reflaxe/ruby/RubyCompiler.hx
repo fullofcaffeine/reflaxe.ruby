@@ -4796,7 +4796,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function railsStatusArg(expr:TypedExpr):Null<String> {
-		var status = compileRailsStatusArg(expr);
+		// `Status.named(runtime)` is inline: only the written argument keeps the `Status` type.
+		var status = compileRailsStatusArg(unwrapRubyCarrier(expr), expr);
 		return status == null ? null : RubyASTPrinter.printExpr(status);
 	}
 
