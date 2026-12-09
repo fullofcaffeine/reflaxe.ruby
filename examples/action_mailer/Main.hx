@@ -14,8 +14,9 @@ import rails.active_job.Base;
 // `locals` -> Object requires field productName
 // Negative fixtures: `scripts/ci/action-mailer-smoke.js` (`invalid`,
 // `invalidOptions`, `invalidAttachment`, `invalidParams`, `invalidPreview`).
-// Limit: `previews/UserMailerPreview.hx` is not imported here, so
-// `npm run test:examples-compile` does not compile it. The snapshot test does.
+// Note: `previews/UserMailerPreview.hx` is not imported here, because Rails
+// loads a preview by path. `npm run test:examples-compile` and the snapshot
+// test both add the `previews` package to the compile.
 // Rails output: `app/mailers/user_mailer.rb` and
 // `app/views/mailers/user_mailer/welcome.{html,text}.erb`.
 class Main {

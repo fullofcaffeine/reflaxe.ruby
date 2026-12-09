@@ -106,6 +106,12 @@ real consumer behavior. The implementation under test must not generate its
 own expectation. Snapshot changes require semantic review plus target
 syntax/runtime evidence when those are part of the claim.
 
+Every file below `test/snapshots/m1` must have an owner. `npm run
+test:snapshots` fails when a case directory contains a file that the case in
+`scripts/ci/snapshot-harness.js` does not list, or when a directory is neither a
+case nor an entry in `externalSnapshotOwners`. An unlisted file is never
+compared, so it stays in the tree after the compiler stops writing it.
+
 For a new capability, prove one narrow real tracer bullet before multiplying
 fixtures. The usual compiler path is authored Haxe -> custom backend -> Ruby
 syntax/build check -> real MRI observation; add package, Rails, or browser

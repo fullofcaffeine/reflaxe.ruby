@@ -55,8 +55,10 @@ The reviewed output is in `test/snapshots/m1/action_cable`:
 
 ## Limits
 
-- `npm run test:examples-compile` compiles only `Main.hx`, which does not
-  import the browser client. `npm run test:action-cable` compiles the client.
+- `Main.hx` does not import the browser client, because it is JavaScript.
+  `npm run test:examples-compile` compiles `client.TodosCableClient` on its
+  own with the JavaScript target. `npm run test:action-cable` owns the
+  generated JavaScript contract.
 - The tests use `@:test` methods, which is the compatibility form. New tests
   should use `@:railsTests static function define()`.
 - This example does not start Rails. The Rails runtime tests own that.
