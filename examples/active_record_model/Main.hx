@@ -56,6 +56,8 @@ class Main {
 		var nestedExists:Bool = Todo.joins(Todo.a.user).exists({user: {id: 1}});
 		var scoped = Todo.incomplete().includes(Todo.a.user).limit(5);
 		var statusScoped = Todo.withStatus("open").order(Todo.f.title.asc()).limit(4);
+		// A static variable of the model is an ordinary typed value.
+		var firstPage = Todo.incomplete().limit(Todo.pageSize);
 		// Enum abstract columns take the Haxe value in every typed query form.
 		// Each lowers to the Rails enum name, for example `where(priority: "high")`.
 		var urgent = Todo.where({priority: High}).whereNot({review: Approved}).limit(5);
@@ -256,5 +258,6 @@ class Main {
 		Sys.println(offsetFromModel == null);
 		Sys.println(transactionCreated == null);
 		Sys.println(transactionCount >= 0);
+		Sys.println(firstPage == null);
 	}
 }
