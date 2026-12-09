@@ -28,9 +28,12 @@ import models.User;
 // In plain Rails each of these is a `NoMethodError` at request time, a
 // silently dropped param, or a migration that fails on deploy.
 //
-// Known limit: `inverseOf: "todos"` is not checked against `User` yet. A typo
-// such as `inverseOf: "todoz"` compiles and fails in Rails (bead
-// `haxe_ruby-jlqg.66`).
+// Try it: change `inverseOf: "todos"` on `user` below to `inverseOf: "todoz"`.
+// Haxe stops with "@:belongsTo option inverseOf on Todo.user names "todoz",
+// but User has no association with that name. Did you mean "todos"?". The
+// compiler checks the name against the associations that `User` declares. In
+// plain Rails the typo raises `InverseOfAssociationNotFoundError` when the
+// association is first used.
 @:railsModel("todos")
 @:railsTimestamps
 class Todo extends rails.active_record.Base<Todo> {
