@@ -4,6 +4,7 @@ const { existsSync, readFileSync, readdirSync, writeFileSync } = require("node:f
 const net = require("node:net");
 const { join, resolve } = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
+const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("./lib/tracked-schema-guard");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -40,6 +41,9 @@ async function main() {
   const port = await stageAsync("browser port allocation", resolvePort);
   const baseUrl = process.env.BASE_URL ?? `http://${bind}:${port}`;
 
+  // `prepare` runs `db:prepare`, which dumps the tracked db/schema.rb. The reset makes both
+  // databases load from that file, so the dump must be the same file again.
+  const trackedSchema = captureTrackedSchema(appDir);
   stage("browser app prepare", () => run(process.execPath, [join(root, "scripts", "rails", "todoapp.js"), "prepare"], {
     env: { ...process.env, PORT: port, BIND: bind, RAILSHX_TODOAPP_RESET_DB: "1" },
   }));
@@ -87,6 +91,7 @@ async function main() {
     printServerLog();
     process.exit(result.status ?? 1);
   }
+  stage("browser tracked schema", () => requireTrackedSchemaUnchanged("todoapp-playwright", trackedSchema));
 }
 
 async function resolvePort() {

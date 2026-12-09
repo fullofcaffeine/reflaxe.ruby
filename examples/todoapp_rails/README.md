@@ -152,6 +152,8 @@ rake todoapp:prepare
 
 Compiles Haxe/HHX, materializes the Rails app, runs `bundle check || bundle install`, prepares the development database, and seeds demo data. Run this once before using the app, and rerun it after dependency or migration changes.
 
+`build/rails/db/schema.rb` is tracked, and Rails writes it: `db:prepare` and `db:migrate` dump it in the column order of the database. The tracked file is the dump of a fresh `bin/rails db:migrate`, and the test lanes fail if they change it. After a migration change, commit the regenerated file. If the file changes and no migration did, a local database from an older run has another column order: delete `build/rails/db/*.sqlite3` and restore the file.
+
 ```bash
 rake todoapp:server
 ```
