@@ -146,3 +146,5 @@ class ArrayIterator extends Register.inherits() {
 ArrayIterator.prototype.array = null;
 ArrayIterator.prototype.current = null;
 
+
+//# sourceMappingURL=Register.js.map

@@ -27,6 +27,10 @@ examples/todoapp_rails/build/rails/log/
 examples/todoapp_rails/build/rails/tmp/
 examples/todoapp_rails/build/rails/storage/
 examples/todoapp_rails/build/rails/public/assets/
+# Client source maps name the Haxe std and repository paths relative to the
+# checkout that built them, so they differ per machine. The materializer
+# regenerates them with the modules.
+examples/todoapp_rails/build/rails/app/javascript/railshx/**/*.map
 
 # Browser test artifacts
 test-results/

@@ -12,6 +12,7 @@
 
 -main e2e_haxe.TodoappBrowserSpec
 -js examples/todoapp_rails/tmp/e2e/generated/haxe_todoapp/spec.js
--D source-map
+# Genes 0.4.14 reads `js-source-map`, not the generic `-D source-map`.
+-D js-source-map
 -D js-unflatten
 --dce=full

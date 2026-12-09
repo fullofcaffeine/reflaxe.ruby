@@ -177,6 +177,14 @@ post-review product-scope clarification and is now confirmed closed.
 | Compatibility/upgrades | PROVEN | One permissive evidence matrix and representative public package upgrade/rollback contract agree. |
 | Documentation/support | PROVEN | Scoped claims, ownership, channels, cadence, sunsets, and single-maintainer limits are public. |
 
+**Correction (2026-12-09, `haxe_ruby-5ef1.14`):** The Debugging row above and
+the RHX-1.0-004 resolution below say that browser output keeps Haxe source
+maps. That was not true when it was written. The client build files passed
+`-D source-map`, which the vendored Genes `0.4.14` ignores, so no `.map` file
+was written, and the tests checked only the flag text. The client builds now
+pass `-D js-source-map`, and the todoapp, generator, and production lanes check
+the emitted maps.
+
 ### Completed P2 Follow-Ups
 
 Two non-blocking risks were deliberately tracked and are now resolved:

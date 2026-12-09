@@ -193,9 +193,8 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
 - **Versions.** Haxe `4.3.7`; Node.js `>= 22.14.0` (Node 22 and 24 are tested); MRI Ruby `3.3`, `3.4`,
   and `4.0`; Rails `8.1` (CI locks `8.1.4.1`). CI runs on Ubuntu 24.04 x86_64 with SQLite.
 
-**Not yet:** browser source maps (`haxe_ruby-5ef1.14`); Haxe positions in server backtraces
-(`haxe_ruby-5ef1.5`); stable codes for every diagnostic (`haxe_ruby-z3lb.10`; `hxruby:check FORMAT=json`
-has a first set); enum-backed model columns
+**Not yet:** Haxe positions in server backtraces (`haxe_ruby-5ef1.5`); stable codes for every diagnostic
+(`haxe_ruby-z3lb.10`; `hxruby:check FORMAT=json` has a first set); enum-backed model columns
 (`haxe_ruby-5ef1.18`); macOS, Windows, PostgreSQL, and MySQL in CI.
 
 **Costs:** a build step (6 to 10 s for a direct compile of the reference app in one local sample); a second language;
@@ -219,7 +218,7 @@ matrix as the guarantee. See [Production Readiness](docs/railshx-production-read
 | Typed Rails views (HHX) | [Typed Views](docs/railshx-typed-views.md) |
 | Haxe-authored browser JavaScript and Genes | [Client JavaScript](docs/railshx-client-javascript.md) |
 | Blocks, keywords, modules, gems, and stdlib | [Ruby Interop](docs/ruby-extension-interop.md), [Stdlib Facades](docs/ruby-stdlib-facades.md) |
-| Compiler errors, server backtraces, and generated-file ownership | [Debugging](docs/debugging.md) |
+| Compiler errors, server backtraces, browser source maps, and generated-file ownership | [Debugging](docs/debugging.md) |
 | Compile time and resource evidence | [Performance](docs/performance.md) |
 | Support and reporting | [Support And Maintenance](SUPPORT.md) |
 | Everything else | [Documentation Index](docs/README.md) |

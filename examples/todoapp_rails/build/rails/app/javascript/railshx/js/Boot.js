@@ -80,3 +80,5 @@ class Boot {
 
 
 ;Boot.__toStr = ({}).toString
+
+//# sourceMappingURL=Boot.js.map

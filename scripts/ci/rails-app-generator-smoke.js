@@ -6,6 +6,7 @@ const { tmpdir } = require("node:os");
 const { spawnSync } = require("node:child_process");
 const { writeDefaultRailsApp } = require("./lib/default-rails-app");
 const { requireRailsRanTests } = require("./lib/rails-test-evidence");
+const { sourceMapProblems } = require("./lib/source-map-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const tempRoot = mkdtempSync(join(tmpdir(), "railshx-app."));
@@ -86,7 +87,8 @@ try {
     "--macro genes.Generator.use()",
     "-main client.Boot",
     "-js app/javascript/railshx/app.js",
-    "-D source-map",
+    "-D js-source-map",
+    "-D source-map-content",
     "-D js-unflatten",
   ]);
   expectFile(".haxerc", [
@@ -177,7 +179,7 @@ try {
     "response.status()",
     "Target-shaped Haxe is valid when intentional",
     "generated Ruby or ERB path and line",
-    "Browser source maps are not emitted today",
+    "The client build writes a source map beside each module",
     // This run uses a custom output root, which selects the legacy layout.
     "generated Ruby in `engines/blog/app/haxe_gen/**`",
     "## Reading A Compile Error",
@@ -198,7 +200,6 @@ try {
     "`untyped __ruby__(...)`",
     "/docs/agent-workflow.md",
   ]);
-  expectFileOmits("AGENTS.md", ["Browser builds use Haxe source maps"]);
   expectFile("CLAUDE.md", [
     "@AGENTS.md",
     "## Claude Code notes",
@@ -887,6 +888,16 @@ function compileGeneratedStarter() {
     "await Async.delay(50)",
     'data-railshx-client"',
   ]);
+  // The flag text above proved nothing on its own: `-D source-map` compiled
+  // and wrote no map (haxe_ruby-5ef1.14). Check the emitted files, after the
+  // importmap rewrite, as Rails will serve them.
+  const sourceMapFailures = [
+    ...sourceMapProblems(join(tempRoot, "app", "javascript", "railshx", "app.js"), { haxeSource: "app_haxe/client/Boot.hx", embedsSources: true }),
+    ...sourceMapProblems(join(tempRoot, "app", "javascript", "railshx", "client", "Boot.js"), { haxeSource: "app_haxe/client/Boot.hx", embedsSources: true }),
+  ];
+  if (sourceMapFailures.length > 0) {
+    fail(`generated client build did not write usable source maps:\n  ${sourceMapFailures.join("\n  ")}`);
+  }
 }
 
 function run(command, args, options = {}) {

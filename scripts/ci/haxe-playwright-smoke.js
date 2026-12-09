@@ -3,6 +3,7 @@
 const { existsSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { sourceMapProblems } = require("./lib/source-map-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const generatedDir = join(root, "examples", "todoapp_rails", "tmp", "e2e", "generated");
@@ -49,6 +50,12 @@ for (const expected of [
   "page.locator(\"[\" + \"data-railshx-flash\" + \"]\")",
 ]) {
   assertIncludes(implementationJs, expected, implementation);
+}
+
+// build-e2e.hxml asks Genes for maps; check the emitted file, not the define.
+const sourceMapFailures = sourceMapProblems(implementation, { haxeSource: "src/e2e_haxe/TodoappBrowserSpec.hx" });
+if (sourceMapFailures.length > 0) {
+  fail(`the Haxe spec has no usable source map:\n  ${sourceMapFailures.join("\n  ")}`);
 }
 
 console.log("[haxe-playwright] OK");
