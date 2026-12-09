@@ -56,7 +56,7 @@ class TodosController extends ApplicationController {
 	// `Todo.build({})` is the blank record behind the "add task" form
 	// (`Todo.new` in the generated Ruby).
 	public function index() {
-		renderBoard(UserAuth.currentRequired(this), Todo.build({}));
+		renderBoard(UserAuth.currentRequired(this), Todo.build({}), Status.ok);
 	}
 
 	// Try it: change the permit list to `[Todo.f.title, User.f.email]` and
@@ -76,7 +76,7 @@ class TodosController extends ApplicationController {
 			// bound to `formTodo`, so Rails refills the inputs and
 			// `<field_errors>` prints the validation messages. Turbo replaces the
 			// page from a 422 form response by itself: no client code is needed.
-			renderBoardUnprocessable(currentUser, todo);
+			renderBoard(currentUser, todo, Status.unprocessableEntity);
 			return;
 		}
 		respondTo(function(format) {
@@ -139,30 +139,19 @@ class TodosController extends ApplicationController {
 		});
 	}
 
-	// The board render used by `index`. `formTodo` is the record behind the
+	// The board render shared by `index` (`Status.ok`) and a failed `create`
+	// (`Status.unprocessableEntity`). `formTodo` is the record behind the
 	// "add task" form.
+	//
+	// The `status` parameter is a typed `Status` value, not a literal in the
+	// render call. Haxe allows only `Status` names here; the compiler emits
+	// `status: status.to_sym()`, so Rails receives a Symbol such as
+	// `:unprocessable_entity`. IntelliSense completes `Status.` at each caller.
 	//
 	// Try it: delete the `todoCount:` line below and recompile. Haxe fails with
 	// "renderTemplate locals do not match the Template<TLocals> contract".
 	// In plain Rails the view raises `undefined local variable` at request time.
-	function renderBoard(currentUser:User, formTodo:Todo):Void {
-		var todos = Todo.openFor(currentUser.id).toArray();
-		var chatMessages = ChatMessage.latest().toArray();
-		ViewMacro.renderTemplateWithLayout(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), {
-			todos: todos,
-			chatMessages: chatMessages,
-			todoCount: todos.length,
-			typedColumnCount: Todo.typedColumnCount(),
-			currentUser: currentUser,
-			formTodo: formTodo
-		}, Template.layout(ApplicationLayoutView));
-	}
-
-	// The same board with `status: :unprocessable_entity`, for a failed create.
-	// Known limit: the status is a literal in each render call. A `Status`
-	// passed through a method parameter reaches Rails as a String, not a
-	// Symbol, so one method with a `status` parameter is not used here.
-	function renderBoardUnprocessable(currentUser:User, formTodo:Todo):Void {
+	function renderBoard(currentUser:User, formTodo:Todo, status:Status):Void {
 		var todos = Todo.openFor(currentUser.id).toArray();
 		var chatMessages = ChatMessage.latest().toArray();
 		ViewMacro.renderTemplateWithLayoutStatus(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), {
@@ -172,7 +161,7 @@ class TodosController extends ApplicationController {
 			typedColumnCount: Todo.typedColumnCount(),
 			currentUser: currentUser,
 			formTodo: formTodo
-		}, Template.layout(ApplicationLayoutView), Status.unprocessableEntity);
+		}, Template.layout(ApplicationLayoutView), status);
 	}
 
 	function paramId():Int {

@@ -821,11 +821,13 @@ for (const expected of [
   /chat_messages(?:__hx\d+)? = ChatMessage\.latest\(\)\.to_a\(\)/,
   /before_action :authenticate_user!/,
   /current_user(?:__hx\d+)? = current_user\(\)/,
-  /self\.render\(template: "todos\/index", locals: \{todos: todos(?:__hx\d+)?, chat_messages: chat_messages(?:__hx\d+)?, todo_count: todos(?:__hx\d+)?\.length, typed_column_count: 6, current_user: current_user(?:__hx\d+)?, form_todo: form_todo(?:__hx\d+)?\}, layout: "application"\)/,
+  /self\.render\(template: "todos\/index", locals: \{todos: todos(?:__hx\d+)?, chat_messages: chat_messages(?:__hx\d+)?, todo_count: todos(?:__hx\d+)?\.length, typed_column_count: 6, current_user: current_user(?:__hx\d+)?, form_todo: form_todo(?:__hx\d+)?\}, layout: "application", status: status(?:__hx\d+)?\.to_sym\(\)\)/,
+  // One board render takes the status as a typed value. It must reach Rails
+  // as a Symbol: a String status answers with the HTTP status 0.
+  /def render_board\(current_user(?:__hx\d+)?, form_todo(?:__hx\d+)?, status(?:__hx\d+)?\)/,
+  /self\.render_board\(current_user\(\), Todo\.new\(\), "ok"\)/,
   // A failed create re-renders the same board with 422 and the rejected record.
-  /form_todo: form_todo(?:__hx\d+)?\}, layout: "application", status: :unprocessable_entity\)/,
-  /self\.render_board\(current_user\(\), Todo\.new\(\)\)/,
-  /if \(!todo(?:__hx\d+)?\.save\(\)\)\n\s+self\.render_board_unprocessable\(current_user(?:__hx\d+)?, todo(?:__hx\d+)?\)\n\s+return/,
+  /if \(!todo(?:__hx\d+)?\.save\(\)\)\n\s+self\.render_board\(current_user(?:__hx\d+)?, todo(?:__hx\d+)?, "unprocessable_entity"\)\n\s+return/,
   /attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[:title, :notes\]\)/,
   /attrs(?:__hx\d+)? = attrs(?:__hx\d+)?\.merge\(user_id: current_user(?:__hx\d+)?\.id\)/,
   // `Todo.build(attrs)` with non-literal attributes must emit `Todo.new`, not
@@ -902,9 +904,10 @@ for (const expected of [
   /def require_admin\(\)/,
   /User\.order\(name: :asc\)\.to_a\(\)/,
   // After a failed update the rejected record replaces its stored row.
-  /self\.render_index_unprocessable\(current_user\(\), User\.new\(role: "member"\), user(?:__hx\d+)?\)/,
-  /self\.render\(template: "users\/index", locals: \{users: self\.users_for_index\(rejected_user(?:__hx\d+)?\), current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application"\)/,
-  /self\.render\(template: "users\/index", locals: \{users: self\.users_for_index\(rejected_user(?:__hx\d+)?\), current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application", status: :unprocessable_entity\)/,
+  /self\.render_index\(current_user\(\), User\.new\(role: "member"\), user(?:__hx\d+)?, "unprocessable_entity"\)/,
+  /self\.render_index\(current_user\(\), User\.new\(role: "member"\), nil, "ok"\)/,
+  // The shared render passes its typed status value to Rails as a Symbol.
+  /self\.render\(template: "users\/index", locals: \{users: self\.users_for_index\(rejected_user(?:__hx\d+)?\), current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application", status: status(?:__hx\d+)?\.to_sym\(\)\)/,
   /def create\(\)/,
   /self\.params\(\)\.require\("user"\)\.permit\(\[:name, :email, :role, :password, :password_confirmation\]\)/,
   /user(?:__hx\d+)? = User\.create\(attrs(?:__hx\d+)?\)/,

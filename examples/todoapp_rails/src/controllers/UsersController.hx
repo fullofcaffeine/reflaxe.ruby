@@ -39,7 +39,7 @@ class UsersController extends ApplicationController {
 	};
 
 	public function index() {
-		renderIndex(UserAuth.currentRequired(this), User.build({role: "member"}), null);
+		renderIndex(UserAuth.currentRequired(this), User.build({role: "member"}), null, Status.ok);
 	}
 
 	// The two password keys are raw strings because Devise owns them as
@@ -51,7 +51,7 @@ class UsersController extends ApplicationController {
 		var user = User.create(attrs);
 		if (!user.persisted()) {
 			this.flash.alertNow("Could not save user. Review the highlighted details and try again.");
-			renderIndexUnprocessable(UserAuth.currentRequired(this), user, null);
+			renderIndex(UserAuth.currentRequired(this), user, null, Status.unprocessableEntity);
 			return;
 		}
 		this.flash.notice("User saved");
@@ -66,7 +66,7 @@ class UsersController extends ApplicationController {
 			// Re-render with the record that failed. `update` leaves the
 			// submitted values and the validation errors on `user`, so its card
 			// shows both. A fresh `User.build` here would drop them.
-			renderIndexUnprocessable(UserAuth.currentRequired(this), User.build({role: "member"}), user);
+			renderIndex(UserAuth.currentRequired(this), User.build({role: "member"}), user, Status.unprocessableEntity);
 			return;
 		}
 		this.flash.notice("User updated");
@@ -84,20 +84,16 @@ class UsersController extends ApplicationController {
 		redirectToLocation(Routes.usersPath(), {status: Status.seeOther});
 	}
 
-	function renderIndex(currentUser:User, formUser:User, rejectedUser:Null<User>):Void {
-		ViewMacro.renderTemplateWithLayout(this, (Template.of(UserManagementView) : Template<UserIndexLocals>), {
-			users: usersForIndex(rejectedUser),
-			currentUser: currentUser,
-			formUser: formUser
-		}, Template.layout(ApplicationLayoutView));
-	}
-
-	function renderIndexUnprocessable(currentUser:User, formUser:User, rejectedUser:Null<User>):Void {
+	// One render method for every status: `index` passes `Status.ok`, and a
+	// failed create or update passes `Status.unprocessableEntity`. The typed
+	// `Status` value is emitted as `status: status.to_sym()`, so Rails receives
+	// a Symbol.
+	function renderIndex(currentUser:User, formUser:User, rejectedUser:Null<User>, status:Status):Void {
 		ViewMacro.renderTemplateWithLayoutStatus(this, (Template.of(UserManagementView) : Template<UserIndexLocals>), {
 			users: usersForIndex(rejectedUser),
 			currentUser: currentUser,
 			formUser: formUser
-		}, Template.layout(ApplicationLayoutView), Status.unprocessableEntity);
+		}, Template.layout(ApplicationLayoutView), status);
 	}
 
 	// The user list for the page. After a failed update, the rejected record
