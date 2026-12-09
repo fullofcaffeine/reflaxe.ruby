@@ -44,3 +44,5 @@ class ValueException extends Register.inherits(() => Exception, true) {
 }
 ValueException.prototype.value = null;
 
+
+//# sourceMappingURL=ValueException.js.map

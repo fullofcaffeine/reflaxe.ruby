@@ -3,6 +3,7 @@
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { sourceMapProblems } = require("./lib/source-map-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const exampleDir = join(root, "examples", "todoapp_rails");
@@ -270,6 +271,19 @@ function compileTodoClient() {
       console.error(`todoapp_rails client Genes output missing expected file: ${file}`);
       process.exit(1);
     }
+  }
+  // The entry, the app module, and one RailsHx std module must each point at a
+  // map beside it that carries the Haxe text. Checking the files, not the
+  // define, is the point: the old `-D source-map` define compiled fine and
+  // wrote no map. The materializer checks every copied module.
+  const sourceMapFailures = [
+    ...sourceMapProblems(join(clientOutputDir, "_todo_client_tmp.js"), { haxeSource: "src/client/TodoClient.hx", embedsSources: true }),
+    ...sourceMapProblems(join(clientOutputDir, "client", "TodoClient.js"), { haxeSource: "src/client/TodoClient.hx", embedsSources: true }),
+    ...sourceMapProblems(join(clientOutputDir, "rails", "turbo", "Turbo.js"), { haxeSource: "std/rails/turbo/Turbo.hx", embedsSources: true }),
+  ];
+  if (sourceMapFailures.length > 0) {
+    console.error(`todoapp_rails client build did not write usable source maps:\n  ${sourceMapFailures.join("\n  ")}`);
+    process.exit(1);
   }
   const todoClient = readFileSync(join(clientOutputDir, "client", "TodoClient.js"), "utf8");
   for (const snippet of [

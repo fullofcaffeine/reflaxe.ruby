@@ -334,7 +334,6 @@ The two files have different rules when a file is already there:
   watch tasks and `hxruby:test` print text only.
 - **Server backtraces are not mapped to Haxe.** They point to generated Ruby
   or ERB (`haxe_ruby-5ef1.5`).
-- **Browser source maps are not emitted** (`haxe_ruby-5ef1.14`).
 - **A compile takes seconds.** Batch related edits before each check. See
   [Performance](performance.md).
 - **Models know less Haxe than Ruby.** Expect syntax slips, and keep this

@@ -14,6 +14,11 @@
 
 -main client.TodoClient
 -js examples/todoapp_rails/tmp/client/_todo_client_tmp.js
--D source-map
+# Genes 0.4.14 writes a `.map` beside each module only for `js-source-map`
+# (or a debug build); it ignores the generic `-D source-map`. Rails serves the
+# maps from app/javascript but never the `.hx` files, so the maps also embed
+# the Haxe source text for browser developer tools.
+-D js-source-map
+-D source-map-content
 -D js-unflatten
 --dce=full

@@ -41,3 +41,5 @@ class Std {
 	String.__name__ = true;
 	Array.__name__ = true;
 }
+
+//# sourceMappingURL=Std.js.map

@@ -33,3 +33,5 @@ class ArrayIterator extends Register.inherits() {
 ArrayIterator.prototype.array = null;
 ArrayIterator.prototype.current = null;
 
+
+//# sourceMappingURL=ArrayIterator.js.map

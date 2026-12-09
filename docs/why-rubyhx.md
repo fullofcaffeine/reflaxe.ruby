@@ -572,9 +572,6 @@ Limits to keep next to this claim:
 - RailsHx uses a vendored upstream Genes `0.4.14`. It emits classic ES
   modules. It does not emit TypeScript, type declarations, or React
   components.
-- Browser source maps are not emitted today. The client build files pass
-  `-D source-map`, but this Genes version needs a different define
-  (`haxe_ruby-5ef1.14`).
 - The production lane precompiles assets and checks the release archive. It
   does not drive a browser in production mode.
 
@@ -831,8 +828,7 @@ facts.
 - **Debugging.** Compile errors point to Haxe or HHX. Server backtraces point
   to generated Ruby or ERB and are not mapped back to Haxe lines
   (`haxe_ruby-5ef1.5`). `haxe.Exception.stack` is empty on Ruby. Browser
-  source maps are not emitted yet (`haxe_ruby-5ef1.14`). See
-  [Debugging](debugging.md).
+  code has source maps back to Haxe. See [Debugging](debugging.md).
 - **Metaprogramming-heavy gems.** A gem needs a typed contract before Haxe can
   call it with checks: an extern, an RBS- or YARD-backed adoption, or a named
   unchecked escape. Devise has a companion layer (DeviseHx). Most gems do not.

@@ -14,6 +14,7 @@ const {
 const { dirname, join, relative, resolve } = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("../ci/lib/tracked-schema-guard");
+const { sourceMapProblems } = require("../ci/lib/source-map-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -754,6 +755,41 @@ function assertReleaseArchive() {
     console.error("[todoapp] Release archive still contains legacy app/haxe_gen output.");
     process.exit(1);
   }
+  const clientMap = precompiledClientSourceMap();
+  if (!list.includes(`./public/assets/${clientMap}`)) {
+    console.error(`[todoapp] Release archive missing the precompiled client source map public/assets/${clientMap}.`);
+    process.exit(1);
+  }
+}
+
+// Propshaft serves app/javascript, so it digests the client maps with the
+// modules. Its compiler rewrites a trailing sourceMappingURL comment to the
+// digested map path, and drops the comment when it cannot find the map. This
+// checks the rewritten entry module, so a browser can load its map.
+function precompiledClientSourceMap() {
+  const assetsDir = join(appDir, "public", "assets");
+  const manifestPath = join(assetsDir, ".manifest.json");
+  if (!existsSync(manifestPath)) {
+    console.error("[todoapp] Precompiled assets have no Propshaft .manifest.json.");
+    process.exit(1);
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const digested = (logicalPath) => {
+    const entry = manifest[logicalPath];
+    return typeof entry === "string" ? entry : entry?.digested_path;
+  };
+  const js = digested("railshx/todo_client.js");
+  const map = digested("railshx/todo_client.js.map");
+  if (!js || !map) {
+    console.error("[todoapp] Precompiled assets are missing railshx/todo_client.js or its source map.");
+    process.exit(1);
+  }
+  const expectedComment = `//# sourceMappingURL=/assets/${map}`;
+  if (!readFileSync(join(assetsDir, js), "utf8").trimEnd().endsWith(expectedComment) || !existsSync(join(assetsDir, map))) {
+    console.error(`[todoapp] Precompiled public/assets/${js} does not end with ${expectedComment}, or the map is missing.`);
+    process.exit(1);
+  }
+  return map;
 }
 
 function copyTree(source, target) {
@@ -781,16 +817,46 @@ function copyClientModuleGraph() {
   rmSync(dirname(targetRoot), { force: true, recursive: true });
   copyTree(compiledClientDir, dirname(targetRoot));
 
-  copyFileSync(entry, writeTargetPath("app/javascript/railshx/todo_client.js"));
-  rmSync(writeTargetPath("app/javascript/railshx/_todo_client_tmp.js"), { force: true });
-
+  // build-client.hxml asks for source maps, so a missing entry map means the
+  // define stopped working (haxe_ruby-5ef1.14): fail instead of shipping
+  // modules without maps.
   const sourceMap = join(compiledClientDir, "_todo_client_tmp.js.map");
-  if (existsSync(sourceMap)) {
-    copyFileSync(sourceMap, writeTargetPath("app/javascript/railshx/todo_client.js.map"));
-    rmSync(writeTargetPath("app/javascript/railshx/_todo_client_tmp.js.map"), { force: true });
+  if (!existsSync(sourceMap)) {
+    console.error("[todoapp] Haxe client output did not include _todo_client_tmp.js.map; build-client.hxml must pass -D js-source-map.");
+    process.exit(1);
   }
 
+  // The entry is renamed, so its map is renamed too, and the trailing
+  // sourceMappingURL comment must name the new map. Propshaft drops a comment
+  // whose map it cannot find.
+  const entryJs = readFileSync(entry, "utf8");
+  const renamedEntryJs = entryJs.replace(/\/\/# sourceMappingURL=_todo_client_tmp\.js\.map(\s*)$/, "//# sourceMappingURL=todo_client.js.map$1");
+  if (renamedEntryJs === entryJs) {
+    console.error("[todoapp] Haxe client entry does not end with the expected sourceMappingURL=_todo_client_tmp.js.map comment.");
+    process.exit(1);
+  }
+  writeFileSync(writeTargetPath("app/javascript/railshx/todo_client.js"), renamedEntryJs);
+  copyFileSync(sourceMap, writeTargetPath("app/javascript/railshx/todo_client.js.map"));
+  rmSync(writeTargetPath("app/javascript/railshx/_todo_client_tmp.js"), { force: true });
+  rmSync(writeTargetPath("app/javascript/railshx/_todo_client_tmp.js.map"), { force: true });
+
   rewriteImportmapModuleImports(dirname(targetRoot), "railshx");
+  requireClientSourceMaps(dirname(targetRoot));
+}
+
+// Every copied module must keep a working map. The importmap rewrite above
+// changes only import specifiers on their own lines, so the line mappings
+// stay valid.
+function requireClientSourceMaps(moduleRoot) {
+  const problems = [
+    ...sourceMapProblems(join(moduleRoot, "todo_client.js"), { haxeSource: "src/client/TodoClient.hx", embedsSources: true }),
+    ...sourceMapProblems(join(moduleRoot, "client", "TodoClient.js"), { haxeSource: "src/client/TodoClient.hx", embedsSources: true }),
+    ...collectJsFiles(moduleRoot).flatMap((file) => sourceMapProblems(file)),
+  ];
+  if (problems.length > 0) {
+    console.error(`[todoapp] Client source maps are missing or broken:\n  ${problems.join("\n  ")}`);
+    process.exit(1);
+  }
 }
 
 function rewriteImportmapModuleImports(moduleRoot, importRoot) {

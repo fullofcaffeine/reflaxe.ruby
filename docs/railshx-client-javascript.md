@@ -58,7 +58,8 @@ The starter and todoapp share this `build-client.hxml` contract:
 --macro addMetadata('@:genes.disableNativeAccessors', 'haxe.Exception')
 -main client.Boot
 -js app/javascript/railshx/app.js
--D source-map
+-D js-source-map
+-D source-map-content
 -D js-unflatten
 --dce=full
 ```
@@ -69,10 +70,12 @@ the typed `await(expression)` helper directly, so it does not need that extra
 syntax macro. Both forms emit native JavaScript `await` inside a Genes-emitted
 `@:async` function.
 
-The `-D source-map` line does not produce source maps today. The vendored
-Genes `0.4.14` writes maps only for a debug build or with `-D js_source_map`,
-so the build emits no `.map` file. Do not rely on browser source maps until
-`haxe_ruby-5ef1.14` is fixed.
+`-D js-source-map` makes Genes write a `.map` file beside each module. The
+vendored Genes `0.4.14` ignores the generic `-D source-map` define, which
+older generated apps pass; replace it. `-D source-map-content` puts the Haxe
+source text into each map, because Rails serves the maps but not the `.hx`
+files. Production precompile publishes the maps with the modules; see
+[Debugging](debugging.md#views-and-assets) to opt out.
 
 `-lib railshx.client` supplies the shared/browser-safe RailsHx APIs, including
 typed Turbo helpers and shared hooks. `-lib genes` resolves the vendored Genes

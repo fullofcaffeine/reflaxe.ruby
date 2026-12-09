@@ -38,3 +38,5 @@ class TextAreaComposer {
 	}
 }
 
+
+//# sourceMappingURL=TextAreaComposer.js.map
