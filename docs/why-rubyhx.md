@@ -786,6 +786,14 @@ contracts, and keep Ruby-specific adapters at explicit edges. Services and other
 framework-independent application shapes can use the same compiler foundations,
 but are not yet maintained reference workflows. Rails is optional in this mode.
 
+A library that other Ruby code requires should set
+`-D reflaxe_ruby_namespace_root=MyLib` and `-D reflaxe_ruby_prune_type_shells`.
+The default output declares the Haxe standard types as top-level Ruby
+constants (`Std`, `Sys`, `Type`, `Haxe`, `Ruby`), which a host application
+would inherit. With the root, the library defines one module and keeps its
+own copy of the runtime below it. See
+[Output Namespace](getting-started.md#output-namespace).
+
 ### Greenfield RailsHx application
 
 Use Haxe/HHX as the default source of truth, generated Rails files as build

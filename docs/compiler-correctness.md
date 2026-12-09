@@ -256,6 +256,18 @@ with the Haxe interpreter. It loads two separately compiled libraries into one
 Ruby process in both orders, runs a program whose `Main` has deferred
 initializers, and proves that the reserved file names stop the compile.
 
+`npm run test:ruby-namespace-root` (`scripts/ci/ruby-namespace-root-smoke.js`)
+owns the opt-in output namespace
+([Output Namespace](getting-started.md#output-namespace)). It compiles one
+program four ways (default, `reflaxe_ruby_namespace_root`,
+`reflaxe_ruby_prune_type_shells`, and both) and compares each with the Haxe
+interpreter. It proves that a rooted output defines one top-level constant
+and loads without a Ruby warning, that two outputs with different roots share
+no runtime, that pruning writes only the type shells that the program names,
+and that an invalid root stops the compile. The differential lane takes the
+same defines: `npm run test:differential -- -D reflaxe_ruby_namespace_root=Hx
+-D reflaxe_ruby_prune_type_shells`.
+
 ## Executable Gate
 
 Run:
