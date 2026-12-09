@@ -106,7 +106,7 @@ name hygiene (keywords, uppercase locals, temp-name collisions, shadowing).
 | RAILS-9 | P2 | `Dynamic` leaks in `Slot`, `TurboStreams`, `RenderOptions`, `KeyValueStore`, and `ModelMacro`. | Read | `fj0j.8` |
 | RAILS-10 | P2 | The view-root walk is duplicated four times, uncached, and accepts any ancestor; two manifest implementations exist. | Read | `fj0j.9` |
 | RAILS-11 / 12 | P3 | `adopt.rb` lacks unit tests; tooling robustness nits. | Read | `fj0j.10`, `fj0j.11` |
-| PERF-9 | P2 | The routes manifest embeds absolute source paths. | Executed | `fj0j.12` |
+| PERF-9 | P2 | The routes manifest embeds absolute source paths. Correction (2026-12-09): positions were already relative to the compiler working directory; the absolute path leaked only when the route source lies outside that directory. Such positions are now relative to the class path that holds the file. | Executed | `fj0j.12` |
 
 Clean results: no Devise, Pundit, or Sidekiq special cases in the compiler core;
 no YAML, Marshal, or eval in `lib/hxruby`; `Template.existing`/`named` reject
@@ -165,7 +165,7 @@ sort, Bytes. Generated code runs under `--enable-frozen-string-literal`.
 
 | ID | Sev | Finding | Evidence | Bead |
 | --- | --- | --- | --- | --- |
-| ARCH-7 / RT-7 | P1 | Hello world emits 51 files and defines about 20 top-level constants (`Enum`, `Null`, `Type`, `Sys`, `Any`, `Haxe`, `Ruby`...). `::Ruby` is reserved in Ruby 4.0. A pre-existing `module Sys` makes loading fail. | Executed | `xq5l.1` |
+| ARCH-7 / RT-7 | P1 | Hello world emits 51 files and defines about 20 top-level constants (`Enum`, `Null`, `Type`, `Sys`, `Any`, `Haxe`, `Ruby`...). `::Ruby` is reserved in Ruby 4.0. A pre-existing `module Sys` makes loading fail. Update (2026-12-09): `-D reflaxe_ruby_namespace_root` and `-D reflaxe_ruby_prune_type_shells` fix this behind opt-in defines (v1.34.0, hello world 26 files and 1 top-level constant); the default switch needs a major release (`xq5l.17`). | Executed | `xq5l.1`, `xq5l.17` |
 | RT-5 | P1 | The generated `module Math` redefines Ruby's core `Math` process-wide (`Math.log(8, 2)` raises). | Executed | `xq5l.2` |
 | SH-1 | P2 | `__hx_name`/`__hx_fields` on every class. | Read | `xq5l.3` |
 | RT-12 | P3 | The runtime copy is unversioned and duplicated by the gem; `data_define.rb` is dead. | Read | `xq5l.4` |

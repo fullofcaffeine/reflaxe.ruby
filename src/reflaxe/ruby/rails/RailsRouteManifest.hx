@@ -244,20 +244,46 @@ class RailsRouteManifest {
 		return stablePositionFile(info.file) + ":" + info.min + "-" + info.max;
 	}
 
+	/**
+		Returns a machine-independent source hint for a route position.
+
+		Route manifests are committed and snapshotted review artifacts, and Haxe
+		macro positions often arrive as absolute local paths. A file below the
+		compiler working directory keeps its path relative to that directory. A
+		file outside it (an app that compiles shared Haxe sources from a sibling
+		directory) keeps its path relative to the class path that holds it, which
+		is the module path such as `routes/AppRoutes.hx`. The position is only a
+		hint in parity diagnostics, so the class path prefix is not needed, and a
+		home directory or checkout location never reaches the artifact.
+	**/
 	static function stablePositionFile(file:String):String {
-		// Route manifests are committed/snapshotted review artifacts. Haxe macro
-		// positions often arrive as absolute local paths, so strip the compiler
-		// working directory and keep a stable repo-relative source hint.
-		var normalizedFile = StringTools.replace(file, "\\", "/");
-		var cwd = StringTools.replace(Sys.getCwd(), "\\", "/");
-		if (StringTools.endsWith(cwd, "/")) {
-			cwd = cwd.substr(0, cwd.length - 1);
+		var normalizedFile = haxe.io.Path.normalize(file);
+		if (!haxe.io.Path.isAbsolute(normalizedFile)) {
+			return normalizedFile;
 		}
-		var prefix = cwd + "/";
-		if (StringTools.startsWith(normalizedFile, prefix)) {
-			return normalizedFile.substr(prefix.length);
+		var belowCwd = pathBelow(normalizedFile, Sys.getCwd());
+		if (belowCwd != null) {
+			return belowCwd;
 		}
-		return normalizedFile;
+		var best:Null<String> = null;
+		for (classPath in Context.getClassPath()) {
+			var absoluteClassPath = haxe.io.Path.isAbsolute(classPath) ? classPath : haxe.io.Path.join([Sys.getCwd(), classPath]);
+			var candidate = pathBelow(normalizedFile, absoluteClassPath);
+			if (candidate != null && (best == null || candidate.length < best.length)) {
+				best = candidate;
+			}
+		}
+		return best != null ? best : haxe.io.Path.withoutDirectory(normalizedFile);
+	}
+
+	/** The path of `file` below `directory`, or null when it is not below it. **/
+	static function pathBelow(file:String, directory:String):Null<String> {
+		var base = haxe.io.Path.normalize(directory);
+		while (StringTools.endsWith(base, "/")) {
+			base = base.substr(0, base.length - 1);
+		}
+		var prefix = base + "/";
+		return StringTools.startsWith(file, prefix) ? file.substr(prefix.length) : null;
 	}
 }
 #end
