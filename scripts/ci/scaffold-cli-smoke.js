@@ -555,6 +555,172 @@ if (railsProbe.status === 0 || requireRails) {
   });
 }
 
+expectScaffoldKeepsInstalledApp(railsProbe.status === 0 || requireRails);
+
+// haxe_ruby-5ef1.34: a scaffold in an app that `hxruby:install` prepared.
+//
+// The scaffold used to write its own build.hxml and Main.hx over the
+// installed ones. The new build had no compiler library, output directory or
+// compiler macros, so the app did not compile and the scaffold's test never
+// reached `bin/rails test`.
+//
+// This check plays the user: install into a Rails app, scaffold, add exactly
+// the lines that the scaffold prints, compile with the installed build.hxml,
+// and let Rails run the scaffold's Haxe-authored test.
+function expectScaffoldKeepsInstalledApp(railsAvailable) {
+  const appDir = join(root, "test", ".generated", "scaffold_cli_installed");
+  const shared = ["build.hxml", "src_haxe/Main.hx", "src_haxe/routes/Routes.hx", "config/routes.rb"];
+  const read = (file) => readFileSync(join(appDir, file), "utf8");
+  const failInstalled = (message) => {
+    console.error(`[scaffold-cli] installed app: ${message}`);
+    process.exit(1);
+  };
+  const scaffold = (extraArgs = []) => run("ruby", [
+    "-I",
+    join(root, "lib"),
+    join(root, "scripts", "rails", "scaffold.rb"),
+    "--model",
+    "Note",
+    "--fields",
+    "title:String",
+    "--controller",
+    "--output",
+    appDir,
+    ...extraArgs,
+  ]);
+
+  rmSync(appDir, { force: true, recursive: true });
+  writeRailsHostFiles(appDir);
+  // Rails-owned routes and layout, as in an app from `rails new`. The install
+  // keeps both, so the scaffold must not claim config/routes.rb either.
+  writeRuntimeFile(appDir, "config/routes.rb", "Rails.application.routes.draw do\nend\n");
+  writeRuntimeFile(appDir, "app/views/layouts/application.html.erb", "<!DOCTYPE html>\n<html>\n  <body>\n    <%= yield %>\n  </body>\n</html>\n");
+  run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "app.rb"), "--output", appDir, "--name", "InstalledApp"]);
+  const installed = Object.fromEntries(shared.map((file) => [file, read(file)]));
+  for (const expected of ["-lib reflaxe.ruby", "-D ruby_output=.", "--macro reflaxe.ruby.CompilerInit.Start()", '--macro include("test_haxe")']) {
+    if (!installed["build.hxml"].includes(expected)) {
+      failInstalled(`the install did not write the build line ${expected}`);
+    }
+  }
+
+  // With and without --force: the files of the app stay byte for byte.
+  let notices = "";
+  for (const extraArgs of [[], ["--force"]]) {
+    notices = scaffold(extraArgs).stdout;
+    for (const file of shared) {
+      if (read(file) !== installed[file]) {
+        failInstalled(`hxruby:scaffold ${extraArgs.join(" ")} changed ${file}`);
+      }
+    }
+    if (existsSync(join(appDir, "src_haxe", "routes", "AppRoutes.hx"))) {
+      failInstalled("hxruby:scaffold wrote a Haxe route source for the Rails-owned config/routes.rb");
+    }
+  }
+  for (const file of [
+    "src_haxe/models/Note.hx",
+    "src_haxe/migrations/CreateNotes.hx",
+    "src_haxe/controllers/NotesController.hx",
+    "src_haxe/views/notes/IndexView.hx",
+    "test_haxe/models/NoteHaxeTest.hx",
+  ]) {
+    if (!existsSync(join(appDir, file))) {
+      failInstalled(`hxruby:scaffold did not write ${file}`);
+    }
+  }
+  const imports = notices.split(/\r?\n/).map((line) => /^\[rails:scaffold\]   (import [A-Za-z0-9_.]+;)$/.exec(line)).filter(Boolean).map((match) => match[1]);
+  const expectedImports = ["import controllers.NotesController;", "import migrations.CreateNotes;", "import models.Note;"];
+  // The installed build includes test_haxe, so the test needs no import.
+  if (JSON.stringify(imports) !== JSON.stringify(expectedImports)) {
+    process.stdout.write(notices);
+    failInstalled(`hxruby:scaffold printed the imports ${JSON.stringify(imports)}, expected ${JSON.stringify(expectedImports)}`);
+  }
+  const routeLine = "resources :notes, only: [:index, :create]";
+  for (const notice of [
+    "Kept the existing build.hxml and src_haxe/Main.hx.",
+    "Add these lines to src_haxe/Main.hx:",
+    `config/routes.rb is Rails-owned, so no Haxe route source was written. Add \`${routeLine}\` to config/routes.rb`,
+  ]) {
+    if (!notices.includes(notice)) {
+      process.stdout.write(notices);
+      failInstalled(`hxruby:scaffold did not print the notice: ${notice}`);
+    }
+  }
+
+  // The user adds the printed lines. Nothing else changes.
+  writeFileSync(join(appDir, "src_haxe", "Main.hx"), `${imports.join("\n")}\n${installed["src_haxe/Main.hx"]}`);
+  writeFileSync(join(appDir, "config", "routes.rb"), installed["config/routes.rb"].replace("draw do\n", `draw do\n  ${routeLine}\n`));
+  const quiet = scaffold().stdout;
+  if (!quiet.includes("The build already compiles the new classes.") || quiet.includes("import ")) {
+    process.stdout.write(quiet);
+    failInstalled("hxruby:scaffold still asks for imports that src_haxe/Main.hx has");
+  }
+
+  // Compile with the installed build.hxml. Only the library line is replaced,
+  // by the class paths of this checkout.
+  writeFileSync(join(appDir, "build.local.hxml"), `${installed["build.hxml"].split(/\r?\n/).filter((line) => line !== "-lib reflaxe.ruby").join("\n")}\n`);
+  const compile = run("haxe", [
+    "build.local.hxml",
+    "-cp",
+    join(root, "std"),
+    "-cp",
+    join(root, "std", "ruby", "_std"),
+    "-cp",
+    join(root, "src"),
+    "-cp",
+    join(root, "vendor", "reflaxe", "src"),
+  ], { cwd: appDir, allowFailure: true });
+  if (compile.status !== 0) {
+    reportHaxeFailure(compile);
+    failInstalled("the installed app did not compile after hxruby:scaffold");
+  }
+  const noteTest = "test/generated/models/note_haxe_test.rb";
+  for (const file of [
+    "app/controllers/home_controller.rb",
+    "app/controllers/notes_controller.rb",
+    "app/models/note.rb",
+    "app/views/controllers/notes/index.html.erb",
+    "db/migrate/20260101000000_create_notes.rb",
+    noteTest,
+  ]) {
+    if (!existsSync(join(appDir, file))) {
+      failInstalled(`the compile did not emit ${file}`);
+    }
+    if (file.endsWith(".rb")) {
+      run("ruby", ["-c", join(appDir, file)]);
+    }
+  }
+  if (read("config/routes.rb").includes("Generated by RailsHx")) {
+    failInstalled("the compile replaced the Rails-owned config/routes.rb");
+  }
+
+  if (!railsAvailable) {
+    process.stdout.write("[scaffold-cli] Skipped the Rails test run of the installed app; Rails gems are unavailable.\n");
+    return;
+  }
+  writeRuntimeFile(appDir, "test/controllers/notes_controller_test.rb", `require "test_helper"
+
+class NotesControllerTest < ActionDispatch::IntegrationTest
+  test "renders the scaffold index in the installed app" do
+    Note.create!(title: "Kept build")
+
+    get "/notes"
+
+    assert_response :success
+    assert_includes @response.body, "Kept build"
+  end
+end
+`);
+  const env = { ...process.env, RAILS_ENV: "test" };
+  run("bundle", ["exec", "ruby", "bin/rails", "db:migrate"], { cwd: appDir, env });
+  const tests = run("bundle", ["exec", "ruby", "bin/rails", "test", "-v"], { cwd: appDir, allowFailure: true, env });
+  requireRailsRanTests({
+    label: "scaffold-cli installed app",
+    appDir,
+    requiredFiles: [noteTest],
+    output: `${tests.stdout}${tests.stderr}`,
+  });
+}
+
 function assertIncludes(relativeFile, expectedLines) {
   assertIncludesFrom(outputDir, relativeFile, expectedLines);
 }
@@ -576,70 +742,9 @@ function materializeRuntimeScaffold() {
   copyTree(join(outputDir, "ruby", "db", "migrate"), join(runtimeDir, "db", "migrate"));
   copyTree(join(outputDir, "ruby", "test"), join(runtimeDir, "test"));
 
-  writeRuntimeFile("Gemfile", `source "https://rubygems.org"
+  writeRailsHostFiles(runtimeDir);
 
-gem "rails", ">= 7.0"
-gem "sqlite3", "~> 2.10", ">= 2.10.2"
-`);
-
-  writeRuntimeFile("config/boot.rb", `ENV["BUNDLE_GEMFILE"] ||= File.expand_path("../Gemfile", __dir__)
-
-require "bundler/setup"
-`);
-
-  writeRuntimeFile("Rakefile", `require_relative "config/application"
-
-Rails.application.load_tasks
-`);
-
-  writeRuntimeFile("config/application.rb", `require "rails"
-require "active_record/railtie"
-require "action_controller/railtie"
-require "action_view/railtie"
-
-module HXRubyScaffoldRuntime
-  class Application < Rails::Application
-    config.load_defaults 7.0
-    config.eager_load = false
-    config.root = File.expand_path("..", __dir__)
-    config.action_controller.allow_forgery_protection = false
-  end
-end
-`);
-
-  writeRuntimeFile("config/environment.rb", `require_relative "application"
-
-Rails.application.initialize!
-`);
-
-  writeRuntimeFile("bin/rails", `#!/usr/bin/env ruby
-APP_PATH = File.expand_path("../config/application", __dir__)
-require_relative "../config/boot"
-require "rails/commands"
-`);
-
-  writeRuntimeFile("config/database.yml", `test:
-  adapter: sqlite3
-  database: db/test.sqlite3
-`);
-
-  writeRuntimeFile("app/models/application_record.rb", `class ApplicationRecord < ActiveRecord::Base
-  self.abstract_class = true
-end
-`);
-
-  writeRuntimeFile("app/controllers/application_controller.rb", `class ApplicationController < ActionController::Base
-end
-`);
-
-  writeRuntimeFile("test/test_helper.rb", `ENV["RAILS_ENV"] ||= "test"
-require_relative "../config/environment"
-require "rails/test_help"
-
-ActiveRecord::Migration.maintain_test_schema!
-`);
-
-  writeRuntimeFile("test/controllers/todos_controller_test.rb", `require "test_helper"
+  writeRuntimeFile(runtimeDir, "test/controllers/todos_controller_test.rb", `require "test_helper"
 
 class TodosControllerTest < ActionDispatch::IntegrationTest
   test "renders generated HHX index" do
@@ -659,6 +764,73 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 end
+`);
+}
+
+// The files of a small Rails app with a database: what `rails new` gives an
+// app before RailsHx adds anything.
+function writeRailsHostFiles(baseDir) {
+  writeRuntimeFile(baseDir, "Gemfile", `source "https://rubygems.org"
+
+gem "rails", ">= 7.0"
+gem "sqlite3", "~> 2.10", ">= 2.10.2"
+`);
+
+  writeRuntimeFile(baseDir, "config/boot.rb", `ENV["BUNDLE_GEMFILE"] ||= File.expand_path("../Gemfile", __dir__)
+
+require "bundler/setup"
+`);
+
+  writeRuntimeFile(baseDir, "Rakefile", `require_relative "config/application"
+
+Rails.application.load_tasks
+`);
+
+  writeRuntimeFile(baseDir, "config/application.rb", `require "rails"
+require "active_record/railtie"
+require "action_controller/railtie"
+require "action_view/railtie"
+
+module HXRubyScaffoldRuntime
+  class Application < Rails::Application
+    config.load_defaults 7.0
+    config.eager_load = false
+    config.root = File.expand_path("..", __dir__)
+    config.action_controller.allow_forgery_protection = false
+  end
+end
+`);
+
+  writeRuntimeFile(baseDir, "config/environment.rb", `require_relative "application"
+
+Rails.application.initialize!
+`);
+
+  writeRuntimeFile(baseDir, "bin/rails", `#!/usr/bin/env ruby
+APP_PATH = File.expand_path("../config/application", __dir__)
+require_relative "../config/boot"
+require "rails/commands"
+`);
+
+  writeRuntimeFile(baseDir, "config/database.yml", `test:
+  adapter: sqlite3
+  database: db/test.sqlite3
+`);
+
+  writeRuntimeFile(baseDir, "app/models/application_record.rb", `class ApplicationRecord < ActiveRecord::Base
+  self.abstract_class = true
+end
+`);
+
+  writeRuntimeFile(baseDir, "app/controllers/application_controller.rb", `class ApplicationController < ActionController::Base
+end
+`);
+
+  writeRuntimeFile(baseDir, "test/test_helper.rb", `ENV["RAILS_ENV"] ||= "test"
+require_relative "../config/environment"
+require "rails/test_help"
+
+ActiveRecord::Migration.maintain_test_schema!
 `);
 }
 
@@ -682,8 +854,8 @@ function copyTree(source, target) {
   }
 }
 
-function writeRuntimeFile(relativePath, content) {
-  const fullPath = join(runtimeDir, relativePath);
+function writeRuntimeFile(baseDir, relativePath, content) {
+  const fullPath = join(baseDir, relativePath);
   mkdirSync(dirname(fullPath), { recursive: true });
   writeFileSync(fullPath, content);
 }

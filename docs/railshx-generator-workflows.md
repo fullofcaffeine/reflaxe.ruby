@@ -409,6 +409,38 @@ Route modes:
 Failure example: `--routes=patch`-style silent mutation is intentionally not the
 default; unowned `config/routes.rb` files are not overwritten.
 
+### Scaffold In An App That Has A Build
+
+`build.hxml`, the main class, `src_haxe/routes/AppRoutes.hx`, and
+`src_haxe/routes/Routes.hx` are files of the whole app. `hxruby:install` or
+you wrote them. The scaffold writes one of them only when it is absent. It
+does not replace an existing one, and `--force` does not change that.
+
+The scaffold writes the new model, migration, controller, view, and test
+sources. Then it prints the lines that connect them:
+
+```text
+[rails:scaffold] config/routes.rb is Rails-owned, so no Haxe route source was written. Add `resources :notes, only: [:index, :create]` to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`.
+[rails:scaffold] Kept the existing build.hxml and src_haxe/Main.hx. The build does not compile these new classes yet. Add these lines to src_haxe/Main.hx:
+[rails:scaffold]   import controllers.NotesController;
+[rails:scaffold]   import migrations.CreateNotes;
+[rails:scaffold]   import models.Note;
+[rails:scaffold] Without them the compile passes, but it writes no Rails file for these classes.
+```
+
+- Add the imports to the main class. Haxe compiles a class only when a source
+  refers to it or the build includes its package. A `--macro include("...")`
+  line in `build.hxml` for the package is an alternative to an import.
+- The test needs no import in an installed app: the installed `build.hxml`
+  has `--macro include("test_haxe")`. A build without that line gets an import
+  line for the test.
+- When `AppRoutes.hx` exists, the scaffold prints the `resources(...)` line to
+  add to its `routes` block. When `config/routes.rb` is Rails-owned, the
+  scaffold writes no Haxe route source and prints the Rails route to add.
+
+In an empty directory the scaffold still writes its own `build.hxml` and
+`src_haxe/Main.hx`.
+
 ## Adopt Existing Rails Code
 
 Schema discovery:
