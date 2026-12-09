@@ -97,6 +97,8 @@ class ModelMacro {
 		addIntFieldProjectionStub(fields, "average", selfType, macro :Null<Float>, pos);
 		addTransactionStub(fields, pos);
 		addTypedColumnCount(fields, pos);
+		// Last: the steps above read the association field types as written.
+		applyAssociationReaderTypes(fields);
 		if (cls.isExtern) {
 			eraseRailsOwnedModelBodies(fields);
 		}
@@ -1285,6 +1287,39 @@ class ModelMacro {
 				}
 			case _:
 				macro :Dynamic;
+		}
+	}
+
+	/**
+		Gives a singular association reader the type of its target model.
+
+		`BelongsTo<T>` and `HasOne<T>` are aliases of the target model. This
+		macro rewrites the field type to the model itself, so that
+		`message.user.name` is ordinary typed field access and a typo is
+		reported against the model (`models.User has no field nmae`), not
+		against the alias.
+
+		Rails returns `nil` from an `optional: true` `belongs_to` and from any
+		`has_one` with no row. The author states that once, in the metadata; the
+		reader type becomes `Null<Model>`, so `@:nullSafety` code must check the
+		value before it reads a field. A required `belongs_to` (the Rails
+		default) is `Model`. A `has_many` field keeps `HasMany<Model>`, which
+		resolves to the model's typed relation.
+	**/
+	static function applyAssociationReaderTypes(fields:Array<Field>):Void {
+		for (field in fields) {
+			var meta = associationMeta(field);
+			if (meta == null || meta.name == ":hasMany") {
+				continue;
+			}
+			var optional = associationOptionExpr(meta, "optional");
+			var nullable = meta.name == ":hasOne" || (optional != null && optional.expr.match(EConst(CIdent("true"))));
+			switch (field.kind) {
+				case FVar(type, expr) if (type != null):
+					var target = associationTargetType(field);
+					field.kind = FVar(nullable ? TPath({pack: [], name: "Null", params: [TPType(target)]}) : target, expr);
+				case _:
+			}
 		}
 	}
 

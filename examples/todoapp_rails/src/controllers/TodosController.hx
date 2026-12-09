@@ -102,9 +102,14 @@ class TodosController extends ApplicationController {
 		});
 	}
 
+	// `currentUser.todos` is the `@:hasMany` reader of `User`: a typed `Todo`
+	// relation that Rails scopes to this user. `where`, `order` and `pluck` are
+	// checked like `Todo.where(...)`, and the Ruby is the plain association
+	// call `current_user.todos.where(is_completed: true)`.
+	// Try it: `currentUser.todos.where({isDone: true})` fails the compile.
 	public function completed() {
 		var currentUser = UserAuth.currentRequired(this);
-		var titles = Todo.where({isCompleted: true, userId: currentUser.id}).order(Todo.f.title.asc()).pluck(Todo.f.title);
+		var titles = currentUser.todos.where({isCompleted: true}).order(Todo.f.title.asc()).pluck(Todo.f.title);
 		render({plain: "Completed todos: " + titles.join(", "), status: Status.ok});
 	}
 
@@ -124,7 +129,7 @@ class TodosController extends ApplicationController {
 		var currentUser = UserAuth.currentRequired(this);
 		var year = this.params().get("year");
 		var label = year == null ? "all years" : year;
-		var count = Todo.where({userId: currentUser.id}).count();
+		var count = currentUser.todos.count();
 		render({plain: "Todo report for " + label + ": " + Std.string(count) + " todos", status: Status.ok});
 	}
 

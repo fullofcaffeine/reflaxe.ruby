@@ -81,6 +81,7 @@ RailsHx does not replace them. It adds a compile step that checks names before R
 | Idiomatic Rails | What RailsHx adds | Rails behaviour retained |
 | --- | --- | --- |
 | `Todo.where(is_completed: false).order(title: :asc)` | Column names and value types come from the model. A typo, a wrong value type, or another model's field fails the compile. | The same ActiveRecord chain is emitted. |
+| `message.user.name`, `user.todos.where(...)` | Association readers have the target model's type. A misspelled attribute or column fails the compile; an optional `belongs_to` is `Null<User>`. | The same association calls are emitted. |
 | `params.require(:todo).permit(:title)` | The permit list takes model field references. | `require(...).permit([...])` is emitted. |
 | `form.text_field :title` in ERB | Typed HHX markup: tags, locals, and field references are checked together. | ERB is emitted; ActionView renders it. |
 | `resources :todos` and `todos_path` | Routes name real controller actions. Helper signatures are generated from `rails routes`. | `config/routes.rb` is emitted; Rails names the helpers. |

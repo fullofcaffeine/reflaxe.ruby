@@ -21,6 +21,6 @@ class ChatMessage < ApplicationRecord
     end
   end
   def self.latest()
-    return ChatMessage.order(id: :desc).limit(6)
+    return ChatMessage.includes(:user).order(id: :desc).limit(6)
   end
 end

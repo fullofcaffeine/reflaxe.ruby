@@ -658,7 +658,7 @@ for (const expected of [
   "before_validation :normalize_body",
   "def normalize_body()",
   "def self.latest()",
-  "ChatMessage.order(id: :desc).limit(6)",
+  "ChatMessage.includes(:user).order(id: :desc).limit(6)",
 ]) {
   if (!chatMessageRuby.includes(expected)) {
     console.error(`todoapp_rails chat message model output missing expected line: ${expected}`);
@@ -845,7 +845,7 @@ for (const expected of [
   /self\.respond_to do \|format(?:__hx\d+)?\|/,
   /format(?:__hx\d+)?\.turbo_stream \{ self\.render\(turbo_stream: \[turbo_stream\.replace\("railshx-todo-list", partial: "todos\/list", locals: \{todos: Todo\.open_for\(current_user(?:__hx\d+)?\.id\)\.to_a\(\)\}\), turbo_stream\.replace\("railshx-todo-form", partial: "todos\/typed_form", locals: \{current_user_name: current_user(?:__hx\d+)?\.name, todo: Todo\.new\(\)\}\)\]\) \}/,
   /format(?:__hx\d+)?\.html \{ self\.redirect_to\(self\.todos_path\(\), status: :see_other\) \}/,
-  /titles(?:__hx\d+)? = Todo\.where\(is_completed: true, user_id: current_user(?:__hx\d+)?\.id\)\.order\(title: :asc\)\.pluck\(:title\)/,
+  /titles(?:__hx\d+)? = current_user(?:__hx\d+)?\.todos\.where\(is_completed: true\)\.order\(title: :asc\)\.pluck\(:title\)/,
   /self\.render\(plain: \("Completed todos: " \+ titles(?:__hx\d+)?\.join\(", "\)\), status: :ok\)/,
   /todo(?:__hx\d+)? = Todo\.where\(id: self\.param_id\(\), user_id: current_user(?:__hx\d+)?\.id\)\.first\(\)/,
   /todo(?:__hx\d+)?\.update\(is_completed: true\)/,
@@ -1339,7 +1339,7 @@ if (typedChatPanel.includes("hidden_field :user_id")) {
 const typedChatMessage = readFileSync(join(outputDir, "app", "views", "todos", "_chat_message.html.erb"), "utf8");
 for (const expected of [
   '<li class="chat-message" data-railshx-chat-message-key="<%= message.id %>">',
-  "<strong>User <%= message.user_id %></strong>",
+  "<strong><%= message.user.name %></strong>",
   "<p><%= message.body %></p>",
 ]) {
   if (!typedChatMessage.includes(expected)) {

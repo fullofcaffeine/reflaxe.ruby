@@ -239,6 +239,7 @@
         "std/rails/migration",
         "std/rails/ActiveRecord.hx",
         "std/rails/macros/ModelMacro.hx",
+        "std/rails/macros/AssociationTypeMacro.hx",
         "std/rails/macros/ModelEnumMacro.hx",
         "examples/active_record_model",
         "examples/todoapp_rails/src/migrations"

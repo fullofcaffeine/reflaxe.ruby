@@ -50,6 +50,18 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_equal("RailsHx file route: docs/readme\n", response.body)
     sign_out(:user)
   end
+  test "chat rows show the author through the typed association" do
+    user = User.create(name: "Haxe Chat Author", email: "request-chat-author@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    message = ChatMessage.create(body: "typed association row", user_id: user.id)
+    assert_equal("Haxe Chat Author", message.user.name)
+    assert_equal(["typed association row"], user.chat_messages.pluck(:body))
+    sign_in(user, scope: :user)
+    get(self.todos_path())
+    assert_response(:ok)
+    assert_includes(response.body, "<strong>Haxe Chat Author</strong>")
+    assert_includes(response.body, "typed association row")
+    sign_out(:user)
+  end
   test "chat create broadcasts through the typed Hotwire stream" do
     user = User.create(name: "Haxe Cable User", email: "request-cable@example.test", role: "member", password: "password123", password_confirmation: "password123")
     sign_in(user, scope: :user)

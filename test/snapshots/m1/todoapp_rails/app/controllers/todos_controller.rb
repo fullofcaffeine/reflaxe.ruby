@@ -24,7 +24,7 @@ class TodosController < ApplicationController
   end
   def completed()
     current_user = current_user()
-    titles = Todo.where(is_completed: true, user_id: current_user.id).order(title: :asc).pluck(:title)
+    titles = current_user.todos.where(is_completed: true).order(title: :asc).pluck(:title)
     self.render(plain: ("Completed todos: " + titles.join(", ")), status: :ok)
   end
   def complete()
@@ -42,7 +42,7 @@ class TodosController < ApplicationController
     current_user = current_user()
     year = self.params()[:year]
     label = ((year == nil) ? "all years" : year)
-    count = Todo.where(user_id: current_user.id).count()
+    count = current_user.todos.count()
     self.render(plain: (((("Todo report for " + (label || "null")) + ": ") + HXRuby.stringify(count)) + " todos"), status: :ok)
   end
   def file()

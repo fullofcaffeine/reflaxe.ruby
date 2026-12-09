@@ -127,6 +127,30 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			IntegrationHelpers.signOut(UserAuth.scope);
 		});
 
+		// Demonstrates typed association traversal from a Haxe test:
+		// `message.user` is a `User` and `user.chatMessages` is a typed
+		// `ChatMessage` relation. The generated Ruby is `message.user.name` and
+		// `user.chat_messages.pluck(:body)`.
+		test("chat rows show the author through the typed association", () -> {
+			var user = User.create({
+				name: "Haxe Chat Author",
+				email: "request-chat-author@example.test",
+				role: Member,
+				password: "password123",
+				passwordConfirmation: "password123"
+			});
+			var message = ChatMessage.create({body: "typed association row", userId: user.id});
+			equal("Haxe Chat Author", message.user.name);
+			equal(["typed association row"], user.chatMessages.pluck(ChatMessage.f.body));
+
+			IntegrationHelpers.signIn(UserAuth.scope, user);
+			get(Routes.todosPath());
+			assertResponse(Status.ok);
+			includes(responseBody(), "<strong>Haxe Chat Author</strong>");
+			includes(responseBody(), "typed association row");
+			IntegrationHelpers.signOut(UserAuth.scope);
+		});
+
 		test("chat create broadcasts through the typed Hotwire stream", () -> {
 			var user = User.create({
 				name: "Haxe Cable User",

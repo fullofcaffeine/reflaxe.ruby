@@ -364,6 +364,10 @@ test('posts a typed RailsHx room note through Turbo-backed Haxe client hooks', a
   await page.getByRole('button', { name: 'Post note' }).click()
 
   await expect(page.locator(hooks.selectors.chatPanel)).toContainText(body, { timeout: 20_000 })
+  // The broadcast row is the server-rendered HHX partial. It reads the author
+  // through the typed association (`message.user.name`); the session is the
+  // seeded guest user.
+  await expect(page.locator(hooks.selectors.chatMessages).filter({ hasText: body }).first()).toContainText('Guest Workspace')
   await expect(page.getByText('Room note posted')).toBeVisible()
   await expect(composer).toHaveValue('')
   await expect.poll(async () => page.locator(hooks.selectors.chatMessages).count()).toBeGreaterThanOrEqual(beforeCount)

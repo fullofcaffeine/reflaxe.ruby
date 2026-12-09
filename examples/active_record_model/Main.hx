@@ -34,7 +34,8 @@ import rails.active_record.TransactionIsolation;
 // aggregate `having` predicates through `Group.countHaving`.
 // Type safety: criteria objects are checked against model fields, `Todo.f.*`
 // exposes typed field refs for ordering, and `Todo.a.*` exposes typed
-// association refs for `includes`/`joins`.
+// association refs for `includes`/`joins`, and association readers such as
+// `todo.user.name` and `user.todos.where(...)` are typed by the target model.
 // IntelliSense: editors should complete `Todo.f.title`, `Todo.a.user`,
 // relation methods, and model-owned Rails scopes such as `Todo.incomplete()`
 // and `Todo.withStatus(...)`.
@@ -70,6 +71,11 @@ class Main {
 		});
 		var isUrgent:Bool = urgentCreated.priority == High;
 		var users = User.includes(User.a.todos).joins(User.a.todos).where({name: "owner"});
+		// Association readers carry the target model type: `user` is a `User`,
+		// and `todos` is the same typed relation as `Todo.all()`.
+		var ownerName:String = urgentCreated.user.name;
+		var ownerOpen = urgentCreated.user.todos.where({status: "open"}).order(Todo.f.title.asc());
+		var ownerOpenCount:Int = urgentCreated.user.todos.merge(Todo.incomplete()).size();
 		var made:Todo = Todo.create({title: "ship", userId: 1});
 		var logs = AuditLog.where({eventCount: 1}).order(AuditLog.f.eventCount.desc());
 		var loaded:Todo = Todo.find(1);

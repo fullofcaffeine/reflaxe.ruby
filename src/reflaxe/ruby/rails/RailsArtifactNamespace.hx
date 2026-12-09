@@ -78,17 +78,10 @@ class RailsArtifactNamespace {
 				return null;
 			}
 		}
-		return switch (TypeTools.follow(associationType)) {
-			case TInst(_, [target]):
-				switch (TypeTools.follow(target)) {
-					case TInst(ref, _) if (ref.get().meta.has(":railsModel") && segments(ref.get().pack, "models").length > 0):
-						constantPath(ref.get().pack, "models", ref.get().name);
-					case _:
-						null;
-				}
-			case _:
-				null;
-		}
+		var target = RailsAssociationValidator.targetModel(associationType);
+		return target != null
+			&& target.meta.has(":railsModel")
+			&& segments(target.pack, "models").length > 0 ? constantPath(target.pack, "models", target.name) : null;
 	}
 	#end
 }

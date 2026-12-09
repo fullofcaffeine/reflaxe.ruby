@@ -24,6 +24,9 @@ class Main
     urgent_created = Todo.create(title: "urgent", user_id: 1, priority: "high", review: "pending")
     is_urgent = (urgent_created.priority == "high")
     users = User.includes(:todos).joins(:todos).where(name: "owner")
+    owner_name = urgent_created.user.name
+    owner_open = urgent_created.user.todos.where(status: "open").order(title: :asc)
+    owner_open_count = urgent_created.user.todos.merge(Todo.incomplete()).size()
     made = Todo.create(title: "ship", user_id: 1)
     logs = AuditLog.where(event_count: 1).order(event_count: :desc)
     loaded = Todo.find(1)

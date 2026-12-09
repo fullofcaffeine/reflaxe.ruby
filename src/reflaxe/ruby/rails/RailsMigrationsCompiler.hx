@@ -3841,16 +3841,8 @@ class RailsMigrationsCompiler {
 	}
 
 	function railsBelongsToReferencedTable(type:haxe.macro.Type, fallback:String):String {
-		return switch (type) {
-			case TInst(ref, [TInst(modelRef, _)]):
-				railsModelTableName(modelRef.get());
-			case TType(_, [inner]) | TAbstract(_, [inner]):
-				railsBelongsToReferencedTable(inner, fallback);
-			case TLazy(lazy):
-				railsBelongsToReferencedTable(lazy(), fallback);
-			case _:
-				fallback;
-		}
+		var target = RailsAssociationValidator.targetModel(type);
+		return target == null ? fallback : railsModelTableName(target);
 	}
 
 	static function metadataBoolLiteral(expr:haxe.macro.Expr, label:String):Bool {

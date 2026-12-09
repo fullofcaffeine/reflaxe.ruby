@@ -27,7 +27,7 @@
     {
       "output": "app/controllers/todos_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "de1d7a859ce9f2b8a9be815644394a99bbaa219f0d6d6e315978e694fdb6cfb8",
+      "sha256": "528c95ad330ea70995db80a3a69a718e82008d836d466295a0d18a03b8669fa8",
       "kind": "ruby_source"
     },
     {
@@ -45,7 +45,7 @@
     {
       "output": "app/models/chat_message.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "0eb5c09efc215ec1030ee750a7c77d20ad780c2615f4478d3393bdc7a35dab9d",
+      "sha256": "dab120faa66d947f6a9d9aa9278ccae27696064ad44969e86bc632ac7e4ceec0",
       "kind": "ruby_source"
     },
     {
@@ -87,7 +87,7 @@
     {
       "output": "app/views/todos/_chat_message.html.erb",
       "source": "@:railsTemplate views.ChatMessageView",
-      "sha256": "d12d875edc8d2c3f06d4b4c070d52e7757295187ebabf28990ca9b078411a368",
+      "sha256": "313db4bb0f16d44109b75876145b0c1b32daf3a15f25d7654be6c1f9ef10be70",
       "kind": "rails_template"
     },
     {
@@ -183,7 +183,7 @@
     {
       "output": "test/generated/controllers/todos_haxe_request_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "7cb2bf18b17452b6abac2a18ae1230aff2c9465cb342353af85fd7df8e9138ff",
+      "sha256": "3a37e24b3373f99f5ddc9fe075b0a8dbb7500ae329a5f496d81be87fa972b778",
       "kind": "rails_test"
     },
     {
