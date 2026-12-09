@@ -256,29 +256,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyDynamicValueSemantics.reset();
 		RubyMemberNames.reset();
 		RubyNaming.resetMemo();
+		RubyRequireCollector.reset();
 		RubyOutputLayout.reset();
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
-	}
-
-	/**
-		Reflaxe tracks the types that a module uses here, for every module.
-		Only `collectModuleRequires` reads the result, so `getTypeUsage` computes
-		it on first use: an erased or deferred type, a typedef and an abstract
-		never pay for the walk. The walk reads typed fields that no longer
-		change, so the later moment gives the same map.
-	**/
-	override public function setupModule(module:Null<haxe.macro.Type.ModuleType>):Void {
-		currentModule = module;
-		typeUsage = null;
-	}
-
-	override public function getTypeUsage():Null<reflaxe.compiler.TypeUsageTracker.TypeUsageMap> {
-		if (typeUsage == null && currentModule != null) {
-			typeUsage = reflaxe.compiler.TypeUsageTracker.trackTypesInModuleType(currentModule);
-		}
-		return typeUsage;
 	}
 
 	// Rails mode compiles a std candidate only when the output refers to it: see `RailsStdSupport`.
@@ -833,7 +815,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	function collectModuleRequires(meta:Null<haxe.macro.Type.MetaAccess>):RequireRegistry {
 		var moduleRequires = new RequireRegistry();
 		moduleRequires.collectMeta(meta);
-		moduleRequires.collectTypeUsage(getTypeUsage());
+		RubyRequireCollector.collect(moduleRequires, currentModule);
 		requireRegistry.addAll(moduleRequires);
 		return moduleRequires;
 	}

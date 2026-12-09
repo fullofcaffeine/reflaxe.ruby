@@ -465,6 +465,14 @@ all provided module types, and the memo serves only keys that occur exactly
 once; every other key, and any type outside that list, reads through
 `Ref.get()`. Counting uses `toString()` only, so it adds no encoding.
 
+`ModuleTypeHelper.memoKey(type)` (added 2026-12-09) returns the memo key of a
+type that the memo serves, and `null` for every other type and outside the
+window. `reflaxe.ruby.RubyRequireCollector` uses it to key its own per-build
+data, so it has the same uniqueness rule and does not count the keys a second
+time. A caller of `memoKey` owns the lifetime of its data: the collector
+drops it in `RubyCompiler.onCompileStart`. The function reads
+`Ref.toString()` only and changes no state.
+
 The patch does not change generated output. The before and after outputs of
 `examples/hello_world`, `examples/rubyhx_cli` (`--dce full`), the todo app
 server, `examples/rails_interop_app`, `examples/action_mailer`, and
@@ -487,7 +495,7 @@ repeated `Ref.get()` itself. Then remove the memo and both calls in
 
 ---
 
-**Last Updated:** 2026-11-29
+**Last Updated:** 2026-12-09
 
 **Reflaxe Version:** 4.0.0-beta
 

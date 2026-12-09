@@ -6,8 +6,6 @@ import haxe.macro.Expr.MetadataEntry;
 import haxe.macro.Type;
 import haxe.macro.Type.MetaAccess;
 import haxe.macro.Type.ModuleType;
-import reflaxe.compiler.TypeUsageTracker.TypeOrModuleType;
-import reflaxe.compiler.TypeUsageTracker.TypeUsageMap;
 import reflaxe.helpers.ModuleTypeHelper;
 
 class RequireRegistry {
@@ -46,24 +44,8 @@ class RequireRegistry {
 		}
 	}
 
-	public function collectTypeUsage(usage:Null<TypeUsageMap>):Void {
-		if (usage == null) {
-			return;
-		}
-		for (level in usage.keys()) {
-			var items = usage.get(level);
-			if (items == null) {
-				continue;
-			}
-			for (item in items) {
-				switch (item) {
-					case EModuleType(moduleType):
-						collectModuleType(moduleType);
-					case EType(type):
-						collectType(type);
-				}
-			}
-		}
+	public function isEmpty():Bool {
+		return requires.length == 0 && requireRelatives.length == 0;
 	}
 
 	public function requireValues():Array<String> {
@@ -90,7 +72,12 @@ class RequireRegistry {
 		collectMeta(ModuleTypeHelper.getCommonData(moduleType).meta);
 	}
 
-	function collectType(type:Null<Type>):Void {
+	/**
+		Reads the require metadata of every declaration in `type`, also below
+		`Dynamic<T>` and lazy types. `RubyRequireCollector` owns when a type
+		is read this way.
+	**/
+	public function collectType(type:Null<Type>):Void {
 		if (type == null) {
 			return;
 		}
