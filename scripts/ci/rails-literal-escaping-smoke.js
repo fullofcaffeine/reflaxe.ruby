@@ -46,6 +46,12 @@
 //      must fail to compile, because the template would print the Haxe path
 //      as Ruby. String labels (views.StringLabelView) must compile to the
 //      exact ERB below.
+//   8. Model refs as values (same fixture root): outside a template, a ref
+//      that is not passed to a typed API (`var column:String =
+//      Model.f.email`, a ref as an ordinary argument, `Model.f` itself) must
+//      fail to compile, because it would read a ref table that the Ruby model
+//      does not have. Refs passed to `order`, `pluck` and `where`
+//      (ModelRefApiMain) must compile to the exact Ruby below.
 
 const { existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -57,10 +63,12 @@ const outputDir = join(root, "test", ".generated", "rails_literal_escaping");
 const invalidOutputDir = join(root, "test", ".generated", "rails_literal_escaping_invalid_out");
 const formScopeSourceDir = join(fixtureDir, "form_scope_src");
 const formScopeOutputDir = join(root, "test", ".generated", "rails_literal_escaping_form_scope_out");
+const modelRefApiOutputDir = join(root, "test", ".generated", "rails_literal_escaping_model_ref_api_out");
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
 rmSync(formScopeOutputDir, { force: true, recursive: true });
+rmSync(modelRefApiOutputDir, { force: true, recursive: true });
 
 const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
 if (!reflaxeSrc) {
@@ -194,6 +202,36 @@ if (stringLabelErb !== expectedStringLabelErb) {
   fail("String labels did not compile to the expected ERB.");
 }
 
+// A ref that goes straight to a typed ActiveRecord API is lowered from its
+// metadata, and the inline ref `Model.emailField` is a String constant.
+compile(modelRefApiOutputDir, { classPath: formScopeSourceDir, main: "ModelRefApiMain" });
+const modelRefApiRubyPath = join(modelRefApiOutputDir, "app", "lib", "railshx", "generated", "model_ref_api_main.rb");
+if (!existsSync(modelRefApiRubyPath)) {
+  fail("Expected model-ref output file missing: app/lib/railshx/generated/model_ref_api_main.rb");
+}
+const modelRefApiRuby = readFileSync(modelRefApiRubyPath, "utf8");
+const expectedModelRefApiRuby = [
+  "    ordered = ScopeAuthor.order(email: :asc).limit(2)",
+  "    emails = ScopeAuthor.pluck(:email)",
+  '    matching = ScopeAuthor.where(email: "ada@example.test")',
+  '    column = "email"',
+  "",
+].join("\n");
+if (!modelRefApiRuby.includes(expectedModelRefApiRuby)) {
+  process.stdout.write(modelRefApiRuby);
+  fail("Model refs passed to typed ActiveRecord APIs did not compile to the expected Ruby.");
+}
+
+// A model ref used as a value in ordinary code, reported by value lowering.
+const refValueDiagnostic = (main, kind, path, railsName) =>
+  new RegExp(
+    `${main}\\.hx:\\d+: .*The model ${kind} ref \`${path.replace(/\./g, "\\.")}\` cannot be used as a value: `
+      + "the ref tables of a model exist at compile time only and are not in the generated Ruby model, "
+      + "so the read would fail in Rails with NoMethodError\\. "
+      + "Pass the ref directly to a typed API \\(where, order, pluck, joins, requirePermit, an HHX field tag\\), "
+      + `or use the Rails name as a String: "${railsName}"\\.`,
+  );
+
 // A model ref in a label position: the diagnostic names the tag and the ref.
 const refLabelDiagnostic = (view, sink, label) =>
   new RegExp(
@@ -300,6 +338,30 @@ for (const negative of [
     classPath: formScopeSourceDir,
     diagnostic: refPrintedDiagnostic("RefPrintedAttachmentView", "attachment", "avatar"),
     what: "an attachment ref inside a printed String expression",
+  },
+  {
+    main: "InvalidRefValueFieldMain",
+    classPath: formScopeSourceDir,
+    diagnostic: refValueDiagnostic("InvalidRefValueFieldMain", "field", "ScopeAuthor.f.email", "email"),
+    what: "a field ref assigned to a String outside a template",
+  },
+  {
+    main: "InvalidRefValueArgumentMain",
+    classPath: formScopeSourceDir,
+    diagnostic: refValueDiagnostic("InvalidRefValueArgumentMain", "field", "ScopeAuthor.fields.email", "email"),
+    what: "a field ref passed to an ordinary function",
+  },
+  {
+    main: "InvalidRefValueAttachmentMain",
+    classPath: formScopeSourceDir,
+    diagnostic: refValueDiagnostic("InvalidRefValueAttachmentMain", "attachment", "ScopeAuthor.attachments.avatar", "avatar"),
+    what: "an attachment ref stored in a local",
+  },
+  {
+    main: "InvalidRefValueTableMain",
+    classPath: formScopeSourceDir,
+    diagnostic: /InvalidRefValueTableMain\.hx:\d+: .*`ScopeAuthor\.f` cannot be used as a value: the ref tables of a model exist at compile time only.*Read one ref from it and pass that ref directly to a typed API/,
+    what: "a whole ref table stored in a local",
   },
   {
     main: "InvalidDroppedStatementMain",

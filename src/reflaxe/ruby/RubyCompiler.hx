@@ -2770,6 +2770,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				compileFunctionValueCall(callee, params);
 			case TField(_, FEnum(enumRef, field)):
 				RubyCall(RubyReferenceLowering.constant(enumRubyConstantPath(enumRef.get())), RubyNaming.toMethodName(field.name), []);
+			case TField(_, _) if (reflaxe.ruby.rails.RailsModelRefValuePolicy.reject(expr)):
+				RubyNil;
 			case TField(_, FStatic(classRef, fieldRef)):
 				var classType = classRef.get();
 				var field = fieldRef.get();
