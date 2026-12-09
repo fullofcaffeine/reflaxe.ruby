@@ -592,12 +592,15 @@ client build.
   Existing Ruby and ERB can call generated Haxe classes and render generated
   partials like other Rails code.
 - **Models.** `bin/rails generate hxruby:adopt --schema --models Post` writes
-  a typed Haxe model from `db/schema.rb`. That Haxe class emits
-  `app/models/post.rb`. If your app has that file, the compile stops with the
-  ownership error from step 5, and you decide: keep the Ruby model and leave
-  the Haxe model out of the build, or move the model to Haxe with
-  `-D railshx_force_output_ownership`. There is no checked contract today
-  that types an existing model and leaves its Ruby file in place.
+  `src_haxe/models/Post.hx` from `db/schema.rb`. If your app has
+  `app/models/post.rb`, the file is a Rails-owned model contract:
+  `@:railsModel("posts") extern class Post`. Haxe controllers and views get
+  typed columns, `Post.f.title` field refs, and typed queries such as
+  `Post.where({title: "Hello"})`. The compile emits no `app/models/post.rb`,
+  and your Ruby model stays as it is. If the app has no `app/models/post.rb`,
+  the generator writes a normal Haxe model, and the compile creates the Ruby
+  file. [Gradual Adoption](railshx-gradual-adoption.md#rails-owned-models)
+  shows how to declare associations and Ruby methods on the contract.
 - **Migrations, tests, assets, and boot.** Rails runs them. The `hxruby:*`
   tasks compile first and then call the Rails task.
 

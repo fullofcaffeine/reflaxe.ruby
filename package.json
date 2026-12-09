@@ -120,7 +120,7 @@
     "test:rails-concerns": "node scripts/ci/rails-concern-smoke.js",
     "test:rails-autoload": "node scripts/ci/rails-autoload-smoke.js",
     "test:rails-engine": "node scripts/ci/rails-engine-smoke.js",
-    "test:active-record-model": "node scripts/ci/active-record-model-smoke.js && npm run test:active-record-result-runtime",
+    "test:active-record-model": "node scripts/ci/active-record-model-smoke.js && node scripts/ci/rails-owned-model-smoke.js && npm run test:active-record-result-runtime",
     "test:active-record-result-runtime": "node scripts/ci/active-record-result-runtime-smoke.js",
     "test:action-controller-params": "node scripts/ci/action-controller-params-smoke.js",
     "test:action-mailer": "node scripts/ci/action-mailer-smoke.js",

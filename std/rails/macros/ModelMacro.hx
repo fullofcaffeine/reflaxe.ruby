@@ -23,6 +23,13 @@ class ModelMacro {
 		var attributesType = criteriaComplexTypeForFields(fields, false, true);
 		var hasTypedAttributes = hasTypedModelAttributes(fields);
 
+		// An `extern` model is a typed contract for a model that Rails owns: see
+		// `validateRailsOwnedModel`. The check runs first, so a user who declares
+		// something that needs an emitted model gets the mode diagnostic, not a
+		// later one about metadata details.
+		if (cls.isExtern) {
+			validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.name));
+		}
 		validateModelMetadata(fields);
 		addModelFieldRefs(fields, selfType, cls.name, pos);
 		addModelAssociationRefs(fields, selfType, pos);
@@ -90,7 +97,126 @@ class ModelMacro {
 		addIntFieldProjectionStub(fields, "average", selfType, macro :Null<Float>, pos);
 		addTransactionStub(fields, pos);
 		addTypedColumnCount(fields, pos);
+		if (cls.isExtern) {
+			eraseRailsOwnedModelBodies(fields);
+		}
 		return fields;
+	}
+
+	/**
+		Metadata that only has an effect when RailsHx emits the model class.
+
+		Each entry lowers to a Rails class macro or a method in the generated
+		`app/models/*.rb`. A Rails-owned model (`extern` + `@:railsModel`) emits no
+		Ruby, so the declaration would be silently ignored. It is rejected instead.
+	**/
+	static final emittedModelOnlyMetadata = [
+		":validates" => "a validation",
+		":railsEnum" => "an enum declaration",
+		":railsScope" => "a scope",
+		":railsDefaultScope" => "a default scope",
+		":railsCallback" => "a callback",
+		":beforeValidation" => "a callback",
+		":afterValidation" => "a callback",
+		":beforeSave" => "a callback",
+		":afterSave" => "a callback",
+		":beforeCreate" => "a callback",
+		":afterCreate" => "a callback",
+		":beforeUpdate" => "a callback",
+		":afterUpdate" => "a callback",
+		":beforeDestroy" => "a callback",
+		":afterDestroy" => "a callback",
+		":afterCommit" => "a callback",
+		":afterRollback" => "a callback"
+	];
+
+	static function railsOwnedModelPath(className:String):String {
+		return "app/models/" + RubyNaming.toLocalName(className) + ".rb";
+	}
+
+	/**
+		Checks the Rails-owned model mode: `@:railsModel extern class Post`.
+
+		Why: an existing Rails app keeps `app/models/post.rb`. Haxe code still needs
+		the typed columns, `Post.f.*` refs, `Relation<Post>` queries, and association
+		refs. Haxe `extern` already means "this class exists in the target; Haxe only
+		declares its shape", and the compiler emits nothing for an extern class, so
+		the mode needs no RailsHx-only marker.
+
+		What: columns and associations are declared as for an emitted model, and
+		methods that the Ruby class defines are declared as signatures. Anything
+		that would need RailsHx to write the Ruby class is a compile error that
+		names the mode and the two ways out. Haxe itself only warns about a method
+		body in an extern class, and would drop the body without a word.
+	**/
+	static function validateRailsOwnedModel(fields:Array<Field>, className:String, rubyPath:String):Void {
+		var mode = className
+			+ " is a Rails-owned model (`extern` with @:railsModel): RailsHx emits no Ruby for it and "
+			+ rubyPath
+			+ " stays the source of truth.";
+		var wayOut = " To let RailsHx own and emit the model instead, remove `extern`.";
+		for (field in fields) {
+			if (field.meta != null) {
+				for (meta in field.meta) {
+					var what = emittedModelOnlyMetadata.get(meta.name);
+					if (what != null) {
+						Context.error(mode + " @" + meta.name + " on " + field.name + " declares " + what
+							+ " that only an emitted model can carry. Declare it in " + rubyPath + "." + wayOut,
+							meta.pos);
+					}
+				}
+			}
+			// `inline` members are expanded at the Haxe call site, so they need no
+			// Ruby method and are allowed to carry an expression.
+			if (hasAccess(field, AInline)) {
+				continue;
+			}
+			switch (field.kind) {
+				case FFun(fn) if (fn.expr != null):
+					Context.error(mode
+						+ " The method "
+						+ field.name
+						+ " has a body, which would never run. Declare only the signature (`public function "
+						+ field.name
+						+ "(...):T;`) for a method that "
+						+ rubyPath
+						+ " defines."
+						+ wayOut,
+						field.pos);
+				case FVar(_, expr) | FProp(_, _, _, expr) if (expr != null):
+					Context.error(mode
+						+ " The field "
+						+ field.name
+						+ " has an initial value, which would never be assigned. Declare only its type."
+						+ wayOut,
+						field.pos);
+				case _:
+			}
+		}
+	}
+
+	/**
+		Turns the generated stubs into extern declarations.
+
+		The stubs normally carry a placeholder body (`return cast null`) and the
+		ref objects (`f`, `fields`, `a`, `associations`, `attachments`) carry a
+		value, because a normal class needs them to type. Haxe rejects both in an
+		extern class. The compiler never reads those bodies or values: calls lower
+		from the field metadata (`@:native`, `@:rubyKwargs`, `@:railsField`).
+	**/
+	static function eraseRailsOwnedModelBodies(fields:Array<Field>):Void {
+		for (field in fields) {
+			if (hasAccess(field, AInline)) {
+				continue;
+			}
+			switch (field.kind) {
+				case FFun(fn):
+					fn.expr = null;
+				case FVar(type, expr) if (expr != null):
+					field.kind = FVar(type, null);
+				case _:
+			}
+		}
 	}
 
 	static function addModelFieldRefs(fields:Array<Field>, selfType:ComplexType, className:String, pos:Position):Void {

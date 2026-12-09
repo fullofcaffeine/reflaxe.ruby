@@ -331,6 +331,20 @@ const cases = [
 	    ],
 	  },
   {
+    // Haxe controller and HHX view over Rails-owned models (`@:railsModel
+    // extern class`). No app/models file is emitted; the generated Ruby names
+    // the Rails classes. scripts/ci/rails-owned-model-smoke.js checks that an
+    // existing app/models/post.rb is neither changed nor claimed.
+    name: "rails_owned_model",
+    sourceRoot: "test/fixtures/rails_owned_model/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/controllers/post_reports_controller.rb",
+      "app/views/post_reports/index.html.erb",
+      "run.rb",
+    ],
+  },
+  {
     name: "rails_routes_dsl",
     defines: ["reflaxe_ruby_rails"],
     files: [

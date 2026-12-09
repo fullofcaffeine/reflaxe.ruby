@@ -412,7 +412,16 @@ bin/rails generate hxruby:adopt --schema --models Todo,User
 ```
 
 Creates typed Haxe model contracts from `db/schema.rb` without translating old
-migrations or rewriting Rails-owned models.
+migrations or rewriting Rails-owned models. The form of each contract follows
+the owner of the Ruby model file:
+
+| `app/models/<model>.rb` | Generated Haxe | Compile output |
+| --- | --- | --- |
+| Exists and is not RailsHx output | `@:railsModel("table") extern class Model` (Rails-owned model contract) | No model file. The Ruby file is not changed and not listed in `.railshx/manifest.json`. |
+| Missing, or RailsHx output (generated header or manifest entry) | `@:railsModel("table") class Model` | `app/models/<model>.rb` |
+
+See [Rails-owned models](railshx-gradual-adoption.md#rails-owned-models) for
+what the `extern` contract accepts and rejects.
 
 Migration-history report:
 
