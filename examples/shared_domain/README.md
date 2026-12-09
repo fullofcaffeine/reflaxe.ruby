@@ -13,8 +13,8 @@ Run the focused contract with:
 npm run test:full-stack-shared-behavior
 ```
 
-CI compiles the Ruby side with `-D reflaxe_ruby_profile=portable`. The default
-`ruby_first` profile prints the same seven lines.
+The gate compiles and runs the Ruby side under both profiles, `ruby_first` (the
+default) and `portable`. Each must print the same seven lines as JavaScript.
 
 `TodoDraftError` is a closed enum. When you add a constructor, every `switch`
 that does not handle it fails to compile, on both targets. Without the shared

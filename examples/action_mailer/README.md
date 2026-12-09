@@ -59,6 +59,7 @@ The reviewed output is in `test/snapshots/m1/action_mailer`:
   `(Template.of(WelcomeEmailHtmlView) : Template<WelcomeEmailLocals>)`.
   `Template.of` does not read the view's `render(locals)` parameter type, so an
   ascription with a different type also compiles. Bead `haxe_ruby-jlqg.64`.
-- `Main.hx` does not import the preview, so `npm run test:examples-compile`
-  does not compile it. The snapshot test does.
+- `Main.hx` does not import the preview, because Rails loads a preview by
+  path. `npm run test:examples-compile` and the snapshot test both add the
+  `previews` package to the compile.
 - This example does not deliver mail. The Rails runtime tests own that.
