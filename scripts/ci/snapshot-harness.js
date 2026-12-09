@@ -36,6 +36,69 @@ const cases = [
   // so that Ruby's core Math is not reopened.
   { name: "stdlib_mvp", files: ["hx_math.rb", "hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   {
+    // Opt-in output namespace (docs/getting-started.md, "Output Namespace"):
+    // every declaration and the hxruby runtime nested in `module Hx`, and only
+    // the type shells that the program names. The case lists every file of
+    // the output; `_GeneratedFiles.json` pins that no other file is written.
+    // hxruby/core.rb is the nested runtime with its lookups rewritten
+    // (RubyNamespaceRoot). scripts/ci/ruby-namespace-root-smoke.js runs it.
+    name: "hello_world_namespace_root",
+    sourceRoot: "examples/hello_world",
+    defines: ["reflaxe_ruby_namespace_root=Hx", "reflaxe_ruby_prune_type_shells"],
+    files: [
+      "_GeneratedFiles.json",
+      "haxe/ds/balanced_tree.rb",
+      "haxe/ds/enum_value_map.rb",
+      "haxe/ds/int_map.rb",
+      "haxe/ds/object_map.rb",
+      "haxe/ds/string_map.rb",
+      "haxe/ds/tree_node.rb",
+      "haxe/i_map.rb",
+      "haxe/iterators/array_iterator.rb",
+      "haxe/iterators/array_key_value_iterator.rb",
+      "haxe/iterators/map_key_value_iterator.rb",
+      "haxe/stack_item.rb",
+      "hx_loader.rb",
+      "hxruby/core.rb",
+      "hxruby/data_define.rb",
+      "int_iterator.rb",
+      "main.rb",
+      "ruby/native_hash.rb",
+      "ruby/native_hash_entry.rb",
+      "ruby/native_iterator.rb",
+      "ruby/prelude.rb",
+      "run.rb",
+      "std.rb",
+      "string_buf.rb",
+      "sys.rb",
+      "type.rb",
+      "value_type.rb",
+    ],
+  },
+  {
+    // The same defines on the library/CLI reference project, with a nested
+    // root. Pinned: the file set (80 Ruby files by default, 50 here), the
+    // project's own classes, the nested exception runtime, and the entry
+    // files. The std class bodies are the default ones inside the root
+    // modules, as in hello_world_namespace_root.
+    name: "rubyhx_cli_namespace_root",
+    sourceRoot: "examples/rubyhx_cli",
+    // The inline std `sys.FileSystem` calls use `__ruby__`, which the
+    // strict-examples rule rejects, as in filesystem_parity.
+    strictExamples: false,
+    defines: ["reflaxe_ruby_namespace_root=Acme::TextReport", "reflaxe_ruby_prune_type_shells"],
+    files: [
+      "_GeneratedFiles.json",
+      "hx_loader.rb",
+      "hxruby/hx_exception.rb",
+      "main.rb",
+      "report_cli.rb",
+      "run.rb",
+      "text_analyzer.rb",
+      "text_report_json.rb",
+    ],
+  },
+  {
     // Generated shape of the std classes whose behavior test:runtime-parity
     // checks: the mutable-String StringBuf, the Sys method bodies behind
     // function values, and the linear EReg.split/map scan.
