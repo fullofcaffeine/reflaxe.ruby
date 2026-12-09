@@ -266,7 +266,19 @@ class RubyStaticInitOrder {
 			}
 			var field = node.reachedBy.get(key);
 			var owner = node.key;
-			Context.error('Static initializer of $owner.${field == null ? "?" : field.name} uses $key, and $key needs $owner loaded first (it extends or includes $owner). '
+			Context.error("Static initializer of "
+				+ owner
+				+ "."
+				+ (field == null ? "?" : field.name)
+				+ " uses "
+				+ key
+				+ ", and "
+				+ key
+				+ " needs "
+				+ owner
+				+ " loaded first (it extends or includes "
+				+ owner
+				+ "). "
 				+ 'Rails loads each class file on first use, so when $key loads first this initializer runs before $key exists. '
 				+ 'Compute the value on first use instead (a static function that caches its result), or move it to a class that $key does not inherit from.',
 				field == null ? type.pos : field.pos);
@@ -902,7 +914,7 @@ class RubyStaticInitOrder {
 					var other = Lambda.find(component, candidate -> candidate != member
 						&& member.reach.indexOf(candidate.key) != -1) ?? component[0];
 					member.deferred = true;
-					member.deferReason = 'They use ${other.type.name}, and ${other.type.name} needs this class in turn,';
+					member.deferReason = "They use " + other.type.name + ", and " + other.type.name + " needs this class in turn,";
 				}
 			}
 		}
@@ -921,7 +933,7 @@ class RubyStaticInitOrder {
 				var cause = Lambda.find(node.reach, key -> known.get(key).deferred);
 				if (cause != null) {
 					node.deferred = true;
-					node.deferReason = 'They use ${known.get(cause).type.name}, whose static initializers are deferred too,';
+					node.deferReason = "They use " + known.get(cause).type.name + ", whose static initializers are deferred too,";
 					changed = true;
 				}
 			}
