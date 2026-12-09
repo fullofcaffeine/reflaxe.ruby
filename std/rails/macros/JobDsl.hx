@@ -31,7 +31,8 @@ class JobDsl {
 	public static macro function queueAs(queue:String):Expr {
 		#if macro
 		if (queue.length == 0) {
-			Context.error("queueAs expects a non-empty queue name.", Context.currentPos());
+			Context.error("queueAs expects a non-empty queue name. Pass the ActiveJob queue as a string literal, for example queueAs(\"mailers\").",
+				Context.currentPos());
 		}
 		return macro @:pos(Context.currentPos()) rails.active_job.LifecycleDecl.queue($v{queue});
 		#else

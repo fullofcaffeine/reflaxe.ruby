@@ -148,7 +148,9 @@ class ControllerDsl {
 		var name = identifier(expr, context + " expects a method reference such as authenticateUser.");
 		var field = findInstanceMethod(name);
 		if (field == null) {
-			Context.error(context + ' references missing controller method "$name".', expr.pos);
+			Context.error(context + " references missing controller method \"" + name + "\". Declare an instance method " + name
+				+ " on this controller or a superclass, or correct the name.",
+				expr.pos);
 			return name;
 		}
 		switch (field.kind) {
@@ -228,7 +230,9 @@ class ControllerDsl {
 	static function actionReference(expr:Expr, context:String):String {
 		var name = identifier(expr, context + " expects action method references, e.g. {only: [create]}.");
 		if (findInstanceMethod(name) == null) {
-			Context.error(context + ' references missing controller action "$name".', expr.pos);
+			Context.error(context + " references missing controller action \"" + name + "\". Declare a public instance method " + name
+				+ " on this controller, or correct the name.",
+				expr.pos);
 		}
 		return name;
 	}

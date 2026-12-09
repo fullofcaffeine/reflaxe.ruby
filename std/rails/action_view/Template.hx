@@ -102,14 +102,14 @@ class Template<TLocals> {
 			case TTypeExpr(TClassDecl(classRef)):
 				classRef.get();
 			case _:
-				Context.error("Template.of/layout expects a RailsHx view class reference.", view.pos);
+				Context.error(rails.macros.TemplateDiagnostics.notAViewClass("Template.of/layout"), view.pos);
 		}
 	}
 
 	static function ownedTemplatePath(classType:ClassType, pos:Position, layoutMode:Bool):String {
 		var path = metaStringParam(classType.meta, ":railsTemplate", 0);
 		if (path == null) {
-			Context.error("Template.of/layout expects a class annotated with @:railsTemplate(\"path\").", pos);
+			Context.error(rails.macros.TemplateDiagnostics.missingTemplatePath("Template.of/layout", classType.name), pos);
 			return "";
 		}
 		validateTemplatePath(path, pos, "@:railsTemplate");

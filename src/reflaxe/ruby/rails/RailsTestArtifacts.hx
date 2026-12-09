@@ -46,7 +46,7 @@ class RailsTestArtifacts {
 	/** Validates one test declaration and returns its complete native artifact identity. **/
 	public function prepare(classType:ClassType, railsMode:Bool):Null<RailsTestArtifactPlan> {
 		if (!railsMode) {
-			Context.error("@:railsTest requires -D reflaxe_ruby_rails.", classType.pos);
+			Context.error(RailsDiagnosticText.requiresRailsMode("@:railsTest"), classType.pos);
 			return null;
 		}
 		var adapter = adapterFor(classType);
@@ -152,7 +152,8 @@ class RailsTestArtifacts {
 				}
 		}
 		if (channelClass == null || !channelClass.meta.has(":railsChannel")) {
-			Context.error("@:railsChannelTest expects a class annotated with @:railsChannel.", channelExpr.pos);
+			Context.error(RailsDiagnosticText.testOwnerNotAnnotated("@:railsChannelTest", "@:railsChannel", "@:railsChannelTest(TodosChannel)"),
+				channelExpr.pos);
 		}
 		validateChannelContract(classType, channelClass, channelExpr.pos);
 		return RailsArtifactNamespace.constantPath(channelClass.pack, "channels", channelClass.name);
@@ -190,7 +191,9 @@ class RailsTestArtifacts {
 				}
 		}
 		if (connectionClass == null || !connectionClass.meta.has(":railsCableConnection")) {
-			Context.error("@:railsConnectionTest expects a class annotated with @:railsCableConnection.", connectionExpr.pos);
+			Context.error(RailsDiagnosticText.testOwnerNotAnnotated("@:railsConnectionTest", "@:railsCableConnection",
+				"@:railsConnectionTest(ApplicationCableConnection)"),
+				connectionExpr.pos);
 		}
 		// RailsHx's single supported cable connection owner always materializes at
 		// Rails' conventional Zeitwerk constant, regardless of its Haxe class name.

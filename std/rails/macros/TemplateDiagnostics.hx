@@ -1,0 +1,91 @@
+package rails.macros;
+
+#if macro
+import haxe.macro.Type;
+import haxe.macro.TypeTools;
+
+/**
+	Message text for the template-reference macros.
+
+	`Template.of`, `Template.layout`, `Component.of`, `ViewMacro` and
+	`MailerMacro` each resolve a view class and check render locals. This
+	module owns the wording of the errors they share, so that every entry
+	point gives the same rule, the same fix and the same example.
+
+	Each message starts with the short rule that the API has always reported.
+	Documentation and tests match on that first sentence. The sentences after
+	it say what to change.
+
+	The functions only build strings. The caller reports the error at its own
+	position.
+**/
+class TemplateDiagnostics {
+	/** `api` is the call as the author wrote it, for example `Template.of/layout`. **/
+	public static function notAViewClass(api:String):String {
+		return api
+			+ " expects a RailsHx view class reference. Pass the view class itself, for example "
+			+ exampleCall(api)
+			+ ". For a Rails-owned ERB file, use Template.existing(\"todos/list\").";
+	}
+
+	public static function missingTemplatePath(api:String, className:String):String {
+		return api
+			+ " expects a class annotated with @:railsTemplate(\"path\"). "
+			+ className
+			+ " has no @:railsTemplate metadata. Add @:railsTemplate(\"todos/list\") and @:railsTemplateAst(\"render\") to "
+			+ className
+			+ ", or pass a class that has them.";
+	}
+
+	/**
+		Explains a render whose locals do not unify with `Template<TLocals>`.
+
+		When both sides are anonymous objects, the message names the missing
+		and the unknown locals. That is the common case and the type names
+		alone do not show it. For any other pair it prints both types.
+	**/
+	public static function localsMismatch(context:String, expected:Type, actual:Type):String {
+		var rule = context + " locals do not match the Template<TLocals> contract.";
+		var expectedFields = anonymousFields(expected);
+		var actualFields = anonymousFields(actual);
+		if (expectedFields == null || actualFields == null) {
+			return rule
+				+ " The template expects "
+				+ TypeTools.toString(expected)
+				+ " and the call passes "
+				+ TypeTools.toString(actual)
+				+ ".";
+		}
+		var actualNames = [for (field in actualFields) field.name];
+		var expectedNames = [for (field in expectedFields) field.name];
+		var missing = [
+			for (field in expectedFields)
+				if (!field.meta.has(":optional") && actualNames.indexOf(field.name) < 0) field.name
+		];
+		var unknown = [for (name in actualNames) if (expectedNames.indexOf(name) < 0) name];
+		var parts:Array<String> = [];
+		if (missing.length > 0) {
+			parts.push("Missing: " + missing.join(", ") + ".");
+		}
+		if (unknown.length > 0) {
+			parts.push("Not declared by the template: " + unknown.join(", ") + ".");
+		}
+		if (parts.length == 0) {
+			return rule + " A local has the wrong type. The template expects " + TypeTools.toString(expected) + " and the call passes "
+				+ TypeTools.toString(actual) + ".";
+		}
+		return rule + " " + parts.join(" ") + " Pass exactly the locals that the locals type of the view class declares.";
+	}
+
+	static function anonymousFields(type:Type):Null<Array<ClassField>> {
+		return switch (TypeTools.follow(type)) {
+			case TAnonymous(anonymous): anonymous.get().fields;
+			case _: null;
+		}
+	}
+
+	static function exampleCall(api:String):String {
+		return api == "Component.of" ? "Component.of(TodoCardView)" : "Template.of(TodoListView)";
+	}
+}
+#end

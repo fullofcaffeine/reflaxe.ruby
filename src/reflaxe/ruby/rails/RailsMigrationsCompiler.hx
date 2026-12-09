@@ -2601,7 +2601,7 @@ class RailsMigrationsCompiler {
 		var up = typedStringLiteral(upExpr);
 		var down = typedStringLiteral(downExpr);
 		if (up == null || up == "" || down == null || down == "") {
-			Context.error('@:railsMigration $label expects non-empty literal up and rollback SQL strings.', callExpr.pos);
+			Context.error(RailsDiagnosticText.migrationSqlNotLiteral(label), callExpr.pos);
 		}
 		return railsMigrationOperation([
 			"reversible do |dir|",
