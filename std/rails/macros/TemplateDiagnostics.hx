@@ -3,7 +3,7 @@ package rails.macros;
 #if macro
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
-import reflaxe.ruby.rails.RailsDiagnosticCodes;
+import rails.macros.RailsDiagnosticCodes;
 
 /**
 	Message text for the template-reference macros.

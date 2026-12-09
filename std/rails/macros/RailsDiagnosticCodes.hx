@@ -1,4 +1,4 @@
-package reflaxe.ruby.rails;
+package rails.macros;
 
 #if (macro || reflaxe_runtime)
 /**

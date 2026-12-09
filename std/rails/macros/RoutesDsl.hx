@@ -8,7 +8,7 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
-import reflaxe.ruby.rails.RailsDiagnosticCodes;
+import rails.macros.RailsDiagnosticCodes;
 
 typedef ResourceOptions = {
 	only:Array<String>,

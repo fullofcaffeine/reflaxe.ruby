@@ -1,6 +1,8 @@
 package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
+import rails.macros.RailsDiagnosticCodes;
+
 /**
 	Message text for RailsHx compiler errors that need a stated fix.
 

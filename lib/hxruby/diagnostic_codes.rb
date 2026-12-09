@@ -7,7 +7,7 @@ module HXRuby
   #
   # `diagnostic_codes.json` next to this file is the one table of codes. This
   # module reads it for the Rake tasks. The Haxe constants in
-  # `src/reflaxe/ruby/rails/RailsDiagnosticCodes.hx` and the table in
+  # `std/rails/macros/RailsDiagnosticCodes.hx` and the table in
   # `docs/diagnostic-codes.md` are generated from the same file, and
   # `npm run test:diagnostic-codes` fails when they differ from it.
   #

@@ -5,7 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import reflaxe.ruby.naming.RubyNaming;
-import reflaxe.ruby.rails.RailsDiagnosticCodes;
+import rails.macros.RailsDiagnosticCodes;
 #else
 import haxe.macro.Expr;
 #end

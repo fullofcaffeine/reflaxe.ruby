@@ -1,6 +1,7 @@
 package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
+import rails.macros.RailsDiagnosticCodes;
 import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;

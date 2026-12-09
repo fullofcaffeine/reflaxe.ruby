@@ -125,7 +125,7 @@ Rules:
 - One table holds the codes:
   [`lib/hxruby/diagnostic_codes.json`](../lib/hxruby/diagnostic_codes.json).
   The Rake tasks read it. The Haxe constants in
-  `src/reflaxe/ruby/rails/RailsDiagnosticCodes.hx` and the table below are
+  `std/rails/macros/RailsDiagnosticCodes.hx` and the table below are
   generated from it with `node scripts/ci/diagnostic-codes-check.js --write`.
   `npm run test:diagnostic-codes` fails when a code is repeated, is not in
   use, or is not in this document.
