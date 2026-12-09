@@ -123,6 +123,9 @@ class RailsTemplateSinkPolicy {
 			return;
 		}
 		var childRawText = rawText;
+		// Not a sink rule: this walk is the one place that sees every node with
+		// its constructor name, so the label rule can name the tag.
+		RailsTemplateRefPolicy.checkLabel(name, params);
 		switch (name) {
 			case "Element" if (params.length == 3):
 				var elementName = staticString(params[0]);

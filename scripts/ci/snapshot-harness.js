@@ -226,6 +226,7 @@ const cases = [
 	      "app/controllers/todos_controller.rb",
 	      "app/lib/railshx/generated/main.rb",
 	      "app/lib/railshx/runtime/hxruby/core.rb",
+	      "test/generated/controllers/status_assertion_haxe_test.rb",
 	      "run.rb",
 	    ],
 	  },

@@ -50,6 +50,9 @@ in [`examples/README.md`](../README.md#compile-one-example) with
 The reviewed output is in `test/snapshots/m1/action_controller_params`:
 
 - `app/controllers/todos_controller.rb`
+- `test/generated/controllers/status_assertion_haxe_test.rb`, from the
+  Haxe-authored request test `test_haxe/controllers/StatusAssertionHaxeTest.hx`.
+  A runtime `Status` reaches `assert_response` as a Symbol.
 
 `npm run test:snapshots` compares a fresh compile with these files.
 

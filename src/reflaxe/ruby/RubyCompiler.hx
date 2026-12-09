@@ -4797,7 +4797,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function railsStatusArg(expr:TypedExpr):Null<String> {
-		var status = compileRailsStatusArg(expr);
+		// `Status.named(runtime)` is inline: only the written argument keeps the `Status` type.
+		var status = compileRailsStatusArg(unwrapRubyCarrier(expr), expr);
 		return status == null ? null : RubyASTPrinter.printExpr(status);
 	}
 
@@ -8775,6 +8776,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get());
 			case TCall({expr: TField(_, FEnum(enumRef, ctor))}, _) | TField(_, FEnum(enumRef, ctor))
 				if (RailsTemplateExpressionLowering.rejectMarkup(enumRef, ctor, unwrapped.pos)):
+				"nil";
+			case TField(_, _) if (reflaxe.ruby.rails.RailsTemplateRefPolicy.rejectPrinted(unwrapped)):
 				"nil";
 			case TField(_, FStatic(_, fieldRef)):
 				var staticValue = templateStaticFieldString(fieldRef.get());

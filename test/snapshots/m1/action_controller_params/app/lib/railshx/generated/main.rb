@@ -11,6 +11,8 @@ class Main
   def self.main()
     controller = nil
     puts(HXRuby.stringify((controller == nil)))
+    status_assertion_test = nil
+    puts(HXRuby.stringify((status_assertion_test == nil)))
   end
 end
 if __FILE__ == $PROGRAM_NAME
