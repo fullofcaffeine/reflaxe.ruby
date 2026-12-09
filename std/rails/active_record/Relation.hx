@@ -4,7 +4,13 @@ package rails.active_record;
 	Typed ActiveRecord::Relation facade.
 
 	Methods are typed for Haxe authoring and lower to normal Rails relation calls.
+
+	`@:rubyEnumerable` tells the compiler that the Ruby value has `each`, so a
+	Haxe `for` over a relation emits `relation.each do |row|`. Rails sends
+	`each`, `map`, `length` and `[]` of a relation to its loaded records, so
+	`each` visits the rows that the generic Haxe iterator bridge would read.
 **/
+@:rubyEnumerable
 extern class Relation<TModel, TCriteria> {
 	@:overload(function(predicate:Predicate<TModel>):Relation<TModel, TCriteria> {})
 	public function where(criteria:TCriteria):Relation<TModel, TCriteria>;
@@ -82,11 +88,10 @@ extern class Relation<TModel, TCriteria> {
 
 		Haxe accepts any value with an `iterator()` method as `Iterable<TModel>`.
 		Ruby relations have no `iterator` method, and none is called:
-		`<for ${todo in user.todos}>` emits `user.todos.each do |todo|`, and a
-		Haxe `for (todo in user.todos)` goes through the shared `HXRuby.iterator`
-		bridge, which reads the loaded rows by index so that Haxe `break` and
-		`continue` keep their meaning. Use `toArray()` for a loop over a plain
-		Ruby array.
+		`<for ${todo in user.todos}>` and a Haxe `for (todo in user.todos)` both
+		emit `user.todos.each do |todo|`. Haxe `break`, `continue` and `return`
+		become Ruby `break`, `next` and `return` in that block. The first pass
+		loads the rows, once.
 	**/
 	public function iterator():Iterator<TModel>;
 }
