@@ -21,11 +21,12 @@ typedef TodoFormLocals = {
 // `currentUserName` local.
 // Ruby/Rails output: normal Rails form builder ERB with Rails param names.
 //
+// Try it: put `<text_area name=${User.f.email}>` in this `Todo`-scoped form
+// -> "Rails form field refs must belong to the same model as the typed
+// <form_with> scope". Rails would post it as `todo[email]` and strong params
+// would drop it.
+//
 // Known limits:
-// - A field ref from another model is not rejected here. `<text_area
-//   name=${User.f.email}>` inside this `Todo`-scoped form compiles and emits
-//   `form.text_area :email` (bead `haxe_ruby-fj0j.32`). The controller side is
-//   checked: `ParamsMacro.requirePermit` rejects a cross-model field ref.
 // - `<field_errors>` reads `form.object.errors`. This form has a scope but no
 //   model object, and `TodosController.create` does not re-render it, so the
 //   two tags below emit nothing today. They are kept as the place where a

@@ -116,7 +116,7 @@ assertIncludes("test_haxe/models/TodoHaxeTest.hx", [
 ]);
 assertIncludes("src_haxe/Main.hx", [
   "import test_haxe.models.TodoHaxeTest;",
-  "var modelTest:Class<TodoHaxeTest> = TodoHaxeTest;",
+  "var modelTest:Class<TodoHaxeTest> = null;",
 ]);
 assertIncludes("build.hxml", [
   "-cp src_haxe",
@@ -313,7 +313,7 @@ assertIncludesFrom(rspecScaffoldDir, "test_haxe/models/CommentHaxeSpec.hx", [
 ]);
 assertIncludesFrom(rspecScaffoldDir, "src_haxe/Main.hx", [
   "import test_haxe.models.CommentHaxeSpec;",
-  "var modelTest:Class<CommentHaxeSpec> = CommentHaxeSpec;",
+  "var modelTest:Class<CommentHaxeSpec> = null;",
 ]);
 if (!compileWithFirstAvailableReflaxe(join(rspecScaffoldDir, "ruby"), { projectDir: rspecScaffoldDir })) {
   console.error("Unable to compile RSpec scaffolded Haxe project through Reflaxe.");

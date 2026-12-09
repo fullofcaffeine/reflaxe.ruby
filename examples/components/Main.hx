@@ -20,8 +20,8 @@ import views.ComponentShellView;
 // Rails output: `app/views/components/_card.html.erb` and `show.html.erb`.
 class Main {
 	public static function main():Void {
-		var card:Class<ComponentCardView> = ComponentCardView;
-		var shell:Class<ComponentShellView> = ComponentShellView;
-		Sys.println(card != null && shell != null);
+		// The imports compile both views into ERB. A template class has no
+		// Ruby constant, so runtime code does not name it.
+		Sys.println("components");
 	}
 }

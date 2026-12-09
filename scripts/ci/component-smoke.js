@@ -243,7 +243,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidSlotMain.hx"), [
     "import views.BadSlotShellView;",
-    "class InvalidSlotMain { static function main():Void { Sys.println(BadSlotShellView != null); } }",
+    "class InvalidSlotMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadSlotShellView.hx"), [
@@ -269,7 +269,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidLocalsMain.hx"), [
     "import views.BadLocalsShellView;",
-    "class InvalidLocalsMain { static function main():Void { Sys.println(BadLocalsShellView != null); } }",
+    "class InvalidLocalsMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadLocalsShellView.hx"), [
@@ -296,7 +296,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidTemplateMain.hx"), [
     "import views.BadTemplateShellView;",
-    "class InvalidTemplateMain { static function main():Void { Sys.println(BadTemplateShellView != null); } }",
+    "class InvalidTemplateMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "PlainView.hx"), [
@@ -327,7 +327,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidExistingComponentMain.hx"), [
     "import views.BadExistingComponentShellView;",
-    "class InvalidExistingComponentMain { static function main():Void { Sys.println(BadExistingComponentShellView != null); } }",
+    "class InvalidExistingComponentMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadExistingComponentShellView.hx"), [
@@ -352,7 +352,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidSlotNameMain.hx"), [
     "import views.BadSlotNameShellView;",
-    "class InvalidSlotNameMain { static function main():Void { Sys.println(BadSlotNameShellView != null); } }",
+    "class InvalidSlotNameMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadSlotNameShellView.hx"), [
@@ -378,7 +378,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidDynamicHelperMain.hx"), [
     "import views.BadDynamicHelperView;",
-    "class InvalidDynamicHelperMain { static function main():Void { Sys.println(BadDynamicHelperView != null); } }",
+    "class InvalidDynamicHelperMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadDynamicHelperView.hx"), [
@@ -399,7 +399,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidQueryHelperMain.hx"), [
     "import views.BadQueryHelperView;",
-    "class InvalidQueryHelperMain { static function main():Void { Sys.println(BadQueryHelperView != null); } }",
+    "class InvalidQueryHelperMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadQueryHelperView.hx"), [
@@ -423,7 +423,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidMarkupAttributeHelperMain.hx"), [
     "import views.BadMarkupAttributeHelperView;",
-    "class InvalidMarkupAttributeHelperMain { static function main():Void { Sys.println(BadMarkupAttributeHelperView != null); } }",
+    "class InvalidMarkupAttributeHelperMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadMarkupAttributeHelperView.hx"), [
@@ -444,7 +444,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidMutationHelperMain.hx"), [
     "import views.BadMutationHelperView;",
-    "class InvalidMutationHelperMain { static function main():Void { Sys.println(BadMutationHelperView != null); } }",
+    "class InvalidMutationHelperMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadMutationHelperView.hx"), [
@@ -469,7 +469,7 @@ function writeInvalidFixtures() {
 
   writeFileSync(join(invalidSourceDir, "InvalidMarkupMutationHelperMain.hx"), [
     "import views.BadMarkupMutationHelperView;",
-    "class InvalidMarkupMutationHelperMain { static function main():Void { Sys.println(BadMarkupMutationHelperView != null); } }",
+    "class InvalidMarkupMutationHelperMain { static function main():Void {} }",
     "",
   ].join("\n"));
   writeFileSync(join(invalidSourceDir, "views", "BadMarkupMutationHelperView.hx"), [
