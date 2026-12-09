@@ -2,6 +2,7 @@
 
 const { existsSync, readFileSync, readdirSync } = require("node:fs");
 const { join, relative, resolve } = require("node:path");
+const { interpolationPaddingBytes } = require("./lib/haxe-interpolation-cost");
 
 const root = resolve(__dirname, "..", "..");
 const compilerPath = join(root, "src", "reflaxe", "ruby", "RubyCompiler.hx");
@@ -29,6 +30,14 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // default home for new Rails or target-lowering responsibilities.
 const MAX_ROOT_LINES = 9962;
 const MAX_ROOT_FUNCTIONS = 600;
+
+// Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
+// offset of the string in its file (see lib/haxe-interpolation-cost.js). This
+// broad cap is the sum of those offsets over the compiler and std sources. It
+// was 20.9 million bytes, about 0.9 s of every cold compile, before the
+// 2026-12-09 rewrite. One million bytes is about 35 ms. Use `+` or a `$name`
+// reference in a large file; do not raise the cap for a new message.
+const MAX_INTERPOLATION_PADDING_BYTES = 1_000_000;
 
 const requiredServices = [
   "RailsArtifactPaths.hx",
@@ -658,6 +667,17 @@ for (const expected of [
   if (!plan.includes(expected)) fail(`responsibility map is missing ${expected}`);
 }
 
+const interpolationPadding = [join(root, "src"), join(root, "std")]
+  .flatMap(haxeFiles)
+  .map((file) => ({ file: relative(root, file), bytes: interpolationPaddingBytes(readFileSync(file, "utf8")) }))
+  .filter((entry) => entry.bytes > 0)
+  .sort((left, right) => right.bytes - left.bytes);
+const interpolationPaddingTotal = interpolationPadding.reduce((sum, entry) => sum + entry.bytes, 0);
+if (interpolationPaddingTotal > MAX_INTERPOLATION_PADDING_BYTES) {
+  const worst = interpolationPadding.slice(0, 5).map((entry) => `${entry.file} (${entry.bytes})`).join(", ");
+  fail(`string interpolation padding grew to ${interpolationPaddingTotal} bytes; the cap is ${MAX_INTERPOLATION_PADDING_BYTES}. Replace '\${expr}' with + concatenation or a $name reference in: ${worst}`);
+}
+
 const packageJson = JSON.parse(readFileSync(packagePath, "utf8"));
 if (packageJson.scripts["test:ruby-loop-control"] !== "node scripts/ci/loop-control-smoke.js") {
   fail("package.json must expose the structural loop-control contract");
@@ -681,4 +701,4 @@ if (!readFileSync(workflowPath, "utf8").includes("run: npm test")) {
   fail("canonical CI must run the full npm test gate");
 }
 
-console.log(`[ruby-compiler-decomposition] OK: ${compilerLines}/${MAX_ROOT_LINES} lines, ${functionNames.length}/${MAX_ROOT_FUNCTIONS} functions, one-way typed compiler and Rails services`);
+console.log(`[ruby-compiler-decomposition] OK: ${compilerLines}/${MAX_ROOT_LINES} lines, ${functionNames.length}/${MAX_ROOT_FUNCTIONS} functions, ${interpolationPaddingTotal}/${MAX_INTERPOLATION_PADDING_BYTES} interpolation padding bytes, one-way typed compiler and Rails services`);

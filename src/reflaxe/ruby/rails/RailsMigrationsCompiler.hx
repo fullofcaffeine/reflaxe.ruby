@@ -149,7 +149,8 @@ class RailsMigrationsCompiler {
 		var fileName = config.timestamp + "_" + RubyNaming.fileName(config.className) + ".rb";
 		var outputPath = "db/migrate/" + fileName;
 		if (emittedRailsMigrationPaths.exists(outputPath)) {
-			Context.error('@:railsMigration emits duplicate migration file ${outputPath}; first emitted by ${emittedRailsMigrationPaths.get(outputPath)}.',
+			Context.error("@:railsMigration emits duplicate migration file " + outputPath + "; first emitted by "
+				+ emittedRailsMigrationPaths.get(outputPath) + ".",
 				classType.pos);
 			return null;
 		}
@@ -196,7 +197,11 @@ class RailsMigrationsCompiler {
 		for (migration in emittedRailsMigrations) {
 			if (timestamps.exists(migration.timestamp)) {
 				var first = timestamps.get(migration.timestamp);
-				Context.error('@:railsMigration timestamp ${migration.timestamp} is already used by ${first.source}; migration timestamps must be unique for deterministic Rails ordering.',
+				Context.error("@:railsMigration timestamp "
+					+ migration.timestamp
+					+ " is already used by "
+					+ first.source
+					+ "; migration timestamps must be unique for deterministic Rails ordering.",
 					migration.pos);
 			}
 			timestamps.set(migration.timestamp, migration);
@@ -218,7 +223,19 @@ class RailsMigrationsCompiler {
 			label:String):Void {
 		var creator = tableCreators.get(table);
 		if (creator != null && creator.timestamp > migration.timestamp) {
-			Context.error('@:railsMigration foreign key ${label} table "$table" is created by ${creator.source} at ${creator.timestamp}, after ${migration.source} at ${migration.timestamp}. Move the foreign key to a later migration or adjust timestamps.',
+			Context.error("@:railsMigration foreign key "
+				+ label
+				+ " table \""
+				+ table
+				+ "\" is created by "
+				+ creator.source
+				+ " at "
+				+ creator.timestamp
+				+ ", after "
+				+ migration.source
+				+ " at "
+				+ migration.timestamp
+				+ ". Move the foreign key to a later migration or adjust timestamps.",
 				migration.pos);
 		}
 	}
@@ -339,7 +356,8 @@ class RailsMigrationsCompiler {
 					}
 					var tableName = railsModelTableName(model);
 					if (!validationOnly && tableNames.exists(tableName)) {
-						Context.error('@:railsMigration cannot create table "$tableName" more than once; already provided by ${tableNames.get(tableName)}.',
+						Context.error("@:railsMigration cannot create table \"" + tableName + "\" more than once; already provided by "
+							+ tableNames.get(tableName) + ".",
 							classType.pos);
 					}
 					if (!validationOnly) {
@@ -1313,7 +1331,7 @@ class RailsMigrationsCompiler {
 					case "Reversible" if (args.length == 2):
 						railsMigrationReversibleOperation(args[0], args[1], validation, allowConcurrentIndexes);
 					case _:
-						Context.error('@:railsMigration unsupported MigrationOperation ${field.name}.', expr.pos);
+						Context.error("@:railsMigration unsupported MigrationOperation " + field.name + ".", expr.pos);
 						railsMigrationOperation(["# unsupported RailsHx migration operation"]);
 				}
 			case _:
@@ -1367,7 +1385,7 @@ class RailsMigrationsCompiler {
 								options.push("temporary: true");
 							}
 						case _:
-							Context.error('@:railsMigration unknown CreateTable option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown CreateTable option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1554,7 +1572,7 @@ class RailsMigrationsCompiler {
 							bodyLines.push("  t.remove_timestamps" + railsMigrationCommandOptionSuffix(railsMigrationTimestampDslOptions(field.expr)));
 							hasBody = true;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1604,7 +1622,7 @@ class RailsMigrationsCompiler {
 						case "column":
 							columnExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable changeColumns option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable changeColumns option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1656,7 +1674,7 @@ class RailsMigrationsCompiler {
 						case "to":
 							toExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable changeDefaults option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable changeDefaults option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1713,7 +1731,7 @@ class RailsMigrationsCompiler {
 						case "defaultValue":
 							defaultValueExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable changeNulls option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable changeNulls option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1766,7 +1784,7 @@ class RailsMigrationsCompiler {
 						case "to":
 							toExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable renameColumns option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable renameColumns option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1815,7 +1833,7 @@ class RailsMigrationsCompiler {
 						case "to":
 							toExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable renameIndexes option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable renameIndexes option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1863,7 +1881,7 @@ class RailsMigrationsCompiler {
 						case "options":
 							optionsExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable checkConstraints option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable checkConstraints option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1917,7 +1935,7 @@ class RailsMigrationsCompiler {
 						case "options":
 							optionsExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable foreignKeys option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable foreignKeys option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -1991,7 +2009,7 @@ class RailsMigrationsCompiler {
 						case "options":
 							optionsExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable $fieldName option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable " + fieldName + " option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -2070,7 +2088,7 @@ class RailsMigrationsCompiler {
 						case "options":
 							optionsExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable $fieldName option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable " + fieldName + " option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -2147,7 +2165,7 @@ class RailsMigrationsCompiler {
 								options.push("if_exists: true");
 							}
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable removeCheckConstraints option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable removeCheckConstraints option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -2190,7 +2208,7 @@ class RailsMigrationsCompiler {
 						case "column":
 							columnExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable removeColumns option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable removeColumns option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -2252,7 +2270,7 @@ class RailsMigrationsCompiler {
 							options.push("name: " + quoteRubyStringForCode(railsMigrationSafeIdentifier(field.expr, "ChangeTable removeForeignKeys name")));
 							hasSelector = true;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable removeForeignKeys option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable removeForeignKeys option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -2318,7 +2336,7 @@ class RailsMigrationsCompiler {
 						case "options":
 							optionsExpr = field.expr;
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable removeReferences option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable removeReferences option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -2377,7 +2395,7 @@ class RailsMigrationsCompiler {
 						case "lock":
 							options.push("lock: :" + railsMigrationIndexLock(field.expr, "ChangeTable removeIndexes lock"));
 						case _:
-							Context.error('@:railsMigration unknown ChangeTable removeIndexes option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ChangeTable removeIndexes option " + field.name + ".", field.expr.pos);
 					}
 				}
 			case _:
@@ -2417,7 +2435,7 @@ class RailsMigrationsCompiler {
 					case "UuidPrimaryKey": "uuid";
 					case "StringPrimaryKey": "string";
 					case _:
-						Context.error('@:railsMigration unsupported PrimaryKeyType ${field.name} for $label.', expr.pos);
+						Context.error("@:railsMigration unsupported PrimaryKeyType " + field.name + " for " + label + ".", expr.pos);
 						"bigint";
 				}
 			case _:
@@ -2465,7 +2483,7 @@ class RailsMigrationsCompiler {
 							"t.index [" + [for (column in columns) ":" + column].join(", ") + "]" + railsMigrationOptionSuffix(options)
 						];
 					case _:
-						Context.error('@:railsMigration unsupported CreateTableItem ${field.name}.', expr.pos);
+						Context.error("@:railsMigration unsupported CreateTableItem " + field.name + ".", expr.pos);
 						["# unsupported RailsHx create table item"];
 				}
 			case _:
@@ -2521,7 +2539,7 @@ class RailsMigrationsCompiler {
 							[command];
 						}
 					case _:
-						Context.error('@:railsMigration unsupported ChangeTable columns item ${field.name}.', expr.pos);
+						Context.error("@:railsMigration unsupported ChangeTable columns item " + field.name + ".", expr.pos);
 						["# unsupported RailsHx change table item"];
 				}
 			case _:
@@ -2554,7 +2572,11 @@ class RailsMigrationsCompiler {
 			return true;
 		}
 		if (validation.strictTables) {
-			Context.error('@:railsMigration ${label} references unknown table "$table". Add the model to knownModels/models or list the Rails-owned table in externalTables.',
+			Context.error("@:railsMigration "
+				+ label
+				+ " references unknown table \""
+				+ table
+				+ "\". Add the model to knownModels/models or list the Rails-owned table in externalTables.",
 				expr.pos);
 		}
 		return false;
@@ -2567,7 +2589,13 @@ class RailsMigrationsCompiler {
 		}
 		var columns = validation.columnsByTable.get(table);
 		if (columns != null && !columns.exists(column)) {
-			Context.error('@:railsMigration ${label} references unknown column "$column" on table "$table". Add/update known model metadata or list the table in externalTables if Rails owns it.',
+			Context.error("@:railsMigration "
+				+ label
+				+ " references unknown column \""
+				+ column
+				+ "\" on table \""
+				+ table
+				+ "\". Add/update known model metadata or list the table in externalTables if Rails owns it.",
 				expr.pos);
 		}
 	}
@@ -2580,7 +2608,13 @@ class RailsMigrationsCompiler {
 		}
 		var snapshotColumns = validation.snapshotColumnsByTable.get(table);
 		if (snapshotColumns != null && snapshotColumns.exists(column)) {
-			Context.error('@:railsMigration ${label} references column "$column" already emitted by this migration snapshot on table "$table". Use ChangeColumn for existing same-snapshot columns.',
+			Context.error("@:railsMigration "
+				+ label
+				+ " references column \""
+				+ column
+				+ "\" already emitted by this migration snapshot on table \""
+				+ table
+				+ "\". Use ChangeColumn for existing same-snapshot columns.",
 				expr.pos);
 		}
 	}
@@ -2652,12 +2686,12 @@ class RailsMigrationsCompiler {
 					case "JsonColumn": "json";
 					case "JsonbColumn": "jsonb";
 					case _:
-						Context.error('@:railsMigration unsupported MigrationColumn ${field.name}.', expr.pos);
+						Context.error("@:railsMigration unsupported MigrationColumn " + field.name + ".", expr.pos);
 						"string";
 				}
 				{type: type, options: railsMigrationColumnDslOptions(args[0])};
 			case _:
-				Context.error('@:railsMigration ${label} expects a MigrationColumn enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " expects a MigrationColumn enum value.", expr.pos);
 				{type: "string", options: []};
 		}
 	}
@@ -2684,7 +2718,7 @@ class RailsMigrationsCompiler {
 						case "comment":
 							options.push("comment: " + quoteRubyStringForCode(typedStringDefaultLiteral(field.expr, "MigrationColumn comment")));
 						case _:
-							Context.error('@:railsMigration unknown MigrationColumn option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown MigrationColumn option " + field.name + ".", field.expr.pos);
 					}
 				}
 				options;
@@ -2705,7 +2739,7 @@ class RailsMigrationsCompiler {
 						case "lock":
 							options.push("lock: :" + railsMigrationIndexLock(field.expr, label + " lock"));
 						case _:
-							Context.error('@:railsMigration unknown $label option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown " + label + " option " + field.name + ".", field.expr.pos);
 					}
 				}
 				options;
@@ -2722,7 +2756,7 @@ class RailsMigrationsCompiler {
 			case TCall({expr: TField(_, FEnum(_, field))}, _):
 				railsMigrationMysqlDdlAlgorithmName(field.name, label, expr);
 			case _:
-				Context.error('@:railsMigration ${label} must be a MysqlDdlAlgorithm enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be a MysqlDdlAlgorithm enum value.", expr.pos);
 				"default";
 		}
 	}
@@ -2734,7 +2768,7 @@ class RailsMigrationsCompiler {
 			case "DdlInplace": "inplace";
 			case "DdlInstant": "instant";
 			case _:
-				Context.error('@:railsMigration unsupported ${label} value ${name}.', expr.pos);
+				Context.error("@:railsMigration unsupported " + label + " value " + name + ".", expr.pos);
 				"default";
 		}
 	}
@@ -2820,7 +2854,7 @@ class RailsMigrationsCompiler {
 						case "comment":
 							options.push("comment: " + quoteRubyStringForCode(typedStringDefaultLiteral(field.expr, "MigrationIndex comment")));
 						case _:
-							Context.error('@:railsMigration unknown MigrationIndex option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown MigrationIndex option " + field.name + ".", field.expr.pos);
 					}
 				}
 				{options: options, name: name, ifNotExists: ifNotExists};
@@ -2837,7 +2871,7 @@ class RailsMigrationsCompiler {
 			case TCall({expr: TField(_, FEnum(_, field))}, _):
 				railsMigrationIndexAlgorithmName(field.name, label, expr, allowConcurrentIndexes);
 			case _:
-				Context.error('@:railsMigration ${label} must be an IndexAlgorithm enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be an IndexAlgorithm enum value.", expr.pos);
 				"inplace";
 		}
 	}
@@ -2852,7 +2886,7 @@ class RailsMigrationsCompiler {
 				}
 				"concurrently";
 			case _:
-				Context.error('@:railsMigration unsupported ${label} value ${name}.', expr.pos);
+				Context.error("@:railsMigration unsupported " + label + " value " + name + ".", expr.pos);
 				"inplace";
 		}
 	}
@@ -2864,7 +2898,7 @@ class RailsMigrationsCompiler {
 			case TCall({expr: TField(_, FEnum(_, field))}, _):
 				railsMigrationIndexLockName(field.name, label, expr);
 			case _:
-				Context.error('@:railsMigration ${label} must be an IndexLock enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be an IndexLock enum value.", expr.pos);
 				"none";
 		}
 	}
@@ -2876,7 +2910,7 @@ class RailsMigrationsCompiler {
 			case "Shared": "shared";
 			case "Exclusive": "exclusive";
 			case _:
-				Context.error('@:railsMigration unsupported ${label} value ${name}.', expr.pos);
+				Context.error("@:railsMigration unsupported " + label + " value " + name + ".", expr.pos);
 				"none";
 		}
 	}
@@ -2909,7 +2943,7 @@ class RailsMigrationsCompiler {
 						case "opclass":
 							opclass = railsMigrationSafeIdentifier(field.expr, "MigrationIndex opclass value");
 						case _:
-							Context.error('@:railsMigration unknown MigrationIndex opclass option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown MigrationIndex opclass option " + field.name + ".", field.expr.pos);
 					}
 				}
 				if (column == null) {
@@ -2953,7 +2987,7 @@ class RailsMigrationsCompiler {
 						case "length":
 							length = typedPositiveIntLiteral(field.expr, "MigrationIndex length value");
 						case _:
-							Context.error('@:railsMigration unknown MigrationIndex length option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown MigrationIndex length option " + field.name + ".", field.expr.pos);
 					}
 				}
 				if (column == null) {
@@ -2997,7 +3031,7 @@ class RailsMigrationsCompiler {
 						case "direction":
 							direction = railsMigrationIndexOrderDirection(field.expr, "MigrationIndex order direction");
 						case _:
-							Context.error('@:railsMigration unknown MigrationIndex order option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown MigrationIndex order option " + field.name + ".", field.expr.pos);
 					}
 				}
 				if (column == null) {
@@ -3020,7 +3054,7 @@ class RailsMigrationsCompiler {
 			case TCall({expr: TField(_, FEnum(_, field))}, _):
 				railsMigrationIndexOrderDirectionName(field.name, label, expr);
 			case _:
-				Context.error('@:railsMigration ${label} must be an IndexOrderDirection enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be an IndexOrderDirection enum value.", expr.pos);
 				"asc";
 		}
 	}
@@ -3030,7 +3064,7 @@ class RailsMigrationsCompiler {
 			case "Asc": "asc";
 			case "Desc": "desc";
 			case _:
-				Context.error('@:railsMigration unsupported ${label} value ${name}.', expr.pos);
+				Context.error("@:railsMigration unsupported " + label + " value " + name + ".", expr.pos);
 				"asc";
 		}
 	}
@@ -3086,7 +3120,7 @@ class RailsMigrationsCompiler {
 								options.push("polymorphic: true");
 							}
 						case _:
-							Context.error('@:railsMigration unknown Reference option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown Reference option " + field.name + ".", field.expr.pos);
 					}
 				}
 				if (indexEnabled == false && (indexName != null || indexUnique)) {
@@ -3142,7 +3176,7 @@ class RailsMigrationsCompiler {
 								options.push("validate: false");
 							}
 						case _:
-							Context.error('@:railsMigration unknown CheckConstraint option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown CheckConstraint option " + field.name + ".", field.expr.pos);
 					}
 				}
 				if (!hasName) {
@@ -3177,7 +3211,7 @@ class RailsMigrationsCompiler {
 								options.push("nulls_not_distinct: true");
 							}
 						case _:
-							Context.error('@:railsMigration unknown UniqueConstraint option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown UniqueConstraint option " + field.name + ".", field.expr.pos);
 					}
 				}
 				if (name == null) {
@@ -3216,7 +3250,7 @@ class RailsMigrationsCompiler {
 						case "deferrable":
 							options.push("deferrable: :" + railsMigrationForeignKeyDeferrable(field.expr, "ExclusionConstraint deferrable"));
 						case _:
-							Context.error('@:railsMigration unknown ExclusionConstraint option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ExclusionConstraint option " + field.name + ".", field.expr.pos);
 					}
 				}
 				if (name == null) {
@@ -3240,7 +3274,7 @@ class RailsMigrationsCompiler {
 						case "precision":
 							options.push("precision: " + typedPositiveIntLiteral(field.expr, "Timestamp precision"));
 						case _:
-							Context.error('@:railsMigration unknown Timestamp option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown Timestamp option " + field.name + ".", field.expr.pos);
 					}
 				}
 				options;
@@ -3274,7 +3308,8 @@ class RailsMigrationsCompiler {
 								options.push("if_exists: true");
 							}
 						case _:
-							Context.error('@:railsMigration unknown ${create ? "CreateJoinTable" : "DropJoinTable"} option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown " + (create ? "CreateJoinTable" : "DropJoinTable") + " option " + field.name + ".",
+								field.expr.pos);
 					}
 				}
 				if (columnOptions.length > 0) {
@@ -3302,7 +3337,8 @@ class RailsMigrationsCompiler {
 								options.push("if_exists: true");
 							}
 						case _:
-							Context.error('@:railsMigration unknown ${create ? "CreateSchema" : "DropSchema"} option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown " + (create ? "CreateSchema" : "DropSchema") + " option " + field.name + ".",
+								field.expr.pos);
 					}
 				}
 				options;
@@ -3323,7 +3359,7 @@ class RailsMigrationsCompiler {
 								options.push("if_exists: true");
 							}
 						case _:
-							Context.error('@:railsMigration unknown DropEnum option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown DropEnum option " + field.name + ".", field.expr.pos);
 					}
 				}
 				options;
@@ -3352,7 +3388,7 @@ class RailsMigrationsCompiler {
 							hasAfter = true;
 							options.push("after: " + quoteRubyStringForCode(railsMigrationEnumValueArg(field.expr, "EnumValue after")));
 						case _:
-							Context.error('@:railsMigration unknown AddEnumValue option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown AddEnumValue option " + field.name + ".", field.expr.pos);
 					}
 				}
 				if (hasBefore && hasAfter) {
@@ -3408,7 +3444,7 @@ class RailsMigrationsCompiler {
 						case "deferrable":
 							options.push("deferrable: :" + railsMigrationForeignKeyDeferrable(field.expr, "ForeignKey deferrable"));
 						case _:
-							Context.error('@:railsMigration unknown ForeignKey option ${field.name}.', field.expr.pos);
+							Context.error("@:railsMigration unknown ForeignKey option " + field.name + ".", field.expr.pos);
 					}
 				}
 				{options: options, ifNotExists: ifNotExists};
@@ -3425,7 +3461,7 @@ class RailsMigrationsCompiler {
 			case TField(_, FEnum(_, field)):
 				railsMigrationForeignKeyActionName(field.name, label, expr);
 			case _:
-				Context.error('@:railsMigration ${label} must be a ForeignKeyAction enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be a ForeignKeyAction enum value.", expr.pos);
 				"restrict";
 		}
 	}
@@ -3436,7 +3472,7 @@ class RailsMigrationsCompiler {
 			case "Nullify": "nullify";
 			case "Restrict": "restrict";
 			case _:
-				Context.error('@:railsMigration unsupported ${label} action ${name}.', expr.pos);
+				Context.error("@:railsMigration unsupported " + label + " action " + name + ".", expr.pos);
 				"restrict";
 		}
 	}
@@ -3448,7 +3484,7 @@ class RailsMigrationsCompiler {
 			case TCall({expr: TField(_, FEnum(_, field))}, _):
 				railsMigrationForeignKeyDeferrableName(field.name, label, expr);
 			case _:
-				Context.error('@:railsMigration ${label} must be a ForeignKeyDeferrable enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be a ForeignKeyDeferrable enum value.", expr.pos);
 				"deferred";
 		}
 	}
@@ -3458,7 +3494,7 @@ class RailsMigrationsCompiler {
 			case "Immediate": "immediate";
 			case "Deferred": "deferred";
 			case _:
-				Context.error('@:railsMigration unsupported ${label} value ${name}.', expr.pos);
+				Context.error("@:railsMigration unsupported " + label + " value " + name + ".", expr.pos);
 				"deferred";
 		}
 	}
@@ -3466,7 +3502,7 @@ class RailsMigrationsCompiler {
 	static function railsMigrationSymbolArg(expr:TypedExpr, label:String):String {
 		var value = typedStringLiteral(expr);
 		if (value == null || value == "") {
-			Context.error('@:railsMigration ${label} must be a non-empty String literal.', expr.pos);
+			Context.error("@:railsMigration " + label + " must be a non-empty String literal.", expr.pos);
 			return "invalid";
 		}
 		return RubyNaming.toMethodName(value);
@@ -3478,7 +3514,7 @@ class RailsMigrationsCompiler {
 		var value = typedStringLiteral(expr);
 		if (value == null || value == "" || value.indexOf("/") != -1 || value.indexOf("\\") != -1 || value.indexOf(".") != -1
 			|| !~/^[a-z][a-z0-9_]*$/.match(value)) {
-			Context.error('@:railsMigration ${label} must be a safe Rails identifier such as "index_todos_on_title".', expr.pos);
+			Context.error("@:railsMigration " + label + " must be a safe Rails identifier such as \"index_todos_on_title\".", expr.pos);
 			return "invalid";
 		}
 		return value;
@@ -3487,7 +3523,9 @@ class RailsMigrationsCompiler {
 	static function railsMigrationExtensionName(expr:TypedExpr, label:String):String {
 		var value = typedStringLiteral(expr);
 		if (value == null || value == "" || value.indexOf("..") != -1 || !~/^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/.match(value)) {
-			Context.error('@:railsMigration ${label} must be a literal database extension name such as "pgcrypto" or "pg_catalog.plpgsql".', expr.pos);
+			Context.error("@:railsMigration "
+				+ label
+				+ " must be a literal database extension name such as \"pgcrypto\" or \"pg_catalog.plpgsql\".", expr.pos);
 			return "invalid";
 		}
 		return value;
@@ -3496,7 +3534,7 @@ class RailsMigrationsCompiler {
 	static function railsMigrationSchemaName(expr:TypedExpr, label:String):String {
 		var value = typedStringLiteral(expr);
 		if (value == null || value == "" || !~/^[a-z][a-z0-9_]*$/.match(value)) {
-			Context.error('@:railsMigration ${label} must be a literal schema name such as "reporting" or "tenant_alpha".', expr.pos);
+			Context.error("@:railsMigration " + label + " must be a literal schema name such as \"reporting\" or \"tenant_alpha\".", expr.pos);
 			return "invalid";
 		}
 		return value;
@@ -3505,7 +3543,7 @@ class RailsMigrationsCompiler {
 	static function railsMigrationEnumTypeName(expr:TypedExpr, label:String):String {
 		var value = typedStringLiteral(expr);
 		if (value == null || value == "" || !~/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/.match(value)) {
-			Context.error('@:railsMigration ${label} must be a literal enum type name such as "audit_status" or "reporting.audit_status".', expr.pos);
+			Context.error("@:railsMigration " + label + " must be a literal enum type name such as \"audit_status\" or \"reporting.audit_status\".", expr.pos);
 			return "invalid";
 		}
 		return value;
@@ -3519,11 +3557,11 @@ class RailsMigrationsCompiler {
 					out.push(railsMigrationSymbolArg(value, label));
 				}
 				if (out.length == 0) {
-					Context.error('@:railsMigration ${label} must not be empty.', expr.pos);
+					Context.error("@:railsMigration " + label + " must not be empty.", expr.pos);
 				}
 				out;
 			case _:
-				Context.error('@:railsMigration ${label} must be an Array<String> literal.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be an Array<String> literal.", expr.pos);
 				[];
 		}
 	}
@@ -3536,11 +3574,11 @@ class RailsMigrationsCompiler {
 					out.push(railsMigrationSafeIdentifier(value, label));
 				}
 				if (out.length == 0) {
-					Context.error('@:railsMigration ${label} must not be empty.', expr.pos);
+					Context.error("@:railsMigration " + label + " must not be empty.", expr.pos);
 				}
 				out;
 			case _:
-				Context.error('@:railsMigration ${label} must be an Array<String> literal.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be an Array<String> literal.", expr.pos);
 				[];
 		}
 	}
@@ -3552,17 +3590,17 @@ class RailsMigrationsCompiler {
 				for (valueExpr in values) {
 					var value = railsMigrationEnumValueArg(valueExpr, label);
 					if (out.indexOf(value) != -1) {
-						Context.error('@:railsMigration ${label} must not contain duplicate enum value "${value}".', valueExpr.pos);
+						Context.error("@:railsMigration " + label + " must not contain duplicate enum value \"" + value + "\".", valueExpr.pos);
 					} else {
 						out.push(value);
 					}
 				}
 				if (out.length == 0) {
-					Context.error('@:railsMigration ${label} must not be empty.', expr.pos);
+					Context.error("@:railsMigration " + label + " must not be empty.", expr.pos);
 				}
 				out;
 			case _:
-				Context.error('@:railsMigration ${label} must be an Array<String> literal.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be an Array<String> literal.", expr.pos);
 				[];
 		}
 	}
@@ -3570,7 +3608,7 @@ class RailsMigrationsCompiler {
 	static function railsMigrationEnumValueArg(expr:TypedExpr, label:String):String {
 		var value = typedStringLiteral(expr);
 		if (value == null || value == "" || !~/^[a-z][a-z0-9_]*$/.match(value)) {
-			Context.error('@:railsMigration ${label} must be a literal enum value such as "draft" or "needs_review".', expr.pos);
+			Context.error("@:railsMigration " + label + " must be a literal enum value such as \"draft\" or \"needs_review\".", expr.pos);
 			return "invalid";
 		}
 		return value;
@@ -3600,7 +3638,7 @@ class RailsMigrationsCompiler {
 			case TCall({expr: TField(_, FEnum(_, field))}, args):
 				railsMigrationDefaultValueByName(field.name, args, label, expr);
 			case _:
-				Context.error('@:railsMigration ${label} must be a MigrationDefaultValue enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be a MigrationDefaultValue enum value.", expr.pos);
 				"nil";
 		}
 	}
@@ -3618,7 +3656,7 @@ class RailsMigrationsCompiler {
 			case "NullDefault" if (args.length == 0):
 				"nil";
 			case _:
-				Context.error('@:railsMigration unsupported ${label} value ${name}.', expr.pos);
+				Context.error("@:railsMigration unsupported " + label + " value " + name + ".", expr.pos);
 				"nil";
 		}
 	}
@@ -3630,7 +3668,7 @@ class RailsMigrationsCompiler {
 			case TCall({expr: TField(_, FEnum(_, field))}, args):
 				railsMigrationCommentValueByName(field.name, args, label, expr);
 			case _:
-				Context.error('@:railsMigration ${label} must be a MigrationCommentValue enum value.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be a MigrationCommentValue enum value.", expr.pos);
 				"nil";
 		}
 	}
@@ -3642,7 +3680,7 @@ class RailsMigrationsCompiler {
 			case "NullComment" if (args.length == 0):
 				"nil";
 			case _:
-				Context.error('@:railsMigration unsupported ${label} value ${name}.', expr.pos);
+				Context.error("@:railsMigration unsupported " + label + " value " + name + ".", expr.pos);
 				"nil";
 		}
 	}
@@ -3650,7 +3688,7 @@ class RailsMigrationsCompiler {
 	static function typedStringDefaultLiteral(expr:TypedExpr, label:String):String {
 		var value = typedStringLiteral(expr);
 		if (value == null) {
-			Context.error('@:railsMigration ${label} must be a String literal.', expr.pos);
+			Context.error("@:railsMigration " + label + " must be a String literal.", expr.pos);
 			return "";
 		}
 		return value;
@@ -3661,7 +3699,7 @@ class RailsMigrationsCompiler {
 			case TConst(TFloat(value)): value;
 			case TConst(TInt(value)): Std.string(value);
 			case _:
-				Context.error('@:railsMigration ${label} must be a Float literal.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be a Float literal.", expr.pos);
 				"0.0";
 		}
 	}
@@ -3670,7 +3708,7 @@ class RailsMigrationsCompiler {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TConst(TBool(value)): value;
 			case _:
-				Context.error('@:railsMigration ${label} must be a Bool literal.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be a Bool literal.", expr.pos);
 				false;
 		}
 	}
@@ -3679,7 +3717,7 @@ class RailsMigrationsCompiler {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TConst(TInt(value)): value;
 			case _:
-				Context.error('@:railsMigration ${label} must be an Int literal.', expr.pos);
+				Context.error("@:railsMigration " + label + " must be an Int literal.", expr.pos);
 				0;
 		}
 	}
@@ -3687,7 +3725,7 @@ class RailsMigrationsCompiler {
 	static function typedPositiveIntLiteral(expr:TypedExpr, label:String):Int {
 		var value = typedIntLiteral(expr, label);
 		if (value <= 0) {
-			Context.error('@:railsMigration ${label} must be a positive Int literal.', expr.pos);
+			Context.error("@:railsMigration " + label + " must be a positive Int literal.", expr.pos);
 			return 1;
 		}
 		return value;
@@ -3696,7 +3734,7 @@ class RailsMigrationsCompiler {
 	static function typedNonNegativeIntLiteral(expr:TypedExpr, label:String):Int {
 		var value = typedIntLiteral(expr, label);
 		if (value < 0) {
-			Context.error('@:railsMigration ${label} must be a non-negative Int literal.', expr.pos);
+			Context.error("@:railsMigration " + label + " must be a non-negative Int literal.", expr.pos);
 			return 0;
 		}
 		return value;

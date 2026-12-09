@@ -95,6 +95,7 @@ import reflaxe.ruby.rails.RailsOutputOwnership.RailsPlannedOutput;
 import reflaxe.ruby.rails.RailsTestAdapter;
 import reflaxe.ruby.rails.RailsTestArtifacts;
 import reflaxe.ruby.rails.RailsTestAssertionLowering;
+import reflaxe.ruby.rails.RailsViewHelperDiagnostics;
 import reflaxe.ruby.RequireRegistry;
 import sys.FileSystem;
 import sys.io.File;
@@ -814,7 +815,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		needsHxException = needsHxException || RubyExceptionLowering.isHaxeExceptionClass(superclass);
 		if (!isSafeRubyConstantPath(native)) {
-			Context.error('@:native superclass "$native" is not a safe Ruby constant path for ${fullTypeName(classType.pack, classType.name)}.', classType.pos);
+			var owner = fullTypeName(classType.pack, classType.name);
+			Context.error('@:native superclass "$native" is not a safe Ruby constant path for $owner.', classType.pos);
 			return null;
 		}
 		return native;
@@ -1115,7 +1117,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var valueMethodName = (emitStatic ? "self." : "") + dynamicMethodValueName(name);
 		var methodName = (emitStatic ? "self." : "") + name + "=";
 		return
-			RubyRawStatement('def ${valueMethodName}()\n  return ${storageName} if instance_variable_defined?(:${storageName})\n  method(:${name})\nend\ndef ${methodName}(callable)\n  ${storageName} = callable\n  define_singleton_method(:${name}) do |*args|\n    callable.call(*args)\n  end\nend');
+			RubyRawStatement('def $valueMethodName()\n  return $storageName if instance_variable_defined?(:$storageName)\n  method(:$name)\nend\ndef $methodName(callable)\n  $storageName = callable\n  define_singleton_method(:$name) do |*args|\n    callable.call(*args)\n  end\nend');
 	}
 
 	static function isDynamicMethod(field:ClassFuncData):Bool {
@@ -1891,7 +1893,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function railsControllerLifecycleLines(classType:ClassType, varFields:Array<ClassVarData>):Array<String> {
 		var lifecycle = railsControllerLifecycleField(varFields);
 		if (lifecycle == null) {
-			Context.error('@:railsController class ${classType.name} must declare `static final lifecycle = { ... }`. Use `[]` when the controller has no filters or rescues.',
+			var name = classType.name;
+			Context.error('@:railsController class $name must declare `static final lifecycle = { ... }`. Use `[]` when the controller has no filters or rescues.',
 				classType.pos);
 			return [];
 		}
@@ -3320,7 +3323,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return railsTestRequestParams;
 		}
 		if (info.owner == "rails.test.Dsl" && (info.name == "test" || info.name == "setup" || info.name == "teardown")) {
-			Context.error('rails.test.Dsl.${info.name} is a compiler-erased RailsHx test declaration and can only be used at top level inside @:railsTests.',
+			var name = info.name;
+			Context.error('rails.test.Dsl.$name is a compiler-erased RailsHx test declaration and can only be used at top level inside @:railsTests.',
 				callee.pos);
 			return RubyNil;
 		}
@@ -5648,7 +5652,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						var index = Std.parseInt(ereg.matched(1));
 						var paramIndex = index == null ? -1 : valueStart + index;
 						if (paramIndex < valueStart || paramIndex >= params.length) {
-							Context.error('@:rubyExtensionExpr placeholder ${ereg.matched(0)} has no matching value argument.', field.pos);
+							Context.error("@:rubyExtensionExpr placeholder " + ereg.matched(0) + " has no matching value argument.", field.pos);
 							return "nil";
 						}
 						return render(params[paramIndex]);
@@ -6495,7 +6499,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							pos: expr.pos
 						};
 					case _:
-						Context.error('rails.test.Dsl.${info.name} has an invalid argument shape for @:railsTests.', expr.pos);
+						Context.error("rails.test.Dsl." + info.name + " has an invalid argument shape for @:railsTests.", expr.pos);
 						null;
 				}
 			case _:
@@ -8862,13 +8866,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return null;
 		}
 		if (isTemplateHtmlNodeType(helper.ret)) {
-			Context.error('View-local helper ${helper.owner}.${helper.field.name} returns HtmlNode; use it as HHX child markup, not inside a text or attribute expression.',
-				helper.field.pos);
+			Context.error(RailsViewHelperDiagnostics.returnsMarkup(helper.owner + "." + helper.field.name), helper.field.pos);
 			return "nil";
 		}
 		if (!isTemplateScalarType(helper.ret)) {
-			Context.error('View-local helper ${helper.owner}.${helper.field.name} must return a known scalar display type such as String, Bool, Int, or Float for text/attribute use, or HtmlNode for HHX child markup.',
-				helper.field.pos);
+			Context.error(RailsViewHelperDiagnostics.unknownReturnType(helper.owner + "." + helper.field.name), helper.field.pos);
 			return "nil";
 		}
 		var helperScope = templateViewHelperCallScope(helper, field, params, scope);
@@ -8908,7 +8910,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function templateViewHelperCallScope(helper:RailsTemplateHelper, field:ClassField, params:Array<TypedExpr>,
 			scope:RailsTemplateScope):Null<RailsTemplateScope> {
 		if (params.length != helper.args.length) {
-			Context.error('View-local helper ${helper.owner}.${helper.field.name} expects ${helper.args.length} arguments, got ${params.length}.', field.pos);
+			Context.error(RailsViewHelperDiagnostics.argumentCount(helper.owner + "." + helper.field.name, helper.args.length, params.length), field.pos);
 			return null;
 		}
 		var helperScope = cloneTemplateScope(scope);
@@ -8965,12 +8967,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 		});
 		if (invalidLocal != null) {
-			Context.error('View-local helper ${helper.owner}.${helper.field.name} uses local "${invalidLocal.name}". The first RailsHx helper slice can only inline helpers whose return expression depends on helper arguments and constants.',
-				helper.field.pos);
+			Context.error(RailsViewHelperDiagnostics.usesLocal(helper.owner + "." + helper.field.name, invalidLocal.name), helper.field.pos);
 		}
 		if (unsafeCall != null) {
-			Context.error('View-local helper ${helper.owner}.${helper.field.name} calls "${unsafeCall.method}". View-local helpers must stay pure presentation logic; load data or mutate state in controllers/models/services and pass typed locals into the view.',
-				unsafeCall.pos);
+			Context.error(RailsViewHelperDiagnostics.unsafeCall(helper.owner + "." + helper.field.name, unsafeCall.method), unsafeCall.pos);
 		}
 	}
 
@@ -9329,7 +9329,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function validateMetadataObjectKeys(fields:Array<RubyMetadataField>, allowed:Array<String>, metadataName:String, pos:Position):Void {
 		for (field in fields) {
 			if (allowed.indexOf(field.field) == -1) {
-				Context.error('$metadataName does not support field "${field.field}".', field.expr.pos);
+				Context.error(metadataName + " does not support field \"" + field.field + "\".", field.expr.pos);
 			}
 		}
 	}

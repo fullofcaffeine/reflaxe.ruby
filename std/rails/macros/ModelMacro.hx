@@ -577,16 +577,26 @@ class ModelMacro {
 				explicit != null ? explicit.pos : (meta != null ? meta.pos : field.pos));
 		}
 		if (complexTypeName(fieldValueType(foreignKey)) != "Int") {
-			Context.error('@:belongsTo foreign key ${foreignKeyName} must be Int for the current RailsHx association validator. Declare it as `public var ${foreignKeyName}:Int;` (or Null<Int> for an optional association).',
+			Context.error("@:belongsTo foreign key "
+				+ foreignKeyName
+				+ " must be Int for the current RailsHx association validator. Declare it as `public var "
+				+ foreignKeyName
+				+ ":Int;` (or Null<Int> for an optional association).",
 				foreignKey.pos);
 		}
 	}
 
 	static function missingBelongsToForeignKeyMessage(field:Field, fields:Array<Field>, foreignKeyName:String):String {
 		var columns = [for (candidate in fields) if (isRailsColumn(candidate)) candidate.name];
-		return '@:belongsTo field ${field.name} requires a @:railsColumn foreign key named ${foreignKeyName}.'
+		return "@:belongsTo field "
+			+ field.name
+			+ " requires a @:railsColumn foreign key named "
+			+ foreignKeyName
+			+ "."
 			+ RubyNameSuggestions.hint(foreignKeyName, columns)
-			+ ' Declare `@:railsColumn public var ${foreignKeyName}:Int;` on this model, or set foreignKey to an existing column field.';
+			+ " Declare `@:railsColumn public var "
+			+ foreignKeyName
+			+ ":Int;` on this model, or set foreignKey to an existing column field.";
 	}
 
 	static function validateAssociationOptions(field:Field, meta:MetadataEntry, fields:Array<Field>):Void {
@@ -604,7 +614,8 @@ class ModelMacro {
 							validateDependentOption(meta.name, option.expr);
 						case "optional":
 							if (meta.name != ":belongsTo") {
-								Context.error('@:association option optional is only valid for @:belongsTo. Remove it from @${meta.name}.', option.expr.pos);
+								Context.error("@:association option optional is only valid for @:belongsTo. Remove it from @" + meta.name + ".",
+									option.expr.pos);
 							}
 							if (!isBoolExpr(option.expr)) {
 								Context.error('@:association option optional must be a Bool literal.', option.expr.pos);
@@ -644,7 +655,9 @@ class ModelMacro {
 								Context.error('@:association option source must be a String literal.', option.expr.pos);
 							}
 						case _:
-							Context.error('@:association unknown option ${option.field}.'
+							Context.error("@:association unknown option "
+								+ option.field
+								+ "."
 								+ RubyNameSuggestions.hint(option.field, associationOptionNames)
 								+ " Supported options: "
 								+ associationOptionNames.join(", ")
@@ -677,11 +690,8 @@ class ModelMacro {
 		}
 		var value = stringExprValue(expr);
 		if (dependentValues.indexOf(value) < 0) {
-			Context.error('@:association option dependent has unsupported value ${value}.'
-				+ RubyNameSuggestions.hint(value, dependentValues)
-				+ " Supported values: "
-				+ dependentValues.join(", ")
-				+ ".",
+			Context.error("@:association option dependent has unsupported value " + value + "." + RubyNameSuggestions.hint(value, dependentValues)
+				+ " Supported values: " + dependentValues.join(", ") + ".",
 				expr.pos);
 		}
 	}
@@ -694,7 +704,8 @@ class ModelMacro {
 	static function validateClassNameOption(expr:Expr):Void {
 		var value = stringExprValue(expr);
 		if (!~/^(::)?[A-Z][A-Za-z0-9_]*(::[A-Z][A-Za-z0-9_]*)*$/.match(value)) {
-			Context.error('@:association option className must be a Ruby constant path such as "User" or "Billing::Invoice", but is "${value}".', expr.pos);
+			Context.error("@:association option className must be a Ruby constant path such as \"User\" or \"Billing::Invoice\", but is \"" + value + "\".",
+				expr.pos);
 		}
 	}
 
@@ -706,13 +717,17 @@ class ModelMacro {
 				for (candidate in fields)
 					if (isRailsAssociation(candidate) && candidate.name != field.name) candidate.name
 			];
-			Context.error('@:association through option on ${field.name} must reference a model association named ${throughName}.'
+			Context.error("@:association through option on "
+				+ field.name
+				+ " must reference a model association named "
+				+ throughName
+				+ "."
 				+ RubyNameSuggestions.hint(throughName, associations)
 				+ " Declare that @:hasMany or @:hasOne association on this model first.",
 				throughExpr.pos);
 		}
 		if (through.name == field.name) {
-			Context.error('@:association through option on ${field.name} cannot reference itself.', throughExpr.pos);
+			Context.error("@:association through option on " + field.name + " cannot reference itself.", throughExpr.pos);
 		}
 	}
 
@@ -742,14 +757,27 @@ class ModelMacro {
 		var explicitTarget = meta.params != null && meta.params.length > 1;
 		if (targetField == null) {
 			var columns = [for (candidate in fields) if (isRailsColumn(candidate)) candidate.name];
-			var advice = explicitTarget ? " Pass the name of a @:railsColumn field of this model." : ' The target comes from the field name ${field.name}: name the field <column>Validation, or pass the column explicitly as @:validates("column", {...}).';
-			Context.error('@:validates target ${targetName} must match a @:railsColumn field.' + RubyNameSuggestions.hint(targetName, columns) + advice,
+			var advice = explicitTarget ? " Pass the name of a @:railsColumn field of this model." : " The target comes from the field name "
+				+ field.name
+				+ ": name the field <column>Validation, or pass the column explicitly as @:validates(\"column\", {...}).";
+			Context.error("@:validates target "
+				+ targetName
+				+ " must match a @:railsColumn field."
+				+ RubyNameSuggestions.hint(targetName, columns)
+				+ advice,
 				explicitTarget ? meta.params[0].pos : field.pos);
 		}
 		var validationType = validationValueType(field);
 		var targetType = fieldValueType(targetField);
 		if (complexTypeName(validationType) != "Dynamic" && complexTypeName(validationType) != complexTypeName(targetType)) {
-			Context.error('@:validates field ${field.name} must use Validation<${complexTypeName(targetType)}> for target ${targetField.name}.', field.pos);
+			Context.error("@:validates field "
+				+ field.name
+				+ " must use Validation<"
+				+ complexTypeName(targetType)
+				+ "> for target "
+				+ targetField.name
+				+ ".",
+				field.pos);
 		}
 		validateValidationOptions(validationOptionsExpr(meta.params));
 	}
@@ -775,7 +803,9 @@ class ModelMacro {
 		}
 		var callbackName = callbackRubyName(meta);
 		if (!isAllowedCallbackName(callbackName)) {
-			Context.error('@:railsCallback unknown callback ${callbackName}.'
+			Context.error("@:railsCallback unknown callback "
+				+ callbackName
+				+ "."
 				+ RubyNameSuggestions.hint(callbackName, callbackRubyNames)
 				+ " Supported callbacks: "
 				+ callbackRubyNames.join(", ")
@@ -843,7 +873,7 @@ class ModelMacro {
 						case EConst(CString(_, _)): "String";
 						case EConst(CInt(_, _)): "Int";
 						case _:
-							Context.error('@:railsEnum value ${option.field} must be a String or Int literal.', option.expr.pos);
+							Context.error("@:railsEnum value " + option.field + " must be a String or Int literal.", option.expr.pos);
 							"";
 					}
 					if (enumValueKind == "") {
@@ -857,7 +887,7 @@ class ModelMacro {
 		}
 		var fieldType = fieldTypeName(field);
 		if (fieldType != enumValueKind) {
-			Context.error('@:railsEnum ${field.name} values are ${enumValueKind} literals, so the field must be ${enumValueKind}.', field.pos);
+			Context.error("@:railsEnum " + field.name + " values are " + enumValueKind + " literals, so the field must be " + enumValueKind + ".", field.pos);
 		}
 	}
 
@@ -899,28 +929,30 @@ class ModelMacro {
 					switch (option.field) {
 						case "presence" | "uniqueness" | "absence" | "acceptance" | "confirmation":
 							if (!isBoolExpr(option.expr) && !isObjectExpr(option.expr)) {
-								Context.error('@:validates option ${option.field} must be a Bool literal or an options object.', option.expr.pos);
+								Context.error("@:validates option " + option.field + " must be a Bool literal or an options object.", option.expr.pos);
 							}
-							validateMetadataLiteralValue(option.expr, '@:validates option ${option.field}');
+							validateMetadataLiteralValue(option.expr, "@:validates option " + option.field);
 						case "length" | "format" | "inclusion" | "exclusion" | "numericality":
 							if (!isObjectExpr(option.expr)) {
-								Context.error('@:validates option ${option.field} must be an options object.', option.expr.pos);
+								Context.error("@:validates option " + option.field + " must be an options object.", option.expr.pos);
 							}
-							validateMetadataLiteralValue(option.expr, '@:validates option ${option.field}');
+							validateMetadataLiteralValue(option.expr, "@:validates option " + option.field);
 						case "allowBlank" | "allowNil":
 							if (!isBoolExpr(option.expr)) {
-								Context.error('@:validates option ${option.field} must be a Bool literal.', option.expr.pos);
+								Context.error("@:validates option " + option.field + " must be a Bool literal.", option.expr.pos);
 							}
 						case "message" | "on" | "if" | "unless":
 							if (!isStringExpr(option.expr)) {
-								Context.error('@:validates option ${option.field} must be a String literal.', option.expr.pos);
+								Context.error("@:validates option " + option.field + " must be a String literal.", option.expr.pos);
 							}
 						case "strict":
 							if (!isBoolExpr(option.expr) && !isStringExpr(option.expr)) {
 								Context.error("@:validates option strict must be a Bool or String literal.", option.expr.pos);
 							}
 						case _:
-							Context.error('@:validates unknown option ${option.field}.'
+							Context.error("@:validates unknown option "
+								+ option.field
+								+ "."
 								+ RubyNameSuggestions.hint(option.field, validationOptionNames)
 								+ " Supported options: "
 								+ validationOptionNames.join(", ")
@@ -983,7 +1015,7 @@ class ModelMacro {
 					switch (option.field) {
 						case "nullable" | "primaryKey" | "index" | "unique":
 							if (!isBoolExpr(option.expr)) {
-								Context.error('@:railsColumn option ${option.field} must be a Bool literal.', option.expr.pos);
+								Context.error("@:railsColumn option " + option.field + " must be a Bool literal.", option.expr.pos);
 							}
 						case "defaultValue":
 							validateDefaultValue(field, option.expr);
@@ -1000,7 +1032,9 @@ class ModelMacro {
 								Context.error("@:railsColumn option scale must be a non-negative Int literal.", option.expr.pos);
 							}
 						case _:
-							Context.error('@:railsColumn unknown option ${option.field}.'
+							Context.error("@:railsColumn unknown option "
+								+ option.field
+								+ "."
 								+ RubyNameSuggestions.hint(option.field, columnOptionNames)
 								+ " Supported options: "
 								+ columnOptionNames.join(", ")
@@ -1154,7 +1188,7 @@ class ModelMacro {
 				if (attachmentTypePathName(path) == "rails.active_storage." + expected
 					|| attachmentTypePathName(path) == "rails.ActiveStorage." + expected):
 			case _:
-				Context.error("@" + metaName + ' field ${field.name} must be typed as rails.ActiveStorage.$expected<ThisModel>.', field.pos);
+				Context.error("@" + metaName + " field " + field.name + " must be typed as rails.ActiveStorage." + expected + "<ThisModel>.", field.pos);
 		}
 	}
 
