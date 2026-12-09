@@ -53,7 +53,7 @@ class UserMailer < ActionMailer::Base
       reply_to: "reply@example.test", subject: "Welcome to typed RailsHx mail",
       layout: false) do |format|
       format.html { render(template: "mailers/user_mailer/welcome", locals: {...}) }
-      format.text { render(template: "mailers/user_mailer/welcome.text", locals: {...}) }
+      format.text { render(template: "mailers/user_mailer/welcome", locals: {...}) }
     end
   end
 end

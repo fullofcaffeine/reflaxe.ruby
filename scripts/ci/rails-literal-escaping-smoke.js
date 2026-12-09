@@ -62,6 +62,10 @@ if (!reflaxeSrc) {
 
 compile(outputDir, { classPath: join(fixtureDir, "src_haxe"), main: "Main" });
 
+// The generated test file (test/generated/models/hostile_literal_haxe_test.rb)
+// is not run by Rails, by design: its assertion compares two different hostile
+// strings and would fail. verify.rb loads it with recording stubs and compares
+// the recorded description and arguments with the Haxe literals.
 const rubyFiles = [
   "app/controllers/notes_controller.rb",
   "app/lib/railshx/generated/main.rb",

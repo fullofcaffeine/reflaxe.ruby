@@ -425,6 +425,14 @@ module HXRuby
         end
       end
 
+      # The `include("test_haxe")` line compiles every Haxe-authored Rails test
+      # under `test_haxe/` (the default directory of `hxruby:test`,
+      # `hxruby:mailer`, and `hxruby:scaffold`). No app class refers to a test
+      # class, so without this line Haxe never types a new test: the compile
+      # passes, `test/generated/**` gets no file, and `bin/rails test` runs
+      # nothing for it. Haxe resolves the package from the app root, which is
+      # always on its class path, and skips the line while the directory does
+      # not exist.
       def render_build
         [
           "-lib reflaxe.ruby",
@@ -435,6 +443,9 @@ module HXRuby
           "-cp #{@source_dir}",
           "--macro reflaxe.ruby.CompilerBootstrap.Start()",
           "--macro reflaxe.ruby.CompilerInit.Start()",
+          "# Compile the Haxe-authored Rails tests in test_haxe/ (bin/rails generate hxruby:test).",
+          "# Without this line a test that Main does not import is never compiled or run.",
+          "--macro include(\"test_haxe\")",
           "-main #{@main_class}",
           "",
         ].compact.join("\n")

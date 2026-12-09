@@ -1939,13 +1939,13 @@
       "snippet": "simplifyTemplateRubyIdentityBegin(reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(unwrapped)));"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::railsStatusArg::printInlineExpr::e2d433ba68::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::railsStatusArg::RubyASTPrinter.printExpr::8a6937ee62::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "railsStatusArg",
-      "token": "printInlineExpr",
+      "token": "RubyASTPrinter.printExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "case RailsStatusExpression(value): printInlineExpr(value);"
+      "snippet": "return status == null ? null : RubyASTPrinter.printExpr(status);"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::railsStoreKey::printInlineExpr::28aafc7b6f::1",

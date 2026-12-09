@@ -36,6 +36,17 @@ class RailsTestAssertionLowering {
 		}
 	}
 
+	/**
+		Rails' `stub_connection identifier: value` for `ChannelTestCase.stubConnection`.
+
+		A channel test has only a stub connection. A channel that reads an
+		identifier raises `NameError` unless the test sets it first, so the typed
+		test facade needs this native call.
+	**/
+	public static function stubConnection(identifier:String, value:RubyExpr):RubyExpr {
+		return RubyCallableCall(RubyLocal("self"), "stub_connection", [RubyKeywordArgument(identifier, value)]);
+	}
+
 	static function compileActionCable(name:String, params:Array<TypedExpr>, adapter:RailsTestAdapter, renderers:RailsTestAssertionRenderers):Null<RubyExpr> {
 		if (name != "assertBroadcasts" || params.length != 3) {
 			return null;

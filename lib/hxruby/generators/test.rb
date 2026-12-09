@@ -56,9 +56,27 @@ module HXRuby
 
       def run
         write(File.join(@haxe_dir, test_dir, "#{test_class}.hx"), render_test, kind: "haxe_test_source")
+        explain_uncompiled_test
       end
 
       private
+
+      # No app source imports a new test class, so Haxe compiles it only when
+      # the build includes its package. `hxruby:install` writes that line. A
+      # build file without it (an older install, or a hand-written one)
+      # compiles with no error and no test file, and `bin/rails test` then runs
+      # nothing for this test. Say so now, because nothing fails later.
+      def explain_uncompiled_test
+        build = File.join(@output_dir, "build.hxml")
+        return unless File.file?(build)
+
+        root_package = @package_name.split(".").first
+        return if File.read(build).match?(/include\(\s*["']#{Regexp.escape(root_package)}["']/)
+
+        puts "[rails:test] build.hxml does not include the #{root_package} package."
+        puts "[rails:test] Add the line `--macro include(\"#{root_package}\")` to build.hxml, or import #{test_package}.#{test_class} from the main class."
+        puts "[rails:test] Without one of them the compile passes, writes no test file, and bin/rails test does not run this test."
+      end
 
       def validate_static_options!
         raise Error, "Test name must use safe Rails path characters and no file extension" unless @test_name.match?(TEST_PATH_PATTERN)

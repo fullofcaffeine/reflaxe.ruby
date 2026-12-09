@@ -1,5 +1,6 @@
 package rails.test;
 
+import rails.action_cable.ConnectionIdentifier;
 import rails.action_cable.Stream;
 
 /**
@@ -14,6 +15,17 @@ import rails.action_cable.Stream;
 **/
 class ChannelTestCase<TParams, TPayload> {
 	public function new() {}
+
+	/**
+		Sets one identifier of the test connection, before `subscribe`.
+
+		A channel test has no real connection: Rails gives it a stub, and a
+		channel that reads `connection(identifier)` raises `NameError` until the
+		test sets the value. The identifier token carries the value type, and the
+		compiler emits Rails' own `stub_connection current_user: value`.
+	**/
+	@:railsActionCableTestStubConnection
+	public function stubConnection<TValue>(identifier:ConnectionIdentifier<TValue>, value:TValue):Void {}
 
 	@:railsActionCableTestSubscribe
 	@:native("subscribe")

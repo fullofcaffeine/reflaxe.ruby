@@ -11,6 +11,7 @@ const {
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_mailer");
@@ -116,7 +117,9 @@ for (const expected of [
   /format(?:__hx\d+)?\.html \{/,
   /self\.render\(template: "mailers\/user_mailer\/welcome", locals: \{message: locals_message(?:__hx\d+)?, name: locals_name(?:__hx\d+)?, product_name: locals_product_name(?:__hx\d+)?\}\)/,
   /format(?:__hx\d+)?\.text \{/,
-  /self\.render\(template: "mailers\/user_mailer\/welcome.text", locals: \{message: locals_message(?:__hx\d+)?, name: locals_name(?:__hx\d+)?, product_name: locals_product_name(?:__hx\d+)?\}\)/,
+  // The text part names the template without the format: inside format.text,
+  // Rails adds it. The name "welcome.text" raised ActionView::MissingTemplate.
+  /format(?:__hx\d+)?\.text \{ self\.render\(template: "mailers\/user_mailer\/welcome", locals: \{message: locals_message(?:__hx\d+)?, name: locals_name(?:__hx\d+)?, product_name: locals_product_name(?:__hx\d+)?\}\)/,
   /def welcome_from_params\(\)/,
   /email(?:__hx\d+)? = params\[:email\]/,
   /name(?:__hx\d+)? = params\[:name\]/,
@@ -298,10 +301,15 @@ if (bundleProbe.status !== 0) {
   }
 }
 
-stage("runtime mailer tests", () => run("bundle", ["exec", "rails", "test"], {
+// `-v` prints one line for each test. The lane requires a passing line for
+// every test of the app, because an exit status of 0 does not prove that
+// Rails ran them (see lib/rails-test-evidence.js).
+const railsTests = stage("runtime mailer tests", () => run("bundle", ["exec", "rails", "test", "-v"], {
   cwd: runtimeAppDir,
+  allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
+requireRailsRanTests({ label: "action-mailer", appDir: runtimeAppDir, output: `${railsTests.stdout}${railsTests.stderr}` });
 
 function compileActionMailer(targetDir, options = {}) {
   const args = [
@@ -503,6 +511,10 @@ function materializeRuntimeRailsApp() {
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
   copyTree(join(outputDir, "test", "mailers", "previews"), join(runtimeAppDir, "test", "mailers", "previews"));
 
+  // `bundle exec rails ...` finds the app through bin/rails. Without it the
+  // command prints the `rails new` usage text, exits with 0, and does nothing.
+  writeRailsCommandFiles(runtimeAppDir);
+
   writeFile("Gemfile", `source "https://rubygems.org"
 
 gem "rails", "8.1.4.1"
@@ -563,7 +575,8 @@ class UserMailerTest < ActiveSupport::TestCase
 
     inline_attachment = mail.attachments["welcome.csv"]
     assert inline_attachment
-    assert_equal "inline", inline_attachment.content_disposition
+    # Mail writes the file name after the disposition type.
+    assert_equal "inline; filename=welcome.csv", inline_attachment.content_disposition
     assert_equal "text/csv", inline_attachment.mime_type
     assert_includes inline_attachment.body.decoded, "Ada,Typed RailsHx mailers are ready."
   end

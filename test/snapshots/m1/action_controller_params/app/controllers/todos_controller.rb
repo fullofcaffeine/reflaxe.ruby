@@ -62,7 +62,7 @@ class TodosController < ApplicationController
   end
   def runtime_named_status()
     status_name = "ok"
-    self.render(plain: "runtime named status", status: status_name)
+    self.render(plain: "runtime named status", status: status_name.to_sym())
   end
   def dynamic_permit()
     dynamic_name = "metadata"

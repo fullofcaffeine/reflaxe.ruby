@@ -6,11 +6,18 @@ const {
 } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { requireRailsRanTests } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const appDir = join(root, "examples", "todoapp_rails", "build", "rails");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 let currentStage = "startup";
+// Haxe-authored tests (`src/test_haxe/**`). They must be in the materialized
+// app, and the request-tests stage requires that Rails ran every test in them.
+const haxeAuthoredTestFiles = [
+  "test/generated/models/todo_haxe_test.rb",
+  "test/generated/controllers/todos_haxe_request_test.rb",
+];
 
 // This lane proves that Rails consumes the generated todoapp. `todoapp.js compile` is its only input:
 // it compiles the Haxe server and client sources and materializes build/rails from scratch.
@@ -39,10 +46,7 @@ stage("ruby syntax", () => syntaxCheck([
   "test/models/user_test.rb",
   "test/models/chat_message_test.rb",
   "test/controllers/todos_controller_test.rb",
-  // Haxe-authored tests (`src/test_haxe/**`). They must be in the materialized
-  // app, or `rails test` does not run them.
-  "test/generated/models/todo_haxe_test.rb",
-  "test/generated/controllers/todos_haxe_request_test.rb",
+  ...haxeAuthoredTestFiles,
 ]));
 stage("template materialization", () => viewContentCheck("app/views/todos/index.html.erb", [
   "RailsHx sample",
@@ -141,10 +145,20 @@ stage("migration after rollback", () => run("bundle", ["exec", "rails", "db:migr
   cwd: appDir,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
-stage("request tests", () => run("bundle", ["exec", "rails", "test"], {
+// `-v` prints one line for each test. The lane requires a passing line for
+// every test of the app, the Haxe-authored ones included (see
+// lib/rails-test-evidence.js).
+const requestTests = stage("request tests", () => run("bundle", ["exec", "rails", "test", "-v"], {
   cwd: appDir,
+  allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
+requireRailsRanTests({
+  label: "rails-integration",
+  appDir,
+  requiredFiles: haxeAuthoredTestFiles,
+  output: `${requestTests.stdout}${requestTests.stderr}`,
+});
 
 // Runs Ruby inside the generated app. The script uses the database connection directly because the
 // schema is only partly migrated at this point.

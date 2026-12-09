@@ -311,6 +311,11 @@ function generatedMailerCompileSmoke() {
       "-main", "SmokeMain",
     ]);
     run("ruby", ["-c", join(output, "app", "mailers", "user_mailer.rb")]);
+    // The generated text view must compile to a `.text.erb` file, which is the
+    // template that Rails looks for inside `format.text`.
+    const mailerViews = join(output, "app", "views", "mailers", "user_mailer");
+    assert(existsSync(join(mailerViews, "welcome.html.erb")), "generated mailer did not compile its HTML template");
+    assert(existsSync(join(mailerViews, "welcome.text.erb")), "generated mailer did not compile its text template to welcome.text.erb");
     run("ruby", ["-c", join(output, "test", "mailers", "previews", "user_mailer_preview.rb")]);
   } finally {
     rmSync(temp, { force: true, recursive: true });

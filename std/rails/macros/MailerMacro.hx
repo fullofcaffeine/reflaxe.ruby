@@ -73,7 +73,7 @@ class MailerMacro {
 	public static macro function mailText<TLocals>(mailer:Expr, options:ExprOf<rails.action_mailer.MailOptions>,
 			template:ExprOf<rails.action_view.Template<TLocals>>, locals:ExprOf<TLocals>):Expr {
 		#if macro
-		var templatePath = extractTemplatePath(template);
+		var templatePath = formatBlockRenderPath(extractTemplatePath(template), "text");
 		validateLocalsObject(locals);
 		validateLocalsType(template, locals, "MailerMacro.mailText");
 		var railsLocals = railsLocalsObject(locals);
@@ -92,7 +92,7 @@ class MailerMacro {
 			textTemplate:ExprOf<rails.action_view.Template<TTextLocals>>, textLocals:ExprOf<TTextLocals>):Expr {
 		#if macro
 		var htmlTemplatePath = extractTemplatePath(htmlTemplate);
-		var textTemplatePath = extractTemplatePath(textTemplate);
+		var textTemplatePath = formatBlockRenderPath(extractTemplatePath(textTemplate), "text");
 		validateLocalsObject(htmlLocals);
 		validateLocalsObject(textLocals);
 		validateLocalsType(htmlTemplate, htmlLocals, "MailerMacro.mailMultipart html");
@@ -411,6 +411,21 @@ class MailerMacro {
 			case EConst(CString(value, _)): value;
 			case _: null;
 		}
+	}
+
+	/**
+		The template name for `render(template: ...)` inside a `format.<format>`
+		block of `mail`.
+
+		A text template is the file `welcome.text.erb`, and its render path is
+		`.../welcome.text`. Inside `format.text`, Rails already looks for the
+		`text` format and adds it to the name: `template: ".../welcome.text"`
+		makes Rails search for `welcome.text.text.erb` and raise
+		`ActionView::MissingTemplate`. So the format suffix is removed here.
+	**/
+	static function formatBlockRenderPath(renderPath:String, format:String):String {
+		var suffix = "." + format;
+		return StringTools.endsWith(renderPath, suffix) ? renderPath.substr(0, renderPath.length - suffix.length) : renderPath;
 	}
 
 	static function normalizeRenderPath(path:String):String {

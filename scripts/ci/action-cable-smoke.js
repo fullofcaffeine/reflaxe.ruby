@@ -12,6 +12,7 @@ const {
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { tmpdir } = require("node:os");
 
 const root = resolve(__dirname, "..", "..");
@@ -83,6 +84,7 @@ const channelTestRuby = readFileSync(join(outputDir, "test", "generated", "chann
 for (const expected of [
   /class TodosChannelHaxeTest < ActionCable::Channel::TestCase/,
   /tests TodosChannel/,
+  /self\.stub_connection\(current_user: \{"id" => 42\}\)/,
   /self\.subscribe\(\{"list_id" => "open"\}\)/,
   /self\.assert_has_stream\(\("todos:" \+ "open"\)\)/,
   /self\.assert_no_streams\(\)/,
@@ -174,6 +176,8 @@ for (const [main, expected] of [
   ["InvalidConnectionTestOwnerMain", /expects a class annotated with @:railsCableConnection/],
   ["InvalidConnectionTestRspecMain", /currently support only the rails\.minitest adapter/],
   ["InvalidConnectionTestValueMain", /String should be Int|Int should be String|Cannot unify/],
+  // `stubConnection` takes the value type of its identifier token.
+  ["InvalidChannelTestStubValueMain", /should be channels\.CurrentCableUser|has no field id|Cannot unify/],
 ]) {
   const result = compileActionCable(invalidChannelTestOutputDir, {
     classPath: invalidChannelTestSourceDir,
@@ -396,10 +400,23 @@ if (bundleProbe.status !== 0) {
   }
 }
 
-stage("runtime channel tests", () => run("bundle", ["exec", "rails", "test"], {
+// `-v` prints one line for each test. The lane requires a passing line for
+// every test of the app, and the Haxe-authored channel and connection tests
+// must be in the app (see lib/rails-test-evidence.js).
+const runtimeChannelTests = stage("runtime channel tests", () => run("bundle", ["exec", "rails", "test", "-v"], {
   cwd: runtimeAppDir,
+  allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
+requireRailsRanTests({
+  label: "action-cable",
+  appDir: runtimeAppDir,
+  requiredFiles: [
+    "test/generated/channels/application_cable_connection_haxe_test.rb",
+    "test/generated/channels/todos_channel_haxe_test.rb",
+  ],
+  output: `${runtimeChannelTests.stdout}${runtimeChannelTests.stderr}`,
+});
 
 console.log("[action-cable] OK");
 
@@ -821,6 +838,21 @@ function writeInvalidChannelTestFixtures() {
     "import channels.TodosChannel.TodoSubscriptionParams;",
     "import rails.test.ChannelTestCase;",
   ];
+  writeFileSync(join(invalidChannelTestSourceDir, "InvalidChannelTestStubValueMain.hx"), [
+    ...commonImports,
+    "import channels.ApplicationCableConnection;",
+    "@:railsChannelTest(channels.TodosChannel)",
+    "@:railsTest(\"channels/invalid_stub_value_test\")",
+    "class WrongStubValueTest extends ChannelTestCase<TodoSubscriptionParams, TodoBroadcast> {",
+    "\t@:test public function fails():Void {",
+    "\t\tstubConnection(ApplicationCableConnection.currentUser, \"not a user\");",
+    "\t}",
+    "}",
+    "class InvalidChannelTestStubValueMain {",
+    "\tstatic function main():Void { var owner:Class<WrongStubValueTest> = null; }",
+    "}",
+    "",
+  ].join("\n"));
   writeFileSync(join(invalidChannelTestSourceDir, "InvalidChannelTestContractMain.hx"), [
     ...commonImports,
     "@:railsChannelTest(channels.TodosChannel)",
@@ -929,6 +961,17 @@ end
 Rails.application.initialize!
 `);
 
+  // \`bundle exec rails test\` finds the app through bin/rails. Without the
+  // file the command prints the \`rails new\` usage text, exits with 0, and
+  // runs no test.
+  writeRailsCommandFiles(runtimeAppDir);
+
+  // The adapter that Rails writes for the test environment. The broadcast
+  // assertions (ActionCable::TestHelper) need it.
+  writeFile("config/cable.yml", `test:
+  adapter: test
+`);
+
   writeFile("test/test_helper.rb", `ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 require "rails/test_help"
@@ -943,6 +986,11 @@ require Rails.root.join("app/channels/todos_channel")
 class TodosChannelTest < ActionCable::Channel::TestCase
   tests TodosChannel
 
+  # The generated channel reads the connection identifier current_user.
+  setup do
+    stub_connection current_user: {"id" => 42}
+  end
+
   test "subscribes to the typed stream" do
     subscribe list_id: "open"
 
@@ -951,12 +999,10 @@ class TodosChannelTest < ActionCable::Channel::TestCase
   end
 
   test "uses Rails connection stubs for identifier-backed channels" do
-    stub_connection current_user_id: 42
-
     subscribe list_id: "open"
 
-    assert_equal 42, connection.current_user_id
-    assert_includes connection.identifiers, :current_user_id
+    assert_equal({"id" => 42}, connection.current_user)
+    assert_includes connection.identifiers, :current_user
     assert_has_stream "todos:open"
   end
 

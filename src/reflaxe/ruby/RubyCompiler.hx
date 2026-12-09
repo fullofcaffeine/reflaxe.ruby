@@ -4154,6 +4154,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyMember(RubyCall(RubyLocal("self"), "connection", []), actionCableConnectionIdentifierName(params[0]));
 			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableTestReject") && params.length == 1):
 				RubyCallableCall(RubyLocal("self"), "assert_reject_connection", [], compileRubyBlockNode(params[0]));
+			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableTestStubConnection") && params.length == 2):
+				RailsTestAssertionLowering.stubConnection(actionCableConnectionIdentifierName(params[0]), compileExpr(params[1]));
 			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableTestSubscribe") && params.length == 1):
 				RubyCall(RubyLocal("self"), "subscribe", [actionCableTestSubscriptionParams(params[0])]);
 			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableParam") && params.length == 1):
@@ -4819,17 +4821,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function railsStatusArg(expr:TypedExpr):Null<String> {
-		return switch (RailsCallArgumentPlan.classifyStatus(expr)) {
-			case RailsStatusSymbol(name): rubySymbolLiteral(name);
-			case RailsStatusExpression(value): printInlineExpr(value);
-			case null: null;
-		}
+		var status = compileRailsStatusArg(expr);
+		return status == null ? null : RubyASTPrinter.printExpr(status);
 	}
 
-	static function compileRailsStatusArg(expr:TypedExpr):Null<RubyExpr> {
-		return switch (RailsCallArgumentPlan.classifyStatus(expr)) {
+	static function compileRailsStatusArg(expr:TypedExpr, ?typed:TypedExpr):Null<RubyExpr> {
+		return switch (typed == null ? RailsCallArgumentPlan.classifyStatus(expr) : RailsCallArgumentPlan.classifyStatusValue(expr, typed)) {
 			case RailsStatusSymbol(name): RubySymbol(name);
-			case RailsStatusExpression(value): compileExpr(value);
+			case RailsStatusExpression(value): RubyCall(compileExpr(value), "to_sym", []);
 			case null: null;
 		}
 	}
@@ -5822,7 +5821,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 		}
 		if (fieldName == "status") {
-			var status = compileRailsStatusArg(source);
+			var status = compileRailsStatusArg(source, expr);
 			if (status != null) {
 				return status;
 			}

@@ -73,6 +73,8 @@ try {
     "generated request spec uses typed request helpers",
   ]);
 
+  expectUncompiledTestHint();
+
   expectFile("src_haxe/views/controllers/todos/CardView.hx", [
     "package views.controllers.todos;",
     "typedef CardLocals = {",
@@ -329,6 +331,32 @@ function expectFile(relative, snippets) {
     if (!content.includes(snippet)) {
       fail(`${relative} missing expected snippet: ${snippet}`);
     }
+  }
+}
+
+// A generated test that no source imports is compiled only when build.hxml
+// includes its package. Without the line the compile passes and writes no test
+// file, so `bin/rails test` runs nothing for it. Nothing fails later, so the
+// generator must say it. With the line (written by hxruby:install) it is quiet.
+// The proof that Rails runs such a test is in rails-app-generator-smoke.js.
+function expectUncompiledTestHint() {
+  const appDir = mkdtempSync(join(tmpdir(), "railshx-test-hint."));
+  try {
+    const generate = (name) => run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "test.rb"), name, "--output", appDir]);
+    writeFileSync(join(appDir, "build.hxml"), "-cp src_haxe\n-main Main\n");
+    const withoutInclude = generate("models/first");
+    if (!withoutInclude.stdout.includes('Add the line `--macro include("test_haxe")` to build.hxml') || !withoutInclude.stdout.includes("import test_haxe.models.FirstHaxeTest")) {
+      process.stdout.write(withoutInclude.stdout);
+      fail("hxruby:test did not explain that build.hxml does not compile the new test");
+    }
+    writeFileSync(join(appDir, "build.hxml"), '-cp src_haxe\n--macro include("test_haxe")\n-main Main\n');
+    const withInclude = generate("models/second");
+    if (withInclude.stdout.includes("[rails:test]")) {
+      process.stdout.write(withInclude.stdout);
+      fail("hxruby:test printed the build.hxml hint for a build that includes test_haxe");
+    }
+  } finally {
+    rmSync(appDir, { force: true, recursive: true });
   }
 }
 

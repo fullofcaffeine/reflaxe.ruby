@@ -32,6 +32,10 @@ for (const expected of ['"rooms:updates"', '"room-rows"', '"rooms/row"', '"legac
 if (/class RoomContract|RoomContract\./.test(rubySource)) {
   fail("Declaration-only Hotwire contract leaked a runtime RoomContract wrapper.");
 }
+// Text contract by design: this compiler fixture has no Rails app, and its
+// test body (`assert_broadcasts(..., 1) { nil }`) cannot pass in Rails. Rails
+// runs a real typed `assertBroadcasts` test in the todoapp
+// (test/generated/controllers/todos_haxe_request_test.rb, test:rails-integration).
 const broadcastTest = readFileSync(
   join(rubyOutput, "test", "generated", "controllers", "hotwire_broadcast_request_test.rb"),
   "utf8",

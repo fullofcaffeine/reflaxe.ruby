@@ -11,6 +11,7 @@ const {
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_controller_params");
@@ -121,7 +122,9 @@ for (const expected of [
   /self\.render\(plain: "runtime ok", status: :ok\)/,
   /def runtime_named_status\(\)/,
   /status_name(?:__hx\d+)? = "ok"/,
-  /self\.render\(plain: "runtime named status", status: status_name(?:__hx\d+)?\)/,
+  // A runtime status name must become a Symbol: Rails reads a String status
+  // through String#to_i, and "ok" then answers with the HTTP status 0.
+  /self\.render\(plain: "runtime named status", status: status_name(?:__hx\d+)?\.to_sym\(\)\)/,
   /def dynamic_permit\(\)/,
   /dynamic_name(?:__hx\d+)? = "metadata"/,
   /dynamic_attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[\{dynamic_name(?:__hx\d+)?\.to_sym\(\) => \[:source\]\}\]\)/,
@@ -428,10 +431,15 @@ if (bundleProbe.status !== 0) {
     process.exit(0);
   }
 }
-run("bundle", ["exec", "rails", "test"], {
+// `-v` prints one line for each test. The lane requires a passing line for
+// every test of the app, because an exit status of 0 does not prove that
+// Rails ran them (see lib/rails-test-evidence.js).
+const railsTests = run("bundle", ["exec", "rails", "test", "-v"], {
   cwd: runtimeAppDir,
+  allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 });
+requireRailsRanTests({ label: "action-controller-params", appDir: runtimeAppDir, output: `${railsTests.stdout}${railsTests.stderr}` });
 
 function compileWithFirstAvailableReflaxe(options = {}) {
   // A present vendored compiler is authoritative. Falling through after a local
@@ -729,6 +737,10 @@ function materializeRuntimeRailsApp() {
   rmSync(runtimeAppDir, { force: true, recursive: true });
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
 
+  // `bundle exec rails ...` finds the app through bin/rails. Without it the
+  // command prints the `rails new` usage text, exits with 0, and does nothing.
+  writeRailsCommandFiles(runtimeAppDir);
+
   writeFile("Gemfile", `source "https://rubygems.org"
 
 gem "rails", ">= 7.0"
@@ -743,6 +755,8 @@ module ActionControllerParamsRuntime
     config.load_defaults 7.0
     config.eager_load = false
     config.root = File.expand_path("..", __dir__)
+    # The setting of config/environments/test.rb in a generated Rails app.
+    config.action_controller.allow_forgery_protection = false
   end
 end
 `);
@@ -763,9 +777,15 @@ end
 end
 `);
 
+  // The generated controller names ActiveRecord::RecordNotFound, so the app
+  // loads ActiveRecord, but it has no database. rails/test_help would set up
+  // fixtures and fail with ActiveRecord::ConnectionNotDefined, so the helper
+  // loads only the request-test parts.
   writeFile("test/test_helper.rb", `ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
-require "rails/test_help"
+require "active_support/testing/autorun"
+require "active_support/test_case"
+require "action_dispatch/testing/integration"
 `);
 
   writeFile("test/controllers/action_controller_params_runtime_test.rb", `require "test_helper"
