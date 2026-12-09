@@ -125,6 +125,13 @@ for (const expected of [
   // A runtime status name must become a Symbol: Rails reads a String status
   // through String#to_i, and "ok" then answers with the HTTP status 0.
   /self\.render\(plain: "runtime named status", status: status_name(?:__hx\d+)?\.to_sym\(\)\)/,
+  // The same rule for redirect_to and head: a Status from a method parameter
+  // or from Status.named(runtimeName) is a String, and must reach Rails as a Symbol.
+  /self\.redirect_with_status\("see_other"\)/,
+  /def redirect_with_status\(status\)\n\s+self\.redirect_to\("\/runtime", status: status\.to_sym\(\)\)/,
+  /self\.redirect_to\(action: "index", status: status_name(?:__hx\d+)?\.to_sym\(\)\)/,
+  /def head_with_status\(status\)\n\s+self\.head\(status\.to_sym\(\)\)/,
+  /self\.head\(status_name(?:__hx\d+)?\.to_sym\(\)\)/,
   /def dynamic_permit\(\)/,
   /dynamic_name(?:__hx\d+)? = "metadata"/,
   /dynamic_attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[\{dynamic_name(?:__hx\d+)?\.to_sym\(\) => \[:source\]\}\]\)/,
@@ -769,6 +776,11 @@ Rails.application.initialize!
   writeFile("config/routes.rb", `Rails.application.routes.draw do
   get "/runtime", to: "todos#runtime_ok"
   get "/runtime-named-status", to: "todos#runtime_named_status"
+  get "/runtime-redirect-status", to: "todos#runtime_redirect_status"
+  get "/runtime-redirect-options-status", to: "todos#runtime_redirect_options_status"
+  get "/runtime-head-status", to: "todos#runtime_head_status"
+  get "/runtime-head-named-status", to: "todos#runtime_head_named_status"
+  get "/todos", to: "todos#index"
   post "/dynamic-permit", to: "todos#dynamic_permit"
 end
 `);
@@ -803,6 +815,36 @@ class ActionControllerParamsRuntimeTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal "runtime named status", response.body
+  end
+
+  # A String status makes Rack answer with the HTTP status 0, so each test
+  # below asserts the exact status code, not only a response class.
+  test "redirect_to accepts a Status passed through a method parameter" do
+    get "/runtime-redirect-status"
+
+    assert_equal 303, response.status
+    assert_redirected_to "/runtime"
+  end
+
+  test "redirect_to options accept a runtime named Status" do
+    get "/runtime-redirect-options-status"
+
+    assert_equal 301, response.status
+    assert_redirected_to "/todos"
+  end
+
+  test "head accepts a Status passed through a method parameter" do
+    get "/runtime-head-status"
+
+    assert_equal 204, response.status
+    assert_equal "", response.body
+  end
+
+  test "head accepts a runtime named Status" do
+    get "/runtime-head-named-status"
+
+    assert_equal 202, response.status
+    assert_equal "", response.body
   end
 
   test "dynamic PermitSpec key preserves nested strong-params behavior" do

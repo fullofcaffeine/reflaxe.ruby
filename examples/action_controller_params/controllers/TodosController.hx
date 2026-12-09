@@ -140,6 +140,36 @@ class TodosController extends rails.action_controller.Base {
 		render({plain: "runtime named status", status: Status.named(statusName)});
 	}
 
+	// A `Status` passed through a method parameter, a local, or
+	// `Status.named(runtimeName)` is a runtime String in Haxe. Each Rails call
+	// below must still receive a Symbol (`status.to_sym()`): Rack reads a String
+	// status through `String#to_i`, and the response then has the HTTP status 0.
+	public function runtimeRedirectStatus() {
+		redirectWithStatus(Status.seeOther);
+	}
+
+	public function runtimeRedirectOptionsStatus() {
+		var statusName = "moved_permanently";
+		redirectToOptions({action: "index", status: Status.named(statusName)});
+	}
+
+	public function runtimeHeadStatus() {
+		headWithStatus(Status.noContent);
+	}
+
+	public function runtimeHeadNamedStatus() {
+		var statusName = "accepted";
+		head(Status.named(statusName));
+	}
+
+	function redirectWithStatus(status:Status):Void {
+		redirectToLocation("/runtime", {status: status});
+	}
+
+	function headWithStatus(status:Status):Void {
+		head(status);
+	}
+
 	/** Exercises the low-level dynamic-key extern; canonical app code uses ParamsMacro. **/
 	public function dynamicPermit() {
 		var dynamicName = "metadata";

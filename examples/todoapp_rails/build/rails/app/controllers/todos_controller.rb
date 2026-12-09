@@ -6,7 +6,7 @@ require_relative "../lib/railshx/runtime/hxruby/core"
 class TodosController < ApplicationController
   before_action :authenticate_user!
   def index()
-    self.render_board(current_user(), Todo.new())
+    self.render_board(current_user(), Todo.new(), "ok")
   end
   def create()
     current_user = current_user()
@@ -14,7 +14,7 @@ class TodosController < ApplicationController
     attrs = attrs.merge(user_id: current_user.id)
     todo = Todo.new(attrs)
     if (!todo.save())
-      self.render_board_unprocessable(current_user, todo)
+      self.render_board(current_user, todo, "unprocessable_entity")
       return
     end
     self.respond_to do |format|
@@ -50,15 +50,10 @@ class TodosController < ApplicationController
     label = ((path == nil) ? "root" : path)
     self.send_data((("RailsHx file route: " + (label || "null")) + "\n"), filename: "todoapp-route.txt", type: "text/plain", disposition: "inline", status: :ok)
   end
-  def render_board(current_user, form_todo)
+  def render_board(current_user, form_todo, status)
     todos = Todo.open_for(current_user.id).to_a()
     chat_messages = ChatMessage.latest().to_a()
-    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: current_user, form_todo: form_todo}, layout: "application")
-  end
-  def render_board_unprocessable(current_user, form_todo)
-    todos = Todo.open_for(current_user.id).to_a()
-    chat_messages = ChatMessage.latest().to_a()
-    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: current_user, form_todo: form_todo}, layout: "application", status: :unprocessable_entity)
+    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: current_user, form_todo: form_todo}, layout: "application", status: status.to_sym())
   end
   def param_id()
     raw = self.params()[:id]

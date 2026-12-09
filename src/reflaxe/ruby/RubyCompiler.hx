@@ -4813,8 +4813,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileActionControllerResponseCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
 			case TField(target, access) if (fieldAccessRawName(access) == "head" && params.length == 1):
-				var status = railsStatusArg(params[0]);
-				status == null ? null : RubyCall(compileExpr(target), "head", [RubyRawExpr(status)]);
+				// `Status.named(runtime)` is inline: only the written argument keeps the `Status` type.
+				var status = compileRailsStatusArg(unwrapRubyCarrier(params[0]), params[0]);
+				status == null ? null : RubyCall(compileExpr(target), "head", [status]);
 			case _:
 				null;
 		}

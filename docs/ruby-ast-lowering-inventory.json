@@ -391,15 +391,6 @@
       "snippet": "return RubyRawExpr(printInlineExpr(params[0]) + \".merge(\" + RubyNaming.toMethodName(field) + \": \" + printInlineExpr(params[2]) + \")\");"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerResponseCall::RubyRawExpr::d1737f47ac::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerResponseCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "status == null ? null : RubyCall(compileExpr(target), \"head\", [RubyRawExpr(status)]);"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::RubyRawExpr::ed58d7a234::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileActionControllerStoreCall",
