@@ -38,9 +38,12 @@ snapshot-backed steps.
 | Cross-model association option checks: `inverseOf`, `source`, and a has-many/has-one `foreignKey` against the other model's metadata | Existing `rails.RailsAssociationValidator`; `RubyCompiler` calls it once per emitted model. Options of the declaring model stay in `rails.macros.ModelMacro` | `test:active-record-model` positioned negative fixtures and the extern-target acceptance fixture |
 | Haxe std types in Rails output: candidate registry, reference scan, pruning, load initializer, and the `reflaxe.*` diagnostic | Existing `rails.RailsStdSupport`; `RubyCompiler` keeps only candidate isolation and the end-of-compile call | `test:rails-std-support` (file set, Ruby and Rails eager-load execution, negative fixture) and the `rails_std_support` snapshot |
 | Mailer classes and delivery lowering | `rails.RailsMailersCompiler` | `test:action-mailer`, mailer diagnostics, snapshots |
-| Jobs | `rails.RailsJobsCompiler` | `test:active-job`, snapshots |
-| ActionCable channels/connections | `rails.RailsCableCompiler` | `test:action-cable`, browser/live smoke where relevant, snapshots |
-| Routes DSL and route artifact emission | Existing `RailsRoutesExtractor` / `RailsRoutesEmitter` modules plus a compiler adapter | `test:routes-dsl`, `test:routes-generator`, route parity dogfood |
+| Job class macros: the `lifecycle` block and the legacy `@:queueAs`/`@:retryOn`/`@:discardOn` metadata | Existing `rails.RailsJobLifecycle`; `RubyCompiler` calls `lifecycleLines`, `metadataLines`, and `isLifecycleField` | `test:active-job` (generated job text and negative lifecycle fixtures), snapshots |
+| Job class emission, methods, and typed enqueue lowering | `rails.RailsJobsCompiler` | `test:active-job`, snapshots |
+| ActionCable connection `identifiers` block and its `identified_by` lines | Existing `rails.RailsCableConnectionIdentifiers`; `RubyCompiler` passes the two identifier rules in and calls `lines` and `isInternalField` | `test:action-cable`, snapshots |
+| ActionCable channel/connection class emission and call lowering | `rails.RailsCableCompiler` | `test:action-cable`, browser/live smoke where relevant, snapshots |
+| Typed-literal, metadata, type-name, and symbol-literal readers shared by the root and the Rails services | Existing `compiler.RubyMetadataLiterals` and `ast.RubySymbolLiteral`; callers import the functions by name | Every gate that compiles: the helpers are on the path of all Rails and core lowering; `test:snapshots` proves byte-identical output |
+| `@:railsRoutes` marker walk, route file text, route manifest, and the duplicate route-file check | Existing `rails.RailsRoutesCompiler`, which calls `RailsRoutesExtractor`, `RailsRoutesEmitter`, and `RailsRouteManifest`; `RubyCompiler` calls `reset` and `prepare` and keeps the owned-file writes | `test:routes-dsl`, `test:routes-generator`, the `rails_routes_dsl` snapshot, `test:todoapp-rails`, route parity dogfood |
 | Migration options, typed operations, table and column checks, Ruby lines, and cross-migration order checks | Existing `rails.RailsMigrationsCompiler`; `RubyCompiler` calls `reset` and `prepare` and keeps the owned-file write | `test:migration-generator`, `test:migration-parser`, generated migration snapshots, `test:todoapp-rails`, and real Rails rollback |
 | Migration rollback policy | Existing `rails.RailsMigrationSafety`, called by `RailsMigrationsCompiler` | `test:migration-rollback-safety`, `test:migration-generator`, generated migration snapshots, and real Rails rollback |
 | Rails tests DSL lowering | `rails.RailsTestsCompiler` | `test:template-test-generator`, generated Rails test snapshots, negative DSL diagnostics |
@@ -151,16 +154,92 @@ The slice moved first because the measured coupling was small:
   compiler both use it.
 - The other five are small pure helpers with other users in the root:
   `hasMeta`, `quoteRubyStringForCode`, `unwrapTypedExpr`, `typedStringLiteral`,
-  and `metadataStringLiteral`. The service has private copies, as
-  `RailsMailerPreviewArtifacts` does for its helpers. A shared typed-literal
-  helper module can replace both copies in a later slice.
+  and `metadataStringLiteral`. The service first had private copies. The
+  shared-helper slice below replaced all of them except
+  `quoteRubyStringForCode`.
 
 The measurement script walks the class members of `RubyCompiler.hx`, selects a
 set by name, and reports references across the boundary in both directions.
-The same measurement shows the next uncoupled slice: the `@:railsRoutes` DSL
-parsing (11 functions, about 445 lines) calls only `staticCallInfo` and
-`unwrapTypedExpr`, and the root calls only `railsRoutesField` and
-`railsRouteDecls`.
+Each later slice was measured again with that script before it moved.
+
+The routes slice moves the `@:railsRoutes` marker walk into
+`RailsRoutesCompiler`: the `routes` field checks, the `RouteDecl` and
+`RouteTarget` marker readers, the literal readers, the route file text, the
+manifest call, and the duplicate route-file registry. The move is mechanical
+and the generated routes, manifest, and diagnostics are byte-identical.
+
+- The slice was 11 functions and 434 lines.
+- The root called two slice functions, `railsRoutesField` and
+  `railsRouteDecls`, both from `emitRailsRoutesArtifact`. The root now calls
+  `reset` and `prepare`, and keeps `normalizeGeneratedText` and the two
+  owned-file writes.
+- The slice called two root members, `unwrapTypedExpr` and `staticCallInfo`.
+  Both are pure. No model metadata is needed, so the constructor takes no
+  argument.
+- The root no longer imports `RailsRouteDecl`, `RailsRouteTarget`,
+  `RailsRouteManifest`, `RailsRoutesExtractor`, or `RailsRoutesEmitter`. The
+  guard rejects their return.
+
+The shared-helper slice removes the private copies that the routes slice
+would otherwise have added again. `compiler.RubyMetadataLiterals` holds
+`unwrapTypedExpr`, `typedStringLiteral`, `metadataStringLiteral`, `hasMeta`,
+`metaStringValue`, `metaStringParam`, `fullTypeName`, and `staticCallInfo`.
+`ast.RubySymbolLiteral` holds `rubySymbolLiteral` and its identifier checks.
+The function text is the root text, unchanged. The modules are not in the
+`rails` package because the core lowering uses the same helpers.
+
+- The root deleted its 12 copies and imports the functions by name, so its
+  call sites are unchanged.
+- `RailsMigrationsCompiler` and `RailsRoutesCompiler` deleted their copies.
+- `RailsTestArtifacts` and `RailsMailerPreviewArtifacts` deleted
+  `metadataStringParam` and `fullTypeName`. They import `metaStringParam`
+  under the old local name.
+- `RailsCallArgumentPlan`, `RailsMigrationSafety`,
+  `RailsTemplateExpressionLowering`, `RailsTemplateStatementPolicy`, and
+  `RailsTemplateSinkPolicy` deleted five identical `unwrap` functions. They
+  import `unwrapTypedExpr` under the name `unwrap`.
+- Copies that stay: `quoteRubyStringForCode` (a one-line call of
+  `RubyStringLiteral.quote`) in the root and in `RailsMigrationsCompiler`;
+  `isSafeRubyConstantPath` in the root and in `RailsJobLifecycle`; the
+  `RailsCallArgumentPlan.fullTypeName(classType)` variant, which has a
+  different signature; the stricter `rubySymbolLiteral` of
+  `RailsRoutesEmitter`; and the symbol rule inside `RubyASTPrinter`.
+
+The declaration slice moves two declaration DSLs. Both are mechanical moves
+with byte-identical output and diagnostics.
+
+- `RailsJobLifecycle` holds the job `lifecycle` block and the legacy job
+  metadata: 14 functions and 219 lines. The root called three of them, all
+  from `compileRailsJobImpl`. The slice called `unwrapTypedExpr`,
+  `fullTypeName`, `metaStringValue`, and `rubySymbolLiteral`, which are now
+  shared, and `isSafeRubyConstantPath`, a one-line check that it copies. The
+  module is static and has no state.
+- `RailsCableConnectionIdentifiers` holds the connection `identifiers` block:
+  6 functions and 72 lines. The root called two of them, both from
+  `compileRailsCableConnectionImpl`. The slice called two root members that
+  connection method bodies also use: `isActionCableConnectionIdentifierType`
+  and `actionCableConnectionIdentifierName`. The second one can print an
+  expression, so it stays in the root. The root passes both in as
+  `RailsCableConnectionIdentifierFacts`.
+
+## Remaining Slices By Measured Coupling
+
+- **Controller lifecycle:** 13 functions and 188 lines. It has the widest
+  entry surface. `compileRailsControllerImpl` calls
+  `railsControllerLifecycleLines` and `isRailsControllerLifecycleField`, and
+  `protectedControllerFiltersByAction` calls four more
+  (`railsControllerLifecycleField`, `railsControllerLifecycleEntries`,
+  `railsControllerLifecycleDecl`, `railsLifecycleCoversAction`). The slice
+  calls `railsControllerForgeryProtectionOptions` and
+  `isRubyBangOrPredicateMethodName` in the root. A move must first give the
+  filter-coverage check a typed declaration record instead of the four
+  parsing functions.
+- **The ActionCable identifier rules:** `actionCableConnectionIdentifierName`
+  and its owner checks can follow `RailsCableConnectionIdentifiers` when the
+  cable call lowering moves, because that function prints an expression.
+- The Turbo, ActionView/HHX, controller, ActiveRecord, mailer, and test
+  slices in the Extraction Order list all call expression lowering. Measure
+  each one again before a move.
 
 ## Dependency And Root-Growth Guard
 
@@ -168,8 +247,8 @@ Run `npm run test:ruby-compiler-decomposition` to enforce the extraction
 boundary. The guard requires the documented service modules and typed root
 delegation, rejects any Rails service dependency back on `RubyCompiler`, blocks
 reintroduction of moved helpers, and caps both root lines and root function
-count at the post-extraction values. The current exact ceilings are 10,833
-lines and 643 functions. The same guard enforces the one-way, no-raw/no-printer
+count at the post-extraction values. The current exact ceilings are 9,962
+lines and 600 functions. The same guard enforces the one-way, no-raw/no-printer
 contracts for target-neutral `RubyReferenceLowering` and Rails-owned
 `RailsActiveRecordResultLowering`. Those ceilings should
 move downward as later slices land; raising them requires an explicit reviewed
@@ -187,6 +266,20 @@ The migration compiler slice then lowered the root from 14,485 lines and 771
 functions to 10,833 lines and 643 functions. The guard also requires the
 `RailsMigrationsCompiler` contract, rejects a general expression lowering call
 or static mutable state in it, and blocks the moved helpers from the root.
+
+The three slices after it lowered the root as follows. The guard requires the
+contract of each new module and blocks every moved function from the root.
+
+| Slice | Root lines | Root functions |
+| --- | --- | --- |
+| Before | 10,833 | 643 |
+| Routes (`RailsRoutesCompiler`) | 10,351 | 632 |
+| Shared helpers (`RubyMetadataLiterals`, `RubySymbolLiteral`) | 10,267 | 620 |
+| Job lifecycle and cable identifiers | 9,962 | 600 |
+
+The guard also rejects a private copy of a shared helper in any Rails
+service, and it requires the shared helpers to stay pure: no diagnostics, no
+static mutable state, and no dependency on the root.
 
 ## Per-Step Regression Contract
 

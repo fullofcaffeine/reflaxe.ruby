@@ -6,9 +6,8 @@ import haxe.macro.Expr.Position;
 
 /**
 	Route IR validation that sits between typed Haxe marker extraction and Rails
-	emission. The typed-expression walk still lives in `RubyCompiler` for now, but
-	cross-route checks belong here so route semantics can grow outside the
-	compiler core.
+	emission. `RailsRoutesCompiler` owns the typed-expression walk; cross-route
+	checks belong here so route semantics can grow outside the compiler core.
 **/
 class RailsRoutesExtractor {
 	public static function validateTopLevel(decls:Array<RailsRouteDecl>):Void {

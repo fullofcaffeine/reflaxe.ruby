@@ -7,6 +7,7 @@ import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 
 /**
 	Fail-closed policy for HTML sinks that ERB escaping does not protect.
@@ -544,13 +545,6 @@ class RailsTemplateSinkPolicy {
 				var init = fieldRef.get().expr();
 				init == null ? null : staticString(init);
 			case _: null;
-		}
-	}
-
-	static function unwrap(expr:TypedExpr):TypedExpr {
-		return switch (expr.expr) {
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _): unwrap(inner);
-			case _: expr;
 		}
 	}
 }

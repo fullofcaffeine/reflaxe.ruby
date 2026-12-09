@@ -322,13 +322,15 @@ Public DSL files:
 
 Compiler implementation files:
 
+- `src/reflaxe/ruby/rails/RailsRoutesCompiler.hx`
 - `src/reflaxe/ruby/rails/RailsRoutesExtractor.hx`
 - `src/reflaxe/ruby/rails/RailsRoutesEmitter.hx`
 - `src/reflaxe/ruby/rails/RailsRouteManifest.hx`
 
-`RubyCompiler` detects `@:railsRoutes`, requires Rails mode, extracts the
-`static final routes` declaration, emits `config/routes.rb`, emits the route
-manifest `.railshx/routes.haxe.json`, records both artifacts in
+`RubyCompiler` detects `@:railsRoutes` and calls `RailsRoutesCompiler`. That
+module requires Rails mode, extracts the `static final routes` declaration,
+and returns the text of `config/routes.rb` and of the route manifest
+`.railshx/routes.haxe.json`. `RubyCompiler` writes both files, records them in
 `.railshx/manifest.json`, and suppresses generation of a Ruby class for the
 declaration host. The route marker calls are compiler carriers, not a runtime
 routing library.

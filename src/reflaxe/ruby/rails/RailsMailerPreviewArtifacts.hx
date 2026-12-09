@@ -6,6 +6,8 @@ import haxe.macro.Expr;
 import haxe.macro.Type.ClassType;
 import reflaxe.data.ClassFuncData;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam as metadataStringParam;
 
 typedef RailsMailerPreviewArtifactPlan = {
 	var outputPath:String;
@@ -76,24 +78,6 @@ class RailsMailerPreviewArtifacts {
 		}
 		lines.push("end");
 		return lines;
-	}
-
-	static function metadataStringParam(meta:Null<haxe.macro.Type.MetaAccess>, name:String, index:Int):Null<String> {
-		if (meta == null || meta.extract == null) {
-			return null;
-		}
-		var entries = meta.extract(name);
-		if (entries.length == 0 || entries[0].params == null || entries[0].params.length <= index) {
-			return null;
-		}
-		return switch (entries[0].params[index].expr) {
-			case EConst(CString(value, _)) if (value.length > 0): value;
-			case _: null;
-		}
-	}
-
-	static function fullTypeName(pack:Array<String>, name:String):String {
-		return pack == null || pack.length == 0 ? name : pack.concat([name]).join(".");
 	}
 }
 #end

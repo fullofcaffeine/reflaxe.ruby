@@ -8,6 +8,8 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam as metadataStringParam;
 
 typedef RailsTestArtifactPlan = {
 	var outputPath:String;
@@ -279,24 +281,6 @@ class RailsTestArtifacts {
 			cursor = superClass.superClass;
 		}
 		return false;
-	}
-
-	static function metadataStringParam(meta:Null<haxe.macro.Type.MetaAccess>, name:String, index:Int):Null<String> {
-		if (meta == null || meta.extract == null) {
-			return null;
-		}
-		var entries = meta.extract(name);
-		if (entries.length == 0 || entries[0].params == null || entries[0].params.length <= index) {
-			return null;
-		}
-		return switch (entries[0].params[index].expr) {
-			case EConst(CString(value, _)) if (value.length > 0): value;
-			case _: null;
-		}
-	}
-
-	static function fullTypeName(pack:Array<String>, name:String):String {
-		return pack == null || pack.length == 0 ? name : pack.concat([name]).join(".");
 	}
 }
 #end
