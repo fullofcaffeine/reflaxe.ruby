@@ -74,11 +74,19 @@ missing, malformed, or unknown versions before write or cleanup. There is no
 generic migration engine because no v2 exists; a future schema change must add
 the concrete migrator, backup behavior, and rollback fixture it actually needs.
 
-Manifest-owned generated files are disposable outputs of Haxe/HHX source.
+The manifest lists two types of file, and the entry's `source` says which one
+it is. Files that a generator wrote once (Haxe/HHX sources, `.hxml` files,
+`.haxerc`, `AGENTS.md`, `CLAUDE.md`, docs) are scaffolds: the app author owns
+them, `hxruby:check` does not report edits to them, and `hxruby:clean` keeps
+them. Compiler output is disposable output of Haxe/HHX source: `hxruby:check`
+reports a hand edit as drift, and `hxruby:clean` removes it. The rule reads the
+existing manifest fields, so manifests from earlier releases need no change.
+See [RailsHx Generated Artifact Ownership](railshx-generated-artifact-ownership.md#scaffolds-and-generated-output).
+
 Normal rewrite and `hxruby:clean` first verify recorded checksums so a local edit
 cannot be silently replaced or deleted. A generator's explicit `--force` can
-replace a changed output. To keep the edit as Rails-owned source, remove its
-manifest entry and generated header in the same reviewed change.
+replace a changed file. To keep an edited generated file as Rails-owned source,
+remove its manifest entry and generated header in the same reviewed change.
 
 Run the public-baseline rehearsal with:
 

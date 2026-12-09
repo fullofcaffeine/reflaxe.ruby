@@ -25,14 +25,16 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 14485;
-const MAX_ROOT_FUNCTIONS = 779;
+const MAX_ROOT_LINES = 10833;
+const MAX_ROOT_FUNCTIONS = 643;
 
 const requiredServices = [
   "RailsArtifactPaths.hx",
   "RailsActiveRecordResultLowering.hx",
   "RailsCallArgumentPlan.hx",
+  "RailsColumnInfo.hx",
   "RailsMailerPreviewArtifacts.hx",
+  "RailsMigrationsCompiler.hx",
   "RailsMigrationSafety.hx",
   "RailsMigrationSyntax.hx",
   "RailsRoutesEmitter.hx",
@@ -43,17 +45,33 @@ const requiredServices = [
 ];
 
 const forbiddenMovedFunctions = [
+  "appendRailsCreateTableMigration",
+  "metadataBoolLiteral",
+  "metadataStringArray",
   "normalizeRailsMailerPreviewPath",
   "normalizeRailsTestPath",
+  "railsBelongsToInfo",
   "railsMailerPreviewOutputPath",
+  "railsMigrationBody",
+  "railsMigrationConfig",
+  "railsMigrationForeignKeys",
+  "railsMigrationOperationInfo",
+  "railsMigrationOperations",
+  "railsMigrationValidationContext",
   "railsSpecOutputPath",
   "railsTestAdapter",
   "railsTestArtifactLines",
   "railsTestOutputPath",
   "railsTestRSpecType",
   "railsTestSuperclass",
+  "registerRailsMigration",
+  "typedBoolLiteral",
+  "typedIntLiteral",
+  "typedMigrationLiteralCode",
+  "typedStringDefaultLiteral",
   "validateRailsMailerPreviewMethod",
   "validateRailsMailerPreviewPath",
+  "validateRailsMigrationRegistry",
   "validateRailsSpecPath",
   "validateRailsTestPath",
 ];
@@ -245,14 +263,13 @@ for (const expected of [
   "RailsCallArgumentPlan.classifyStatus(expr)",
   "RailsCallArgumentPlan.classifyLocals(expr)",
   "import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;",
-  "import reflaxe.ruby.rails.RailsMigrationSafety;",
-  "import reflaxe.ruby.rails.RailsMigrationSyntax;",
+  "import reflaxe.ruby.rails.RailsMigrationsCompiler;",
   "import reflaxe.ruby.rails.RailsTestArtifacts;",
   "railsMailerPreviewArtifacts.prepare(classType, buildContext.railsMode)",
   "RailsMailerPreviewArtifacts.render(plan, body)",
-  "RailsMigrationSafety.requiresExplicitReversible(field.name, args.length)",
-  "RailsMigrationSafety.rejectMixedChangeTable(validationOperationCount, bodyLines.length, optionsExpr)",
-  "RailsMigrationSyntax.reversible(up, down)",
+  "new RailsMigrationsCompiler({tableName: railsModelTableName, columnInfo: railsColumnInfoFromField})",
+  "railsMigrations.reset();",
+  "railsMigrations.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
   "railsTestArtifacts.prepare(classType, buildContext.railsMode)",
   "RailsTestArtifacts.render(plan, body, railsTestIncludes(funcFields))",
 ]) {
@@ -406,6 +423,29 @@ if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(railsMigrationSyntax) || /RubyRaw(?:
   fail("RailsMigrationSyntax introduced an unsafe broad type or raw/print boundary");
 }
 
+// The migration compiler owns every `@:railsMigration` decision. It receives
+// model table names and column options through RailsMigrationModelMetadata and
+// returns Ruby text; the root keeps only the delegation and the file write.
+const railsMigrationCompiler = readFileSync(join(railsRoot, "RailsMigrationsCompiler.hx"), "utf8");
+for (const expected of [
+  "class RailsMigrationsCompiler",
+  "typedef RailsMigrationModelMetadata",
+  "typedef RailsMigrationArtifactPlan",
+  "public function reset():Void",
+  "public function prepare(classType:ClassType, varFields:Array<ClassVarData>, railsMode:Bool, source:String):Null<RailsMigrationArtifactPlan>",
+  "RailsMigrationSafety.requiresExplicitReversible(field.name, args.length)",
+  "RailsMigrationSafety.rejectMixedChangeTable(validationOperationCount, bodyLines.length, optionsExpr)",
+  "RailsMigrationSyntax.reversible(up, down)",
+]) {
+  if (!railsMigrationCompiler.includes(expected)) fail(`RailsMigrationsCompiler is missing owned migration contract: ${expected}`);
+}
+if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(railsMigrationCompiler) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(railsMigrationCompiler)) {
+  fail("RailsMigrationsCompiler introduced an unsafe broad type or raw/print boundary");
+}
+if (/\bcompileExpr\b|\bcompileStatement\b|\bstatic var\b/.test(railsMigrationCompiler)) {
+  fail("RailsMigrationsCompiler must not lower general expressions or hold static mutable state");
+}
+
 for (const service of ["RailsMailerPreviewArtifacts.hx", "RailsTestArtifacts.hx"]) {
   const source = readFileSync(join(railsRoot, service), "utf8");
   if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(source)) {
@@ -419,6 +459,7 @@ for (const expected of [
   "RailsActiveRecordResultLowering",
   "RailsCallArgumentPlan",
   "RailsMailerPreviewArtifacts",
+  "RailsMigrationsCompiler",
   "RailsMigrationSafety",
   "RailsRoutesEmitter",
   "RailsRoutesExtractor",

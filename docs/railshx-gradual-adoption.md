@@ -283,6 +283,28 @@ the verified Ruby diff. The application stays unchanged. The selected Ruby
 migration remains authoritative until a future recoverable, digest-bound
 ownership transfer succeeds.
 
+## Install Into An Existing App
+
+`bin/rails generate hxruby:install` is safe to run in an app that already has
+its own JavaScript, stylesheets, layout, routes, and agent files. It checks
+every target before it writes, so it either completes or writes nothing, and
+a second run changes nothing.
+
+- It never replaces a Rails-owned file, with or without `--force`.
+- `config/importmap.rb` gets two pins below a marker comment. No other
+  Rails-owned file is changed.
+- For `app/javascript/application.js`, `AGENTS.md`, and `CLAUDE.md` it prints
+  the line to add.
+- A Rails-owned `config/routes.rb` and `app/views/layouts/application.html.erb`
+  stay Rails-owned. The starter controller renders inside your layout, and you
+  add its route in Ruby.
+- It writes `config/initializers/railshx_autoload.rb`, the Zeitwerk wiring for
+  `app/lib/railshx/**`. You do not edit `config/application.rb`, and
+  `bin/rails zeitwerk:check` passes after the first compile.
+
+[Generator Workflows](railshx-generator-workflows.md#install) has the rule for
+each file.
+
 ## Generator Design
 
 RailsHx public generators are Ruby-native because they run inside Rails projects, package with the `hxruby` gem, and should feel like normal Rails tooling. Prefer `bin/rails generate hxruby:*` inside Rails apps. This mirrors the PhoenixHx split: host-app scaffolding is implemented as Mix tasks, while Haxe project creation is a separate bootstrap path.

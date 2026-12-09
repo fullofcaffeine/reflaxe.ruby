@@ -10,6 +10,7 @@ require "tempfile"
 require "digest"
 require "hxruby/compile_server"
 require "hxruby/development_watcher"
+require "hxruby/haxe_libraries"
 require "hxruby/generators/adopt"
 require "hxruby/generators/app"
 require "hxruby/generators/common"
@@ -141,7 +142,7 @@ module HXRuby
           check
         end
 
-        desc "Remove only manifest-owned RailsHx generated artifacts. ROOT=. by default"
+        desc "Remove only RailsHx compiler output listed in the manifest; keep scaffolded sources and config. ROOT=. by default; DRY_RUN=1 lists without deleting"
         task :clean do
           clean
         end
@@ -293,9 +294,32 @@ module HXRuby
       ENV.fetch("RAILS", "bin/rails")
     end
 
+    # Runs one direct `haxe` build. With plain Haxe, a `-lib` that only a
+    # `haxe_libraries/*.hxml` file can answer (the client libraries in the
+    # gem) is expanded first: see HXRuby::HaxeLibraries.
     def compile_haxe(hxml)
       env = { "HXRUBY_GEM_ROOT" => gem_root }
-      sh(env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", hxml].map(&:shellescape)).join(" "))
+      arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env))
+      command = env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", *arguments].map(&:shellescape)).join(" ")
+      sh(command) do |ok, status|
+        next if ok
+
+        explain_missing_haxe_libraries(hxml, status.exitstatus)
+        raise "Command failed with status (#{status.exitstatus}): [#{command}]"
+      end
+    end
+
+    # After a failed build, names each Haxe library that the toolchain cannot
+    # find and the command that installs it. The lix shim can stop with status
+    # 244 and no other output, so this must not depend on the compiler output.
+    def explain_missing_haxe_libraries(hxml, status)
+      environment = ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root)
+      HXRuby::HaxeLibraries.missing_library_help(hxml, root: Dir.pwd, environment: environment, status: status).each do |message|
+        warn "[hxruby] #{message}"
+      end
+    rescue StandardError
+      # The help is an addition to the build failure and must not replace it.
+      nil
     end
 
     # The compile server of the watch/dev commands for the server (Ruby)
@@ -317,7 +341,10 @@ module HXRuby
 
     def compile_haxe_through(server, hxml)
       result = server.compile
-      raise "haxe #{hxml} failed with status #{result.status}" unless result.success?
+      unless result.success?
+        explain_missing_haxe_libraries(hxml, result.status)
+        raise "haxe #{hxml} failed with status #{result.status}"
+      end
 
       result
     end
@@ -473,7 +500,8 @@ module HXRuby
       warnings << "Rails command is missing: #{rails_command}" unless File.executable?(rails_command) || executable_available?(rails_command)
       errors.concat(validate_json_file(".railshx/manifest.json", required: false))
       errors.concat(validate_json_file(ENV.fetch("HXRUBY_ROUTES_MANIFEST", ".railshx/routes.haxe.json"), required: false))
-      manifest_errors, manifest_warnings = diagnose_manifest_outputs(".railshx/manifest.json")
+      scaffold_notes = []
+      manifest_errors, manifest_warnings = diagnose_manifest_outputs(".railshx/manifest.json", notes: scaffold_notes)
       errors.concat(manifest_errors)
       warnings.concat(manifest_warnings)
       route_errors, route_warnings = diagnose_route_freshness(ENV.fetch("HXRUBY_ROUTES_MANIFEST", ".railshx/routes.haxe.json"))
@@ -490,6 +518,7 @@ module HXRuby
       info << "generated Ruby roots from #{hxml}: #{generated_roots.join(', ')}" unless generated_roots.empty?
       manifest_info = describe_manifest_provenance(".railshx/manifest.json")
       info << manifest_info if manifest_info
+      info.concat(scaffold_notes)
 
       generated_roots.each do |root|
         if unsafe_output_root?(root)
@@ -522,8 +551,11 @@ module HXRuby
 
     def clean
       root = ENV.fetch("ROOT", ".")
-      HXRuby::Generators::Common.clean_owned_outputs(root)
-      puts "[hxruby:clean] removed manifest-owned generated artifacts under #{File.expand_path(root)}"
+      dry_run = truthy?(ENV["DRY_RUN"])
+      removed = HXRuby::Generators::Common.clean_owned_outputs(root, dry_run: dry_run)
+      removed.each { |output| puts "[hxruby:clean] #{dry_run ? 'would remove' : 'removed'} #{output}" }
+      summary = "#{removed.length} generated output file#{removed.length == 1 ? '' : 's'} under #{File.expand_path(root)}; scaffolded sources and config are kept"
+      puts "[hxruby:clean] #{dry_run ? 'dry run: would remove' : 'removed'} #{summary}"
     end
 
     def rails(args, env: {})
@@ -721,7 +753,13 @@ module HXRuby
       JSON.parse(File.read(expanded))
     end
 
-    def diagnose_manifest_outputs(path)
+    # Reports manifest problems as `[errors, warnings]`. `hxruby:check` treats
+    # both lists as failures; `hxruby:doctor` prints the warnings.
+    #
+    # A scaffold (see `Common.manifest_role`) is a user-owned starting point,
+    # so an edited or deleted scaffold is neither. When `notes` is given, it
+    # gets one summary line about such files.
+    def diagnose_manifest_outputs(path, notes: nil)
       manifest = read_optional_json(path)
       return [[], []] unless manifest
 
@@ -739,6 +777,8 @@ module HXRuby
         return [["manifest #{path} must contain an outputs array"], warnings]
       end
 
+      scaffolds_edited = 0
+      scaffolds_removed = 0
       outputs.each_with_index do |entry, index|
         unless entry.is_a?(Hash)
           errors << "manifest output entry #{index} must be an object"
@@ -751,8 +791,13 @@ module HXRuby
           next
         end
 
+        scaffold = HXRuby::Generators::Common.manifest_role(entry) == :scaffold
         absolute = File.expand_path(output)
         if !File.file?(absolute)
+          if scaffold
+            scaffolds_removed += 1
+            next
+          end
           warnings << "manifest output is missing: #{output} (run bundle exec rake hxruby:compile or hxruby:clean)"
           next
         end
@@ -764,9 +809,17 @@ module HXRuby
         end
 
         actual_sha = Digest::SHA256.file(absolute).hexdigest
-        if actual_sha != expected_sha
+        next if actual_sha == expected_sha
+
+        if scaffold
+          scaffolds_edited += 1
+        else
           warnings << "manifest output checksum drifted: #{output} (use the owning generator's --force option to replace it, or remove its manifest entry and generated header to keep the edit under Rails ownership)"
         end
+      end
+
+      if notes && (scaffolds_edited + scaffolds_removed).positive?
+        notes << "#{scaffolds_edited} scaffolded file(s) edited and #{scaffolds_removed} removed since generation; they are user-owned, so this is not drift"
       end
 
       [errors, warnings]
@@ -919,7 +972,9 @@ module HXRuby
     def validate_generated_artifacts_for_check
       return unless File.file?(".railshx/manifest.json")
 
-      errors, warnings = diagnose_manifest_outputs(".railshx/manifest.json")
+      notes = []
+      errors, warnings = diagnose_manifest_outputs(".railshx/manifest.json", notes: notes)
+      notes.each { |message| puts "[hxruby:check] INFO: #{message}" }
       problems = errors + warnings
       return if problems.empty?
 

@@ -445,7 +445,7 @@ class HXRubyMigrationParserTest < Minitest::Test
 
   def test_private_cases_match_the_existing_haxe_operation_and_compiler_contract
     operation_source = File.read(File.expand_path("../../std/rails/migration/MigrationOperation.hx", __dir__))
-    compiler_source = File.read(File.expand_path("../../src/reflaxe/ruby/RubyCompiler.hx", __dir__))
+    compiler_source = File.read(File.expand_path("../../src/reflaxe/ruby/rails/RailsMigrationsCompiler.hx", __dir__))
 
     assert_includes operation_source, "AddColumn(table:String, name:String, column:MigrationColumn);"
     assert_includes operation_source, "StringColumn(options:ColumnOptions<String>);"
