@@ -9,6 +9,8 @@ const exceptionLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "
 const int32LoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyInt32Lowering.hx");
 const loopLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyLoopLowering.hx");
 const placeLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyPlaceLowering.hx");
+const metadataLiteralsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyMetadataLiterals.hx");
+const symbolLiteralPath = join(root, "src", "reflaxe", "ruby", "ast", "RubySymbolLiteral.hx");
 const referenceLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReferenceLowering.hx");
 const staticInitOrderPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStaticInitOrder.hx");
 const stringLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringLowering.hx");
@@ -25,18 +27,21 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 10833;
-const MAX_ROOT_FUNCTIONS = 643;
+const MAX_ROOT_LINES = 9962;
+const MAX_ROOT_FUNCTIONS = 600;
 
 const requiredServices = [
   "RailsArtifactPaths.hx",
   "RailsActiveRecordResultLowering.hx",
+  "RailsCableConnectionIdentifiers.hx",
   "RailsCallArgumentPlan.hx",
   "RailsColumnInfo.hx",
+  "RailsJobLifecycle.hx",
   "RailsMailerPreviewArtifacts.hx",
   "RailsMigrationsCompiler.hx",
   "RailsMigrationSafety.hx",
   "RailsMigrationSyntax.hx",
+  "RailsRoutesCompiler.hx",
   "RailsRoutesEmitter.hx",
   "RailsRoutesExtractor.hx",
   "RailsStaticReferenceLowering.hx",
@@ -46,11 +51,40 @@ const requiredServices = [
 
 const forbiddenMovedFunctions = [
   "appendRailsCreateTableMigration",
+  "fullTypeName",
+  "hasMeta",
+  "invalidRailsRouteDecl",
+  "isRailsCableConnectionDeclMarker",
+  "isRailsCableConnectionInternalField",
+  "isRailsJobLifecycleField",
+  "isRailsJobLifecycleMarker",
+  "isRubyIdentPart",
+  "isRubyIdentStart",
+  "isSimpleRubySymbol",
+  "metaStringParam",
+  "metaStringValue",
   "metadataBoolLiteral",
   "metadataStringArray",
+  "metadataStringLiteral",
   "normalizeRailsMailerPreviewPath",
   "normalizeRailsTestPath",
   "railsBelongsToInfo",
+  "railsCableConnectionIdentifierDecl",
+  "railsCableConnectionIdentifierEntries",
+  "railsCableConnectionIdentifierLines",
+  "railsCableConnectionIdentifiersField",
+  "railsJobExceptionConstant",
+  "railsJobIntOption",
+  "railsJobLifecycleDecl",
+  "railsJobLifecycleEntries",
+  "railsJobLifecycleField",
+  "railsJobLifecycleIntValue",
+  "railsJobLifecycleLines",
+  "railsJobLifecycleOptions",
+  "railsJobLifecycleStringValue",
+  "railsJobMetadataLines",
+  "railsJobOptionsSuffix",
+  "railsJobStringOption",
   "railsMailerPreviewOutputPath",
   "railsMigrationBody",
   "railsMigrationConfig",
@@ -58,6 +92,16 @@ const forbiddenMovedFunctions = [
   "railsMigrationOperationInfo",
   "railsMigrationOperations",
   "railsMigrationValidationContext",
+  "railsRouteBool",
+  "railsRouteChildren",
+  "railsRouteDecl",
+  "railsRouteDecls",
+  "railsRouteLine",
+  "railsRouteString",
+  "railsRouteStringAllowEmpty",
+  "railsRouteStringArray",
+  "railsRouteTarget",
+  "railsRoutesField",
   "railsSpecOutputPath",
   "railsTestAdapter",
   "railsTestArtifactLines",
@@ -65,10 +109,14 @@ const forbiddenMovedFunctions = [
   "railsTestRSpecType",
   "railsTestSuperclass",
   "registerRailsMigration",
+  "rubySymbolLiteral",
+  "staticCallInfo",
   "typedBoolLiteral",
   "typedIntLiteral",
   "typedMigrationLiteralCode",
   "typedStringDefaultLiteral",
+  "typedStringLiteral",
+  "unwrapTypedExpr",
   "validateRailsMailerPreviewMethod",
   "validateRailsMailerPreviewPath",
   "validateRailsMigrationRegistry",
@@ -264,12 +312,35 @@ for (const expected of [
   "RailsCallArgumentPlan.classifyLocals(expr)",
   "import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;",
   "import reflaxe.ruby.rails.RailsMigrationsCompiler;",
+  "import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;",
+  "import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;",
+  "import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;",
+  "import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam;",
+  "import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringValue;",
+  "import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;",
+  "import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;",
+  "import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;",
+  "import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;",
+  "import reflaxe.ruby.rails.RailsCableConnectionIdentifiers;",
+  "import reflaxe.ruby.rails.RailsJobLifecycle;",
+  "import reflaxe.ruby.rails.RailsRoutesCompiler;",
   "import reflaxe.ruby.rails.RailsTestArtifacts;",
   "railsMailerPreviewArtifacts.prepare(classType, buildContext.railsMode)",
   "RailsMailerPreviewArtifacts.render(plan, body)",
   "new RailsMigrationsCompiler({tableName: railsModelTableName, columnInfo: railsColumnInfoFromField})",
   "railsMigrations.reset();",
   "railsMigrations.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
+  "new RailsCableConnectionIdentifiers({",
+  "isIdentifierType: isActionCableConnectionIdentifierType,",
+  "identifierName: actionCableConnectionIdentifierName",
+  "railsCableConnectionIdentifiers.lines(classType, varFields)",
+  "railsCableConnectionIdentifiers.isInternalField(field)",
+  "RailsJobLifecycle.lifecycleLines(varFields)",
+  "RailsJobLifecycle.metadataLines(classType)",
+  "RailsJobLifecycle.isLifecycleField(field)",
+  "new RailsRoutesCompiler()",
+  "railsRoutes.reset();",
+  "railsRoutes.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
   "railsTestArtifacts.prepare(classType, buildContext.railsMode)",
   "RailsTestArtifacts.render(plan, body, railsTestIncludes(funcFields))",
 ]) {
@@ -446,6 +517,118 @@ if (/\bcompileExpr\b|\bcompileStatement\b|\bstatic var\b/.test(railsMigrationCom
   fail("RailsMigrationsCompiler must not lower general expressions or hold static mutable state");
 }
 
+// The routes compiler owns the `@:railsRoutes` marker walk. Every marker
+// argument is a literal, so it lowers no expression; it returns the route file
+// and manifest text, and the root keeps only the delegation and the writes.
+const railsRoutesCompiler = readFileSync(join(railsRoot, "RailsRoutesCompiler.hx"), "utf8");
+for (const expected of [
+  "class RailsRoutesCompiler",
+  "typedef RailsRoutesArtifactPlan",
+  "public function reset():Void",
+  "public function prepare(classType:ClassType, varFields:Array<ClassVarData>, railsMode:Bool, source:String):Null<RailsRoutesArtifactPlan>",
+  "RailsRoutesExtractor.validateTopLevel(decls)",
+  "RailsRoutesExtractor.validateAliases(decls)",
+  "RailsRoutesEmitter.renderBody(decls)",
+  "RailsRouteManifest.render(source, outputPath, source, decls)",
+]) {
+  if (!railsRoutesCompiler.includes(expected)) fail(`RailsRoutesCompiler is missing owned routes contract: ${expected}`);
+}
+if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(railsRoutesCompiler) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(railsRoutesCompiler)) {
+  fail("RailsRoutesCompiler introduced an unsafe broad type or raw/print boundary");
+}
+if (/\bcompileExpr\b|\bcompileStatement\b|\bstatic var\b/.test(railsRoutesCompiler)) {
+  fail("RailsRoutesCompiler must not lower general expressions or hold static mutable state");
+}
+if (/\bRailsRoute(?:Decl|Target|Manifest)\b|\bRailsRoutes(?:Extractor|Emitter)\b|\bemittedRailsRoutePaths\b/.test(compiler)) {
+  fail("RubyCompiler must reach the route declaration, validation, emitter, and manifest modules only through RailsRoutesCompiler");
+}
+
+// The shared literal helpers are the one copy of the small pure readers that
+// the root and the Rails services used to duplicate. They must stay pure:
+// no error reporting, no state, and no dependency on the root.
+for (const [label, path, contract] of [
+  [
+    "RubyMetadataLiterals",
+    metadataLiteralsPath,
+    [
+      "class RubyMetadataLiterals",
+      "public static function unwrapTypedExpr(expr:TypedExpr):TypedExpr",
+      "public static function typedStringLiteral(expr:TypedExpr):Null<String>",
+      "public static function metadataStringLiteral(expr:haxe.macro.Expr):Null<String>",
+      "public static function hasMeta(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Bool",
+      "public static function metaStringValue(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<String>",
+      "public static function metaStringParam(meta:Null<haxe.macro.Type.MetaAccess>, name:String, index:Int):Null<String>",
+      "public static function fullTypeName(pack:Array<String>, name:String):String",
+      "public static function staticCallInfo(callee:TypedExpr):Null<{owner:String, name:String}>",
+    ],
+  ],
+  [
+    "RubySymbolLiteral",
+    symbolLiteralPath,
+    ["class RubySymbolLiteral", "public static function rubySymbolLiteral(value:String):String", "RubyStringLiteral.quote(value)"],
+  ],
+]) {
+  if (!existsSync(path)) fail(`required shared literal helper is missing: ${relative(root, path)}`);
+  const source = readFileSync(path, "utf8");
+  for (const expected of contract) {
+    if (!source.includes(expected)) fail(`${label} is missing shared helper contract: ${expected}`);
+  }
+  if (source.includes("reflaxe.ruby.RubyCompiler")) fail(`${label} depends back on RubyCompiler; shared helpers must remain one-way dependencies`);
+  if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(source) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(source)) {
+    fail(`${label} introduced an unsafe broad type or raw/print boundary`);
+  }
+  if (/\bContext\.|\bstatic var\b/.test(source)) fail(`${label} must stay pure: no diagnostics and no static mutable state`);
+}
+// A Rails service must import the shared helpers instead of keeping a copy.
+for (const path of haxeFiles(railsRoot)) {
+  const source = readFileSync(path, "utf8");
+  if (/static function (?:unwrap|unwrapTypedExpr|typedStringLiteral|metadataStringLiteral|metadataStringParam|metaStringParam|hasMeta)\(/.test(source)
+    || /static function fullTypeName\(pack:/.test(source)) {
+    fail(`${relative(root, path)} keeps a private copy of a RubyMetadataLiterals helper; import the shared one`);
+  }
+}
+
+// The job lifecycle module owns the ActiveJob class-macro lines of a
+// `@:railsJob` class. Every input is a literal, so it is stateless and static.
+const railsJobLifecycle = readFileSync(join(railsRoot, "RailsJobLifecycle.hx"), "utf8");
+for (const expected of [
+  "class RailsJobLifecycle",
+  "public static function lifecycleLines(varFields:Array<ClassVarData>):Array<String>",
+  "public static function metadataLines(classType:ClassType):Array<String>",
+  "public static function isLifecycleField(field:ClassVarData):Bool",
+  '"rails.active_job.LifecycleDecl"',
+]) {
+  if (!railsJobLifecycle.includes(expected)) fail(`RailsJobLifecycle is missing owned job lifecycle contract: ${expected}`);
+}
+// The cable identifier module owns the `identified_by` lines of a
+// `@:railsCableConnection` class. The root passes in the two identifier rules
+// that connection method bodies also use.
+const railsCableConnectionIdentifiers = readFileSync(join(railsRoot, "RailsCableConnectionIdentifiers.hx"), "utf8");
+for (const expected of [
+  "class RailsCableConnectionIdentifiers",
+  "typedef RailsCableConnectionIdentifierFacts",
+  "final isIdentifierType:haxe.macro.Type->Bool;",
+  "final identifierName:TypedExpr->String;",
+  "public function lines(classType:ClassType, varFields:Array<ClassVarData>):Array<String>",
+  "public function isInternalField(field:ClassVarData):Bool",
+  '"rails.action_cable.ConnectionDecl"',
+]) {
+  if (!railsCableConnectionIdentifiers.includes(expected)) {
+    fail(`RailsCableConnectionIdentifiers is missing owned identifier contract: ${expected}`);
+  }
+}
+for (const [label, source] of [
+  ["RailsJobLifecycle", railsJobLifecycle],
+  ["RailsCableConnectionIdentifiers", railsCableConnectionIdentifiers],
+]) {
+  if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(source) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(source)) {
+    fail(`${label} introduced an unsafe broad type or raw/print boundary`);
+  }
+  if (/\bcompileExpr\b|\bcompileStatement\b|\bstatic var\b/.test(source)) {
+    fail(`${label} must not lower general expressions or hold static mutable state`);
+  }
+}
+
 for (const service of ["RailsMailerPreviewArtifacts.hx", "RailsTestArtifacts.hx"]) {
   const source = readFileSync(join(railsRoot, service), "utf8");
   if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(source)) {
@@ -457,10 +640,15 @@ const plan = readFileSync(planPath, "utf8");
 for (const expected of [
   "RailsArtifactPaths",
   "RailsActiveRecordResultLowering",
+  "RailsCableConnectionIdentifiers",
   "RailsCallArgumentPlan",
+  "RailsJobLifecycle",
+  "RubyMetadataLiterals",
+  "RubySymbolLiteral",
   "RailsMailerPreviewArtifacts",
   "RailsMigrationsCompiler",
   "RailsMigrationSafety",
+  "RailsRoutesCompiler",
   "RailsRoutesEmitter",
   "RailsRoutesExtractor",
   "RailsTestArtifacts",

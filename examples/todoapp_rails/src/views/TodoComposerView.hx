@@ -1,5 +1,6 @@
 package views;
 
+import models.Todo;
 import models.User;
 import rails.action_view.HtmlNode;
 import rails.action_view.Template;
@@ -7,6 +8,8 @@ import views.TodoFormView.TodoFormLocals;
 
 typedef TodoComposerLocals = {
 	var currentUser:User;
+	// Passed through to the form partial; see `TodoFormLocals.todo`.
+	var formTodo:Todo;
 }
 
 // Conditional typed partial composer.
@@ -22,6 +25,9 @@ typedef TodoComposerLocals = {
 @:railsTemplateAst("render")
 class TodoComposerView {
 	public static function render(locals:TodoComposerLocals):HtmlNode {
-		return <><partial template=${(Template.of(TodoFormView) : Template<TodoFormLocals>)} locals=${{currentUserName: locals.currentUser.name}} /></>;
+		return <><partial template=${(Template.of(TodoFormView) : Template<TodoFormLocals>)} locals=${{
+			currentUserName: locals.currentUser.name,
+			todo: locals.formTodo
+		}} /></>;
 	}
 }

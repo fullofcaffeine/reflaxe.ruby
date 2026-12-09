@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type.TypedExpr;
 import reflaxe.ruby.ast.RubyStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 
 /**
 	Fail-closed rule for statements inside a `@:railsTemplateAst` body.
@@ -94,13 +95,6 @@ class RailsTemplateStatementPolicy {
 	static function rejectLeadingStatement(exprs:Array<TypedExpr>):Void {
 		if (exprs.length > 1) {
 			Context.error(RubyStringLiteral.TEMPLATE_AST_STATEMENT_ERROR, exprs[0].pos);
-		}
-	}
-
-	static function unwrap(expr:TypedExpr):TypedExpr {
-		return switch (expr.expr) {
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _): unwrap(inner);
-			case _: expr;
 		}
 	}
 }

@@ -27,13 +27,13 @@
     {
       "output": "app/controllers/todos_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "56400d4fcd4e61423e84348aa75d98ad28955681c57c24cd19eb9a06a92f5238",
+      "sha256": "a9a173e362b61090eaf0e74bcc4aed6f14b44ecb90b0f0c684345126cd48d2b3",
       "kind": "ruby_source"
     },
     {
       "output": "app/controllers/users_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "394bd77656c4e79370f64632ee9fc3b9b50bf9454cad1bbf1862686bca633aef",
+      "sha256": "5b133b83659e4e9e6fec4a94e5cf1f68dc55026a41cc221955230ecb79907aea",
       "kind": "ruby_source"
     },
     {
@@ -99,7 +99,7 @@
     {
       "output": "app/views/todos/_composer.html.erb",
       "source": "@:railsTemplate views.TodoComposerView",
-      "sha256": "8f670e2f7cd729ab7bc570a386ac5bb41e3b26a869dd846693d554cea48f0cd8",
+      "sha256": "d7153e9a11d9454acd335b6344d2d21a4d9891ca8e579d25947b91f9ad6f8b38",
       "kind": "rails_template"
     },
     {
@@ -123,19 +123,19 @@
     {
       "output": "app/views/todos/_typed_form.html.erb",
       "source": "@:railsTemplate views.TodoFormView",
-      "sha256": "73637c4d3e1cd659671d95592931d6e9616f091fd3c6d18ffeee07afc04fffc1",
+      "sha256": "ebad945a5a878c791d6ae0fe7b1163557f0898d2d863644c25b3602de9d9289a",
       "kind": "rails_template"
     },
     {
       "output": "app/views/todos/index.html.erb",
       "source": "@:railsTemplate views.TodoIndexView",
-      "sha256": "3fa0bdade3554e71942c02e8e12a66784bbb99e6c53c94468e157a843567d27e",
+      "sha256": "4b2b0fe905e44eae84ec1784e520204394fe2e9fb79147124a602854ae4c4715",
       "kind": "rails_template"
     },
     {
       "output": "app/views/users/index.html.erb",
       "source": "@:railsTemplate views.UserManagementView",
-      "sha256": "3ff1f23a53f6750ed630133d0c9cb763c6f533b8782ba6406632b347b402f6e1",
+      "sha256": "e0aa5edf5d62f21c22c739dc86232e84081a43aa50a324f647e1d7b2790687c4",
       "kind": "rails_template"
     },
     {
@@ -177,7 +177,7 @@
     {
       "output": "test/generated/controllers/todos_haxe_request_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "9b7da82b673534a8b14843c9947a0bb8b1a866d66077ac0402cfc6e5ef4da284",
+      "sha256": "7cb2bf18b17452b6abac2a18ae1230aff2c9465cb342353af85fd7df8e9138ff",
       "kind": "rails_test"
     },
     {

@@ -39,7 +39,7 @@ class UsersController extends ApplicationController {
 	};
 
 	public function index() {
-		renderIndex(UserAuth.currentRequired(this), User.build({role: "member"}));
+		renderIndex(UserAuth.currentRequired(this), User.build({role: "member"}), null);
 	}
 
 	// The two password keys are raw strings because Devise owns them as
@@ -51,7 +51,7 @@ class UsersController extends ApplicationController {
 		var user = User.create(attrs);
 		if (!user.persisted()) {
 			this.flash.alertNow("Could not save user. Review the highlighted details and try again.");
-			renderIndexUnprocessable(UserAuth.currentRequired(this), user);
+			renderIndexUnprocessable(UserAuth.currentRequired(this), user, null);
 			return;
 		}
 		this.flash.notice("User saved");
@@ -63,7 +63,10 @@ class UsersController extends ApplicationController {
 		var user = User.find(paramId());
 		if (!user.update(attrs)) {
 			this.flash.alertNow("Could not update user. Review the details and try again.");
-			renderIndexUnprocessable(UserAuth.currentRequired(this), User.build({role: "member"}));
+			// Re-render with the record that failed. `update` leaves the
+			// submitted values and the validation errors on `user`, so its card
+			// shows both. A fresh `User.build` here would drop them.
+			renderIndexUnprocessable(UserAuth.currentRequired(this), User.build({role: "member"}), user);
 			return;
 		}
 		this.flash.notice("User updated");
@@ -81,22 +84,31 @@ class UsersController extends ApplicationController {
 		redirectToLocation(Routes.usersPath(), {status: Status.seeOther});
 	}
 
-	function renderIndex(currentUser:User, formUser:User):Void {
-		var users = User.order(User.f.name.asc()).toArray();
+	function renderIndex(currentUser:User, formUser:User, rejectedUser:Null<User>):Void {
 		ViewMacro.renderTemplateWithLayout(this, (Template.of(UserManagementView) : Template<UserIndexLocals>), {
-			users: users,
+			users: usersForIndex(rejectedUser),
 			currentUser: currentUser,
 			formUser: formUser
 		}, Template.layout(ApplicationLayoutView));
 	}
 
-	function renderIndexUnprocessable(currentUser:User, formUser:User):Void {
-		var users = User.order(User.f.name.asc()).toArray();
+	function renderIndexUnprocessable(currentUser:User, formUser:User, rejectedUser:Null<User>):Void {
 		ViewMacro.renderTemplateWithLayoutStatus(this, (Template.of(UserManagementView) : Template<UserIndexLocals>), {
-			users: users,
+			users: usersForIndex(rejectedUser),
 			currentUser: currentUser,
 			formUser: formUser
 		}, Template.layout(ApplicationLayoutView), Status.unprocessableEntity);
+	}
+
+	// The user list for the page. After a failed update, the rejected record
+	// takes the place of its stored row, so that user's card renders the
+	// submitted values and the validation errors instead of the database state.
+	function usersForIndex(rejectedUser:Null<User>):Array<User> {
+		var users:Array<User> = [];
+		for (user in User.order(User.f.name.asc()).toArray()) {
+			users.push(rejectedUser != null && user.id == rejectedUser.id ? rejectedUser : user);
+		}
+		return users;
 	}
 
 	// `before_action :require_admin`. Rails halts the action when a filter

@@ -849,8 +849,17 @@ private class RailsMarkupParser {
 			case "form_with":
 				var url = requireAttrValue(attrs, "url", pos);
 				var scope = requireAttrValue(attrs, "scope", pos);
-				var helperAttrs = attrsExcept(attrs, ["url", "scope"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormWith($url, $scope, ${mkArray(helperAttrs.map(mkAttr), pos)}, ${mkArray(children, pos)});
+				var helperAttrs = attrsExcept(attrs, ["url", "scope", "model"]);
+				// `model=${record}` binds the form to a record. The typed
+				// `FormWithModel` constructor then requires `scope` to be the
+				// `ModelKey` of that record's model.
+				var model = attrValue(attrs, "model");
+				if (model != null) {
+					macro @:pos(pos) rails.action_view.HtmlNode.FormWithModel($model, $url, $scope, ${mkArray(helperAttrs.map(mkAttr), pos)},
+						${mkArray(children, pos)});
+				} else {
+					macro @:pos(pos) rails.action_view.HtmlNode.FormWith($url, $scope, ${mkArray(helperAttrs.map(mkAttr), pos)}, ${mkArray(children, pos)});
+				}
 			case "hidden_field":
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = requireAttrValue(attrs, "value", pos);

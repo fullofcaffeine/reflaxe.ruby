@@ -9,6 +9,10 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import reflaxe.data.ClassVarData;
 import reflaxe.ruby.ast.RubyStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationForeignKeyRef;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationOperationInfo;
@@ -160,10 +164,6 @@ class RailsMigrationsCompiler {
 
 	function railsColumnInfoFromField(field:ClassField):RailsColumnInfo {
 		return modelMetadata.columnInfo(field);
-	}
-
-	static function hasMeta(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Bool {
-		return meta != null && meta.has != null && meta.has(name);
 	}
 
 	static function quoteRubyStringForCode(value:String):String {
@@ -3666,14 +3666,6 @@ class RailsMigrationsCompiler {
 		}
 	}
 
-	/** The value of a String literal, or null. Same rule as the root compiler helper of this name. **/
-	static function typedStringLiteral(expr:TypedExpr):Null<String> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TString(value)): value;
-			case _: null;
-		}
-	}
-
 	static function typedBoolLiteral(expr:TypedExpr, label:String):Bool {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TConst(TBool(value)): value;
@@ -3708,14 +3700,6 @@ class RailsMigrationsCompiler {
 			return 0;
 		}
 		return value;
-	}
-
-	/** Removes the casts, parentheses, and metadata that the typer wraps around a literal. **/
-	static function unwrapTypedExpr(expr:TypedExpr):TypedExpr {
-		return switch (expr.expr) {
-			case TCast(inner, _) | TParenthesis(inner) | TMeta(_, inner): unwrapTypedExpr(inner);
-			case _: expr;
-		}
 	}
 
 	static function railsMigrationColumnOptions(info:RailsColumnInfo):Array<String> {
@@ -3779,14 +3763,6 @@ class RailsMigrationsCompiler {
 				railsBelongsToReferencedTable(lazy(), fallback);
 			case _:
 				fallback;
-		}
-	}
-
-	/** The value of a non-empty String literal in metadata, or null. **/
-	static function metadataStringLiteral(expr:haxe.macro.Expr):Null<String> {
-		return switch (expr.expr) {
-			case EConst(CString(value, _)) if (value.length > 0): value;
-			case _: null;
 		}
 	}
 

@@ -101,6 +101,13 @@ enum HtmlNode {
 	TurboFrame<TId>(id:TId, attrs:Array<HtmlAttr>, children:Array<HtmlNode>);
 	Yield;
 	FormWith<TUrl>(url:TUrl, scope:String, attrs:Array<HtmlAttr>, children:Array<HtmlNode>);
+	// `<form_with model=${record} url=... scope=${Model.railsParamKey}>`: a form
+	// bound to a record, as in Rails `form_with model: @todo`. The builder reads
+	// input values and `<field_errors>` messages from the record, so a failed
+	// save can re-render the form with the submitted values and their errors.
+	// `TModel` ties the record to the scope key: Haxe rejects a `User` record
+	// with a `Todo` scope before any ERB is emitted.
+	FormWithModel<TModel, TUrl>(model:TModel, url:TUrl, scope:rails.active_record.ModelKey<TModel>, attrs:Array<HtmlAttr>, children:Array<HtmlNode>);
 	FormHiddenField<TValue>(name:String, value:TValue);
 	FormLabel<TText>(name:String, text:TText, attrs:Array<HtmlAttr>);
 	FormTextField(name:String, attrs:Array<HtmlAttr>);

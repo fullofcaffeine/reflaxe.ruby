@@ -257,7 +257,7 @@ const scenarios = [
       { label: "first compile", edit: () => {} },
       {
         label: "edit a controller body",
-        edit: (src) => src.replace("controllers/TodosController.hx", "var currentUser = UserAuth.currentRequired(this);\n\t\tvar todos", "var currentUser = UserAuth.currentRequired(this);\n\t\tvar warmProbe = currentUser.id;\n\t\tSys.println(warmProbe);\n\t\tvar todos"),
+        edit: (src) => src.replace("controllers/TodosController.hx", "var currentUser = UserAuth.currentRequired(this);\n\t\tvar titles", "var currentUser = UserAuth.currentRequired(this);\n\t\tvar warmProbe = currentUser.id;\n\t\tSys.println(warmProbe);\n\t\tvar titles"),
       },
       {
         label: "add a view",

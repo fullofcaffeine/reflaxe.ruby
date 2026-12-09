@@ -269,9 +269,6 @@ function materializeRailsApp() {
   spliceRailsOwnedRouteSnippet();
 
   copyTree(join(compiledDir, "db", "migrate"), join(appDir, "db", "migrate"));
-  if (existsSync(join(compiledDir, "test"))) {
-    copyTree(join(compiledDir, "test"), join(appDir, "test"));
-  }
 
   writeFile("Gemfile", `source "https://rubygems.org"
 
@@ -505,6 +502,12 @@ class ActionDispatch::IntegrationTest
 end
 `);
   copyTree(join(sourceDir, "rails", "test"), join(appDir, "test"));
+  // The Haxe-authored tests (`src/test_haxe/**`) compile to `test/generated/**`.
+  // Copy them after the `test` directory is rebuilt above, so `bin/rails test`
+  // runs them next to the hand-written Ruby tests.
+  if (existsSync(join(compiledDir, "test"))) {
+    copyTree(join(compiledDir, "test"), join(appDir, "test"));
+  }
 }
 
 function ensureApp() {

@@ -8,6 +8,7 @@ import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 
 /**
 	Value-level rules for a Haxe expression that `RubyCompiler` prints inside an
@@ -160,13 +161,6 @@ class RailsTemplateExpressionLowering {
 		return switch (TypeTools.follow(type)) {
 			case TEnum(ref, _): ref.toString() == "rails.action_view.HtmlNode" || ref.toString() == "rails.action_view.HtmlAttr";
 			case _: false;
-		}
-	}
-
-	static function unwrap(expr:TypedExpr):TypedExpr {
-		return switch (expr.expr) {
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _): unwrap(inner);
-			case _: expr;
 		}
 	}
 }

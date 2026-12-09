@@ -4,6 +4,7 @@ package reflaxe.ruby.rails;
 import haxe.macro.Context;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 
 /**
 	Owns fail-closed rules that prevent Rails migration rollback data loss.
@@ -51,13 +52,6 @@ class RailsMigrationSafety {
 			case _:
 				Context.error('@:railsMigration ${label} must be an object literal.', expr.pos);
 				false;
-		}
-	}
-
-	static function unwrap(expr:TypedExpr):TypedExpr {
-		return switch (expr.expr) {
-			case TCast(inner, _) | TMeta(_, inner) | TParenthesis(inner): unwrap(inner);
-			case _: expr;
 		}
 	}
 

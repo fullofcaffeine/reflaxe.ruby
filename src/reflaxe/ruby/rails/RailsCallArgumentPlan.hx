@@ -5,6 +5,7 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 
 /** One source field retained for a Rails `locals:` object literal. **/
 typedef RailsLocalsLiteralField = {
@@ -167,13 +168,6 @@ class RailsCallArgumentPlan {
 
 	static function fullTypeName(classType:ClassType):String {
 		return (classType.pack.length == 0 ? "" : classType.pack.join(".") + ".") + classType.name;
-	}
-
-	static function unwrap(expr:TypedExpr):TypedExpr {
-		return switch (expr.expr) {
-			case TCast(inner, _) | TParenthesis(inner) | TMeta(_, inner): unwrap(inner);
-			case _: expr;
-		}
 	}
 }
 #end
