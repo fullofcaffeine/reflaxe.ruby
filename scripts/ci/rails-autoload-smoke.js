@@ -86,11 +86,16 @@ for (const expected of ["module Admin", "class TodoItem", "attr_accessor :title"
 
 const defaultsRuby = readFileSync(join(generatedRoot, "admin", "todo_defaults.rb"), "utf8");
 const defaultsRequires = defaultsRuby.split("\n").filter((line) => line.startsWith("require_relative "));
-const expectedRequires = ['require_relative "../rules/title_rules"', 'require_relative "../rules/words"'];
+// The file calls an HXRuby helper, so the hxruby runtime comes first.
+const expectedRequires = [
+  'require_relative "../../runtime/hxruby/core"',
+  'require_relative "../rules/title_rules"',
+  'require_relative "../rules/words"',
+];
 if (JSON.stringify(defaultsRequires) !== JSON.stringify(expectedRequires)) {
   console.error(`expected: ${JSON.stringify(expectedRequires)}`);
   console.error(`actual:   ${JSON.stringify(defaultsRequires)}`);
-  console.error("admin/todo_defaults.rb must require exactly the emitted files that its static initializers can run.");
+  console.error("admin/todo_defaults.rb must require exactly the hxruby runtime and the emitted files that its static initializers can run.");
   process.exit(1);
 }
 assertOrdered(defaultsRuby, ["def self.describe()", "@title = Rules::TitleRules.fallback()", "@summary = Admin::TodoDefaults.describe()"]);

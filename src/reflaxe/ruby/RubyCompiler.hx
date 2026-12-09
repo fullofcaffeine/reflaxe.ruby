@@ -1600,11 +1600,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		if (buildContext.usesRailsNativeLayout()) {
-			var sourcePath = railsNativeRubyPath(classType);
-			if (sourcePath == null) {
-				return;
+			// A support class has no artifact path. A std file loads after the runtime.
+			if (!RailsStdSupport.isStdRubyType(classType.pack, classType.name)) {
+				var sourcePath = railsNativeRubyPath(classType) ?? rubyPathOf(classType.pack, classType.name);
+				moduleRequires.addRequireRelative(relativeRequirePath(sourcePath, outputRelativePath("hxruby/core.rb", true)));
 			}
-			moduleRequires.addRequireRelative(relativeRequirePath(sourcePath, outputRelativePath("hxruby/core.rb", true)));
 			return;
 		}
 		moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(classType.pack, ["hxruby"], "core"));

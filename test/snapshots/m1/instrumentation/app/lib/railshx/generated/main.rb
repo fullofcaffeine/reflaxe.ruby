@@ -2,6 +2,7 @@
 # Generated type shell for Ruby output.
 require "active_support/isolated_execution_state"
 require "active_support/notifications"
+require_relative "../runtime/hxruby/core"
 class Main
   def self.__hx_name()
     "Main"
