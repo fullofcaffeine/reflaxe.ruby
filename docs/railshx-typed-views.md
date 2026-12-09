@@ -146,6 +146,34 @@ same check. It applies to column refs (`Todo.f.title`, `Todo.fields.title`,
 (`Profile.attachments.avatar`). Tags nested in other markup inside the form are
 checked too. A nested `<form_with>` uses its own scope.
 
+### Forms Bound To A Record
+
+Add `model=${record}` to bind the form to a record, as in Rails `form_with
+model: @todo`:
+
+```haxe
+return <form_with model=${locals.todo} url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>
+	<text_field name=${Todo.f.title} />
+	<field_errors name=${Todo.f.title} class="field-error" />
+</form_with>;
+```
+
+```erb
+<%= form_with model: todo, url: todos_path(), scope: :todo, local: true do |form| %>
+```
+
+The form builder reads the input values and the `<field_errors>` messages from
+the record. A controller that re-renders the form after a failed `save` with
+`status: :unprocessable_entity` therefore shows the submitted values and the
+validation messages. A form with a scope but no `model` has no `form.object`,
+so its `<field_errors>` tags print nothing.
+
+`url` and `scope` stay required and explicit. The record and the scope must
+name the same model: a `User` record with `scope=${Todo.railsParamKey}` is a
+Haxe type error (`models.Todo should be models.User`). The field rule above
+applies to a record-bound form too. `H.formWithModel(...)` builds the same
+node.
+
 The check needs a typed scope and a typed ref. These cases compile as before
 and are not checked:
 

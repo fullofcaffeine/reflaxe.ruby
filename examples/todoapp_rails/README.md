@@ -71,7 +71,7 @@ Known limits, also noted beside the code:
 - Raw permit strings such as `"pasword"` compile; only field refs are checked.
 - Names that a migration defines are not compared with the model, so `Column("titel", ...)` inside `CreateTable` compiles.
 - The chat row shows `User <id>` because `message.user.name` does not compile yet.
-- The todo form's `<field_errors>` tags emit nothing today: `create` does not re-render the form with a model object.
+- A `Status` value reaches Rails as a Symbol only when it is written in the render call. `TodosController` and `UsersController` therefore keep one render method per status instead of passing the status as a parameter.
 
 ## Source Layout
 
@@ -88,7 +88,7 @@ Known limits, also noted beside the code:
 - `src/controllers/TodosController.hx` is a RailsHx controller using typed params, typed Devise current-user lookup, typed relation queries, and route helpers. The board itself is protected through `beforeAction(UserAuth.authenticate)`; Devise renders the login page first, while the Haxe-owned guest action creates a real Devise session for demos.
 - `src/controllers/SessionsController.hx` demonstrates a Haxe-owned guest convenience action layered over real Devise. Regular login/logout routes come from Devise; the guest action calls typed `UserAuth.signIn(this, guest)` and emits ordinary `sign_in(:user, guest)`.
 - `src/controllers/ChatMessagesController.hx` demonstrates the Hotwire mutation seam: typed strong params create a chat message, `shared/ChatRoomContract.hx` supplies the stream, target, template, and locals contract for `TurboStreams.broadcastPrependTo(...)`, Turbo clients receive `head :no_content`, and HTML fallback redirects through normal Rails.
-- `src/controllers/UsersController.hx` renders admin-only user CRUD through checked HHX locals, typed Devise current-user checks, typed params, and resourceful Rails routes. Its lifecycle declares `beforeAction(UserAuth.authenticate)` and then the app-owned `beforeAction(requireAdmin)`, which emit `before_action :authenticate_user!` and `before_action :require_admin`.
+- `src/controllers/UsersController.hx` renders admin-only user CRUD through checked HHX locals, typed Devise current-user checks, typed params, and resourceful Rails routes. Its lifecycle declares `beforeAction(UserAuth.authenticate)` and then the app-owned `beforeAction(requireAdmin)`, which emit `before_action :authenticate_user!` and `before_action :require_admin`. A failed create or update re-renders the page with `status: :unprocessable_entity` and the rejected record, so the form (or that user's card) keeps the submitted values and shows the validation errors.
 - `Todo.incomplete()` is a `@:railsScope`, so the model emits `scope :incomplete, -> { where(is_completed: false) }`. `Todo.openFor(userId)` builds the board query on it (`incomplete().where({userId: ...}).order(Todo.f.priority.desc()).order(Todo.f.title.asc()).limit(10)`), and the controller calls it for both the page render and the Turbo Stream refresh before it hands an array to HHX templates.
 - `src/views/ApplicationLayoutView.hx` owns the Rails layout as typed HHX, including the doctype, Rails CSRF/CSP helper tags, stylesheet/importmap tags, and `<rails_yield />`; generated ERB lands at `app/views/layouts/application.html.erb`.
 - `src/views/TodoIndexView.hx` declares the typed Rails template artifact and owns the full page shell as HHX; scalar locals project from Haxe names such as `todoCount` to Rails locals such as `todo_count`.
@@ -96,7 +96,7 @@ Known limits, also noted beside the code:
 - `src/views/TodoSummaryView.hx` declares a typed HHX partial with `<if>` empty-state branching and `<for ${todo in todos}>` loop syntax, then generates `app/views/todos/_summary.html.erb`.
 - `src/views/TodoDashboardView.hx` composes the summary partial through typed `<partial>` locals, emits a typed `<link_to>` route helper with nested HHX block content, and generates `app/views/todos/_dashboard.html.erb`, which the index renders with normal Rails locals.
 - `src/views/TodoListView.hx` is the index's typed open-work list island: HHX validates the `todos` local, `<if>` branch, `<for>` loop binder, and `todo.title`/`todo.notes` expressions before generating `app/views/todos/_list.html.erb`.
-- `src/views/TodoFormView.hx` uses HHX inline markup (`<form_with>`, `<field_label>`, `<text_field>`, `<text_area>`, `<submit>`) plus model-owned refs such as `Todo.railsParamKey`, `Todo.f.title`, and `Todo.f.notes` for a typed Rails form partial. It intentionally does not render a `user_id` hidden field; `ParamsMacro.mergeField(attrs, Todo.f.userId, currentUser.id)` adds the authenticated owner in the controller.
+- `src/views/TodoFormView.hx` uses HHX inline markup (`<form_with model=...>`, `<field_label>`, `<text_field>`, `<text_area>`, `<field_errors>`, `<submit>`) plus model-owned refs such as `Todo.railsParamKey`, `Todo.f.title`, and `Todo.f.notes` for a typed Rails form partial bound to a `Todo` record. `TodosController.create` builds the record, calls `save`, and on failure re-renders the board with `status: :unprocessable_entity`; the bound form then shows the submitted values and the validation messages, and Turbo renders that 422 response without client code. A successful Turbo submit replaces the list and the form through two server-rendered Turbo Streams. The form intentionally does not render a `user_id` hidden field; `ParamsMacro.mergeField(attrs, Todo.f.userId, currentUser.id)` adds the authenticated owner in the controller.
 - `src/views/DeviseLoginView.hx` is the typed Devise login page: Devise still owns Warden, password checking, sessions, and redirects, while RailsHx owns the HHX view, native `<email_field>` form helper, generated route helpers, and guest CTA. It generates `app/views/devise/sessions/new.html.erb`, so Devise consumes it exactly like a hand-written Rails view.
 - `src/views/AppTopBarView.hx` is the authenticated app chrome: a typed `currentUser` local drives avatar/name/role/email, `Routes.usersPath()` is a normal visit to the admin page, and `AuthLinks.signOutPath(UserAuth.scope)` drives the Rails `button_to` logout form (it emits `destroy_user_session_path`).
 - `src/views/ChatPanelView.hx` is the typed chatroom panel: `<turbo_stream_from>` subscribes through the generated `ChatRoomContract.streamName()`, `ChatMessage.f.body` drives the form field, `Routes.chatMessagesPath()` drives submission, and the initial message loop composes the typed row partial through the shared chat room contract. Like todos, chat authorship comes from `current_user` in the controller instead of a spoofable hidden field.
@@ -339,7 +339,9 @@ In this app:
   test is clearer or when the behavior is mostly Rails/gem-owned.
 - `src/test_haxe/**` contains Haxe-authored Rails tests. Use this style when the
   test benefits from typed model fields, generated route helpers, typed params,
-  DeviseHx scopes, or RailsHx contracts.
+  DeviseHx scopes, or RailsHx contracts. They compile to `test/generated/**` in
+  the materialized app, and `rake todoapp:test` runs them with the vanilla
+  tests.
 - `src/e2e/**/*.spec.ts` contains vanilla Playwright specs. Use this style when a
   target-native browser test is the clearest shape.
 - `src/e2e_haxe/**` contains Haxe-authored browser specs. Use this style when the

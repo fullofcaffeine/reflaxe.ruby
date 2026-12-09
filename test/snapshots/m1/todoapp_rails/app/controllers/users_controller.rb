@@ -6,14 +6,14 @@ class UsersController < ApplicationController
   before_action :authenticate_user!
   before_action :require_admin
   def index()
-    self.render_index(current_user(), User.new(role: "member"))
+    self.render_index(current_user(), User.new(role: "member"), nil)
   end
   def create()
     attrs = self.params().require("user").permit([:name, :email, :role, :password, :password_confirmation])
     user = User.create(attrs)
     if (!user.persisted?())
       self.flash().now[:alert] = "Could not save user. Review the highlighted details and try again."
-      self.render_index_unprocessable(current_user(), user)
+      self.render_index_unprocessable(current_user(), user, nil)
       return
     end
     self.flash()[:notice] = "User saved"
@@ -24,7 +24,7 @@ class UsersController < ApplicationController
     user = User.find(self.param_id())
     if (!user.update(attrs))
       self.flash().now[:alert] = "Could not update user. Review the details and try again."
-      self.render_index_unprocessable(current_user(), User.new(role: "member"))
+      self.render_index_unprocessable(current_user(), User.new(role: "member"), user)
       return
     end
     self.flash()[:notice] = "User updated"
@@ -40,13 +40,22 @@ class UsersController < ApplicationController
     end
     self.redirect_to(self.users_path(), status: :see_other)
   end
-  def render_index(current_user, form_user)
-    users = User.order(name: :asc).to_a()
-    self.render(template: "users/index", locals: {users: users, current_user: current_user, form_user: form_user}, layout: "application")
+  def render_index(current_user, form_user, rejected_user)
+    self.render(template: "users/index", locals: {users: self.users_for_index(rejected_user), current_user: current_user, form_user: form_user}, layout: "application")
   end
-  def render_index_unprocessable(current_user, form_user)
-    users = User.order(name: :asc).to_a()
-    self.render(template: "users/index", locals: {users: users, current_user: current_user, form_user: form_user}, layout: "application", status: :unprocessable_entity)
+  def render_index_unprocessable(current_user, form_user, rejected_user)
+    self.render(template: "users/index", locals: {users: self.users_for_index(rejected_user), current_user: current_user, form_user: form_user}, layout: "application", status: :unprocessable_entity)
+  end
+  def users_for_index(rejected_user)
+    users = []
+    g = 0
+    g1 = User.order(name: :asc).to_a()
+    while (g < g1.length)
+      user = g1[g]
+      g = (g + 1)
+      users.push((((rejected_user != nil) && (user.id == rejected_user.id)) ? rejected_user : user)).length()
+    end
+    return users
   end
   def require_admin()
     if current_user().can_manage_users()

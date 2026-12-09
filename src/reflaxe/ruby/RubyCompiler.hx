@@ -3793,15 +3793,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					|| fieldAccessRawName(access) == "build")
 					&& params.length == 1):
 				var attrs = activeRecordCriteriaArg(params[0]);
-				if (attrs == null) {
-					null;
-				} else {
-					var methodName = switch (fieldAccessRawName(access)) {
-						case "createBang": "create!";
-						case "build": "new";
-						case _: "create";
-					}
+				var methodName = reflaxe.ruby.rails.RailsActiveRecordFactoryCall.methodName(fieldAccessRawName(access));
+				if (attrs != null) {
 					RubyCall(compileExpr(target), methodName, [RubyRawExpr(attrs)]);
+				} else if (reflaxe.ruby.rails.RailsActiveRecordFactoryCall.needsRename(methodName, target)) {
+					RubyCall(compileExpr(target), methodName, [compileExpr(params[0])]);
+				} else {
+					null;
 				}
 			case TField(target, access) if ((fieldAccessRawName(access) == "findBy" || fieldAccessRawName(access) == "find_by")
 				&& params.length == 1):
@@ -7322,12 +7320,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							"<%= yield " + rubySymbolLiteral(expectTemplateString(params[0], "HtmlNode.YieldContent name must be a string literal.")) + " %>";
 						}
-					case "FormWith":
-						if (params.length != 4) {
+					case "FormWith" | "FormWithModel":
+						// `FormWithModel` carries the bound record first; a scope-only form passes a null model.
+						var first = params.length == 5 ? 1 : 0;
+						if (params.length != 4 + first) {
 							Context.error("HtmlNode.FormWith expects url, scope, attrs, and children arguments.", node.pos);
 							"";
 						} else {
-							lowerTemplateFormWith(params[0], params[1], params[2], params[3], scope);
+							lowerTemplateFormWith(first == 1 ? params[0] : null, params[first], params[first + 1], params[first + 2], params[first + 3], scope);
 						}
 					case "FormHiddenField":
 						if (params.length != 2) {
@@ -7549,12 +7549,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function lowerTemplateFormWith(url:TypedExpr, scopeExpr:TypedExpr, attrs:TypedExpr, childrenExpr:TypedExpr, scope:RailsTemplateScope):String {
+	static function lowerTemplateFormWith(model:Null<TypedExpr>, url:TypedExpr, scopeExpr:TypedExpr, attrs:TypedExpr, childrenExpr:TypedExpr,
+			scope:RailsTemplateScope):String {
 		var formVar = "form";
-		var helperArgs = [
-			"url: " + printTemplateExpr(url, scope),
-			"scope: " + rubySymbolLiteral(expectTemplateString(scopeExpr, "HtmlNode.FormWith scope must be a string literal."))
-		];
+		var helperArgs = model == null ? [] : ["model: " + printTemplateExpr(model, scope)];
+		helperArgs.push("url: " + printTemplateExpr(url, scope));
+		helperArgs.push("scope: " + rubySymbolLiteral(expectTemplateString(scopeExpr, "HtmlNode.FormWith scope must be a string literal.")));
 		helperArgs = helperArgs.concat(lowerTemplateHelperAttrs(attrs, scope));
 		var formScope = cloneTemplateScope(scope);
 		formScope.formBuilderName = formVar;

@@ -354,6 +354,12 @@ class H {
 		return macro rails.action_view.HtmlNode.FormWith($url, $scope, $attrs, $children);
 	}
 
+	// Record-bound form (`form_with model: record, url: ..., scope: ...`).
+	// See `HtmlNode.FormWithModel` for the typing contract.
+	public static macro function formWithModel(model:Expr, url:Expr, scope:Expr, attrs:Expr, children:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormWithModel($model, $url, $scope, $attrs, $children);
+	}
+
 	public static macro function hiddenField(name:Expr, value:Expr):Expr {
 		return macro rails.action_view.HtmlNode.FormHiddenField($name, $value);
 	}

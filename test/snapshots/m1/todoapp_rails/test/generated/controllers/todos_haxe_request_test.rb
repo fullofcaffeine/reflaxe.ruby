@@ -6,7 +6,7 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
   include ActionCable::TestHelper
   test "signed-in users can view their board" do
     user = User.create(name: "Haxe Request User", email: "request-viewer@example.test", role: "member", password: "password123", password_confirmation: "password123")
-    sign_in(:user, user)
+    sign_in(user, scope: :user)
     assert_no_difference(-> { Todo.count() }) do
       get(self.todos_path())
       assert_response(:ok)
@@ -17,16 +17,26 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
   end
   test "create accepts typed route and request params" do
     user = User.create(name: "Haxe Request User", email: "request-creator@example.test", role: "member", password: "password123", password_confirmation: "password123")
-    sign_in(:user, user)
+    sign_in(user, scope: :user)
     assert_difference(-> { Todo.count() }, 1) { post(self.todos_path(), params: {"todo" => {title: "from haxe request", notes: "typed request params"}}) }
     assert_redirected_to(self.todos_path())
     assert_equal(["from haxe request"], Todo.where(user_id: user.id).pluck(:title))
     sign_out(:user)
   end
+  test "invalid create re-renders the bound form with its errors" do
+    user = User.create(name: "Haxe Request User", email: "request-invalid-creator@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    sign_in(user, scope: :user)
+    assert_no_difference(-> { Todo.count() }) { post(self.todos_path(), params: {"todo" => {title: "   ", notes: "kept after the failed save"}}) }
+    assert_response(:unprocessable_entity)
+    assert_includes(response.body, "field-error")
+    assert_includes(response.body, "can&#39;t be blank")
+    assert_includes(response.body, "kept after the failed save")
+    sign_out(:user)
+  end
   test "route param actions expose typed response helpers" do
     user = User.create(name: "Haxe Route User", email: "request-routes@example.test", role: "member", password: "password123", password_confirmation: "password123")
     Todo.create(title: "haxe completed route", notes: "typed response helper", is_completed: true, user_id: user.id)
-    sign_in(:user, user)
+    sign_in(user, scope: :user)
     get(self.completed_todos_path())
     assert_response(:ok)
     assert_equal("Completed todos: haxe completed route", response.body)
@@ -42,8 +52,8 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
   end
   test "chat create broadcasts through the typed Hotwire stream" do
     user = User.create(name: "Haxe Cable User", email: "request-cable@example.test", role: "member", password: "password123", password_confirmation: "password123")
-    sign_in(:user, user)
-    assert_broadcasts("todoapp:chat", 1) { post(self.chat_messages_path(), params: {"chat_message" => {body: "typed broadcast"}}) }
+    sign_in(user, scope: :user)
+    assert_broadcasts("todoapp:chat", 1) { post(self.chat_messages_path(), params: {"chat_message" => {body: "typed broadcast"}}, headers: {"Accept" => "text/vnd.turbo-stream.html"}) }
     assert_response(:no_content)
     sign_out(:user)
   end

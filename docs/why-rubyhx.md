@@ -351,7 +351,7 @@ Emitted Minitest (trimmed):
 class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
   test "signed-in users can view their board" do
-    sign_in(:user, user)
+    sign_in(user, scope: :user)
     assert_no_difference(-> { Todo.count() }) do
       get(self.todos_path())
       assert_response(:ok)

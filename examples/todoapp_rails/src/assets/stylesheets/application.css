@@ -1065,6 +1065,19 @@ h2 {
 	box-shadow: 0 0 0 5px rgba(255, 107, 53, 0.12);
 }
 
+/* Rails wraps the label and input of an invalid field in
+   `.field_with_errors`. `display: contents` keeps the form layout unchanged;
+   the `<field_errors>` message below the input carries the feedback. */
+.todo-form .field_with_errors {
+	display: contents;
+}
+
+.todo-form .field-error {
+	margin: 6px 0 0;
+	color: #b3401a;
+	font: 800 0.9rem/1.4 "Avenir Next", "Trebuchet MS", sans-serif;
+}
+
 .todo-form input[type="submit"] {
 	border: 0;
 	border-radius: 18px;

@@ -141,10 +141,24 @@ class TodoClient {
 
 	static function announceTodoSubmit(target:Null<EventTarget>, success:Null<Bool>):Void {
 		var form = elementTarget(target);
-		if (form == null || !form.classList.contains(TodoHooks.formClass) || success == false) {
+		if (form == null || !form.classList.contains(TodoHooks.formClass)) {
+			return;
+		}
+		if (success == false) {
+			// Rails answered 422 and Turbo rendered the form again with its
+			// errors. Drop the flags that `captureTodoSubmit` stored, so the next
+			// page load does not announce a task that was never added.
+			forgetTodoSubmit();
 			return;
 		}
 		announceCompletedCreateNow();
+	}
+
+	static function forgetTodoSubmit():Void {
+		try {
+			Browser.window.sessionStorage.removeItem(TodoHooks.submitStorageKey);
+			Browser.window.sessionStorage.removeItem(TodoHooks.submitScrollStorageKey);
+		} catch (_:js.lib.Error) {}
 	}
 
 	static function announceChatSubmit(target:Null<EventTarget>, success:Null<Bool>):Void {

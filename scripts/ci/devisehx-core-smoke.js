@@ -556,8 +556,14 @@ function assertGeneratedShape(out) {
       process.exit(1);
     }
   }
-  if (!/sign_in\(:user,\s*user(?:__hx\d+)?\)/.test(authRequestTest)) {
-    console.error("DeviseHx generated Rails request test missing expected shape: sign_in(:user, user)");
+  // Devise::Test::IntegrationHelpers#sign_in takes (resource, scope: nil). The
+  // controller helper order `sign_in(:user, user)` raises ArgumentError there.
+  if (!/sign_in\(user(?:__hx\d+)?, scope: :user\)/.test(authRequestTest)) {
+    console.error("DeviseHx generated Rails request test missing expected shape: sign_in(user, scope: :user)");
+    process.exit(1);
+  }
+  if (/sign_in\(:user,/.test(authRequestTest)) {
+    console.error("DeviseHx generated Rails request test uses the controller sign_in argument order.");
     process.exit(1);
   }
   for (const expected of [

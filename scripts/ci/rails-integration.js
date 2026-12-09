@@ -39,6 +39,10 @@ stage("ruby syntax", () => syntaxCheck([
   "test/models/user_test.rb",
   "test/models/chat_message_test.rb",
   "test/controllers/todos_controller_test.rb",
+  // Haxe-authored tests (`src/test_haxe/**`). They must be in the materialized
+  // app, or `rails test` does not run them.
+  "test/generated/models/todo_haxe_test.rb",
+  "test/generated/controllers/todos_haxe_request_test.rb",
 ]));
 stage("template materialization", () => viewContentCheck("app/views/todos/index.html.erb", [
   "RailsHx sample",
