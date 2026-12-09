@@ -90,6 +90,7 @@ import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
 import reflaxe.ruby.rails.RailsJobLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
 import reflaxe.ruby.rails.RailsColumnInfo;
+import reflaxe.ruby.rails.RailsDiagnosticText;
 import reflaxe.ruby.rails.RailsMigrationsCompiler;
 import reflaxe.ruby.rails.RailsOutputOwnership;
 import reflaxe.ruby.rails.RailsOutputOwnership.RailsPlannedOutput;
@@ -6177,12 +6178,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function emitRailsTemplateArtifact(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Void {
 		if (!buildContext.railsMode) {
-			Context.error("@:railsTemplate requires -D reflaxe_ruby_rails.", classType.pos);
+			Context.error(RailsDiagnosticText.requiresRailsMode("@:railsTemplate"), classType.pos);
 			return;
 		}
 		var templatePath = metaStringParam(classType.meta, ":railsTemplate", 0);
 		if (templatePath == null) {
-			Context.error("@:railsTemplate expects a Rails template path string.", classType.pos);
+			Context.error(RailsDiagnosticText.templatePathMissing(), classType.pos);
 			return;
 		}
 		validateRailsTemplatePath(templatePath, classType.pos, "@:railsTemplate");
@@ -7760,7 +7761,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function requireFormBuilder(scope:RailsTemplateScope, expr:TypedExpr):String {
 		if (scope.formBuilderName == null) {
-			Context.error("Rails form field helpers must be used inside <form_with> or H.formWith(...).", expr.pos);
+			Context.error(RailsDiagnosticText.formFieldOutsideForm(), expr.pos);
 			return "form";
 		}
 		return scope.formBuilderName;

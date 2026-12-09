@@ -1,0 +1,67 @@
+package reflaxe.ruby.rails;
+
+#if (macro || reflaxe_runtime)
+/**
+	Message text for RailsHx compiler errors that need a stated fix.
+
+	A compiler error must tell the author, or a coding agent, what to change.
+	These messages are longer than one line of code, and `RubyCompiler` is at
+	its line ceiling, so the wording lives here and the call sites stay short.
+
+	Each message starts with the short rule that the compiler has always
+	reported. Documentation and tests match on that first sentence. The
+	sentences after it give the fix and, where it helps, one example.
+
+	The functions only build strings. The caller reports the error at its own
+	position.
+**/
+class RailsDiagnosticText {
+	/** `metadata` is the Rails artifact metadata, for example `@:railsRoutes`. **/
+	public static function requiresRailsMode(metadata:String):String {
+		return metadata + " requires -D reflaxe_ruby_rails. Add the line `-D reflaxe_ruby_rails` to the Haxe build file of the Rails app (build.hxml).";
+	}
+
+	public static function formFieldOutsideForm():String {
+		return "Rails form field helpers must be used inside <form_with> or H.formWith(...). "
+			+ "A form field tag needs the form builder of its form. Move the tag inside "
+			+ "<form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey}>...</form_with>. "
+			+ "For a field without a form builder, use a *_tag helper such as <text_field_tag>.";
+	}
+
+	/** `operation` is the migration operation name: `ExecuteSql` or `DataMigration`. **/
+	public static function migrationSqlNotLiteral(operation:String):String {
+		return "@:railsMigration "
+			+ operation
+			+ " expects non-empty literal up and rollback SQL strings. "
+			+ "Write both arguments as string literals: first the SQL to run, then the SQL that undoes it, for example "
+			+ operation
+			+ "(\"UPDATE todos SET priority = 0\", \"UPDATE todos SET priority = NULL\"). "
+			+ "A variable, a concatenation or an empty string is rejected, because the rollback must be known at compile time.";
+	}
+
+	public static function templatePathMissing():String {
+		return "@:railsTemplate expects a Rails template path string. Write the path relative to app/views, without the extension, "
+			+ "for example @:railsTemplate(\"todos/index\").";
+	}
+
+	public static function routesBlockEmpty():String {
+		return "@:railsRoutes routes block must declare at least one route. Add a route declaration to the block, for example "
+			+ "root(to(TodosController, index)); or resources(Todo, TodosController, {only: [index]});.";
+	}
+
+	/**
+		`metadata` is the test metadata, `owner` the metadata that the referenced
+		class must carry, and `example` a legal use.
+	**/
+	public static function testOwnerNotAnnotated(metadata:String, owner:String, example:String):String {
+		return metadata
+			+ " expects a class annotated with "
+			+ owner
+			+ ". Pass the Haxe class that carries "
+			+ owner
+			+ ", for example "
+			+ example
+			+ ".";
+	}
+}
+#end
