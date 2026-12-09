@@ -2116,7 +2116,7 @@ function expectMigrationUnsafeSqlFailure() {
 		migrationUnsafeSqlOutputDir,
 		"InvalidUnsafeSqlMigrationMain",
 		"Unsafe-SQL RailsHx migration compiled successfully.",
-		"@:railsMigration ExecuteSql expects non-empty literal up and rollback SQL strings."
+		"@:railsMigration ExecuteSql expects non-empty literal up and rollback SQL strings. Write both arguments as string literals"
 	);
 }
 
@@ -4098,6 +4098,7 @@ function expectTypedPartialLocalsFailure() {
       process.stderr.write(result.stderr);
       process.exit(1);
     }
+    expectDiagnosticHint(output, "The render does not pass the template local `todos`.");
     return;
   }
   if (!sawCandidate) {
@@ -6193,6 +6194,62 @@ function expectNumberWithDelimiterTypeFailure() {
   }
 }
 
+// The Rake tasks add Rails-level hints to plain Haxe type errors
+// (lib/hxruby/diagnostic_hints.rb). The unit test owns the matcher; this
+// proves that the text of the real compiler still has a shape it knows.
+function expectDiagnosticHint(compilerOutput, expectedHint) {
+  const result = spawnSync("ruby", [
+    "-I",
+    join(root, "lib"),
+    "-rhxruby/diagnostic_hints",
+    "-e",
+    "puts HXRuby::DiagnosticHints.messages(STDIN.read, root: Dir.pwd)",
+  ], { cwd: root, encoding: "utf8", input: compilerOutput });
+  if (result.status !== 0 || !result.stdout.includes(`hint: `) || !result.stdout.includes(expectedHint)) {
+    console.error(`Compiler output did not get the expected RailsHx hint: ${expectedHint}`);
+    process.stdout.write(compilerOutput);
+    process.stdout.write(result.stdout ?? "");
+    process.stderr.write(result.stderr ?? "");
+    process.exit(1);
+  }
+}
+
+// Runs the real `hxruby:compile` Rake task on the invalid route fixture. The
+// compiler error must stay as written, and the hint must follow it.
+function expectRakeCompileHint(reflaxeSrc) {
+  const appDir = join(smokeTmpDir, "rake_hint_app");
+  rmSync(appDir, { force: true, recursive: true });
+  mkdirSync(appDir, { recursive: true });
+  writeFileSync(join(appDir, "Rakefile"), 'require "hxruby/tasks"\n');
+  writeFileSync(join(appDir, "build.hxml"), [
+    `-D ruby_output=${join(appDir, "out")}`,
+    "-D reflaxe_runtime",
+    "-D reflaxe_ruby_rails",
+    `-cp ${join(root, "src")}`,
+    `-cp ${sourceDir}`,
+    `-cp ${typedRouteInvalidSourceDir}`,
+    `-cp ${reflaxeSrc}`,
+    "--macro reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro reflaxe.ruby.CompilerInit.Start()",
+    "-main InvalidTypedRouteMain",
+    "",
+  ].join("\n"));
+  const result = spawnSync("ruby", ["-I", join(root, "lib"), "-S", "rake", "hxruby:compile"], {
+    cwd: appDir,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const lines = (result.stderr ?? "").split("\n");
+  const errorLine = lines.findIndex((line) => line.includes("Class<routes.Routes> has no field missingPath"));
+  const hintLine = lines.findIndex((line) => line.startsWith("[hxruby] hint: ") && line.includes("bundle exec rake hxruby:gen:routes"));
+  if (result.status === 0 || errorLine < 0 || hintLine <= errorLine) {
+    console.error("hxruby:compile did not print the compiler error followed by the RailsHx route hint.");
+    process.stdout.write(result.stdout ?? "");
+    process.stderr.write(result.stderr ?? "");
+    process.exit(1);
+  }
+}
+
 function expectTypedRouteHelperFailure() {
   mkdirSync(join(typedRouteInvalidSourceDir, "views"), { recursive: true });
   writeFileSync(join(typedRouteInvalidSourceDir, "InvalidTypedRouteMain.hx"), [
@@ -6264,6 +6321,8 @@ function expectTypedRouteHelperFailure() {
       process.stderr.write(result.stderr);
       process.exit(1);
     }
+    expectDiagnosticHint(output, "`missingPath` is not a route helper.");
+    expectRakeCompileHint(reflaxeSrc);
     return;
   }
   if (!sawCandidate) {
@@ -6343,6 +6402,7 @@ function expectTypedRouteParamFailure() {
       process.stderr.write(result.stderr);
       process.exit(1);
     }
+    expectDiagnosticHint(output, "The route helper takes one value for each `:param` of its path");
     return;
   }
   if (!sawCandidate) {
@@ -6410,7 +6470,8 @@ function expectTypedFormFieldRequiresFormFailure() {
       process.exit(1);
     }
     const output = `${result.stdout}\n${result.stderr}`;
-    if (!output.includes("Rails form field helpers must be used inside <form_with>")) {
+    if (!output.includes("Rails form field helpers must be used inside <form_with>")
+      || !output.includes("Move the tag inside <form_with url=")) {
       console.error("Invalid typed form field failed, but not with the expected form context error.");
       process.stdout.write(result.stdout);
       process.stderr.write(result.stderr);
@@ -6571,7 +6632,8 @@ function expectTemplateOfRequiresRailsTemplateFailure() {
       process.exit(1);
     }
     const output = `${result.stdout}\n${result.stderr}`;
-    if (!output.includes("Template.of/layout expects a class annotated with @:railsTemplate")) {
+    if (!output.includes("Template.of/layout expects a class annotated with @:railsTemplate")
+      || !output.includes("has no @:railsTemplate metadata. Add @:railsTemplate(")) {
       console.error("Invalid Template.of view failed, but not with the expected template annotation error.");
       process.stdout.write(result.stdout);
       process.stderr.write(result.stderr);

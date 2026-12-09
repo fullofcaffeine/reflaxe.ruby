@@ -800,7 +800,9 @@ class RoutesDsl {
 		}
 		var field = findInstanceMethodIn(classType, name);
 		if (field == null) {
-			Context.error(context + ' references missing controller action "$name".', pos);
+			Context.error(context + " references missing controller action \"" + name + "\". Declare a public instance method " + name + " on "
+				+ classType.name + ", or correct the name.",
+				pos);
 			return;
 		}
 		switch (field.kind) {

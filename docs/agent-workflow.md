@@ -67,7 +67,9 @@ Four patterns need a second look:
   ```
 
 - **Plain Haxe type errors.** Some checks are ordinary Haxe typing, so the
-  message has no Rails word in it. Read them like this:
+  message has no Rails word in it. The Rake tasks add a hint line to the
+  known ones: see [What the hints mean](#what-the-hints-mean). Read them like
+  this:
 
   | Message | Meaning in a RailsHx app |
   | --- | --- |
@@ -87,6 +89,45 @@ Four patterns need a second look:
   prints `@:validates unknown option presense. Did you mean "presence"?` at the
   option. Haxe may add a `Build failure` line at the model class; the line
   before it is the real message.
+
+### What the hints mean
+
+The `hxruby:*` Rake tasks add a hint after a plain Haxe type error that has a
+known RailsHx meaning. The compiler error stays as Haxe wrote it. The hint is
+one more line after the compiler output:
+
+```text
+src_haxe/views/TodoListView.hx:9: characters 36-47 : Class<routes.Routes> has no field missingPath
+[hxruby] hint: src_haxe/views/TodoListView.hx:9: `missingPath` is not a route helper. For a new route, add the route and run `bundle exec rake hxruby:gen:routes` to refresh the route externs. For a wrong name, use a helper that the route extern declares.
+```
+
+Each hint starts with the file and line of the error that it explains.
+
+| Hint starts with | The compiler error it follows | What to change |
+| --- | --- | --- |
+| `` `name` is not a route helper `` | `Class<routes.Routes> has no field name` | Add the route and run `bundle exec rake hxruby:gen:routes`, or use a helper that `Routes.hx` declares. |
+| `The route helper needs a value for its` | `Not enough arguments, expected id:rails.routing.RouteParam` | Pass the path param, for example the record id. |
+| `The route helper takes one value for each` | `Too many arguments` on a `Routes.*` call | Remove the extra argument. Refresh the route externs if the route changed. |
+| `The render does not pass the template local` | `Object requires field name` for the argument `locals` | Add the local to the locals object of the render. |
+| `The render passes` | `has extra field name` for the argument `locals` | Remove the local, or declare it in the locals type of the view class. |
+| `The template reads` | `views.SomeLocals has no field name` | Correct the name, or declare the field in the locals type. |
+| `` `name` is not a column of `` | `models.Todo has no field name`, or `{ … } has no field name` on `Todo.f` | Use a declared model field. For a new column, add a `@:railsColumn` field and a migration. |
+| `` `name` is not a model column `` | `has extra field name` in a typed `where` or `create` | Use the camelCase name of a declared model field. |
+
+The hints have these limits:
+
+- A hint is matched from the compiler text. An error with no known shape gets
+  no hint, so no hint does not mean that the error is not about Rails.
+- The Rake tasks print hints for the one-shot builds: `hxruby:compile`,
+  `hxruby:check`, `hxruby:test`, and the other tasks that compile first. A
+  direct `haxe build.hxml` run prints no hints, and neither does a rebuild
+  through the compile server of `hxruby:watch` and `hxruby:dev`.
+- One build prints at most eight hints. Fix the first error and build again.
+- A hint is text, not a stable code (`haxe_ruby-5ef1.16`).
+
+Errors that RailsHx reports itself need no hint. Each one states the rule and
+then the fix in the same message, as in the form-field example under
+[Common Slips](#common-slips).
 
 ### Pretty reporting
 
@@ -155,7 +196,7 @@ These are the mistakes that an agent trained mostly on Ruby tends to make.
 - **A form field outside a form.**
 
   ```text
-  Rails form field helpers must be used inside <form_with> or H.formWith(...).
+  Rails form field helpers must be used inside <form_with> or H.formWith(...). A form field tag needs the form builder of its form. Move the tag inside <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey}>...</form_with>. For a field without a form builder, use a *_tag helper such as <text_field_tag>.
   ```
 
 - **A new route without new externs.** After you add a route, run
