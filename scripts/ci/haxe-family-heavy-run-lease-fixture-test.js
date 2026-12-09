@@ -107,9 +107,29 @@ async function main() {
     assert.equal(blocked.status, "busy");
     assert.equal(blocked.inspection.reason, "owner_active");
 
+    // The heartbeat is a whole second on purpose. `touchLease` writes through
+    // `fs.futimesSync`, which passes seconds as a double and which libuv then
+    // truncates to microseconds. About half of all millisecond values therefore
+    // read back 0.001 ms low. The earlier check added 500 ms to a
+    // nanosecond-precision `mtimeMs` and allowed 1 ms of loss, so it failed
+    // when the sub-millisecond part of the creation time was above 0.999
+    // (CI run 48323900526). A whole second has no fraction to lose, so the
+    // value read back must equal the value written.
     const heartbeatBefore = fs.statSync(leasePath).mtimeMs;
-    assert.equal(touchLease({ leasePath, ownerToken: "a".repeat(32), nowMs: heartbeatBefore + 500 }), true);
-    assert.ok(fs.statSync(leasePath).mtimeMs >= heartbeatBefore + 499);
+    const heartbeatAt = (Math.floor(heartbeatBefore / 1000) + 2) * 1000;
+    assert.equal(touchLease({ leasePath, ownerToken: "a".repeat(32), nowMs: heartbeatAt }), true);
+    const heartbeatAfter = fs.statSync(leasePath).mtimeMs;
+    assert.equal(
+      heartbeatAfter,
+      heartbeatAt,
+      `lease heartbeat mtime: wrote ${heartbeatAt} ms, read ${heartbeatAfter} ms (before the touch: ${heartbeatBefore} ms)`,
+    );
+    assert.equal(
+      touchLease({ leasePath, ownerToken: "b".repeat(32), nowMs: heartbeatAt + 5_000 }),
+      false,
+      "a non-owner token must not move the heartbeat",
+    );
+    assert.equal(fs.statSync(leasePath).mtimeMs, heartbeatAt, "a refused touch must leave the heartbeat unchanged");
 
     assert.equal(
       releaseLease({ leasePath, ownerPid: competitor.pid, lookupIdentity: identities(active) }).status,
