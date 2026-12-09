@@ -14,6 +14,7 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsMigrationForeignKeyLedger.RailsForeignKeyEvent;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationForeignKeyRef;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationOperationInfo;
 
@@ -79,7 +80,10 @@ typedef RailsEmittedMigration = {
 	source:String,
 	pos:Position,
 	createdTables:Array<String>,
-	foreignKeys:Array<RailsMigrationForeignKeyRef>
+	foreignKeys:Array<RailsMigrationForeignKeyRef>,
+
+	/** The foreign keys that the migration adds and removes, for `RailsMigrationForeignKeyLedger`. **/
+	foreignKeyEvents:Array<RailsForeignKeyEvent>
 }
 
 /** One `name: value` entry of a metadata object literal, as the Haxe parser gives it. **/
@@ -100,9 +104,9 @@ private typedef RubyMetadataField = {
 
 	Contract with the compiler root:
 
-	- The root calls `reset` at the start of each compilation and `prepare`
-	  once for each `@:railsMigration` class. The root keeps the owned-file
-	  write.
+	- The root calls `reset` at the start of each compilation, `prepare`
+	  once for each `@:railsMigration` class, and `finish` once after the
+	  last class. The root keeps the owned-file write.
 	- The module reads typed Haxe literals only. It never lowers a general
 	  expression and it reads no ambient compiler state, so every function
 	  except the model lookups and the registry is static.
@@ -110,7 +114,9 @@ private typedef RubyMetadataField = {
 	  `RailsMigrationModelMetadata`. The module never imports `RubyCompiler`.
 	- Every diagnostic is a `Context.error` at the position of the offending
 	  Haxe value. The functions then return a placeholder so that one compile
-	  reports all the errors it can.
+	  reports all the errors it can. The one exception is the duplicate
+	  foreign-key report of `RailsMigrationForeignKeyLedger`, a warning unless
+	  its strict define is set.
 **/
 class RailsMigrationsCompiler {
 	final modelMetadata:RailsMigrationModelMetadata;
@@ -154,7 +160,7 @@ class RailsMigrationsCompiler {
 				classType.pos);
 			return null;
 		}
-		registerRailsMigration(config, source, classType.pos);
+		registerRailsMigration(config, source, classType.pos, railsMigrationForeignKeyEvents(config, varFields, classType.pos));
 		emittedRailsMigrationPaths.set(outputPath, source);
 		return {outputPath: outputPath, body: body, source: source};
 	}
@@ -172,16 +178,59 @@ class RailsMigrationsCompiler {
 	}
 
 	/** Records the ordering facts of one migration, then rechecks the whole registry. **/
-	function registerRailsMigration(config:RailsMigrationConfig, source:String, pos:Position):Void {
+	function registerRailsMigration(config:RailsMigrationConfig, source:String, pos:Position, foreignKeyEvents:Array<RailsForeignKeyEvent>):Void {
 		emittedRailsMigrations.push({
 			timestamp: config.timestamp,
 			className: config.className,
 			source: source,
 			pos: pos,
 			createdTables: [for (model in config.models) railsModelTableName(model)],
-			foreignKeys: railsMigrationForeignKeys(config)
+			foreignKeys: railsMigrationForeignKeys(config),
+			foreignKeyEvents: foreignKeyEvents
 		});
 		validateRailsMigrationRegistry();
+	}
+
+	/**
+		Lists the foreign keys that one migration adds and removes: the
+		`belongs_to` references of its `models` tables first, as in the emitted
+		file, then its operations.
+	**/
+	function railsMigrationForeignKeyEvents(config:RailsMigrationConfig, varFields:Array<ClassVarData>, pos:Position):Array<RailsForeignKeyEvent> {
+		var out:Array<RailsForeignKeyEvent> = [];
+		for (model in config.models) {
+			var table = railsModelTableName(model);
+			var belongsTo = railsBelongsToInfo(model);
+			for (field in model.fields.get()) {
+				// `appendRailsCreateTableMigration` writes `foreign_key: true` for these columns only.
+				var assoc = hasMeta(field.meta, ":railsColumn") ? belongsTo.get(railsColumnInfoFromField(field).rubyName) : null;
+				if (assoc != null) {
+					out.push(Add({
+						fromTable: table,
+						column: assoc.columnName,
+						toTable: assoc.referencedTable,
+						pos: pos
+					}));
+				}
+			}
+		}
+		for (field in varFields) {
+			if (field.isStatic && field.field.name == "operations") {
+				return out.concat(RailsMigrationForeignKeyLedger.events(field.field.expr()));
+			}
+		}
+		return out;
+	}
+
+	/**
+		Runs the checks that need every migration of the compilation. The root
+		calls this once, after the last `prepare`.
+	**/
+	public function finish():Void {
+		RailsMigrationForeignKeyLedger.check([
+			for (migration in emittedRailsMigrations)
+				{timestamp: migration.timestamp, source: migration.source, events: migration.foreignKeyEvents}
+		]);
 	}
 
 	/**

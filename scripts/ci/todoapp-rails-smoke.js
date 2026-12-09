@@ -182,6 +182,8 @@ const migrationDuplicateTimestampSourceDir = join(smokeTmpDir, "migration_duplic
 const migrationDuplicateTimestampOutputDir = join(smokeTmpDir, "migration_duplicate_timestamp_out");
 const migrationForeignKeyOrderSourceDir = join(smokeTmpDir, "migration_foreign_key_order_src");
 const migrationForeignKeyOrderOutputDir = join(smokeTmpDir, "migration_foreign_key_order_out");
+const migrationDuplicateForeignKeySourceDir = join(smokeTmpDir, "migration_duplicate_foreign_key_src");
+const migrationDuplicateForeignKeyOutputDir = join(smokeTmpDir, "migration_duplicate_foreign_key_out");
 const migrationIrreversibleOperationSourceDir = join(smokeTmpDir, "migration_irreversible_operation_src");
 const migrationIrreversibleOperationOutputDir = join(smokeTmpDir, "migration_irreversible_operation_out");
 const migrationIrreversibleChangeTableSourceDir = join(smokeTmpDir, "migration_irreversible_change_table_src");
@@ -481,6 +483,8 @@ rmSync(migrationDuplicateTimestampSourceDir, { force: true, recursive: true });
 rmSync(migrationDuplicateTimestampOutputDir, { force: true, recursive: true });
 rmSync(migrationForeignKeyOrderSourceDir, { force: true, recursive: true });
 rmSync(migrationForeignKeyOrderOutputDir, { force: true, recursive: true });
+rmSync(migrationDuplicateForeignKeySourceDir, { force: true, recursive: true });
+rmSync(migrationDuplicateForeignKeyOutputDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleOperationSourceDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleOperationOutputDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleChangeTableSourceDir, { force: true, recursive: true });
@@ -560,6 +564,7 @@ for (const file of [
 	"db/migrate/20260101000002_update_users.rb",
   "db/migrate/20260101000003_create_chat_messages.rb",
   "db/migrate/20260101000004_add_devise_to_users.rb",
+  "db/migrate/20260101000005_deduplicate_todos_user_foreign_key.rb",
   "test/generated/models/todo_haxe_test.rb",
   "test/generated/models/user_haxe_test.rb",
   "test/generated/controllers/todos_haxe_request_test.rb",
@@ -1034,6 +1039,23 @@ for (const expected of [
     console.error(`todoapp_rails generated Devise migration missing expected line: ${expected}`);
     process.exit(1);
   }
+}
+
+const foreignKeyRepairMigrationRuby = readFileSync(join(outputDir, "db", "migrate", "20260101000005_deduplicate_todos_user_foreign_key.rb"), "utf8");
+for (const expected of [
+  "class DeduplicateTodosUserForeignKey < ActiveRecord::Migration[7.1]",
+  'remove_foreign_key :todos, name: "fk_todos_users", if_exists: true',
+  "remove_foreign_key :todos, :users, if_exists: true",
+  'add_foreign_key :todos, :users, column: :user_id, name: "fk_todos_users", deferrable: :deferred',
+]) {
+  if (!foreignKeyRepairMigrationRuby.includes(expected)) {
+    console.error(`todoapp_rails generated foreign-key repair migration missing expected line: ${expected}`);
+    process.exit(1);
+  }
+}
+if (foreignKeyRepairMigrationRuby.includes("dir.down")) {
+  console.error("todoapp_rails foreign-key repair migration has an empty down list, so it must not emit a dir.down block.");
+  process.exit(1);
 }
 
 const readme = readFileSync(join(exampleDir, "README.md"), "utf8");
@@ -1635,6 +1657,7 @@ expectMigrationBadOperationFailure();
 expectMigrationUnsafeSqlFailure();
 expectMigrationDuplicateTimestampFailure();
 expectMigrationForeignKeyOrderFailure();
+expectMigrationDuplicateForeignKeyDiagnostics();
 expectMigrationIrreversibleOperationFailure();
 expectMigrationIrreversibleChangeTableFailure();
 expectMigrationNameOnlyRemovalFailures();
@@ -1675,6 +1698,11 @@ function compileWithFirstAvailableReflaxe() {
       // Same define as `scripts/rails/todoapp.js compile`.
       "-D",
       "railshx_strict_required_filters",
+      // The todoapp migrations hold a duplicate foreign key (CreateTodos and
+      // UpdateTodos) and its repair (DeduplicateTodosUserForeignKey). The
+      // strict define proves that the repair ends the duplicate report.
+      "-D",
+      "reflaxe_ruby_strict_duplicate_foreign_keys",
       "-cp",
       join(root, "src"),
       "-cp",
@@ -2254,6 +2282,103 @@ function expectMigrationForeignKeyOrderFailure() {
     "Foreign-key-order RailsHx migration compiled successfully.",
     "@:railsMigration foreign key target table \"users\" is created"
   );
+}
+
+// A second foreign key on the same column (haxe_ruby-fj0j.38). Rails adds it
+// without an error, so the compiler replays the migrations and reports it:
+//   1. a warning by default, because an existing app can hold the pair in
+//      migrations that it cannot edit;
+//   2. an error with -D reflaxe_ruby_strict_duplicate_foreign_keys;
+//   3. nothing when a later migration removes the keys and adds one back.
+function expectMigrationDuplicateForeignKeyDiagnostics() {
+  const sourceDir = migrationDuplicateForeignKeySourceDir;
+  mkdirSync(join(sourceDir, "migrations"), { recursive: true });
+  const migration = (name, timestamp, operations) => writeFileSync(join(sourceDir, "migrations", `${name}.hx`), [
+    "package migrations;",
+    "",
+    "import rails.migration.Migration;",
+    "import rails.migration.MigrationOperation;",
+    "import rails.migration.MigrationOperation.CreateTableItem;",
+    "",
+    `@:railsMigration({timestamp: "${timestamp}", className: "${name}", models: []})`,
+    `class ${name} extends Migration {`,
+    "\tpublic static final operations:Array<MigrationOperation> = [",
+    ...operations.map((operation, index) => `\t\t${operation}${index === operations.length - 1 ? "" : ","}`),
+    "\t];",
+    "}",
+    "",
+  ].join("\n"));
+  migration("DuplicateKeyCreateTables", "20260101000061", [
+    'CreateTable("users", {columns: [Column("name", StringColumn({nullable: false}))], timestamps: true})',
+    'CreateTable("todos", {columns: [Reference("user", {nullable: false, foreignKey: true})], timestamps: true})',
+  ]);
+  migration("DuplicateKeyAddSecond", "20260101000062", [
+    'AddForeignKey("todos", "users", {column: "user_id", name: "fk_todos_users", ifNotExists: true})',
+  ]);
+  migration("DuplicateKeyRepair", "20260101000063", [
+    'Reversible([RemoveForeignKeyByNameIfExists("todos", "fk_todos_users"), RemoveForeignKeyIfExists("todos", "users"), AddForeignKey("todos", "users", {column: "user_id", name: "fk_todos_users"})], [])',
+  ]);
+  const main = (name, migrations) => writeFileSync(join(sourceDir, `${name}.hx`), [
+    ...migrations.map((migrationName) => `import migrations.${migrationName};`),
+    "",
+    `class ${name} {`,
+    "\tstatic function main() {",
+    ...migrations.map((migrationName, index) => `\t\tvar migration${index}:Class<${migrationName}> = null;`),
+    `\t\tSys.println(${migrations.map((_, index) => `migration${index} != null`).join(" && ")});`,
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  main("DuplicateForeignKeyMain", ["DuplicateKeyCreateTables", "DuplicateKeyAddSecond"]);
+  main("RepairedForeignKeyMain", ["DuplicateKeyCreateTables", "DuplicateKeyAddSecond", "DuplicateKeyRepair"]);
+
+  const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
+  if (!reflaxeSrc) {
+    console.error("Unable to run the duplicate foreign-key migration check; no Reflaxe candidate found.");
+    process.exit(1);
+  }
+  const compile = (mainClass, defines) => {
+    rmSync(migrationDuplicateForeignKeyOutputDir, { force: true, recursive: true });
+    const result = run("haxe", [
+      "-D", `ruby_output=${migrationDuplicateForeignKeyOutputDir}`,
+      "-D", "reflaxe_runtime",
+      "-D", "reflaxe_ruby_rails",
+      ...defines.flatMap((define) => ["-D", define]),
+      "-cp", join(root, "src"),
+      "-cp", sourceDir,
+      "-cp", reflaxeSrc,
+      "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+      "--macro", "reflaxe.ruby.CompilerInit.Start()",
+      "-main", mainClass,
+    ], { allowFailure: true });
+    return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+  };
+  const fail = (message, result) => {
+    console.error(message);
+    process.stderr.write(result.output);
+    process.exit(1);
+  };
+  const diagnostic = "@:railsMigration adds a second foreign key on todos.user_id to users: migrations.DuplicateKeyCreateTables (20260101000061) already adds one";
+  const strictDefine = "reflaxe_ruby_strict_duplicate_foreign_keys";
+
+  const warned = compile("DuplicateForeignKeyMain", []);
+  if (warned.status !== 0) {
+    fail("A duplicate foreign key must stay a warning by default, but the compile failed.", warned);
+  }
+  const warningLine = warned.output.split("\n").find((line) => line.includes(diagnostic)) ?? "";
+  if (!/DuplicateKeyAddSecond\.hx:10: characters \d+-\d+ : Warning : /.test(warningLine) || !warningLine.includes(`Define ${strictDefine} to make this an error.`)) {
+    fail("Expected a positioned duplicate foreign-key warning at the second AddForeignKey.", warned);
+  }
+
+  const strict = compile("DuplicateForeignKeyMain", [strictDefine]);
+  if (strict.status === 0 || !strict.output.includes(diagnostic) || strict.output.includes("Warning :")) {
+    fail(`Expected the duplicate foreign key to fail the compile with ${strictDefine}.`, strict);
+  }
+
+  const repaired = compile("RepairedForeignKeyMain", [strictDefine]);
+  if (repaired.status !== 0 || repaired.output.includes("second foreign key")) {
+    fail("A later migration that removes the foreign keys and adds one back must end the duplicate report.", repaired);
+  }
 }
 
 function expectMigrationIrreversibleOperationFailure() {

@@ -321,6 +321,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			writeRuntimeAndRunner([]);
 			return;
 		}
+		railsMigrations.finish();
 		// Rails mode prints the class files before `finalizeRailsStdSupport`
 		// runs, so the typed requires of the application classes are written here.
 		RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom, {

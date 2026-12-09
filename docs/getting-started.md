@@ -191,6 +191,13 @@ source-checkout classpaths and macro wiring. See
   class that has no Ruby constant (a view, routes, migration, test, or mailer
   preview class) a compile error. Without it the compiler prints a warning.
   The error becomes the default in the next major release.
+- `reflaxe_ruby_strict_duplicate_foreign_keys`: in Rails mode, makes a second
+  foreign key on the same column a compile error. The compiler replays the
+  foreign keys of all `@:railsMigration` classes in timestamp order and
+  reports a column that still has two after the last migration. Without the
+  define it prints a warning, because an existing app can hold such a pair in
+  migrations that have already run. A new migration that removes the keys and
+  adds one back ends the report.
 
 See [Ruby Profiles](profiles.md) before choosing a non-default profile and
 [Compiler Metadata](compiler-metadata.md) before using target metadata.

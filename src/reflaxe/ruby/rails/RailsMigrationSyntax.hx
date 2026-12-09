@@ -54,12 +54,15 @@ class RailsMigrationSyntax {
 				lines.push("    " + line);
 		}
 		lines.push("  end");
-		lines.push("  dir.down do");
-		for (operation in down) {
-			for (line in operation.lines)
-				lines.push("    " + line);
+		// An empty down list means that rollback has nothing to undo: no empty `dir.down` block.
+		if (down.length > 0) {
+			lines.push("  dir.down do");
+			for (operation in down) {
+				for (line in operation.lines)
+					lines.push("    " + line);
+			}
+			lines.push("  end");
 		}
-		lines.push("  end");
 		lines.push("end");
 		return {lines: lines, foreignKeys: foreignKeys};
 	}

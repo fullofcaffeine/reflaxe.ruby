@@ -387,6 +387,7 @@ const cases = [
 	      "db/migrate/20260101000002_update_users.rb",
 	      "db/migrate/20260101000003_create_chat_messages.rb",
 	      "db/migrate/20260101000004_add_devise_to_users.rb",
+	      "db/migrate/20260101000005_deduplicate_todos_user_foreign_key.rb",
 	      "test/generated/models/todo_haxe_test.rb",
 	      "test/generated/models/user_haxe_test.rb",
 	      "test/generated/controllers/todos_haxe_request_test.rb",

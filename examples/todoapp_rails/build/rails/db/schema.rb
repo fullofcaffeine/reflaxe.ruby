@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_01_01_000004) do
+ActiveRecord::Schema[8.1].define(version: 2026_01_01_000005) do
   create_table "chat_messages", force: :cascade do |t|
     t.text "body", null: false
     t.integer "user_id", null: false
@@ -48,6 +48,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_01_01_000004) do
   end
 
   add_foreign_key "chat_messages", "users"
-  add_foreign_key "todos", "users", deferrable: :deferred
   add_foreign_key "todos", "users", deferrable: :deferred
 end
