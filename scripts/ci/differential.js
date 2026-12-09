@@ -49,6 +49,7 @@ function parseArgs(argv) {
     runTimeoutMs: positiveInteger(process.env.DIFFERENTIAL_RUN_TIMEOUT_MS ?? "30000", "DIFFERENTIAL_RUN_TIMEOUT_MS"),
     compileTimeoutMs: positiveInteger(process.env.DIFFERENTIAL_COMPILE_TIMEOUT_MS ?? "300000", "DIFFERENTIAL_COMPILE_TIMEOUT_MS"),
     fixtures: [],
+    defines: [],
     verbose: false,
     help: false,
   };
@@ -60,6 +61,11 @@ function parseArgs(argv) {
       return argv[index];
     };
     if (value === "--fixture") options.fixtures.push(next());
+    else if (value === "--define" || value === "-D") {
+      const define = next();
+      if (!/^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_:.]+)?$/.test(define)) throw new SetupError(`--define takes NAME or NAME=VALUE, got '${define}'`);
+      options.defines.push(define);
+    }
     else if (value === "--jobs" || value === "-j") options.jobs = positiveInteger(next(), value);
     else if (value === "--verbose" || value === "-v") options.verbose = true;
     else if (value === "--help" || value === "-h") options.help = true;
@@ -76,6 +82,9 @@ exit status.
 
 Options:
   --fixture NAME   run only this fixture (repeatable)
+  -D, --define D   also compile the Ruby side with -D D (repeatable). The
+                   oracle is unchanged, so this proves that an opt-in output
+                   shape such as reflaxe_ruby_namespace_root=Hx keeps behavior.
   -j, --jobs N     run N fixtures at a time (default 3)
   -v, --verbose    also print the details of known differences
   -h, --help       show this help
@@ -230,6 +239,7 @@ async function runFixture(name, options) {
       "-D", `ruby_output=${out}`,
       "-D", "reflaxe_runtime",
       "-D", `reflaxe_ruby_profile=${profile}`,
+      ...options.defines.flatMap((define) => ["-D", define]),
       "-cp", join(root, "src"),
       "-cp", source,
       "-cp", reflaxeSrc,
@@ -320,7 +330,7 @@ async function main() {
   const names = options.fixtures.length > 0 ? allNames.filter((name) => options.fixtures.includes(name)) : allNames;
 
   const started = Date.now();
-  console.log(`[differential] ${names.length} fixture(s) x ${profiles.length} profiles; jobs ${options.jobs}; run timeout ${options.runTimeoutMs}ms`);
+  console.log(`[differential] ${names.length} fixture(s) x ${profiles.length} profiles; jobs ${options.jobs}; run timeout ${options.runTimeoutMs}ms${options.defines.length > 0 ? `; defines ${options.defines.join(" ")}` : ""}`);
   const results = await runAll(names, options);
 
   const counts = { match: 0, known: 0, intentional: 0, bad: 0 };

@@ -577,6 +577,14 @@ Use `portable` intentionally for shared-library and std-parity builds:
 -D reflaxe_ruby_profile=portable
 ```
 
+## Output Namespace Is Orthogonal
+
+`reflaxe_ruby_namespace_root=<Module>` and `reflaxe_ruby_prune_type_shells`
+change where pure Ruby output declares its constants and which empty type
+shells it writes. They apply to both profiles in the same way and do not
+change profile semantics. See
+[Output Namespace](getting-started.md#output-namespace).
+
 ## Optimization Is Orthogonal
 
 Future optimization knobs should not silently change profile semantics.

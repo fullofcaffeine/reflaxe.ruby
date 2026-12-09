@@ -1,0 +1,33 @@
+{
+	"filesGenerated": [
+		"value_type.rb",
+		"type.rb",
+		"sys.rb",
+		"string_buf.rb",
+		"std.rb",
+		"ruby/prelude.rb",
+		"ruby/native_iterator.rb",
+		"ruby/native_hash_entry.rb",
+		"ruby/native_hash.rb",
+		"main.rb",
+		"int_iterator.rb",
+		"haxe/stack_item.rb",
+		"haxe/iterators/map_key_value_iterator.rb",
+		"haxe/iterators/array_key_value_iterator.rb",
+		"haxe/iterators/array_iterator.rb",
+		"haxe/i_map.rb",
+		"haxe/ds/tree_node.rb",
+		"haxe/ds/string_map.rb",
+		"haxe/ds/object_map.rb",
+		"haxe/ds/int_map.rb",
+		"haxe/ds/enum_value_map.rb",
+		"haxe/ds/balanced_tree.rb",
+		"run.rb",
+		"hxruby/data_define.rb",
+		"hxruby/core.rb",
+		"hx_loader.rb"
+	],
+	"id": 1,
+	"wasCached": false,
+	"version": 1
+}
