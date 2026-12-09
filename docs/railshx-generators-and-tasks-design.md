@@ -625,6 +625,19 @@ partial reused for the initial list and create broadcasts, and
 selectors to Playwright. The generated controller still emits ordinary
 `Turbo::StreamsChannel.broadcast_prepend_to`.
 
+`hotwire-hooks.hxml` is one file for the app. A later `--hotwire` scaffold
+adds a `--next` block for its exporter to the unedited file, so
+`haxe hotwire-hooks.hxml` exports the hooks of every resource. A file that the
+app author edited stays as it is, also with `--force`, and the scaffold prints
+the block to add.
+
+Each scaffold migration gets its own Rails version, by the rule of Rails'
+`next_migration_number`: the current UTC time, or the highest version in
+`db/migrate` and the Haxe migration sources plus one. A second run of the same
+scaffold keeps the version its migration source has. `--timestamp VALUE` sets
+the version, and a value that another migration has is an error.
+`hxruby:migration` uses the same rule when it gets no `--timestamp`.
+
 When tests are enabled, the option also emits a Haxe-authored Minitest using
 native `ActionCable::TestHelper#assert_broadcasts`. RSpec generation fails
 closed for this option because RailsHx has not verified an equivalent matcher;

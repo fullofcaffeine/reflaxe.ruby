@@ -9,6 +9,7 @@ const {
   rmSync,
   writeFileSync,
 } = require("node:fs");
+const { createHash } = require("node:crypto");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests } = require("./lib/rails-test-evidence");
@@ -31,6 +32,11 @@ run("ruby", [
   "--validate",
   "title",
   "--controller",
+  // The checks below name the compiled migration file, so this lane gives the
+  // version. Without the option each scaffold gets a new one (see
+  // expectUniqueMigrationVersions).
+  "--timestamp",
+  "20260101000000",
   "--output",
   outputDir,
 ]);
@@ -46,6 +52,11 @@ run("ruby", [
   "--validate",
   "title",
   "--controller",
+  // The checks below name the compiled migration file, so this lane gives the
+  // version. Without the option each scaffold gets a new one (see
+  // expectUniqueMigrationVersions).
+  "--timestamp",
+  "20260101000000",
   "--output",
   outputDir,
 ]);
@@ -181,7 +192,8 @@ assertIncludesFrom(hotwireScaffoldDir, "test_haxe/controllers/TodoHotwireHaxeTes
 ]);
 assertIncludesFrom(hotwireScaffoldDir, "hotwire-hooks.hxml", [
   "-lib railshx.client",
-  "--run tools.ExportTodoHotwireHooks",
+  "--main tools.ExportTodoHotwireHooks",
+  "--interp",
 ]);
 const hotwireManifest = JSON.parse(readFileSync(join(hotwireScaffoldDir, ".railshx", "manifest.json"), "utf8"));
 for (const [output, kind] of [
@@ -555,7 +567,170 @@ if (railsProbe.status === 0 || requireRails) {
   });
 }
 
+expectUniqueMigrationVersions();
+expectSharedHotwireHooksBuild();
 expectScaffoldKeepsInstalledApp(railsProbe.status === 0 || requireRails);
+
+function scaffoldInto(appDir, args, options = {}) {
+  return run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "scaffold.rb"), ...args, "--output", appDir], options);
+}
+
+function migrationVersion(appDir, className) {
+  const source = readFileSync(join(appDir, "src_haxe", "migrations", `${className}.hx`), "utf8");
+  const match = /timestamp: "([0-9]{14})"/.exec(source);
+  if (!match) {
+    console.error(`[scaffold-cli] ${className}.hx has no 14-digit migration timestamp.`);
+    process.exit(1);
+  }
+  return match[1];
+}
+
+// haxe_ruby-5ef1.37 part 1: every scaffold migration had the version
+// 20260101000000, so the second scaffold of an app made a duplicate version
+// and Rails raised on it.
+//
+// Each scaffold now gets its own version by the rule of Rails'
+// `next_migration_number`: the current time, or the highest existing version
+// plus one. The existing versions here are in the future, so the expected
+// values do not depend on the clock.
+function expectUniqueMigrationVersions() {
+  const appDir = join(root, "test", ".generated", "scaffold_cli_versions");
+  const failVersions = (message, result) => {
+    if (result) {
+      process.stdout.write(result.stdout);
+      process.stderr.write(result.stderr);
+    }
+    console.error(`[scaffold-cli] migration versions: ${message}`);
+    process.exit(1);
+  };
+  rmSync(appDir, { force: true, recursive: true });
+
+  // Two scaffolds one after the other, most often in the same second.
+  scaffoldInto(appDir, ["--model", "Todo", "--fields", "title:String"]);
+  scaffoldInto(appDir, ["--model", "Note", "--fields", "title:String"]);
+  const todo = migrationVersion(appDir, "CreateTodos");
+  const note = migrationVersion(appDir, "CreateNotes");
+  if (todo === "20260101000000" || !(note > todo)) {
+    failVersions(`CreateTodos has ${todo} and CreateNotes has ${note}; the second must be a later version`);
+  }
+
+  // The same scaffold again keeps its version, with and without --force:
+  // Rails may have applied it.
+  for (const extraArgs of [[], ["--force"]]) {
+    scaffoldInto(appDir, ["--model", "Todo", "--fields", "title:String", ...extraArgs]);
+    if (migrationVersion(appDir, "CreateTodos") !== todo) {
+      failVersions(`a second run of the Todo scaffold ${extraArgs.join(" ")} changed its migration version`);
+    }
+  }
+
+  // A Rails-owned migration file and a Haxe source that has no Ruby file yet
+  // both count as used versions.
+  writeRuntimeFile(appDir, "db/migrate/20990101000000_create_legacy.rb", "class CreateLegacy < ActiveRecord::Migration[7.1]\nend\n");
+  scaffoldInto(appDir, ["--model", "Tag", "--fields", "name:String"]);
+  if (migrationVersion(appDir, "CreateTags") !== "20990101000001") {
+    failVersions(`CreateTags has ${migrationVersion(appDir, "CreateTags")}, expected the version after db/migrate/20990101000000_create_legacy.rb`);
+  }
+  scaffoldInto(appDir, ["--model", "Label", "--fields", "name:String"]);
+  if (migrationVersion(appDir, "CreateLabels") !== "20990101000002") {
+    failVersions(`CreateLabels has ${migrationVersion(appDir, "CreateLabels")}, expected the version after the CreateTags source`);
+  }
+
+  // An explicit version stays the caller's choice, and fails closed.
+  scaffoldInto(appDir, ["--model", "Pin", "--fields", "name:String", "--timestamp", "20270101000000"]);
+  if (migrationVersion(appDir, "CreatePins") !== "20270101000000") {
+    failVersions("--timestamp did not set the migration version");
+  }
+  for (const [value, diagnostic] of [
+    ["20990101000001", "Migration timestamp 20990101000001 is already used by another migration of this app"],
+    ["2027", "--timestamp must be a 14-digit Rails migration timestamp"],
+  ]) {
+    const rejected = scaffoldInto(appDir, ["--model", "Badge", "--fields", "name:String", "--timestamp", value], { allowFailure: true });
+    if (rejected.status === 0 || !rejected.stderr.includes(diagnostic) || existsSync(join(appDir, "src_haxe", "models", "Badge.hx"))) {
+      failVersions(`--timestamp ${value} was not rejected before the first scaffold file was written`, rejected);
+    }
+  }
+}
+
+// haxe_ruby-5ef1.37 part 2: `hotwire-hooks.hxml` is one file for the whole
+// app. The second `--hotwire` scaffold wrote its own exporter over the first
+// one's, so `haxe hotwire-hooks.hxml` stopped exporting the first hooks.
+function expectSharedHotwireHooksBuild() {
+  const appDir = join(root, "test", ".generated", "scaffold_cli_hotwire_shared");
+  const hooksPath = join(appDir, "hotwire-hooks.hxml");
+  const readHooks = () => readFileSync(hooksPath, "utf8");
+  const failHooks = (message, result) => {
+    if (result) {
+      process.stdout.write(result.stdout);
+      process.stderr.write(result.stderr);
+    }
+    console.error(`[scaffold-cli] shared hotwire-hooks.hxml: ${message}`);
+    process.exit(1);
+  };
+  const hotwire = (model, extraArgs = []) => scaffoldInto(appDir, ["--model", model, "--fields", "title:String", "--controller", "--hotwire", ...extraArgs]);
+  const expectExports = (resources) => {
+    rmSync(join(appDir, "test", "e2e"), { force: true, recursive: true });
+    run("haxe", ["hotwire-hooks.hxml"], { cwd: appDir });
+    for (const resource of resources) {
+      if (!existsSync(join(appDir, "test", "e2e", `${resource}_hotwire_hooks.ts`))) {
+        failHooks(`haxe hotwire-hooks.hxml did not export test/e2e/${resource}_hotwire_hooks.ts`);
+      }
+    }
+  };
+  rmSync(appDir, { force: true, recursive: true });
+
+  hotwire("Todo");
+  const first = readHooks();
+  hotwire("Note");
+  const merged = readHooks();
+  if (!merged.startsWith(first) || !merged.includes("\n--next\n") || !merged.includes("--main tools.ExportNoteHotwireHooks")) {
+    process.stdout.write(merged);
+    failHooks("the second --hotwire scaffold did not add its exporter after the first one");
+  }
+  expectExports(["todo", "note"]);
+
+  // The same scaffold again adds nothing.
+  hotwire("Note");
+  if (readHooks() !== merged) {
+    failHooks("a second run of the Note scaffold changed the file");
+  }
+
+  // The file of an earlier release ran its exporter with `--run`. Haxe gives
+  // every later line to that program, so the merge also replaces `--run`.
+  const legacy = "-cp src_haxe\n-lib railshx.client\n--run tools.ExportTodoHotwireHooks\n";
+  writeFileSync(hooksPath, legacy);
+  const manifestPath = join(appDir, ".railshx", "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  manifest.outputs.find((entry) => entry.output === "hotwire-hooks.hxml").sha256 = createHash("sha256").update(legacy).digest("hex");
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  hotwire("Tag");
+  const upgraded = readHooks();
+  if (upgraded.includes("--run") || !upgraded.includes("--main tools.ExportTodoHotwireHooks\n--interp") || !upgraded.includes("--main tools.ExportTagHotwireHooks")) {
+    process.stdout.write(upgraded);
+    failHooks("the merge into a `--run` file of an earlier release would not run both exporters");
+  }
+  expectExports(["todo", "tag"]);
+
+  // A file the user edited stays byte for byte, with and without --force, and
+  // the scaffold prints the block to add.
+  const edited = `# exported for Playwright\n${upgraded}`;
+  writeFileSync(hooksPath, edited);
+  for (const extraArgs of [[], ["--force"]]) {
+    const kept = hotwire("Label", extraArgs);
+    if (readHooks() !== edited) {
+      failHooks(`hxruby:scaffold ${extraArgs.join(" ")} changed a hotwire-hooks.hxml that the user edited`);
+    }
+    for (const notice of [
+      "Kept the existing hotwire-hooks.hxml. It does not export the Label hooks yet.",
+      "[rails:scaffold]   --next",
+      "[rails:scaffold]   --main tools.ExportLabelHotwireHooks",
+      "[rails:scaffold]   --interp",
+    ]) {
+      if (!kept.stdout.includes(notice)) {
+        failHooks(`hxruby:scaffold did not print the notice: ${notice}`, kept);
+      }
+    }
+  }
+}
 
 // haxe_ruby-5ef1.34: a scaffold in an app that `hxruby:install` prepared.
 //
@@ -605,8 +780,13 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
 
   // With and without --force: the files of the app stay byte for byte.
   let notices = "";
+  let notesVersion = null;
   for (const extraArgs of [[], ["--force"]]) {
     notices = scaffold(extraArgs).stdout;
+    notesVersion ??= migrationVersion(appDir, "CreateNotes");
+    if (migrationVersion(appDir, "CreateNotes") !== notesVersion) {
+      failInstalled(`hxruby:scaffold ${extraArgs.join(" ")} changed the version of the existing CreateNotes migration`);
+    }
     for (const file of shared) {
       if (read(file) !== installed[file]) {
         failInstalled(`hxruby:scaffold ${extraArgs.join(" ")} changed ${file}`);
@@ -655,6 +835,20 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
     failInstalled("hxruby:scaffold still asks for imports that src_haxe/Main.hx has");
   }
 
+  // A second scaffold in the same app (haxe_ruby-5ef1.37). Its migration
+  // needs its own version: Rails raises on a duplicate one in `db:migrate`.
+  const tagNotices = scaffoldInto(appDir, ["--model", "Tag", "--fields", "name:String"]).stdout;
+  const tagImports = tagNotices.split(/\r?\n/).map((line) => /^\[rails:scaffold\]   (import [A-Za-z0-9_.]+;)$/.exec(line)).filter(Boolean).map((match) => match[1]);
+  if (JSON.stringify(tagImports) !== JSON.stringify(["import migrations.CreateTags;", "import models.Tag;"])) {
+    process.stdout.write(tagNotices);
+    failInstalled(`the second scaffold printed the imports ${JSON.stringify(tagImports)}`);
+  }
+  writeFileSync(join(appDir, "src_haxe", "Main.hx"), `${tagImports.join("\n")}\n${read("src_haxe/Main.hx")}`);
+  const tagsVersion = migrationVersion(appDir, "CreateTags");
+  if (!(tagsVersion > notesVersion)) {
+    failInstalled(`the second scaffold has the migration version ${tagsVersion}, not later than ${notesVersion} of the first`);
+  }
+
   // Compile with the installed build.hxml. Only the library line is replaced,
   // by the class paths of this checkout.
   writeFileSync(join(appDir, "build.local.hxml"), `${installed["build.hxml"].split(/\r?\n/).filter((line) => line !== "-lib reflaxe.ruby").join("\n")}\n`);
@@ -674,13 +868,16 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
     failInstalled("the installed app did not compile after hxruby:scaffold");
   }
   const noteTest = "test/generated/models/note_haxe_test.rb";
+  const tagTest = "test/generated/models/tag_haxe_test.rb";
   for (const file of [
     "app/controllers/home_controller.rb",
     "app/controllers/notes_controller.rb",
     "app/models/note.rb",
     "app/views/controllers/notes/index.html.erb",
-    "db/migrate/20260101000000_create_notes.rb",
+    `db/migrate/${notesVersion}_create_notes.rb`,
+    `db/migrate/${tagsVersion}_create_tags.rb`,
     noteTest,
+    tagTest,
   ]) {
     if (!existsSync(join(appDir, file))) {
       failInstalled(`the compile did not emit ${file}`);
@@ -712,11 +909,17 @@ end
 `);
   const env = { ...process.env, RAILS_ENV: "test" };
   run("bundle", ["exec", "ruby", "bin/rails", "db:migrate"], { cwd: appDir, env });
+  // Rails applied both versions, each from its own migration.
+  const applied = run("bundle", ["exec", "ruby", "bin/rails", "runner", "puts ActiveRecord::Base.connection_pool.schema_migration.versions.sort.join(',')"], { cwd: appDir, env });
+  if (!applied.stdout.includes(`${notesVersion},${tagsVersion}`)) {
+    process.stdout.write(applied.stdout);
+    failInstalled(`db:migrate did not apply the versions ${notesVersion} and ${tagsVersion}`);
+  }
   const tests = run("bundle", ["exec", "ruby", "bin/rails", "test", "-v"], { cwd: appDir, allowFailure: true, env });
   requireRailsRanTests({
     label: "scaffold-cli installed app",
     appDir,
-    requiredFiles: [noteTest],
+    requiredFiles: [noteTest, tagTest],
     output: `${tests.stdout}${tests.stderr}`,
   });
 }

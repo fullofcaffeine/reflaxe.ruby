@@ -130,7 +130,11 @@ for (const expected of [
 	/queue_as :critical/,
 	/discard_on ActiveJob::DeserializationError/,
 	/def perform\(record_id(?:__hx\d+)?\)/,
-	/raise ActiveJob::DeserializationError\.new\(\("discard:" \+ HXRuby\.stringify\(record_id(?:__hx\d+)?\)\)\)/,
+	// Rails' constructor has no parameter and wraps the rescued exception
+	// (haxe_ruby-5ef1.35): the message is raised first, as the cause.
+	/begin\n\s+raise \("discard:" \+ HXRuby\.stringify\(record_id(?:__hx\d+)?\)\)\n\s+rescue StandardError\n\s+raise ActiveJob::DeserializationError\n\s+end/,
+	// The form without an argument, in the `rescue` of the Haxe `catch`.
+	/rescue StandardError => \w+\n(?:.*\n)*?\s+raise ActiveJob::DeserializationError\n/,
 ]) {
   if (!expected.test(discardJobRuby)) {
     console.error(`ActiveJob discard output missing expected line: ${expected}`);
@@ -269,11 +273,6 @@ requireRailsRanTests({
   label: "active-job",
   appDir: runtimeAppDir,
   output: `${railsTests.stdout}${railsTests.stderr}`,
-  knownFailures: {
-    // Found by haxe_ruby-z3lb.17, when this lane ran its tests for the first time.
-    "SendWelcomeEmailJobTest#test_discard_on_drops_failed_generated_work_without_a_retry":
-      "rails.active_job.DeserializationError.raise(message) compiles to ActiveJob::DeserializationError.new(message), but Rails defines that constructor with no parameter, so the job raises ArgumentError and discard_on does not apply",
-  },
 });
 
 function compileActiveJob(targetDir, options = {}) {
@@ -480,6 +479,26 @@ class SendWelcomeEmailJobTest < ActiveSupport::TestCase
       end
     end
     assert_performed_jobs 1, only: DiscardProbeJob
+    assert_no_enqueued_jobs only: DiscardProbeJob
+  end
+
+  # haxe_ruby-5ef1.35: Rails builds this error from the exception that Ruby is
+  # rescuing. These two tests call \`perform\` without \`discard_on\`, so they see
+  # the error that Rails would discard.
+  test "DeserializationError.raise() in a catch wraps the caught exception" do
+    error = assert_raises(ActiveJob::DeserializationError) { DiscardProbeJob.new.perform(9) }
+    assert_equal "Error while trying to deserialize arguments: record 9 is gone", error.message
+    assert_equal "record 9 is gone", error.cause.message
+  end
+
+  test "DeserializationError.raise(message) wraps the message as the cause" do
+    error = assert_raises(ActiveJob::DeserializationError) { DiscardProbeJob.new.perform(0) }
+    assert_equal "Error while trying to deserialize arguments: discard:0", error.message
+    assert_kind_of RuntimeError, error.cause
+
+    assert_nothing_raised do
+      perform_enqueued_jobs(only: DiscardProbeJob) { DiscardProbeJob.perform_later(0) }
+    end
     assert_no_enqueued_jobs only: DiscardProbeJob
   end
 end
