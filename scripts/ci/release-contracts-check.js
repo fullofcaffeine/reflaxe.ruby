@@ -967,6 +967,8 @@ expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:rails-integration", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:migration-adoption-parity", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:rails-interop", "package.json scripts");
+// The install generator proves zeitwerk:check in an existing Rails app only with a real Rails boot.
+expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:rails-app-generator", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "REQUIRE_RAILS=1 npm run test:scaffold-cli", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "test:action-controller-params", "package.json scripts");
 expectIncludes(packageJson.scripts["test:rails-runtime"] ?? "", "test:action-mailer", "package.json scripts");
@@ -983,6 +985,8 @@ expectIncludes(packageJson.scripts["test:release-hosting"] ?? "", "release-hosti
 expectIncludes(packageJson.scripts["ci:release-contracts"] ?? "", "test:release-workflow", "npm test release workflow wiring");
 expectIncludes(packageJson.scripts["ci:release-contracts"] ?? "", "test:release-hosting", "npm test release hosting wiring");
 expectIncludes(packageJson.scripts["ci:release-contracts"] ?? "", "test:release-artifacts", "npm test release artifact wiring");
+expectIncludes(packageJson.scripts["ci:release-contracts"] ?? "", "test:release-consumer-install", "release consumer install wiring");
+expectIncludes(packageJson.scripts["test:release-consumer-install"] ?? "", "release-consumer-install-smoke.js", "package.json scripts");
 expectIncludes(packageJson.scripts["release:haxelib-package"] ?? "", "build-haxelib-package.js", "package.json scripts");
 expectIncludes(packageJson.scripts["release:gem-package"] ?? "", "build-gem-package.js", "package.json scripts");
 expectIncludes(versionSyncCheck, "release version policy must document the development sentinel", "version sync check");
@@ -1192,6 +1196,12 @@ expectIncludes(hxrubyTasks, "task :production", "hxruby tasks");
 expectIncludes(hxrubyTasks, "assets:precompile", "hxruby tasks");
 expectIncludes(railsAppGenerator, "bin/railshx-prod", "RailsHx app generator");
 expectIncludes(railsAppGenerator, "render_railshx_client_hxml", "RailsHx app generator");
+// haxe_ruby-99t1.17: the release files must build both targets with lix and with plain Haxe.
+expectIncludes(railsAppGenerator, 'scaffold.call("haxe_libraries/reflaxe.ruby.hxml", render_reflaxe_ruby_hxml)', "RailsHx app generator lix resolver");
+expectIncludes(railsAppGenerator, "-cp ${SCOPE_DIR}/.haxelib/reflaxe,ruby/", "RailsHx app generator lix resolver");
+expectIncludes(hxrubyTasks, "HXRuby::HaxeLibraries.arguments", "hxruby tasks plain Haxe library resolution");
+expectIncludes(hxrubyTasks, "HXRuby::HaxeLibraries.missing_library_help", "hxruby tasks missing library message");
+expectIncludes(packageJson.scripts.test, "test:haxe-libraries", "npm test");
 expectIncludes(railsAppGenerator, "The optional `--rbs` and `--yard` commands are service-specific", "generated app RBS guidance");
 expectIncludes(railsAppGenerator, "-lib railshx.client", "RailsHx app generator");
 expectIncludes(railsAppGenerator, "HomeController", "RailsHx app generator");

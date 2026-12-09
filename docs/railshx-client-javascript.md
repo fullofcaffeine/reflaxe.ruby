@@ -121,6 +121,10 @@ asset tree unless an app deliberately owns an equivalent post-process.
 
 Genes depends on `helder.set` `0.3.1` for compiler implementation support.
 Neither dependency is loaded by the generated Ruby server at runtime.
+`helder.set` is the one client dependency that the release files do not
+contain. lix downloads it from the install directive in
+`haxe_libraries/helder.set.hxml`. With plain Haxe, run
+`haxelib install helder.set 0.3.1` once.
 
 ## Why Not Reflaxe.Ruby Or The Stock Haxe Emitter?
 
@@ -171,6 +175,14 @@ Both the Haxelib-compatible ZIP and `hxruby` gem contain the pinned
 `haxe_libraries/genes.hxml`, while `railshx.client.hxml` points at the packaged
 browser-safe `std/` surface.
 
+Both files point at the installed gem through `${HXRUBY_GEM_ROOT}`, which the
+`hxruby:*` Rake tasks set. lix reads `haxe_libraries/*.hxml` itself. Plain
+Haxe asks Haxelib for each `-lib` and never reads those files, and
+`railshx.client` and `genes` are not Haxelib packages. So with plain Haxe the
+Rake tasks expand those two `-lib` lines from the same files before they start
+the compiler (`lib/hxruby/haxe_libraries.rb`). The `-lib` names in
+`build-client.hxml` are the same for both toolchains.
+
 A Genes upgrade is a compiler-output change (`haxe_ruby-5ef1.7`). It must retain source provenance,
 rebuild exact client snapshots, validate the importmap rewrite, compile the
 generated app, run the real browser sentinel, and pass the production asset
@@ -186,6 +198,8 @@ npm run test:haxe-playwright
 npm run test:rails-app-generator
 npm run test:haxelib-package
 npm run test:gem-package
+npm run test:haxe-libraries
+npm run test:release-consumer-install
 rake todoapp:playwright
 rake todoapp:production
 ```

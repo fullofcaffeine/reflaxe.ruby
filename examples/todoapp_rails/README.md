@@ -63,11 +63,11 @@ read the Haxe error. The same notes sit beside the code as `Try it` comments.
 | `src/views/ChatPanelView.hx`: change the `<ul id>` to `"railshx-chat-lst"` | `@:railsDomTargets could not find static id="railshx-chat-list"` | The Turbo Stream silently does nothing |
 | `src/controllers/SessionsController.hx`: call `UserAuth.currentRequired(this)` | `Controller action "createGuest" calls a value requiring filter "authenticate_user!"` | A nil `current_user` at run time |
 | `src/migrations/UpdateUsers.hx`: `AddColumn("userz", ...)` | `references unknown table "userz"` | The migration fails on deploy |
+| `src/models/Todo.hx`: change `inverseOf: "todos"` to `inverseOf: "todoz"` on `user` | `@:belongsTo option inverseOf on Todo.user names "todoz", but User has no association with that name. Did you mean "todos"?` | `InverseOfAssociationNotFoundError` when the association is first used |
 | `src/models/Todo.hx`: rename `title` to `name` | First `@:validates target title must match a @:railsColumn field`; then `has no field title` at each `Todo.f.title` and `todo.title`; then `references unknown column "title" on table "todos"` in `UpdateTodos` | `NoMethodError` or a dropped param, one request at a time |
 
 Known limits, also noted beside the code:
 
-- `inverseOf: "todoz"` on an association compiles.
 - Raw permit strings such as `"pasword"` compile; only field refs are checked.
 - Names that a migration defines are not compared with the model, so `Column("titel", ...)` inside `CreateTable` compiles.
 - The chat row shows `User <id>` because `message.user.name` does not compile yet.
@@ -256,7 +256,7 @@ the app-local `hxruby:start` / `hxruby:dev` Rake tasks. That mirrors the
 shape exercised by this todoapp on a smaller scale: Haxe/HHX is the greenfield
 source of truth, Rails receives normal generated Ruby/ERB/routes/assets, and
 Rails-owned routes/templates/services can still be adopted later through typed
-wrappers. See the top-level [README](../../README.md#rails-workflow) and
+wrappers. See the top-level [README](../../README.md#railshx) and
 [RailsHx Generators And Rails Tasks Design](../../docs/railshx-generators-and-tasks-design.md)
 for the full starter workflow.
 

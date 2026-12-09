@@ -57,6 +57,38 @@ exact version and validate every output path and checksum before mutation. A
 missing, malformed, or unknown version fails closed; RailsHx will add a
 migration only when a real future schema change creates something to migrate.
 
+## Scaffolds And Generated Output
+
+Every manifest entry proves ownership for the [Write Policy](#write-policy).
+The entries are not all the same type of file, and `hxruby:check`,
+`hxruby:doctor`, and `hxruby:clean` treat them differently. The role of an
+entry comes from its `source`, the lane that wrote it:
+
+| Role | `source` | Examples | `hxruby:check` | `hxruby:clean` |
+| --- | --- | --- | --- | --- |
+| Scaffold | `hxruby:*`, except `hxruby:routes` | Haxe/HHX sources from `hxruby:install`, `hxruby:scaffold`, `hxruby:adopt`, and the other generators; `build.hxml`, `build-client.hxml`, `.haxerc`, `haxe_libraries/*.hxml`; `AGENTS.md`, `CLAUDE.md`, `docs/railshx/**`; starter `config/importmap.rb`, `bin/railshx-*`, `lib/tasks/hxruby.rake` | Not checked. One `INFO` line gives the number of edited and removed files. | Kept, with its manifest entry |
+| Generated source | `hxruby:routes` (kind `route_extern`) | `src_haxe/routes/Routes.hx` after `hxruby:routes` wrote it | Drift or a missing file is an error | Kept, because the next compile reads it |
+| Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
+
+A scaffold is a starting point. A generator writes it once, and from then on
+the app author owns it: to edit or delete it is the normal workflow, not drift.
+Generated output is the opposite. The compiler writes it again on each compile,
+so a hand edit there is lost, and the check reports it.
+
+An entry with any other `source` gets the generated-source rules, which are the
+careful ones: drift is reported, and the file is never deleted.
+
+The role is not stored in the manifest. It is derived when the manifest is
+read (`HXRuby::Generators::Common.manifest_role`), so a manifest from an
+earlier release needs no migration and no regeneration: its entries already
+have the `source` that decides the role. The compiler also copies only
+`output`, `kind`, `source`, and `sha256` when it rewrites the manifest, so a
+stored role would not survive a compile.
+
+Scaffolds stay in the manifest for overwrite protection only. Rule 5 of the
+write policy is the same for them: when a generator runs again, it refuses to
+replace an edited scaffold unless `--force` is given.
+
 ## Write Policy
 
 Normal generator writes follow this rule:
@@ -78,8 +110,13 @@ symlink containment.
 `--force` is intentionally loud. It is for repair or deliberate ownership
 transfer, not the normal path.
 
-`hxruby:clean` uses the same checksum preflight across every manifest entry. If
-one existing output has changed, cleanup fails before deleting any output. To
+`hxruby:clean` removes generated output only (see
+[Scaffolds And Generated Output](#scaffolds-and-generated-output)). It checks
+the path containment of every manifest entry, then uses the same checksum
+preflight across every generated output. If one existing output has changed,
+cleanup fails before deleting any output. An edited scaffold does not stop the
+cleanup, because the cleanup does not touch it. `DRY_RUN=1` prints the files
+that the task would remove and changes nothing. To
 keep an edited generated file as Rails-owned source, remove its manifest entry
 and generated header in the same reviewed change. Haxe/HHX-owned generated
 files are otherwise disposable output: preserve changes in their Haxe/HHX
@@ -183,9 +220,10 @@ Haxe class is removed, Reflaxe deletes its stale output file and the manifest
 entry goes away in the same compile, so nothing is left that could block a
 later compile or look Rails-owned.
 
-Because the app manifest now lists compiled output, `hxruby:check` reports a
+Because the app manifest lists compiled output, `hxruby:check` reports a
 compiled file that was edited by hand as checksum drift, and `hxruby:clean`
-removes compiled output together with generator output.
+removes compiled output. The generator entries are scaffolds or generated
+sources, and `hxruby:clean` keeps them.
 
 Emitted ERB starts with a one-line header:
 
@@ -217,6 +255,11 @@ Generator smoke tests should cover:
 - Cleanup validates every manifest path before deleting any output.
 - Unknown manifest versions fail before write or cleanup.
 - Checksum drift blocks normal rewrite and all cleanup without partial deletion.
+- An edited or deleted scaffold passes `hxruby:check`; an edited generated
+  Ruby file fails it.
+- `hxruby:clean` removes compiler output and keeps scaffolds, generated
+  sources, their manifest entries, and files that are not in the manifest.
+- A manifest in the shape of earlier releases gets the same roles.
 - `--force` behavior only where the public generator exposes it.
 
 Compiler surfaces should keep snapshot tests for generated output shape and

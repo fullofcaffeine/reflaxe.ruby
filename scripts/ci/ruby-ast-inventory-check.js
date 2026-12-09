@@ -1,5 +1,19 @@
 #!/usr/bin/env node
 
+// Checked inventory of every raw Ruby and print-then-reembed site in the
+// compiler (docs/ruby-ast-and-semantic-lowering.md, "Raw And Print-Reembed
+// Inventory").
+//
+// Site identity is deliberately independent of source position. An entry is
+// keyed by its file, its enclosing function, its token, the trimmed text of
+// its source line, and its occurrence among identical lines in that function.
+// Line and column numbers are computed on every run and printed in
+// diagnostics, but they are never written to the committed JSON. An edit
+// elsewhere in a file therefore leaves the committed inventory byte-identical,
+// and two compiler pull requests conflict in the JSON only when they change
+// neighbouring sites.
+
+const { createHash } = require("node:crypto");
 const { existsSync, readFileSync, readdirSync, statSync, writeFileSync } = require("node:fs");
 const { join, relative, resolve } = require("node:path");
 
@@ -175,10 +189,32 @@ function categoryFor(file, token, functionName) {
   return "core-lowering-migration";
 }
 
-function scanFile(path) {
-  const file = relative(root, path).split("\\").join("/");
-  const lines = readFileSync(path, "utf8").split(/\r?\n/);
-  const ordinals = new Map();
+function compareText(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/**
+ * Order entries by identity, never by source position, so moving a function
+ * or adding a site elsewhere does not reorder unrelated entries.
+ */
+function compareEntries(left, right) {
+  return (
+    compareText(left.file, right.file) ||
+    compareText(left.function, right.function) ||
+    compareText(left.token, right.token) ||
+    compareText(left.snippet, right.snippet) ||
+    left.occurrence - right.occurrence
+  );
+}
+
+/**
+ * Scan one source text. Each returned site carries its stable identity and,
+ * separately, its current `line`/`column`. The position is diagnostic-only:
+ * `committedEntry` drops it before anything is written or compared.
+ */
+function scanSource(file, text) {
+  const lines = text.split(/\r?\n/);
+  const occurrences = new Map();
   const entries = [];
   let functionName = "<module>";
 
@@ -190,6 +226,7 @@ function scanFile(path) {
     if (declaration) {
       functionName = declaration[1];
     }
+    const snippet = line.trim();
 
     for (const token of tokens) {
       let from = 0;
@@ -198,31 +235,89 @@ function scanFile(path) {
         if (column === -1) {
           break;
         }
-        const ordinalKey = functionName + "\u0000" + token;
-        const ordinal = (ordinals.get(ordinalKey) || 0) + 1;
-        ordinals.set(ordinalKey, ordinal);
+        const tokenName = token.slice(0, -1);
+        const occurrenceKey = functionName + "\u0000" + tokenName + "\u0000" + snippet;
+        const occurrence = (occurrences.get(occurrenceKey) || 0) + 1;
+        occurrences.set(occurrenceKey, occurrence);
         entries.push({
           id:
             file +
             "::" +
             functionName +
             "::" +
-            token.slice(0, -1) +
+            tokenName +
             "::" +
-            ordinal,
+            createHash("sha256").update(snippet).digest("hex").slice(0, 10) +
+            "::" +
+            occurrence,
           file,
+          function: functionName,
+          token: tokenName,
+          occurrence,
+          category: categoryFor(file, token, functionName),
+          snippet,
           line: lineIndex + 1,
           column: column + 1,
-          token: token.slice(0, -1),
-          function: functionName,
-          category: categoryFor(file, token, functionName),
-          snippet: line.trim(),
         });
         from = column + token.length;
       }
     }
   }
   return entries;
+}
+
+function scanSources(sources) {
+  return sources.flatMap((source) => scanSource(source.file, source.text)).sort(compareEntries);
+}
+
+/** The committed shape of a site: its identity and classification, no position. */
+function committedEntry(entry) {
+  return {
+    id: entry.id,
+    file: entry.file,
+    function: entry.function,
+    token: entry.token,
+    occurrence: entry.occurrence,
+    category: entry.category,
+    snippet: entry.snippet,
+  };
+}
+
+function renderInventory(scanned) {
+  return (
+    JSON.stringify(
+      {
+        schemaVersion: 2,
+        generatedBy: "scripts/ci/ruby-ast-inventory-check.js",
+        issue: "https://github.com/fullofcaffeine/reflaxe.ruby/issues/20",
+        scope: "src/reflaxe/ruby/**/*.hx",
+        note:
+          "Counts are migration-planning evidence, not a product-quality score. Category ownership and focused behavior tests are the contract. Entries are keyed by file, function, token, source text, and occurrence; line numbers are computed at check time and are not stored.",
+        categories,
+        entries: scanned.map(committedEntry),
+      },
+      null,
+      2,
+    ) + "\n"
+  );
+}
+
+/**
+ * Compare committed entries with the scanned sites by stable id.
+ * `added` are source sites with no entry; `removed` are entries with no site.
+ */
+function compareInventory(committedEntries, scanned) {
+  const committedIds = new Set(committedEntries.map((entry) => entry.id));
+  const scannedIds = new Set(scanned.map((entry) => entry.id));
+  return {
+    added: scanned.filter((entry) => !committedIds.has(entry.id)),
+    removed: committedEntries.filter((entry) => !scannedIds.has(entry.id)),
+  };
+}
+
+function describeSite(entry) {
+  const position = entry.line === undefined ? "" : ":" + entry.line + ":" + entry.column;
+  return entry.file + position + " in " + entry.function + " (" + entry.token + "): " + entry.snippet;
 }
 
 const categoryIds = new Set(categories.map((category) => category.id));
@@ -232,11 +327,15 @@ for (const category of categories) {
   }
 }
 
-const entries = haxeFiles(sourceRoot).flatMap(scanFile);
+const sources = haxeFiles(sourceRoot).map((path) => ({
+  file: relative(root, path).split("\\").join("/"),
+  text: readFileSync(path, "utf8"),
+}));
+const entries = scanSources(sources);
 const entryIds = new Set();
 for (const entry of entries) {
 	if (!categoryIds.has(entry.category)) {
-		fail("unclassified source site: " + entry.file + ":" + entry.line);
+		fail("unclassified source site: " + describeSite(entry));
 	}
 	if (entryIds.has(entry.id)) {
 		fail("duplicate inventory site id: " + entry.id);
@@ -487,17 +586,81 @@ if (entries.filter((entry) => entry.category === "final-output-boundary").length
 	fail("exactly one final RubyAST-to-file print boundary must remain");
 }
 
-const inventory = {
-  schemaVersion: 1,
-  generatedBy: "scripts/ci/ruby-ast-inventory-check.js",
-  issue: "https://github.com/fullofcaffeine/reflaxe.ruby/issues/20",
-  scope: "src/reflaxe/ruby/**/*.hx",
-  note:
-    "Counts are migration-planning evidence, not a product-quality score. Category ownership and focused behavior tests are the contract.",
-  categories,
-  entries,
-};
-const rendered = JSON.stringify(inventory, null, 2) + "\n";
+const rendered = renderInventory(entries);
+
+/**
+ * Regression proof for the identity scheme, run in memory on the real
+ * RubyCompiler.hx text on every invocation. It guards the two properties the
+ * committed file depends on: unrelated edits must not change the rendered
+ * inventory, and a site that appears, disappears, or moves to another function
+ * must be reported.
+ */
+function selfTestStableIdentity() {
+  const compilerFile = "src/reflaxe/ruby/RubyCompiler.hx";
+  const compilerSource = sources.find((source) => source.file === compilerFile);
+  if (!compilerSource) {
+    fail("identity self-test cannot find " + compilerFile);
+  }
+  const withCompilerLines = (lines) =>
+    scanSources(sources.map((source) => (source === compilerSource ? { file: source.file, text: lines.join("\n") } : source)));
+  const committed = entries.map(committedEntry);
+  const lines = compilerSource.text.split("\n");
+  const firstFunction = lines.findIndex((line) => /^\s*(?:(?:public|private|static|inline|override)\s+)*function\s+/.test(line));
+  const compilerSites = entries.filter((entry) => entry.file === compilerFile);
+  if (firstFunction === -1 || compilerSites.length === 0) {
+    fail("identity self-test needs a function and a raw/print site in " + compilerFile);
+  }
+  const probe = (body) => ["", "\tstatic function inventoryIdentityProbe() {", ...body, "\t}", ""];
+  const insertProbe = (base, body) => [...base.slice(0, firstFunction), ...probe(body), ...base.slice(firstFunction)];
+
+  // 1. A blank line and an unrelated function near the top of the file.
+  const shifted = withCompilerLines(insertProbe(lines, ["\t\treturn 0;"]));
+  if (renderInventory(shifted) !== rendered) {
+    fail("identity self-test: an unrelated function near the top of " + compilerFile + " changed the inventory");
+  }
+  const shiftedSites = shifted.filter((entry) => entry.file === compilerFile);
+  const below = compilerSites.filter((entry) => entry.line > firstFunction);
+  const shiftedLines = new Map(shiftedSites.map((entry) => [entry.id, entry.line]));
+  if (below.length === 0 || below.some((entry) => shiftedLines.get(entry.id) !== entry.line + 5)) {
+    fail("identity self-test: the unrelated edit did not shift the line numbers of the sites below it");
+  }
+
+  // 2. A new site without an entry.
+  const added = compareInventory(committed, withCompilerLines(insertProbe(lines, ['\t\treturn RubyRawExpr("probe");'])));
+  if (added.added.length !== 1 || added.removed.length !== 0 || added.added[0].function !== "inventoryIdentityProbe") {
+    fail("identity self-test: a new raw site was not reported as exactly one site without an entry");
+  }
+
+  // 3. An entry whose site disappeared, and 4. a site moved to another function.
+  // Use a site that is alone on its line and whose text is unique in its
+  // function, so removing it cannot renumber the occurrence of a twin.
+  const moved = below.find(
+    (entry) =>
+      !/\bfunction\s/.test(entry.snippet) &&
+      compilerSites.filter((other) => other.line === entry.line).length === 1 &&
+      compilerSites.filter((other) => other.function === entry.function && other.snippet === entry.snippet).length === 1,
+  );
+  if (!moved) {
+    fail("identity self-test needs a line with exactly one uniquely worded raw/print site in " + compilerFile);
+  }
+  const withoutSite = [...lines.slice(0, moved.line - 1), ...lines.slice(moved.line)];
+  const removed = compareInventory(committed, withCompilerLines(withoutSite));
+  if (removed.added.length !== 0 || removed.removed.length !== 1 || removed.removed[0].id !== moved.id) {
+    fail("identity self-test: a removed raw site was not reported as exactly one entry without a site");
+  }
+  const relocated = compareInventory(committed, withCompilerLines(insertProbe(withoutSite, [lines[moved.line - 1]])));
+  if (
+    relocated.added.length !== 1 ||
+    relocated.added[0].function !== "inventoryIdentityProbe" ||
+    relocated.removed.length !== 1 ||
+    relocated.removed[0].id !== moved.id
+  ) {
+    fail("identity self-test: moving a raw site to another function was not reported");
+  }
+}
+selfTestStableIdentity();
+
+const regenerate = "run UPDATE_RUBY_AST_INVENTORY=1 npm run test:ruby-ast-inventory and review the classified diff";
 
 if (update) {
   writeFileSync(inventoryPath, rendered);
@@ -506,10 +669,38 @@ if (update) {
 }
 
 if (!existsSync(inventoryPath)) {
-  fail("missing " + relative(root, inventoryPath) + "; run UPDATE_RUBY_AST_INVENTORY=1 npm run test:ruby-ast-inventory");
+  fail("missing " + relative(root, inventoryPath) + "; " + regenerate);
 }
-if (readFileSync(inventoryPath, "utf8") !== rendered) {
-  fail("inventory is stale; run UPDATE_RUBY_AST_INVENTORY=1 npm run test:ruby-ast-inventory and review the classified diff");
+const committedText = readFileSync(inventoryPath, "utf8");
+if (committedText !== rendered) {
+  // Explain the difference by site before failing, with current positions.
+  let committed = null;
+  try {
+    committed = JSON.parse(committedText);
+  } catch (error) {
+    fail(relative(root, inventoryPath) + " is not valid JSON (" + error.message + "); " + regenerate);
+  }
+  if (committed.schemaVersion !== 2 || !Array.isArray(committed.entries)) {
+    fail("inventory uses an old schema; " + regenerate);
+  }
+  const difference = compareInventory(committed.entries, entries);
+  for (const entry of difference.added) {
+    console.error("[ruby-ast-inventory] source site without an inventory entry: " + describeSite(entry));
+  }
+  for (const entry of difference.removed) {
+    console.error("[ruby-ast-inventory] inventory entry without a source site: " + describeSite(entry));
+  }
+  if (difference.added.length === 0 && difference.removed.length === 0) {
+    fail("inventory sites match, but categories, owners, evidence, classification, or ordering differ; " + regenerate);
+  }
+  fail(
+    "inventory is stale: " +
+      difference.added.length +
+      " source site(s) without an entry, " +
+      difference.removed.length +
+      " entry(ies) without a source site (an edited site line counts as one of each); " +
+      regenerate,
+  );
 }
 
 const sourceStat = statSync(sourceRoot);

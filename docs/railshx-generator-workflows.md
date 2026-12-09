@@ -53,7 +53,7 @@ as `zeitwerk:check` and `assets:precompile`.
 
 | Command | Haxe source of truth | Rails artifact after compile | Rails consumer |
 | --- | --- | --- | --- |
-| `hxruby:install` | `src_haxe/**`, `client_haxe/**`, route skeleton | Rails-native files (`app/controllers`, `app/models`, `app/views`), support code under `app/lib/railshx/**`, JS/importmap wiring | Rails boot/server |
+| `hxruby:install` | `src_haxe/**` (server and `client/`), route skeleton where Haxe owns the routes | Rails-native files (`app/controllers`, `app/models`, `app/views`), support code under `app/lib/railshx/**` with its Zeitwerk initializer, the client pins in `config/importmap.rb`. Existing Rails-owned files are kept | Rails boot/server |
 | `hxruby:routes` | Rails-owned `config/routes.rb` or Haxe-owned `@:railsRoutes` | `src_haxe/routes/Routes.hx` externs | Haxe compile |
 | `hxruby:model` | `src_haxe/models/*.hx` plus migration snapshot | model Ruby and `db/migrate/*.rb` | ActiveRecord, `db:migrate` |
 | `hxruby:migration` | `src_haxe/migrations/*.hx` operation snapshot | timestamped ActiveRecord migration | `db:migrate` |
@@ -71,31 +71,84 @@ an explicit documented force/repair path.
 bin/rails generate hxruby:install MyApp
 ```
 
-Creates:
+The same command serves a new skeleton and an existing Rails app. It checks
+every target before it writes a file. If a file is in the way, it writes
+nothing, names each file, and exits with a failure status. A second run
+changes nothing.
+
+It always writes these RailsHx-owned files:
 
 ```text
-src_haxe/controllers/HomeController.hx
-src_haxe/views/layouts/ApplicationLayoutView.hx
-src_haxe/views/home/IndexView.hx
-src_haxe/routes/AppRoutes.hx
-src_haxe/routes/Routes.hx
-client_haxe/Application.hx
 build.hxml
-client.hxml
-Rakefile hxruby tasks
+build-client.hxml
+.haxerc
+haxe_libraries/*.hxml
+src_haxe/Main.hx
+src_haxe/controllers/HomeController.hx
+src_haxe/views/HomeIndexView.hx
+src_haxe/client/Boot.hx
+src_haxe/routes/Routes.hx
+config/initializers/railshx_autoload.rb
+docs/railshx/gem_layers.md
+docs/railshx/hotwire.md
+lib/tasks/hxruby.rake
+Procfile.railshx.dev
 bin/railshx-dev
 bin/railshx-prod
 ```
 
-The starter source uses typed controllers, typed HHX layout/view classes, a
-Haxe-owned root route by default, and Haxe-authored client JS. Compile with:
+`config/initializers/railshx_autoload.rb` is the Zeitwerk wiring for the
+Rails-native layout. It makes `app/lib/railshx/generated` an autoload root,
+because the generated support classes are top-level constants, and it tells
+Zeitwerk to ignore `app/lib/railshx/runtime`. With it,
+`bin/rails zeitwerk:check` passes and you add nothing to
+`config/application.rb`. Restart Rails after the first compile, which creates
+the directory. A custom `--rails-output-root` selects the legacy layout; there
+the compiler emits `config/initializers/hxruby_autoload.rb` and the install
+writes no autoload file.
+
+For a file that Rails or you can own, the install looks at what the app
+already has:
+
+| File | Missing | Rails-owned (exists, not written by RailsHx) |
+| --- | --- | --- |
+| `config/importmap.rb` | New skeleton: written. Existing Rails app: not created (the app does not use importmap-rails). | Kept. The install appends the two RailsHx pins below a marker comment, and only the pins that the file does not have. |
+| `app/javascript/application.js` | New skeleton: written. Existing Rails app: not created. | Kept. The install prints the line to add: `import "railshx/app"`. |
+| `app/assets/stylesheets/application.css` | New skeleton: written with starter styles. Existing Rails app: not created. | Kept. The starter styles are not installed. |
+| `app/views/layouts/application.html.erb` | The install writes `src_haxe/views/ApplicationLayoutView.hx`, and the compile emits the layout. | Kept. No Haxe layout is written, and the starter controller renders inside the Rails layout. |
+| `config/routes.rb` | `--routes auto` selects `haxe`: the install writes `src_haxe/routes/AppRoutes.hx`. | `--routes auto` selects `rails`: routes stay in Ruby, and the install prints the route to add. |
+| `config/application.rb` | Not written. | Never changed. The initializer above does the autoload wiring. |
+| `AGENTS.md` | Written. | Kept. The rules go to `docs/railshx/agent_rules.md`, and the install prints the line to add. |
+| `CLAUDE.md` | Written. It imports `AGENTS.md`. | Kept. The install prints the line to add. |
+
+An "existing Rails app" is a directory that has `config/application.rb`.
+
+The install adds the pins and does not add the import for this reason: a pin
+whose file is missing is harmless, because importmap-rails skips it. A static
+`import` of a missing module stops the whole `application.js` in the browser,
+Turbo included, and `app/javascript/railshx/app.js` exists only after
+`bundle exec rake hxruby:compile:client`.
+
+The starter Haxe sources under `src_haxe/**` are written one time. After you
+edit one, or after `hxruby:gen:routes` rewrites `Routes.hx`, a later install
+keeps your file and prints `Kept the existing ...`.
+
+`--force` replaces the RailsHx-owned files in the first list and the starter
+Haxe sources, including ones that you wrote by hand or edited. It also
+replaces a Rails-shared file that RailsHx generated and you changed later. It
+never replaces a Rails-owned `AGENTS.md`, `CLAUDE.md`, `application.js`,
+`application.css`, or `config/importmap.rb`.
+
+Compile with:
 
 ```bash
 bundle exec rake hxruby:compile
 bundle exec rake hxruby:compile:client
 ```
 
-Failure example: if required Haxe build files are missing, `hxruby:doctor` and
+Failure example: an existing hand-written `build.hxml` stops the install with
+`Refusing to overwrite non-RailsHx-owned file ...` before any file is written.
+If required Haxe build files are missing, `hxruby:doctor` and
 `hxruby:production` fail instead of silently shipping stale generated Ruby.
 
 ## Routes
@@ -478,11 +531,21 @@ Use generated-artifact checks in CI:
 bundle exec rake hxruby:check CLIENT=1 ROUTES=1 ZEITWERK=1
 ```
 
-Clean only RailsHx-owned generated files:
+`hxruby:check` accepts edits to the files that a generator wrote for you to
+edit: Haxe/HHX sources, `.hxml` files, `.haxerc`, `AGENTS.md`, `CLAUDE.md`, and
+docs. It prints one `INFO` line with the number of edited and removed files. It
+fails when a compiled Ruby, ERB, migration, or route file was edited by hand.
+
+Remove only the compiled output:
 
 ```bash
+bundle exec rake hxruby:clean DRY_RUN=1   # list the files, remove nothing
 bundle exec rake hxruby:clean
 ```
+
+`hxruby:clean` keeps the generator-written sources and config, so
+`bundle exec rake hxruby:compile` restores the removed files. See
+[Scaffolds And Generated Output](railshx-generated-artifact-ownership.md#scaffolds-and-generated-output).
 
 Repository gates that keep these docs honest include:
 

@@ -8,9 +8,8 @@ import haxe.macro.Type.TypedExpr;
 /**
 	Owns fail-closed rules that prevent Rails migration rollback data loss.
 
-	RubyCompiler still parses and emits the existing MigrationOperation surface.
-	This service owns only cross-operation safety decisions that must remain
-	consistent as migration lowering moves out of the compiler root. It does not
+	RailsMigrationsCompiler parses and emits the MigrationOperation surface.
+	This service owns only the cross-operation safety decisions. It does not
 	introduce another migration representation or emit Ruby.
 **/
 class RailsMigrationSafety {

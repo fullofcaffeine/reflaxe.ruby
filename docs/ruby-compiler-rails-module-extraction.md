@@ -41,11 +41,20 @@ snapshot-backed steps.
 | Jobs | `rails.RailsJobsCompiler` | `test:active-job`, snapshots |
 | ActionCable channels/connections | `rails.RailsCableCompiler` | `test:action-cable`, browser/live smoke where relevant, snapshots |
 | Routes DSL and route artifact emission | Existing `RailsRoutesExtractor` / `RailsRoutesEmitter` modules plus a compiler adapter | `test:routes-dsl`, `test:routes-generator`, route parity dogfood |
-| Migration rollback policy | Existing `rails.RailsMigrationSafety`; broader parsing and emission remain future `rails.RailsMigrationsCompiler` work | `test:migration-rollback-safety`, `test:migration-generator`, generated migration snapshots, and real Rails rollback |
+| Migration options, typed operations, table and column checks, Ruby lines, and cross-migration order checks | Existing `rails.RailsMigrationsCompiler`; `RubyCompiler` calls `reset` and `prepare` and keeps the owned-file write | `test:migration-generator`, `test:migration-parser`, generated migration snapshots, `test:todoapp-rails`, and real Rails rollback |
+| Migration rollback policy | Existing `rails.RailsMigrationSafety`, called by `RailsMigrationsCompiler` | `test:migration-rollback-safety`, `test:migration-generator`, generated migration snapshots, and real Rails rollback |
 | Rails tests DSL lowering | `rails.RailsTestsCompiler` | `test:template-test-generator`, generated Rails test snapshots, negative DSL diagnostics |
 | DeviseHx companion behavior | Generic companion/metadata registry consumed by Rails modules | DeviseHx core/controller tests, todoapp auth browser tests, strict current-required diagnostics |
 
 ## Extraction Order
+
+Order the remaining slices by measured coupling, not by the list below. Before
+a move, list the root members that the slice calls and the slice members that
+the root calls. A slice that calls only pure typed-AST and metadata helpers
+moves first, whatever its position here. The migration slice (see Implemented
+Slices) moved this way ahead of the Turbo, HHX, and controller slices. The
+numbered list is the original plan and remains the order for the slices that
+do call expression lowering.
 
 1. Extract pure Rails artifact path logic. This is low risk because it is
    deterministic and already covered indirectly by generated artifact snapshots.
@@ -120,14 +129,47 @@ rollback. `RubyCompiler` still parses operations and emits the existing Ruby
 shape. The service does not add a migration representation or another Ruby
 emitter.
 
+The migration compiler slice moves the rest of the migration surface into
+`RailsMigrationsCompiler`: the `@:railsMigration` options, the typed
+`MigrationOperation` lowering with its column, index, reference, and
+constraint options, the table and column checks, the file text, and the
+registry that checks timestamps and foreign-key order across migrations. The
+move is mechanical. The function text is unchanged, the generated migrations
+are byte-identical, and the diagnostics keep their text and positions.
+
+The slice moved first because the measured coupling was small:
+
+- The root called three slice functions, all from `emitRailsMigrationArtifact`
+  and `registerRailsMigration`. The root now calls `reset` and `prepare`.
+- The slice called seven members that stay in the root, and none of them
+  lowers an expression or reads ambient compiler state. Two are model facts
+  (`railsModelTableName`, `railsColumnInfoFromField`). The root passes them in
+  as `RailsMigrationModelMetadata`, so the service has no dependency on the
+  root. The functions that read model facts are instance methods; the rest
+  stay static.
+- `RailsColumnInfo` is now its own module because the root and the migration
+  compiler both use it.
+- The other five are small pure helpers with other users in the root:
+  `hasMeta`, `quoteRubyStringForCode`, `unwrapTypedExpr`, `typedStringLiteral`,
+  and `metadataStringLiteral`. The service has private copies, as
+  `RailsMailerPreviewArtifacts` does for its helpers. A shared typed-literal
+  helper module can replace both copies in a later slice.
+
+The measurement script walks the class members of `RubyCompiler.hx`, selects a
+set by name, and reports references across the boundary in both directions.
+The same measurement shows the next uncoupled slice: the `@:railsRoutes` DSL
+parsing (11 functions, about 445 lines) calls only `staticCallInfo` and
+`unwrapTypedExpr`, and the root calls only `railsRoutesField` and
+`railsRouteDecls`.
+
 ## Dependency And Root-Growth Guard
 
 Run `npm run test:ruby-compiler-decomposition` to enforce the extraction
 boundary. The guard requires the documented service modules and typed root
 delegation, rejects any Rails service dependency back on `RubyCompiler`, blocks
 reintroduction of moved helpers, and caps both root lines and root function
-count at the post-extraction values. The current exact ceilings are 14,485
-lines and 779 functions. The same guard enforces the one-way, no-raw/no-printer
+count at the post-extraction values. The current exact ceilings are 10,833
+lines and 643 functions. The same guard enforces the one-way, no-raw/no-printer
 contracts for target-neutral `RubyReferenceLowering` and Rails-owned
 `RailsActiveRecordResultLowering`. Those ceilings should
 move downward as later slices land; raising them requires an explicit reviewed
@@ -140,6 +182,11 @@ runner ordering must remain lifecycle-owned by `RubyCompiler`. Map behavior and
 bootstrap rendering remain in the focused service/runtime, the formatted root
 matches the 14,485 pre-slice line baseline, and its function count remains down
 from 781 to 779.
+
+The migration compiler slice then lowered the root from 14,485 lines and 771
+functions to 10,833 lines and 643 functions. The guard also requires the
+`RailsMigrationsCompiler` contract, rejects a general expression lowering call
+or static mutable state in it, and blocks the moved helpers from the root.
 
 ## Per-Step Regression Contract
 
