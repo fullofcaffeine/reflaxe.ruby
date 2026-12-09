@@ -28,6 +28,29 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     FileUtils.rm_rf(@tmp)
   end
 
+  # Rails' `next_migration_number`: the current UTC time, or the highest
+  # existing version plus one when that is not lower.
+  def test_next_migration_timestamp_is_the_current_time_in_an_app_without_migrations
+    now = Time.utc(2026, 12, 9, 10, 11, 12)
+
+    assert_equal "20261209101112", HXRuby::Generators::Common.next_migration_timestamp(@root, ["src_haxe"], now: now)
+  end
+
+  def test_next_migration_timestamp_is_after_every_ruby_and_haxe_migration
+    now = Time.utc(2026, 12, 9, 10, 11, 12)
+    FileUtils.mkdir_p(File.join(@root, "db", "migrate"))
+    FileUtils.mkdir_p(File.join(@root, "src_haxe", "migrations"))
+    File.write(File.join(@root, "db", "migrate", "20200101000000_create_old.rb"), "")
+    assert_equal "20261209101112", HXRuby::Generators::Common.next_migration_timestamp(@root, ["src_haxe"], now: now)
+
+    # A version of the same second, then a Haxe source with no Ruby file yet.
+    File.write(File.join(@root, "db", "migrate", "20261209101112_create_todos.rb"), "")
+    assert_equal "20261209101113", HXRuby::Generators::Common.next_migration_timestamp(@root, ["src_haxe"], now: now)
+    File.write(File.join(@root, "src_haxe", "migrations", "CreateNotes.hx"), "@:railsMigration({\n\ttimestamp: \"20261209101113\",\n})\n")
+    assert_equal "20261209101114", HXRuby::Generators::Common.next_migration_timestamp(@root, ["src_haxe"], now: now)
+    assert_equal %w[20200101000000 20261209101112 20261209101113], HXRuby::Generators::Common.used_migration_timestamps(@root, ["src_haxe"]).sort
+  end
+
   def test_regular_output_remains_manifest_owned_and_cleanable
     output = File.join(@root, "generated", "owned.rb")
 

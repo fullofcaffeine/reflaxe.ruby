@@ -40,6 +40,7 @@ const MAX_ROOT_FUNCTIONS = 600;
 const MAX_INTERPOLATION_PADDING_BYTES = 1_000_000;
 
 const requiredServices = [
+  "RailsActiveJobErrorLowering.hx",
   "RailsArtifactPaths.hx",
   "RailsActiveRecordResultLowering.hx",
   "RailsCableConnectionIdentifiers.hx",

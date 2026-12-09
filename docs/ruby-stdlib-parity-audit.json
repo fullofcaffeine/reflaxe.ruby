@@ -232,6 +232,13 @@
       "notes": "The upstream EnumFlags implementation executes as portable Haxe code on Ruby over enum constructor indexes and integer bit masks, including the 31st-bit flag case."
     },
     {
+      "module": "haxe.Exception",
+      "classification": "covered-upstream-fallback",
+      "unitstdStatus": "not-tracked",
+      "next": "Keep covered by npm run test:exception-flow and the interpreter-vs-Ruby differential exception fixtures (test/differential/exception_*, area_exc, area_exc_gaps).",
+      "notes": "No upstream unitstd fixture exists. The upstream haxe.Exception class executes through generated Ruby without a local override, and the HXRuby HxException runtime wraps native Ruby exceptions so a Haxe catch sees them. The differential lane compares message, previous, subclass fields and uncaught exit status with haxe --interp; remaining documented differences are tracked in haxe_ruby-jlqg.29 and test/differential/known-differences.json. RailsHx uses it in examples/active_job (DiscardProbeJob) to raise inside a catch."
+    },
+    {
       "module": "haxe.Http",
       "source": "haxe/Http.unit.hx.disabled",
       "classification": "unsupported-target-specific",
