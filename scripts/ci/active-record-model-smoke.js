@@ -844,6 +844,7 @@ expectInvalidScopeInstanceFailure();
 expectInvalidDefaultScopeArgsFailure();
 expectPositionedModelDiagnostics();
 expectExternAssociationTargetAccepted();
+expectFreeStaticNamesAccepted();
 
 function compileWithFirstAvailableReflaxe() {
   for (const reflaxeSrc of reflaxeCandidates) {
@@ -3093,6 +3094,26 @@ function positionedModelDiagnosticCases() {
       line: 8,
       diagnostic: '@:railsColumn unknown option nulable. Did you mean "nullable"?',
     },
+    // A static variable becomes a class-level accessor, so its Ruby name must
+    // not be a class method of ActiveRecord::Base (haxe_ruby-jlqg.79). The
+    // compiler checks it when it emits the model (RailsModelStatics).
+    {
+      name: "static_replaces_query_method",
+      body: [
+        "\tpublic static var limit:Int = 10;",
+      ],
+      line: 8,
+      diagnostic: "Static variable BadTodo.limit would replace the ActiveRecord class method `limit`: a static variable of a @:railsModel class becomes the class-level accessor `BadTodo.limit`",
+    },
+    {
+      // The check uses the Ruby name: `tableName` is the accessor `table_name`.
+      name: "static_replaces_snake_case_method",
+      body: [
+        "\tstatic var tableName:String = \"other\";",
+      ],
+      line: 8,
+      diagnostic: "Static variable BadTodo.tableName would replace the ActiveRecord class method `table_name`",
+    },
   ];
 }
 
@@ -3215,6 +3236,76 @@ function expectExternAssociationTargetAccepted() {
       console.error(`Extern association target output is missing: ${expected}`);
       process.exit(1);
     }
+  }
+}
+
+// A static variable whose Ruby name is free compiles to an accessor. `name` is
+// a method of every Ruby class, so RubyMemberNames gives it the Ruby name
+// `name_` before the ActiveRecord check; `limitValue` is `limit_value`, which
+// ActiveRecord does not define.
+function expectFreeStaticNamesAccepted() {
+  const sourceDir = join(positionedDiagnosticsRoot, "free_static_names_src");
+  const rubyOutputDir = join(positionedDiagnosticsRoot, "free_static_names_out");
+  mkdirSync(join(sourceDir, "settings"), { recursive: true });
+  writeFileSync(join(sourceDir, "Main.hx"), [
+    "import settings.Report;",
+    "",
+    "class Main {",
+    "\tstatic function main() {",
+    "\t\tSys.println(Report.limitValue + Report.name.length);",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "settings", "Report.hx"), [
+    "package settings;",
+    "",
+    "@:railsModel(\"reports\")",
+    "class Report extends rails.active_record.Base<Report> {",
+    "\t@:railsColumn public var title:String;",
+    "\tpublic static var limitValue:Int = 10;",
+    "\tpublic static var name:String = \"report\";",
+    "}",
+    "",
+  ].join("\n"));
+  let compiled = false;
+  for (const reflaxeSrc of reflaxeCandidates) {
+    if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
+      continue;
+    }
+    run("haxe", [
+      "-D",
+      `ruby_output=${rubyOutputDir}`,
+      "-D",
+      "reflaxe_runtime",
+      "-D",
+      "reflaxe_ruby_rails",
+      "-cp",
+      join(root, "src"),
+      "-cp",
+      sourceDir,
+      "-cp",
+      reflaxeSrc,
+      "--macro",
+      "reflaxe.ruby.CompilerBootstrap.Start()",
+      "--macro",
+      "reflaxe.ruby.CompilerInit.Start()",
+      "-main",
+      "Main",
+    ]);
+    compiled = true;
+    break;
+  }
+  if (!compiled) {
+    console.error("Unable to find Reflaxe source for the free static name check.");
+    process.exit(1);
+  }
+  const report = readFileSync(join(rubyOutputDir, "app", "models", "report.rb"), "utf8");
+  const expected = "  class << self\n    attr_accessor :limit_value, :name_\n  end\n  @limit_value = 10\n  @name_ = \"report\"\n";
+  if (!report.includes(expected)) {
+    process.stdout.write(report);
+    console.error("A model static with a free Ruby name did not compile to the expected accessor block.");
+    process.exit(1);
   }
 }
 

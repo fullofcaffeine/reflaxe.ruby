@@ -103,8 +103,12 @@ class RailsTemplateRefPolicy {
 		return words.charAt(0).toUpperCase() + words.substr(1);
 	}
 
-	/** The ref that `expr` reads, or null when `expr` is not a direct read of a model registry member. **/
-	static function modelRef(expr:TypedExpr):Null<ModelRef> {
+	/**
+		The ref that `expr` reads, or null when `expr` is not a direct read of a
+		model registry member. `RailsModelRefValuePolicy` uses the same detection
+		for refs outside templates.
+	**/
+	public static function modelRef(expr:TypedExpr):Null<ModelRef> {
 		var meta = switch (unwrap(expr).expr) {
 			case TField(_, FInstance(_, _, field) | FStatic(_, field) | FAnon(field) | FClosure(_, field)): field.get().meta;
 			case _: null;
