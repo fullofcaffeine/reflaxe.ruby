@@ -775,7 +775,8 @@ class RubyStaticInitOrder {
 		}
 		for (field in fields) {
 			var initializer = field.kind.match(FVar(_, _)) ? field.expr() : null;
-			if (initializer == null) {
+			// A compile-time-only static (a model ref table) never runs in Ruby.
+			if (initializer == null || field.meta.has(":rubyNoEmit")) {
 				continue;
 			}
 			node.hasInits = true;

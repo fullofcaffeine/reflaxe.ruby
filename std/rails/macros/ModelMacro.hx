@@ -219,6 +219,20 @@ class ModelMacro {
 		}
 	}
 
+	/**
+		Metadata for the ref tables that this macro adds (`fields`, `f`,
+		`associations`, `a`, `attachments`).
+
+		The tables exist for typing and completion only: the compiler lowers
+		`Todo.f.title` from the `@:railsField` metadata and never reads the
+		value. `@:rubyNoEmit` on the static tells model emission to skip it, so
+		that a static variable that the author declares can be emitted as a
+		class-level accessor without these tables next to it.
+	**/
+	static function compileTimeOnlyStaticMeta(pos:Position):Metadata {
+		return [{name: ":rubyNoEmit", pos: pos}];
+	}
+
 	static function addModelFieldRefs(fields:Array<Field>, selfType:ComplexType, className:String, pos:Position):Void {
 		var paramKey = "railsParamKey";
 		if (!hasFieldNamed(fields, paramKey)) {
@@ -308,6 +322,7 @@ class ModelMacro {
 			name: name,
 			access: [APublic, AStatic, AFinal],
 			kind: FVar(TAnonymous(objectFields), {expr: EObjectDecl(values), pos: pos}),
+			meta: compileTimeOnlyStaticMeta(pos),
 			pos: pos
 		});
 	}
@@ -337,6 +352,7 @@ class ModelMacro {
 			name: name,
 			access: [APublic, AStatic, AFinal],
 			kind: FVar(TAnonymous(objectFields), {expr: EObjectDecl(values), pos: pos}),
+			meta: compileTimeOnlyStaticMeta(pos),
 			pos: pos
 		});
 	}
@@ -365,6 +381,7 @@ class ModelMacro {
 			name: name,
 			access: [APublic, AStatic, AFinal],
 			kind: FVar(TAnonymous(objectFields), {expr: EObjectDecl(values), pos: pos}),
+			meta: compileTimeOnlyStaticMeta(pos),
 			pos: pos
 		});
 	}

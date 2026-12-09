@@ -48,14 +48,14 @@ if (dependencyProbe.status === 0) {
   result = run("bundle", ["exec", "ruby", ...runtimeArgs], { env });
 }
 
-const expected = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n";
+const expected = "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n";
 if (result.stdout !== expected) {
   console.error("ActiveRecord result adapter runtime output mismatch.");
   console.error(`expected: ${JSON.stringify(expected)}`);
   console.error(`actual:   ${JSON.stringify(result.stdout)}`);
   process.exit(1);
 }
-console.log("[active-record-results] OK: seven populated-database adapter and map contracts passed.");
+console.log("[active-record-results] OK: eight populated-database adapter, map, and model static contracts passed.");
 
 function compileWithFirstAvailableReflaxe() {
   for (const reflaxeSrc of reflaxeCandidates) {

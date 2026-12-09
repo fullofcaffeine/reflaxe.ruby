@@ -59,6 +59,22 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:belongsTo({optional: false, foreignKey: "userId", inverseOf: "todos"})
 	public var user:rails.ActiveRecord.BelongsTo<User>;
 
+	// Static variables: class-level settings that are not columns. Haxe code
+	// reads and writes `Todo.pageSize` with its type checked; Ruby code reads
+	// `Todo.page_size`. The model gets one `class << self` accessor block.
+	// `pageSize` calls a method of the model, so Ruby assigns both values
+	// below the methods, in declaration order.
+	// The generated ref tables (`Todo.f`, `Todo.a`) are compile-time only and
+	// are not in the Ruby model.
+	// Do not reuse the name of an ActiveRecord class method (`limit`, `name`,
+	// `count`): the accessor would replace it.
+	public static var pageSize:Int = defaultPageSize();
+	public static var archiveAfterDays:Int = 30;
+
+	static function defaultPageSize():Int {
+		return 25;
+	}
+
 	@:railsScope
 	public static function incomplete() {
 		return Todo.where({completed: false});

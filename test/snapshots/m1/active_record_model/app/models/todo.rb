@@ -3,6 +3,9 @@
 require "active_record"
 class Todo < ApplicationRecord
   self.table_name = "todos"
+  class << self
+    attr_accessor :page_size, :archive_after_days
+  end
   belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :todos
   enum :status, {open: "open", done: "done"}
   enum :priority, {low: 0, normal: 1, high: 2}
@@ -50,4 +53,10 @@ class Todo < ApplicationRecord
   def publish_lifecycle_event()
     nil
   end
+  def self.default_page_size()
+    return 25
+  end
+  # Static initializers run after the methods above because they call into this class.
+  @page_size = Todo.default_page_size()
+  @archive_after_days = 30
 end

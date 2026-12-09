@@ -41,5 +41,13 @@ class ActiveRecordResultRuntimeMain {
 		Sys.println(statusCounts.exists("open") && copiedKeys.indexOf("open") != -1 && copiedKeys.indexOf("done") != -1 && copiedValues == 3
 			&& copiedEntries == 3 && removedDone && copiedString.indexOf("open") != -1 && !statusCopy.exists("open"));
 		Sys.println(sourceEvaluations == 4);
+		// A static variable of a model: the initializer ran when Rails loaded
+		// the class, and an assignment from Haxe is visible to the next read.
+		var initialPageSize = Todo.pageSize;
+		Todo.pageSize = 10;
+		Sys.println(initialPageSize == 25
+			&& Todo.archiveAfterDays == 30
+			&& Todo.pageSize == 10
+			&& Todo.all().limit(Todo.pageSize).toArray().length == 3);
 	}
 }
