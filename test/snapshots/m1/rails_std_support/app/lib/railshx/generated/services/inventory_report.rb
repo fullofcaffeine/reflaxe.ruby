@@ -3,6 +3,7 @@
 require "cgi"
 require "json"
 require "uri"
+require_relative "../../runtime/hxruby/core"
 module Services
   class InventoryReport
     def self.__hx_name()

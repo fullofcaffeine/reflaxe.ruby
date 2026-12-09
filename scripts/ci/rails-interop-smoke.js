@@ -63,7 +63,6 @@ if (bundleProbe.status !== 0) {
   }
 }
 
-const hxrubyRuntimeNotLoaded = "the generated service app/lib/railshx/generated/services/typed_stats.rb calls HXRuby.stringify but does not require the hxruby runtime, so a request that reaches it first raises NameError (uninitialized constant Services::TypedStats::HXRuby)";
 // `-v` prints one line for each test. The lane requires a passing line for
 // every test of the app, because an exit status of 0 does not prove that
 // Rails ran them (see lib/rails-test-evidence.js).
@@ -76,12 +75,6 @@ requireRailsRanTests({
   label: "rails-interop",
   appDir,
   output: `${railsTests.stdout}${railsTests.stderr}`,
-  // Found by haxe_ruby-z3lb.17, when this lane ran its tests for the first
-  // time. Both requests reach the same generated service.
-  knownFailures: {
-    "InteropTest#test_legacy_erb_shell_consumes_generated_haxe_service_and_partial": hxrubyRuntimeNotLoaded,
-    "InteropTest#test_haxe_shell_renders_legacy_ruby_and_erb_boundaries": hxrubyRuntimeNotLoaded,
-  },
 });
 
 function assertCompiledArtifacts() {
