@@ -172,11 +172,15 @@ module HXRuby
       @out.puts("\n[hxruby:watch] Stopped.")
     end
 
-    # Establishes the post-build baseline. Kept separate so the coordinated
-    # Rails runner can prove there is no duplicate initial compilation.
+    # Establishes the baseline, then runs the initial build. The snapshot is
+    # taken before the build, the same order poll_once uses for every later
+    # rebuild: an edit saved while the first build runs must differ from the
+    # baseline, or the watcher would never rebuild it. Kept separate so the
+    # coordinated Rails runner can prove there is no duplicate initial
+    # compilation.
     def prime!(initial_compile: true)
-      compile_targets(@targets, fail_fast: true) if initial_compile
       @targets.each { |target| @snapshots[target.name] = snapshot(target.paths) }
+      compile_targets(@targets, fail_fast: true) if initial_compile
       @primed = true
       self
     end

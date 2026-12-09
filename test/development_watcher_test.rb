@@ -75,6 +75,30 @@ class DevelopmentWatcherTest < Minitest::Test
     assert_equal(%i[server client server client], @events)
   end
 
+  # An edit saved while the first build runs is newer than that build's
+  # output. It must trigger a rebuild, not become part of the baseline.
+  def test_edit_saved_during_the_initial_build_triggers_a_rebuild
+    edited = false
+    server = build_target(:server, "build.hxml") do
+      @events << :server
+      unless edited
+        edited = true
+        write("server_src/ServerMain.hx", "class ServerMain { static var revision = 1; }\n")
+      end
+    end
+    watcher = watcher_for([server])
+    watcher.prime!
+    assert_equal([:server], @events)
+
+    assert_empty(watcher.poll_once(now: 1.0))
+    assert_equal([:server], watcher.poll_once(now: 1.11))
+    assert_equal(%i[server server], @events)
+
+    assert_empty(watcher.poll_once(now: 2.0))
+    assert_empty(watcher.poll_once(now: 2.11))
+    assert_equal(%i[server server], @events, "a rebuild that edits nothing must not start another")
+  end
+
   def test_shared_edit_burst_coalesces_both_targets_once
     watcher = build_watcher
     watcher.prime!
