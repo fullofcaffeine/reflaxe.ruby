@@ -57,6 +57,15 @@ import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyStaticInitOrder;
+import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringValue;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyStringLowering;
@@ -66,20 +75,18 @@ import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
-import reflaxe.ruby.rails.RailsRouteDecl;
-import reflaxe.ruby.rails.RailsRouteTarget;
+import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
 import reflaxe.ruby.rails.RailsTemplateExpressionLowering;
-import reflaxe.ruby.rails.RailsRouteManifest;
-import reflaxe.ruby.rails.RailsRoutesExtractor;
-import reflaxe.ruby.rails.RailsRoutesEmitter;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsArtifactPaths;
+import reflaxe.ruby.rails.RailsCableConnectionIdentifiers;
 import reflaxe.ruby.rails.RailsCallArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsLocalsArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
+import reflaxe.ruby.rails.RailsJobLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
 import reflaxe.ruby.rails.RailsColumnInfo;
 import reflaxe.ruby.rails.RailsMigrationsCompiler;
@@ -169,10 +176,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	var emittedRubyPaths:Array<String> = [];
 	var emittedAppRubyPaths:Array<String> = [];
-	var emittedRailsRoutePaths:Map<String, String> = [];
 	var railsOutputDetails:Map<String, RailsOutputDetail> = [];
 	var railsTestArtifacts:RailsTestArtifacts = new RailsTestArtifacts();
 	var railsMailerPreviewArtifacts:RailsMailerPreviewArtifacts = new RailsMailerPreviewArtifacts();
+	var railsRoutes:RailsRoutesCompiler = new RailsRoutesCompiler();
+	var railsCableConnectionIdentifiers:RailsCableConnectionIdentifiers = new RailsCableConnectionIdentifiers({
+		isIdentifierType: isActionCableConnectionIdentifierType,
+		identifierName: actionCableConnectionIdentifierName
+	});
 	var railsMigrations:RailsMigrationsCompiler = new RailsMigrationsCompiler({tableName: railsModelTableName, columnInfo: railsColumnInfoFromField});
 	var requireRegistry:RequireRegistry = new RequireRegistry();
 	var buildContext:RubyBuildContext;
@@ -226,11 +237,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		activeBuildContext = buildContext;
 		emittedRubyPaths = [];
 		emittedAppRubyPaths = [];
-		emittedRailsRoutePaths = [];
 		railsOutputDetails = [];
 		railsTestArtifacts.reset();
 		railsMailerPreviewArtifacts.reset();
 		railsMigrations.reset();
+		railsRoutes.reset();
 		railsStdSupport.reset();
 		requireRegistry = new RequireRegistry();
 		didEmitMain = false;
@@ -986,13 +997,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function fullTypeName(pack:Array<String>, name:String):String {
-		if (pack == null || pack.length == 0) {
-			return name;
-		}
-		return pack.concat([name]).join(".");
-	}
-
 	static function rubyConstantName(raw:String):String {
 		return RubyNaming.toConstantName(raw);
 	}
@@ -1744,11 +1748,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
-		body = body.concat(railsJobLifecycleLines(varFields));
-		body = body.concat(railsJobMetadataLines(classType));
+		body = body.concat(RailsJobLifecycle.lifecycleLines(varFields));
+		body = body.concat(RailsJobLifecycle.metadataLines(classType));
 		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
-			if (isRailsJobLifecycleField(field)) {
+			if (RailsJobLifecycle.isLifecycleField(field)) {
 				continue;
 			}
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
@@ -1827,10 +1831,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
-		body = body.concat(railsCableConnectionIdentifierLines(classType, varFields));
+		body = body.concat(railsCableConnectionIdentifiers.lines(classType, varFields));
 		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
-			if (isRailsCableConnectionInternalField(field)) {
+			if (railsCableConnectionIdentifiers.isInternalField(field)) {
 				continue;
 			}
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
@@ -1874,317 +1878,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			modulePath: classType.pack == null ? [] : classType.pack.copy(),
 			statements: statements
 		};
-	}
-
-	static function railsCableConnectionIdentifierLines(classType:ClassType, varFields:Array<ClassVarData>):Array<String> {
-		var identifiers = railsCableConnectionIdentifiersField(varFields);
-		if (identifiers == null) {
-			Context.error('@:railsCableConnection class ${classType.name} must declare `static final identifiers = { identifiedBy(...); }`. Use `[]` when no identifiers are needed.',
-				classType.pos);
-			return [];
-		}
-		if (!identifiers.isStatic) {
-			Context.error("Rails ActionCable connection identifiers must be static: `static final identifiers = { identifiedBy(...); }`.",
-				identifiers.field.pos);
-			return [];
-		}
-		var expr = identifiers.field.expr();
-		if (expr == null) {
-			Context.error("Rails ActionCable connection identifiers must have a block initializer: `static final identifiers = { identifiedBy(...); }`.",
-				identifiers.field.pos);
-			return [];
-		}
-		var lines:Array<String> = [];
-		for (entry in railsCableConnectionIdentifierEntries(expr)) {
-			var name = railsCableConnectionIdentifierDecl(entry);
-			if (name.length > 0) {
-				lines.push("identified_by " + rubySymbolLiteral(RubyNaming.toMethodName(name)));
-			}
-		}
-		return lines;
-	}
-
-	static function railsCableConnectionIdentifiersField(varFields:Array<ClassVarData>):Null<ClassVarData> {
-		var found:Null<ClassVarData> = null;
-		for (field in varFields) {
-			if (field.field.name == "identifiers") {
-				found = field;
-			}
-		}
-		return found;
-	}
-
-	static function isRailsCableConnectionInternalField(field:ClassVarData):Bool {
-		return field.field.name == "identifiers" || isActionCableConnectionIdentifierType(field.field.type);
-	}
-
-	static function railsCableConnectionIdentifierEntries(expr:TypedExpr):Array<TypedExpr> {
-		var unwrapped = unwrapTypedExpr(expr);
-		return switch (unwrapped.expr) {
-			case TBlock(entries):
-				entries;
-			case TArrayDecl(values) if (values.length == 0):
-				[];
-			case TCall(_, _):
-				[unwrapped];
-			case _:
-				Context.error("Rails ActionCable connection identifiers must be a Haxe block: `static final identifiers = { identifiedBy(...); }`.",
-					unwrapped.pos);
-				[];
-		}
-	}
-
-	static function railsCableConnectionIdentifierDecl(expr:TypedExpr):String {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TCall(callee, params) if (isRailsCableConnectionDeclMarker(callee, "identifiedBy") && params.length == 1):
-				actionCableConnectionIdentifierName(params[0]);
-			case _:
-				Context.error("Rails ActionCable connection identifier entries must be produced by rails.macros.CableConnectionDsl.identifiedBy(...).",
-					expr.pos);
-				"";
-		}
-	}
-
-	static function isRailsCableConnectionDeclMarker(expr:TypedExpr, name:String):Bool {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TField(_, FStatic(classRef, fieldRef)): fullTypeName(classRef.get().pack,
-					classRef.get().name) == "rails.action_cable.ConnectionDecl" && fieldRef.get().name == name;
-			case _:
-				false;
-		}
-	}
-
-	static function railsJobMetadataLines(classType:ClassType):Array<String> {
-		var lines:Array<String> = [];
-		var queue = metaStringValue(classType.meta, ":queueAs");
-		if (queue != null) {
-			lines.push("queue_as " + rubySymbolLiteral(RubyNaming.toMethodName(queue)));
-		}
-		if (classType.meta != null && classType.meta.extract != null) {
-			for (entry in classType.meta.extract(":retryOn")) {
-				lines.push("retry_on " + railsJobExceptionConstant(entry.params, 0, "@:retryOn") + railsJobOptionsSuffix(entry.params, 1, "@:retryOn"));
-			}
-			for (entry in classType.meta.extract(":discardOn")) {
-				lines.push("discard_on " + railsJobExceptionConstant(entry.params, 0, "@:discardOn"));
-			}
-		}
-		return lines;
-	}
-
-	static function railsJobLifecycleLines(varFields:Array<ClassVarData>):Array<String> {
-		var lifecycle = railsJobLifecycleField(varFields);
-		if (lifecycle == null) {
-			return [];
-		}
-		if (!lifecycle.isStatic) {
-			Context.error("Rails job lifecycle must be static: `static final lifecycle = { ... }`.", lifecycle.field.pos);
-			return [];
-		}
-		var expr = lifecycle.field.expr();
-		if (expr == null) {
-			Context.error("Rails job lifecycle must have a block initializer: `static final lifecycle = { ... }`.", lifecycle.field.pos);
-			return [];
-		}
-		var lines:Array<String> = [];
-		for (entry in railsJobLifecycleEntries(expr)) {
-			var decl = railsJobLifecycleDecl(entry);
-			switch (decl.kind) {
-				case "queue_as":
-					lines.push("queue_as " + rubySymbolLiteral(RubyNaming.toMethodName(decl.queue)));
-				case "retry_on":
-					lines.push("retry_on " + decl.exception + railsJobLifecycleOptions(decl));
-				case "discard_on":
-					lines.push("discard_on " + decl.exception);
-				case other:
-					Context.error('Unsupported Rails job lifecycle declaration "$other". Use queueAs, retryOn, or discardOn.', entry.pos);
-			}
-		}
-		return lines;
-	}
-
-	static function railsJobLifecycleField(varFields:Array<ClassVarData>):Null<ClassVarData> {
-		var found:Null<ClassVarData> = null;
-		for (field in varFields) {
-			if (field.field.name == "lifecycle") {
-				found = field;
-			}
-		}
-		return found;
-	}
-
-	static function isRailsJobLifecycleField(field:ClassVarData):Bool {
-		return field.field.name == "lifecycle";
-	}
-
-	static function railsJobLifecycleEntries(expr:TypedExpr):Array<TypedExpr> {
-		var unwrapped = unwrapTypedExpr(expr);
-		return switch (unwrapped.expr) {
-			case TBlock(entries):
-				entries;
-			case TArrayDecl(values) if (values.length == 0):
-				[];
-			case _:
-				Context.error("Rails job lifecycle must be a Haxe block: `static final lifecycle = { queueAs(...); retryOn(...); }`.", unwrapped.pos);
-				[];
-		}
-	}
-
-	static function railsJobLifecycleDecl(expr:TypedExpr):{
-		kind:String,
-		queue:String,
-		exception:String,
-		waitSeconds:Int,
-		attempts:Int,
-		retryQueue:String
-	} {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TCall(callee, params) if (isRailsJobLifecycleMarker(callee, "queue") && params.length == 1):
-				{
-					kind: "queue_as",
-					queue: railsJobLifecycleStringValue(params[0], "queue"),
-					exception: "",
-					waitSeconds: -1,
-					attempts: -1,
-					retryQueue: ""
-				};
-			case TCall(callee, params) if (isRailsJobLifecycleMarker(callee, "retry") && params.length == 4):
-				{
-					kind: "retry_on",
-					queue: "",
-					exception: railsJobLifecycleStringValue(params[0], "retry exception"),
-					waitSeconds: railsJobLifecycleIntValue(params[1], "retry waitSeconds"),
-					attempts: railsJobLifecycleIntValue(params[2], "retry attempts"),
-					retryQueue: railsJobLifecycleStringValue(params[3], "retry queue")
-				};
-			case TCall(callee, params) if (isRailsJobLifecycleMarker(callee, "discard") && params.length == 1):
-				{
-					kind: "discard_on",
-					queue: "",
-					exception: railsJobLifecycleStringValue(params[0], "discard exception"),
-					waitSeconds: -1,
-					attempts: -1,
-					retryQueue: ""
-				};
-			case _:
-				Context.error("Rails job lifecycle entries must be produced by rails.macros.JobDsl declarations.", expr.pos);
-				{
-					kind: "",
-					queue: "",
-					exception: "",
-					waitSeconds: -1,
-					attempts: -1,
-					retryQueue: ""
-				};
-		}
-	}
-
-	static function isRailsJobLifecycleMarker(expr:TypedExpr, name:String):Bool {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TField(_, FStatic(classRef, fieldRef)): fullTypeName(classRef.get().pack,
-					classRef.get().name) == "rails.active_job.LifecycleDecl" && fieldRef.get().name == name;
-			case _:
-				false;
-		}
-	}
-
-	static function railsJobLifecycleOptions(decl:{
-		kind:String,
-		queue:String,
-		exception:String,
-		waitSeconds:Int,
-		attempts:Int,
-		retryQueue:String
-	}):String {
-		var options:Array<String> = [];
-		if (decl.waitSeconds >= 0) {
-			options.push("wait: " + decl.waitSeconds + ".seconds");
-		}
-		if (decl.attempts >= 0) {
-			options.push("attempts: " + decl.attempts);
-		}
-		if (decl.retryQueue.length > 0) {
-			options.push("queue: " + rubySymbolLiteral(RubyNaming.toMethodName(decl.retryQueue)));
-		}
-		return options.length == 0 ? "" : ", " + options.join(", ");
-	}
-
-	static function railsJobLifecycleStringValue(expr:TypedExpr, name:String):String {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TString(value)): value;
-			case _:
-				Context.error('Rails job lifecycle "$name" must be a string marker value.', expr.pos);
-				"";
-		}
-	}
-
-	static function railsJobLifecycleIntValue(expr:TypedExpr, name:String):Int {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TInt(value)): value;
-			case _:
-				Context.error('Rails job lifecycle "$name" must be an int marker value.', expr.pos);
-				-1;
-		}
-	}
-
-	static function railsJobExceptionConstant(params:Null<Array<haxe.macro.Expr>>, index:Int, metaName:String):String {
-		if (params == null || params.length <= index) {
-			Context.error(metaName + " expects a Ruby exception constant string.", Context.currentPos());
-			return "StandardError";
-		}
-		return switch (params[index].expr) {
-			case EConst(CString(value, _)) if (isSafeRubyConstantPath(value)):
-				value;
-			case EConst(CString(value, _)):
-				Context.error(metaName + ' exception constant "$value" is not a safe Ruby constant path.', params[index].pos);
-				"StandardError";
-			case _:
-				Context.error(metaName + " expects a Ruby exception constant string.", params[index].pos);
-				"StandardError";
-		}
-	}
-
-	static function railsJobOptionsSuffix(params:Null<Array<haxe.macro.Expr>>, index:Int, metaName:String):String {
-		if (params == null || params.length <= index) {
-			return "";
-		}
-		return switch (params[index].expr) {
-			case EObjectDecl(fields):
-				var options:Array<String> = [];
-				for (field in fields) {
-					switch (field.field) {
-						case "waitSeconds":
-							options.push("wait: " + railsJobIntOption(field.expr, metaName + " waitSeconds") + ".seconds");
-						case "attempts":
-							options.push("attempts: " + railsJobIntOption(field.expr, metaName + " attempts"));
-						case "queue":
-							options.push("queue: " + rubySymbolLiteral(RubyNaming.toMethodName(railsJobStringOption(field.expr, metaName + " queue"))));
-						case other:
-							Context.error(metaName + ' unsupported option "$other". Use waitSeconds, attempts, or queue.', field.expr.pos);
-					}
-				}
-				options.length == 0 ? "" : ", " + options.join(", ");
-			case _:
-				Context.error(metaName + " options must be an object literal.", params[index].pos);
-				"";
-		}
-	}
-
-	static function railsJobIntOption(expr:haxe.macro.Expr, label:String):String {
-		return switch (expr.expr) {
-			case EConst(CInt(value, _)): value;
-			case _:
-				Context.error(label + " must be an integer literal.", expr.pos);
-				"0";
-		}
-	}
-
-	static function railsJobStringOption(expr:haxe.macro.Expr, label:String):String {
-		return switch (expr.expr) {
-			case EConst(CString(value, _)) if (value.length > 0): value;
-			case _:
-				Context.error(label + " must be a non-empty string literal.", expr.pos);
-				"";
-		}
 	}
 
 	static function isSafeRubyConstantPath(value:String):Bool {
@@ -6418,16 +6111,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function staticCallInfo(callee:TypedExpr):Null<{owner:String, name:String}> {
-		return switch (callee.expr) {
-			case TField(_, FStatic(classRef, fieldRef)):
-				var classType = classRef.get();
-				{owner: fullTypeName(classType.pack, classType.name), name: fieldRef.get().name};
-			case _:
-				null;
-		}
-	}
-
 	static function staticFieldInfo(expr:TypedExpr):Null<{typeName:String, fieldName:String, field:ClassField}> {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TField(_, FStatic(classRef, fieldRef)):
@@ -6515,27 +6198,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(plan.body), classType.pos, "rails_migration", "@:railsMigration " + plan.source);
 	}
 
-	static function typedStringLiteral(expr:TypedExpr):Null<String> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TString(value)): value;
-			case _: null;
-		}
-	}
-
-	static function unwrapTypedExpr(expr:TypedExpr):TypedExpr {
-		return switch (expr.expr) {
-			case TCast(inner, _) | TParenthesis(inner) | TMeta(_, inner): unwrapTypedExpr(inner);
-			case _: expr;
-		}
-	}
-
-	static function metadataStringLiteral(expr:haxe.macro.Expr):Null<String> {
-		return switch (expr.expr) {
-			case EConst(CString(value, _)) if (value.length > 0): value;
-			case _: null;
-		}
-	}
-
 	function emitRailsTemplateArtifact(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Void {
 		if (!buildContext.railsMode) {
 			Context.error("@:railsTemplate requires -D reflaxe_ruby_rails.", classType.pos);
@@ -6564,491 +6226,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	function emitRailsRoutesArtifact(classType:ClassType, varFields:Array<ClassVarData>):Void {
-		if (!buildContext.railsMode) {
-			Context.error("@:railsRoutes requires -D reflaxe_ruby_rails.", classType.pos);
+		var plan = railsRoutes.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name));
+		if (plan == null) {
 			return;
 		}
-		var outputPath = "config/routes.rb";
-		if (emittedRailsRoutePaths.exists(outputPath)) {
-			Context.error('@:railsRoutes emits duplicate route file ${outputPath}; first emitted by ${emittedRailsRoutePaths.get(outputPath)}.', classType.pos);
-			return;
-		}
-		emittedRailsRoutePaths.set(outputPath, fullTypeName(classType.pack, classType.name));
-
-		var routes = railsRoutesField(classType, varFields);
-		if (routes == null) {
-			return;
-		}
-		var decls = railsRouteDecls(routes);
-		RailsRoutesExtractor.validateAliases(decls);
-		var body = RailsRoutesEmitter.renderBody(decls);
-		if (body.length == 0) {
-			Context.error("@:railsRoutes routes block must declare at least one route.", routes.field.pos);
-			return;
-		}
-		var lines = [
-			"# Generated by RailsHx from @:railsRoutes.",
-			"# Source: " + fullTypeName(classType.pack, classType.name),
-			"# Do not edit directly unless you intend to take RailsHx ownership.",
-			"",
-			"Rails.application.routes.draw do"
-		];
-		for (line in body) {
-			lines.push("  " + line);
-		}
-		lines.push("end");
-		var routeContent = normalizeGeneratedText(lines.join("\n"));
-		var manifestPath = ".railshx/routes.haxe.json";
-		var routeManifest = RailsRouteManifest.render(fullTypeName(classType.pack, classType.name), outputPath, fullTypeName(classType.pack, classType.name),
-			decls);
-		var routeSource = "@:railsRoutes " + fullTypeName(classType.pack, classType.name);
-		setRailsExtraFile(outputPath, routeContent, classType.pos, "rails_config", routeSource);
-		setRailsExtraFile(manifestPath, routeManifest, classType.pos, "route_manifest", routeSource);
-	}
-
-	static function railsRoutesField(classType:ClassType, varFields:Array<ClassVarData>):Null<ClassVarData> {
-		var found:Null<ClassVarData> = null;
-		for (field in varFields) {
-			if (field.field.name == "routes") {
-				found = field;
-			}
-		}
-		if (found == null) {
-			Context.error("@:railsRoutes classes must declare `static final routes = { ... };`.", classType.pos);
-			return null;
-		}
-		if (!found.isStatic) {
-			Context.error("@:railsRoutes routes field must be static: `static final routes = { ... };`.", found.field.pos);
-			return null;
-		}
-		if (found.field.expr() == null) {
-			Context.error("@:railsRoutes routes field must have a block initializer.", found.field.pos);
-			return null;
-		}
-		return found;
-	}
-
-	static function railsRouteDecls(field:ClassVarData):Array<RailsRouteDecl> {
-		var expr = field.field.expr();
-		if (expr == null) {
-			return [];
-		}
-		var entries = switch (unwrapTypedExpr(expr).expr) {
-			case TBlock(values): values;
-			case TArrayDecl(values): values;
-			// Haxe may type a one-expression `{ root(...); }` initializer as the
-			// call itself instead of a TBlock. Accept that optimized AST shape so
-			// minimal route files stay ergonomic without changing the DSL contract.
-			case TCall(_, _): [expr];
-			case _:
-				Context.error("@:railsRoutes routes must be a Haxe block: `static final routes = { root(...); resources(...); };`.", expr.pos);
-				[];
-		}
-		var decls:Array<RailsRouteDecl> = [];
-		for (entry in entries) {
-			decls.push(railsRouteDecl(entry));
-		}
-		RailsRoutesExtractor.validateTopLevel(decls);
-		return decls;
-	}
-
-	static function railsRouteDecl(expr:TypedExpr):RailsRouteDecl {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TCall(callee, params):
-				var info = staticCallInfo(callee);
-				if (info != null && info.owner == "rails.routing.RouteDecl") {
-					switch (info.name) {
-						case "root" if (params.length == 1):
-							{
-								kind: "root",
-								target: railsRouteTarget(params[0]),
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: "",
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: [],
-								pos: expr.pos
-							};
-						case "verb" if (params.length == 4):
-							{
-								kind: "verb",
-								target: railsRouteTarget(params[2]),
-								extension: null,
-								verb: railsRouteString(params[0], "route verb"),
-								verbs: [],
-								path: railsRouteString(params[1], "route path"),
-								name: railsRouteStringAllowEmpty(params[3], "route name"),
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: [],
-								pos: expr.pos
-							};
-						case "match" if (params.length == 4):
-							{
-								kind: "match",
-								target: railsRouteTarget(params[1]),
-								extension: null,
-								verb: "",
-								verbs: railsRouteStringArray(params[2], "match verbs"),
-								path: railsRouteString(params[0], "match path"),
-								name: railsRouteStringAllowEmpty(params[3], "match name"),
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: [],
-								pos: expr.pos
-							};
-						case "resources" if (params.length == 6):
-							{
-								kind: "resources",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: railsRouteString(params[0], "resources name"),
-								controller: railsRouteString(params[1], "resources controller"),
-								moduleName: "",
-								only: railsRouteStringArray(params[2], "resources only"),
-								except: railsRouteStringArray(params[3], "resources except"),
-								param: railsRouteStringAllowEmpty(params[4], "resources param"),
-								options: [],
-								children: railsRouteChildren(params[5], "resources children"),
-								pos: expr.pos
-							};
-						case "resource" if (params.length == 6):
-							{
-								kind: "resource",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: railsRouteString(params[0], "resource name"),
-								controller: railsRouteString(params[1], "resource controller"),
-								moduleName: "",
-								only: railsRouteStringArray(params[2], "resource only"),
-								except: railsRouteStringArray(params[3], "resource except"),
-								param: railsRouteStringAllowEmpty(params[4], "resource param"),
-								options: [],
-								children: railsRouteChildren(params[5], "resource children"),
-								pos: expr.pos
-							};
-						case "collection" if (params.length == 1):
-							{
-								kind: "collection",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: "",
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: railsRouteChildren(params[0], "collection children"),
-								pos: expr.pos
-							};
-						case "member" if (params.length == 1):
-							{
-								kind: "member",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: "",
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: railsRouteChildren(params[0], "member children"),
-								pos: expr.pos
-							};
-						case "namespace" if (params.length == 2):
-							{
-								kind: "namespace",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: railsRouteString(params[0], "namespace name"),
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: railsRouteChildren(params[1], "namespace children"),
-								pos: expr.pos
-							};
-						case "scope" if (params.length == 4):
-							{
-								kind: "scope",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: railsRouteString(params[0], "scope path"),
-								name: railsRouteStringAllowEmpty(params[2], "scope name"),
-								controller: "",
-								moduleName: railsRouteStringAllowEmpty(params[1], "scope moduleName"),
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: railsRouteChildren(params[3], "scope children"),
-								pos: expr.pos
-							};
-						case "controller" if (params.length == 2):
-							{
-								kind: "controller",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: "",
-								controller: railsRouteString(params[0], "controller name"),
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: railsRouteChildren(params[1], "controller children"),
-								pos: expr.pos
-							};
-						case "defaults" if (params.length == 2):
-							{
-								kind: "defaults",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: "",
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: railsRouteStringArray(params[0], "defaults options"),
-								children: railsRouteChildren(params[1], "defaults children"),
-								pos: expr.pos
-							};
-						case "constraints" if (params.length == 2):
-							{
-								kind: "constraints",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: "",
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: railsRouteStringArray(params[0], "constraints options"),
-								children: railsRouteChildren(params[1], "constraints children"),
-								pos: expr.pos
-							};
-						case "mount" if (params.length == 3):
-							{
-								kind: "mount",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: railsRouteString(params[1], "mount path"),
-								name: railsRouteStringAllowEmpty(params[2], "mount name"),
-								controller: railsRouteString(params[0], "mount app"),
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: [],
-								pos: expr.pos
-							};
-						case "extension" if (params.length == 7):
-							{
-								kind: "extension",
-								target: null,
-								extension: {
-									label: railsRouteString(params[0], "extension label"),
-									line: railsRouteLine(params[1]),
-									manifestJson: railsRouteString(params[2], "extension manifest"),
-									topLevelOnly: railsRouteBool(params[3], "extension top-level flag"),
-									group: railsRouteStringAllowEmpty(params[4], "extension group"),
-									signature: railsRouteStringAllowEmpty(params[5], "extension signature"),
-									split: railsRouteBool(params[6], "extension split flag")
-								},
-								verb: "",
-								verbs: [],
-								path: "",
-								name: "",
-								controller: "",
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: [],
-								pos: expr.pos
-							};
-						case "rawRuby" if (params.length == 1):
-							{
-								kind: "rawRuby",
-								target: null,
-								extension: null,
-								verb: "",
-								verbs: [],
-								path: "",
-								name: "",
-								controller: railsRouteString(params[0], "raw Ruby route line"),
-								moduleName: "",
-								only: [],
-								except: [],
-								param: "",
-								options: [],
-								children: [],
-								pos: expr.pos
-							};
-						case other:
-							Context.error('@:railsRoutes unsupported RouteDecl.${other} declaration in this implementation slice.', expr.pos);
-							invalidRailsRouteDecl(expr.pos);
-					}
-				} else {
-					Context.error("@:railsRoutes entries must be produced by rails.macros.RoutesDsl declarations.", expr.pos);
-					invalidRailsRouteDecl(expr.pos);
-				}
-			case _:
-				Context.error("@:railsRoutes entries must be route declaration calls.", expr.pos);
-				invalidRailsRouteDecl(expr.pos);
-		}
-	}
-
-	static function invalidRailsRouteDecl(pos:Position):RailsRouteDecl {
-		return {
-			kind: "",
-			target: null,
-			extension: null,
-			verb: "",
-			verbs: [],
-			path: "",
-			name: "",
-			controller: "",
-			moduleName: "",
-			only: [],
-			except: [],
-			param: "",
-			options: [],
-			children: [],
-			pos: pos
-		};
-	}
-
-	static function railsRouteTarget(expr:TypedExpr):RailsRouteTarget {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TCall(callee, params):
-				var info = staticCallInfo(callee);
-				if (info != null
-					&& info.owner == "rails.routing.RouteTarget"
-					&& (info.name == "to" || info.name == "external")
-					&& params.length == 2) {
-					{
-						controller: railsRouteString(params[0], "route target controller"),
-						action: railsRouteString(params[1], "route target action"),
-						external: info.name == "external"
-					};
-				} else {
-					Context.error("@:railsRoutes target must be produced by to(Controller, action).", expr.pos);
-					{controller: "", action: ""};
-				}
-			case _:
-				Context.error("@:railsRoutes target must be produced by to(Controller, action).", expr.pos);
-				{controller: "", action: ""};
-		}
-	}
-
-	static function railsRouteChildren(expr:TypedExpr, label:String):Array<RailsRouteDecl> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values):
-				[for (value in values) railsRouteDecl(value)];
-			case _:
-				Context.error('@:railsRoutes $label must be an Array<RouteDecl> marker value.', expr.pos);
-				[];
-		}
-	}
-
-	static function railsRouteString(expr:TypedExpr, label:String):String {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TString(value)) if (value.length > 0):
-				value;
-			case _:
-				Context.error('@:railsRoutes $label must be a non-empty String literal marker value.', expr.pos);
-				"";
-		}
-	}
-
-	static function railsRouteStringAllowEmpty(expr:TypedExpr, label:String):String {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TString(value)):
-				value;
-			case _:
-				Context.error('@:railsRoutes $label must be a String literal marker value.', expr.pos);
-				"";
-		}
-	}
-
-	static function railsRouteLine(expr:TypedExpr):String {
-		var value = railsRouteString(expr, "extension Ruby line");
-		if (value.indexOf("\n") != -1 || value.indexOf("\r") != -1) {
-			Context.error("@:railsRoutes extension Ruby line must be a single line.", expr.pos);
-		}
-		return value;
-	}
-
-	static function railsRouteBool(expr:TypedExpr, label:String):Bool {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TBool(value)):
-				value;
-			case _:
-				Context.error('@:railsRoutes $label must be a Bool literal marker value.', expr.pos);
-				false;
-		}
-	}
-
-	static function railsRouteStringArray(expr:TypedExpr, label:String):Array<String> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values):
-				[for (value in values) railsRouteString(value, label)];
-			case _:
-				Context.error('@:railsRoutes $label must be an Array<String> literal marker value.', expr.pos);
-				[];
-		}
+		var routeSource = "@:railsRoutes " + plan.source;
+		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(plan.body), classType.pos, "rails_config", routeSource);
+		setRailsExtraFile(plan.manifestPath, plan.manifest, classType.pos, "route_manifest", routeSource);
 	}
 
 	function emitRailsTestArtifact(classType:ClassType, funcFields:Array<ClassFuncData>):Void {
@@ -10088,10 +9272,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyMemberNames.nativeNameOf(meta);
 	}
 
-	static function hasMeta(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Bool {
-		return meta != null && meta.has != null && meta.has(name);
-	}
-
 	static function hasRubyNoEmit(meta:Null<haxe.macro.Type.MetaAccess>):Bool {
 		// `@:rubyNoEmit` is the target-level contract for compile-time-only
 		// authoring facades. `@:railsNoEmit` remains as a compatibility alias for
@@ -10114,24 +9294,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 		}
 		return false;
-	}
-
-	static function metaStringValue(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<String> {
-		return metaStringParam(meta, name, 0);
-	}
-
-	static function metaStringParam(meta:Null<haxe.macro.Type.MetaAccess>, name:String, index:Int):Null<String> {
-		if (meta == null || meta.extract == null) {
-			return null;
-		}
-		var entries = meta.extract(name);
-		if (entries.length == 0 || entries[0].params == null || entries[0].params.length <= index) {
-			return null;
-		}
-		return switch (entries[0].params[index].expr) {
-			case EConst(CString(value, _)) if (value.length > 0): value;
-			case _: null;
-		}
 	}
 
 	static function metaIntParam(meta:Null<haxe.macro.Type.MetaAccess>, name:String, index:Int):Null<Int> {
@@ -10537,41 +9699,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function rubySymbolLiteral(value:String):String {
-		return ":" + (isSimpleRubySymbol(value) ? value : quoteRubyStringForCode(value));
-	}
-
 	static function isRubyBangOrPredicateMethodName(value:String):Bool {
 		return value != null && ~/^[a-z_][a-z0-9_]*[!?]$/.match(value);
-	}
-
-	static function isSimpleRubySymbol(value:String):Bool {
-		if (value == null || value.length == 0) {
-			return false;
-		}
-		var first = value.charCodeAt(0);
-		if (!isRubyIdentStart(first)) {
-			return false;
-		}
-		var limit = value.length;
-		var last = value.charAt(value.length - 1);
-		if (last == "!" || last == "?" || last == "=") {
-			limit--;
-		}
-		for (i in 1...limit) {
-			if (!isRubyIdentPart(value.charCodeAt(i))) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	static function isRubyIdentStart(code:Int):Bool {
-		return code == 95 || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
-	}
-
-	static function isRubyIdentPart(code:Int):Bool {
-		return isRubyIdentStart(code) || (code >= 48 && code <= 57);
 	}
 
 	static function withLocalNameScope<T>(args:Array<TVar>, build:Void->T):T {
