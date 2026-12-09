@@ -403,19 +403,24 @@ function expectScaffoldAndOutputRoles() {
     fail("hxruby:clean did not keep exactly the scaffold entries in the manifest");
   }
 
-  // Overwrite protection for an edited scaffold is unchanged. A starter source
-  // (`Boot.hx`) is kept by a later install, so the refusal needs an edit to a
-  // scaffold file.
+  // An edited starter stays user-owned after hxruby:clean: a rerun of the
+  // install keeps it and says so, instead of replacing it.
+  const installArgs = ["-I", join(root, "lib"), join(root, "scripts", "rails", "app.rb"), "--output", tempRoot, "--name", "TypedTasks", "--source", "app_haxe", "--main", "Boot", "--rails-output-root", "engines/blog/app/haxe_gen"];
+  const installOptions = { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+  const rerun = spawnSync(ruby, installArgs, installOptions);
+  if (rerun.status !== 0 || !rerun.stdout.includes("Kept the existing app_haxe/client/Boot.hx.") || readFileSync(editedSource, "utf8") !== editedContent) {
+    fail(`the install generator did not keep an edited starter after hxruby:clean:\n${rerun.stdout}${rerun.stderr}`);
+  }
+
+  // A scaffold that the install always owns, such as build.hxml, is still
+  // refused when edited, and the edit stays in place.
   const editedScaffold = join(tempRoot, "build.hxml");
   const scaffoldContent = readFileSync(editedScaffold, "utf8");
-  writeFileSync(editedScaffold, `${scaffoldContent}# edited by the app author\n`);
-  const rerun = spawnSync(ruby, ["-I", join(root, "lib"), join(root, "scripts", "rails", "app.rb"), "--output", tempRoot, "--name", "TypedTasks", "--source", "app_haxe", "--main", "Boot", "--rails-output-root", "engines/blog/app/haxe_gen"], {
-    cwd: root,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  if (rerun.status === 0 || !rerun.stderr.includes("Refusing to overwrite modified RailsHx output") || readFileSync(editedSource, "utf8") !== editedContent) {
-    fail("the install generator did not protect an edited scaffold after hxruby:clean");
+  const editedScaffoldContent = `${scaffoldContent}# edited by the app author\n`;
+  writeFileSync(editedScaffold, editedScaffoldContent);
+  const refused = spawnSync(ruby, installArgs, installOptions);
+  if (refused.status === 0 || !refused.stderr.includes("Refusing to overwrite modified RailsHx output") || readFileSync(editedScaffold, "utf8") !== editedScaffoldContent) {
+    fail(`the install generator did not refuse an edited build.hxml after hxruby:clean:\n${refused.stdout}${refused.stderr}`);
   }
   writeFileSync(editedScaffold, scaffoldContent);
 }
