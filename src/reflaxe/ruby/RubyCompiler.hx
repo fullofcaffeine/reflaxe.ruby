@@ -397,7 +397,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		if (hasRubyNoEmit(classType.meta)) {
 			if (isRailsArtifactType(classType)) {
-				Context.error("@:rubyNoEmit marks a type as compile-time-only, so it cannot also declare a Rails artifact metadata such as @:railsModel, @:railsController, @:railsTemplate, or @:railsMigration.",
+				Context.error("@:rubyNoEmit marks a type as compile-time-only, so it cannot also declare a Rails artifact metadata such as @:railsModel, @:railsController, @:railsTemplate, or @:railsMigration. To type a model that Rails owns without emitting it, declare `@:railsModel extern class` instead.",
 					classType.pos);
 			}
 			return null;

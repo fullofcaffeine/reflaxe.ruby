@@ -594,18 +594,45 @@ module HXRuby
         end
       end
 
+      # A model whose Ruby file exists and is not RailsHx output stays
+      # Rails-owned: the contract is an `extern` @:railsModel class, which gives
+      # typed columns, field refs, and relations and emits no Ruby. Without the
+      # `extern`, the compile would try to write app/models/<name>.rb and the
+      # output ownership check would refuse it. A missing or RailsHx-owned file
+      # keeps the emitted form, so a table without a model class gets one.
+      def rails_owned_model_file(table)
+        path = File.join(@output_dir, "app", "models", "#{Common.file_name(table.fetch(:model))}.rb")
+        return nil unless File.file?(path)
+        return nil if Common.owned_file?(path, @output_dir)
+
+        relative_output_path(path)
+      end
+
       def render_schema_model(table)
-        lines = [
-          "package models;",
-          "",
-          "// Rails-owned table adopted from #{relative_output_path(schema_path)}.",
-          "// Runtime owner: Rails/database schema. Haxe owner: typed contract for",
-          "// queries, params, templates, and gradual migration into RailsHx.",
-          "@:railsModel(#{Common.haxe_string(table.fetch(:name))})",
-        ]
+        rails_model_file = rails_owned_model_file(table)
+        lines = ["package models;", ""]
+        if rails_model_file
+          lines += [
+            "// Rails-owned model adopted from #{relative_output_path(schema_path)}.",
+            "// Runtime owner: #{rails_model_file} and the database schema. Haxe owner:",
+            "// this typed contract for queries, params, and templates.",
+            "// `extern` means RailsHx emits no Ruby for this class. Declare a method",
+            "// that the Ruby class defines as a signature without a body, and an",
+            "// existing association with @:belongsTo/@:hasMany/@:hasOne.",
+            "// To move the model to Haxe later, remove `extern` and",
+            "// #{rails_model_file} in the same change.",
+          ]
+        else
+          lines += [
+            "// Rails-owned table adopted from #{relative_output_path(schema_path)}.",
+            "// Runtime owner: Rails/database schema. Haxe owner: typed contract for",
+            "// queries, params, templates, and gradual migration into RailsHx.",
+          ]
+        end
+        lines << "@:railsModel(#{Common.haxe_string(table.fetch(:name))})"
         lines << "@:railsTimestamps" if table.fetch(:timestamps)
         lines += [
-          "class #{table.fetch(:model)} extends rails.active_record.Base<#{table.fetch(:model)}> {",
+          "#{rails_model_file ? "extern " : ""}class #{table.fetch(:model)} extends rails.active_record.Base<#{table.fetch(:model)}> {",
           "\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})",
           "\tpublic var id:Int;",
         ]

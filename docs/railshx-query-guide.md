@@ -90,6 +90,11 @@ associations and columns are in Ruby, so the compiler accepts `inverseOf`,
 `source`, and `foreignKey` values that point at it as written. Rails then
 checks them at runtime.
 
+Every query form in this guide also works on such a contract. The compiler
+emits no Ruby for it, and `hxruby:adopt --schema --models` writes it for a
+model whose Ruby file already exists. See
+[Rails-owned models](railshx-gradual-adoption.md#rails-owned-models).
+
 Rails options that this metadata does not support yet (for example
 `polymorphic`, `as`, `primaryKey`, `counterCache`, and `touch`) are rejected as
 unknown options. They are not passed through unchecked.

@@ -245,6 +245,82 @@ is preserved as checked `@:railsColumn` metadata. Ambiguous associations are
 emitted as review comments instead of guessed `belongsTo` metadata, and
 unsupported DB types fail unless `--allow-dynamic` is explicit.
 
+### Rails-owned models
+
+When `app/models/post.rb` exists and RailsHx did not generate it,
+`hxruby:adopt --schema --models Post` writes a Rails-owned model contract. The
+contract is an `extern` class with `@:railsModel`:
+
+```haxe
+package models;
+
+import rails.ActiveRecord.HasMany;
+
+@:railsModel("posts")
+@:railsTimestamps
+extern class Post extends rails.active_record.Base<Post> {
+	@:railsColumn({primaryKey: true, dbType: "bigint"})
+	public var id:Int;
+
+	@:railsColumn({nullable: false})
+	public var title:String;
+
+	@:railsColumn({nullable: false, defaultValue: false})
+	public var isPublished:Bool;
+
+	// Added by hand: an association that app/models/post.rb already declares.
+	@:hasMany({inverseOf: "post"})
+	public var comments:HasMany<Comment>;
+
+	// Added by hand: a method that app/models/post.rb defines.
+	public function headline():String;
+}
+```
+
+`extern` is the Haxe keyword for a class that exists in the target, where Haxe
+only declares its shape. RailsHx reuses it instead of a Rails-only marker. The
+compiler emits no Ruby for the class, and no manifest entry claims
+`app/models/post.rb`.
+
+Haxe controllers, views, services, and tests use the contract like any RailsHx
+model:
+
+```haxe
+var posts = Post.where({isPublished: true})
+	.includes(Post.a.comments)
+	.order(Post.f.title.asc())
+	.limit(20)
+	.toArray();
+```
+
+The generated Ruby names the Rails class by its constant:
+
+```ruby
+posts = Post.where(is_published: true).includes(:comments).order(title: :asc).limit(20).to_a()
+```
+
+Rules of the mode:
+
+- Columns come from the checked schema snapshot. A column or field ref that
+  the contract does not declare is a Haxe compile error. Run the generator
+  again with `--force` after a schema change, then add your hand-written
+  associations and method signatures again.
+- Declare existing associations with `@:belongsTo`, `@:hasMany`, or `@:hasOne`
+  to get `Post.a.*` refs and typed readers. RailsHx does not read
+  `app/models/post.rb`, so the Ruby class must declare the same association.
+- Declare a Ruby-defined method as a signature without a body.
+- A method body, a field initial value, a callback (`@:beforeSave`,
+  `@:railsCallback`, ...), `@:validates`, `@:railsEnum`, `@:railsScope`, and
+  `@:railsDefaultScope` need an emitted model. Each is a compile error that
+  names the Rails-owned mode. Write them in `app/models/post.rb`.
+- `inline` members are allowed, because Haxe expands them at the call site.
+- To move the model to Haxe later, remove `extern` and delete
+  `app/models/post.rb` in the same change (or compile once with
+  `-D railshx_force_output_ownership`).
+
+`@:rubyNoEmit` is not the right tool here: it marks a type that has no Ruby
+constant at all, and the compiler rejects it together with `@:railsModel`.
+
 Historical migrations can be inventoried without translation:
 
 ```bash
