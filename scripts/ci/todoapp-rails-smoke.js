@@ -705,7 +705,9 @@ for (const expected of [
   'get(self.file_path(begin',
   'assert_equal("text/plain", response.media_type)',
   'assert_equal("RailsHx file route: docs/readme\\n", response.body)',
-  'assert_broadcasts("todoapp:chat", 1) { post(self.chat_messages_path(), params: {"chat_message" => {body: "typed broadcast"}}) }',
+  'assert_broadcasts("todoapp:chat", 1) { post(self.chat_messages_path(), params: {"chat_message" => {body: "typed broadcast"}}, headers: {"Accept" => "text/vnd.turbo-stream.html"}) }',
+  'test "invalid create re-renders the bound form with its errors" do',
+  "assert_response(:unprocessable_entity)",
 ]) {
   if (!haxeRequestTestRuby.includes(expected)) {
     console.error(`todoapp_rails Haxe-authored request test output missing expected line: ${expected}`);
@@ -713,7 +715,8 @@ for (const expected of [
   }
 }
 for (const expected of [
-  /sign_in\(:user,\s*user(?:__hx\d+)?\)/,
+  // Devise::Test::IntegrationHelpers#sign_in takes (resource, scope: nil).
+  /sign_in\(user(?:__hx\d+)?, scope: :user\)/,
   /sign_out\(:user\)/,
   /User.create\(name: "Haxe Request User", email: "request-viewer@example.test", role: "member", password: "password123", password_confirmation: "password123"\)/,
   /User.create\(name: "Haxe Request User", email: "request-creator@example.test", role: "member", password: "password123", password_confirmation: "password123"\)/,
@@ -818,12 +821,18 @@ for (const expected of [
   /chat_messages(?:__hx\d+)? = ChatMessage\.latest\(\)\.to_a\(\)/,
   /before_action :authenticate_user!/,
   /current_user(?:__hx\d+)? = current_user\(\)/,
-  /self\.render\(template: "todos\/index", locals: \{todos: todos(?:__hx\d+)?, chat_messages: chat_messages(?:__hx\d+)?, todo_count: todos(?:__hx\d+)?\.length, typed_column_count: 6, current_user: current_user(?:__hx\d+)?\}, layout: "application"\)/,
+  /self\.render\(template: "todos\/index", locals: \{todos: todos(?:__hx\d+)?, chat_messages: chat_messages(?:__hx\d+)?, todo_count: todos(?:__hx\d+)?\.length, typed_column_count: 6, current_user: current_user(?:__hx\d+)?, form_todo: form_todo(?:__hx\d+)?\}, layout: "application"\)/,
+  // A failed create re-renders the same board with 422 and the rejected record.
+  /form_todo: form_todo(?:__hx\d+)?\}, layout: "application", status: :unprocessable_entity\)/,
+  /self\.render_board\(current_user\(\), Todo\.new\(\)\)/,
+  /if \(!todo(?:__hx\d+)?\.save\(\)\)\n\s+self\.render_board_unprocessable\(current_user(?:__hx\d+)?, todo(?:__hx\d+)?\)\n\s+return/,
   /attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[:title, :notes\]\)/,
   /attrs(?:__hx\d+)? = attrs(?:__hx\d+)?\.merge\(user_id: current_user(?:__hx\d+)?\.id\)/,
-  /todo(?:__hx\d+)? = Todo\.create\(attrs(?:__hx\d+)?\)/,
+  // `Todo.build(attrs)` with non-literal attributes must emit `Todo.new`, not
+  // `Todo.build`, which is not an ActiveRecord class method.
+  /todo(?:__hx\d+)? = Todo\.new\(attrs(?:__hx\d+)?\)/,
   /self\.respond_to do \|format(?:__hx\d+)?\|/,
-  /format(?:__hx\d+)?\.turbo_stream \{ self\.render\(turbo_stream: turbo_stream\.replace\("railshx-todo-list", partial: "todos\/list", locals: \{todos: Todo\.open_for\(current_user(?:__hx\d+)?\.id\)\.to_a\(\)\}\)\) \}/,
+  /format(?:__hx\d+)?\.turbo_stream \{ self\.render\(turbo_stream: \[turbo_stream\.replace\("railshx-todo-list", partial: "todos\/list", locals: \{todos: Todo\.open_for\(current_user(?:__hx\d+)?\.id\)\.to_a\(\)\}\), turbo_stream\.replace\("railshx-todo-form", partial: "todos\/typed_form", locals: \{current_user_name: current_user(?:__hx\d+)?\.name, todo: Todo\.new\(\)\}\)\]\) \}/,
   /format(?:__hx\d+)?\.html \{ self\.redirect_to\(self\.todos_path\(\), status: :see_other\) \}/,
   /titles(?:__hx\d+)? = Todo\.where\(is_completed: true, user_id: current_user(?:__hx\d+)?\.id\)\.order\(title: :asc\)\.pluck\(:title\)/,
   /self\.render\(plain: \("Completed todos: " \+ titles(?:__hx\d+)?\.join\(", "\)\), status: :ok\)/,
@@ -891,9 +900,11 @@ for (const expected of [
   /before_action :authenticate_user!/,
   /before_action :require_admin/,
   /def require_admin\(\)/,
-  /users(?:__hx\d+)? = User\.order\(name: :asc\)\.to_a\(\)/,
-  /self\.render\(template: "users\/index", locals: \{users: users(?:__hx\d+)?, current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application"\)/,
-  /self\.render\(template: "users\/index", locals: \{users: users(?:__hx\d+)?, current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application", status: :unprocessable_entity\)/,
+  /User\.order\(name: :asc\)\.to_a\(\)/,
+  // After a failed update the rejected record replaces its stored row.
+  /self\.render_index_unprocessable\(current_user\(\), User\.new\(role: "member"\), user(?:__hx\d+)?\)/,
+  /self\.render\(template: "users\/index", locals: \{users: self\.users_for_index\(rejected_user(?:__hx\d+)?\), current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application"\)/,
+  /self\.render\(template: "users\/index", locals: \{users: self\.users_for_index\(rejected_user(?:__hx\d+)?\), current_user: current_user(?:__hx\d+)?, form_user: form_user(?:__hx\d+)?\}, layout: "application", status: :unprocessable_entity\)/,
   /def create\(\)/,
   /self\.params\(\)\.require\("user"\)\.permit\(\[:name, :email, :role, :password, :password_confirmation\]\)/,
   /user(?:__hx\d+)? = User\.create\(attrs(?:__hx\d+)?\)/,
@@ -1259,7 +1270,7 @@ for (const expected of [
   "<%= typed_column_count %>",
   '<%= render partial: "todos/app_top_bar", locals: {current_user: current_user} %>',
   '<turbo-frame id="railshx-user-frame" class="user-management-frame"></turbo-frame>',
-  '<%= render partial: "todos/composer", locals: {current_user: current_user} %>',
+  '<%= render partial: "todos/composer", locals: {current_user: current_user, form_todo: form_todo} %>',
   '<%= render partial: "todos/list", locals: {todos: todos} %>',
   '<%= render partial: "todos/chat_panel", locals: {messages: chat_messages} %>',
   "todo-shell",
@@ -1416,7 +1427,7 @@ for (const expected of [
 
 const typedComposer = readFileSync(join(outputDir, "app", "views", "todos", "_composer.html.erb"), "utf8");
 for (const expected of [
-  '<%= render partial: "todos/typed_form", locals: {current_user_name: current_user.name} %>',
+  '<%= render partial: "todos/typed_form", locals: {current_user_name: current_user.name, todo: form_todo} %>',
 ]) {
   if (!typedComposer.includes(expected)) {
     console.error(`todoapp_rails typed composer partial missing expected content: ${expected}`);
@@ -1444,7 +1455,7 @@ for (const expected of [
 
 const typedForm = readFileSync(join(outputDir, "app", "views", "todos", "_typed_form.html.erb"), "utf8");
 for (const expected of [
-  '<%= form_with url: todos_path(), scope: :todo, local: true, class: "todo-form" do |form| %>',
+  '<%= form_with model: todo, url: todos_path(), scope: :todo, local: true, id: "railshx-todo-form", class: "todo-form" do |form| %>',
   '<p class="form-owner-note">New tasks will be assigned to <%= current_user_name %>.</p>',
   '<%= form.label :title, "What should ship next?" %>',
   '<%= form.text_field :title, placeholder: "Write the HHX form DSL", required: true %>',

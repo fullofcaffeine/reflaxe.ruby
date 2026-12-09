@@ -74,6 +74,16 @@
 									<span class="role-pill"><%= user.role_label() %></span>
 								</header>
 								<%= form_with url: user_path(user.id), scope: :user, method: "patch", local: true, class: "user-card-form", data: {turbo_frame: "_top"} do |form| %>
+									<% if user.errors.any? %>
+										<div class="error-summary" role="alert" aria-live="assertive">
+											<span>Review user details</span>
+											<ul>
+												<% user.errors.full_messages.each do |message| %>
+													<li><%= message %></li>
+												<% end %>
+											</ul>
+										</div>
+									<% end %>
 									<div>
 										<%= form.label :name, "Name", for: "user_#{user.id}_name" %>
 										<%= form.text_field :name, id: "user_#{user.id}_name", value: user.name, required: true %>

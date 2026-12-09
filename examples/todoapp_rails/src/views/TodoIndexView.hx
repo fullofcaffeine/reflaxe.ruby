@@ -71,7 +71,7 @@ class TodoIndexView {
 				<section class="workspace">
 					<div class="card">
 						<h2>Add a task</h2>
-						<partial template=${(Template.of(TodoComposerView) : Template<TodoComposerLocals>)} locals=${{currentUser: locals.currentUser}} />
+						<partial template=${(Template.of(TodoComposerView) : Template<TodoComposerLocals>)} locals=${{currentUser: locals.currentUser, formTodo: locals.formTodo}} />
 					</div>
 
 					<div id=${TodoHooks.openWorkId} class="card open-work-card" tabindex="-1">

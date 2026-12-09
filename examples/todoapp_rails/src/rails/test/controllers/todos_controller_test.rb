@@ -76,15 +76,49 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_equal user, todo.user
   end
 
-  test "create redirects without persisting invalid records" do
+  test "create re-renders the form with 422 and the validation error for an invalid record" do
     user = create_user!(name: "owner", email: "owner-invalid@example.test", role: "admin")
     sign_in user
 
     assert_no_difference "Todo.count" do
-      post "/todos", params: { todo: { title: "", notes: "missing title", user_id: user.id } }
+      post "/todos", params: { todo: { title: "   ", notes: "missing title", user_id: user.id } }
     end
 
-    assert_redirected_to "/todos"
+    assert_response :unprocessable_entity
+    assert_includes @response.body, "todo-form"
+    assert_select "p.field-error", text: "can't be blank"
+    # The form is bound to the rejected record, so it keeps the submitted notes.
+    assert_select "textarea[name='todo[notes]']", text: /missing title/
+  end
+
+  test "create answers a Turbo form submit for an invalid record with the 422 page" do
+    user = create_user!(name: "owner", email: "owner-invalid-turbo@example.test", role: "admin")
+    sign_in user
+
+    assert_no_difference "Todo.count" do
+      post "/todos",
+        params: { todo: { title: "", notes: "x" * 501 } },
+        headers: { "Accept" => "text/vnd.turbo-stream.html, text/html, application/xhtml+xml" }
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "text/html", @response.media_type
+    assert_select "p.field-error", text: "can't be blank"
+    assert_select "p.field-error", text: /is too long/
+  end
+
+  test "users update re-renders the rejected user with its errors and submitted values" do
+    user = create_user!(name: "owner", email: "owner-update-errors@example.test", role: "admin")
+    managed = create_user!(name: "member", email: "member-update-errors@example.test", role: "member")
+    sign_in user
+
+    patch "/users/#{managed.id}", params: { user: { name: "Renamed Member", email: "owner-update-errors@example.test", role: "member" } }
+
+    assert_response :unprocessable_entity
+    assert_includes @response.body, "Could not update user"
+    assert_select ".user-card-form .error-summary", text: /Email has already been taken/
+    assert_select "#user_#{managed.id}_name[value='Renamed Member']"
+    assert_equal "member", managed.reload.name
   end
 
   test "completed route renders signed-in user's completed todo titles" do

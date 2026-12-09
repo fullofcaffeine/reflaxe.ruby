@@ -6,18 +6,19 @@ require_relative "../lib/railshx/runtime/hxruby/core"
 class TodosController < ApplicationController
   before_action :authenticate_user!
   def index()
-    current_user = current_user()
-    todos = Todo.open_for(current_user.id).to_a()
-    chat_messages = ChatMessage.latest().to_a()
-    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: current_user}, layout: "application")
+    self.render_board(current_user(), Todo.new())
   end
   def create()
     current_user = current_user()
     attrs = self.params().require("todo").permit([:title, :notes])
     attrs = attrs.merge(user_id: current_user.id)
-    todo = Todo.create(attrs)
+    todo = Todo.new(attrs)
+    if (!todo.save())
+      self.render_board_unprocessable(current_user, todo)
+      return
+    end
     self.respond_to do |format|
-      format.turbo_stream { self.render(turbo_stream: turbo_stream.replace("railshx-todo-list", partial: "todos/list", locals: {todos: Todo.open_for(current_user.id).to_a()})) }
+      format.turbo_stream { self.render(turbo_stream: [turbo_stream.replace("railshx-todo-list", partial: "todos/list", locals: {todos: Todo.open_for(current_user.id).to_a()}), turbo_stream.replace("railshx-todo-form", partial: "todos/typed_form", locals: {current_user_name: current_user.name, todo: Todo.new()})]) }
       format.html { self.redirect_to(self.todos_path(), status: :see_other) }
     end
   end
@@ -48,6 +49,16 @@ class TodosController < ApplicationController
     path = self.params()[:path]
     label = ((path == nil) ? "root" : path)
     self.send_data((("RailsHx file route: " + (label || "null")) + "\n"), filename: "todoapp-route.txt", type: "text/plain", disposition: "inline", status: :ok)
+  end
+  def render_board(current_user, form_todo)
+    todos = Todo.open_for(current_user.id).to_a()
+    chat_messages = ChatMessage.latest().to_a()
+    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: current_user, form_todo: form_todo}, layout: "application")
+  end
+  def render_board_unprocessable(current_user, form_todo)
+    todos = Todo.open_for(current_user.id).to_a()
+    chat_messages = ChatMessage.latest().to_a()
+    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: current_user, form_todo: form_todo}, layout: "application", status: :unprocessable_entity)
   end
   def param_id()
     raw = self.params()[:id]

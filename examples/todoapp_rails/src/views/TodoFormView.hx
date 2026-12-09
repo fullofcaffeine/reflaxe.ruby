@@ -7,35 +7,48 @@ import shared.TodoHooks;
 
 typedef TodoFormLocals = {
 	var currentUserName:String;
+	// The record the form is bound to. `TodosController` passes a blank
+	// `Todo.build({})` on a normal page load and the rejected record after a
+	// failed create.
+	var todo:Todo;
 }
 
-// Typed Rails form partial.
+// Typed Rails form partial, bound to a record.
 //
-// Demonstrates: Rails form helpers authored as HHX tags and backed by typed
-// model field refs.
-// Type safety: `Todo.railsParamKey` supplies the form scope; `Todo.f.title` and
-// `Todo.f.notes` are generated field refs, so a renamed or missing `Todo` field
-// fails in Haxe instead of becoming a broken Rails param. The controller adds
-// `current_user.id` server-side, so this form does not carry spoofable user ids.
+// Demonstrates: Rails form helpers authored as HHX tags, backed by typed
+// model field refs and bound to a model object (`form_with model: todo`).
+// Because the form has a record, a failed create re-renders it with the
+// submitted values in the inputs and the validation messages in
+// `<field_errors>`, as in a hand-written Rails form.
+// Type safety: `model=${locals.todo}` and `scope=${Todo.railsParamKey}` must
+// name the same model (a `User` record with the `Todo` scope is a Haxe type
+// error); `Todo.f.title` and `Todo.f.notes` are generated field refs, so a
+// renamed or missing `Todo` field fails in Haxe instead of becoming a broken
+// Rails param. The controller adds `current_user.id` server-side, so this form
+// does not carry spoofable user ids.
 // IntelliSense: editors should complete `Todo.f.*`, `Routes.todosPath`, and the
-// `currentUserName` local.
-// Ruby/Rails output: normal Rails form builder ERB with Rails param names.
+// `currentUserName`/`todo` locals.
+// Ruby/Rails output: `form_with model: todo, url: todos_path, scope: :todo`
+// and normal form builder calls. `<field_errors>` reads
+// `form.object.errors[:title]`.
 //
 // Try it: put `<text_area name=${User.f.email}>` in this `Todo`-scoped form
 // -> "Rails form field refs must belong to the same model as the typed
 // <form_with> scope". Rails would post it as `todo[email]` and strong params
 // would drop it.
 //
-// Known limits:
-// - `<field_errors>` reads `form.object.errors`. This form has a scope but no
-//   model object, and `TodosController.create` does not re-render it, so the
-//   two tags below emit nothing today. They are kept as the place where a
-//   re-render with errors will show them.
+// Turbo: the form carries the stable id `TodoHooks.todoFormId`, so a
+// successful create can replace it with a blank form through a server-rendered
+// Turbo Stream.
+//
+// The title input keeps the browser-side `required` attribute. The server
+// still validates: a title of only spaces passes `required`, is trimmed by
+// `Todo.normalizeTitle`, and fails `presence`.
 @:railsTemplate("todos/_typed_form")
 @:railsTemplateAst("render")
 class TodoFormView {
 	public static function render(locals:TodoFormLocals):HtmlNode {
-		return <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey} local class=${TodoHooks.formClass}>
+		return <form_with model=${locals.todo} url=${Routes.todosPath()} scope=${Todo.railsParamKey} local id=${TodoHooks.todoFormId} class=${TodoHooks.formClass}>
 			<p class="form-owner-note">New tasks will be assigned to ${locals.currentUserName}.</p>
 			<div>
 				<field_label name=${Todo.f.title}>What should ship next?</field_label>

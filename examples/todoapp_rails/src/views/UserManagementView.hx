@@ -15,7 +15,9 @@ import shared.TodoHooks;
 // as the matching response body for the todo board's `<turbo_frame>`.
 // Type safety: `UserIndexLocals` carries an admin `currentUser` and the
 // `users:Array<User>` loop; `formUser` carries ActiveModel/Devise validation
-// errors back into HHX after a failed create. CRUD forms use
+// errors back into HHX after a failed create; after a failed update the
+// controller puts the rejected record into `users`, so that user's card shows
+// its own error summary and the submitted values. CRUD forms use
 // `User.railsParamKey`, `User.f.*`, typed select option records,
 // DeviseFormFields for transient password params,
 // and `Routes.userPath(user.id)` instead of hand-written Rails names.
@@ -108,6 +110,16 @@ class UserManagementView {
 									<span class="role-pill">${user.roleLabel()}</span>
 								</header>
 								<form_with url=${Routes.userPath(user.id)} scope=${User.railsParamKey} method="patch" local class="user-card-form" data-turbo-frame="_top">
+									<if ${DeviseErrors.hasAny(user)}>
+										<div class="error-summary" role="alert" aria-live="assertive">
+											<span>Review user details</span>
+											<ul>
+												<for ${message in DeviseErrors.fullMessages(user)}>
+													<li>${message}</li>
+												</for>
+											</ul>
+										</div>
+									</if>
 									<div>
 										<field_label name=${User.f.name} for=${"user_" + Std.string(user.id) + "_name"}>Name</field_label>
 										<text_field name=${User.f.name} id=${"user_" + Std.string(user.id) + "_name"} value=${user.name} required />

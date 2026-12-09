@@ -325,6 +325,32 @@ test('handles importmap-backed Rails form flows', async ({ page }) => {
   await page.waitForLoadState('networkidle')
 })
 
+test('re-renders the todo form with its validation error and submitted values', async ({ page }) => {
+  await gotoAuthenticatedTodos(page)
+
+  const form = page.locator(hooks.selectors.form)
+  const beforeCount = await page.locator(hooks.selectors.listItems).count()
+  const notes = `Rejected note ${Date.now()}`
+
+  // Spaces pass the browser's `required` check; Rails trims them and rejects the record.
+  await form.getByLabel('What should ship next?').fill('   ')
+  await form.getByLabel('Why does it matter?').fill(notes)
+  await form.getByRole('button', { name: 'Add task' }).click()
+
+  // Rails answers 422 with the bound form; Turbo renders it without custom JS.
+  await expect(form.locator('.field-error')).toHaveText("can't be blank", { timeout: 20_000 })
+  await expect(page).toHaveURL(/\/todos$/)
+  await expect(form.getByLabel('Why does it matter?')).toHaveValue(notes)
+  await expect(page.locator(hooks.selectors.listItems)).toHaveCount(beforeCount)
+  await expect(page.getByText('Task added')).toBeHidden()
+
+  // The same form still creates a task once the title is valid.
+  const title = `Recovered task ${Date.now()}`
+  await form.getByLabel('What should ship next?').fill(title)
+  await form.getByRole('button', { name: 'Add task' }).click()
+  await expect(page.locator(hooks.selectors.items).filter({ hasText: title }).first()).toBeVisible({ timeout: 20_000 })
+})
+
 test('posts a typed RailsHx room note through Turbo-backed Haxe client hooks', async ({ page }) => {
   await gotoAuthenticatedTodos(page)
   await expect(page.locator(hooks.selectors.chatForms).first()).toHaveAttribute(hooks.attrs.bound, 'true')

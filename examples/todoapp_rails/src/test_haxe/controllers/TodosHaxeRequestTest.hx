@@ -70,6 +70,36 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			IntegrationHelpers.signOut(UserAuth.scope);
 		});
 
+		// Demonstrates the classic Rails failed-create contract from typed Haxe:
+		// 422, the record's validation message in the re-rendered form, and the
+		// submitted value still in the bound input. The title is only spaces, so
+		// `Todo.normalizeTitle` trims it and `presence` rejects it.
+		test("invalid create re-renders the bound form with its errors", () -> {
+			var user = User.create({
+				name: "Haxe Request User",
+				email: "request-invalid-creator@example.test",
+				role: "member",
+				password: "password123",
+				passwordConfirmation: "password123"
+			});
+
+			IntegrationHelpers.signIn(UserAuth.scope, user);
+			assertNoDifference(() -> Todo.count(), () -> {
+				post(Routes.todosPath(), {
+					params: RequestParams.model(Todo.railsParamKey, {
+						title: "   ",
+						notes: "kept after the failed save"
+					})
+				});
+			});
+
+			assertResponse(Status.unprocessableEntity);
+			includes(responseBody(), "field-error");
+			includes(responseBody(), "can&#39;t be blank");
+			includes(responseBody(), "kept after the failed save");
+			IntegrationHelpers.signOut(UserAuth.scope);
+		});
+
 		test("route param actions expose typed response helpers", () -> {
 			var user = User.create({
 				name: "Haxe Route User",
@@ -108,8 +138,11 @@ class TodosHaxeRequestTest extends RequestTestCase {
 
 			IntegrationHelpers.signIn(UserAuth.scope, user);
 			assertBroadcasts(ChatRoomContract.streamName(), 1, () -> {
+				// A Turbo form submit asks for a Turbo Stream. Without this header
+				// the controller takes the HTML fallback and redirects.
 				post(Routes.chatMessagesPath(), {
-					params: RequestParams.model(ChatMessage.railsParamKey, {body: "typed broadcast"})
+					params: RequestParams.model(ChatMessage.railsParamKey, {body: "typed broadcast"}),
+					headers: {Accept: "text/vnd.turbo-stream.html"}
 				});
 			});
 			assertResponse(Status.noContent);

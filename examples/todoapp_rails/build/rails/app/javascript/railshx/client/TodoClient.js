@@ -138,10 +138,24 @@ class TodoClient {
 	}
 	static announceTodoSubmit(target, success) {
 		let form = TodoClient.elementTarget(target);
-		if (form == null || !form.classList.contains("todo-form") || success == false) {
+		if (form == null || !form.classList.contains("todo-form")) {
+			return;
+		};
+		if (success == false) {
+			TodoClient.forgetTodoSubmit();
 			return;
 		};
 		TodoClient.announceCompletedCreateNow();
+	}
+	static forgetTodoSubmit() {
+		try {
+			window.sessionStorage.removeItem("railshx.todo.just_added");
+			window.sessionStorage.removeItem("railshx.todo.submit_scroll_y");
+		}catch (_g) {
+			if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
+				throw _g;
+			};
+		};
 	}
 	static announceChatSubmit(target, success) {
 		let form = TodoClient.elementTarget(target);
