@@ -118,8 +118,8 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    (`fj0j.34`), `<submit text=${...}>` (`fj0j.35`), `Dynamic` in app-facing std
    (`fj0j.8`), absolute paths in the routes manifest (`fj0j.12`), one
    view-root resolver (`fj0j.9`).
-6. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The controller lifecycle,
-   which needs a typed declaration record first (`0yfx.1`), then
+6. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The uncoupled slices
+   (`0yfx.1`) are extracted, the controller lifecycle last. Next are
    declaration AST nodes (`0yfx.2`), the special-call dispatch table
    (`0yfx.3`) and template peepholes (`0yfx.4`).
 7. **Generated Ruby shape `haxe_ruby-xq5l` (P1-P2).** Namespace root and

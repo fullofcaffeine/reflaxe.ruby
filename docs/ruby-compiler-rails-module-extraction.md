@@ -41,6 +41,7 @@ snapshot-backed steps.
 | Cross-model association option checks: `inverseOf`, `source`, and a has-many/has-one `foreignKey` against the other model's metadata | Existing `rails.RailsAssociationValidator`; `RubyCompiler` calls it once per emitted model. Options of the declaring model stay in `rails.macros.ModelMacro` | `test:active-record-model` positioned negative fixtures and the extern-target acceptance fixture |
 | Haxe std types in Rails output: candidate registry, reference scan, pruning, load initializer, and the `reflaxe.*` diagnostic | Existing `rails.RailsStdSupport`; `RubyCompiler` keeps only candidate isolation and the end-of-compile call | `test:rails-std-support` (file set, Ruby and Rails eager-load execution, negative fixture) and the `rails_std_support` snapshot |
 | Mailer classes and delivery lowering | `rails.RailsMailersCompiler` | `test:action-mailer`, mailer diagnostics, snapshots |
+| Controller class macros: the `lifecycle` block (filters, `protect_from_forgery`, `rescue_from`), the legacy `@:beforeAction`/`@:afterAction`/`@:aroundAction`/`@:railsFilter` metadata, and the `beforeAction` coverage map of the strict required-filter check | Existing `rails.RailsControllerLifecycle`; `RubyCompiler` makes one `RailsControllerLifecycleDecl` record for each controller with `declaration`, and calls `lines`, `metadataLines`, and `isLifecycleField`. The required-filter check stays in the root and reads the record | `test:action-controller-params`, `test:devisehx-controller` (strict required-filter negative fixtures), `test:controller-generator`, `test:todoapp-rails`, snapshots |
 | Job class macros: the `lifecycle` block and the legacy `@:queueAs`/`@:retryOn`/`@:discardOn` metadata | Existing `rails.RailsJobLifecycle`; `RubyCompiler` calls `lifecycleLines`, `metadataLines`, and `isLifecycleField` | `test:active-job` (generated job text and negative lifecycle fixtures), snapshots |
 | `rails.active_job.DeserializationError.raise(...)`: the `raise` in a `rescue` that Rails' constructor needs | Existing `rails.RailsActiveJobErrorLowering`; `RubyCompiler` passes the compiled message in and receives RubyAST | `test:active-job` (generated job text and the Rails discard tests), snapshots |
 | Job class emission, methods, and typed enqueue lowering | `rails.RailsJobsCompiler` | `test:active-job`, snapshots |
@@ -226,18 +227,52 @@ with byte-identical output and diagnostics.
   expression, so it stays in the root. The root passes both in as
   `RailsCableConnectionIdentifierFacts`.
 
+The controller lifecycle slice moves the controller `lifecycle` block, the
+legacy filter metadata, and the `beforeAction` coverage map into
+`RailsControllerLifecycle`: 24 root functions and 389 lines. Output and
+diagnostics are byte-identical.
+
+- **Coupling before the move.** The 13 parsing and line functions had six
+  entry points: `compileRailsControllerImpl` called
+  `railsControllerLifecycleLines` and `isRailsControllerLifecycleField`, and
+  `protectedControllerFiltersByAction` called four parsing functions. They
+  called two root functions, `railsControllerForgeryProtectionOptions` and
+  `isRubyBangOrPredicateMethodName`. Both are pure and had no other caller.
+- **Coupling of the moved set.** The slice adds those two functions,
+  `protectedControllerFiltersByAction`, and the eight functions of the legacy
+  filter metadata. That set has four entry points: three from
+  `compileRailsControllerImpl` and one from
+  `validateRequiredControllerFilters`. It calls one root function,
+  `metadataValueCode`, which model validations and other class macros also
+  use. The root passes it in as `RailsControllerLifecycleFacts`.
+- **The typed record.** `RailsControllerLifecycle.declaration` makes one
+  `RailsControllerLifecycleDecl` for each controller. It holds the `lifecycle`
+  field and gives each declaration as a `RailsControllerLifecycleEntry`
+  (kind, method, `only`, `except`, exceptions, forgery strategy, `prepend`,
+  and source position). The line emitter reads it through `each`. The strict
+  required-filter check, which stays in the root because it walks method
+  bodies, reads it through `protectedFiltersByAction`.
+- **Diagnostic order.** A compile error stops the compilation, so the first
+  error must not change. The record reads each entry the first time a caller
+  asks for it and keeps the result. In strict mode the coverage check reads
+  all entries before the field-shape checks, as before. Without strict mode
+  the field-shape checks run first and each entry is read immediately before
+  its own line check, as before.
+- The messages that used a `$name` reference now use `+`. The text is the
+  same.
+
+Bead `haxe_ruby-0yfx.1` covers the slices that never call expression
+lowering: migrations, routes, and the declaration DSLs (job lifecycle, cable
+connection identifiers, controller lifecycle). All of them are now in focused
+modules, so the extraction work of that bead is complete. The slices below
+call expression lowering or share root rules, and belong to later work.
+
 ## Remaining Slices By Measured Coupling
 
-- **Controller lifecycle:** 13 functions and 188 lines. It has the widest
-  entry surface. `compileRailsControllerImpl` calls
-  `railsControllerLifecycleLines` and `isRailsControllerLifecycleField`, and
-  `protectedControllerFiltersByAction` calls four more
-  (`railsControllerLifecycleField`, `railsControllerLifecycleEntries`,
-  `railsControllerLifecycleDecl`, `railsLifecycleCoversAction`). The slice
-  calls `railsControllerForgeryProtectionOptions` and
-  `isRubyBangOrPredicateMethodName` in the root. A move must first give the
-  filter-coverage check a typed declaration record instead of the four
-  parsing functions.
+- **The required-filter check:** `validateRequiredControllerFilters` and
+  `requiredControllerFilter` stay in the root. They walk method bodies and
+  call `staticFieldInfo`, `extensionStringLiteral`, and
+  `validateRubyMethodName`, which other root lowerings share.
 - **The ActionCable identifier rules:** `actionCableConnectionIdentifierName`
   and its owner checks can follow `RailsCableConnectionIdentifiers` when the
   cable call lowering moves, because that function prints an expression.
@@ -251,8 +286,8 @@ Run `npm run test:ruby-compiler-decomposition` to enforce the extraction
 boundary. The guard requires the documented service modules and typed root
 delegation, rejects any Rails service dependency back on `RubyCompiler`, blocks
 reintroduction of moved helpers, and caps both root lines and root function
-count at the post-extraction values. The current exact ceilings are 9,962
-lines and 600 functions. The same guard enforces the one-way, no-raw/no-printer
+count at the post-extraction values. The current exact ceilings are 9,571
+lines and 574 functions. The same guard enforces the one-way, no-raw/no-printer
 contracts for target-neutral `RubyReferenceLowering` and Rails-owned
 `RailsActiveRecordResultLowering`. Those ceilings should
 move downward as later slices land; raising them requires an explicit reviewed
@@ -271,7 +306,7 @@ functions to 10,833 lines and 643 functions. The guard also requires the
 `RailsMigrationsCompiler` contract, rejects a general expression lowering call
 or static mutable state in it, and blocks the moved helpers from the root.
 
-The three slices after it lowered the root as follows. The guard requires the
+The slices after it lowered the root as follows. The guard requires the
 contract of each new module and blocks every moved function from the root.
 
 | Slice | Root lines | Root functions |
@@ -280,6 +315,8 @@ contract of each new module and blocks every moved function from the root.
 | Routes (`RailsRoutesCompiler`) | 10,351 | 632 |
 | Shared helpers (`RubyMetadataLiterals`, `RubySymbolLiteral`) | 10,267 | 620 |
 | Job lifecycle and cable identifiers | 9,962 | 600 |
+| Fixes after those slices (no extraction) | 9,957 | 598 |
+| Controller lifecycle (`RailsControllerLifecycle`) | 9,571 | 574 |
 
 The guard also rejects a private copy of a shared helper in any Rails
 service, and it requires the shared helpers to stay pure: no diagnostics, no

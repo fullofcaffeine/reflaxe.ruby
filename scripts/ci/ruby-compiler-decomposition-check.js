@@ -28,8 +28,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 9962;
-const MAX_ROOT_FUNCTIONS = 600;
+const MAX_ROOT_LINES = 9571;
+const MAX_ROOT_FUNCTIONS = 574;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This
@@ -46,6 +46,7 @@ const requiredServices = [
   "RailsCableConnectionIdentifiers.hx",
   "RailsCallArgumentPlan.hx",
   "RailsColumnInfo.hx",
+  "RailsControllerLifecycle.hx",
   "RailsJobLifecycle.hx",
   "RailsMailerPreviewArtifacts.hx",
   "RailsMigrationsCompiler.hx",
@@ -66,11 +67,15 @@ const forbiddenMovedFunctions = [
   "invalidRailsRouteDecl",
   "isRailsCableConnectionDeclMarker",
   "isRailsCableConnectionInternalField",
+  "isRailsControllerLifecycleField",
+  "isRailsControllerLifecycleMarker",
   "isRailsJobLifecycleField",
   "isRailsJobLifecycleMarker",
+  "isRubyBangOrPredicateMethodName",
   "isRubyIdentPart",
   "isRubyIdentStart",
   "isSimpleRubySymbol",
+  "isSupportedRailsControllerFilter",
   "metaStringParam",
   "metaStringValue",
   "metadataBoolLiteral",
@@ -78,11 +83,30 @@ const forbiddenMovedFunctions = [
   "metadataStringLiteral",
   "normalizeRailsMailerPreviewPath",
   "normalizeRailsTestPath",
+  "protectedControllerFiltersByAction",
   "railsBelongsToInfo",
   "railsCableConnectionIdentifierDecl",
   "railsCableConnectionIdentifierEntries",
   "railsCableConnectionIdentifierLines",
   "railsCableConnectionIdentifiersField",
+  "railsControllerActionListOption",
+  "railsControllerActionSymbolOption",
+  "railsControllerFilterLines",
+  "railsControllerFilterOption",
+  "railsControllerFilterOptions",
+  "railsControllerFilters",
+  "railsControllerForgeryProtectionOptions",
+  "railsControllerLifecycleBoolValue",
+  "railsControllerLifecycleDecl",
+  "railsControllerLifecycleEntries",
+  "railsControllerLifecycleField",
+  "railsControllerLifecycleLines",
+  "railsControllerLifecycleMethodSymbol",
+  "railsControllerLifecycleOptions",
+  "railsControllerLifecycleStringArray",
+  "railsControllerLifecycleStringArrayValue",
+  "railsControllerLifecycleStringValue",
+  "railsControllerValidateFilter",
   "railsJobExceptionConstant",
   "railsJobIntOption",
   "railsJobLifecycleDecl",
@@ -95,6 +119,7 @@ const forbiddenMovedFunctions = [
   "railsJobMetadataLines",
   "railsJobOptionsSuffix",
   "railsJobStringOption",
+  "railsLifecycleCoversAction",
   "railsMailerPreviewOutputPath",
   "railsMigrationBody",
   "railsMigrationConfig",
@@ -332,6 +357,7 @@ for (const expected of [
   "import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;",
   "import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;",
   "import reflaxe.ruby.rails.RailsCableConnectionIdentifiers;",
+  "import reflaxe.ruby.rails.RailsControllerLifecycle;",
   "import reflaxe.ruby.rails.RailsJobLifecycle;",
   "import reflaxe.ruby.rails.RailsRoutesCompiler;",
   "import reflaxe.ruby.rails.RailsTestArtifacts;",
@@ -345,6 +371,13 @@ for (const expected of [
   "identifierName: actionCableConnectionIdentifierName",
   "railsCableConnectionIdentifiers.lines(classType, varFields)",
   "railsCableConnectionIdentifiers.isInternalField(field)",
+  "new RailsControllerLifecycle({metadataValueCode: expr -> metadataValueCode(expr)})",
+  "RailsControllerLifecycle.declaration(varFields)",
+  "validateRequiredControllerFilters(lifecycle, funcFields)",
+  "lifecycle.protectedFiltersByAction(funcFields)",
+  "railsControllerLifecycle.lines(classType, lifecycle)",
+  "railsControllerLifecycle.metadataLines(funcFields)",
+  "RailsControllerLifecycle.isLifecycleField(field)",
   "RailsJobLifecycle.lifecycleLines(varFields)",
   "RailsJobLifecycle.metadataLines(classType)",
   "RailsJobLifecycle.isLifecycleField(field)",
@@ -627,9 +660,34 @@ for (const expected of [
     fail(`RailsCableConnectionIdentifiers is missing owned identifier contract: ${expected}`);
   }
 }
+// The controller lifecycle module owns the filter, forgery-protection, and
+// rescue class-macro lines of a `@:railsController` class. It reads the
+// `lifecycle` block one time into a typed record, which the root's strict
+// required-filter check also reads. The root passes in the one metadata rule
+// that the legacy filter metadata shares with other class macros.
+const railsControllerLifecycle = readFileSync(join(railsRoot, "RailsControllerLifecycle.hx"), "utf8");
+for (const expected of [
+  "class RailsControllerLifecycle {",
+  "class RailsControllerLifecycleDecl {",
+  "typedef RailsControllerLifecycleEntry",
+  "typedef RailsControllerLifecycleFacts",
+  "final metadataValueCode:haxe.macro.Expr->String;",
+  "public static function declaration(varFields:Array<ClassVarData>):RailsControllerLifecycleDecl",
+  "public static function isLifecycleField(field:ClassVarData):Bool",
+  "public function lines(classType:ClassType, lifecycle:RailsControllerLifecycleDecl):Array<String>",
+  "public function metadataLines(funcFields:Array<ClassFuncData>):Array<String>",
+  "public function each(visit:RailsControllerLifecycleEntry->Void):Void",
+  "public function protectedFiltersByAction(funcFields:Array<ClassFuncData>):Map<String, Map<String, Bool>>",
+  '"rails.action_controller.LifecycleDecl"',
+]) {
+  if (!railsControllerLifecycle.includes(expected)) {
+    fail(`RailsControllerLifecycle is missing owned controller lifecycle contract: ${expected}`);
+  }
+}
 for (const [label, source] of [
   ["RailsJobLifecycle", railsJobLifecycle],
   ["RailsCableConnectionIdentifiers", railsCableConnectionIdentifiers],
+  ["RailsControllerLifecycle", railsControllerLifecycle],
 ]) {
   if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(source) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(source)) {
     fail(`${label} introduced an unsafe broad type or raw/print boundary`);
@@ -652,6 +710,7 @@ for (const expected of [
   "RailsActiveRecordResultLowering",
   "RailsCableConnectionIdentifiers",
   "RailsCallArgumentPlan",
+  "RailsControllerLifecycle",
   "RailsJobLifecycle",
   "RubyMetadataLiterals",
   "RubySymbolLiteral",
