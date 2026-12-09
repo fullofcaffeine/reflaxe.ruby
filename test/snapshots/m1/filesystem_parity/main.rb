@@ -203,13 +203,7 @@ class Main
       (::File.delete(path); nil)
       return
     end
-    g = 0
-    g1 = (raise Errno::ENOENT, path unless ::File.directory?(path); ::Dir.children(path))
-    while (g < g1.length)
-      entry = g1[g]
-      g = (g + 1)
-      Main.remove_tree(Haxe::Io::Path.join([path, entry]))
-    end
+    (raise Errno::ENOENT, path unless ::File.directory?(path); ::Dir.children(path)).each { |entry| Main.remove_tree(Haxe::Io::Path.join([path, entry])) }
     (::Dir.rmdir(path); nil)
   end
 end

@@ -34,10 +34,7 @@ module Hxruby
           routes = Hxruby::Generators::Routes::ParityCore.parse_routes(rails_routes)
           expected = Hxruby::Generators::Routes::ParityCore.flatten_manifest(Hxruby::Generators::Routes::ParityCore.hash_array(manifest, "declarations"), "")
           errors = []
-          g = 0
-          while (g < expected.length)
-            route = expected[g]
-            g = (g + 1)
+          expected.each do |route|
             errors = (errors + Hxruby::Generators::Routes::ParityCore.compare_route(route, routes))
           end
           return errors
@@ -56,10 +53,7 @@ module Hxruby
         end
         def self.validate_declarations(declarations)
           errors = []
-          g = 0
-          while (g < declarations.length)
-            decl = declarations[g]
-            g = (g + 1)
+          declarations.each do |decl|
             kind = Hxruby::Generators::Routes::ParityCore.hash_string(decl, "kind")
             if (!Hxruby::Generators::Routes::ParityCore.supported_declaration_kind(kind))
               errors.push(("unknown Haxe-owned route manifest declaration kind " + (((kind == nil) ? "(missing)" : kind) || "null"))).length()
@@ -88,10 +82,7 @@ module Hxruby
           facts = JSON.parse(devise_facts_json)
           mappings = Ruby::NativeHash.get(facts, "mappings")
           errors = []
-          g = 0
-          while (g < declarations.length)
-            declaration = declarations[g]
-            g = (g + 1)
+          declarations.each do |declaration|
             expected = Ruby::NativeHash.get(declaration, "expectedMapping")
             scope = Hxruby::Generators::Routes::ParityCore.hash_string(expected, "name")
             mapping = (((mappings == nil) || (scope == nil)) ? nil : Ruby::NativeHash.get(mappings, scope))
@@ -105,10 +96,7 @@ module Hxruby
         end
         def self.devise_declarations(declarations)
           out = []
-          g = 0
-          while (g < declarations.length)
-            declaration = declarations[g]
-            g = (g + 1)
+          declarations.each do |declaration|
             if (Hxruby::Generators::Routes::ParityCore.hash_string(declaration, "kind") == "deviseFor")
               out.push(declaration).length()
             end
@@ -121,10 +109,7 @@ module Hxruby
           expected_class = Hxruby::Generators::Routes::ParityCore.hash_string(expected, "className")
           expected_path = Hxruby::Generators::Routes::ParityCore.hash_string(expected, "path")
           expected_values = [Hxruby::Generators::Routes::DeviseExpectedField.new("name", scope), Hxruby::Generators::Routes::DeviseExpectedField.new("className", ((expected_class == nil) ? "" : expected_class)), Hxruby::Generators::Routes::DeviseExpectedField.new("path", ((expected_path == nil) ? "" : expected_path)), Hxruby::Generators::Routes::DeviseExpectedField.new("scopedPath", ((expected_path == nil) ? "" : expected_path))]
-          g = 0
-          while (g < expected_values.length)
-            field = expected_values[g]
-            g = (g + 1)
+          expected_values.each do |field|
             actual_value = Hxruby::Generators::Routes::ParityCore.hash_string(mapping, field.name)
             if (actual_value != field.value)
               errors.push(((((((((("wrong Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(scope) || "null")) + " ") + (field.name || "null")) + " for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null")) + ": expected ") + (Hxruby::Generators::Routes::ParityCore.quote(field.value) || "null")) + ", saw ") + (Hxruby::Generators::Routes::ParityCore.quote(((actual_value == nil) ? "" : actual_value)) || "null"))).length()
@@ -142,16 +127,9 @@ module Hxruby
         def self.parse_routes(input)
           routes = []
           previous_prefix = nil
-          g = 0
-          g1 = HXRuby.string_split(input, "\n")
-          while (g < g1.length)
-            raw_line = g1[g]
-            g = (g + 1)
+          HXRuby.string_split(input, "\n").each do |raw_line|
             parsed = Hxruby::Generators::Routes::ParityCore.parse_route_line(raw_line, previous_prefix)
-            g__hx1 = 0
-            while (g__hx1 < parsed.length)
-              route = parsed[g__hx1]
-              g__hx1 = (g__hx1 + 1)
+            parsed.each do |route|
               if (route.prefix != "")
                 previous_prefix = route.prefix
               end
@@ -180,14 +158,7 @@ module Hxruby
           if ((prefix == nil) || (prefix == ""))
             return []
           end
-          routes = []
-          g = 0
-          g1 = HXRuby.string_split(tokens[verb_index], "|")
-          while (g < g1.length)
-            verb = g1[g]
-            g = (g + 1)
-            routes.push(Hxruby::Generators::Routes::RailsRoute.new(prefix, verb.downcase(), Hxruby::Generators::Routes::ParityCore.normalize_rails_uri(uri), target)).length()
-          end
+          routes = HXRuby.string_split(tokens[verb_index], "|").map { |verb| Hxruby::Generators::Routes::RailsRoute.new(prefix, verb.downcase(), Hxruby::Generators::Routes::ParityCore.normalize_rails_uri(uri), target) }
           return routes
         end
         def self.parse_mount_line(tokens)
@@ -198,11 +169,7 @@ module Hxruby
         end
         def self.non_empty_tokens(line)
           out = []
-          g = 0
-          g1 = HXRuby.string_split(line, " ")
-          while (g < g1.length)
-            token = g1[g]
-            g = (g + 1)
+          HXRuby.string_split(line, " ").each do |token|
             if (token != "")
               out.push(token).length()
             end
@@ -221,10 +188,7 @@ module Hxruby
         end
         def self.route_verb(token)
           parts = HXRuby.string_split(token, "|")
-          g = 0
-          while (g < parts.length)
-            part = parts[g]
-            g = (g + 1)
+          parts.each do |part|
             if (!Hxruby::Generators::Routes::ParityCore.is_http_verb(part))
               return false
             end
@@ -244,10 +208,7 @@ module Hxruby
         end
         def self.flatten_manifest(declarations, prefix)
           out = []
-          g = 0
-          while (g < declarations.length)
-            decl = declarations[g]
-            g = (g + 1)
+          declarations.each do |decl|
             out = (out + Hxruby::Generators::Routes::ParityCore.flatten_decl(decl, prefix))
           end
           return out
@@ -261,14 +222,7 @@ module Hxruby
             []
           when "match"
             this = Hxruby::Generators::Routes::ParityCore.hash_array(decl, "verbs")
-            g = []
-            g1 = 0
-            g2 = this
-            while (g1 < g2.length)
-              v = g2[g1]
-              g1 = (g1 + 1)
-              g.push(Hxruby::Generators::Routes::ParityCore.expected_route(decl, Hxruby::Generators::Routes::ParityCore.nullable_name(decl), v, Hxruby::Generators::Routes::ParityCore.joined_path(prefix, Hxruby::Generators::Routes::ParityCore.hash_string(decl, "path")), Hxruby::Generators::Routes::ParityCore.hash_string(decl, "target"))).length()
-            end
+            g = this.map { |v| Hxruby::Generators::Routes::ParityCore.expected_route(decl, Hxruby::Generators::Routes::ParityCore.nullable_name(decl), v, Hxruby::Generators::Routes::ParityCore.joined_path(prefix, Hxruby::Generators::Routes::ParityCore.hash_string(decl, "path")), Hxruby::Generators::Routes::ParityCore.hash_string(decl, "target")) }
             g
           when "collection", "member", "resource", "resources"
             []
@@ -334,11 +288,7 @@ module Hxruby
           if (expected.name != nil)
             named = begin
               g = []
-              g1 = 0
-              g2 = routes
-              while (g1 < g2.length)
-                v = g2[g1]
-                g1 = (g1 + 1)
+              routes.each do |v|
                 if (v.prefix == expected.name)
                   g.push(v).length()
                 end
@@ -354,11 +304,7 @@ module Hxruby
           end
           same_path_verb = begin
             g__hx1 = []
-            g1__hx1 = 0
-            g2__hx1 = routes
-            while (g1__hx1 < g2__hx1.length)
-              v__hx1 = g2__hx1[g1__hx1]
-              g1__hx1 = (g1__hx1 + 1)
+            routes.each do |v__hx1|
               if ((v__hx1.path == expected.path) && (v__hx1.verb == expected.verb))
                 g__hx1.push(v__hx1).length()
               end
@@ -377,53 +323,19 @@ module Hxruby
           return (((((expected.name == nil) || (route.prefix == expected.name)) && (route.verb == expected.verb)) && (route.path == expected.path)) && ((expected.target == nil) || (route.target == expected.target)))
         end
         def self.wrong_verb(expected, routes)
-          return ((((("wrong verb for route " + (expected.name || "null")) + ": expected ") + (Hxruby::Generators::Routes::ParityCore.upper(expected.verb) || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
-            g = []
-            g1 = 0
-            g2 = routes
-            while (g1 < g2.length)
-              v = g2[g1]
-              g1 = (g1 + 1)
-              g.push(Hxruby::Generators::Routes::ParityCore.upper(v.verb)).length()
-            end
-            g
-          end).join(", "))
+          return ((((("wrong verb for route " + (expected.name || "null")) + ": expected ") + (Hxruby::Generators::Routes::ParityCore.upper(expected.verb) || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(routes.map { |v| Hxruby::Generators::Routes::ParityCore.upper(v.verb) }).join(", "))
         end
         def self.wrong_path(expected, routes)
-          return ((((("wrong path for route " + (expected.name || "null")) + ": expected ") + (expected.path || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
-            g = []
-            g1 = 0
-            g2 = routes
-            while (g1 < g2.length)
-              v = g2[g1]
-              g1 = (g1 + 1)
-              g.push(v.path).length()
-            end
-            g
-          end).join(", "))
+          return ((((("wrong path for route " + (expected.name || "null")) + ": expected ") + (expected.path || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(routes.map { |v| v.path }).join(", "))
         end
         def self.wrong_target(expected, routes)
-          return ((((((("wrong target for route " + (expected.path || "null")) + " ") + (Hxruby::Generators::Routes::ParityCore.upper(expected.verb) || "null")) + ": expected ") + (expected.target || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(begin
-            g = []
-            g1 = 0
-            g2 = routes
-            while (g1 < g2.length)
-              v = g2[g1]
-              g1 = (g1 + 1)
-              g.push(((v.target == nil) ? "" : v.target)).length()
-            end
-            g
-          end).join(", "))
+          return ((((((("wrong target for route " + (expected.path || "null")) + " ") + (Hxruby::Generators::Routes::ParityCore.upper(expected.verb) || "null")) + ": expected ") + (expected.target || "null")) + ", saw ") + Hxruby::Generators::Routes::ParityCore.unique(routes.map { |v| ((v.target == nil) ? "" : v.target) }).join(", "))
         end
         def self.format_expected(expected)
           return begin
             this = [expected.name, Hxruby::Generators::Routes::ParityCore.upper(expected.verb), expected.path, expected.target]
             g = []
-            g1 = 0
-            g2 = this
-            while (g1 < g2.length)
-              v = g2[g1]
-              g1 = (g1 + 1)
+            this.each do |v|
               if ((v != nil) && (v != ""))
                 g.push(v).length()
               end
@@ -456,10 +368,7 @@ module Hxruby
         end
         def self.unique(values)
           out = []
-          g = 0
-          while (g < values.length)
-            value = values[g]
-            g = (g + 1)
+          values.each do |value|
             if (HXRuby.array_index_of(out, value, nil) < 0)
               out.push(value).length()
             end
@@ -467,10 +376,7 @@ module Hxruby
           return out
         end
         def self.any(items, predicate)
-          g = 0
-          while (g < items.length)
-            item = items[g]
-            g = (g + 1)
+          items.each do |item|
             if predicate.call(item)
               return true
             end

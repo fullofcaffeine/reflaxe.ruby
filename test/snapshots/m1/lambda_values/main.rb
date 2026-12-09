@@ -20,10 +20,7 @@ class Main
     twice = ->(x__hx1) { (x__hx1 * 2) }
     values = [1, 2, 3]
     total = 0
-    g = 0
-    while (g < values.length)
-      value = values[g]
-      g = (g + 1)
+    values.each do |value|
       total = (total + twice.call(add_one.call(value)))
     end
     puts(HXRuby.stringify(total))

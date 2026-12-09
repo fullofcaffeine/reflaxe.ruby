@@ -30,14 +30,7 @@ module Pkg
     def self.describe()
       return begin
         this = Pkg::Gear.teeth
-        g = []
-        g1 = 0
-        g2 = this
-        while (g1 < g2.length)
-          v = g2[g1]
-          g1 = (g1 + 1)
-          g.push(HXRuby.stringify(v)).length()
-        end
+        g = this.map { |v| HXRuby.stringify(v) }
         g
       end.join("+")
     end

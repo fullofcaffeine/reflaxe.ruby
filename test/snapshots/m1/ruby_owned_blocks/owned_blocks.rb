@@ -43,10 +43,7 @@ class OwnedBlocks
   end
   def self.sum(values)
     total = 0
-    g = 0
-    while (g < values.length)
-      value = values[g]
-      g = (g + 1)
+    values.each do |value|
       total = (total + yield(value))
     end
     return total

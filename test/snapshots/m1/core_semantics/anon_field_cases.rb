@@ -52,12 +52,7 @@ class AnonFieldCases
     HXRuby.set_field(points[0], "x", 8)
     fh = points[0]
     HXRuby.set_field(fh, "y", (HXRuby.reflect_field(fh, "y") + 1))
-    g = 0
-    while (g < points.length)
-      entry = points[g]
-      g = (g + 1)
-      HXRuby.set_field(entry, "x", (HXRuby.reflect_field(entry, "x") + 100))
-    end
+    points.each { |entry| HXRuby.set_field(entry, "x", (HXRuby.reflect_field(entry, "x") + 100)) }
     puts(HXRuby.stringify(((((("nested and indexed: value=" + HXRuby.stringify(nested_inner_value)) + " x=") + HXRuby.stringify(HXRuby.reflect_field(points[0], "x"))) + " y=") + HXRuby.stringify(HXRuby.reflect_field(points[0], "y")))))
     holder = PointHolder.new()
     HXRuby.set_field(holder.point, "x", 6)

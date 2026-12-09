@@ -36,6 +36,7 @@ import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyBuildContext;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
+import reflaxe.ruby.compiler.RubyArrayLoopLowering;
 import reflaxe.ruby.compiler.RubyBlockSemantics;
 import reflaxe.ruby.compiler.RubyErasedTypes;
 import reflaxe.ruby.compiler.RubyCallableShape;
@@ -2552,12 +2553,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyValueTailLowering.block(exprs, valueTail, compileStatementList);
 	}
 
+	/** The entry points RubyArrayLoopLowering calls back. **/
+	static final arrayLoops = RubyArrayLoopLowering.lowerer(isArrayExpr, localName, compileExpr, compileStatementList);
+
 	static function compileStatementList(exprs:Array<TypedExpr>):Array<RubyStatement> {
 		var out = new Array<RubyStatement>();
 		for (index in 0...exprs.length) {
 			RubyStringConcatSemantics.declare(exprs, index);
 			RubyDynamicValueSemantics.declare(exprs[index]);
-			out.push(compileStatement(exprs[index]));
+			out.push(RubyArrayLoopLowering.statement(exprs, index, arrayLoops) ?? compileStatement(exprs[index]));
 		}
 		return normalizeRubyStatements(out);
 	}
@@ -2719,7 +2723,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					RubyCall(receiver, "new", [for (param in params) compileExpr(param)]);
 				}
 			case TBlock(exprs):
-				RubyBegin(compileBlockValue(exprs));
+				RubyArrayLoopLowering.mapValue(exprs, arrayLoops) ?? RubyBegin(compileBlockValue(exprs));
 			case TIf(cond, eThen, eElse):
 				RubyConditional(compileExpr(cond), compileExpr(eThen), eElse == null ? RubyNil : compileExpr(eElse));
 			case TSwitch(switchExpr, cases, edef):
