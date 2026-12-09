@@ -14,12 +14,7 @@ module Services
     end
     def self.summarize(quantities)
       list = Haxe::Ds::List.new()
-      g = 0
-      while (g < quantities.length)
-        quantity = quantities[g]
-        g = (g + 1)
-        list.add(quantity)
-      end
+      quantities.each { |quantity| list.add(quantity) }
       total = Lambda.fold(list, ->(quantity__hx1, sum) { (sum + quantity__hx1) }, 0)
       summary = {"count" => Lambda.count(list), "total" => total}
       return Haxe::Json.stringify(summary)
@@ -30,40 +25,25 @@ module Services
     end
     def self.stock_by_name(names)
       stock = Haxe::Ds::StringMap.new()
-      g = 0
-      while (g < names.length)
-        name = names[g]
-        g = (g + 1)
+      names.each do |name|
         key = name.strip()
         value = (stock.exists(key) ? (stock.get(key) + 1) : 1)
         stock.set(key, value)
       end
       keys = begin
-        g__hx1 = []
+        g = []
         key__hx1 = stock.keys()
         while key__hx1.has_next()
           key__hx2 = key__hx1.next_()
-          g__hx1.push(key__hx2).length()
+          g.push(key__hx2).length()
         end
-        g__hx1
+        g
       end
       HXRuby.array_sort(keys, HXRuby.method(:reflect_compare))
-      return begin
-        g__hx2 = []
-        g1 = 0
-        while (g1 < keys.length)
-          key__hx3 = keys[g1]
-          g1 = (g1 + 1)
-          g__hx2.push((((key__hx3 || "null") + "=") + HXRuby.stringify(stock.get(key__hx3)))).length()
-        end
-        g__hx2
-      end.join(",")
+      return keys.map { |key__hx3| (((key__hx3 || "null") + "=") + HXRuby.stringify(stock.get(key__hx3))) }.join(",")
     end
     def self.first_large(quantities, limit)
-      g = 0
-      while (g < quantities.length)
-        quantity = quantities[g]
-        g = (g + 1)
+      quantities.each do |quantity|
         if (quantity > limit)
           return Haxe::Ds::Option.some(quantity)
         end

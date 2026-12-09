@@ -34,11 +34,6 @@ class Main
   end
   def self.main()
     values = [MaybeInt.some(41), MaybeInt.none(), MaybeInt.optional(), MaybeInt.optional(7)]
-    g = 0
-    while (g < values.length)
-      maybe = values[g]
-      g = (g + 1)
-      puts(HXRuby.stringify(Main.describe(maybe)))
-    end
+    values.each { |maybe| puts(HXRuby.stringify(Main.describe(maybe))) }
   end
 end

@@ -146,29 +146,15 @@ class Main
     copied_numbers.push(9).length()
     puts(HXRuby.stringify(HXRuby.stringify(numbers)))
     puts(HXRuby.stringify(HXRuby.stringify(copied_numbers)))
+    puts(HXRuby.stringify(HXRuby.stringify(numbers.map { |v| (v * 2) })))
     puts(HXRuby.stringify(HXRuby.stringify(begin
       g = []
-      g1 = 0
-      g2 = numbers
-      while (g1 < g2.length)
-        v = g2[g1]
-        g1 = (g1 + 1)
-        g.push((v * 2)).length()
-      end
-      g
-    end)))
-    puts(HXRuby.stringify(HXRuby.stringify(begin
-      g__hx1 = []
-      g1__hx1 = 0
-      g2__hx1 = numbers
-      while (g1__hx1 < g2__hx1.length)
-        v__hx1 = g2__hx1[g1__hx1]
-        g1__hx1 = (g1__hx1 + 1)
+      numbers.each do |v__hx1|
         if (v__hx1 > 0)
-          g__hx1.push(v__hx1).length()
+          g.push(v__hx1).length()
         end
       end
-      g__hx1
+      g
     end)))
     nullable_numbers = [1, 2]
     HXRuby.array_resize(nullable_numbers, 4)

@@ -33,7 +33,7 @@
     {
       "output": "app/controllers/users_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "88e1a0309c21fb96ac51efc991c4ffb29546e61ad92ae36b4bf19592e78fea92",
+      "sha256": "b5503144125955137ccee0194d7a100e054251f5295a3aa4cc5817213ef37d0c",
       "kind": "ruby_source"
     },
     {

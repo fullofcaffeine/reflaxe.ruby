@@ -15,11 +15,7 @@ module Haxe
       end
       pstr = (((HXRuby.reflect_field(infos, "fileName") || "null") + ":") + HXRuby.stringify(HXRuby.reflect_field(infos, "lineNumber")))
       if (HXRuby.reflect_field(infos, "customParams") != nil)
-        g = 0
-        g1 = HXRuby.reflect_field(infos, "customParams")
-        while (g < g1.length)
-          v__hx1 = g1[g]
-          g = (g + 1)
+        HXRuby.reflect_field(infos, "customParams").each do |v__hx1|
           str = (str + (", " + HXRuby.stringify(v__hx1)))
         end
       end

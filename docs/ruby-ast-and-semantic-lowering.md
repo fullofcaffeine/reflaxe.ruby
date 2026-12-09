@@ -27,6 +27,9 @@ At this slice:
   five-bit signed/unsigned shift shaping through ordinary structural RubyAST.
 - `RubyLoopLowering.hx` owns the fixed structural iterator/`while` expansion
   without retaining a semantic loop node or depending back on the compiler.
+- `RubyArrayLoopLowering.hx` owns the Ruby block form of a Haxe loop over an
+  Array: `array.each do |x| ... end`, and `array.map { |x| value }` for a loop
+  that only collects one value for each element.
 - `RubyValueTailLowering.hx` owns the value of a used block, `switch` arm, or
   `try`/`catch` body that ends in a postfix `++`/`--`: it lowers that step in
   value position, so the body yields the value from before the update.
@@ -197,6 +200,47 @@ a loop with no capture keeps the plain `while`, and the generated comment names
 the captured locals because the block form is visible scaffolding. The
 `loop_closure_capture` differential fixture and the `core_semantics`
 `LoopCaptureCases` snapshot own this contract.
+
+A loop over an Array does not reach that path. Haxe rewrites `for (x in array)`,
+an array comprehension, and the inline `Array.map` and `Array.filter` to a
+counter loop: `var _g = 0; var _g1 = array; while (_g < _g1.length) { var x =
+_g1[_g]; ++_g; ... }`. `RubyArrayLoopLowering` recognises exactly that typed
+shape and emits the Ruby a person writes:
+
+```ruby
+values.each do |value|
+  total = (total + value)
+end
+users = User.order(name: :asc).to_a().map { |user| (user.id == rejected.id) ? rejected : user }
+```
+
+The block form is used only when it runs the same steps as the counter loop:
+
+- `Array#each` and `Array#map` read the length again before every pass and read
+  the element by index, so a body that changes the array sees the same elements
+  in both forms.
+- The receiver is evaluated once. Haxe copies every array expression except a
+  plain local, and a counter loop over a local follows a new array assigned to
+  that local. The loop keeps the `while` form when its body assigns the local,
+  or when a closure captures the local and so could assign it.
+- The body must not name the counter or the array copy.
+- `break`, `next`, and `return` keep their meaning in a block. `map` collects
+  the value of `next` and has no element for `break`, so a collected value that
+  contains either keeps the `each` form.
+- The `map` form needs `var result = [];` directly before a loop whose body is
+  only `result.push(value)`, where `value` does not name `result`. Nothing can
+  then read the partial result during the loop.
+- A block parameter and a local first assigned in the block are new in every
+  pass, so a closure in the body needs no `0.step` scaffolding.
+
+Loops outside this rule keep the `while` form: a loop with a key
+(`for (i => x in array)`), a range (`for (i in 0...n)`), and the filter shape
+`if (cond) result.push(x)`. `Array#select` reads the element again after the
+condition runs, so a condition that changes the array would select another
+value. A `null` array raises `NoMethodError` in both forms; only the method
+named in the message changes. The `array_loop_block_form` differential fixture
+owns the behaviour, and the `core_semantics` `LoopCaptureCases` and
+`todoapp_rails` `users_controller.rb` snapshots own the generated shape.
 
 Fixed-width Int32 lowering is another target-earned semantic boundary, but it
 does not earn an `Int32Plan` or IR node. `RubyCompiler` still owns the typed

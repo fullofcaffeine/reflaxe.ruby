@@ -44,14 +44,7 @@ class UsersController < ApplicationController
     self.render(template: "users/index", locals: {users: self.users_for_index(rejected_user), current_user: current_user, form_user: form_user}, layout: "application", status: status.to_sym())
   end
   def users_for_index(rejected_user)
-    users = []
-    g = 0
-    g1 = User.order(name: :asc).to_a()
-    while (g < g1.length)
-      user = g1[g]
-      g = (g + 1)
-      users.push((((rejected_user != nil) && (user.id == rejected_user.id)) ? rejected_user : user)).length()
-    end
+    users = User.order(name: :asc).to_a().map { |user| (((rejected_user != nil) && (user.id == rejected_user.id)) ? rejected_user : user) }
     return users
   end
   def require_admin()

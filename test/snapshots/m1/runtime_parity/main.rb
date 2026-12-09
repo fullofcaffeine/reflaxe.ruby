@@ -43,17 +43,14 @@ class Main
   end
   def self.character_access()
     subjects = ["", "abc", "héllo wörld", "яблоко", Main.repeat("ab", Main.count(200)), Main.repeat("éя", Main.count(200))]
-    g = 0
-    while (g < subjects.length)
-      subject = subjects[g]
-      g = (g + 1)
+    subjects.each do |subject|
       codes = 0
       rebuilt = ""
       pieces = 0
-      g__hx1 = 0
+      g = 0
       g1 = subject.length
-      while (g__hx1 < g1)
-        i = (g__hx1).tap { g__hx1 = g__hx1 + 1 }
+      while (g < g1)
+        i = (g).tap { g = g + 1 }
         codes = (codes + HXRuby.string_char_code_at(subject, i))
         rebuilt = (rebuilt + HXRuby.string_char_at(subject, i))
         pieces = (pieces + HXRuby.string_substr(subject, i, 2).length)
@@ -62,23 +59,11 @@ class Main
       puts(HXRuby.stringify(((((((("edge <" + HXRuby.string_char_at(subject, -1)) + "> <") + HXRuby.string_char_at(subject, subject.length)) + "> ") + HXRuby.stringify(HXRuby.string_char_code_at(subject, -1))) + " ") + HXRuby.stringify(HXRuby.string_char_code_at(subject, subject.length)))))
     end
     subject__hx1 = "hello"
-    g__hx2 = 0
-    g1__hx1 = [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]]
-    while (g__hx2 < g1__hx1.length)
-      range = g1__hx1[g__hx2]
-      g__hx2 = (g__hx2 + 1)
-      puts(HXRuby.stringify((((((("substr(" + HXRuby.stringify(range[0])) + ",") + HXRuby.stringify(range[1])) + ") <") + HXRuby.string_substr(subject__hx1, range[0], range[1])) + ">")))
-    end
+    [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]].each { |range| puts(HXRuby.stringify((((((("substr(" + HXRuby.stringify(range[0])) + ",") + HXRuby.stringify(range[1])) + ") <") + HXRuby.string_substr(subject__hx1, range[0], range[1])) + ">"))) }
     puts(HXRuby.stringify((((("substr(1) <" + HXRuby.string_substr(subject__hx1, 1)) + "> substr(-2) <") + HXRuby.string_substr(subject__hx1, -2)) + ">")))
     puts(HXRuby.stringify(((("fast " + HXRuby.stringify(HXRuby.string_tools_fast_code_at(subject__hx1, 1))) + " ") + HXRuby.stringify(HXRuby.string_tools_is_space((subject__hx1 + " "), subject__hx1.length)))))
     subject__hx2 = "héllo wörld"
-    g__hx3 = 0
-    g1__hx2 = [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]]
-    while (g__hx3 < g1__hx2.length)
-      range__hx1 = g1__hx2[g__hx3]
-      g__hx3 = (g__hx3 + 1)
-      puts(HXRuby.stringify((((((("substr(" + HXRuby.stringify(range__hx1[0])) + ",") + HXRuby.stringify(range__hx1[1])) + ") <") + HXRuby.string_substr(subject__hx2, range__hx1[0], range__hx1[1])) + ">")))
-    end
+    [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]].each { |range__hx1| puts(HXRuby.stringify((((((("substr(" + HXRuby.stringify(range__hx1[0])) + ",") + HXRuby.stringify(range__hx1[1])) + ") <") + HXRuby.string_substr(subject__hx2, range__hx1[0], range__hx1[1])) + ">"))) }
     puts(HXRuby.stringify((((("substr(1) <" + HXRuby.string_substr(subject__hx2, 1)) + "> substr(-2) <") + HXRuby.string_substr(subject__hx2, -2)) + ">")))
     puts(HXRuby.stringify(((("fast " + HXRuby.stringify(HXRuby.string_tools_fast_code_at(subject__hx2, 1))) + " ") + HXRuby.stringify(HXRuby.string_tools_is_space((subject__hx2 + " "), subject__hx2.length)))))
   end
@@ -116,16 +101,8 @@ class Main
   def self.regex_split_and_map()
     ascii = ["", "a", "banana", "aaa", "xaax", "one, two,,three"]
     wide = ["héllo wörld", "añana", "я, ты,,мы"]
-    g = 0
-    g1 = ["a", ",\\s*", "(a)(n)?", "l+", "[^a]"]
-    while (g < g1.length)
-      pattern = g1[g]
-      g = (g + 1)
-      g__hx1 = 0
-      g1__hx1 = (ascii + wide)
-      while (g__hx1 < g1__hx1.length)
-        subject = g1__hx1[g__hx1]
-        g__hx1 = (g__hx1 + 1)
+    ["a", ",\\s*", "(a)(n)?", "l+", "[^a]"].each do |pattern|
+      (ascii + wide).each do |subject|
         options = "g"
         id = (((((("/" + (pattern || "null")) + "/") + options) + " <") + (subject || "null")) + ">")
         Main.show(("split " + id), EReg.new(pattern, options).split(subject))
@@ -136,15 +113,8 @@ class Main
         puts(HXRuby.stringify((((("map " + id__hx1) + " <") + (EReg.new(pattern, options__hx1).map(subject, Main.method(:describe_match)) || "null")) + ">")))
       end
     end
-    g__hx2 = 0
-    g1__hx2 = ["", "a*", "x*", "$", "^", "\\b", "(?=n)"]
-    while (g__hx2 < g1__hx2.length)
-      pattern__hx1 = g1__hx2[g__hx2]
-      g__hx2 = (g__hx2 + 1)
-      g__hx3 = 0
-      while (g__hx3 < ascii.length)
-        subject__hx1 = ascii[g__hx3]
-        g__hx3 = (g__hx3 + 1)
+    ["", "a*", "x*", "$", "^", "\\b", "(?=n)"].each do |pattern__hx1|
+      ascii.each do |subject__hx1|
         options__hx2 = "g"
         puts(HXRuby.stringify((((((((("map /" + (pattern__hx1 || "null")) + "/") + options__hx2) + " <") + (subject__hx1 || "null")) + "> <") + (EReg.new(pattern__hx1, options__hx2).map(subject__hx1, Main.method(:describe_match)) || "null")) + ">")))
         options__hx3 = ""
