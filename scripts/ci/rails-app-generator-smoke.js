@@ -390,6 +390,16 @@ function expectScaffoldAndOutputRoles() {
       fail(`hxruby:clean kept generated output: ${output}`);
     }
   }
+  // Reflaxe's file list must forget the cleaned paths: a listed path counts
+  // as compiler output, so a file written by hand there would be overwritten.
+  const reflaxeList = join(tempRoot, "_GeneratedFiles.json");
+  if (existsSync(reflaxeList)) {
+    const listed = JSON.parse(readFileSync(reflaxeList, "utf8")).filesGenerated || [];
+    const stale = listed.filter((file) => compiled.includes(String(file).replace(/^\.\//, "")));
+    if (stale.length > 0) {
+      fail(`hxruby:clean left cleaned paths in _GeneratedFiles.json: ${stale.join(", ")}`);
+    }
+  }
   for (const output of [...scaffolds, "hand_written.rb"]) {
     if (output !== "docs/railshx/hotwire.md" && !existsSync(join(tempRoot, output))) {
       fail(`hxruby:clean removed a scaffolded or app-owned file: ${output}`);

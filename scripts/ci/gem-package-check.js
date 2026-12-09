@@ -552,10 +552,15 @@ function smokeCheckTask(unpackedRoot) {
   }
 
   // The file on disk differs from the bytes the compiler recorded: a hand edit.
+  // The check stops before its compile, so the edit is still on disk.
   writeManifest([...scaffolds, compiled("class RecordedByTheCompiler; end\n")]);
+  writeFileSync(logPath, "");
   const drifted = run(activeRuby, [activeRake, "hxruby:check"], { cwd: appRoot, env, allowFailure: true });
-  if (drifted.status === 0 || !drifted.stderr.includes("[hxruby:check] ERROR: manifest output checksum drifted: generated/ok.rb")) {
+  if (drifted.status === 0 || !drifted.stderr.includes("[hxruby:check] ERROR: manifest output checksum drifted: generated/ok.rb") || !drifted.stderr.includes("stopped before compiling")) {
     fail(`hxruby:check accepted drift in generated output:\n${drifted.stdout}${drifted.stderr}`);
+  }
+  if (readFileSync(logPath, "utf8") !== "") {
+    fail(`hxruby:check compiled over a hand-edited output:\n${readFileSync(logPath, "utf8")}`);
   }
 }
 
