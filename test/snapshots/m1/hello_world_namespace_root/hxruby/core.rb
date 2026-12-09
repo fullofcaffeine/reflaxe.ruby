@@ -91,8 +91,18 @@ module HXRuby
     else
       return enum_string(value) if value.respond_to?(:__hx_tag)
       return value.to_string if value.respond_to?(:to_string)
-      # A Haxe object without `toString` prints the Haxe name of its class.
-      return value.class.__hx_name if value.class.respond_to?(:__hx_name)
+
+      type = value.class
+      if type.respond_to?(:__hx_name)
+        # A Haxe object without `toString` prints the Haxe name of its class,
+        # not Ruby's default `#<Name:0x...>` text, which `to_s` of Object or
+        # Kernel gives. A `to_s` from a Ruby superclass or mixin of the Haxe
+        # class (`extends ruby.Pathname`) is Ruby-owned text and stays. A
+        # `to_s` that a Haxe type declares comes from `@:native("to_s")`,
+        # which hides `toString` from `Std.string`, as on the interpreter.
+        owner = type.instance_method(:to_s).owner
+        return type.__hx_name if Object <= owner || owner.respond_to?(:__hx_name)
+      end
 
       value.to_s
     end
