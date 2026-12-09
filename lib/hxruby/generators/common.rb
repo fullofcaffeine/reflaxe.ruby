@@ -37,10 +37,10 @@ module HXRuby
         if File.exist?(absolute_path) && !force
           entry = manifest && manifest_entry(manifest, absolute_root, absolute_path)
           if entry && !manifest_checksum_matches?(entry, absolute_path)
-            raise Error, "Refusing to overwrite modified RailsHx output #{absolute_path}. Re-run with --force to replace it, or remove its manifest entry and generated header to take Rails ownership."
+            raise Error, "Refusing to overwrite modified RailsHx output #{absolute_path}. Re-run with --force (FORCE=1 for a Rake task) to replace it, or remove its manifest entry and generated header to take Rails ownership."
           end
           unless generated_header?(absolute_path) || entry
-            raise Error, "Refusing to overwrite non-RailsHx-owned file #{absolute_path}. Re-run with --force only if you intend to take ownership."
+            raise Error, "Refusing to overwrite non-RailsHx-owned file #{absolute_path}. Re-run with --force (FORCE=1 for a Rake task) only if you intend to take ownership."
           end
         end
 
@@ -233,7 +233,36 @@ module HXRuby
         end
         manifest["outputs"] = kept_entries
         write_manifest(absolute_root, manifest)
+        forget_reflaxe_outputs(absolute_root, removed)
         removed
+      end
+
+      # Reflaxe's _GeneratedFiles.json lists the files of the last compile,
+      # and the output ownership check treats a listed path as compiler
+      # output. After a clean, a file that the user writes by hand at a
+      # cleaned path must count as Rails-owned, so the cleaned paths leave
+      # the list. Other entries stay: they keep output from older RailsHx
+      # versions writable. The file goes away when no entry is left.
+      def forget_reflaxe_outputs(absolute_root, removed)
+        list_path = File.join(absolute_root, "_GeneratedFiles.json")
+        return unless File.file?(list_path)
+
+        list = JSON.parse(File.read(list_path))
+        files = list.is_a?(Hash) ? list["filesGenerated"] : nil
+        return unless files.is_a?(Array)
+
+        cleaned = removed.to_h { |output| [output, true] }
+        kept = files.reject { |file| cleaned[file.to_s.delete_prefix("./")] }
+        return if kept.length == files.length
+
+        if kept.empty?
+          File.delete(list_path)
+        else
+          list["filesGenerated"] = kept
+          File.write(list_path, "#{JSON.pretty_generate(list)}\n")
+        end
+      rescue JSON::ParserError
+        nil
       end
 
       def relative_path(root, path)

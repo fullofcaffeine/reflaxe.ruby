@@ -606,7 +606,9 @@ client build.
 that uses all of them.
 
 Do not edit a generated file. Change the Haxe source and compile again. A
-compile replaces a compiled file that you edited by hand.
+compile replaces a compiled file that you edited by hand. `hxruby:check`
+looks for such edits before it compiles, and stops with the file still on
+disk, so you can move the change into the Haxe source first.
 
 `bundle exec rake hxruby:clean` removes compiled output only. It keeps your
 Haxe sources, `build.hxml`, `.haxerc`, the agent rules, and every Rails-owned
@@ -633,7 +635,7 @@ The next compile writes those files again.
 | --- | --- |
 | `RailsHx install stopped before it wrote a file` and `Refusing to overwrite non-RailsHx-owned file ...` from the install generator | A file of yours has the name of a file that the generator writes, such as `build.hxml` or `lib/tasks/hxruby.rake`. Nothing was written. See step 4. |
 | `RailsHx refuses to overwrite non-owned Rails artifact ...` from the compile | A Haxe class emits a path that your app has. See step 5. |
-| `manifest output checksum drifted` or `manifest output is missing` | A compiled file or the routes extern changed outside RailsHx. For a compiled file, change the Haxe source and compile again. For `src_haxe/routes/Routes.hx`, undo the hand edit, or run `bin/rails generate hxruby:routes --force` to write it again from `rails routes`. |
+| `manifest output checksum drifted` or `manifest output is missing` | A compiled file or the routes extern changed outside RailsHx. For a compiled file, change the Haxe source and compile again. For `src_haxe/routes/Routes.hx`, undo the hand edit, or run `bundle exec rake hxruby:gen:routes FORCE=1` (or `bin/rails generate hxruby:routes --force`) to write it again from `rails routes`. |
 | `[hxruby:check] INFO: ... scaffolded file(s) edited ...` | Not a failure. You edited or deleted files that a generator wrote once. See step 7. |
 | `Library railshx.client is not installed` | You ran `haxe build-client.hxml` by hand with plain Haxe, or the gem is older than this guide. Use `bundle exec rake hxruby:compile:client`. See [Client JavaScript And `hxruby:dev`](#client-javascript-and-hxrubydev). |
 | `Library helder.set is not installed` | Run `haxelib install helder.set 0.3.1`. See step 3. |

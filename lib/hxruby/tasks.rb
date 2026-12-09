@@ -174,7 +174,7 @@ module HXRuby
             package_name = ENV.fetch("PACKAGE", "routes")
             class_name = ENV.fetch("CLASS", "Routes")
             routes = capture_rails_routes
-            HXRuby::Generators::Routes.run(["--output", output, "--package", package_name, "--class", class_name], input: routes)
+            HXRuby::Generators::Routes.run(route_generator_args(output, package_name, class_name), input: routes)
           end
 
           desc "Generate a typed RailsHx controller and optional HHX views"
@@ -364,7 +364,7 @@ module HXRuby
       routes = capture_rails_routes
 
       unless haxe_owned
-        HXRuby::Generators::Routes.run(["--output", output, "--package", package_name, "--class", class_name], input: routes)
+        HXRuby::Generators::Routes.run(route_generator_args(output, package_name, class_name), input: routes)
         return
       end
 
@@ -437,13 +437,21 @@ module HXRuby
       end
     end
 
+    # Arguments for the route extern generator. FORCE=1 on the Rake task is
+    # the generator's --force: it replaces an extern that was edited by hand.
+    def route_generator_args(output, package_name, class_name)
+      args = ["--output", output, "--package", package_name, "--class", class_name]
+      args << "--force" if truthy?(ENV["FORCE"])
+      args
+    end
+
     def write_route_extern_atomically(output, content)
       path = File.expand_path(output)
       root = HXRuby::Generators::Routes.infer_output_root(path)
       HXRuby::Generators::Common.read_manifest(root)
       HXRuby::Generators::Common.prepare_output_path!(path, root)
-      if File.exist?(path) && !HXRuby::Generators::Common.owned_file?(path, root)
-        raise HXRuby::Generators::Error, "Refusing to overwrite non-RailsHx-owned file #{path}. Re-run with --force only if you intend to take ownership."
+      if File.exist?(path) && !truthy?(ENV["FORCE"]) && !HXRuby::Generators::Common.owned_file?(path, root)
+        raise HXRuby::Generators::Error, "Refusing to overwrite non-RailsHx-owned file #{path}. Re-run with FORCE=1 only if you intend to take ownership."
       end
 
       Tempfile.create([".#{File.basename(path)}.", ".tmp"], File.dirname(path)) do |tmp|
@@ -540,6 +548,7 @@ module HXRuby
 
     def check
       hxml = ENV.fetch("HXRUBY_HXML", "build.hxml")
+      refuse_hand_edited_outputs
       compile_haxe(hxml)
       compile_client_haxe(ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml")) if truthy?(ENV["CLIENT"])
       sync_routes if truthy?(ENV["ROUTES"])
@@ -813,8 +822,10 @@ module HXRuby
 
         if scaffold
           scaffolds_edited += 1
+        elsif HXRuby::Generators::Common.manifest_role(entry) == :output
+          warnings << "manifest output checksum drifted: #{output} (this compiled file was edited outside RailsHx: move the change into the Haxe source and run bundle exec rake hxruby:compile)"
         else
-          warnings << "manifest output checksum drifted: #{output} (use the owning generator's --force option to replace it, or remove its manifest entry and generated header to keep the edit under Rails ownership)"
+          warnings << "manifest output checksum drifted: #{output} (run its generator again with --force, or FORCE=1 for a Rake task, to replace it; or remove its manifest entry and generated header to keep the edit under Rails ownership)"
         end
       end
 
@@ -967,6 +978,44 @@ module HXRuby
         end
       end
       puts "[hxruby:check] ruby -c checked #{checked} generated Ruby files"
+    end
+
+    # A compile replaces every compiled file that the manifest lists. The
+    # check runs a compile, so it looks for compiled files that were edited
+    # outside RailsHx first and stops while those edits are still on disk.
+    # Without this, the check would overwrite the edit and then pass.
+    def refuse_hand_edited_outputs(path = ".railshx/manifest.json")
+      edited = hand_edited_outputs(path)
+      return if edited.empty?
+
+      edited.each do |output|
+        warn "[hxruby:check] ERROR: manifest output checksum drifted: #{output} (this compiled file was edited outside RailsHx, and a compile replaces it)"
+      end
+      abort("[hxruby:check] stopped before compiling, so the edits are still on disk. Move each change into the Haxe source, then run bundle exec rake hxruby:compile, which replaces the edited files.")
+    end
+
+    # Compiled outputs (not scaffolds or regenerated sources) whose bytes
+    # differ from the checksum the compiler recorded. A missing file is not
+    # an edit: the compile writes it again. An invalid manifest is left to
+    # the validator that runs after the compile.
+    def hand_edited_outputs(path)
+      manifest = read_optional_json(path)
+      return [] unless manifest.is_a?(Hash) && manifest["outputs"].is_a?(Array)
+
+      manifest["outputs"].filter_map do |entry|
+        next unless entry.is_a?(Hash) && HXRuby::Generators::Common.manifest_role(entry) == :output
+
+        output = entry["output"].to_s
+        expected_sha = entry["sha256"].to_s
+        next if unsafe_relative_output?(output) || !expected_sha.match?(/\A[0-9a-f]{64}\z/)
+
+        absolute = File.expand_path(output)
+        next unless File.file?(absolute)
+
+        output unless Digest::SHA256.file(absolute).hexdigest == expected_sha
+      end
+    rescue JSON::ParserError
+      []
     end
 
     def validate_generated_artifacts_for_check

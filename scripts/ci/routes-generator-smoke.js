@@ -405,6 +405,27 @@ function runRoutesTaskSmoke() {
     }
   }
 
+  // A hand edit to the extern is refused, and FORCE=1 on either route task
+  // is the generator's --force: it writes the extern again.
+  const routesEnv = { OUTPUT: taskOutput, RAILS: `ruby ${railsStub}`, ROUTES_FIXTURE: fixture, MODE: "rails-owned" };
+  for (const task of ["hxruby:routes", "hxruby:gen:routes"]) {
+    writeFileSync(taskOutput, `${generated}// hand edit\n`);
+    const refused = runRoutesTask(routesEnv, task);
+    if (refused.status === 0 || !refused.stderr.includes("Refusing to overwrite modified RailsHx output") || !refused.stderr.includes("FORCE=1 for a Rake task")) {
+      process.stdout.write(refused.stdout);
+      process.stderr.write(refused.stderr);
+      console.error(`${task} did not refuse a hand-edited route extern with a FORCE=1 hint.`);
+      process.exit(1);
+    }
+    const forced = runRoutesTask({ ...routesEnv, FORCE: "1" }, task);
+    if (forced.status !== 0 || readFileSync(taskOutput, "utf8") !== generated) {
+      process.stdout.write(forced.stdout);
+      process.stderr.write(forced.stderr);
+      console.error(`${task} FORCE=1 did not replace the hand-edited route extern.`);
+      process.exit(1);
+    }
+  }
+
   const failure = runRoutesTask({
     OUTPUT: join(taskRoot, "failure", "src_haxe", "routes", "Routes.hx"),
     RAILS: `ruby ${railsStub}`,
@@ -420,12 +441,12 @@ function runRoutesTaskSmoke() {
   }
 }
 
-function runRoutesTask(extraEnv) {
+function runRoutesTask(extraEnv, task = "hxruby:routes") {
   return spawnSync("ruby", [
     "-I",
     join(root, "lib"),
     "-e",
-    'require "hxruby/tasks"; HXRuby::Tasks.install; Rake::Task["hxruby:routes"].invoke',
+    `require "hxruby/tasks"; HXRuby::Tasks.install; Rake::Task[${JSON.stringify(task)}].invoke`,
   ], {
     cwd: root,
     env: { ...process.env, ...extraEnv },
