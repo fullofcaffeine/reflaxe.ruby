@@ -640,7 +640,6 @@ The next compile writes those files again.
 | `Library reflaxe.ruby is not installed` | The `haxe` on your `PATH` does not see the package from step 3. The task prints a `[hxruby]` line with the install command. Run `haxelib list` in the application root to see what is installed. |
 | The compile stops with status 244 | The lix `haxe` command stopped before the compiler started. The task prints a `[hxruby]` line that names the library. If `haxe_libraries/reflaxe.ruby.hxml` is missing, run `bin/rails generate hxruby:install`. If it points at a directory that does not exist, do step 3 again in the application root, with `haxelib newrepo`. |
 | `Refusing to overwrite non-RailsHx-owned file .../haxe_libraries/reflaxe.ruby.hxml` | You wrote that file by hand for an earlier release. Move it aside and run the install generator again. |
-| Many `warning: already initialized constant HXRuby::...` lines from a `bin/rails` or `rake` command | Noise from two copies of the runtime helpers. The command still works. |
 | A Haxe compile error with a file, a line, and a character range | Correct the first error, in the Haxe source. [Working With Coding Agents](agent-workflow.md#how-to-read-a-diagnostic) explains the format and the common slips. |
 | A Rails error or backtrace in a generated `.rb` or `.erb` file | Find the Haxe owner of that file and correct it there. See [Debugging Generated Applications](debugging.md). |
 
