@@ -23,6 +23,12 @@
  * Steps with `run` also execute the warm output, and Rails scenarios check
  * the ownership manifest against the disk.
  *
+ * A compile that reports success without an output tree stops the run with
+ * its own message: `haxe --connect` exits with 0 when its server goes away in
+ * the middle of a compile. Work files go to
+ * `test/.generated/warm_server_parity/run-<pid>`, so two runs in one checkout
+ * do not delete each other's trees.
+ *
  * It also runs a negative control (the gate must see the difference when the
  * partial generation is back) and rejects `@:persistent` in compiler code.
  *
@@ -54,7 +60,10 @@ const { killProcessGroup, reflaxeCandidates, spawnBounded, spawnSyncBounded } = 
 
 const root = resolve(__dirname, "..", "..");
 const fixtureRoot = join(root, "test", "warm_server_parity");
-const workRoot = join(root, "test", ".generated", "warm_server_parity");
+const workBase = join(root, "test", ".generated", "warm_server_parity");
+// Each run has its own directory. A second run in the same checkout used to
+// delete the shared directory while the first run was reading it.
+const workRoot = join(workBase, `run-${process.pid}`);
 const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
 
 const args = process.argv.slice(2);
@@ -347,7 +356,7 @@ async function main() {
   if (!reflaxeSrc) {
     throw new Error("Unable to find vendored Reflaxe source for the warm server parity gate.");
   }
-  rmSync(workRoot, { force: true, recursive: true });
+  removeFinishedRuns();
   mkdirSync(workRoot, { recursive: true });
   checkNoPersistentState();
 
@@ -364,6 +373,27 @@ async function main() {
   }
   for (const differing of await Promise.all(runs)) {
     failures += differing;
+  }
+}
+
+// Removes what earlier runs left behind. The directory of a run that is still
+// alive stays, because that run reads it. Entries that are not `run-<pid>`
+// come from the layout before runs had their own directory.
+function removeFinishedRuns() {
+  if (!existsSync(workBase)) return;
+  for (const name of readdirSync(workBase)) {
+    const match = /^run-(\d+)$/.exec(name);
+    if (match && Number(match[1]) !== process.pid && processIsAlive(Number(match[1]))) continue;
+    rmSync(join(workBase, name), { force: true, recursive: true });
+  }
+}
+
+function processIsAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error != null && error.code === "EPERM";
   }
 }
 
@@ -417,8 +447,7 @@ async function runScenario(scenario, { defines, work, report }) {
   cpSync(scenario.fixture, src, { recursive: true, filter: (path) => !fixtureSkips.includes(relative(scenario.fixture, path)) });
   touchTree(src);
   const editor = sourceEditor(src);
-  const port = await freePort();
-  const server = await startServer(port);
+  const { server, port } = await startOwnServer();
   let differing = 0;
 
   try {
@@ -436,10 +465,17 @@ async function runScenario(scenario, { defines, work, report }) {
       if (cold.status !== 0) {
         throw new Error(`${label}: the fresh compile failed, so the step itself is wrong.\n${cold.stdout}${cold.stderr}`);
       }
+      requireOutputRoot(`${label}: the fresh compile`, coldOut, cold);
       const problems = [];
       if (warm.status !== 0) {
         problems.push(`the warm compile failed:\n${warm.stdout}${warm.stderr}`);
       } else {
+        // `haxe --connect` exits with 0 when the server closes the connection
+        // before it sends a result, for example when the server is killed in
+        // the middle of the compile. That is a broken run, not a parity
+        // difference, so it must not count as one (the negative control
+        // expects a difference).
+        requireOutputRoot(`${label}: the warm compile through port ${port} (${describeServer(server)})`, warmOut, warm);
         problems.push(...compareTrees(warmOut, coldOut));
         for (const path of step.expectFiles ?? []) {
           if (!existsSync(join(warmOut, path))) problems.push(`missing ${path}`);
@@ -480,6 +516,22 @@ async function runScenario(scenario, { defines, work, report }) {
     stopServer(server);
   }
   return differing;
+}
+
+// Stops the run when a compile that reported success left no output tree.
+function requireOutputRoot(what, out, result) {
+  if (existsSync(join(out, "_GeneratedFiles.json"))) return;
+  const state = existsSync(out) ? "has no _GeneratedFiles.json" : "does not exist";
+  throw new Error(
+    `${what} exited with ${result.status}, but its output root ${out} ${state}. ` +
+      `The compile did not run to the end; no trees were compared.\n${result.stdout}${result.stderr}`,
+  );
+}
+
+function describeServer(server) {
+  if (server.exitCode != null) return `server process ${server.pid} exited with ${server.exitCode}`;
+  if (server.signalCode != null) return `server process ${server.pid} was stopped by ${server.signalCode}`;
+  return `server process ${server.pid} is running`;
 }
 
 async function compile(scenario, src, out, serverArgs, defines) {
@@ -646,9 +698,31 @@ function freePort() {
   });
 }
 
+// Starts a server that this scenario owns. `freePort` closes its probe before
+// `haxe --wait` binds the port, so another process can take the port in
+// between. If that process is another compile server (a second gate on a
+// shared machine), `canConnect` succeeds against it, and its owner stops it
+// in the middle of our compile. A server that did not bind exits, so a start
+// counts only when our own process is still alive after a short wait.
+async function startOwnServer() {
+  let lastError = null;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const port = await freePort();
+    try {
+      return { server: await startServer(port), port };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
 // `haxe` can be the lix shim, a Node process that starts the real compiler, so
 // the server gets its own process group and the whole group is stopped.
 async function startServer(port) {
+  if (await canConnect(port)) {
+    throw new Error(`port ${port} already has a listener that is not our haxe --wait.`);
+  }
   const server = spawn("haxe", ["--wait", String(port)], { cwd: root, detached: process.platform !== "win32", stdio: "ignore" });
   servers.add(server);
   let startError = null;
@@ -656,11 +730,20 @@ async function startServer(port) {
     startError = error;
   });
   const deadline = Date.now() + 30000;
-  while (Date.now() < deadline && startError == null) {
+  const exited = () => server.exitCode != null || server.signalCode != null;
+  while (Date.now() < deadline && startError == null && !exited()) {
     if (await canConnect(port)) {
-      return server;
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
+      if (!exited() && startError == null) {
+        return server;
+      }
+      break;
     }
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 100));
+  }
+  stopServer(server);
+  if (exited()) {
+    throw new Error(`haxe --wait ${port} exited (${describeServer(server)}) before it served the port; another process owns that port.`);
   }
   throw new Error(startError ? `Unable to start haxe --wait: ${startError.message}` : `haxe --wait ${port} did not accept connections within 30s.`);
 }

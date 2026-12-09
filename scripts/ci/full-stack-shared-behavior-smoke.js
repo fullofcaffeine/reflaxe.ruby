@@ -7,7 +7,14 @@ const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = re
 const root = resolve(__dirname, "..", "..");
 const exampleDir = join(root, "examples", "shared_domain");
 const outputRoot = join(root, "test", ".generated", "full_stack_shared_behavior");
-const rubyOutputDir = join(outputRoot, "ruby");
+// The Ruby side runs under both public profiles. test/example-contracts.json
+// lists both for this example, and the README says that both print the same
+// lines; this loop is what makes those two statements true. The earlier lane
+// compiled `portable` only, with `-D no-utf16`. Nothing in the compiler or in
+// this example reads that define (the output tree was byte-identical with and
+// without it), so it is gone.
+const rubyProfiles = ["ruby_first", "portable"];
+const rubyOutputDirFor = (profile) => join(outputRoot, "ruby", profile);
 const javascriptOutput = join(outputRoot, "javascript", "main.js");
 const expectedOutput = readFileSync(join(exampleDir, "expected.jsonl"), "utf8");
 
@@ -30,7 +37,8 @@ function fail(message) {
   process.exit(1);
 }
 
-function compileRuby() {
+function compileRuby(profile) {
+  const rubyOutputDir = rubyOutputDirFor(profile);
   for (const reflaxeSrc of reflaxeCandidates) {
     if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
       continue;
@@ -39,11 +47,9 @@ function compileRuby() {
       "-D",
       `ruby_output=${rubyOutputDir}`,
       "-D",
-      "reflaxe_ruby_profile=portable",
+      `reflaxe_ruby_profile=${profile}`,
       "-D",
       "reflaxe_runtime",
-      "-D",
-      "no-utf16",
       "-cp",
       join(root, "src"),
       "-cp",
@@ -62,7 +68,7 @@ function compileRuby() {
     }
     reportHaxeFailure(result);
   }
-  fail("Unable to compile the Ruby vector runner through Reflaxe.");
+  fail(`Unable to compile the Ruby vector runner through Reflaxe (${profile}).`);
 }
 
 function compileJavaScript() {
@@ -113,25 +119,26 @@ function assertOutput(label, actual) {
 
 rmSync(outputRoot, { force: true, recursive: true });
 assertPortableSource();
-compileRuby();
 compileJavaScript();
-
-for (const file of ["run.rb", "main.rb", "domain/todo_draft_contract.rb", "haxe/json.rb"]) {
-  if (!existsSync(join(rubyOutputDir, file))) {
-    fail(`Generated Ruby output is missing ${file}.`);
-  }
-}
 if (!existsSync(javascriptOutput)) {
   fail("Generated JavaScript output is missing main.js.");
 }
-
-const rubyOutput = run("ruby", [join(rubyOutputDir, "run.rb")]).stdout;
 const javascriptOutputText = run("node", [javascriptOutput]).stdout;
-assertOutput("Ruby", rubyOutput);
 assertOutput("JavaScript", javascriptOutputText);
 
-if (rubyOutput !== javascriptOutputText) {
-  fail("Ruby and JavaScript outputs are not byte-identical.");
+for (const profile of rubyProfiles) {
+  compileRuby(profile);
+  const rubyOutputDir = rubyOutputDirFor(profile);
+  for (const file of ["run.rb", "main.rb", "domain/todo_draft_contract.rb", "haxe/json.rb"]) {
+    if (!existsSync(join(rubyOutputDir, file))) {
+      fail(`Generated Ruby output (${profile}) is missing ${file}.`);
+    }
+  }
+  const rubyOutput = run("ruby", [join(rubyOutputDir, "run.rb")]).stdout;
+  assertOutput(`Ruby (${profile})`, rubyOutput);
+  if (rubyOutput !== javascriptOutputText) {
+    fail(`Ruby and JavaScript outputs are not byte-identical (${profile}).`);
+  }
 }
 
 const vectors = expectedOutput.trimEnd().split("\n").map((line) => JSON.parse(line));
