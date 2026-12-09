@@ -190,17 +190,17 @@
     "release:dry-run": "semantic-release --dry-run"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1",
+    "@playwright/test": "1.65.2",
     "@semantic-release/commit-analyzer": "13.0.1",
     "@semantic-release/exec": "7.1.0",
-    "@semantic-release/github": "12.0.9",
+    "@semantic-release/github": "12.0.11",
     "@semantic-release/npm": "file:scripts/release/semantic-release-npm-disabled",
     "@semantic-release/release-notes-generator": "14.1.1",
     "fflate": "0.8.3",
-    "js-yaml": "5.5.0",
-    "lix": "17.0.3",
-    "semantic-release": "25.0.8",
-    "semver": "7.8.5"
+    "js-yaml": "5.5.1",
+    "lix": "17.1.0",
+    "semantic-release": "25.0.9",
+    "semver": "7.8.6"
   },
   "repository": {
     "type": "git",
