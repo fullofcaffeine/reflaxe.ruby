@@ -61,8 +61,7 @@ class CompilerInit {
 			targetCodeInjectionName: buildContext.targetCodeInjectionName,
 			expressionPreprocessors: [],
 			ignoreBodilessFunctions: false,
-			ignoreExterns: true,
-			trackUsedTypes: true
+			ignoreExterns: true
 		});
 	}
 	#else
