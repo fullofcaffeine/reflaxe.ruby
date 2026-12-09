@@ -7,6 +7,7 @@ const {
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { requireRailsRanTests } = require("./lib/rails-test-evidence");
+const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("./lib/tracked-schema-guard");
 
 const root = resolve(__dirname, "..", "..");
 const appDir = join(root, "examples", "todoapp_rails", "build", "rails");
@@ -18,6 +19,11 @@ const haxeAuthoredTestFiles = [
   "test/generated/models/todo_haxe_test.rb",
   "test/generated/controllers/todos_haxe_request_test.rb",
 ];
+
+// Every `db:migrate` of this lane dumps db/schema.rb, which is tracked. The last one migrates up
+// from version zero, so the final dump must equal the file that the lane started with
+// (see lib/tracked-schema-guard.js).
+const trackedSchema = captureTrackedSchema(appDir);
 
 // This lane proves that Rails consumes the generated todoapp. `todoapp.js compile` is its only input:
 // it compiles the Haxe server and client sources and materializes build/rails from scratch.
@@ -159,6 +165,8 @@ requireRailsRanTests({
   requiredFiles: haxeAuthoredTestFiles,
   output: `${requestTests.stdout}${requestTests.stderr}`,
 });
+
+stage("tracked schema", () => requireTrackedSchemaUnchanged("rails-integration", trackedSchema));
 
 // Runs Ruby inside the generated app. The script uses the database connection directly because the
 // schema is only partly migrated at this point.

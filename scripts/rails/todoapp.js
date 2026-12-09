@@ -13,6 +13,7 @@ const {
 } = require("node:fs");
 const { dirname, join, relative, resolve } = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
+const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("../ci/lib/tracked-schema-guard");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -74,8 +75,7 @@ switch (command) {
   case "test":
     compileAndMaterialize();
     bundleInstall();
-    rails(["db:prepare"], { env: { ...process.env, RAILS_ENV: "test" } });
-    rails(["test"], { env: { ...process.env, RAILS_ENV: "test" } });
+    runRailsTests();
     break;
   case "production-smoke":
     productionSmoke();
@@ -529,18 +529,41 @@ function bundleInstall() {
   runStreaming("bundle", ["install"], { cwd: appDir });
 }
 
+// The browser lane sets RAILSHX_TODOAPP_RESET_DB=1. The development `db:prepare`
+// also prepares the test database and dumps `db/schema.rb` from it last, so
+// both files go: each database is then loaded from the tracked schema, and the
+// dump is the same file again.
 function resetDevelopmentDatabaseIfRequested() {
   if (process.env.RAILSHX_TODOAPP_RESET_DB !== "1") {
     return;
   }
-  for (const file of [
-    "development.sqlite3",
-    "development.sqlite3-shm",
-    "development.sqlite3-wal",
-  ]) {
-    rmSync(join(appDir, "db", file), { force: true });
-  }
+  removeSqliteDatabase("development");
+  removeSqliteDatabase("test");
   console.log("[todoapp] Reset development SQLite DB for deterministic browser test data.");
+}
+
+function removeSqliteDatabase(environment) {
+  for (const suffix of ["", "-shm", "-wal"]) {
+    rmSync(join(appDir, "db", `${environment}.sqlite3${suffix}`), { force: true });
+  }
+}
+
+// Runs the Rails tests of the app and leaves the tracked `db/schema.rb` as it was.
+//
+// `db:prepare` dumps the schema in the column order of the test database. A
+// test database from an older run can hold another order (Rails 8.1.0 to 8.1.3
+// sorted the columns by name; an aborted migration lane leaves a partial
+// schema). The test database holds no data to keep, so the lane starts from
+// none: Rails loads `db/schema.rb`, applies any newer migration, and dumps.
+// The dump differs from the tracked file only when a migration changed and the
+// schema was not regenerated, and then the guard says so.
+function runRailsTests() {
+  const testEnv = { ...process.env, RAILS_ENV: "test" };
+  const trackedSchema = captureTrackedSchema(appDir);
+  removeSqliteDatabase("test");
+  rails(["db:prepare"], { env: testEnv });
+  rails(["test"], { env: testEnv });
+  requireTrackedSchemaUnchanged("todoapp", trackedSchema);
 }
 
 function rails(args, options = {}) {
@@ -554,8 +577,7 @@ function productionSmoke() {
   ensureSupportedRuby();
   compileAndMaterialize();
   bundleInstall();
-  rails(["db:prepare"], { env: { ...process.env, RAILS_ENV: "test" } });
-  rails(["test"], { env: { ...process.env, RAILS_ENV: "test" } });
+  runRailsTests();
   rails(["zeitwerk:check"], { env: { ...process.env, RAILS_ENV: "production", SECRET_KEY_BASE_DUMMY: "1" } });
   rails(["assets:precompile"], { env: { ...process.env, RAILS_ENV: "production", SECRET_KEY_BASE_DUMMY: "1" } });
   buildReleaseArchive();
