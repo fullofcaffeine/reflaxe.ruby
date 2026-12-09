@@ -77,12 +77,15 @@ class RubyStringLowering {
 		Builds `StringTools.urlDecode(value)`.
 
 		Haxe drops a `%` that is not followed by two hexadecimal digits and keeps
-		the text after it (`"%zz"` gives `"zz"`); Ruby `CGI.unescape` keeps such a
-		`%`. The malformed `%` characters are removed first, then Ruby decodes.
+		the text after it (`"%zz"` gives `"zz"`). The malformed `%` characters are
+		removed first, then `URI.decode_www_form_component` decodes `+` and `%XX`.
+		It needs only the `uri` library: Ruby 4.0 removed the `cgi` library that
+		`CGI.unescape` came from, and `cgi/escape` alone cannot run `CGI.unescape`
+		on Ruby 3.3.
 	**/
 	public static function urlDecode(value:RubyExpr):RubyExpr {
 		var wellFormed = RubyCall(RubyMember(value, "to_s"), "gsub", [RubyRegexp("%(?!\\h\\h)"), RubyString("")]);
-		return RubyCall(RubyConstantPath("CGI"), "unescape", [wellFormed]);
+		return RubyCall(RubyConstantPath("URI"), "decode_www_form_component", [wellFormed]);
 	}
 
 	static function escapeQuotes(value:RubyExpr):RubyExpr {

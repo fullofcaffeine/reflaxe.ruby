@@ -6,7 +6,6 @@ if __FILE__ == $PROGRAM_NAME && caller.empty?
   require_relative "run"
   return
 end
-require "cgi"
 require "uri"
 require_relative "hxruby/core"
 class Main
