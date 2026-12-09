@@ -1911,6 +1911,14 @@
       "reason": "Macro-only message text shared by Template.of/layout, Component.of, ViewMacro, and MailerMacro: the rule, the fix, and the missing or unknown locals of a render."
     },
     {
+      "id": "std.rails.diagnostic_codes",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/RailsDiagnosticCodes.hx",
+      "surface": "rails.macros.RailsDiagnosticCodes",
+      "reason": "Macro-only stable codes (RHX2xxx) of RailsHx compiler and macro diagnostics, generated from lib/hxruby/diagnostic_codes.json by scripts/ci/diagnostic-codes-check.js; lives in std so the std macros and the compiler share it without std importing src."
+    },
+    {
       "id": "std.rails.active_support_object_presence",
       "owner": "std",
       "status": "implemented",

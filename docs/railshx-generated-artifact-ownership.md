@@ -167,8 +167,8 @@ If no signal is present, the file is Rails-owned. The compile reports each such
 path at the Haxe declaration that emits it and stops before it writes anything:
 
 ```text
-RailsHx refuses to overwrite non-owned Rails artifact app/controllers/todos_controller.rb. The file exists, is not listed in .railshx/manifest.json, and has no RailsHx generated header. ...
-RailsHx output ownership check failed for 1 file(s); no output was written.
+[RHX2020] RailsHx refuses to overwrite non-owned Rails artifact app/controllers/todos_controller.rb. The file exists, is not listed in .railshx/manifest.json, and has no RailsHx generated header. ...
+[RHX2021] RailsHx output ownership check failed for 1 file(s); no output was written.
 ```
 
 To correct the collision, do one of these:

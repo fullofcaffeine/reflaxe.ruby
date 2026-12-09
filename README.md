@@ -193,7 +193,8 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
   and `4.0`; Rails `8.1` (CI locks `8.1.4.1`). CI runs on Ubuntu 24.04 x86_64 with SQLite.
 
 **Not yet:** browser source maps (`haxe_ruby-5ef1.14`); Haxe positions in server backtraces
-(`haxe_ruby-5ef1.5`); JSON diagnostics (`haxe_ruby-5ef1.16`); enum-backed model columns
+(`haxe_ruby-5ef1.5`); stable codes for every diagnostic (`haxe_ruby-z3lb.10`; `hxruby:check FORMAT=json`
+has a first set); enum-backed model columns
 (`haxe_ruby-5ef1.18`); macOS, Windows, PostgreSQL, and MySQL in CI.
 
 **Costs:** a build step (6 to 10 s for a direct compile of the reference app in one local sample); a second language;
