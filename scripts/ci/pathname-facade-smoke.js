@@ -89,6 +89,14 @@ for (const expected of [
   }
 }
 
+// A Haxe subclass is an ordinary Ruby subclass of Pathname.
+const appPathRuby = readFileSync(join(outputDir, "app_path.rb"), "utf8");
+if (!/^class AppPath < Pathname$/m.test(appPathRuby)) {
+  console.error("Expected AppPath to be emitted as a Ruby subclass of Pathname.");
+  console.error(appPathRuby);
+  process.exit(1);
+}
+
 if (mainRuby.includes("Ruby::Pathname") || mainRuby.includes("HXRuby.pathname")) {
   console.error("Pathname facade should dispatch directly without a generated wrapper or runtime helper.");
   process.exit(1);
@@ -119,6 +127,9 @@ const expected = [
   "true",
   "true",
   "{",
+  "lib/entry.rb",
+  "path=app/models",
+  "[app/models]",
   "",
 ].join("\n");
 

@@ -40,5 +40,21 @@ class Main {
 		Sys.println(new ruby.Pathname("std").isDirectory());
 		Sys.println(new ruby.Pathname("std/ruby").children(false).length > 0);
 		Sys.println(packageFile.read(1));
+
+		// Text of a Pathname in the conversions that Haxe owns (docs/profiles.md, "Text Of
+		// Values"): Std.string, String `+`, and the text of an element keep Ruby's `to_s`, the
+		// path. A Haxe subclass without `toString` keeps it too, where a Haxe object without a
+		// Ruby ancestor would print its class name.
+		var models = new AppPath("app/models");
+		Sys.println(Std.string(new ruby.Pathname("lib/entry.rb")));
+		Sys.println("path=" + models);
+		Sys.println([models]);
+	}
+}
+
+/** A Haxe class that extends the Ruby `Pathname` class and has no `toString`. **/
+class AppPath extends ruby.Pathname {
+	public function new(path:String) {
+		super(path);
 	}
 }
