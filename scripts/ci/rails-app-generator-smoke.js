@@ -395,14 +395,15 @@ function expectScaffoldAndOutputRoles() {
     fail("hxruby:clean did not keep exactly the scaffold entries in the manifest");
   }
 
-  // Overwrite protection for an edited scaffold is unchanged.
+  // An edited starter stays user-owned after hxruby:clean: a rerun of the
+  // install keeps it and says so, instead of replacing it.
   const rerun = spawnSync(ruby, ["-I", join(root, "lib"), join(root, "scripts", "rails", "app.rb"), "--output", tempRoot, "--name", "TypedTasks", "--source", "app_haxe", "--main", "Boot", "--rails-output-root", "engines/blog/app/haxe_gen"], {
     cwd: root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
-  if (rerun.status === 0 || !rerun.stderr.includes("Refusing to overwrite modified RailsHx output") || readFileSync(editedSource, "utf8") !== editedContent) {
-    fail("the install generator did not protect an edited scaffold after hxruby:clean");
+  if (rerun.status !== 0 || !rerun.stdout.includes("Kept the existing app_haxe/client/Boot.hx.") || readFileSync(editedSource, "utf8") !== editedContent) {
+    fail(`the install generator did not keep an edited starter after hxruby:clean:\n${rerun.stdout}${rerun.stderr}`);
   }
 }
 
