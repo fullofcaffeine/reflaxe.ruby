@@ -64,6 +64,26 @@ class TodosController < ApplicationController
     status_name = "ok"
     self.render(plain: "runtime named status", status: status_name.to_sym())
   end
+  def runtime_redirect_status()
+    self.redirect_with_status("see_other")
+  end
+  def runtime_redirect_options_status()
+    status_name = "moved_permanently"
+    self.redirect_to(action: "index", status: status_name.to_sym())
+  end
+  def runtime_head_status()
+    self.head_with_status("no_content")
+  end
+  def runtime_head_named_status()
+    status_name = "accepted"
+    self.head(status_name.to_sym())
+  end
+  def redirect_with_status(status)
+    self.redirect_to("/runtime", status: status.to_sym())
+  end
+  def head_with_status(status)
+    self.head(status.to_sym())
+  end
   def dynamic_permit()
     dynamic_name = "metadata"
     dynamic_attrs = self.params().require("todo").permit([{dynamic_name.to_sym() => [:source]}])
