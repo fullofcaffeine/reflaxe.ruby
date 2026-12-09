@@ -184,7 +184,8 @@ wrappers rather than regenerating unowned files.
 Route generation is explicit:
 
 ```bash
-bin/rails generate hxruby:install MyApp --routes=haxe    # default greenfield mode
+bin/rails generate hxruby:install MyApp --routes=auto    # default: haxe, or rails when config/routes.rb is Rails-owned
+bin/rails generate hxruby:install MyApp --routes=haxe    # greenfield mode
 bin/rails generate hxruby:install MyApp --routes=snippet # reviewable instructions
 bin/rails generate hxruby:install MyApp --routes=rails   # Rails-owned routes
 bin/rails generate hxruby:install MyApp --routes=none    # leave routes untouched
