@@ -5,14 +5,19 @@ class Todo < ApplicationRecord
   self.table_name = "todos"
   belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :todos
   enum :status, {open: "open", done: "done"}
+  enum :priority, {low: 0, normal: 1, high: 2}
+  enum :review, {pending: "pending", approved: "approved"}, validate: {allow_nil: true}
   scope :incomplete, -> { where(completed: false) }
   scope :with_status, ->(status) { where(status: status) }
+  scope :with_priority, ->(priority) { where(priority: priority) }
   default_scope -> { order(title: :asc) }
   # haxe column id: Int
   # haxe column title: String
   # haxe column completed: Bool
   # haxe column status: String
   # haxe column notes: Null
+  # haxe column priority: TodoPriority
+  # haxe column review: Null
   # haxe column external_id: String
   # haxe column user_id: Int
   validates :title, presence: true, length: {minimum: 3}
@@ -25,6 +30,19 @@ class Todo < ApplicationRecord
   def initialize(*args, **kwargs)
     args = args + [kwargs] unless kwargs.empty?
     super(*args)
+  end
+  def priority_weight()
+    return begin
+      g = self.priority
+      case g
+      when "high"
+        3
+      when "low"
+        1
+      when "normal"
+        2
+      end
+    end
   end
   def normalize_title()
     nil

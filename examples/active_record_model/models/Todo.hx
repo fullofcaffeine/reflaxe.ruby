@@ -5,7 +5,7 @@ import models.User;
 // Full typed ActiveRecord model fixture.
 //
 // Demonstrates: table naming, timestamps, typed columns, defaults, enum
-// metadata, nullable fields, indexes, uniqueness, associations, scopes, and
+// metadata (the literal form and the enum abstract form), nullable fields, indexes, uniqueness, associations, scopes, and
 // lifecycle callbacks, and Rails-native typed scope declarations.
 // Type safety: `Base<Todo>` makes static query APIs return `Relation<Todo>`;
 // `@:railsColumn` generates field refs such as `Todo.f.title`; `@:belongsTo`
@@ -35,6 +35,21 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:railsColumn({nullable: true, dbType: "text"})
 	public var notes:Null<String>;
 
+	// Enum abstract columns: the Rails enum names come from the Haxe type, so
+	// the two cannot drift, and `switch (todo.priority)` is exhaustive.
+	// `values` maps each name to the integer that the column stores. Every
+	// `TodoPriority` value needs an entry; a missing one is a compile error.
+	// `defaultValue` is the database default, so it is a stored value.
+	@:railsColumn({defaultValue: 1})
+	@:railsEnum({values: {low: 0, normal: 1, high: 2}})
+	public var priority:TodoPriority;
+
+	// No `values`: each name is stored as itself in a string column.
+	// `validate: true` on a nullable field emits `validate: {allow_nil: true}`.
+	@:railsColumn({nullable: true})
+	@:railsEnum({validate: true})
+	public var review:Null<ReviewState>;
+
 	@:railsColumn({unique: true})
 	public var externalId:String;
 
@@ -52,6 +67,24 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:railsScope
 	public static function withStatus(status:String) {
 		return Todo.where({status: status});
+	}
+
+	// A typed scope over an enum column: callers pass a `TodoPriority`, never
+	// a String or an Int.
+
+	@:railsScope
+	public static function withPriority(priority:TodoPriority) {
+		return Todo.where({priority: priority});
+	}
+
+	// Exhaustive: a new `TodoPriority` value stops this method compiling until
+	// it has a weight.
+	public function priorityWeight():Int {
+		return switch (priority) {
+			case Low: 1;
+			case Normal: 2;
+			case High: 3;
+		}
 	}
 
 	@:railsDefaultScope

@@ -9,21 +9,33 @@ class User < ApplicationRecord
   devise :database_authenticatable, :validatable
   has_many :todos, dependent: :destroy, inverse_of: :user
   has_many :chat_messages, dependent: :destroy, inverse_of: :user
+  enum :role, {member: "member", admin: "admin", maintainer: "maintainer", guest: "guest"}, validate: true
   # haxe column id: Int
   # haxe column name: String
   # haxe column email: String
   # haxe column encrypted_password: String
-  # haxe column role: String
+  # haxe column role: Role
   validates :name, presence: true, length: {minimum: 2}
   validates :name, exclusion: {within: ["admin", "root", "system"]}
   validates :email, presence: true, uniqueness: true, format: {with: /\A[^@]+@[^@]+\z/}
-  validates :role, inclusion: {within: ["member", "admin", "maintainer", "guest"]}
   def initialize(*args, **kwargs)
     args = args + [kwargs] unless kwargs.empty?
     super(*args)
   end
   def role_label()
-    return ((self.role == "admin") ? "Admin" : ((self.role == "maintainer") ? "Maintainer" : ((self.role == "guest") ? "Guest" : "Member")))
+    return begin
+      g = self.role
+      case g
+      when "admin"
+        "Admin"
+      when "guest"
+        "Guest"
+      when "maintainer"
+        "Maintainer"
+      when "member"
+        "Member"
+      end
+    end
   end
   def can_manage_users()
     return (self.role == "admin")

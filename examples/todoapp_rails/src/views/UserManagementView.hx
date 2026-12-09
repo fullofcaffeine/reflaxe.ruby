@@ -3,6 +3,7 @@ package views;
 import controllers.UsersController.UserIndexLocals;
 import devisehx.hhx.DeviseErrors;
 import devisehx.hhx.DeviseFormFields;
+import models.Role;
 import models.User;
 import rails.action_view.FlashMessages;
 import rails.action_view.HtmlNode;
@@ -80,11 +81,11 @@ class UserManagementView {
 							<div>
 								<field_label name=${User.f.role}>Role</field_label>
 								<select name=${User.f.role} options=${[
-									{label: "Member", value: "member"},
-									{label: "Maintainer", value: "maintainer"},
-									{label: "Admin", value: "admin"},
-									{label: "Guest", value: "guest"}
-								]} selected=${locals.formUser.role} required />
+									{label: "Member", value: Role.Member.toString()},
+									{label: "Maintainer", value: Role.Maintainer.toString()},
+									{label: "Admin", value: Role.Admin.toString()},
+									{label: "Guest", value: Role.Guest.toString()}
+								]} selected=${locals.formUser.role.toString()} required />
 							</div>
 							<div>
 								<field_label name=${DeviseFormFields.password}>Password</field_label>
@@ -131,11 +132,11 @@ class UserManagementView {
 									<div>
 										<field_label name=${User.f.role} for=${"user_" + Std.string(user.id) + "_role"}>Role</field_label>
 										<select name=${User.f.role} options=${[
-											{label: "Member", value: "member"},
-											{label: "Maintainer", value: "maintainer"},
-											{label: "Admin", value: "admin"},
-											{label: "Guest", value: "guest"}
-										]} id=${"user_" + Std.string(user.id) + "_role"} selected=${user.role} required />
+											{label: "Member", value: Role.Member.toString()},
+											{label: "Maintainer", value: Role.Maintainer.toString()},
+											{label: "Admin", value: Role.Admin.toString()},
+											{label: "Guest", value: Role.Guest.toString()}
+										]} id=${"user_" + Std.string(user.id) + "_role"} selected=${user.role.toString()} required />
 									</div>
 									<submit type="submit">Save user</submit>
 								</form_with>

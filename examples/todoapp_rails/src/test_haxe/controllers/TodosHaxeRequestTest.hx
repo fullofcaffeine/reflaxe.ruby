@@ -31,7 +31,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			var user = User.create({
 				name: "Haxe Request User",
 				email: "request-viewer@example.test",
-				role: "member",
+				role: Member,
 				password: "password123",
 				passwordConfirmation: "password123"
 			});
@@ -50,7 +50,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			var user = User.create({
 				name: "Haxe Request User",
 				email: "request-creator@example.test",
-				role: "member",
+				role: Member,
 				password: "password123",
 				passwordConfirmation: "password123"
 			});
@@ -78,7 +78,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			var user = User.create({
 				name: "Haxe Request User",
 				email: "request-invalid-creator@example.test",
-				role: "member",
+				role: Member,
 				password: "password123",
 				passwordConfirmation: "password123"
 			});
@@ -104,7 +104,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			var user = User.create({
 				name: "Haxe Route User",
 				email: "request-routes@example.test",
-				role: "member",
+				role: Member,
 				password: "password123",
 				passwordConfirmation: "password123"
 			});
@@ -131,7 +131,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			var user = User.create({
 				name: "Haxe Cable User",
 				email: "request-cable@example.test",
-				role: "member",
+				role: Member,
 				password: "password123",
 				passwordConfirmation: "password123"
 			});

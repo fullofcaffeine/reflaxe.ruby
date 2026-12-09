@@ -16,6 +16,7 @@ let currentStage = "startup";
 // app, and the request-tests stage requires that Rails ran every test in them.
 const haxeAuthoredTestFiles = [
   "test/generated/models/todo_haxe_test.rb",
+  "test/generated/models/user_haxe_test.rb",
   "test/generated/controllers/todos_haxe_request_test.rb",
 ];
 
