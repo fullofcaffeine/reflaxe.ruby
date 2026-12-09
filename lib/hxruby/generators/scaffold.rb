@@ -8,6 +8,11 @@ require_relative "test_adapter"
 module HXRuby
   module Generators
     class Scaffold
+      BUILD_PATH = "build.hxml"
+      DEFAULT_MAIN_PATH = "src_haxe/Main.hx"
+      APP_ROUTES_PATH = "src_haxe/routes/AppRoutes.hx"
+      ROUTES_EXTERN_PATH = "src_haxe/routes/Routes.hx"
+
       def self.run(argv)
         new(parse(argv)).run
       end
@@ -61,15 +66,24 @@ module HXRuby
         validate_hotwire_options!
       end
 
+      # The model, migration, test, controller and view sources are new files
+      # of this scaffold. `build.hxml`, the main class, `AppRoutes.hx` and
+      # `Routes.hx` are shared by the whole app: `hxruby:install` or the user
+      # wrote them, and they hold more than this scaffold knows (the compiler
+      # library and macros, the starter references, the other routes). The
+      # scaffold writes a shared file only when it is absent and never
+      # replaces one, also with `--force`. For each kept file it prints the
+      # lines that connect the new classes.
       def run
+        @notices = []
         write("src_haxe/models/#{@model_name}.hx", render_model)
         write("src_haxe/migrations/#{@migration_name}.hx", render_migration)
         write_route_files
         write("test_haxe/models/#{scaffold_test_class}.hx", render_model_test) if @with_tests
-        write("src_haxe/Main.hx", render_main)
-        write("build.hxml", render_build)
+        write_entrypoint
         write_controller if @with_controller
         write_hotwire_files if @with_hotwire
+        @notices.each { |notice| puts "[rails:scaffold] #{notice}" }
       end
 
       private
@@ -93,18 +107,149 @@ module HXRuby
       def write_route_files
         case @route_mode
         when "haxe"
-          if @with_controller
-            write("src_haxe/routes/AppRoutes.hx", render_app_routes)
-          end
-          write("src_haxe/routes/Routes.hx", render_routes_placeholder)
+          write_app_routes if @with_controller
+          write_shared(ROUTES_EXTERN_PATH, render_routes_placeholder)
         when "rails"
-          write("src_haxe/routes/Routes.hx", render_routes)
+          if !write_shared(ROUTES_EXTERN_PATH, render_routes) && @with_controller
+            helper = "#{route_method_prefix}Path"
+            unless File.read(File.join(@output_dir, ROUTES_EXTERN_PATH)).include?(helper)
+              @notices << "Kept the existing #{ROUTES_EXTERN_PATH}. #{@controller_name} needs Routes.#{helper}(): add `#{rails_route_line}` to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`."
+            end
+          end
         when "snippet"
-          write("src_haxe/routes/Routes.hx", render_routes_placeholder)
+          write_shared(ROUTES_EXTERN_PATH, render_routes_placeholder)
           write("docs/railshx/routes_snippet.md", render_routes_snippet)
         when "none"
           # The caller owns route setup elsewhere.
         end
+      end
+
+      # `AppRoutes.hx` emits the whole `config/routes.rb`. An existing source
+      # has the other routes of the app, and a Rails-owned `config/routes.rb`
+      # cannot be replaced by the compile, so both cases get the route line to
+      # add and no file.
+      def write_app_routes
+        path = File.join(@output_dir, APP_ROUTES_PATH)
+        if shared_file?(path)
+          return if File.read(path).include?(haxe_route_line)
+
+          @notices << "Kept the existing #{APP_ROUTES_PATH}. Add `import controllers.#{@controller_name};` and `import models.#{@model_name};` to it, and this line to its `routes` block: #{haxe_route_line}"
+          return
+        end
+
+        rails_routes = File.join(@output_dir, "config", "routes.rb")
+        if shared_file?(rails_routes) && !Common.owned_file?(rails_routes, @output_dir)
+          @notices << "config/routes.rb is Rails-owned, so no Haxe route source was written. Add `#{rails_route_line}` to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`."
+          return
+        end
+
+        write(APP_ROUTES_PATH, render_app_routes)
+        @wrote_app_routes = true
+      end
+
+      # Writes `build.hxml` and `src_haxe/Main.hx` for a scaffold in an empty
+      # directory. In an app that has a build, both stay as they are: the
+      # build of `hxruby:install` has the compiler library, the output
+      # directory and the compiler macros, and its main class refers to the
+      # other classes of the app.
+      def write_entrypoint
+        build_path = File.join(@output_dir, BUILD_PATH)
+        default_main_path = File.join(@output_dir, DEFAULT_MAIN_PATH)
+        had_build = shared_file?(build_path)
+        had_main = shared_file?(default_main_path)
+        unless had_build || had_main
+          write(DEFAULT_MAIN_PATH, render_main)
+          write(BUILD_PATH, render_build)
+          return
+        end
+
+        # A main class without a build: the build is new and names that class.
+        write(BUILD_PATH, render_build) unless had_build
+        explain_kept_entrypoint(build_path, had_build ? main_source_path(build_path) : default_main_path, kept_build: had_build)
+      end
+
+      # No source of the app refers to the new classes, so Haxe compiles one
+      # only when the build includes its package or the main class imports
+      # it. Nothing fails without that: the compile passes and writes no Rails
+      # file for the class. Print the imports that are missing.
+      def explain_kept_entrypoint(build_path, main_path, kept_build:)
+        build = File.read(build_path)
+        main = main_path && File.file?(main_path) ? File.read(main_path) : ""
+        main_label = main_path ? Common.relative_path(@output_dir, main_path) : "the main class of #{BUILD_PATH}"
+        missing = scaffold_class_refs.reject do |ref|
+          main.match?(/\b#{Regexp.escape(ref)}\b/) || build_includes?(build, ref)
+        end
+        kept = kept_build ? "#{BUILD_PATH} and #{main_label}" : main_label
+        if missing.empty?
+          @notices << "Kept the existing #{kept}. The build already compiles the new classes."
+          return
+        end
+
+        @notices << "Kept the existing #{kept}. The build does not compile these new classes yet. Add these lines to #{main_label}:"
+        missing.each { |ref| @notices << "  import #{ref};" }
+        @notices << "Without them the compile passes, but it writes no Rails file for these classes."
+      end
+
+      def scaffold_class_refs
+        [
+          ("controllers.#{@controller_name}" if @with_controller),
+          "migrations.#{@migration_name}",
+          "models.#{@model_name}",
+          ("routes.AppRoutes" if @wrote_app_routes),
+          ("test_haxe.models.#{scaffold_test_class}" if @with_tests),
+          ("test_haxe.controllers.#{hotwire_test_class}" if @with_hotwire && @with_tests),
+        ].compact
+      end
+
+      # True when a `--macro include("pkg")` line of the build covers the
+      # class. `include` is recursive, so a parent package is enough.
+      def build_includes?(build, class_ref)
+        packages = class_ref.split(".")[0...-1]
+        build.each_line.any? do |line|
+          next false if line.lstrip.start_with?("#")
+
+          match = line.match(/include\(\s*["']([^"']+)["']/)
+          match && (packages.join(".") == match[1] || packages.join(".").start_with?("#{match[1]}."))
+        end
+      end
+
+      # Finds the source file of the `-main` class through the class paths of
+      # the build. Returns nil when the build names no main class or the file
+      # is somewhere this lookup does not see (a library, another hxml).
+      def main_source_path(build_path)
+        lines = File.read(build_path).each_line.map(&:strip).reject { |line| line.start_with?("#") }
+        main_class = lines.filter_map { |line| line[/\A--?main\s+(\S+)/, 1] }.first
+        return nil unless main_class
+
+        class_paths = lines.filter_map { |line| line[/\A(?:-cp|-p|--class-path)\s+(.+)\z/, 1] }
+        relative = "#{main_class.tr(".", "/")}.hx"
+        [*class_paths, "."].map { |class_path| File.expand_path(File.join(class_path, relative), @output_dir) }
+          .find { |candidate| File.file?(candidate) && candidate.start_with?("#{@output_dir}#{File::SEPARATOR}") }
+      end
+
+      def shared_file?(path)
+        File.exist?(path) || File.symlink?(path)
+      end
+
+      # Writes an app-wide file only when it is absent. Returns false when the
+      # existing file was kept.
+      def write_shared(relative_path, content)
+        return false if shared_file?(File.join(@output_dir, relative_path))
+
+        write(relative_path, content)
+        true
+      end
+
+      def haxe_route_line
+        "resources(#{@model_name}, #{@controller_name}, {only: [index, create]});"
+      end
+
+      def rails_route_line
+        "resources :#{@table_name}, only: [:index, :create]"
+      end
+
+      def route_method_prefix
+        Common.pluralize(@model_name[0].downcase + @model_name[1..])
       end
 
       def parse_fields(raw)
@@ -202,7 +347,7 @@ module HXRuby
           "@:railsRoutes",
           "class AppRoutes {",
           "\tstatic final routes = {",
-          "\t\tresources(#{@model_name}, #{@controller_name}, {only: [index, create]});",
+          "\t\t#{haxe_route_line}",
           "\t};",
           "}",
           "",
@@ -210,7 +355,7 @@ module HXRuby
       end
 
       def render_routes
-        method_prefix = Common.pluralize(@model_name[0].downcase + @model_name[1..])
+        method_prefix = route_method_prefix
         [
           "package routes;",
           "",
@@ -283,7 +428,7 @@ module HXRuby
           "Add the route to `config/routes.rb` yourself:",
           "",
           "```ruby",
-          "resources :#{@table_name}, only: [:index, :create]",
+          rails_route_line,
           "```",
           "",
           "Then run `bundle exec rake hxruby:routes MODE=rails-owned`.",
