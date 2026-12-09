@@ -31,6 +31,16 @@ build writes about 3,200 lines of Ruby in 80 files, and about 110 of those
 lines are this project's code. The rest is the `hxruby` runtime
 (`hxruby/core.rb` is about 1,100 lines) and Haxe standard-library files.
 
+This build keeps the default layout, in which `TextAnalyzer`, `Std`, `Sys`,
+`Haxe` and the other generated types are top-level Ruby constants. A library
+that a larger Ruby application requires should add
+`-D reflaxe_ruby_namespace_root=TextReport` and
+`-D reflaxe_ruby_prune_type_shells` to its build: the output then defines the
+single module `TextReport` (`TextReport::TextAnalyzer`, `TextReport::Std`,
+`TextReport::HXRuby`) and omits the empty type modules that it does not use.
+[Output Namespace](../../docs/getting-started.md#output-namespace) describes
+both defines.
+
 The smoke test compiles the current source, runs successful and failing CLI
 paths, calls the generated library from handwritten Ruby, and proves an invalid
 typed call fails during Haxe compilation. The Haxelib package gate separately
