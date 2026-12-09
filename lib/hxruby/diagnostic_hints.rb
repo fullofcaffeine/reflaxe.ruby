@@ -1,0 +1,148 @@
+# frozen_string_literal: true
+
+module HXRuby
+  # Rails-level hints for plain Haxe type errors.
+  #
+  # Some RailsHx checks are ordinary Haxe typing: a missing route helper is a
+  # missing static field of the generated route extern, and a missing partial
+  # local is a missing field of an anonymous object. The Haxe typer writes those
+  # messages, so they name no Rails concept and give no next step.
+  #
+  # After a failed `haxe` run, the Rake tasks pass the compiler's error output
+  # to this module. It recognises a closed list of message shapes and returns
+  # one hint for each. The tasks print each hint as a `[hxruby] hint:` line
+  # after the compiler output. A hint never replaces or changes a compiler
+  # message, and output that matches no shape gets no hint.
+  #
+  # The shapes are matched as text because Haxe 4.3 has no hook that lets a
+  # macro add to a typer error. Stable codes and a machine-readable format are
+  # separate work (`haxe_ruby-5ef1.16`).
+  module DiagnosticHints
+    PREFIX = "hint: "
+    # A failed build can repeat one mistake many times. More hints than this
+    # would hide the compiler output that they follow.
+    LIMIT = 8
+    ROUTES_COMMAND = "bundle exec rake hxruby:gen:routes"
+
+    ANSI = /\e\[[0-9;]*[A-Za-z]/
+    # Both report formats print `path/File.hx:12: characters 3-9` (or `lines`).
+    LOCATION = /((?:[A-Za-z]:)?[^\s:]+\.hx):(\d+): (?:character|line)s? /
+    ROUTE_MISSING = /Class<(?:[\w.]+\.)?Routes> has no field (\w+)/
+    ROUTE_PARAM_MISSING = /Not enough arguments, expected (\w+):rails\.routing\.RouteParam/
+    TOO_MANY_ARGUMENTS = /Too many arguments/
+    ROUTE_CALL = /\bRoutes\.\w+\(/
+    MISSING_FIELDS = /Object requires fields?:? ?([\w, ]+)/
+    EXTRA_FIELD = /has extra field (\w+)/
+    ARGUMENT = /For function argument '(\w+)'/
+    FIELD_REF_MISSING = /rails\.active_record\.Field<([\w.]+),.*\} has no field (\w+)/
+    MODEL_FIELD_MISSING = /(?:\A|[\s:])(models\.[A-Z]\w*) has no field (\w+)/
+    LOCALS_FIELD_MISSING = /(?:\A|[\s:])([\w.]*Locals) has no field (\w+)/
+    ACTIVE_RECORD = /rails\.active_record\./
+
+    module_function
+
+    # The hints for the error output of one failed `haxe` run, in the order of
+    # the errors. `root` is the directory that the compiler ran in; a relative
+    # source path in a message is read from there.
+    def hints(output, root: Dir.pwd)
+      lines = output.to_s.gsub(ANSI, "").lines.map(&:chomp)
+      found = []
+      lines.each_with_index do |line, index|
+        text = hint_for(line, index, lines, root)
+        next if text.nil?
+
+        location = location_before(lines, index)
+        found << (location ? "#{location.join(':')}: #{text}" : text)
+      end
+      found.uniq.first(LIMIT)
+    end
+
+    # The lines that the Rake tasks print.
+    def messages(output, root: Dir.pwd)
+      hints(output, root: root).map { |hint| "#{PREFIX}#{hint}" }
+    end
+
+    def hint_for(line, index, lines, root)
+      if (match = ROUTE_MISSING.match(line))
+        "`#{match[1]}` is not a route helper. For a new route, add the route and run `#{ROUTES_COMMAND}` " \
+          "to refresh the route externs. For a wrong name, use a helper that the route extern declares."
+      elsif (match = ROUTE_PARAM_MISSING.match(line))
+        "The route helper needs a value for its `#{match[1]}` path param, for example `Routes.todoPath(todo.id)`."
+      elsif TOO_MANY_ARGUMENTS.match?(line) && route_call?(lines, index, root)
+        "The route helper takes one value for each `:param` of its path, and no other argument. " \
+          "See its signature in the route extern. If the route changed, run `#{ROUTES_COMMAND}`."
+      elsif (match = MISSING_FIELDS.match(line)) && argument(lines, index) == "locals"
+        missing = match[1].split(",").map(&:strip).reject(&:empty?).map { |name| "`#{name}`" }
+        subject = missing.length > 1 ? "locals #{missing.join(', ')}. Add them" : "local #{missing.first}. Add it"
+        "The render does not pass the template #{subject} to the locals object. " \
+          "The locals type of the view class declares the required names."
+      elsif (match = EXTRA_FIELD.match(line))
+        extra_field_hint(match[1], lines, index)
+      elsif (match = FIELD_REF_MISSING.match(line) || MODEL_FIELD_MISSING.match(line))
+        "`#{match[2]}` is not a column of #{match[1]}. Use a field that the model declares. " \
+          "For a new column, add a `@:railsColumn` field to the model and a migration."
+      elsif (match = LOCALS_FIELD_MISSING.match(line))
+        "The template reads `#{match[2]}`, which its locals type #{match[1]} does not declare. " \
+          "Correct the name, or add the field to #{match[1]} and pass it at each render."
+      end
+    end
+
+    def extra_field_hint(name, lines, index)
+      case argument(lines, index)
+      when "locals"
+        "The render passes `#{name}`, which the template's locals type does not declare. " \
+          "Remove it, or add the field to the locals type of the view class."
+      when "attrs"
+        return nil unless same_position_block(lines, index).any? { |other| ACTIVE_RECORD.match?(other) }
+
+        "`#{name}` is not a model column. Use the camelCase name of a field that the model declares."
+      end
+    end
+
+    # Haxe prints `... For function argument 'name'` on the line after the
+    # message that it explains.
+    def argument(lines, index)
+      following = lines[index + 1, 2] || []
+      following.each do |line|
+        match = ARGUMENT.match(line)
+        return match[1] if match
+      end
+      nil
+    end
+
+    # `Too many arguments` names no type. The call is a route helper when the
+    # source line calls the route extern.
+    def route_call?(lines, index, root)
+      location = location_before(lines, index)
+      return false if location.nil?
+
+      path = File.expand_path(location[0], root)
+      return false unless File.file?(path)
+
+      source = File.foreach(path).lazy.drop(location[1].to_i - 1).first
+      !source.nil? && ROUTE_CALL.match?(source.scrub)
+    rescue SystemCallError, ArgumentError
+      false
+    end
+
+    # The file and line of the message at `index`. The default format has them
+    # on the same line; the pretty format has them on an earlier line.
+    def location_before(lines, index)
+      index.downto([index - 12, 0].max) do |current|
+        match = LOCATION.match(lines[current])
+        return [match[1], match[2]] if match
+      end
+      nil
+    end
+
+    # The overload report of one call: the nearby lines for the same source line.
+    def same_position_block(lines, index)
+      location = location_before(lines, index)
+      return [] if location.nil?
+
+      prefix = "#{location[0]}:#{location[1]}:"
+      first = [index - 12, 0].max
+      lines[first..index].select { |line| line.include?(prefix) }
+    end
+  end
+end

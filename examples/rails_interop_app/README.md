@@ -21,7 +21,7 @@ knowledge. This repository does not test it.)
 | `views/HaxeShellView.hx`: rename the local `tone:` to `tine:` in the `legacy/badge` partial call. | `Object requires field tone` |
 | `views/HaxeShellView.hx`: change `Template.existing("legacy/badge")` to `Template.existing("legacy/badges")`. | ``Template.existing could not find a Rails ERB template for `legacy/badges` under app/views or rails/app/views.`` |
 | `controllers/MixedController.hx`: change `LegacyPriceFormatter.call(1299)` to `LegacyPriceFormatter.call("12.99")`. | `String should be Int ... For function argument 'cents'` |
-| `controllers/MixedController.hx`: delete the `typedSummary:` local from the render call. | `ViewMacro.renderTemplate locals do not match the Template<TLocals> contract.` (The message does not name the missing field.) |
+| `controllers/MixedController.hx`: delete the `typedSummary:` local from the render call. | `ViewMacro.renderTemplate locals do not match the Template<TLocals> contract. Missing: typedSummary.` |
 | `views/HaxeShellView.hx`: change `count: 3` to `count: "3"` in the `TypedWidgetView` partial call. | `String should be Int` |
 
 To try one, make the edit and compile with the command in

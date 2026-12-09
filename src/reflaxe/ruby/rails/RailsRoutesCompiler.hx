@@ -62,7 +62,7 @@ class RailsRoutesCompiler {
 	**/
 	public function prepare(classType:ClassType, varFields:Array<ClassVarData>, railsMode:Bool, source:String):Null<RailsRoutesArtifactPlan> {
 		if (!railsMode) {
-			Context.error("@:railsRoutes requires -D reflaxe_ruby_rails.", classType.pos);
+			Context.error(RailsDiagnosticText.requiresRailsMode("@:railsRoutes"), classType.pos);
 			return null;
 		}
 		var outputPath = "config/routes.rb";
@@ -80,7 +80,7 @@ class RailsRoutesCompiler {
 		RailsRoutesExtractor.validateAliases(decls);
 		var body = RailsRoutesEmitter.renderBody(decls);
 		if (body.length == 0) {
-			Context.error("@:railsRoutes routes block must declare at least one route.", routes.field.pos);
+			Context.error(RailsDiagnosticText.routesBlockEmpty(), routes.field.pos);
 			return null;
 		}
 		var lines = [

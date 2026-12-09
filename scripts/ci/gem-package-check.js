@@ -95,6 +95,7 @@ try {
     "lib/hxruby/compile_server.rb",
     "lib/hxruby/development_watcher.rb",
     "lib/hxruby/haxe_libraries.rb",
+    "lib/hxruby/diagnostic_hints.rb",
     "lib/hxruby/generators/migration_parser.rb",
     "lib/hxruby/generators/migration_parser_profile.rb",
     "lib/hxruby/generators/migration_source_reader.rb",

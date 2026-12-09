@@ -67,12 +67,12 @@ class Component<TLocals> {
 			case TTypeExpr(TClassDecl(classRef)):
 				classRef.get();
 			case _:
-				Context.error("Component.of expects a RailsHx view class reference.", view.pos);
+				Context.error(rails.macros.TemplateDiagnostics.notAViewClass("Component.of"), view.pos);
 				return "";
 		}
 		var path = metaStringParam(classType.meta, ":railsTemplate", 0);
 		if (path == null) {
-			Context.error("Component.of expects a class annotated with @:railsTemplate(\"path\").", view.pos);
+			Context.error(rails.macros.TemplateDiagnostics.missingTemplatePath("Component.of", classType.name), view.pos);
 			return "";
 		}
 		validateTemplatePath(path, view.pos, "@:railsTemplate");

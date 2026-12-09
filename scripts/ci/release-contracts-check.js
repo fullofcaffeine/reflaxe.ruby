@@ -1202,6 +1202,7 @@ expectIncludes(railsAppGenerator, "-cp ${SCOPE_DIR}/.haxelib/reflaxe,ruby/", "Ra
 expectIncludes(hxrubyTasks, "HXRuby::HaxeLibraries.arguments", "hxruby tasks plain Haxe library resolution");
 expectIncludes(hxrubyTasks, "HXRuby::HaxeLibraries.missing_library_help", "hxruby tasks missing library message");
 expectIncludes(packageJson.scripts.test, "test:haxe-libraries", "npm test");
+expectIncludes(packageJson.scripts.test, "test:diagnostic-hints", "npm test");
 expectIncludes(railsAppGenerator, "The optional `--rbs` and `--yard` commands are service-specific", "generated app RBS guidance");
 expectIncludes(railsAppGenerator, "-lib railshx.client", "RailsHx app generator");
 expectIncludes(railsAppGenerator, "HomeController", "RailsHx app generator");

@@ -313,12 +313,12 @@ class MailerMacro {
 			case TTypeExpr(TClassDecl(classRef)):
 				classRef.get();
 			case _:
-				Context.error("Template.of expects a RailsHx view class reference.", view.pos);
+				Context.error(TemplateDiagnostics.notAViewClass("Template.of"), view.pos);
 				return "";
 		}
 		var path = metaStringParam(classType.meta, ":railsTemplate", 0);
 		if (path == null) {
-			Context.error("Template.of expects a class annotated with @:railsTemplate(\"path\").", view.pos);
+			Context.error(TemplateDiagnostics.missingTemplatePath("Template.of", classType.name), view.pos);
 			return "";
 		}
 		validateTemplatePath(path, view.pos, "@:railsTemplate");
@@ -342,7 +342,7 @@ class MailerMacro {
 		}
 		var actual = Context.typeof(locals);
 		if (!Context.unify(actual, expected)) {
-			Context.error(context + " locals do not match the Template<TLocals> contract.", locals.pos);
+			Context.error(TemplateDiagnostics.localsMismatch(context, expected, actual), locals.pos);
 		}
 	}
 

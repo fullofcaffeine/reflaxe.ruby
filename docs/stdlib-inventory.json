@@ -1895,6 +1895,14 @@
       "reason": "Macro expansion for typed ActionView template locals into Rails-native render options."
     },
     {
+      "id": "std.rails.template_diagnostics",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/TemplateDiagnostics.hx",
+      "surface": "rails.macros.TemplateDiagnostics",
+      "reason": "Macro-only message text shared by Template.of/layout, Component.of, ViewMacro, and MailerMacro: the rule, the fix, and the missing or unknown locals of a render."
+    },
+    {
       "id": "std.rails.active_support_object_presence",
       "owner": "std",
       "status": "implemented",

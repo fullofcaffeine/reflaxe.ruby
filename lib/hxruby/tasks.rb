@@ -10,6 +10,7 @@ require "tempfile"
 require "digest"
 require "hxruby/compile_server"
 require "hxruby/development_watcher"
+require "hxruby/diagnostic_hints"
 require "hxruby/haxe_libraries"
 require "hxruby/generators/adopt"
 require "hxruby/generators/app"
@@ -297,16 +298,60 @@ module HXRuby
     # Runs one direct `haxe` build. With plain Haxe, a `-lib` that only a
     # `haxe_libraries/*.hxml` file can answer (the client libraries in the
     # gem) is expanded first: see HXRuby::HaxeLibraries.
+    #
+    # The compiler's error stream is copied to this process's error stream as
+    # it arrives, and kept, so that a failed build can get Rails-level hints:
+    # see HXRuby::DiagnosticHints. Standard output stays inherited.
     def compile_haxe(hxml)
       env = { "HXRUBY_GEM_ROOT" => gem_root }
       arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env))
       command = env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", *arguments].map(&:shellescape)).join(" ")
-      sh(command) do |ok, status|
-        next if ok
+      Rake.rake_output_message(command) if verbose == true
+      status, errors = run_with_error_copy(env, ["haxe", *arguments])
+      return if status.zero?
 
-        explain_missing_haxe_libraries(hxml, status.exitstatus)
-        raise "Command failed with status (#{status.exitstatus}): [#{command}]"
+      explain_haxe_errors(errors)
+      explain_missing_haxe_libraries(hxml, status)
+      raise "Command failed with status (#{status}): [#{command}]"
+    end
+
+    # Runs a command and returns its exit status and its error output. The
+    # error output also goes to `$stderr` unchanged while the command runs.
+    def run_with_error_copy(env, command)
+      reader, writer = IO.pipe
+      pid = Process.spawn(env, *command, err: writer)
+      writer.close
+      captured = +""
+      loop do
+        chunk = reader.readpartial(4096)
+        $stderr.write(chunk)
+        # `warn` can bypass the buffer of a redirected `$stderr`; the flush
+        # keeps the hints after the compiler output.
+        $stderr.flush
+        captured << chunk
+      rescue EOFError
+        break
       end
+      _, process_status = Process.wait2(pid)
+      [process_status.exitstatus || 1, captured]
+    rescue Errno::ENOENT
+      warn "[hxruby] #{command.first} is not on PATH."
+      [127, ""]
+    ensure
+      writer.close if writer && !writer.closed?
+      reader.close if reader && !reader.closed?
+    end
+
+    # After a failed build, adds one `[hxruby] hint:` line for each plain Haxe
+    # type error that has a known RailsHx meaning. The compiler output is
+    # already printed and is not changed.
+    def explain_haxe_errors(errors)
+      HXRuby::DiagnosticHints.messages(errors, root: Dir.pwd).each do |message|
+        warn "[hxruby] #{message}"
+      end
+    rescue StandardError
+      # A hint is an addition to the build failure and must not replace it.
+      nil
     end
 
     # After a failed build, names each Haxe library that the toolchain cannot

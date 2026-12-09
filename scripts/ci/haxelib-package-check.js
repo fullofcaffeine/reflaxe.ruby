@@ -112,6 +112,7 @@ for (const required of [
   "lib/hxruby/compile_server.rb",
   "lib/hxruby/development_watcher.rb",
   "lib/hxruby/haxe_libraries.rb",
+  "lib/hxruby/diagnostic_hints.rb",
   "lib/hxruby/stdlib_coverage.json",
   "lib/hxruby/rbs.rb",
   "lib/hxruby/rbs/source_parser.rb",

@@ -34,7 +34,7 @@ class RailsMailerPreviewArtifacts {
 	/** Validates one preview declaration and returns its native artifact identity. **/
 	public function prepare(classType:ClassType, railsMode:Bool):Null<RailsMailerPreviewArtifactPlan> {
 		if (!railsMode) {
-			Context.error("@:railsMailerPreview requires -D reflaxe_ruby_rails.", classType.pos);
+			Context.error(RailsDiagnosticText.requiresRailsMode("@:railsMailerPreview"), classType.pos);
 			return null;
 		}
 		var previewPath = metadataStringParam(classType.meta, ":railsMailerPreview", 0);
