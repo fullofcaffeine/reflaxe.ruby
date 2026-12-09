@@ -178,9 +178,9 @@ compile. Forms and strong params use the field ref as for any column:
 
   ```haxe
   enum abstract TodoPriority(String) {
-  	var Low = "low";
-  	var Normal = "normal";
-  	var High = "high";
+    var Low = "low";
+    var Normal = "normal";
+    var High = "high";
   }
 
   @:railsColumn({defaultValue: 1})
