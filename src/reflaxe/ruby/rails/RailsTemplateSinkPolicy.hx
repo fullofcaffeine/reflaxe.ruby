@@ -141,6 +141,8 @@ class RailsTemplateSinkPolicy {
 				requireUrl(params[1], "<" + helperTagName(name) + "> url");
 			case "LinkToBlock" | "ButtonToBlock" | "FormWith" if (params.length >= 3):
 				requireUrl(params[0], "<" + helperTagName(name) + "> url");
+			case "FormWithModel" if (params.length >= 2):
+				requireUrl(params[1], "<form_with> url");
 			case "Highlight" if (params.length == 4):
 				requireSanitizedHighlight(params[0], params[3]);
 			case _:
