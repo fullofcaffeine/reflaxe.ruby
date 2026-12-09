@@ -66,8 +66,9 @@ class Todo extends rails.active_record.Base<Todo> {
 	// below the methods, in declaration order.
 	// The generated ref tables (`Todo.f`, `Todo.a`) are compile-time only and
 	// are not in the Ruby model.
-	// Do not reuse the name of an ActiveRecord class method (`limit`, `name`,
-	// `count`): the accessor would replace it.
+	// A static cannot take the name of an ActiveRecord class method (`limit`,
+	// `count`, `where`): the accessor would replace it, so that is a compile
+	// error that names the method.
 	public static var pageSize:Int = defaultPageSize();
 	public static var archiveAfterDays:Int = 30;
 

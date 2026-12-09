@@ -242,7 +242,6 @@ Limits:
     job), and two classes whose initializers use each other without
     inheritance.
   - A compiled std type keeps the earlier untyped requires.
-  - A `@:railsModel` class does not emit static variables.
 
   `npm run test:rails-autoload` covers these rules: it runs `run.rb`, loads
   the output with a Zeitwerk loader in every first-load order, and compiles
