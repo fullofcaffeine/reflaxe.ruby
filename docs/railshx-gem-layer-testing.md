@@ -117,7 +117,7 @@ Use Rails runtime tests for:
 - generated controllers calling real gem helpers
 - generated HHX/ERB template lookup and locals
 - generated test helper usage, such as DeviseHx `IntegrationHelpers.signIn`
-  lowering to normal Devise `sign_in(:scope, resource)` calls
+  lowering to normal Devise `sign_in(resource, scope: :scope)` calls
 - custom Rails integration points, such as ActionCable/Turbo/ActionMailer
 
 For DeviseHx, a small runtime suite is enough for the core layer:

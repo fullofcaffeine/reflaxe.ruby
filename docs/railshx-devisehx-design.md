@@ -214,7 +214,8 @@ class DeviseAuthTest extends RequestTestCase {
 The scope argument must be a direct generated field such as `UserAuth.scope`.
 The DeviseHx macro reads the app-local metadata, validates it, and hands a
 generic checked expression plus test include to compiler core. Generated output
-uses Rails-native `sign_in(:user, user)` / `sign_out(:user)` without evaluating
+uses Devise's integration-test helpers `sign_in(user, scope: :user)` /
+`sign_out(:user)` without evaluating
 runtime Haxe values or accepting loose strings. Extending
 `rails.test.RequestTestCase` emits an ordinary `ActionDispatch::IntegrationTest`
 artifact and adds `include Devise::Test::IntegrationHelpers` only when the
