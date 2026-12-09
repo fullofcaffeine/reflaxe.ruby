@@ -18,7 +18,7 @@ state too early.
 
 At this slice:
 
-- `RubyCompiler.hx` is 14,485 lines and remains the Reflaxe orchestration
+- `RubyCompiler.hx` is 10,833 lines and remains the Reflaxe orchestration
   entrypoint.
 - `RubyAST.hx` is 133 lines and owns closed expression/statement syntax.
 - `RubyExceptionLowering.hx` is 133 lines and owns pre-filter typed catch
