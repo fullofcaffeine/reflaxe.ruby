@@ -11,6 +11,7 @@ const {
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "active_storage");
@@ -225,10 +226,15 @@ stage("runtime migration", () => run("bundle", ["exec", "rails", "db:migrate"], 
   cwd: runtimeAppDir,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
-stage("runtime storage tests", () => run("bundle", ["exec", "rails", "test"], {
+// `-v` prints one line for each test. The lane requires a passing line for
+// every test of the app, because an exit status of 0 does not prove that
+// Rails ran them (see lib/rails-test-evidence.js).
+const railsTests = stage("runtime storage tests", () => run("bundle", ["exec", "rails", "test", "-v"], {
   cwd: runtimeAppDir,
+  allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
+requireRailsRanTests({ label: "active-storage", appDir: runtimeAppDir, output: `${railsTests.stdout}${railsTests.stderr}` });
 
 function compileActiveStorage(targetDir, options = {}) {
   const args = [
@@ -327,6 +333,10 @@ function materializeRuntimeRailsApp() {
   mkdirSync(runtimeAppDir, { recursive: true });
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
 
+  // `bundle exec rails ...` finds the app through bin/rails. Without it the
+  // command prints the `rails new` usage text, exits with 0, and does nothing.
+  writeRailsCommandFiles(runtimeAppDir);
+
   writeFile("Gemfile", `source "https://rubygems.org"
 
 gem "rails", "8.1.4.1"
@@ -335,6 +345,8 @@ gem "sqlite3", "~> 2.10", ">= 2.10.2"
 
   writeFile("config/application.rb", `require "rails"
 require "active_record/railtie"
+require "action_controller/railtie"
+require "action_view/railtie"
 require "active_storage/engine"
 
 module HXRubyActiveStorage
@@ -344,6 +356,11 @@ module HXRubyActiveStorage
     config.root = File.expand_path("..", __dir__)
     config.active_storage.service = :test
   end
+end
+`);
+
+  // The upload-form test renders the generated partial through this class.
+  writeFile("app/controllers/application_controller.rb", `class ApplicationController < ActionController::Base
 end
 `);
 
@@ -395,6 +412,9 @@ require Rails.root.join("app/models/profile")
 class ProfileAttachmentTest < ActiveSupport::TestCase
   setup do
     FileUtils.rm_rf(Rails.root.join("tmp/storage"))
+    # The Disk service builds direct-upload URLs from these options. A request
+    # sets them in an app; a model test has no request.
+    ActiveStorage::Current.url_options = { host: "example.test" }
   end
 
   test "attaches reads and purges a typed one attachment by signed id" do
@@ -459,6 +479,8 @@ class ProfileAttachmentTest < ActiveSupport::TestCase
     assert_match(/rails\\/active_storage\\/disk/, blob.service_url_for_direct_upload)
     assert_equal({"Content-Type" => "text/plain"}, blob.service_headers_for_direct_upload)
 
+    # The browser sends the file to the service before the form names the blob.
+    blob.upload(StringIO.new(body))
     profile.avatar.attach(blob.signed_id)
 
     assert profile.avatar.attached?

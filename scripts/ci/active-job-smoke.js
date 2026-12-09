@@ -11,6 +11,7 @@ const {
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "active_job");
@@ -256,10 +257,24 @@ if (bundleProbe.status !== 0) {
   }
 }
 
-stage("runtime job tests", () => run("bundle", ["exec", "rails", "test"], {
+// `-v` prints one line for each test. The lane requires a passing line for
+// every test of the app, because an exit status of 0 does not prove that
+// Rails ran them (see lib/rails-test-evidence.js).
+const railsTests = stage("runtime job tests", () => run("bundle", ["exec", "rails", "test", "-v"], {
   cwd: runtimeAppDir,
+  allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
+requireRailsRanTests({
+  label: "active-job",
+  appDir: runtimeAppDir,
+  output: `${railsTests.stdout}${railsTests.stderr}`,
+  knownFailures: {
+    // Found by haxe_ruby-z3lb.17, when this lane ran its tests for the first time.
+    "SendWelcomeEmailJobTest#test_discard_on_drops_failed_generated_work_without_a_retry":
+      "rails.active_job.DeserializationError.raise(message) compiles to ActiveJob::DeserializationError.new(message), but Rails defines that constructor with no parameter, so the job raises ArgumentError and discard_on does not apply",
+  },
+});
 
 function compileActiveJob(targetDir, options = {}) {
   const args = [
@@ -370,6 +385,10 @@ function materializeRuntimeRailsApp() {
   // The generated initializer loads the compiled Haxe std types (`Haxe::Log`).
   copyTree(join(outputDir, "config"), join(runtimeAppDir, "config"));
 
+  // `bundle exec rails ...` finds the app through bin/rails. Without it the
+  // command prints the `rails new` usage text, exits with 0, and does nothing.
+  writeRailsCommandFiles(runtimeAppDir);
+
   writeFile("Gemfile", `source "https://rubygems.org"
 
 gem "rails", "8.1.4.1"
@@ -430,9 +449,11 @@ class SendWelcomeEmailJobTest < ActiveSupport::TestCase
 
     assert_equal [42, "reader@example.test"], payload["arguments"]
 
+    # Rails keeps the arguments of a deserialized job serialized until the job
+    # runs, so compare the payload that the restored job writes.
     restored = ActiveJob::Base.deserialize(payload)
     assert_instance_of SendWelcomeEmailJob, restored
-    assert_equal [42, "reader@example.test"], restored.arguments
+    assert_equal [42, "reader@example.test"], restored.serialize["arguments"]
   end
 
   test "performs enqueued work through Rails test helper" do
@@ -444,19 +465,22 @@ class SendWelcomeEmailJobTest < ActiveSupport::TestCase
   end
 
   test "retry_on re-enqueues failed work on the typed retry queue" do
+    # perform_now runs the first attempt only. Inside perform_enqueued_jobs
+    # the test adapter also runs the retry at once, and the second failure
+    # reaches the attempts: 2 limit and raises.
     assert_enqueued_with(job: RetryProbeJob, args: [1], queue: "retries") do
-      perform_enqueued_jobs(only: RetryProbeJob) do
-        RetryProbeJob.perform_later(1)
-      end
+      RetryProbeJob.perform_now(1)
     end
   end
 
-  test "discard_on records discarded generated work through Rails test adapter" do
-    assert_discarded_jobs 1 do
+  test "discard_on drops failed generated work without a retry" do
+    assert_nothing_raised do
       perform_enqueued_jobs(only: DiscardProbeJob) do
         DiscardProbeJob.perform_later(9)
       end
     end
+    assert_performed_jobs 1, only: DiscardProbeJob
+    assert_no_enqueued_jobs only: DiscardProbeJob
   end
 end
 `);

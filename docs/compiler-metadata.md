@@ -138,6 +138,7 @@ than Haxe runtime shells.
 | `@:railsActionCableTestSubscribe` | Internal `ChannelTestCase.subscribe` facade method. | Marks the narrow compiler boundary that converts typed Haxe record fields to Rails snake_case subscription keys. |
 | `@:railsActionCableTestConnect` | Internal `ConnectionTestCase.connectWithParam` facade method. | Emits Rails' native `connect params:` call from a typed `ConnectionParam<T>` token. |
 | `@:railsActionCableTestConnectionValue` | Internal `ConnectionTestCase.connectionValue` facade method. | Reads a typed identifier from Rails' native test connection. |
+| `@:railsActionCableTestStubConnection` | Internal `ChannelTestCase.stubConnection` facade method. | Emits Rails' native `stub_connection identifier: value` for a typed connection identifier. |
 | `@:railsActionCableTestReject` | Internal `ConnectionTestCase.assertRejectConnection` facade method. | Emits Rails' native rejected-connection block assertion. |
 | `@:railsTestAdapter("rails.minitest" | "rails.rspec")` | `@:railsTest` class; one supported adapter literal. | Selects generated Minitest or RSpec shape; unsupported adapters fail closed. |
 | `@:railsTests` | Static declaration-host method inside `@:railsTest`. | Marks the legal Haxe test DSL body that the compiler consumes and erases into Rails-native test cases. |

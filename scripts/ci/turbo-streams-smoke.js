@@ -3,6 +3,7 @@
 const { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "turbo_streams");
@@ -358,10 +359,15 @@ if (bundleProbe.status !== 0) {
   }
 }
 
-run("bundle", ["exec", "rails", "test"], {
+// `-v` prints one line for each test. The lane requires a passing line for
+// every test of the app, because an exit status of 0 does not prove that
+// Rails ran them (see lib/rails-test-evidence.js).
+const railsTests = run("bundle", ["exec", "rails", "test", "-v"], {
   cwd: runtimeAppDir,
+  allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 });
+requireRailsRanTests({ label: "turbo-streams", appDir: runtimeAppDir, output: `${railsTests.stdout}${railsTests.stderr}` });
 console.log("[turbo-streams] Rails refresh and delayed render broadcast runtime OK");
 
 console.log("[turbo-streams] OK");
@@ -625,6 +631,10 @@ function materializeRuntimeRailsApp() {
     "app/views/todos/_todo.html.erb",
   );
 
+  // `bundle exec rails ...` finds the app through bin/rails. Without it the
+  // command prints the `rails new` usage text, exits with 0, and does nothing.
+  writeRailsCommandFiles(runtimeAppDir);
+
   writeFile("Gemfile", `source "https://rubygems.org"
 
 gem "rails", "${railsVersion}"
@@ -632,6 +642,9 @@ gem "turbo-rails", "${turboRailsVersion}"
 `);
 
   writeFile("config/application.rb", `require "rails"
+require "action_controller/railtie"
+require "action_view/railtie"
+require "active_job/railtie"
 require "action_cable/engine"
 require "turbo-rails"
 
@@ -640,7 +653,6 @@ module HXRubyTurboStreams
     config.load_defaults 8.1
     config.eager_load = false
     config.root = File.expand_path("..", __dir__)
-    config.action_cable.adapter = :test
   end
 end
 `);
@@ -648,6 +660,17 @@ end
   writeFile("config/environment.rb", `require_relative "application"
 
 Rails.application.initialize!
+`);
+
+  // The adapter that Rails writes for the test environment. The broadcast
+  // assertions (ActionCable::TestHelper) read it.
+  writeFile("config/cable.yml", `test:
+  adapter: test
+`);
+
+  // Turbo renders broadcast partials through ApplicationController.
+  writeFile("app/controllers/application_controller.rb", `class ApplicationController < ActionController::Base
+end
 `);
 
   writeFile("test/test_helper.rb", `ENV["RAILS_ENV"] ||= "test"
@@ -667,8 +690,7 @@ class TurboRefreshTest < ActiveSupport::TestCase
   setup do
     clear_enqueued_jobs
     clear_performed_jobs
-    view_context = Object.new
-    view_context.define_singleton_method(:formats) { @formats ||= [] }
+    view_context = ApplicationController.new.view_context
     Main.define_singleton_method(:turbo_stream) do
       Turbo::Streams::TagBuilder.new(view_context)
     end
@@ -691,7 +713,7 @@ class TurboRefreshTest < ActiveSupport::TestCase
       Main.broadcast_refresh
     end
 
-    assert_equal '<turbo-stream action="refresh"></turbo-stream>', broadcasts("todos").last
+    assert_equal '<turbo-stream action="refresh"></turbo-stream>', decoded_broadcasts("todos").last
   end
 
   test "broadcasts an explicit typed request id to the typed stream" do
@@ -699,7 +721,7 @@ class TurboRefreshTest < ActiveSupport::TestCase
       Main.broadcast_refresh_for_request
     end
 
-    assert_equal '<turbo-stream request-id="request-123" action="refresh"></turbo-stream>', broadcasts("todos").last
+    assert_equal '<turbo-stream request-id="request-123" action="refresh"></turbo-stream>', decoded_broadcasts("todos").last
   end
 
   test "broadcasts request, method, and scroll options to the typed stream" do
@@ -707,19 +729,21 @@ class TurboRefreshTest < ActiveSupport::TestCase
       Main.broadcast_refresh_with_options
     end
 
-    assert_equal '<turbo-stream request-id="request-123" method="morph" scroll="preserve" action="refresh"></turbo-stream>', broadcasts("todos").last
+    assert_equal '<turbo-stream request-id="request-123" method="morph" scroll="preserve" action="refresh"></turbo-stream>', decoded_broadcasts("todos").last
   end
 
-  test "debounces and performs one typed delayed refresh broadcast" do
-    2.times { Main.broadcast_refresh_later_with_options }
-    Turbo::StreamsChannel.refresh_debouncer_for("todos", request_id: "request-123").wait
+  # turbo-rails replaces its refresh debouncer with an immediate one in the
+  # test environment, so one call enqueues one job. The debounce itself is
+  # turbo-rails behavior and is not tested here.
+  test "enqueues and performs one typed delayed refresh broadcast" do
+    Main.broadcast_refresh_later_with_options
 
     assert_enqueued_jobs 1, only: Turbo::Streams::BroadcastStreamJob
     assert_broadcasts("todos", 1) do
       perform_enqueued_jobs only: Turbo::Streams::BroadcastStreamJob
     end
 
-    assert_equal '<turbo-stream request-id="request-123" method="morph" scroll="preserve" action="refresh"></turbo-stream>', broadcasts("todos").last
+    assert_equal '<turbo-stream request-id="request-123" method="morph" scroll="preserve" action="refresh"></turbo-stream>', decoded_broadcasts("todos").last
   end
 
   test "enqueues and performs all typed delayed render broadcasts" do
@@ -742,11 +766,20 @@ class TurboRefreshTest < ActiveSupport::TestCase
       perform_enqueued_jobs only: Turbo::Streams::ActionBroadcastJob
     end
 
-    actions = broadcasts("todos").map { |content| content.match(/action="([^"]+)"/)[1] }
+    contents = decoded_broadcasts("todos")
+    actions = contents.map { |content| content.match(/action="([^"]+)"/)[1] }
     assert_equal %w[append prepend before after replace update], actions
-    assert broadcasts("todos").all? { |content| content.include?('target="todos"') }
-    assert_includes broadcasts("todos")[0], "Appended later"
-    assert_includes broadcasts("todos")[4], "Replaced later"
+    assert contents.all? { |content| content.include?('target="todos"') }
+    assert_includes contents[0], "Appended later"
+    assert_includes contents[4], "Replaced later"
+  end
+
+  private
+
+  # The test adapter stores each broadcast as the JSON text that ActionCable
+  # sends, so the Turbo Stream markup is a JSON string.
+  def decoded_broadcasts(stream)
+    broadcasts(stream).map { |content| ActiveSupport::JSON.decode(content) }
   end
 end
 `);

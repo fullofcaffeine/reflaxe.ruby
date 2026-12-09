@@ -5,13 +5,21 @@ const { dirname, join, relative, resolve } = require("node:path");
 const { tmpdir } = require("node:os");
 const { spawnSync } = require("node:child_process");
 const { writeDefaultRailsApp } = require("./lib/default-rails-app");
+const { requireRailsRanTests } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const tempRoot = mkdtempSync(join(tmpdir(), "railshx-app."));
 const ruby = resolveRuby();
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
+// What `hxruby:test models/starter` compiles to in the app that the existing-app
+// install prepares.
+const generatedHaxeTest = "test/generated/models/starter_haxe_test.rb";
 
 try {
+  // The Rails runtime lanes trust lib/rails-test-evidence.js to tell that
+  // Rails ran their tests. Check that module first; the check needs no Rails.
+  process.stdout.write(run(process.execPath, [join(root, "scripts", "ci", "rails-test-evidence-check.js")]).stdout);
+
   run(ruby, [
     "-I",
     join(root, "lib"),
@@ -34,6 +42,9 @@ try {
     "-D reflaxe_ruby_rails",
     "-D reflaxe_ruby_rails_output_root=engines/blog/app/haxe_gen",
     "-cp app_haxe",
+    // Compiles the Haxe-authored tests under test_haxe/. See
+    // expectGeneratedHaxeTestRuns for the proof that Rails then runs them.
+    '--macro include("test_haxe")',
     "-main Boot",
   ]);
   expectFile("app_haxe/Boot.hx", [
@@ -705,12 +716,22 @@ function expectExistingRailsAppInstall() {
     }
     writeFileSync(controllerPath, installed["src_haxe/controllers/HomeController.hx"]);
 
+    // haxe_ruby-z3lb.17: a test from `hxruby:test` must reach `bin/rails test`.
+    // The starter Main does not import it, so only the `include("test_haxe")`
+    // line of build.hxml makes the compiler emit it. Before that line, this
+    // compile passed and wrote no test file.
+    run(ruby, ["-I", join(root, "lib"), join(root, "scripts", "rails", "test.rb"), "models/starter", "--output", appRoot]);
+    if (!existsSync(join(appRoot, "test_haxe", "models", "StarterHaxeTest.hx"))) {
+      fail("hxruby:test did not write test_haxe/models/StarterHaxeTest.hx");
+    }
+
     compileServerBuild(appRoot);
     expectRailsOwnedIntact("the server compile");
     for (const file of [
       "app/controllers/home_controller.rb",
       "app/views/controllers/home/index.html.erb",
       "app/lib/railshx/generated/main.rb",
+      generatedHaxeTest,
     ]) {
       if (!existsSync(join(appRoot, file))) {
         fail(`the starter compile in an existing app did not emit ${file}`);
@@ -722,11 +743,38 @@ function expectExistingRailsAppInstall() {
   }
 }
 
+// Runs the generated Haxe-authored test in the installed app, the way
+// `bin/rails test` does, and requires the Minitest line that shows it passed.
+// A `rails new` app has test/test_helper.rb; the fixture app gets the part of
+// it that needs no database.
+function expectGeneratedHaxeTestRuns(appRoot, spawnOptions) {
+  mkdirSync(join(appRoot, "test"), { recursive: true });
+  writeFileSync(join(appRoot, "test", "test_helper.rb"), [
+    'ENV["RAILS_ENV"] ||= "test"',
+    'require_relative "../config/environment"',
+    'require "rails/test_help"',
+    "",
+  ].join("\n"));
+  const result = spawnSync(ruby, ["-Itest", generatedHaxeTest, "-v"], {
+    ...spawnOptions,
+    cwd: appRoot,
+    env: { ...spawnOptions.env, RAILS_ENV: "test" },
+  });
+  const output = `${result.stdout}${result.stderr}`;
+  if (result.status !== 0) {
+    process.stdout.write(output);
+    fail(`the Haxe-authored test ${generatedHaxeTest} failed in an app that hxruby:install prepared`);
+  }
+  requireRailsRanTests({ label: "rails-app-generator", appDir: appRoot, requiredFiles: [generatedHaxeTest], onlyFiles: [generatedHaxeTest], output });
+}
+
 // Runs the Rails task `zeitwerk:check` in the installed app. Then it removes
 // the generated initializer and runs the task again, to prove that the pass
 // depends on that file. Only a real Rails boot can show this, so the step
 // needs the Rails gems. REQUIRE_RAILS=1 (set by test:rails-runtime) installs
 // them and makes the step mandatory.
+// Between the two runs, the same Rails bundle runs the Haxe-authored test that
+// the app compiled (expectGeneratedHaxeTestRuns).
 function expectZeitwerkCheck(appRoot) {
   const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
   const railsVersion = supportMatrix.railsHx.verifiedRuntime.railsVersion;
@@ -769,6 +817,7 @@ function expectZeitwerkCheck(appRoot) {
     process.stderr.write(check.stderr);
     fail("zeitwerk:check failed in an app that hxruby:install prepared");
   }
+  expectGeneratedHaxeTestRuns(appRoot, spawnOptions);
   rmSync(join(appRoot, "config", "initializers", "railshx_autoload.rb"));
   const withoutInitializer = zeitwerkCheck();
   if (withoutInitializer.status === 0 || !`${withoutInitializer.stdout}${withoutInitializer.stderr}`.includes("Railshx::Generated::Main")) {

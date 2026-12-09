@@ -63,8 +63,43 @@ class RailsCallArgumentPlan {
 					case TConst(TString(literal)): RailsStatusSymbol(RubyNaming.toLocalName(literal));
 					case _: RailsStatusExpression(value);
 				}
+			case TLocal(_) | TField(_, _) if (hasStatusType(expr)):
+				// A `Status` held in a local or a field is a runtime String.
+				RailsStatusExpression(source);
 			case _:
 				null;
+		}
+	}
+
+	/**
+		The status plan of a keyword value.
+
+		`source` is the unwrapped value and `typed` is the expression as written.
+		`Status.named(value)` is inline, so its `source` is the plain String value
+		and only `typed` still has the `Status` type. That String must become a
+		Symbol in Ruby: Rails reads a String status through `String#to_i`, so
+		`status: "ok"` answers with the HTTP status 0.
+	**/
+	public static function classifyStatusValue(source:TypedExpr, typed:TypedExpr):Null<RailsStatusArgumentPlan> {
+		var plan = classifyStatus(source);
+		return plan == null && hasStatusType(typed) ? RailsStatusExpression(source) : plan;
+	}
+
+	/** True when `expr`, or a wrapper layer around its value, has the type `rails.action_controller.Status`. **/
+	static function hasStatusType(expr:TypedExpr):Bool {
+		if (isStatusAbstract(expr)) {
+			return true;
+		}
+		return switch (expr.expr) {
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): hasStatusType(inner);
+			case _: false;
+		}
+	}
+
+	static function isStatusAbstract(expr:TypedExpr):Bool {
+		return switch (expr.t) {
+			case TAbstract(abstractRef, _): abstractRef.get().name == "Status" && abstractRef.get().pack.join(".") == "rails.action_controller";
+			case _: false;
 		}
 	}
 

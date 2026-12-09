@@ -118,11 +118,18 @@ class TodosChannelHaxeTest
 		extends ChannelTestCase<TodoSubscriptionParams, TodoBroadcast> {
 	@:test
 	public function subscribesToTheTypedStream():Void {
+		stubConnection(ApplicationCableConnection.currentUser, {id: 42});
 		subscribe({listId: "open"});
 		assertHasStream(TodoCable.listStream("open"));
 	}
 }
 ```
+
+A channel test has no real connection. When the channel reads a connection
+identifier, set it first with `stubConnection(identifier, value)`: the
+identifier token types the value, and the output is Rails' own
+`stub_connection current_user: {"id" => 42}`. Without it Rails raises
+`NameError` in `subscribed`.
 
 The explicit channel metadata emits `tests TodosChannel` and is checked against
 the channel's actual params/payload generics. Haxe-style `listId` is lowered to

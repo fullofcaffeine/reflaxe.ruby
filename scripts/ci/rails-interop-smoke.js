@@ -11,6 +11,7 @@ const {
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const exampleDir = join(root, "examples", "rails_interop_app");
@@ -62,10 +63,26 @@ if (bundleProbe.status !== 0) {
   }
 }
 
-stage("request tests", () => run("bundle", ["exec", "rails", "test"], {
+const hxrubyRuntimeNotLoaded = "the generated service app/lib/railshx/generated/services/typed_stats.rb calls HXRuby.stringify but does not require the hxruby runtime, so a request that reaches it first raises NameError (uninitialized constant Services::TypedStats::HXRuby)";
+// `-v` prints one line for each test. The lane requires a passing line for
+// every test of the app, because an exit status of 0 does not prove that
+// Rails ran them (see lib/rails-test-evidence.js).
+const railsTests = stage("request tests", () => run("bundle", ["exec", "rails", "test", "-v"], {
   cwd: appDir,
+  allowFailure: true,
   env: { ...process.env, RAILS_ENV: "test" },
 }));
+requireRailsRanTests({
+  label: "rails-interop",
+  appDir,
+  output: `${railsTests.stdout}${railsTests.stderr}`,
+  // Found by haxe_ruby-z3lb.17, when this lane ran its tests for the first
+  // time. Both requests reach the same generated service.
+  knownFailures: {
+    "InteropTest#test_legacy_erb_shell_consumes_generated_haxe_service_and_partial": hxrubyRuntimeNotLoaded,
+    "InteropTest#test_haxe_shell_renders_legacy_ruby_and_erb_boundaries": hxrubyRuntimeNotLoaded,
+  },
+});
 
 function assertCompiledArtifacts() {
   // Generated RailsHx-owned output shape is covered by committed snapshots.
@@ -242,6 +259,10 @@ function expectMissingExistingTemplateFailure() {
 function materializeRailsApp() {
   copyTree(join(compiledDir, "app"), join(appDir, "app"));
   copyTree(join(exampleDir, "rails", "app"), join(appDir, "app"));
+
+  // `bundle exec rails ...` finds the app through bin/rails. Without it the
+  // command prints the `rails new` usage text, exits with 0, and does nothing.
+  writeRailsCommandFiles(appDir);
 
   writeFile("Gemfile", `source "https://rubygems.org"
 

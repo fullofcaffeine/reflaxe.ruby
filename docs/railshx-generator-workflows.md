@@ -365,6 +365,13 @@ bundle exec rake hxruby:test
 bundle exec rake hxruby:test HXRUBY_TEST_ADAPTER=rspec
 ```
 
+No app source imports a test class, so the build must name the test package.
+The `build.hxml` from `hxruby:install` has the line
+`--macro include("test_haxe")`, which compiles every test under `test_haxe/`.
+If a build file does not have this line, the compile passes, writes no test
+file, and `bin/rails test` runs nothing for the new test. `hxruby:test` prints
+the line to add when it finds such a build file.
+
 Generated RailsHx app and scaffold tests should use this Haxe-authored path by
 default. Use it when the test benefits from typed model fields, route helpers,
 request params, DeviseHx scopes, template refs, shared hooks, or other RailsHx

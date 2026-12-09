@@ -509,6 +509,10 @@ function assertGeneratedShape(out) {
     }
   }
   const authLinks = readFileSync(join(out, "app/views/auth_links/show.html.erb"), "utf8");
+  // Text contract by design: this fixture has no Rails app and no Devise
+  // bundle, so no Rails process runs the generated request test. Rails runs the
+  // same typed `signIn` lowering in the todoapp (test:rails-integration), which
+  // is where the wrong `sign_in` argument order was found.
   const authRequestTest = readFileSync(join(out, "test/generated/controllers/devise_auth_haxe_test.rb"), "utf8");
   const main = readFileSync(join(out, "app/lib/railshx/generated/main.rb"), "utf8");
   for (const expected of [
