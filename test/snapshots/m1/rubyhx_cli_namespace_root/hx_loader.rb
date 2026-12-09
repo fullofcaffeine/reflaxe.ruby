@@ -2,7 +2,6 @@
 # Loads every generated file in the order in which Haxe initializes the classes.
 # Require this file to use the output as a library.
 $LOAD_PATH.unshift(__dir__)
-require "cgi"
 require "fileutils"
 require "json"
 require "uri"
