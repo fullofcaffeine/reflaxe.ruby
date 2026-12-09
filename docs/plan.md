@@ -122,15 +122,14 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
 5. **RailsHx artifact safety `haxe_ruby-fj0j` (P0 epic, P2 items).** Migration
    names that operations define (`fj0j.33`), cascade plus SQLite rebuild
    (`fj0j.34`), `<submit text=${...}>` (`fj0j.35`), `Dynamic` in app-facing std
-   (`fj0j.8`), absolute paths in the routes manifest (`fj0j.12`), one
-   view-root resolver (`fj0j.9`).
+   (`fj0j.8`), one view-root resolver (`fj0j.9`).
 6. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The uncoupled slices
    (`0yfx.1`) are extracted, the controller lifecycle last. Next are
    declaration AST nodes (`0yfx.2`), the special-call dispatch table
    (`0yfx.3`) and template peepholes (`0yfx.4`).
-7. **Generated Ruby shape `haxe_ruby-xq5l` (P1-P2).** Namespace root and
-   usage-gated shells behind a define (`xq5l.1`), loops as `map`/`each`
-   instead of `g`/`g1` scaffolding (`xq5l.12`), private fields
+7. **Generated Ruby shape `haxe_ruby-xq5l` (P1-P2).** The namespace root and
+   usage-gated shells ship behind defines (`xq5l.1`, done in v1.34.0); making
+   them the default needs a major release (`xq5l.17`). Next: private fields
    (`xq5l.5`), two RubyHx outputs in one process (`xq5l.7`), Rails-mode output
    shape (`xq5l.9`), enum switch lowering (`xq5l.10`), reflection metadata
    only when reachable (`xq5l.3`).
