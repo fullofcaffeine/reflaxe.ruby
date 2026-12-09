@@ -1,0 +1,221 @@
+{
+  "schemaVersion": 1,
+  "format": "RHX followed by four digits. The first digit is the origin: 1 = hxruby Rake tasks and generators, 2 = RailsHx compiler and macros, 3 = Rails-level hints for plain Haxe type errors.",
+  "codes": [
+    {
+      "code": "RHX1001",
+      "name": "compiled-output-edited",
+      "origin": "hxruby",
+      "summary": "A compiled file was edited by hand. The manifest checksum no longer matches. Move the change into the Haxe source and run hxruby:compile.",
+      "pattern": "manifest output checksum drifted: (?<file>\\S+) \\(this compiled file was edited"
+    },
+    {
+      "code": "RHX1002",
+      "name": "generated-file-edited",
+      "origin": "hxruby",
+      "summary": "A generator-owned file was edited by hand. Run its generator again with --force, or remove its manifest entry and generated header to keep the edit.",
+      "pattern": "manifest output checksum drifted: (?<file>\\S+) \\(run its generator again"
+    },
+    {
+      "code": "RHX1003",
+      "name": "manifest-output-missing",
+      "origin": "hxruby",
+      "summary": "The manifest lists a generated file that is not on disk. Run hxruby:compile or hxruby:clean.",
+      "pattern": "manifest output is missing: (?<file>\\S+)"
+    },
+    {
+      "code": "RHX1004",
+      "name": "manifest-invalid",
+      "origin": "hxruby",
+      "summary": "The generated-file manifest is not valid: bad JSON, an unsupported version, or an entry with an unsafe path or a bad checksum.",
+      "pattern": "manifest \\S+ (?:root must be an object|uses unsupported version|must contain an outputs array)|manifest output entry \\d+ must be an object|manifest output path is unsafe|manifest output \\S+ must contain a lowercase SHA-256|invalid JSON in "
+    },
+    {
+      "code": "RHX1010",
+      "name": "unowned-file-refused",
+      "origin": "hxruby",
+      "summary": "A generator or Rake task refused to overwrite a file that RailsHx does not own. Keep the file, or run again with --force (FORCE=1 for a Rake task) to take ownership.",
+      "pattern": "Refusing to overwrite non-RailsHx-owned file (?<file>.+?)\\.(?: |$)"
+    },
+    {
+      "code": "RHX1011",
+      "name": "modified-output-refused",
+      "origin": "hxruby",
+      "summary": "A generator or hxruby:clean refused to replace or remove a RailsHx output that was edited by hand.",
+      "pattern": "Refusing to (?:overwrite|clean) modified RailsHx output (?<file>.+?)\\.(?: |$)"
+    },
+    {
+      "code": "RHX1012",
+      "name": "unowned-migration-refused",
+      "origin": "hxruby",
+      "summary": "The migration generator refused to replace a migration file that RailsHx does not own.",
+      "pattern": "Refusing to generate migration because (?<file>\\S+) already exists"
+    },
+    {
+      "code": "RHX1020",
+      "name": "haxe-library-missing",
+      "origin": "hxruby",
+      "summary": "The build names a Haxe library that the toolchain cannot find. The message gives the install command.",
+      "pattern": "The Haxe library \\S+ is not installed|for the library \\S+, and that file is missing|\\.hxml points at .+, and that directory does not exist|so Haxe cannot find the library "
+    },
+    {
+      "code": "RHX1021",
+      "name": "lix-shim-failed",
+      "origin": "hxruby",
+      "summary": "The lix haxe command stopped with status 244 before the compiler started. Check .haxerc and haxe_libraries/, then run lix download.",
+      "pattern": "Status 244 is from the lix `haxe` command"
+    },
+    {
+      "code": "RHX1022",
+      "name": "haxe-not-on-path",
+      "origin": "hxruby",
+      "summary": "The haxe command is not on the PATH.",
+      "pattern": "haxe is not on PATH|haxe executable is not available on PATH"
+    },
+    {
+      "code": "RHX1023",
+      "name": "build-file-missing",
+      "origin": "hxruby",
+      "summary": "The server Haxe build file (build.hxml or HXRUBY_HXML) is missing.",
+      "pattern": "server Haxe build file is missing: (?<file>\\S+)"
+    },
+    {
+      "code": "RHX1030",
+      "name": "generated-ruby-syntax-error",
+      "origin": "hxruby",
+      "summary": "ruby -c rejected a generated Ruby file. This is a compiler defect or an unchecked raw Ruby escape; fix the Haxe owner, not the generated file."
+    },
+    {
+      "code": "RHX2001",
+      "name": "requires-rails-mode",
+      "origin": "compiler",
+      "summary": "Rails artifact metadata such as @:railsRoutes needs -D reflaxe_ruby_rails in the build file."
+    },
+    {
+      "code": "RHX2002",
+      "name": "template-path-missing",
+      "origin": "compiler",
+      "summary": "@:railsTemplate needs a Rails template path string."
+    },
+    {
+      "code": "RHX2003",
+      "name": "form-field-outside-form",
+      "origin": "compiler",
+      "summary": "A form field tag is used outside <form_with> or H.formWith(...)."
+    },
+    {
+      "code": "RHX2004",
+      "name": "migration-sql-not-literal",
+      "origin": "compiler",
+      "summary": "A migration ExecuteSql or DataMigration operation needs non-empty literal up and rollback SQL strings."
+    },
+    {
+      "code": "RHX2005",
+      "name": "routes-block-empty",
+      "origin": "compiler",
+      "summary": "A @:railsRoutes routes block declares no route."
+    },
+    {
+      "code": "RHX2006",
+      "name": "test-owner-not-annotated",
+      "origin": "compiler",
+      "summary": "@:railsChannelTest or @:railsConnectionTest names a class that does not carry the required Rails metadata."
+    },
+    {
+      "code": "RHX2007",
+      "name": "not-a-view-class",
+      "origin": "compiler",
+      "summary": "Template.of, Template.layout or Component.of got something that is not a RailsHx view class reference."
+    },
+    {
+      "code": "RHX2008",
+      "name": "view-class-without-template",
+      "origin": "compiler",
+      "summary": "The view class passed to Template.of, Template.layout or Component.of has no @:railsTemplate metadata."
+    },
+    {
+      "code": "RHX2009",
+      "name": "template-locals-mismatch",
+      "origin": "compiler",
+      "summary": "The locals of a render do not match the Template<TLocals> contract of the view. The message names the missing and the undeclared locals."
+    },
+    {
+      "code": "RHX2010",
+      "name": "controller-method-missing",
+      "origin": "compiler",
+      "summary": "A controller lifecycle declaration names a method that the controller does not declare."
+    },
+    {
+      "code": "RHX2011",
+      "name": "controller-action-missing",
+      "origin": "compiler",
+      "summary": "A controller lifecycle declaration or a route names an action that the controller does not declare."
+    },
+    {
+      "code": "RHX2012",
+      "name": "job-queue-name-empty",
+      "origin": "compiler",
+      "summary": "queueAs needs a non-empty queue name."
+    },
+    {
+      "code": "RHX2020",
+      "name": "output-ownership-refused",
+      "origin": "compiler",
+      "summary": "The compiler refused to overwrite a Rails file that RailsHx does not own. Keep it Rails-owned, or compile once with the force define to take ownership."
+    },
+    {
+      "code": "RHX2021",
+      "name": "output-ownership-check-failed",
+      "origin": "compiler",
+      "summary": "The compile stopped because of one or more RHX2020 refusals. No output was written."
+    },
+    {
+      "code": "RHX3001",
+      "name": "route-helper-missing",
+      "origin": "hint",
+      "summary": "Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name."
+    },
+    {
+      "code": "RHX3002",
+      "name": "route-param-missing",
+      "origin": "hint",
+      "summary": "A route helper call does not pass a path param."
+    },
+    {
+      "code": "RHX3003",
+      "name": "route-helper-extra-argument",
+      "origin": "hint",
+      "summary": "A route helper call passes more arguments than the path has params."
+    },
+    {
+      "code": "RHX3004",
+      "name": "render-local-missing",
+      "origin": "hint",
+      "summary": "A render does not pass a local that the template requires."
+    },
+    {
+      "code": "RHX3005",
+      "name": "render-local-undeclared",
+      "origin": "hint",
+      "summary": "A render passes a local that the locals type of the template does not declare."
+    },
+    {
+      "code": "RHX3006",
+      "name": "model-attribute-unknown",
+      "origin": "hint",
+      "summary": "An attributes object (where, create, update) names a field that is not a model column."
+    },
+    {
+      "code": "RHX3007",
+      "name": "model-column-unknown",
+      "origin": "hint",
+      "summary": "A model or field reference names a column that the model does not declare."
+    },
+    {
+      "code": "RHX3008",
+      "name": "template-local-undeclared",
+      "origin": "hint",
+      "summary": "A template reads a local that its locals type does not declare."
+    }
+  ]
+}

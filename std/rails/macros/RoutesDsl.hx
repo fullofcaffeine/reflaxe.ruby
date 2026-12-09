@@ -8,6 +8,7 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
+import rails.macros.RailsDiagnosticCodes;
 
 typedef ResourceOptions = {
 	only:Array<String>,
@@ -800,8 +801,15 @@ class RoutesDsl {
 		}
 		var field = findInstanceMethodIn(classType, name);
 		if (field == null) {
-			Context.error(context + " references missing controller action \"" + name + "\". Declare a public instance method " + name + " on "
-				+ classType.name + ", or correct the name.",
+			Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CONTROLLER_ACTION_MISSING)
+				+ context
+				+ " references missing controller action \""
+				+ name
+				+ "\". Declare a public instance method "
+				+ name
+				+ " on "
+				+ classType.name
+				+ ", or correct the name.",
 				pos);
 			return;
 		}

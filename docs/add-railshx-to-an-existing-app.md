@@ -273,8 +273,8 @@ the compile stops and writes nothing. For example, in an app that has its own
 `app/controllers/home_controller.rb`, the command above prints:
 
 ```text
-src_haxe/controllers/HomeController.hx:20: lines 20-28 : RailsHx refuses to overwrite non-owned Rails artifact app/controllers/home_controller.rb. The file exists, is not listed in .railshx/manifest.json, and has no RailsHx generated header. Keep it Rails-owned and remove or rename the Haxe source that emits this path, or move/delete the file. To replace it and take RailsHx ownership, compile once with -D railshx_force_output_ownership (see docs/railshx-generated-artifact-ownership.md).
-RailsHx output ownership check failed for 1 file(s); no output was written.
+src_haxe/controllers/HomeController.hx:20: lines 20-28 : [RHX2020] RailsHx refuses to overwrite non-owned Rails artifact app/controllers/home_controller.rb. The file exists, is not listed in .railshx/manifest.json, and has no RailsHx generated header. Keep it Rails-owned and remove or rename the Haxe source that emits this path, or move/delete the file. To replace it and take RailsHx ownership, compile once with -D railshx_force_output_ownership (see docs/railshx-generated-artifact-ownership.md).
+[RHX2021] RailsHx output ownership check failed for 1 file(s); no output was written.
 ```
 
 [Generated Artifact Ownership](railshx-generated-artifact-ownership.md) gives
