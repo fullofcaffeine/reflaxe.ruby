@@ -259,6 +259,14 @@ expectIncludes(supportPolicy, "Independently released companions", "companion ow
 expectIncludes(supportPolicy, "repository-scoped `GITHUB_TOKEN`", "release authority");
 expectIncludes(dependabotConfig, "package-ecosystem: bundler", "Bundler dependency updates");
 expectIncludes(dependabotConfig, "/examples/todoapp_rails/build/rails", "Rails reference dependency updates");
+// Every ecosystem waits 14 days before it proposes a new version (haxe_ruby-99t1.14).
+{
+  const ecosystems = (dependabotConfig.match(/^\s*- package-ecosystem:/gm) || []).length;
+  const cooldowns = (dependabotConfig.match(/^\s*cooldown:\n\s*default-days: 14$/gm) || []).length;
+  if (ecosystems === 0 || cooldowns !== ecosystems) {
+    fail(`Dependabot config must give each of its ${ecosystems} ecosystems a 14-day cooldown; found ${cooldowns}.`);
+  }
+}
 expectIncludes(rubyAdvisoryCheck, 'const expectedVersion = "bundler-audit 0.9.3"', "Ruby advisory scanner pin");
 expectIncludes(rubyAdvisoryCheck, '"*Gemfile.lock"', "Ruby advisory lock inventory");
 expectIncludes(rubyAdvisoryCheck, "test/fixtures/security/vulnerable.lock", "Ruby advisory detection fixture");
