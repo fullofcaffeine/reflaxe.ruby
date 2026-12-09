@@ -10,6 +10,7 @@ require "tempfile"
 require "digest"
 require "hxruby/compile_server"
 require "hxruby/development_watcher"
+require "hxruby/haxe_libraries"
 require "hxruby/generators/adopt"
 require "hxruby/generators/app"
 require "hxruby/generators/common"
@@ -293,9 +294,32 @@ module HXRuby
       ENV.fetch("RAILS", "bin/rails")
     end
 
+    # Runs one direct `haxe` build. With plain Haxe, a `-lib` that only a
+    # `haxe_libraries/*.hxml` file can answer (the client libraries in the
+    # gem) is expanded first: see HXRuby::HaxeLibraries.
     def compile_haxe(hxml)
       env = { "HXRUBY_GEM_ROOT" => gem_root }
-      sh(env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", hxml].map(&:shellescape)).join(" "))
+      arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env))
+      command = env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", *arguments].map(&:shellescape)).join(" ")
+      sh(command) do |ok, status|
+        next if ok
+
+        explain_missing_haxe_libraries(hxml, status.exitstatus)
+        raise "Command failed with status (#{status.exitstatus}): [#{command}]"
+      end
+    end
+
+    # After a failed build, names each Haxe library that the toolchain cannot
+    # find and the command that installs it. The lix shim can stop with status
+    # 244 and no other output, so this must not depend on the compiler output.
+    def explain_missing_haxe_libraries(hxml, status)
+      environment = ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root)
+      HXRuby::HaxeLibraries.missing_library_help(hxml, root: Dir.pwd, environment: environment, status: status).each do |message|
+        warn "[hxruby] #{message}"
+      end
+    rescue StandardError
+      # The help is an addition to the build failure and must not replace it.
+      nil
     end
 
     # The compile server of the watch/dev commands for the server (Ruby)
@@ -317,7 +341,10 @@ module HXRuby
 
     def compile_haxe_through(server, hxml)
       result = server.compile
-      raise "haxe #{hxml} failed with status #{result.status}" unless result.success?
+      unless result.success?
+        explain_missing_haxe_libraries(hxml, result.status)
+        raise "haxe #{hxml} failed with status #{result.status}"
+      end
 
       result
     end

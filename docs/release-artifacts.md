@@ -107,7 +107,20 @@ ruby -rjson -rdigest -e '
 
 After verification, install locally with
 `gem install ./hxruby-${version}.gem --no-document` and
-`haxelib install ./reflaxe.ruby-${version}.zip --skip-dependencies`. The
+`haxelib install ./reflaxe.ruby-${version}.zip --skip-dependencies`.
+
+The two files together build both targets of a RailsHx app, with plain Haxe
+and with lix. The ZIP is the Haxelib package `reflaxe.ruby`, which the server
+build uses. The client libraries `railshx.client` and `genes` are not Haxelib
+packages: their sources are in the gem, and `hxruby:install` writes
+`haxe_libraries/*.hxml` files that point at the gem. lix reads those files.
+With plain Haxe, the `hxruby:*` Rake tasks read them. For lix,
+`hxruby:install` also writes `haxe_libraries/reflaxe.ruby.hxml`, which points
+at the ZIP that `haxelib install` put in `.haxelib/` of the app. Genes needs
+`helder.set` `0.3.1`, which neither file contains: `haxelib install helder.set
+0.3.1` with plain Haxe, and lix downloads it. See
+[Add RailsHx To An Existing Rails App](add-railshx-to-an-existing-app.md).
+
 The gem has no runtime dependencies, so `gem install --local` also works. Rails
 migration adoption is the one feature that needs another gem: add
 `gem "prism", "1.9.0", group: :development` to the application Gemfile before
@@ -125,6 +138,7 @@ Run the focused reproducibility and package-consumer gates with:
 npm run test:release-artifacts
 npm run test:haxelib-package
 npm run test:gem-package
+npm run test:release-consumer-install
 npm run test:public-upgrade
 ```
 
@@ -136,6 +150,15 @@ test installs the exact ZIP into an isolated repository, compiles a consumer,
 and executes its Ruby output. The gem test unpacks and installs the exact gem,
 then exercises `hxruby` and its Rails task surface. Both validate the sidecar
 and embedded manifest before consumption.
+
+The consumer-install gate uses the two files together. It builds both with
+the release builders, installs the gem and the ZIP in a Rails-shaped test
+app, runs the install generator from the installed gem, and builds the server
+target and the client target through the Rake tasks. It does this two times:
+with plain Haxe and Haxelib, and with the lix `haxe` shim. It also proves
+that a build without the installed ZIP names `reflaxe.ruby` and the install
+command. The release-contracts CI job runs it; a toolchain that cannot run
+there is an error. The gate starts no Rails process and no browser.
 
 The public-upgrade gate is intentionally one representative baseline rather
 than a version cross-product. It downloads the immutable `v0.4.0` ZIP and gem

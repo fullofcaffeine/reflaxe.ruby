@@ -147,6 +147,7 @@ module HXRuby
         scaffold.call(".haxerc", render_haxerc)
         shared.call("AGENTS.md", render_agents)
         scaffold.call(KEPT_AGENTS_RULES_PATH, render_agents) if @agents_action == :keep
+        scaffold.call("haxe_libraries/reflaxe.ruby.hxml", render_reflaxe_ruby_hxml)
         scaffold.call("haxe_libraries/railshx.client.hxml", render_railshx_client_hxml)
         scaffold.call("haxe_libraries/genes.hxml", render_genes_hxml)
         scaffold.call("haxe_libraries/helder.set.hxml", render_helder_set_hxml)
@@ -573,6 +574,27 @@ module HXRuby
           "## Scope Rule",
           "",
           "- Put future agent guidance in the narrowest inherited `AGENTS.md`: app-specific RailsHx workflow here, upstream compiler/framework rules in the `reflaxe.ruby` repo, and library-specific client/compiler guidance in the relevant dependency docs.",
+          "",
+        ].join("\n")
+      end
+
+      # For lix only. The `.haxerc` above makes `haxe_libraries/` the one
+      # library source of the lix `haxe` command, so `-lib reflaxe.ruby` needs
+      # a file here. The file points at the package that `haxelib install` put
+      # in the `.haxelib/` directory of the app; Haxelib writes each `.` of a
+      # name or a version as `,` in that path. Plain Haxe does not read this
+      # file: it asks Haxelib.
+      def render_reflaxe_ruby_hxml
+        [
+          "# For lix. Plain Haxe finds reflaxe.ruby through Haxelib and does not read this file.",
+          "# The path is the package that these commands install in the application root:",
+          "#   haxelib newrepo",
+          "#   haxelib install ./reflaxe.ruby-#{HXRuby::VERSION}.zip --skip-dependencies",
+          "# After you install another version, run `bin/rails generate hxruby:install` again.",
+          "-cp ${SCOPE_DIR}/.haxelib/reflaxe,ruby/#{HXRuby::VERSION.tr('.', ',')}/src/",
+          "-D reflaxe.ruby=#{HXRuby::VERSION}",
+          "--macro reflaxe.ruby.CompilerBootstrap.Start()",
+          "--macro reflaxe.ruby.CompilerInit.Start()",
           "",
         ].join("\n")
       end

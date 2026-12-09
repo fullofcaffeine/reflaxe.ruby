@@ -17,9 +17,15 @@ this guide quotes are from that second run.
 
 Steps 4 to 8 describe the changed install. Release `v1.27.0` does not have
 it: there, the generator stops at `app/javascript/application.js`. Use a
-release whose notes list the change. No CI job runs this path from the
-release files to a Rails request. Where a step is rough today, the guide says
-so and gives the correction that worked.
+release whose notes list the change.
+
+The first trial also found that the release files could not build the
+browser target with plain Haxe, or the server target with lix. That was
+changed too, and release `v1.27.0` does not have the change. A CI job now
+installs the two release files in a test app and builds both targets, with
+plain Haxe and with lix (`npm run test:release-consumer-install`). No CI job
+runs this path from the release files to a Rails request. Where a step is
+rough today, the guide says so and gives the correction that worked.
 
 For a new application, or to see a complete Haxe-first app, use the
 [RailsHx Skeleton And Todoapp Tutorial](railshx-skeleton-and-todoapp-tutorial.md)
@@ -33,7 +39,9 @@ You need:
   then shows as a small diff that you can read and undo.
 - Ruby 3.3, 3.4, or 4.0, and Bundler.
 - Haxe `4.3.7` with `haxelib` on your `PATH`. `haxe -version` must print
-  `4.3.7`. See [Haxe Versions](getting-started.md#haxe-versions).
+  `4.3.7`. See [Haxe Versions](getting-started.md#haxe-versions). Plain Haxe
+  and Haxe through [lix](https://github.com/lix-pm/lix.client) both work, with
+  the same steps.
 - Node.js `>= 22.14.0` on your `PATH`. The compile does not use it, but
   `hxruby:doctor` reports an error without it.
 
@@ -100,9 +108,25 @@ Expected result: `haxelib list` prints `reflaxe.ruby: [<version>]`.
 
 `haxelib newrepo` keeps the compiler in `.haxelib/` inside the application, so
 it does not change other Haxe projects on the machine. Add `.haxelib/` to
-`.gitignore`. Without `haxelib newrepo`, the install goes to your global
-Haxelib repository; that is the form in
-[Packages And Installation](packages-and-installation.md).
+`.gitignore`. Each machine that builds the app needs this step, as for the
+gem.
+
+With plain Haxe you can leave out `haxelib newrepo`. The install then goes to
+your global Haxelib repository; that is the form in
+[Packages And Installation](packages-and-installation.md). With lix, keep
+`haxelib newrepo`: the file `haxe_libraries/reflaxe.ruby.hxml` from step 4
+points at `.haxelib/` in the application.
+
+The browser target needs one more library, which neither release file
+contains. Typed controllers and views do not need it. With plain Haxe,
+install it now if you plan to write Haxe client code:
+
+```bash
+haxelib install helder.set 0.3.1
+```
+
+With lix, do nothing: lix downloads `helder.set` on the first client build.
+See [Client JavaScript And `hxruby:dev`](#client-javascript-and-hxrubydev).
 
 ## 4. Run The Install Generator
 
@@ -160,7 +184,8 @@ It writes these new files:
 | File | Purpose |
 | --- | --- |
 | `build.hxml` | The server build: `-lib reflaxe.ruby`, `-D reflaxe_ruby_rails`, `-cp src_haxe`, `-main Main`. |
-| `build-client.hxml`, `haxe_libraries/*.hxml`, `.haxerc` | The optional browser build. See [Client JavaScript And `hxruby:dev`](#client-javascript-and-hxrubydev). |
+| `build-client.hxml` | The optional browser build. See [Client JavaScript And `hxruby:dev`](#client-javascript-and-hxrubydev). |
+| `haxe_libraries/*.hxml`, `.haxerc` | Where each Haxe library is: `reflaxe.ruby` in `.haxelib/`, and the client libraries `railshx.client` and `genes` in the hxruby gem. lix reads these files. With plain Haxe, the `hxruby:*` tasks read the client library files. |
 | `src_haxe/Main.hx` | The compile entrypoint. It names each Haxe class to compile. |
 | `src_haxe/controllers/HomeController.hx`, `src_haxe/views/HomeIndexView.hx` | A starter typed controller and HHX view. The view renders inside your layout. |
 | `src_haxe/routes/Routes.hx` | The typed route helpers. Step 8 fills it from `rails routes`. |
@@ -489,34 +514,52 @@ controllers and views.
 
 `hxruby:dev`, `hxruby:start`, `hxruby:test`, `hxruby:production`,
 `hxruby:watch:all`, and `hxruby:compile:client` also compile
-`build-client.hxml`. That build names the libraries `railshx.client` and
-`genes`. They are defined by the `haxe_libraries/*.hxml` files that the
-generator wrote, and only [lix](https://github.com/lix-pm/lix.client) reads
-those files. With plain Haxe and Haxelib, as installed in this guide, each of
-those tasks stops with:
+`build-client.hxml`. That build names three libraries:
 
-```text
-Error: Cannot process [railshx.client]: Library railshx.client is not installed : run 'haxelib install railshx.client'
+| Library | Where it is | Plain Haxe | lix |
+| --- | --- | --- | --- |
+| `railshx.client` | The hxruby gem | The `hxruby:*` tasks read `haxe_libraries/railshx.client.hxml`. | lix reads the same file. |
+| `genes` | The hxruby gem | The `hxruby:*` tasks read `haxe_libraries/genes.hxml`. | lix reads the same file. |
+| `helder.set` | The Haxelib registry | `haxelib install helder.set 0.3.1` (step 3) | lix downloads it. |
+
+Compile the browser target:
+
+```bash
+bundle exec rake hxruby:compile:client
 ```
 
-Do not run that `haxelib install` command; no such package is published.
+Expected result: `app/javascript/railshx/app.js` and the modules that it
+imports, below `app/javascript/railshx/`.
 
-To use those tasks, run Haxe through lix. With lix, the `.haxerc` file that
-the generator wrote selects Haxe `4.3.7` and makes `haxe_libraries/` the only
-library source. The server build then needs one more file, which the
-generator does not write. It points at the package from step 3:
+Use the `hxruby:*` tasks for this build. They tell Haxe where the gem is.
+`haxe build-client.hxml`, run by hand with plain Haxe, stops with
+`Library railshx.client is not installed`. Do not run the `haxelib install
+railshx.client` command that the message gives; no such package is published.
+
+With lix, the `.haxerc` file that the generator wrote selects Haxe `4.3.7` and
+makes `haxe_libraries/` the only library source. The server build then uses
+`haxe_libraries/reflaxe.ruby.hxml`, which points at the package from step 3:
 
 ```hxml
-# haxe_libraries/reflaxe.ruby.hxml
 -cp ${SCOPE_DIR}/.haxelib/reflaxe,ruby/<version with commas, for example 1,27,0>/src/
 -D reflaxe.ruby=<version>
 ```
 
-With that file and the lix `haxe` on the `PATH`, `hxruby:compile` and
-`hxruby:compile:client` both passed in the trial app. This part was tested on
-one machine that already had the client dependency `helder.set` in its lix
-cache. On a new machine, `lix download` fetches it. The second run used the
-same setup, with the file pointed at the source tree and not at `.haxelib/`.
+The file has the version of the gem that wrote it. After you install a newer
+gem and ZIP, run `bin/rails generate hxruby:install` again to write it for
+the new version.
+
+If a library is missing, the task names it and gives the command. For
+example, with plain Haxe and no `helder.set`:
+
+```text
+Error: Cannot process [helder.set]: Library helder.set is not installed : run 'haxelib install helder.set'
+[hxruby] The Haxe library helder.set is not installed. Run: haxelib install helder.set 0.3.1
+```
+
+Both builds were run with plain Haxe and with lix on 2026-12-08, from release
+files that were built from the source tree. The lix run used a machine that
+already had `helder.set` in its lix cache.
 
 The install in step 4 already added the two pins to `config/importmap.rb`.
 One manual step remains, because the generator kept your `application.js`.
@@ -592,8 +635,11 @@ The next compile writes those files again.
 | `RailsHx refuses to overwrite non-owned Rails artifact ...` from the compile | A Haxe class emits a path that your app has. See step 5. |
 | `manifest output checksum drifted` or `manifest output is missing` | A compiled file or the routes extern changed outside RailsHx. For a compiled file, change the Haxe source and compile again. For `src_haxe/routes/Routes.hx`, undo the hand edit, or run `bin/rails generate hxruby:routes --force` to write it again from `rails routes`. |
 | `[hxruby:check] INFO: ... scaffolded file(s) edited ...` | Not a failure. You edited or deleted files that a generator wrote once. See step 7. |
-| `Library railshx.client is not installed` | See [Client JavaScript And `hxruby:dev`](#client-javascript-and-hxrubydev). |
-| `Library reflaxe.ruby is not installed`, or the compile stops with no message and status 244 | The `haxe` on your `PATH` does not see the package from step 3. Run `haxelib list` in the application root. If `haxe` is the lix shim, see the same section. |
+| `Library railshx.client is not installed` | You ran `haxe build-client.hxml` by hand with plain Haxe, or the gem is older than this guide. Use `bundle exec rake hxruby:compile:client`. See [Client JavaScript And `hxruby:dev`](#client-javascript-and-hxrubydev). |
+| `Library helder.set is not installed` | Run `haxelib install helder.set 0.3.1`. See step 3. |
+| `Library reflaxe.ruby is not installed` | The `haxe` on your `PATH` does not see the package from step 3. The task prints a `[hxruby]` line with the install command. Run `haxelib list` in the application root to see what is installed. |
+| The compile stops with status 244 | The lix `haxe` command stopped before the compiler started. The task prints a `[hxruby]` line that names the library. If `haxe_libraries/reflaxe.ruby.hxml` is missing, run `bin/rails generate hxruby:install`. If it points at a directory that does not exist, do step 3 again in the application root, with `haxelib newrepo`. |
+| `Refusing to overwrite non-RailsHx-owned file .../haxe_libraries/reflaxe.ruby.hxml` | You wrote that file by hand for an earlier release. Move it aside and run the install generator again. |
 | Many `warning: already initialized constant HXRuby::...` lines from a `bin/rails` or `rake` command | Noise from two copies of the runtime helpers. The command still works. |
 | A Haxe compile error with a file, a line, and a character range | Correct the first error, in the Haxe source. [Working With Coding Agents](agent-workflow.md#how-to-read-a-diagnostic) explains the format and the common slips. |
 | A Rails error or backtrace in a generated `.rb` or `.erb` file | Find the Haxe owner of that file and correct it there. See [Debugging Generated Applications](debugging.md). |

@@ -167,7 +167,10 @@ RailsHx build files, app-local Rake entrypoints, and a small typed app graph:
   `haxe_libraries/helder.set.hxml`: app-local dependency stubs for the client
   lane. `hxruby` rake tasks set `HXRUBY_GEM_ROOT`, so generated apps resolve
   RailsHx browser helpers and vendored Genes source from the installed package
-  or checkout.
+  or checkout. lix reads these files; with plain Haxe, the rake tasks expand
+  the `-lib` lines from them.
+- `haxe_libraries/reflaxe.ruby.hxml`: for lix, the location of the
+  `reflaxe.ruby` package that `haxelib install` put in `.haxelib/` of the app.
 - `lib/tasks/hxruby.rake`: app-local task bridge that loads `hxruby/tasks`.
 - `bin/railshx-dev` and `bin/railshx-prod`: developer and production wrappers.
 - `Procfile.railshx.dev`: optional process-manager entrypoint that delegates to
