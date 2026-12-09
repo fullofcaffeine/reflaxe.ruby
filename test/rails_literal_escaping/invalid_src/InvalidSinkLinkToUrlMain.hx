@@ -3,7 +3,7 @@ import views.UnsafeSinkLinkToUrlView;
 // Entry point for the negative fixture `views.UnsafeSinkLinkToUrlView`.
 class InvalidSinkLinkToUrlMain {
 	static function main():Void {
-		var view:Class<UnsafeSinkLinkToUrlView> = UnsafeSinkLinkToUrlView;
-		Sys.println(view != null);
+		// The import above compiles the view. A template class has no Ruby
+		// constant, so it is not used as a value here.
 	}
 }

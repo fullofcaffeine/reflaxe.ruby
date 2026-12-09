@@ -24,7 +24,8 @@ class ChannelMacro {
 			return fields;
 		}
 		if (classType.meta.has(":railsChannel") && findInstanceMethod(fields, "subscribed") == null) {
-			throw "@:railsChannel classes must define an instance subscribed() method.";
+			Context.error("@:railsChannel classes must define an instance subscribed() method. Add `public function subscribed():Void` to this class.",
+				classType.pos);
 		}
 		// The reference is a browser authoring surface. Keeping it out of the Ruby
 		// compiler context avoids making a JS-only ActionCable handle part of the

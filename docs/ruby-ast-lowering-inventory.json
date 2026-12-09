@@ -2173,6 +2173,15 @@
       "snippet": "entry.statements.push(RubyRawStatement(\"require_relative \\\"\""
     },
     {
+      "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::finishRailsRequires::RubyRawStatement::cf6ab92080::1",
+      "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
+      "function": "finishRailsRequires",
+      "token": "RubyRawStatement",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "nested.push(RubyRawStatement(\"require_relative \\\"\" + line + \"\\\"\"));"
+    },
+    {
       "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::lateStatements::RubyRawStatement::a57c02d43a::1",
       "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
       "function": "lateStatements",

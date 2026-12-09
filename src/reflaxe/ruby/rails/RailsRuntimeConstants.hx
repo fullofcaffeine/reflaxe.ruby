@@ -1,0 +1,145 @@
+package reflaxe.ruby.rails;
+
+#if (macro || reflaxe_runtime)
+import haxe.macro.Context;
+import haxe.macro.Expr.Position;
+import haxe.macro.Type;
+import haxe.macro.TypedExprTools;
+
+/**
+	Keeps Rails-mode output from naming a Ruby constant that no file defines.
+
+	Rails mode does not write one Ruby class per Haxe class. Two groups of
+	application classes have no constant of their own:
+
+	1. Artifact declarations. A `@:railsTemplate` class becomes ERB, a
+	   `@:railsRoutes` class becomes `config/routes.rb`, and migrations, tests,
+	   and mailer previews become files that Rails loads by path or only in
+	   the test environment. Runtime code that names such a class would raise
+	   `NameError`, so `requireConstant` reports the use at its Haxe position.
+	   Compile-time APIs such as `Template.of(ViewClass)` are macros: they
+	   consume the class before typing, and no use reaches this check.
+	   The report is a warning in major 1: apps from earlier generators hold
+	   such a use in a `Main` that never runs, and they must keep compiling.
+	   `-D reflaxe_ruby_strict_erased_values` makes it an error.
+	2. Support classes without variables whose functions are all static
+	   inline. Every call is inlined, so normally nothing names the class and
+	   Rails mode drops it. `isNamedByCode` finds the exception: code that
+	   still names the class (`var f = Util.inlineFn`, `var c = Util`). The
+	   compiler then emits the class like any other, and the constant exists.
+
+	The second answer needs every use before the first class is compiled, so
+	it reads the typed expressions of the whole build once, on first use.
+**/
+class RailsRuntimeConstants {
+	/** Turns the erased-class-value warning into a compile error. **/
+	public static inline final STRICT_DEFINE = "reflaxe_ruby_strict_erased_values";
+
+	/** Artifact metadata whose class has no Ruby constant that runtime code can name. **/
+	static final ERASED_ARTIFACTS = [
+		{meta: ":railsTemplate", becomes: "an ERB template under app/views", api: "pass the class to a typed API such as Template.of(%), or "},
+		{meta: ":railsRoutes", becomes: "config/routes.rb", api: ""},
+		{meta: ":railsMigration", becomes: "a db/migrate file that only the Rails migrator loads", api: ""},
+		{meta: ":railsTest", becomes: "a Rails test file that only the test runner loads", api: ""},
+		{meta: ":railsMailerPreview", becomes: "a mailer preview file that only Rails previews load", api: ""}
+	];
+
+	static var moduleTypes:Array<ModuleType> = [];
+	static var named:Null<Map<String, Bool>> = null;
+
+	/** Starts a build with the module types that Reflaxe compiles. **/
+	public static function reset(types:Array<ModuleType>):Void {
+		moduleTypes = types;
+		named = null;
+	}
+
+	/**
+		Reports a runtime use of a class that Rails mode compiles to an
+		artifact without a Ruby constant. `pos` is the Haxe use site.
+	**/
+	public static function requireConstant(moduleType:ModuleType, pos:Position):Void {
+		switch (moduleType) {
+			case TClassDecl(ref):
+				var type = ref.get();
+				if (type.isExtern) {
+					return;
+				}
+				for (artifact in ERASED_ARTIFACTS) {
+					if (type.meta.has(artifact.meta)) {
+						var name = typeKey(type);
+						var message = '$name cannot be used as a runtime value: RailsHx compiles a @${artifact.meta} class to ${artifact.becomes} and emits no Ruby constant for it. '
+							+ 'For a compile-time reference, '
+							+ StringTools.replace(artifact.api, "%", name)
+							+ 'declare a typed null local (var ref:Class<$name> = null). Runtime code belongs in a class that RailsHx emits.';
+						if (Context.defined(STRICT_DEFINE)) {
+							Context.error(message, pos);
+						} else {
+							Context.warning(message
+								+ ' This becomes a compile error in the next major release; define $STRICT_DEFINE to make it an error now.', pos);
+						}
+						return;
+					}
+				}
+			case _:
+		}
+	}
+
+	/**
+		True when typed code outside `type` names it: as a class value, or as
+		the owner of a static member that inlining did not remove.
+	**/
+	public static function isNamedByCode(type:ClassType):Bool {
+		if (named == null) {
+			named = collectNamed();
+		}
+		return named.exists(typeKey(type));
+	}
+
+	static function collectNamed():Map<String, Bool> {
+		var found:Map<String, Bool> = [];
+		for (moduleType in moduleTypes) {
+			switch (moduleType) {
+				case TClassDecl(ref):
+					var owner = ref.get();
+					// Extern classes have no code. Compiler source (`reflaxe.*`)
+					// is typed in a `reflaxe_runtime` build but never emitted.
+					if (owner.isExtern || RailsStdSupport.isCompilerInternalType(owner.pack)) {
+						continue;
+					}
+					var ownerKey = typeKey(owner);
+					function visit(expr:TypedExpr):Void {
+						switch (expr.expr) {
+							case TTypeExpr(TClassDecl(target)):
+								var key = typeKey(target.get());
+								// A class that only names itself is still unused.
+								if (key != ownerKey) {
+									found.set(key, true);
+								}
+							case _:
+						}
+						TypedExprTools.iter(expr, visit);
+					}
+					var fields = owner.statics.get().concat(owner.fields.get());
+					if (owner.constructor != null) {
+						fields.push(owner.constructor.get());
+					}
+					for (field in fields) {
+						var body = field.expr();
+						if (body != null) {
+							visit(body);
+						}
+					}
+					if (owner.init != null) {
+						visit(owner.init);
+					}
+				case _:
+			}
+		}
+		return found;
+	}
+
+	static function typeKey(type:ClassType):String {
+		return type.pack.concat([type.name]).join(".");
+	}
+}
+#end

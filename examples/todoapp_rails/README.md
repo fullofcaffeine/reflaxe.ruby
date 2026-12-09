@@ -57,6 +57,7 @@ read the Haxe error. The same notes sit beside the code as `Try it` comments.
 | --- | --- | --- |
 | `src/routes/AppRoutes.hx`: `to(TodosController, completd)` | `to references missing controller action "completd"` | `ActionNotFound` when the URL is requested |
 | `src/controllers/TodosController.hx`: permit `[Todo.f.title, User.f.email]` | `requirePermit field refs must belong to the same model as the typed params root` | The param is silently dropped |
+| `src/views/TodoFormView.hx`: add `<text_area name=${User.f.email}>` | `Rails form field refs must belong to the same model as the typed <form_with> scope` | Posted as `todo[email]`; strong params drop it |
 | `src/controllers/TodosController.hx`: delete the `todoCount:` render local | `renderTemplate locals do not match the Template<TLocals> contract` | `undefined local variable` when the view renders |
 | `src/shared/ChatRoomContract.hx`: return `{msg: message}` | `Object requires field message` | An error inside a background broadcast |
 | `src/views/ChatPanelView.hx`: change the `<ul id>` to `"railshx-chat-lst"` | `@:railsDomTargets could not find static id="railshx-chat-list"` | The Turbo Stream silently does nothing |
@@ -66,7 +67,6 @@ read the Haxe error. The same notes sit beside the code as `Try it` comments.
 
 Known limits, also noted beside the code:
 
-- A field ref from another model inside a scoped form (`<text_area name=${User.f.email}>` in the `Todo` form) compiles.
 - `inverseOf: "todoz"` on an association compiles.
 - Raw permit strings such as `"pasword"` compile; only field refs are checked.
 - Names that a migration defines are not compared with the model, so `Column("titel", ...)` inside `CreateTable` compiles.

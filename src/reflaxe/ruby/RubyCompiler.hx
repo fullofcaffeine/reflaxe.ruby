@@ -68,6 +68,7 @@ import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsRouteDecl;
 import reflaxe.ruby.rails.RailsRouteTarget;
+import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
 import reflaxe.ruby.rails.RailsTemplateExpressionLowering;
@@ -166,7 +167,9 @@ typedef RailsTemplateScope = {
 	localNames:Map<Int, String>,
 	localObjectNames:Map<Int, String>,
 	viewHelpers:Map<String, RailsTemplateHelper>,
-	?formBuilderName:String
+	?formBuilderName:String,
+	// Model of the enclosing typed `<form_with scope=...>`; null when untyped.
+	?formScopeModel:reflaxe.ruby.rails.RailsFormScopePolicy.RailsFormScopeModel
 }
 
 typedef RailsTemplateHelper = {
@@ -265,6 +268,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	// Reflaxe calls this once per build, before any type is compiled.
 	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
 		RubyStaticInitOrder.reset(moduleTypes);
+		RailsRuntimeConstants.reset(moduleTypes);
 		return moduleTypes;
 	}
 
@@ -372,7 +376,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	override public function onCompileEnd():Void {
 		if (!buildContext.railsMode) {
 			writeRuntimeAndRunner([]);
+			return;
 		}
+		// Rails mode prints the class files before `finalizeRailsStdSupport`
+		// runs, so the typed requires of the application classes are written here.
+		RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom, {
+			enumPath: (pack, name) -> RailsStdSupport.isStdRubyType(pack, name) ? null : rubyPathOf(pack, name),
+			relative: relativeRequirePath
+		});
 	}
 
 	/** Rails mode calls this after std pruning, which settles the runtime needs and the std load order. **/
@@ -513,8 +524,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			requireRegistry.addRequire("active_support/concern");
 			moduleRequires.addRequire("active_support/concern");
 		}
-		addHaxeHierarchyRequires(moduleRequires, classType);
-		addStaticVarInitializerRequires(moduleRequires, classType, varFields, !buildContext.railsMode);
+		var typedRequires = RubyStaticInitOrder.usesTypedRequires(classType, !buildContext.railsMode);
+		// A Rails application class gets its hierarchy requires from the recorded output paths.
+		if (!buildContext.railsMode || !typedRequires) {
+			addHaxeHierarchyRequires(moduleRequires, classType);
+		} else {
+			RubyStaticInitOrder.checkRailsLoadCycle(classType);
+		}
+		addStaticVarInitializerRequires(moduleRequires, classType, varFields, typedRequires);
 		var staticInit = RubyStaticInitOrder.placement(classType, !buildContext.railsMode);
 		var lateInits:Null<Array<String>> = staticInit == Inline ? null : [];
 		var hxrubyCallsBefore = hxrubyCallCount;
@@ -709,8 +726,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	// The untyped guess remains for Rails output and for an initializer that
-	// has no typed expression; RubyStaticInitOrder owns the typed requires.
+	// The untyped guess remains for a compiled std type in Rails output and for
+	// an initializer that has no typed expression; RubyStaticInitOrder owns the
+	// typed requires.
 	static function addStaticVarInitializerRequires(moduleRequires:RequireRegistry, classType:ClassType, varFields:Array<ClassVarData>, typed:Bool):Void {
 		for (field in varFields) {
 			if (field.isStatic && !(typed && field.field.expr() != null)) {
@@ -1429,7 +1447,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// Std candidates are pruned by reference instead, so an interface such as
 		// haxe.IMap survives. Other std classes here are the erased `rails.*` facades.
 		var std = RailsStdSupport.isStdRubyType(classType.pack, classType.name);
-		return !railsStdSupport.isolating && (std || RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields));
+		// An inline-only class that code still names keeps its constant.
+		return !railsStdSupport.isolating
+			&& (std
+				|| (RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields) && !RailsRuntimeConstants.isNamedByCode(classType)));
 	}
 
 	static function isRailsArtifactType(classType:ClassType):Bool {
@@ -1514,10 +1535,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return plan.outputs;
 	}
 
-	function setRubyOutputPath(pack:Array<String>, typeName:String, constantPath:String, pos:haxe.macro.Expr.Position):Void {
+	function setRubyOutputPath(pack:Array<String>, typeName:String, constantPath:String, pos:haxe.macro.Expr.Position):String {
 		setOutputFileName(RubyOutputLayout.outputFileName(pack, typeName));
 		setOutputFileDir(outputRelativeDir(RubyNaming.fileDir(pack), !RailsStdSupport.isStdRubyType(pack, typeName)));
-		RubyOutputLayout.claim(rememberRubyPath(pack, typeName), constantPath, fullTypeName(pack, typeName), pos);
+		var path = rememberRubyPath(pack, typeName);
+		RubyOutputLayout.claim(path, constantPath, fullTypeName(pack, typeName), pos);
+		return path;
 	}
 
 	function setRubyOutputPathForClass(classType:ClassType):Void {
@@ -1526,9 +1549,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			setRubyOutputFilePath(railsNativePath, true);
 			RubyOutputLayout.claim(railsNativePath, rubyClassConstantPath(classType), fullTypeName(classType.pack, classType.name), classType.pos,
 				RailsArtifactNamespace.collisionWayOut(railsNativeRoot(classType) ?? "channels"));
-			return;
 		}
-		setRubyOutputPath(classType.pack, classType.name, rubyClassConstantPath(classType), classType.pos);
+		var path = railsNativePath ?? setRubyOutputPath(classType.pack, classType.name, rubyClassConstantPath(classType), classType.pos);
+		// A compiled std type is not recorded: std files load first, from their own root.
+		if (buildContext.railsMode && !railsStdSupport.isolating) {
+			RubyStaticInitOrder.recordOutput(classType, path, railsNativePath != null);
+		}
 	}
 
 	function setRubyOutputFilePath(path:String, appOwned:Bool):Void {
@@ -1555,6 +1581,20 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var path = RubyOutputLayout.outputFileName(pack, typeName) + ".rb";
 		var dir = outputRelativeDir(RubyNaming.fileDir(pack), !RailsStdSupport.isStdRubyType(pack, typeName));
 		return dir != null && dir != "" ? dir + "/" + path : path;
+	}
+
+	/**
+		The list for the late static initializers of a Rails artifact class, or
+		null when they stay inline. An initializer that calls a method of its
+		own class runs below the methods (`RubyStaticInitOrder.placement`).
+	**/
+	static function railsArtifactLateInits(classType:ClassType):Null<Array<String>> {
+		return RubyStaticInitOrder.placement(classType, false) == Inline ? null : [];
+	}
+
+	static function railsArtifactLateInitLines(classType:ClassType, lateInits:Null<Array<String>>):Array<String> {
+		return lateInits == null ? [] : renderStatements(RubyStaticInitOrder.lateStatements(classType, rubyClassConstantPath(classType),
+			RubyStaticInitOrder.placement(classType, false), lateInits));
 	}
 
 	function rememberRubyPathFromPath(path:String, appOwned:Bool):Void {
@@ -1670,11 +1710,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsControllerLifecycleLines(classType, varFields));
 		body = body.concat(railsControllerFilterLines(funcFields));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
 			if (isRailsControllerLifecycleField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1682,6 +1723,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails controller generated by reflaxe.ruby");
 		}
@@ -1712,11 +1754,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
 			if (hasMeta(field.field.meta, ":rubyExternStub")) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1724,6 +1767,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails mailer generated by reflaxe.ruby");
 		}
@@ -1754,11 +1798,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsJobLifecycleLines(varFields));
 		body = body.concat(railsJobMetadataLines(classType));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
 			if (isRailsJobLifecycleField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1766,6 +1811,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails job generated by reflaxe.ruby");
 		}
@@ -1794,8 +1840,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1803,6 +1850,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails ActionCable channel generated by reflaxe.ruby");
 		}
@@ -1832,11 +1880,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsCableConnectionIdentifierLines(classType, varFields));
+		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
 			if (isRailsCableConnectionInternalField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field)]));
+			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
 		for (field in funcFields) {
 			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
@@ -1844,6 +1893,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
+		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
 		if (body.length == 0) {
 			body.push("# Rails ActionCable connection generated by reflaxe.ruby");
 		}
@@ -2653,6 +2703,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function compileRailsModelImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>,
 			moduleRequires:RequireRegistry):RubyFile {
+		reflaxe.ruby.rails.RailsAssociationValidator.validateModel(classType);
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		var tableName = railsModelTableName(classType);
@@ -3117,6 +3168,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(target, access):
 				RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access));
 			case TTypeExpr(moduleType):
+				if (activeBuildContext.railsMode) {
+					RailsRuntimeConstants.requireConstant(moduleType, expr.pos);
+				}
 				RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));
 			case TIdent(name):
 				unsupportedTypedValueExpr(expr, "TIdent", "unconsumed compiler identifier `" + name + "`");
@@ -11972,6 +12026,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		helperArgs = helperArgs.concat(lowerTemplateHelperAttrs(attrs, scope));
 		var formScope = cloneTemplateScope(scope);
 		formScope.formBuilderName = formVar;
+		// Always assigned: a nested form with a literal scope must not inherit
+		// the model of an outer typed form.
+		formScope.formScopeModel = reflaxe.ruby.rails.RailsFormScopePolicy.scopeModel(scopeExpr);
 		var out = "<%= form_with " + helperArgs.join(", ") + " do |" + formVar + "| %>";
 		for (child in expectTemplateArray(childrenExpr, "HtmlNode.FormWith children must be an array literal.")) {
 			out += lowerTemplateNode(child, formScope);
@@ -11984,7 +12041,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return "<%= "
 			+ form
 			+ ".hidden_field "
-			+ rubySymbolLiteral(expectTemplateFieldName(name, "H.hiddenField name must be a string literal or RailsHx model field ref."))
+			+ rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.hiddenField name must be a string literal or RailsHx model field ref."))
 			+ ", value: "
 			+ printTemplateExpr(value, scope)
 			+ " %>";
@@ -11993,7 +12050,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormLabel(name:TypedExpr, text:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.label name must be a string literal or RailsHx model field ref.")),
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.label name must be a string literal or RailsHx model field ref.")),
 			printTemplateExpr(text, scope)
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".label " + args.join(", ") + " %>";
@@ -12002,7 +12059,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormTextField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.textField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.textField name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".text_field " + args.join(", ") + " %>";
 	}
@@ -12010,7 +12067,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormSearchField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.searchField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.searchField name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".search_field " + args.join(", ") + " %>";
 	}
@@ -12018,7 +12075,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormEmailField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.emailField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.emailField name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".email_field " + args.join(", ") + " %>";
 	}
@@ -12026,7 +12083,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormPasswordField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.passwordField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.passwordField name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".password_field " + args.join(", ") + " %>";
 	}
@@ -12034,7 +12091,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormFileField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.fileField name must be a string literal, RailsHx model field ref, or RailsHx attachment ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope,
+				"H.fileField name must be a string literal, RailsHx model field ref, or RailsHx attachment ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".file_field " + args.join(", ") + " %>";
 	}
@@ -12042,7 +12100,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormTextArea(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.textArea name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.textArea name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".text_area " + args.join(", ") + " %>";
 	}
@@ -12050,7 +12108,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function lowerTemplateFormCheckBox(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.checkBox name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.checkBox name must be a string literal or RailsHx model field ref."))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
 		return "<%= " + form + ".check_box " + args.join(", ") + " %>";
 	}
@@ -12059,7 +12117,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var form = requireFormBuilder(scope, name);
 		var selectAttrs = lowerTemplateSelectAttrs(attrs, scope);
 		var args = [
-			rubySymbolLiteral(expectTemplateFieldName(name, "H.select name must be a string literal or RailsHx model field ref.")),
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.select name must be a string literal or RailsHx model field ref.")),
 			lowerTemplateSelectOptions(options, scope)
 		];
 		if (selectAttrs.options.length > 0 || selectAttrs.html.length > 0) {
@@ -12174,7 +12232,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function lowerTemplateFormFieldErrors(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
-		var fieldName = rubySymbolLiteral(expectTemplateFieldName(name, "H.fieldErrors name must be a string literal or RailsHx model field ref."));
+		var fieldName = rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.fieldErrors name must be a string literal or RailsHx model field ref."));
 		var attrText = [
 			for (attr in expectTemplateArray(attrs, "HtmlNode.FormFieldErrors attrs must be an array literal."))
 				lowerTemplateAttr(attr, scope)
@@ -13045,7 +13103,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			localNames: localNames,
 			localObjectNames: localObjectNames,
 			viewHelpers: scope.viewHelpers,
-			formBuilderName: scope.formBuilderName
+			formBuilderName: scope.formBuilderName,
+			formScopeModel: scope.formScopeModel
 		};
 	}
 
@@ -13112,6 +13171,17 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 		}
 		return null;
+	}
+
+	/**
+		Field name of a form-builder tag. Besides resolving the Rails name, it
+		rejects a model field ref that does not belong to the model of the
+		enclosing typed `<form_with>` scope (`RailsFormScopePolicy`).
+	**/
+	static function expectTemplateFormFieldName(expr:TypedExpr, scope:RailsTemplateScope, message:String):String {
+		var fieldName = expectTemplateFieldName(expr, message);
+		reflaxe.ruby.rails.RailsFormScopePolicy.checkFieldRef(scope.formScopeModel, expr, fieldName);
+		return fieldName;
 	}
 
 	static function expectTemplateFieldName(expr:TypedExpr, message:String):String {

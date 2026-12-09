@@ -50,7 +50,7 @@ writeFileSync(join(outputDir, "src_haxe", "Main.hx"), [
   "\tstatic function main() {",
   "\t\tvar todo:Todo = null;",
   "\t\tvar user:User = null;",
-  "\t\tvar migration:Class<CreateTodos> = CreateTodos;",
+  "\t\tvar migration:Class<CreateTodos> = null;",
   "\t\tSys.println(todo == null && user == null && migration != null);",
   "\t}",
   "}",
