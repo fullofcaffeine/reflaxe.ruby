@@ -148,16 +148,24 @@ class RailsOutputOwnership {
 				continue;
 			}
 			if (force) {
-				Context.warning('RailsHx takes ownership of existing Rails artifact ${entry.output} because -D ${FORCE_DEFINE} is set; its previous content is replaced.',
+				Context.warning("RailsHx takes ownership of existing Rails artifact " + entry.output + " because -D " + FORCE_DEFINE
+					+ " is set; its previous content is replaced.",
 					entry.pos);
 				continue;
 			}
 			refused++;
-			Context.reportError('RailsHx refuses to overwrite non-owned Rails artifact ${entry.output}. The file exists, is not listed in ${MANIFEST_PATH}, and has no RailsHx generated header. Keep it Rails-owned and remove or rename the Haxe source that emits this path, or move/delete the file. To replace it and take RailsHx ownership, compile once with -D ${FORCE_DEFINE} (see docs/railshx-generated-artifact-ownership.md).',
+			Context.reportError("RailsHx refuses to overwrite non-owned Rails artifact "
+				+ entry.output
+				+ ". The file exists, is not listed in "
+				+ MANIFEST_PATH
+				+
+				", and has no RailsHx generated header. Keep it Rails-owned and remove or rename the Haxe source that emits this path, or move/delete the file. To replace it and take RailsHx ownership, compile once with -D "
+				+ FORCE_DEFINE
+				+ " (see docs/railshx-generated-artifact-ownership.md).",
 				entry.pos);
 		}
 		if (refused > 0) {
-			Context.fatalError('RailsHx output ownership check failed for ${refused} file(s); no output was written.', fallbackPos);
+			Context.fatalError("RailsHx output ownership check failed for " + refused + " file(s); no output was written.", fallbackPos);
 		}
 
 		return renderManifest(previous, outputs);
@@ -194,7 +202,7 @@ class RailsOutputOwnership {
 			try {
 				canonicalRoot = Path.normalize(FileSystem.fullPath(outputRoot));
 			} catch (error:haxe.Exception) {
-				Context.fatalError('reflaxe.ruby cannot resolve the output root ${outputRoot}: ${error.message}', fallbackPos);
+				Context.fatalError("reflaxe.ruby cannot resolve the output root " + outputRoot + ": " + error.message, fallbackPos);
 			}
 		}
 
@@ -227,11 +235,21 @@ class RailsOutputOwnership {
 				continue;
 			}
 			refused++;
-			Context.reportError('reflaxe.ruby refuses to ${check.action} ${check.output} in ${outputRoot}: ${problem}. Generated output must stay inside the output root. Remove the link, or change the Haxe source that emits this path. -D ${FORCE_DEFINE} does not bypass this check.',
+			Context.reportError("reflaxe.ruby refuses to "
+				+ check.action
+				+ " "
+				+ check.output
+				+ " in "
+				+ outputRoot
+				+ ": "
+				+ problem
+				+ ". Generated output must stay inside the output root. Remove the link, or change the Haxe source that emits this path. -D "
+				+ FORCE_DEFINE
+				+ " does not bypass this check.",
 				check.pos);
 		}
 		if (refused > 0) {
-			Context.fatalError('Output containment check failed for ${refused} path(s); no output was written.', fallbackPos);
+			Context.fatalError("Output containment check failed for " + refused + " path(s); no output was written.", fallbackPos);
 		}
 	}
 
@@ -261,24 +279,24 @@ class RailsOutputOwnership {
 				current = known;
 				continue;
 			}
-			var label = isLeaf ? "the path" : 'its parent directory ${segments.slice(0, index + 1).join("/")}';
+			var label = isLeaf ? "the path" : "its parent directory " + segments.slice(0, index + 1).join("/");
 			if (!FileSystem.exists(next)) {
 				// `exists` follows links, so a dangling link looks absent. The
 				// directory listing still shows its name.
-				return directoryLists(current, segment) ? '${label} is a dangling symbolic link' : null;
+				return directoryLists(current, segment) ? "" + label + " is a dangling symbolic link" : null;
 			}
 			var resolved:String;
 			try {
 				resolved = Path.normalize(FileSystem.fullPath(next));
 			} catch (error:haxe.Exception) {
-				return '${label} cannot be resolved (${error.message})';
+				return "" + label + " cannot be resolved (" + error.message + ")";
 			}
 			// A difference in letter case only is the same directory entry on a
 			// case-insensitive file system (macOS, Windows), not a link. On a
 			// case-sensitive one it can only be a link to a sibling in the same
 			// directory, which stays inside the root.
 			if (resolved != next && resolved.toLowerCase() != next.toLowerCase()) {
-				return '${label} is a symbolic link to ${resolved}';
+				return "" + label + " is a symbolic link to " + resolved;
 			}
 			if (!isLeaf) {
 				resolvedDirectories.set(next, resolved);
@@ -358,18 +376,18 @@ class RailsOutputOwnership {
 		try {
 			parsed = haxe.Json.parse(File.getContent(manifestPath));
 		} catch (error:haxe.Exception) {
-			Context.fatalError('Invalid RailsHx manifest ${manifestPath}: ${error.message}', pos);
+			Context.fatalError("Invalid RailsHx manifest " + manifestPath + ": " + error.message, pos);
 		}
 		if (parsed == null || !Std.isOfType(parsed.outputs, Array)) {
-			Context.fatalError('Invalid RailsHx manifest ${manifestPath}: expected an object with an outputs array.', pos);
+			Context.fatalError("Invalid RailsHx manifest " + manifestPath + ": expected an object with an outputs array.", pos);
 		}
 		if (parsed.version != MANIFEST_VERSION) {
-			Context.fatalError('Unsupported RailsHx manifest version in ${manifestPath}; this compiler supports version ${MANIFEST_VERSION}.', pos);
+			Context.fatalError("Unsupported RailsHx manifest version in " + manifestPath + "; this compiler supports version " + MANIFEST_VERSION + ".", pos);
 		}
 		var outputs:Array<OwnershipManifestOutput> = [];
 		for (entry in parsed.outputs) {
 			if (entry == null || !Std.isOfType(entry.output, String) || !Std.isOfType(entry.sha256, String)) {
-				Context.fatalError('Invalid RailsHx manifest ${manifestPath}: every output needs a string output and sha256.', pos);
+				Context.fatalError("Invalid RailsHx manifest " + manifestPath + ": every output needs a string output and sha256.", pos);
 			}
 			outputs.push({
 				output: entry.output,
