@@ -15,6 +15,10 @@ const collisionSourceDir = join(root, "test", ".generated", "routes_dsl_collisio
 const collisionOutputDir = join(root, "test", ".generated", "routes_dsl_collision_out");
 const duplicateRoutesSourceDir = join(root, "test", ".generated", "routes_dsl_duplicate_src");
 const duplicateRoutesOutputDir = join(root, "test", ".generated", "routes_dsl_duplicate_out");
+// A working directory that does not contain the route source, like an app that
+// compiles shared Haxe sources from a sibling directory.
+const foreignCwd = join(root, "test", ".generated", "routes_dsl_foreign_cwd");
+const foreignCwdOutputDir = join(foreignCwd, "out");
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(sourceDir, { force: true, recursive: true });
@@ -26,6 +30,7 @@ rmSync(collisionSourceDir, { force: true, recursive: true });
 rmSync(collisionOutputDir, { force: true, recursive: true });
 rmSync(duplicateRoutesSourceDir, { force: true, recursive: true });
 rmSync(duplicateRoutesOutputDir, { force: true, recursive: true });
+rmSync(foreignCwd, { force: true, recursive: true });
 
 writeValidFixture();
 compileWithFirstAvailableReflaxe(sourceDir, outputDir, "RouteDslSmokeMain");
@@ -35,6 +40,20 @@ compileWithFirstAvailableReflaxe(sourceDir, outputDir, "RouteDslSmokeMain");
 
 const routes = readFileSync(join(outputDir, "config", "routes.rb"), "utf8");
 const routeManifest = JSON.parse(readFileSync(join(outputDir, ".railshx", "routes.haxe.json"), "utf8"));
+
+// The route manifest is a committed review artifact: its source positions must
+// not carry the machine-local checkout path, even when the compiler runs from a
+// directory that does not contain the source (haxe_ruby-fj0j.12).
+mkdirSync(foreignCwd, { recursive: true });
+compileWithFirstAvailableReflaxe(sourceDir, foreignCwdOutputDir, "RouteDslSmokeMain", false, [], foreignCwd);
+const foreignCwdManifestText = readFileSync(join(foreignCwdOutputDir, ".railshx", "routes.haxe.json"), "utf8");
+const foreignCwdPositions = JSON.parse(foreignCwdManifestText).declarations.map((declaration) => declaration.position);
+const badForeignCwdPositions = foreignCwdPositions.filter((position) => !/^routes\/AppRoutes\.hx:\d+-\d+$/.test(position));
+if (foreignCwdPositions.length === 0 || badForeignCwdPositions.length > 0 || foreignCwdManifestText.includes(root)) {
+  console.error("[routes-dsl] Expected class-path-relative route positions when compiling outside the source tree.");
+  console.error(badForeignCwdPositions.join("\n"));
+  process.exit(1);
+}
 const ownershipManifest = JSON.parse(readFileSync(join(outputDir, ".railshx", "manifest.json"), "utf8"));
 run("ruby", ["-c", join(outputDir, "config", "routes.rb")]);
 if (routeManifest.source !== "routes.AppRoutes" || routeManifest.class !== "routes.AppRoutes" || routeManifest.output !== "config/routes.rb") {
@@ -1173,7 +1192,7 @@ function expectInvalidRouteDslFailure(name, appRoutesLines, expectedError) {
   }
 }
 
-function compileWithFirstAvailableReflaxe(source, output, main, allowFailure = false, extraDefines = []) {
+function compileWithFirstAvailableReflaxe(source, output, main, allowFailure = false, extraDefines = [], cwd = root) {
   let sawCandidate = false;
   let lastResult = null;
   for (const reflaxeSrc of reflaxeCandidates) {
@@ -1202,7 +1221,7 @@ function compileWithFirstAvailableReflaxe(source, output, main, allowFailure = f
       "-main",
       main,
     ];
-    const result = run("haxe", args, { allowFailure });
+    const result = run("haxe", args, { allowFailure, cwd });
     lastResult = result;
     if (allowFailure || result.status === 0) {
       return result;
@@ -1217,7 +1236,7 @@ function compileWithFirstAvailableReflaxe(source, output, main, allowFailure = f
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
-    cwd: root,
+    cwd: options.cwd ?? root,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
