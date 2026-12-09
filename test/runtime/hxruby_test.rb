@@ -3,6 +3,7 @@
 ENV["MT_NO_PLUGINS"] = "1"
 
 require "minitest/autorun"
+require "pathname"
 require_relative "../../runtime/hxruby/core"
 require_relative "../../runtime/hxruby/data_define"
 require_relative "../../runtime/hxruby/hx_exception"
@@ -97,6 +98,45 @@ module TestHaxeNamedEnum
 
   def self.__hx_constructs
     []
+  end
+end
+
+# Compiled Haxe classes that extend a Ruby class or include a Ruby module that
+# defines `to_s`, and one that declares `to_s` itself through
+# `@:native("to_s")` on its `toString`.
+class TestHaxePath < Pathname
+  def self.__hx_name
+    "pkg.HaxePath"
+  end
+end
+
+class TestHaxeError < StandardError
+  def self.__hx_name
+    "pkg.HaxeError"
+  end
+end
+
+module TestRubyLabel
+  def to_s
+    "label"
+  end
+end
+
+class TestHaxeLabeled
+  include TestRubyLabel
+
+  def self.__hx_name
+    "pkg.Labeled"
+  end
+end
+
+class TestHaxeNativeNamedToS
+  def self.__hx_name
+    "pkg.NativeNamed"
+  end
+
+  def to_s
+    "renamed"
   end
 end
 
@@ -304,6 +344,19 @@ class HXRubyRuntimeTest < Minitest::Test
     # A Ruby class and a Ruby object without a Haxe name keep their Ruby text.
     assert_equal "Comparable", HXRuby.stringify(Comparable)
     assert_equal "sym", HXRuby.stringify(:sym)
+  end
+
+  # The Haxe name replaces only Ruby's default object text. A `to_s` from a Ruby
+  # superclass or mixin of a Haxe class is Ruby-owned text and stays; a `to_s`
+  # that the Haxe class declares (`@:native("to_s")`) is not a `toString`.
+  def test_stringify_keeps_the_to_s_of_a_ruby_ancestor
+    assert_equal "a/b", HXRuby.stringify(Pathname.new("a/b"))
+    assert_equal "a/b", HXRuby.stringify(TestHaxePath.new("a/b"))
+    assert_equal "[a/b]", HXRuby.stringify([TestHaxePath.new("a/b")])
+    assert_equal "failed", HXRuby.stringify(TestHaxeError.new("failed"))
+    assert_equal "label", HXRuby.stringify(TestHaxeLabeled.new)
+    assert_equal "pkg.NativeNamed", HXRuby.stringify(TestHaxeNativeNamedToS.new)
+    assert_match(/\A#<Object:0x\h+>\z/, HXRuby.stringify(Object.new))
   end
 
   def test_json_prepare_writes_haxe_float_text

@@ -432,6 +432,14 @@ Ruby keeps its own text where Ruby owns the value or the call:
 - A Ruby object that has no Haxe class (an extern, a Rails model, a `Time`)
   prints with its own `to_s`. A Ruby class or module that has no Haxe name
   prints its Ruby name.
+- A Haxe class without `toString` that extends a Ruby class, or includes a
+  Ruby module, that defines `to_s` prints with that `to_s`: a Haxe subclass of
+  `ruby.Pathname` prints its path, and a Haxe subclass of `ruby.StandardError`
+  prints its message. The Haxe name replaces only Ruby's default object text
+  (`#<Pack::Name:0x...>`, from `to_s` of `Object` or `Kernel`). A `to_s` that a
+  Haxe class declares with `@:native("to_s")` on its `toString` does not
+  count: the rename hides `toString` from `Std.string`, as on the
+  interpreter, so the instance prints its Haxe name.
 - A direct Ruby call prints Ruby text: `ruby.Kernel.puts(1.0)` prints `1.0`.
 - An HHX template is Rails output. A template expression becomes ERB
   `<%= value %>`, and `Std.string(value)` inside a template becomes
@@ -461,8 +469,9 @@ replacement). One conversion is different between the profiles:
   profiles, because Ruby would join `1.0` or inspect text.
 
 The differential fixtures `float_to_string`, `area_num_gaps`,
-`anon_to_string`, `area_map_gaps`, and `std_string_values` check the Haxe text
-against the interpreter in both profiles. `array_join_null_profile` checks the
+`anon_to_string`, `area_map_gaps`, `std_string_values`, and
+`std_string_class_instances` check the Haxe text against the interpreter in
+both profiles. `array_join_null_profile` checks the
 `Array.join` difference.
 
 ## Why There Is No `metal` Profile
