@@ -73,9 +73,13 @@ In flight on 2026-12-09 (each with its bead; merge as CI turns green):
 
 | Area | Work | Beads |
 | --- | --- | --- |
-| Adoption | Gem loads the HXRuby runtime once: no constant warnings (#124) | `d4ue.8` |
 | Adoption | Type an existing Rails model without rewriting `app/models/*.rb` | `5ef1.30` |
+| Adoption | Route tasks honour `FORCE=1`; `hxruby:check` keeps hand edits; clean forgets cleaned paths | `5ef1.31` |
 | Examples | Todoapp validation UX: model-backed form, 422 re-render, `priority` | `5ef1.21` |
+| Decomposition | Routes and declaration DSLs out of `RubyCompiler.hx` | `0yfx.1` |
+
+The gem now loads the HXRuby runtime once, so `bin/rails` and `rake` print no
+constant warnings (#124, `d4ue.8`, v1.28.3).
 
 ## Next
 
@@ -92,12 +96,12 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    managed-server follow-ups (`o91i.13`), the stage benchmark (`o91i.5`), then
    `o91i.14`, `o91i.16`, `o91i.6`. Guard regressions with counters and broad
    caps, not tight timing gates.
-3. **Adoption and authoring quality `haxe_ruby-5ef1` (P2).** The generator gaps
-   found while re-running the existing-app guide (`5ef1.31`), Rails hints on
+3. **Adoption and authoring quality `haxe_ruby-5ef1` (P2).** Rails hints on
    raw type errors (`5ef1.15`), JSON diagnostics and codes (`5ef1.16`),
    enum-backed columns (`5ef1.18`), typed association traversal (`5ef1.22`),
    namespaced Rails apps (`5ef1.8`, `5ef1.9`), redundant `Template.of`
-   ascriptions (`5ef1.26`), then the P3 breadth items.
+   ascriptions (`5ef1.26`), Rails-owned model follow-ups (`5ef1.32`), then the
+   P3 breadth items.
 4. **Examples and docs `haxe_ruby-z3lb` (P1-P2, owner goal).** Merge the
    overlapping interop examples (`z3lb.13`), example test hygiene (`z3lb.14`),
    the Gemfile line for release consumers (`z3lb.16`), a diagnostic catalogue
