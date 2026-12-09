@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } = require("node:fs");
-const { dirname, join, resolve } = require("node:path");
+const { dirname, join, resolve, relative } = require("node:path");
 const { spawnSync } = require("node:child_process");
 
 const root = resolve(__dirname, "..", "..");
@@ -50,12 +50,38 @@ if (compile.status !== 0) {
   process.exit(compile.status ?? 1);
 }
 
+// The compiled tool gets its own copy of the HXRuby runtime. The gem already
+// loads runtime/hxruby/core.rb, so the committed copy is a shim that requires
+// the gem's file: two copies would define every runtime constant twice. The
+// shim is only correct while the compiled copy equals the gem's runtime.
+const sharedRuntime = {
+  "hxruby/core.rb": {
+    runtime: join(root, "runtime", "hxruby", "core.rb"),
+    shimLine: 'require_relative "../../../core"',
+  },
+};
+
 for (const relativePath of trackedFiles) {
   const compiled = join(outputDir, relativePath);
   const committed = join(generatedRoot, relativePath);
   if (!existsSync(compiled)) {
     console.error(`Route parity dogfood compile did not produce ${relativePath}`);
     process.exit(1);
+  }
+
+  const shared = sharedRuntime[relativePath];
+  if (shared) {
+    if (readFileSync(compiled, "utf8") !== readFileSync(shared.runtime, "utf8")) {
+      console.error(`The route parity tool's compiled ${relativePath} differs from ${relative(root, shared.runtime)}.`);
+      console.error("The committed shim loads the gem's runtime instead of the compiled copy, so the two must stay identical.");
+      process.exit(1);
+    }
+    const shim = existsSync(committed) ? readFileSync(committed, "utf8") : "";
+    if (!shim.split("\n").includes(shared.shimLine) || /^\s*(module|class)\s/m.test(shim)) {
+      console.error(`Committed ${relativePath} must be a shim that only requires the gem's runtime (${shared.shimLine}).`);
+      process.exit(1);
+    }
+    continue;
   }
 
   if (update) {
