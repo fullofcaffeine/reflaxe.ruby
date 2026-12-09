@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 
-const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
-const { dirname, join, resolve } = require("node:path");
+const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
+const { dirname, join, relative, resolve, sep } = require("node:path");
 const { reflaxeCandidates, spawnBounded } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const update = process.env.UPDATE_SNAPSHOTS === "1";
 
 const cases = [
+  // The smallest program. It pins the three files every pure-Ruby output has.
+  { name: "hello_world", files: ["main.rb", "hx_loader.rb", "run.rb"] },
   { name: "core_subset", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "class_members", files: ["hxruby/core.rb", "counter.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "lambda_values", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
@@ -517,6 +519,17 @@ const tasks = [
   ...routeGeneratorCases.map((testCase) => ({ testCase, produce: runRouteGeneratorCase })),
 ];
 
+const snapshotRoot = join(root, "test", "snapshots", "m1");
+
+// Snapshot directories that another gate compares. This harness does not read
+// them; it names the owner so that a directory without any owner fails.
+const externalSnapshotOwners = {
+  rails_adopt_devise: "scripts/ci/rails-adopt-generator-smoke.js",
+  rails_adopt_gem: "scripts/ci/rails-adopt-generator-smoke.js",
+  rails_adopt_rbs: "scripts/ci/rails-adopt-generator-smoke.js",
+  rbs_generator: "scripts/ci/rbs-generator-smoke.js",
+};
+
 main().catch((error) => {
   console.error(error);
   process.exit(1);
@@ -550,12 +563,63 @@ async function main() {
   for (const failure of failed) {
     console.error(failure.message);
   }
+  const unlisted = unlistedSnapshotFiles();
+  if (unlisted.length > 0) {
+    console.error(
+      `[snapshots] ${unlisted.length} committed snapshot path(s) have no owner, so no gate compares them:\n`
+        + unlisted.map((line) => `  ${line}`).join("\n")
+        + "\nAdd the file to its case in scripts/ci/snapshot-harness.js, or delete it.",
+    );
+    process.exit(1);
+  }
   const seconds = Math.round((Date.now() - startedAt) / 1000);
   if (failed.length > 0) {
     console.error(`[snapshots] ${failed.length} of ${tasks.length} cases failed (${workers} workers, ${seconds}s)`);
     process.exit(1);
   }
   console.log(`[snapshots] OK (${tasks.length} cases, ${workers} workers, ${seconds}s)`);
+}
+
+// A committed file that no case lists is never compared, so it can go stale
+// without a failure (for example a file the compiler stopped writing). Every
+// file below test/snapshots/m1 must be in the `files` of the case that owns
+// its directory, and every directory must be a case or have a named owner.
+function unlistedSnapshotFiles() {
+  const listed = new Map(tasks.map(({ testCase }) => [testCase.name, new Set(testCase.files)]));
+  const problems = [];
+  for (const entry of readdirSync(snapshotRoot, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    const label = `test/snapshots/m1/${entry.name}`;
+    if (!entry.isDirectory()) {
+      problems.push(`${label} (a file outside any case directory)`);
+    } else if (listed.has(entry.name)) {
+      const files = listed.get(entry.name);
+      for (const file of walkFiles(join(snapshotRoot, entry.name))) {
+        if (!files.has(file)) problems.push(`${label}/${file}`);
+      }
+    } else if (!(entry.name in externalSnapshotOwners)) {
+      problems.push(`${label}/ (no case and no entry in externalSnapshotOwners)`);
+    }
+  }
+  for (const [name, owner] of Object.entries(externalSnapshotOwners)) {
+    if (listed.has(name)) problems.push(`externalSnapshotOwners.${name} is also a harness case`);
+    else if (!existsSync(join(snapshotRoot, name))) problems.push(`externalSnapshotOwners.${name} has no directory`);
+    else if (!existsSync(join(root, owner))) problems.push(`externalSnapshotOwners.${name} names ${owner}, which does not exist`);
+  }
+  return problems;
+}
+
+// Paths below `dir`, relative to it, with `/` separators and in sorted order.
+function walkFiles(dir) {
+  const files = [];
+  const walk = (current) => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else files.push(relative(dir, path).split(sep).join("/"));
+    }
+  };
+  walk(dir);
+  return files.sort();
 }
 
 function workerCount() {

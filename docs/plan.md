@@ -6,8 +6,8 @@ assignees, acceptance, dependencies, and evidence. This file lists only epic
 IDs and the few child IDs needed to explain sequencing. When the order or
 scope changes, update this file in the same change that updates the epics.
 
-Last revised 2026-12-09 (second pass), after the runtime test lanes were made
-real and the compile-speed work landed. The earlier reasons are in
+Last revised 2026-12-09 (third pass), after v1.33.0: typed enums, association
+readers, JSON diagnostics, idiomatic loops and model statics landed. The earlier reasons are in
 the [full repository review](reviews/2026-11-29-full-review.md).
 
 ## Where The Project Stands
@@ -79,15 +79,21 @@ On 2026-12-03 the owner set three product goals that now shape the order below:
 
 ## Now
 
-In flight on 2026-12-09 (each with its bead; merge as CI turns green):
+Landed on 2026-12-09 in v1.30.6 to v1.33.0 (beads closed after green main CI):
+`@:railsEnum` over a Haxe enum abstract (`5ef1.18`), fix hints and JSON
+diagnostics with stable `RHX` codes (`5ef1.15`, `5ef1.16`), typed association
+readers such as `message.user.name` (`5ef1.22`), Array loops as `each`/`map`
+(`xq5l.12`), model static variables and their collision check (`jlqg.68`,
+`jlqg.79`), model refs rejected as values and template text (`jlqg.78`,
+`fj0j.35`), the duplicate todoapp foreign key (`fj0j.38`), and the
+`schema.rb` churn (`z3lb.18`).
+
+In flight (each with its bead; merge as CI turns green):
 
 | Area | Work | Beads |
 | --- | --- | --- |
-| Generators | Unique scaffold migration versions; shared Hotwire hooks build | `5ef1.37` |
-| Rails | `DeserializationError` raised the way Rails builds it | `5ef1.35` |
-| Types | `@:railsEnum` backed by a Haxe enum abstract; todoapp `User.role` | `5ef1.18` |
-| Diagnostics | Rails hints on raw type errors and terse macro errors | `5ef1.15` |
-| Examples | Rails lanes stop rewriting the tracked todoapp `db/schema.rb` | `z3lb.18` |
+| Decomposition | Controller lifecycle out of `RubyCompiler.hx` | `0yfx.1` |
+| Tests | Unowned snapshot files fail; example gate gaps; two CI flakes | `z3lb.14`, `99t1.21`, `o91i.18` |
 
 ## Next
 

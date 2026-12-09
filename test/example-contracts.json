@@ -227,7 +227,7 @@
         "portable"
       ],
       "claim": "The smallest authored Haxe entrypoint compiles and executes with exact stdout under Ruby.",
-      "evidence": "smoke",
+      "evidence": "snapshot+smoke",
       "proves": [
         "generation",
         "real-ruby-execution"
@@ -473,7 +473,8 @@
       "surface": "examples-downstream",
       "owner": "examples/shared_domain",
       "profiles": [
-        "ruby_first"
+        "ruby_first",
+        "portable"
       ],
       "claim": "One typed domain contract executes against independent common vectors on Ruby and JavaScript.",
       "evidence": "ruby+javascript+runtime+common-vectors",

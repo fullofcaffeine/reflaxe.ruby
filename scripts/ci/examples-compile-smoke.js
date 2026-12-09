@@ -7,6 +7,9 @@ const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-c
 const root = resolve(__dirname, "..", "..");
 const outputRoot = join(root, "test", ".generated", "examples_compile");
 
+// Examples that compile with `-D reflaxe_ruby_rails`. Keep this in step with
+// the `defines` of the same case in scripts/ci/snapshot-harness.js: an example
+// compiled here without the define its snapshot uses is a different program.
 const railsExamples = new Set([
   "action_cable",
   "action_controller_params",
@@ -16,6 +19,7 @@ const railsExamples = new Set([
   "active_storage",
   "components",
   "engine_plugin",
+  "instrumentation",
   "rails_autoload",
   "rails_interop_app",
   "rails_test_adapters",
@@ -27,6 +31,23 @@ const railsExamples = new Set([
 const extraClassPaths = new Map([
   ["todoapp_rails", ["src"]],
 ]);
+
+// Packages that an example owns but that its `Main` does not import, with one
+// output file that proves the compile reached them. Rails loads a mailer
+// preview by path, so no application code refers to it.
+const includedPackages = new Map([
+  ["action_mailer", { packages: ["previews"], expectedOutput: "test/mailers/previews/user_mailer_preview.rb" }],
+]);
+
+// Browser-side types that live in a Ruby example. They cannot be part of the
+// Ruby compile, so each one is compiled with the stock JavaScript target and
+// no `main`. The lane smoke of the example owns the generated-JS contract;
+// this gate owns only "the example's client source still compiles".
+const clientTypes = [
+  { example: "action_cable", type: "client.TodosCableClient", expectedText: "subscriptions.create" },
+];
+
+const allowedProfiles = new Set(["ruby_first", "portable"]);
 
 const packageJson = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const exampleManifest = JSON.parse(readFileSync(join(root, "test", "example-contracts.json"), "utf8"));
@@ -60,8 +81,9 @@ for (const example of examples) {
 }
 
 compileExampleClientBuilds();
+compileExampleClientTypes();
 
-console.log(`[examples-compile] OK (${examples.length} Haxe examples compiled)`);
+console.log(`[examples-compile] OK (${examples.length} Haxe examples compiled, ${clientTypes.length + 1} client builds)`);
 
 function firstAvailableReflaxe() {
   return reflaxeCandidates.find((candidate) => existsSync(join(candidate, "reflaxe", "ReflectCompiler.hx")));
@@ -82,6 +104,15 @@ function assertExampleCoverage(example) {
 
   if (!allowedTiers.has(contract.tier) || !allowedSurfaces.has(contract.surface) || !contract.claim?.trim()) {
     console.error(`[examples-compile] examples/${example} has an invalid tier, product surface, or empty claim.`);
+    process.exit(1);
+  }
+
+  // `profiles` names the profiles under which the contract's command proves
+  // the claim. This gate compiles each example under the default profile only.
+  if (!Array.isArray(contract.profiles) || contract.profiles.length === 0
+    || contract.profiles.some((profile) => !allowedProfiles.has(profile))
+    || new Set(contract.profiles).size !== contract.profiles.length) {
+    console.error(`[examples-compile] examples/${example} must list its tested profiles, each once, from: ${[...allowedProfiles].join(", ")}.`);
     process.exit(1);
   }
 
@@ -157,9 +188,12 @@ function compileExample(example, reflaxeSrc) {
     "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro",
     "reflaxe.ruby.CompilerInit.Start()",
-    "-main",
-    "Main",
   );
+  const included = includedPackages.get(example);
+  for (const includedPackage of included?.packages ?? []) {
+    args.push("--macro", `include("${includedPackage}")`);
+  }
+  args.push("-main", "Main");
 
   const result = spawnSync("haxe", args, {
     cwd: root,
@@ -171,6 +205,40 @@ function compileExample(example, reflaxeSrc) {
     process.stderr.write(result.stderr);
     console.error(`[examples-compile] Failed to compile examples/${example}`);
     process.exit(result.status ?? 1);
+  }
+  if (included && !existsSync(join(outputRoot, example, included.expectedOutput))) {
+    console.error(`[examples-compile] examples/${example} did not write ${included.expectedOutput}; the included package ${included.packages.join(", ")} was not compiled.`);
+    process.exit(1);
+  }
+}
+
+function compileExampleClientTypes() {
+  for (const { example, type, expectedText } of clientTypes) {
+    const output = join(outputRoot, `${example}_client`, "client.js");
+    const result = spawnSync("haxe", [
+      "-cp",
+      join(root, "std"),
+      "-cp",
+      join(root, "examples", example),
+      type,
+      "-js",
+      output,
+      "--dce=no",
+    ], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    if (result.status !== 0) {
+      process.stdout.write(result.stdout);
+      process.stderr.write(result.stderr);
+      console.error(`[examples-compile] Failed to compile the browser client ${type} of examples/${example}`);
+      process.exit(result.status ?? 1);
+    }
+    if (!existsSync(output) || !readFileSync(output, "utf8").includes(expectedText)) {
+      console.error(`[examples-compile] The browser client ${type} of examples/${example} compiled, but ${output} does not contain ${JSON.stringify(expectedText)}.`);
+      process.exit(1);
+    }
   }
 }
 
