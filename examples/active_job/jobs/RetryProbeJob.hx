@@ -11,11 +11,20 @@ import ruby.StandardError;
 // Runtime behavior: the Rails test app performs this job, catches the raised
 // `HxException` through `retry_on StandardError`, and asserts the retry is
 // re-enqueued on the typed retry queue.
+// Static state: `attemptLabel` is class-level state on a Rails artifact. Its
+// initializer calls a method of this class, so the compiler writes the
+// assignment below the methods; Ruby runs a class body from top to bottom.
 @:railsJob
 class RetryProbeJob extends rails.active_job.Base {
 	static final lifecycle = {
 		queueAs("critical");
 		retryOn(StandardError, {waitSeconds: 5, attempts: 2, queue: "retries"});
+	}
+
+	public static var attemptLabel:String = defaultAttemptLabel();
+
+	static function defaultAttemptLabel():String {
+		return "retry";
 	}
 
 	public function perform(attempt:Int):Void {

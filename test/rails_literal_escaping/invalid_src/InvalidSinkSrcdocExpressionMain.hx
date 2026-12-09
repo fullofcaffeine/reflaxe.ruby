@@ -3,7 +3,7 @@ import views.UnsafeSinkSrcdocExpressionView;
 // Entry point for the negative fixture `views.UnsafeSinkSrcdocExpressionView`.
 class InvalidSinkSrcdocExpressionMain {
 	static function main():Void {
-		var view:Class<UnsafeSinkSrcdocExpressionView> = UnsafeSinkSrcdocExpressionView;
-		Sys.println(view != null);
+		// The import above compiles the view. A template class has no Ruby
+		// constant, so it is not used as a value here.
 	}
 }

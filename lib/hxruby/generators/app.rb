@@ -620,8 +620,7 @@ module HXRuby
         imports << "import routes.AppRoutes;" if @route_mode == "haxe"
         route_lines = if @route_mode == "haxe"
                         [
-                          "\t\tvar routes:Class<AppRoutes> = AppRoutes;",
-                          "\t\tSys.println(routes != null);",
+                          "\t\tvar routes:Class<AppRoutes> = null;",
                         ]
                       else
                         [
@@ -637,16 +636,16 @@ module HXRuby
           "// empty Haxe project: a controller and an HHX view, plus a layout and",
           "// routes where Haxe owns them. Keeping these classes referenced here means",
           "// renames fail during Haxe compilation before Rails can receive stale",
-          "// generated artifacts.",
+          "// generated artifacts. Views and routes compile to ERB and",
+          "// config/routes.rb. They have no Ruby constant, so each reference is a",
+          "// typed `null` local, not a class value.",
           "class #{@main_class} {",
-          "\tstatic function main() {",
-          "\t\tvar controller:HomeController = null;",
-          haxe_layout ? "\t\tvar layout:Class<ApplicationLayoutView> = ApplicationLayoutView;" : "\t\t// The layout is the Rails-owned app/views/layouts/application.html.erb.",
-          "\t\tvar home:Class<HomeIndexView> = HomeIndexView;",
-          "\t\tSys.println(controller == null);",
+          "	static function main() {",
+          "		var controller:HomeController = null;",
+          haxe_layout ? "		var layout:Class<ApplicationLayoutView> = null;" : "		// The layout is the Rails-owned app/views/layouts/application.html.erb.",
+          "		var home:Class<HomeIndexView> = null;",
           *route_lines,
-          haxe_layout ? "\t\tSys.println(layout != null);" : nil,
-          "\t\tSys.println(home != null);",
+          haxe_layout ? "		Sys.println(controller == null && layout == null && home == null);" : "		Sys.println(controller == null && home == null);",
           "\t}",
           "}",
           "",

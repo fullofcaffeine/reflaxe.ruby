@@ -281,7 +281,7 @@ const scenarios = [
             "",
           ].join("\n"));
           src.replace("Main.hx", "import views.UserManagementView;\n", "import views.UserManagementView;\nimport views.WarmProbeView;\n");
-          src.replace("Main.hx", "static function main() {\n", "static function main() {\n\t\tvar warmProbe:Class<WarmProbeView> = WarmProbeView;\n");
+          src.replace("Main.hx", "static function main() {\n", "static function main() {\n\t\tvar warmProbe:Class<WarmProbeView> = null;\n");
         },
         expectFiles: ["app/views/todos/_warm_probe.html.erb"],
       },
@@ -290,7 +290,7 @@ const scenarios = [
         edit: (src) => {
           src.remove("views/WarmProbeView.hx");
           src.replace("Main.hx", "import views.WarmProbeView;\n", "");
-          src.replace("Main.hx", "\t\tvar warmProbe:Class<WarmProbeView> = WarmProbeView;\n", "");
+          src.replace("Main.hx", "\t\tvar warmProbe:Class<WarmProbeView> = null;\n", "");
         },
         expectNoFiles: ["app/views/todos/_warm_probe.html.erb"],
       },
@@ -305,7 +305,8 @@ function railsMain(types) {
     "",
     "class Main {",
     "\tstatic function main():Void {",
-    ...names.map((name, index) => `\t\tvar ref${index}:Class<${name}> = ${name};`),
+    // A view class compiles to ERB and has no Ruby constant, so its reference is typed only.
+    ...names.map((name, index) => `\t\tvar ref${index}:Class<${name}> = ${name.endsWith("View") ? "null" : name};`),
     `\t\tSys.println(${names.map((_name, index) => `ref${index} != null`).join(" && ")});`,
     "\t}",
     "}",

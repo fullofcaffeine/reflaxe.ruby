@@ -2,6 +2,7 @@ package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
 import haxe.ds.ArraySort;
+import haxe.macro.Context;
 import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
@@ -63,8 +64,22 @@ private typedef InitNode = {
 	/** True when the initializers call a function of this class. **/
 	var callsOwnCode:Bool;
 
+	/** For each class in `reach`: the first static variable whose initializer reaches it. **/
+	var reachedBy:Map<String, ClassField>;
+
 	var deferred:Bool;
 	var deferReason:String;
+}
+
+/**
+	How Rails-mode output finds files. `enumPath` gives the output path of an
+	application enum, or null for a std type (std files load first, from their
+	own root). `relative` gives the `require_relative` value from one output
+	file to another.
+**/
+typedef RailsRequireLayout = {
+	final enumPath:(pack:Array<String>, name:String) -> Null<String>;
+	final relative:(fromFile:String, toFile:String) -> String;
 }
 
 private typedef PendingPrelude = {
@@ -110,9 +125,23 @@ private typedef PendingPrelude = {
 	an instance method before Haxe initialized it therefore sees the
 	initialized value here.
 
-	Not covered: Rails mode (Zeitwerk owns the load order, so nothing is
-	deferred, the earlier untyped requires stay, and no loader is written),
-	and methods reached only through an override or an interface.
+	Rails mode differs, because Zeitwerk owns the load order there and the
+	output has no loader:
+
+	- An application class requires what its initializers need, like a pure
+	  Ruby class. The requires name only emitted files and use the real output
+	  paths (`recordOutput`), because Rails-native output spreads classes over
+	  `app/models`, `app/controllers`, and the generated support root. The
+	  list holds every class that the initializers can reach, not only the
+	  ones they name: no loader loads the rest, and `run.rb` has no autoloader.
+	- Nothing is deferred. A plain class whose initializers reach one of its
+	  own subclasses is a compile error (`checkRailsLoadCycle`): Rails loads a
+	  class on first use, and when the subclass loads first the initializer
+	  runs before the subclass exists.
+	- A compiled std type keeps the earlier untyped requires. Std files load
+	  first, in one fixed order, from their own root.
+
+	Not covered: methods reached only through an override or an interface.
 **/
 class RubyStaticInitOrder {
 	static inline final DEFERRED_METHOD = "__hx_static_init";
@@ -138,6 +167,12 @@ class RubyStaticInitOrder {
 	static var pending:Array<PendingPrelude> = [];
 	static var deferredConstants:Map<String, String> = [];
 
+	/** Rails mode: the output path of each emitted application class. **/
+	static var outputPaths:Map<String, String> = [];
+
+	/** Rails mode: the classes in `outputPaths` that Zeitwerk autoloads from a Rails-native path. **/
+	static var autoloaded:Map<String, Bool> = [];
+
 	/**
 		Starts a build with `types`, the module types that Reflaxe compiles.
 
@@ -151,6 +186,29 @@ class RubyStaticInitOrder {
 		summaries = [];
 		pending = [];
 		deferredConstants = [];
+		outputPaths = [];
+		autoloaded = [];
+	}
+
+	/**
+		Records the output file of an application class in Rails mode. Only a
+		recorded class gets typed requires, and only a recorded class is the
+		target of one.
+
+		`railsNative` marks a Rails artifact at its conventional path
+		(`app/models/todo.rb`). Zeitwerk autoloads it by its constant and Rails
+		code never requires such a file, so it is never the target of a require.
+	**/
+	public static function recordOutput(type:ClassType, path:String, railsNative:Bool):Void {
+		outputPaths.set(typeKey(type.pack, type.name), path);
+		if (railsNative) {
+			autoloaded.set(typeKey(type.pack, type.name), true);
+		}
+	}
+
+	/** True when `deferPrelude` writes the requires of `type` from its typed initializers. **/
+	public static function usesTypedRequires(type:ClassType, pureRuby:Bool):Bool {
+		return pureRuby || outputPaths.exists(typeKey(type.pack, type.name));
 	}
 
 	/**
@@ -175,6 +233,55 @@ class RubyStaticInitOrder {
 		return node.callsOwnCode ? AfterMethods([
 			"Static initializers run after the methods above because they call into this class."
 		]) : Inline;
+	}
+
+	/**
+		Fails the compile for a Rails-mode application class whose static
+		initializers reach a class that must load after it: a subclass, or a
+		class that includes it.
+
+		Pure Ruby output defers such initializers to the loader. Rails has no
+		loader: Zeitwerk loads a class on first use, and the class body runs
+		then. When the subclass loads first, its class line loads this class,
+		this class body runs, and the initializer names the subclass while
+		Ruby is still loading it: `NameError`. The Rails answer is a value
+		computed on first use, which the author must write.
+
+		The check covers plain classes only, where every static variable
+		becomes a Ruby assignment. A Rails artifact also holds compile-time
+		declarations (`static final lifecycle = {...}`) that reach methods
+		without running them, so its initializers are not judged here. Two
+		classes whose initializers use each other without inheritance are not
+		reported either.
+	**/
+	public static function checkRailsLoadCycle(type:ClassType):Void {
+		var known = plan(false);
+		var node = known.get(typeKey(type.pack, type.name));
+		if (node == null || !node.hasInits || !outputPaths.exists(node.key)) {
+			return;
+		}
+		for (key in node.reach) {
+			if (!needsLoaded(known.get(key), node.key, known, [])) {
+				continue;
+			}
+			var field = node.reachedBy.get(key);
+			var owner = node.key;
+			Context.error('Static initializer of $owner.${field == null ? "?" : field.name} uses $key, and $key needs $owner loaded first (it extends or includes $owner). '
+				+ 'Rails loads each class file on first use, so when $key loads first this initializer runs before $key exists. '
+				+ 'Compute the value on first use instead (a static function that caches its result), or move it to a class that $key does not inherit from.',
+				field == null ? type.pos : field.pos);
+			return;
+		}
+	}
+
+	/** True when the class line of `node` needs `target`: a superclass, an interface, or a mixin, at any depth. **/
+	static function needsLoaded(node:InitNode, target:String, known:Map<String, InitNode>, seen:Array<String>):Bool {
+		if (seen.indexOf(node.key) != -1) {
+			return false;
+		}
+		seen.push(node.key);
+		return node.hierarchy.indexOf(target) != -1
+			|| Lambda.exists(node.hierarchy, key -> needsLoaded(known.get(key), target, known, seen));
 	}
 
 	/**
@@ -206,12 +313,14 @@ class RubyStaticInitOrder {
 		In pure Ruby output the lines are written by `finishPreludes` at the
 		current end of `statements`, so that a require names a file only when
 		that file was emitted. `body` is the statement list of the class
-		declaration, which gets the requires of nested types. In Rails output
-		this returns false and the caller writes the lines at once.
+		declaration, which gets the requires of nested types. Rails output does
+		the same for a class with a recorded output path. For any other Rails
+		class (a compiled std type) this returns false and the caller writes
+		the lines at once.
 	**/
 	public static function deferPrelude(statements:Array<RubyStatement>, body:Array<RubyStatement>, requires:RequireRegistry, type:ClassType,
 			pureRuby:Bool):Bool {
-		if (!pureRuby) {
+		if (!usesTypedRequires(type, pureRuby)) {
 			return false;
 		}
 		pending.push({
@@ -243,13 +352,18 @@ class RubyStaticInitOrder {
 		`prelude` prints a registry as statements and `relativePath` gives the
 		`require_relative` value from one package to a type (package, target
 		package, target name). `RubyCompiler` owns both, and this service must
-		not depend on it.
+		not depend on it. `rails` is set in Rails mode, where `finishRailsRequires`
+		adds the requires from the recorded output paths instead.
 	**/
 	public static function finishPreludes(emittedPaths:Array<String>, prelude:RequireRegistry->Array<RubyStatement>,
-			relativePath:(Array<String>, Array<String>, String) -> String):Void {
+			relativePath:(Array<String>, Array<String>, String) -> String, ?rails:RailsRequireLayout):Void {
 		for (entry in pending) {
 			var node = entry.node;
-			if (node != null && !deferredConstants.exists(node.key)) {
+			if (rails != null) {
+				if (node != null) {
+					finishRailsRequires(entry, node, emittedPaths, rails);
+				}
+			} else if (node != null && !deferredConstants.exists(node.key)) {
 				var ownPath = rubyPath(node.type.pack, node.type.name);
 				var isNested = (target:BaseType) -> ownerPath(rubyPath(target.pack, target.name), path -> emittedPaths.indexOf(path) != -1) == ownPath;
 				var nested = [
@@ -295,6 +409,55 @@ class RubyStaticInitOrder {
 			}
 		}
 		pending = [];
+	}
+
+	/**
+		Adds the requires of one Rails-mode application class.
+
+		The superclass and the interfaces come first: the class line names
+		them. Then every emitted application class that the initializers can
+		reach, and every emitted application enum that they name. A target
+		without a recorded path has no file (an extern, a suppressed support
+		class, a template) or is a std type, and gets no require. Neither does
+		a Rails-native artifact, which Zeitwerk autoloads. An enum that
+		is nested in the class itself is required inside the class body, as in
+		pure Ruby output.
+	**/
+	static function finishRailsRequires(entry:PendingPrelude, node:InitNode, emittedPaths:Array<String>, rails:RailsRequireLayout):Void {
+		var ownPath = outputPaths.get(node.key);
+		if (ownPath == null) {
+			return;
+		}
+		var parents = node.type.interfaces.map(implemented -> implemented.t.get());
+		if (node.type.superClass != null) {
+			parents.unshift(node.type.superClass.t.get());
+		}
+		var needed = [for (parent in parents) typeKey(parent.pack, parent.name)].concat(node.reach);
+		for (key in needed) {
+			var target = outputPaths.get(key);
+			if (target != null && key != node.key && !autoloaded.exists(key)) {
+				entry.requires.addRequireRelative(rails.relative(ownPath, target));
+			}
+		}
+		var nested:Array<RubyStatement> = [];
+		for (used in node.enums) {
+			var target = rails.enumPath(used.pack, used.name);
+			if (target == null || emittedPaths.indexOf(target) == -1) {
+				continue;
+			}
+			var line = rails.relative(ownPath, target);
+			if (ownerPath(target, path -> emittedPaths.indexOf(path) != -1) == ownPath) {
+				nested.push(RubyRawStatement("require_relative \"" + line + "\""));
+			} else {
+				entry.requires.addRequireRelative(line);
+			}
+		}
+		if (nested.length > 0) {
+			nested.unshift(RubyComment("Required here, not above: that file reopens this class, so the class line must run first."));
+			for (offset in 0...nested.length) {
+				entry.body.insert(offset, nested[offset]);
+			}
+		}
 	}
 
 	/**
@@ -513,6 +676,7 @@ class RubyStaticInitOrder {
 							reach: [],
 							enums: [],
 							callsOwnCode: false,
+							reachedBy: [],
 							deferred: false,
 							deferReason: ""
 						};
@@ -569,11 +733,16 @@ class RubyStaticInitOrder {
 		var fields = type.statics.get().copy();
 		fields.sort((a, b) -> Reflect.compare(a.name, b.name));
 		var visited:Map<String, Bool> = [];
+		var current:Null<ClassField> = null;
 		function follow(dependencies:Array<Dependency>):Void {
 			for (dependency in dependencies) {
 				switch (dependency) {
 					case ClassUse(target):
 						addKnown(node.reach, target, node, known);
+						var key = typeKey(target.pack, target.name);
+						if (current != null && !node.reachedBy.exists(key)) {
+							node.reachedBy.set(key, current);
+						}
 					case EnumUse(target):
 						if (!Lambda.exists(node.enums, seen -> typeKey(seen.pack, seen.name) == typeKey(target.pack, target.name))) {
 							node.enums.push(target);
@@ -598,6 +767,7 @@ class RubyStaticInitOrder {
 				continue;
 			}
 			node.hasInits = true;
+			current = field;
 			var dependencies = dependenciesOf(initializer);
 			node.direct = node.direct.concat(dependencies);
 			follow(dependencies);

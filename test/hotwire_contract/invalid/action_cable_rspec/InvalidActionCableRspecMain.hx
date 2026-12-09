@@ -4,9 +4,8 @@ import rails.test.RequestTestCase;
 import rails.turbo.StreamName;
 
 class InvalidActionCableRspecMain {
-	static function main():Void {
-		var testClass:Class<InvalidActionCableRspecTest> = InvalidActionCableRspecTest;
-	}
+	// The test class below is in this module, so it compiles without a use here.
+	static function main():Void {}
 }
 
 @:railsTest("requests/invalid_action_cable_rspec_spec")

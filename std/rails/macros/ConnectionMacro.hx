@@ -17,10 +17,12 @@ class ConnectionMacro {
 		}
 		if (classType.meta.has(":railsCableConnection")) {
 			if (findStaticField(fields, "identifiers") == null) {
-				throw "@:railsCableConnection classes must declare `static final identifiers = { identifiedBy(...); }`. Use `[]` when no identifiers are needed.";
+				Context.error("@:railsCableConnection classes must declare `static final identifiers = { identifiedBy(...); }`. Use `[]` when no identifiers are needed.",
+					classType.pos);
 			}
 			if (findInstanceMethod(fields, "connect") == null) {
-				throw "@:railsCableConnection classes must define an instance connect() method.";
+				Context.error("@:railsCableConnection classes must define an instance connect() method. Add `public function connect():Void` to this class.",
+					classType.pos);
 			}
 		}
 		return fields;

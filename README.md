@@ -141,21 +141,18 @@ You need Node.js `>= 22.14` and Ruby `>= 3.3`. `npm install` fetches Haxe `4.3.7
 ```bash
 git clone https://github.com/fullofcaffeine/reflaxe.ruby.git && cd reflaxe.ruby
 npm install
-npx haxe -D ruby_output=out/todoapp -D reflaxe_runtime -D reflaxe_ruby_rails \
-  -cp src -cp examples/todoapp_rails/src -cp vendor/reflaxe/src \
-  --macro "reflaxe.ruby.CompilerBootstrap.Start()" \
-  --macro "reflaxe.ruby.CompilerInit.Start()" -main Main
-cat out/todoapp/app/controllers/todos_controller.rb
+npm run hello:rails
 ```
 
 That compiles the reference Rails app and prints one generated controller. Then make a typo in
-`examples/todoapp_rails/src/controllers/TodosController.hx` and compile again to read the error.
+`examples/todoapp_rails/src/controllers/TodosController.hx` and run it again to read the error.
 To run the app, use `rake todoapp:start`; it also needs Bundler and SQLite.
 
-For pure Ruby, `npm run test:hello-world` compiles and runs
-[`examples/hello_world`](examples/hello_world). Pure-Ruby output still carries support code: this
-one-line program emits its `Main` class, Haxe standard-library shell files, and the `hxruby` helper.
-Continue with [Getting Started](docs/getting-started.md).
+For pure Ruby, `npm run hello` compiles [`examples/hello_world`](examples/hello_world), prints the
+generated `main.rb`, and runs it. Pure-Ruby output still carries support code: this one-line program
+emits its `Main` class, Haxe standard-library shell files, and the `hxruby` helper. Continue with
+[Getting Started](docs/getting-started.md), or
+[add RailsHx to an existing Rails app](docs/add-railshx-to-an-existing-app.md).
 
 ## RailsHx
 
@@ -197,8 +194,7 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
 
 **Not yet:** browser source maps (`haxe_ruby-5ef1.14`); Haxe positions in server backtraces
 (`haxe_ruby-5ef1.5`); JSON diagnostics (`haxe_ruby-5ef1.16`); enum-backed model columns
-(`haxe_ruby-5ef1.18`); source positions on
-some model-macro errors (`haxe_ruby-jlqg.65`); macOS, Windows, PostgreSQL, and MySQL in CI.
+(`haxe_ruby-5ef1.18`); macOS, Windows, PostgreSQL, and MySQL in CI.
 
 **Costs:** a build step (6 to 10 s for a direct compile of the reference app in one local sample); a second language;
 typed contracts to write for gems that have none; packages on GitHub Releases only, not RubyGems.org
