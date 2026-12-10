@@ -129,6 +129,49 @@ class SupportMatrixTest < Minitest::Test
     assert_includes HXRuby::SupportMatrix.rails_warning("8.2.0"), "may work but is unverified"
   end
 
+  # The ranges come from ActiveSupport::JSON.decode in each release: 7.2.3.2
+  # and 8.0.5.2 pass `quirks_mode: true`, 8.1.0 to 8.1.3.1 pass a positional
+  # options Hash, and 7.2.4 and 8.1.4 call JSON.parse correctly.
+  def test_json3_warning_names_the_activesupport_releases_that_cannot_decode
+    [
+      ["7.2.3.1", "3.2.0", "quirks_mode", "upgrade to Rails 7.2.4 or later"],
+      ["7.2.3.2", "3.0.0", "quirks_mode", "upgrade to Rails 7.2.4 or later"],
+      ["7.1.6", "3.2.0", "quirks_mode", "upgrade to Rails 7.2.4 or later"],
+      ["8.0.0", "3.2.0", "quirks_mode", "no Rails 8.0 release fixes this yet"],
+      ["8.0.5.2", "3.0.0.rc1", "quirks_mode", "no Rails 8.0 release fixes this yet"],
+      ["8.1.0.rc1", "3.2.0", "positional Hash", "upgrade to Rails 8.1.4 or later"],
+      ["8.1.0", "3.2.0", "positional Hash", "upgrade to Rails 8.1.4 or later"],
+      ["8.1.3.1", "3.2.0", "given 2, expected 1", "upgrade to Rails 8.1.4 or later"]
+    ].each do |activesupport, json, problem, fix|
+      warning = HXRuby::SupportMatrix.json_activesupport_warning(activesupport, json)
+
+      refute_nil warning, "ActiveSupport #{activesupport} with json #{json}"
+      assert_includes warning, "ActiveSupport #{activesupport} with json #{json}"
+      assert_includes warning, problem
+      assert_includes warning, fix
+      assert_includes warning, "session cookie"
+      assert_includes warning, 'keep json below 3 (gem "json", "< 3")'
+    end
+  end
+
+  def test_json3_warning_stays_silent_for_compatible_or_unknown_pairs
+    [
+      ["7.2.4", "3.2.0"],
+      ["8.1.4", "3.2.0"],
+      ["8.1.4.1", "3.2.0"],
+      ["8.2.0", "3.2.0"],
+      # Not checked yet: a later 8.0 release may carry the fix.
+      ["8.0.5.3", "3.2.0"],
+      ["8.1.3", "2.21.2"],
+      ["7.2.3.1", "2.9.1"],
+      [nil, "3.2.0"],
+      ["8.1.3", nil],
+      ["not a version", "3.2.0"]
+    ].each do |activesupport, json|
+      assert_nil HXRuby::SupportMatrix.json_activesupport_warning(activesupport, json), "ActiveSupport #{activesupport.inspect} with json #{json.inspect}"
+    end
+  end
+
   def test_noncanonical_platform_is_reported_as_unverified
     assert_nil HXRuby::SupportMatrix.platform_warning("linux-gnu", "x86_64")
     warning = HXRuby::SupportMatrix.platform_warning("darwin24", "arm64")

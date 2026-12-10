@@ -598,6 +598,7 @@ module HXRuby
 
       rails_version = Gem.loaded_specs["rails"]&.version&.to_s
       warnings << HXRuby::SupportMatrix.rails_warning(rails_version) if rails_version
+      warnings << diagnose_json_rails_compatibility
       info << "Rails #{rails_version}" if rails_version
       errors << "server Haxe build file is missing: #{hxml}" unless File.file?(hxml)
       warnings << "client Haxe build file is missing: #{client_hxml}" unless File.file?(client_hxml)
@@ -1008,6 +1009,24 @@ module HXRuby
       end
 
       [errors, warnings]
+    end
+
+    # A Rails release that cannot decode JSON under json 3 boots normally and
+    # fails at request time (SupportMatrix.json_activesupport_warning), so the
+    # doctor checks the versions that the application lockfile pins. The doctor
+    # runs under the application bundle, so a lockfile without json means the
+    # json default gem, which is the json this process loaded.
+    def diagnose_json_rails_compatibility(lockfile = nil)
+      require "bundler"
+      lockfile ||= Bundler.default_lockfile.to_s
+      return nil unless File.file?(lockfile)
+
+      versions = Bundler::LockfileParser.new(File.read(lockfile)).specs.to_h { |spec| [spec.name, spec.version.to_s] }
+      return nil unless versions.key?("activesupport")
+
+      HXRuby::SupportMatrix.json_activesupport_warning(versions.fetch("activesupport"), versions.fetch("json", JSON::VERSION))
+    rescue Bundler::GemfileNotFound, Bundler::LockfileError
+      nil
     end
 
     def diagnose_client_importmap(client_hxml)
