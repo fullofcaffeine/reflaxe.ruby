@@ -12,7 +12,7 @@ import jobs.RetryProbeJob;
 // Try it: change `performLater(42, ...)` to `performLater("42", ...)`
 // -> String should be Int
 // Negative fixtures: `scripts/ci/active-job-smoke.js` (`invalid`,
-// `invalidReturn`, `invalidLifecycle`).
+// `invalidReturn`, `invalidLifecycle`, `nonBlockLifecycle`).
 // Rails output: `app/jobs/*.rb` with `queue_as`, `retry_on`, `discard_on`.
 class Main {
 	static function main() {

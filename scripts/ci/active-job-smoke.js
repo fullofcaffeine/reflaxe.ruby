@@ -20,6 +20,12 @@ const invalidSourceDir = join(root, "test", ".generated", "active_job_invalid_sr
 const invalidOutputDir = join(root, "test", ".generated", "active_job_invalid_out");
 const invalidLifecycleSourceDir = join(root, "test", ".generated", "active_job_invalid_lifecycle_src");
 const invalidLifecycleOutputDir = join(root, "test", ".generated", "active_job_invalid_lifecycle_out");
+// Haxe reduces a one-entry block to the entry itself; these cases pin that the
+// job lifecycle accepts it and still rejects a value that is not a block.
+const oneEntryLifecycleSourceDir = join(root, "test", ".generated", "active_job_one_entry_lifecycle_src");
+const oneEntryLifecycleOutputDir = join(root, "test", ".generated", "active_job_one_entry_lifecycle_out");
+const nonBlockLifecycleSourceDir = join(root, "test", ".generated", "active_job_non_block_lifecycle_src");
+const nonBlockLifecycleOutputDir = join(root, "test", ".generated", "active_job_non_block_lifecycle_out");
 const returnSourceDir = join(root, "test", ".generated", "active_job_return_src");
 const returnOutputDir = join(root, "test", ".generated", "active_job_return_out");
 const invalidReturnSourceDir = join(root, "test", ".generated", "active_job_invalid_return_src");
@@ -48,6 +54,9 @@ rmSync(invalidSourceDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
 rmSync(invalidLifecycleSourceDir, { force: true, recursive: true });
 rmSync(invalidLifecycleOutputDir, { force: true, recursive: true });
+for (const dir of [oneEntryLifecycleSourceDir, oneEntryLifecycleOutputDir, nonBlockLifecycleSourceDir, nonBlockLifecycleOutputDir]) {
+  rmSync(dir, { force: true, recursive: true });
+}
 rmSync(returnSourceDir, { force: true, recursive: true });
 rmSync(returnOutputDir, { force: true, recursive: true });
 rmSync(invalidReturnSourceDir, { force: true, recursive: true });
@@ -235,6 +244,43 @@ if (!/retryOnNamed exception "not a constant" is not a safe Ruby constant path/.
   process.exit(1);
 }
 
+// `static final lifecycle = { queueAs("reports"); }` reaches the compiler as
+// the marker call, not as a block. It must compile like a longer block.
+writeLifecycleFixture(oneEntryLifecycleSourceDir, "OneEntryLifecycleMain", "OneEntryLifecycleJob", [
+  "\tstatic final lifecycle = {",
+  "\t\tqueueAs(\"reports\");",
+  "\t}",
+]);
+compileActiveJob(oneEntryLifecycleOutputDir, {
+  classPath: oneEntryLifecycleSourceDir,
+  main: "OneEntryLifecycleMain",
+});
+const oneEntryJobPath = join(oneEntryLifecycleOutputDir, "app", "jobs", "one_entry_lifecycle_job.rb");
+if (!existsSync(oneEntryJobPath) || !/^  queue_as :reports$/m.test(readFileSync(oneEntryJobPath, "utf8"))) {
+  console.error(`One-entry ActiveJob lifecycle did not emit queue_as :reports in ${oneEntryJobPath}`);
+  process.exit(1);
+}
+run("ruby", ["-c", oneEntryJobPath]);
+
+writeLifecycleFixture(nonBlockLifecycleSourceDir, "NonBlockLifecycleMain", "NonBlockLifecycleJob", [
+  "\tstatic final lifecycle = \"reports\";",
+]);
+const nonBlockLifecycle = compileActiveJob(nonBlockLifecycleOutputDir, {
+  classPath: nonBlockLifecycleSourceDir,
+  main: "NonBlockLifecycleMain",
+  allowFailure: true,
+});
+if (nonBlockLifecycle.status === 0) {
+  console.error("Expected a non-block ActiveJob lifecycle compile to fail.");
+  process.exit(1);
+}
+if (!/Rails job lifecycle must be a Haxe block/.test(nonBlockLifecycle.stderr + nonBlockLifecycle.stdout)) {
+  process.stdout.write(nonBlockLifecycle.stdout);
+  process.stderr.write(nonBlockLifecycle.stderr);
+  console.error("Non-block ActiveJob lifecycle compile failed for an unexpected reason.");
+  process.exit(1);
+}
+
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
   "app/jobs/send_welcome_email_job.rb",
@@ -371,6 +417,30 @@ function writeInvalidLifecycleFixture() {
       "class InvalidLifecycleMain {",
       "\tstatic function main():Void {",
       "\t\tBadLifecycleJob.performLater();",
+      "\t}",
+      "}",
+      "",
+    ].join("\n"),
+  );
+}
+
+function writeLifecycleFixture(sourceDir, mainName, jobName, lifecycleLines) {
+  mkdirSync(sourceDir, { recursive: true });
+  writeFileSync(
+    join(sourceDir, `${mainName}.hx`),
+    [
+      "import rails.macros.JobDsl.*;",
+      "",
+      "@:railsJob",
+      `class ${jobName} extends rails.active_job.Base {`,
+      ...lifecycleLines,
+      "",
+      "\tpublic function perform():Void {}",
+      "}",
+      "",
+      `class ${mainName} {`,
+      "\tstatic function main():Void {",
+      `\t\t${jobName}.performLater();`,
       "\t}",
       "}",
       "",

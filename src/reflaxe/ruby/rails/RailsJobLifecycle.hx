@@ -107,6 +107,12 @@ class RailsJobLifecycle {
 				entries;
 			case TArrayDecl(values) if (values.length == 0):
 				[];
+			// Haxe reduces a block with one expression to that expression, so
+			// `{ queueAs("x"); }` arrives as the marker call itself. The controller
+			// lifecycle, the cable identifiers, and the routes accept it the same
+			// way; `railsJobLifecycleDecl` still rejects a call that is not a marker.
+			case TCall(_, _):
+				[unwrapped];
 			case _:
 				Context.error("Rails job lifecycle must be a Haxe block: `static final lifecycle = { queueAs(...); retryOn(...); }`.", unwrapped.pos);
 				[];
