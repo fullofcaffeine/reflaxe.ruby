@@ -187,6 +187,8 @@ const migrationDuplicateForeignKeySourceDir = join(smokeTmpDir, "migration_dupli
 const migrationDuplicateForeignKeyOutputDir = join(smokeTmpDir, "migration_duplicate_foreign_key_out");
 const migrationTableTypoSourceDir = join(smokeTmpDir, "migration_table_typo_src");
 const migrationTableTypoOutputDir = join(smokeTmpDir, "migration_table_typo_out");
+const migrationCascadeRebuildSourceDir = join(smokeTmpDir, "migration_cascade_rebuild_src");
+const migrationCascadeRebuildOutputDir = join(smokeTmpDir, "migration_cascade_rebuild_out");
 const migrationIrreversibleOperationSourceDir = join(smokeTmpDir, "migration_irreversible_operation_src");
 const migrationIrreversibleOperationOutputDir = join(smokeTmpDir, "migration_irreversible_operation_out");
 const migrationIrreversibleChangeTableSourceDir = join(smokeTmpDir, "migration_irreversible_change_table_src");
@@ -503,6 +505,8 @@ rmSync(migrationDuplicateForeignKeySourceDir, { force: true, recursive: true });
 rmSync(migrationDuplicateForeignKeyOutputDir, { force: true, recursive: true });
 rmSync(migrationTableTypoSourceDir, { force: true, recursive: true });
 rmSync(migrationTableTypoOutputDir, { force: true, recursive: true });
+rmSync(migrationCascadeRebuildSourceDir, { force: true, recursive: true });
+rmSync(migrationCascadeRebuildOutputDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleOperationSourceDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleOperationOutputDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleChangeTableSourceDir, { force: true, recursive: true });
@@ -1677,6 +1681,7 @@ expectMigrationDuplicateTimestampFailure();
 expectMigrationForeignKeyOrderFailure();
 expectMigrationDuplicateForeignKeyDiagnostics();
 expectMigrationTableTypoDiagnostics();
+expectMigrationSqliteCascadeRebuildDiagnostics();
 expectMigrationIrreversibleOperationFailure();
 expectMigrationIrreversibleChangeTableFailure();
 expectMigrationNameOnlyRemovalFailures();
@@ -2514,6 +2519,126 @@ function expectMigrationTableTypoDiagnostics() {
   const clean = compile("TableTypoCleanMain", [strictDefine]);
   if (clean.status !== 0 || clean.output.includes("RHX2013")) {
     fail("A model table, a migration-created table, an externalTables entry, and a distant Rails-owned table must not be reported.", clean);
+  }
+}
+
+// A SQLite table rebuild that fires an ON DELETE action (haxe_ruby-fj0j.34).
+// Rails changes a SQLite table by copying it and dropping the old one, inside
+// the migration transaction, where SQLite ignores PRAGMA foreign_keys. The
+// drop then deletes (CASCADE) or nullifies (SET NULL) the child rows. The
+// todoapp lost every todo this way. The compiler replays the migrations and
+// reports such a rebuild:
+//   1. a warning by default, at the rebuilding operation, naming each key;
+//   2. an error with -D reflaxe_ruby_strict_sqlite_cascade_rebuilds;
+//   3. nothing for a RESTRICT key, a migration with disableDdlTransaction,
+//      a rebuild after the key is removed, or -D reflaxe_ruby_no_sqlite_migrations.
+function expectMigrationSqliteCascadeRebuildDiagnostics() {
+  const sourceDir = migrationCascadeRebuildSourceDir;
+  mkdirSync(join(sourceDir, "migrations"), { recursive: true });
+  const migration = (name, timestamp, options, operations) => writeFileSync(join(sourceDir, "migrations", `${name}.hx`), [
+    "package migrations;",
+    "",
+    "import rails.migration.Migration;",
+    "import rails.migration.MigrationOperation;",
+    "import rails.migration.MigrationOperation.CreateTableItem;",
+    "",
+    `@:railsMigration({timestamp: "${timestamp}", className: "${name}", models: []${options}})`,
+    `class ${name} extends Migration {`,
+    "\tpublic static final operations:Array<MigrationOperation> = [",
+    ...operations.map((operation, index) => `\t\t${operation}${index === operations.length - 1 ? "" : ","}`),
+    "\t];",
+    "}",
+    "",
+  ].join("\n"));
+  migration("CascadeCreateTables", "20260101000091", "", [
+    'CreateTable("users", {columns: [Column("name", StringColumn({}))]})',
+    'CreateTable("todos", {columns: [Reference("user", {foreignKey: true, foreignKeyOnDelete: Cascade})]})',
+    'CreateTable("comments", {columns: [Reference("user", {foreignKey: true, foreignKeyOnDelete: Nullify})]})',
+    'CreateTable("projects", {columns: [Column("name", StringColumn({}))]})',
+    'CreateTable("tasks", {columns: [Reference("project", {foreignKey: true, foreignKeyOnDelete: Restrict})]})',
+  ]);
+  migration("CascadeRebuildParent", "20260101000092", "", [
+    'ChangeNull("users", "name", false)',
+    'ChangeNull("projects", "name", false)',
+  ]);
+  migration("CascadeRebuildWithoutTransaction", "20260101000093", ", disableDdlTransaction: true", [
+    'ChangeNull("users", "name", false)',
+  ]);
+  migration("CascadeRemoveKeys", "20260101000094", "", [
+    'Reversible([RemoveForeignKeyIfExists("todos", "users"), RemoveForeignKeyIfExists("comments", "users")], [])',
+  ]);
+  migration("CascadeRebuildAfterRemoval", "20260101000095", "", [
+    'AddColumn("users", "email", StringColumn({}))',
+  ]);
+  const main = (name, migrations) => writeFileSync(join(sourceDir, `${name}.hx`), [
+    ...migrations.map((migrationName) => `import migrations.${migrationName};`),
+    "",
+    `class ${name} {`,
+    "\tstatic function main() {",
+    ...migrations.map((migrationName, index) => `\t\tvar migration${index}:Class<${migrationName}> = null;`),
+    `\t\tSys.println(${migrations.map((_, index) => `migration${index} != null`).join(" && ")});`,
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  main("CascadeRebuildMain", ["CascadeCreateTables", "CascadeRebuildParent"]);
+  main("CascadeRebuildSafeMain", ["CascadeCreateTables", "CascadeRebuildWithoutTransaction", "CascadeRemoveKeys", "CascadeRebuildAfterRemoval"]);
+
+  const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
+  if (!reflaxeSrc) {
+    console.error("Unable to run the SQLite cascade-rebuild migration check; no Reflaxe candidate found.");
+    process.exit(1);
+  }
+  const compile = (mainClass, defines) => {
+    rmSync(migrationCascadeRebuildOutputDir, { force: true, recursive: true });
+    const result = run("haxe", [
+      "-D", `ruby_output=${migrationCascadeRebuildOutputDir}`,
+      "-D", "reflaxe_runtime",
+      "-D", "reflaxe_ruby_rails",
+      ...defines.flatMap((define) => ["-D", define]),
+      "-cp", join(root, "src"),
+      "-cp", sourceDir,
+      "-cp", reflaxeSrc,
+      "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+      "--macro", "reflaxe.ruby.CompilerInit.Start()",
+      "-main", mainClass,
+    ], { allowFailure: true });
+    return { status: result.status, output: `${result.stdout}\n${result.stderr}` };
+  };
+  const fail = (message, result) => {
+    console.error(message);
+    process.stderr.write(result.output);
+    process.exit(1);
+  };
+  const diagnostic = '[RHX2014] @:railsMigration ChangeNull rebuilds table "users" on SQLite when it runs and when it is rolled back, and the foreign key todos.user_id (ON DELETE CASCADE, added by migrations.CascadeCreateTables) deletes every row of todos; the foreign key comments.user_id (ON DELETE SET NULL, added by migrations.CascadeCreateTables) sets that column to NULL in every row.';
+  const strictDefine = "reflaxe_ruby_strict_sqlite_cascade_rebuilds";
+
+  const warned = compile("CascadeRebuildMain", []);
+  if (warned.status !== 0) {
+    fail("A SQLite cascade rebuild must stay a warning by default, but the compile failed.", warned);
+  }
+  const warningLines = warned.output.split("\n").filter((line) => line.includes("[RHX2014]"));
+  if (warningLines.length !== 1
+    || !/CascadeRebuildParent\.hx:10: characters \d+-\d+ : Warning : /.test(warningLines[0])
+    || !warningLines[0].includes(diagnostic)
+    || !warningLines[0].includes("add disableDdlTransaction: true to migrations.CascadeRebuildParent")
+    || !warningLines[0].includes(`Define ${strictDefine} to make this an error.`)) {
+    fail("Expected one positioned RHX2014 warning at the ChangeNull of users, and none for the RESTRICT key of tasks.", warned);
+  }
+
+  const strict = compile("CascadeRebuildMain", [strictDefine]);
+  if (strict.status === 0 || !strict.output.includes(diagnostic) || strict.output.includes("Warning : [RHX2014]")) {
+    fail(`Expected the SQLite cascade rebuild to fail the compile with ${strictDefine}.`, strict);
+  }
+
+  const notSqlite = compile("CascadeRebuildMain", [strictDefine, "reflaxe_ruby_no_sqlite_migrations"]);
+  if (notSqlite.status !== 0 || notSqlite.output.includes("RHX2014")) {
+    fail("reflaxe_ruby_no_sqlite_migrations must turn the SQLite cascade-rebuild check off.", notSqlite);
+  }
+
+  const safe = compile("CascadeRebuildSafeMain", [strictDefine]);
+  if (safe.status !== 0 || safe.output.includes("RHX2014")) {
+    fail("A rebuild without a migration transaction, or after the ON DELETE keys are removed, must not be reported.", safe);
   }
 }
 

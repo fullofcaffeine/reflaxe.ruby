@@ -103,7 +103,8 @@ stage("exact migration rollback contract", () => run("bundle", ["exec", "ruby", 
 // rows to be intact, then continues to zero, which drops them, so the request tests below still
 // start from an empty schema.
 // This gate found a real data loss: with an ON DELETE CASCADE foreign key from todos to users, the
-// SQLite table rebuild behind `change_column_null :users, ...` deleted every todo.
+// SQLite table rebuild behind `change_column_null :users, ...` deleted every todo. The compiler now
+// reports that shape as warning RHX2014 (scripts/ci/todoapp-rails-smoke.js owns its negative test).
 stage("migration reset", () => run("bundle", ["exec", "rails", "db:migrate"], {
   cwd: appDir,
   env: { ...process.env, RAILS_ENV: "test", VERSION: "0" },

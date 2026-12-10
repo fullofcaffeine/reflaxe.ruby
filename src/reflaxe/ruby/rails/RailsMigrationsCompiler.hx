@@ -83,8 +83,10 @@ typedef RailsEmittedMigration = {
 	createdTables:Array<String>,
 	foreignKeys:Array<RailsMigrationForeignKeyRef>,
 
-	/** The foreign keys that the migration adds and removes, for `RailsMigrationForeignKeyLedger`. **/
+	/** The foreign keys that the migration adds and removes, and its SQLite table rebuilds, for `RailsMigrationForeignKeyLedger`. **/
 	foreignKeyEvents:Array<RailsForeignKeyEvent>,
+
+	disableDdlTransaction:Bool,
 
 	/** True when `models` or `knownModels` checks the table names of the migration. **/
 	checksTables:Bool,
@@ -123,11 +125,12 @@ private typedef RubyMetadataField = {
 	  `RailsMigrationModelMetadata`. The module never imports `RubyCompiler`.
 	- Every diagnostic is a `Context.error` at the position of the offending
 	  Haxe value. The functions then return a placeholder so that one compile
-	  reports all the errors it can. Two cross-migration reports are warnings
-	  unless their strict define is set: the duplicate foreign key of
-	  `RailsMigrationForeignKeyLedger`, and the misspelled table name of
-	  `RailsMigrationTableNames` in a migration without `models` or
-	  `knownModels`. The second one reads the tables of all `@:railsModel`
+	  reports all the errors it can. Three cross-migration reports are
+	  warnings unless their strict define is set: the duplicate foreign key of
+	  `RailsMigrationForeignKeyLedger`, the SQLite table rebuild that fires an
+	  `ON DELETE` action of `RailsMigrationSqliteRebuilds`, and the misspelled
+	  table name of `RailsMigrationTableNames` in a migration without `models`
+	  or `knownModels`. The last one reads the tables of all `@:railsModel`
 	  classes of the compilation, in `finish` only.
 **/
 class RailsMigrationsCompiler {
@@ -202,6 +205,7 @@ class RailsMigrationsCompiler {
 			createdTables: createdTables,
 			foreignKeys: railsMigrationForeignKeys(config),
 			foreignKeyEvents: foreignKeyEvents,
+			disableDdlTransaction: config.disableDdlTransaction,
 			checksTables: config.models.length > 0 || config.knownModels.length > 0,
 			externalTables: config.externalTables,
 			tableNames: {
@@ -240,6 +244,7 @@ class RailsMigrationsCompiler {
 						fromTable: table,
 						column: assoc.columnName,
 						toTable: assoc.referencedTable,
+						onDelete: null,
 						pos: pos
 					}));
 				}
@@ -261,6 +266,15 @@ class RailsMigrationsCompiler {
 		RailsMigrationForeignKeyLedger.check([
 			for (migration in emittedRailsMigrations)
 				{timestamp: migration.timestamp, source: migration.source, events: migration.foreignKeyEvents}
+		]);
+		RailsMigrationSqliteRebuilds.check([
+			for (migration in emittedRailsMigrations)
+				{
+					timestamp: migration.timestamp,
+					source: migration.source,
+					disableDdlTransaction: migration.disableDdlTransaction,
+					events: migration.foreignKeyEvents
+				}
 		]);
 		RailsMigrationTableNames.check([
 			for (migration in emittedRailsMigrations)

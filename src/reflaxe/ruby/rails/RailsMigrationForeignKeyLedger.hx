@@ -17,6 +17,40 @@ enum RailsForeignKeyEvent {
 
 	/** Raw SQL ran: the check no longer knows which foreign keys exist. **/
 	Unknown;
+
+	/** The operation makes Rails rebuild a table on SQLite; see `RailsMigrationSqliteRebuilds`. **/
+	Rebuild(rebuild:RailsTableRebuild);
+}
+
+/**
+	An operation that Rails' SQLite adapter runs by rebuilding `table`: it
+	copies the table, drops the old one, and renames the copy.
+
+	`onMigrate` is true when the operation rebuilds the table when the
+	migration runs, and `onRollback` when it rebuilds it when the migration is
+	rolled back.
+**/
+typedef RailsTableRebuild = {
+	final table:String;
+
+	/** The `MigrationOperation` constructor, for example `ChangeNull`. **/
+	final operation:String;
+
+	final onMigrate:Bool;
+	final onRollback:Bool;
+	final pos:Position;
+}
+
+/** Where an operation sits: it decides which direction of the operation runs when. **/
+private enum OperationPlace {
+	/** A top-level operation: it runs as written, and Rails runs its inverse on rollback. **/
+	TopLevel;
+
+	/** In the `up` list of a `Reversible`: it runs as written, and the `down` list replaces its inverse. **/
+	ReversibleUp;
+
+	/** In the `down` list of a `Reversible`: it runs as written on rollback only. **/
+	ReversibleDown;
 }
 
 /**
@@ -25,11 +59,14 @@ enum RailsForeignKeyEvent {
 	`column` is null when the operation leaves the column to Rails
 	(`AddForeignKey` without `column`). `toTable` is null when the operation
 	leaves the table to Rails (`Reference` without `foreignKeyToTable`).
+	`onDelete` is the `ForeignKeyAction` constructor name (`Cascade`,
+	`Nullify`, or `Restrict`), or null when the key has no `ON DELETE` action.
 **/
 typedef RailsForeignKeyAddition = {
 	final fromTable:String;
 	final column:Null<String>;
 	final toTable:Null<String>;
+	final onDelete:Null<String>;
 	final pos:Position;
 }
 
@@ -75,6 +112,10 @@ private typedef LiveForeignKey = {
 	The report is a warning, because an existing application can hold such a
 	pair in migrations that it cannot edit. `-D
 	reflaxe_ruby_strict_duplicate_foreign_keys` makes it an error.
+
+	`events` also lists the operations that rebuild a table on SQLite, in
+	both directions and in the `down` list of a `Reversible`, for
+	`RailsMigrationSqliteRebuilds`. `check` skips them.
 **/
 class RailsMigrationForeignKeyLedger {
 	public static inline final STRICT_DEFINE = "reflaxe_ruby_strict_duplicate_foreign_keys";
@@ -100,49 +141,148 @@ class RailsMigrationForeignKeyLedger {
 		"DropTableIfExists"
 	];
 
-	/** Lists the foreign-key events of an `Array<MigrationOperation>` literal. A value that is not a literal adds nothing. **/
+	/** Lists the foreign-key and rebuild events of an `Array<MigrationOperation>` literal. A value that is not a literal adds nothing. **/
 	public static function events(operations:Null<TypedExpr>):Array<RailsForeignKeyEvent> {
 		var out:Array<RailsForeignKeyEvent> = [];
 		for (operation in arrayItems(operations)) {
-			operationEvents(operation, out);
+			operationEvents(operation, out, TopLevel);
 		}
 		return out;
 	}
 
-	static function operationEvents(expr:TypedExpr, out:Array<RailsForeignKeyEvent>):Void {
+	static function operationEvents(expr:TypedExpr, out:Array<RailsForeignKeyEvent>, place:OperationPlace):Void {
 		switch (unwrap(expr).expr) {
 			case TCall({expr: TField(_, FEnum(_, field))}, args):
 				var table = args.length > 0 ? typedStringLiteral(args[0]) : null;
-				switch (field.name) {
-					case "Reversible" if (args.length == 2):
-						for (operation in arrayItems(args[0])) {
-							operationEvents(operation, out);
-						}
-					case "ExecuteSql":
-						out.push(Unknown);
-					case "CreateTable" if (args.length == 2 && table != null):
-						referenceItems(table, objectField(args[1], "columns"), out);
-					case "ChangeTable" if (args.length == 2 && table != null):
-						changeTableEvents(table, args[1], out);
-					case "AddReference" | "AddReferenceIfNotExists" if (args.length == 3 && table != null):
-						referenceEvent(table, args[1], args[2], expr.pos, out);
-					case "AddForeignKey" if (args.length == 3 && table != null):
-						var toTable = typedStringLiteral(args[1]);
-						if (toTable != null) {
-							out.push(Add({
-								fromTable: table,
-								column: stringField(args[2], "column"),
-								toTable: toTable,
-								pos: expr.pos
-							}));
-						}
-					case "RemoveForeignKey" | "RemoveForeignKeyIfExists" | "RemoveForeignKeyExactly" if (args.length >= 2 && table != null):
-						out.push(Remove(table, typedStringLiteral(args[1])));
-					case name if (table != null && TABLE_REMOVALS.indexOf(name) != -1):
-						out.push(Remove(table, null));
-					case _:
+				if (field.name == "Reversible" && args.length == 2) {
+					for (operation in arrayItems(args[0])) {
+						operationEvents(operation, out, place == ReversibleDown ? ReversibleDown : ReversibleUp);
+					}
+					for (operation in arrayItems(args[1])) {
+						operationEvents(operation, out, ReversibleDown);
+					}
+					return;
+				}
+				if (place != ReversibleDown) {
+					foreignKeyEvents(field.name, args, table, expr, out);
+				}
+				if (table != null) {
+					rebuildEvent(field.name, args, table, expr.pos, place, out);
 				}
 			case _:
+		}
+	}
+
+	/** Adds the foreign keys that one operation adds or removes. A `down` list adds none. **/
+	static function foreignKeyEvents(name:String, args:Array<TypedExpr>, table:Null<String>, expr:TypedExpr, out:Array<RailsForeignKeyEvent>):Void {
+		switch (name) {
+			case "ExecuteSql":
+				out.push(Unknown);
+			case "CreateTable" if (args.length == 2 && table != null):
+				referenceItems(table, objectField(args[1], "columns"), out);
+			case "ChangeTable" if (args.length == 2 && table != null):
+				changeTableEvents(table, args[1], out);
+			case "AddReference" | "AddReferenceIfNotExists" if (args.length == 3 && table != null):
+				referenceEvent(table, args[1], args[2], expr.pos, out);
+			case "AddForeignKey" if (args.length == 3 && table != null):
+				var toTable = typedStringLiteral(args[1]);
+				if (toTable != null) {
+					out.push(Add({
+						fromTable: table,
+						column: stringField(args[2], "column"),
+						toTable: toTable,
+						onDelete: enumField(args[2], "onDelete"),
+						pos: expr.pos
+					}));
+				}
+			case "RemoveForeignKey" | "RemoveForeignKeyIfExists" | "RemoveForeignKeyExactly" if (args.length >= 2 && table != null):
+				out.push(Remove(table, typedStringLiteral(args[1])));
+			case removal if (table != null && TABLE_REMOVALS.indexOf(removal) != -1):
+				out.push(Remove(table, null));
+			case _:
+		}
+	}
+
+	/**
+		Adds the `Rebuild` event of one operation, when Rails' SQLite adapter
+		rebuilds `table` to run it or its inverse.
+
+		The sets follow `alter_table` in ActiveRecord 8.1
+		(`connection_adapters/sqlite3_adapter.rb` and
+		`sqlite3/schema_statements.rb`): `change_column`,
+		`change_column_null`, `change_column_default`, `rename_column`,
+		`remove_column`, `remove_columns`, `add_timestamps`,
+		`add_foreign_key`, `remove_foreign_key`, `add_check_constraint`, and
+		`remove_check_constraint` rebuild the table. `add_column` does not,
+		except for a `NOT NULL` column without a default, which fails on a
+		table that has rows; its inverse `remove_column` does. `add_reference`
+		rebuilds through its foreign key. `add_index`, `rename_index`, and
+		`rename_table` do not rebuild.
+	**/
+	static function rebuildEvent(name:String, args:Array<TypedExpr>, table:String, pos:Position, place:OperationPlace, out:Array<RailsForeignKeyEvent>):Void {
+		var forward = false;
+		var inverse = false;
+		switch (name) {
+			case "ChangeNull" | "ChangeNullWithDefault" | "ChangeDefault" | "RenameColumn" | "RenameColumnWithDdl" | "AddTimestamps" |
+				"AddTimestampsIfNotExists" | "RemoveTimestamps" | "AddForeignKey" | "RemoveForeignKey" | "RemoveForeignKeyIfExists" |
+				"RemoveForeignKeyExactly" | "AddCheckConstraint" | "RemoveCheckConstraint" | "RemoveCheckConstraintIfExists":
+				forward = true;
+				inverse = true;
+			case "ChangeColumn" | "ChangeColumnWithDdl" | "RemoveColumn" | "RemoveColumnIfExists" | "RemoveColumnWithType" | "RemoveColumnWithDdl" |
+				"RemoveColumnIfExistsWithType" | "RemoveColumnIfExistsWithDdl" | "RemoveColumns" | "RemoveColumnsWithType" | "RemoveForeignKeyByName" |
+				"RemoveForeignKeyByNameIfExists":
+				forward = true;
+			case "AddColumn" | "AddColumnWithDdl" | "AddColumnIfNotExists" | "AddColumnIfNotExistsWithDdl":
+				inverse = true;
+			case "AddReference" | "AddReferenceIfNotExists" if (args.length == 3):
+				forward = hasForeignKey(args[2]);
+				inverse = true;
+			case "RemoveReference" | "RemoveReferenceIfExists" if (args.length == 3):
+				forward = true;
+				inverse = hasForeignKey(args[2]);
+			case "ChangeTable" if (args.length == 2):
+				var members = objectFieldNames(args[1]);
+				var columns = arrayItems(objectField(args[1], "columns"));
+				var referenceKey = false;
+				var addsColumn = false;
+				for (item in columns) {
+					switch (unwrap(item).expr) {
+						case TCall({expr: TField(_, FEnum(_, field))}, itemArgs):
+							addsColumn = addsColumn || field.name != "Index";
+							referenceKey = referenceKey
+								|| (field.name == "Reference" && itemArgs.length == 2 && hasForeignKey(itemArgs[1]));
+						case _:
+					}
+				}
+				var both = [
+					"changeDefaults",
+					"changeNulls",
+					"renameColumns",
+					"checkConstraints",
+					"foreignKeys",
+					"removeCheckConstraints",
+					"removeForeignKeys",
+					"removeReferences",
+					"timestamps",
+					"removeTimestamps"
+				].filter(member -> members.indexOf(member) != -1);
+				forward = both.length > 0
+					|| referenceKey
+					|| members.indexOf("changeColumns") != -1
+					|| members.indexOf("removeColumns") != -1;
+				inverse = both.length > 0 || addsColumn;
+			case _:
+		}
+		var onMigrate = place != ReversibleDown && forward;
+		var onRollback = place == ReversibleDown ? forward : place == TopLevel && inverse;
+		if (onMigrate || onRollback) {
+			out.push(Rebuild({
+				table: table,
+				operation: name,
+				onMigrate: onMigrate,
+				onRollback: onRollback,
+				pos: pos
+			}));
 		}
 	}
 
@@ -167,6 +307,7 @@ class RailsMigrationForeignKeyLedger {
 					fromTable: table,
 					column: keyOptions == null ? null : stringField(keyOptions, "column"),
 					toTable: toTable,
+					onDelete: keyOptions == null ? null : enumField(keyOptions, "onDelete"),
 					pos: item.pos
 				}));
 			}
@@ -195,7 +336,19 @@ class RailsMigrationForeignKeyLedger {
 		if (name == null) {
 			return;
 		}
-		var hasForeignKey = false;
+		if (hasForeignKey(options)) {
+			out.push(Add({
+				fromTable: table,
+				column: name + "_id",
+				toTable: stringField(options, "foreignKeyToTable"),
+				onDelete: enumField(options, "foreignKeyOnDelete"),
+				pos: pos
+			}));
+		}
+	}
+
+	/** True when the reference options make the lowering emit a foreign key; see `referenceEvent`. **/
+	static function hasForeignKey(options:TypedExpr):Bool {
 		switch (unwrap(options).expr) {
 			case TObjectDecl(fields):
 				for (field in fields) {
@@ -206,18 +359,13 @@ class RailsMigrationForeignKeyLedger {
 						case TConst(TBool(value)): field.name == "foreignKey" ? !value : value;
 						case _: false;
 					}
-					hasForeignKey = hasForeignKey || !isDefault;
+					if (!isDefault) {
+						return true;
+					}
 				}
 			case _:
 		}
-		if (hasForeignKey) {
-			out.push(Add({
-				fromTable: table,
-				column: name + "_id",
-				toTable: stringField(options, "foreignKeyToTable"),
-				pos: pos
-			}));
-		}
+		return false;
 	}
 
 	/**
@@ -242,6 +390,7 @@ class RailsMigrationForeignKeyLedger {
 							|| (toTable != null && entry.key.toTable != null && entry.key.toTable != toTable));
 					case Unknown:
 						live = [];
+					case Rebuild(_):
 				}
 			}
 		}
@@ -330,6 +479,25 @@ class RailsMigrationForeignKeyLedger {
 	static function stringField(expr:TypedExpr, name:String):Null<String> {
 		var value = objectField(expr, name);
 		return value == null ? null : typedStringLiteral(value);
+	}
+
+	/** The constructor name of an enum value in an object field, for example `Cascade`, or null. **/
+	static function enumField(expr:TypedExpr, name:String):Null<String> {
+		var value = objectField(expr, name);
+		if (value == null) {
+			return null;
+		}
+		return switch (unwrap(value).expr) {
+			case TField(_, FEnum(_, field)): field.name;
+			case _: null;
+		}
+	}
+
+	static function objectFieldNames(expr:TypedExpr):Array<String> {
+		return switch (unwrap(expr).expr) {
+			case TObjectDecl(fields): [for (field in fields) field.name];
+			case _: [];
+		}
 	}
 }
 #end

@@ -161,6 +161,7 @@ Rules:
 | `RHX2011` | `controller-action-missing` | Compiler or macro | A controller lifecycle declaration or a route names an action that the controller does not declare. |
 | `RHX2012` | `job-queue-name-empty` | Compiler or macro | queueAs needs a non-empty queue name. |
 | `RHX2013` | `migration-table-unknown` | Compiler or macro | A migration without models or knownModels names a table that no @:railsModel class, Haxe migration, or externalTables entry declares, one edit away from a known table. A warning; -D reflaxe_ruby_strict_migration_tables makes it an error. |
+| `RHX2014` | `migration-sqlite-cascade-rebuild` | Compiler or macro | A migration operation makes Rails rebuild a table on SQLite while an ON DELETE CASCADE or SET NULL foreign key points at it; inside the migration transaction the rebuild deletes or nullifies the child rows. A warning; -D reflaxe_ruby_strict_sqlite_cascade_rebuilds makes it an error. |
 | `RHX2020` | `output-ownership-refused` | Compiler or macro | The compiler refused to overwrite a Rails file that RailsHx does not own. Keep it Rails-owned, or compile once with the force define to take ownership. |
 | `RHX2021` | `output-ownership-check-failed` | Compiler or macro | The compile stopped because of one or more RHX2020 refusals. No output was written. |
 | `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
