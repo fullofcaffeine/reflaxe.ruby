@@ -238,7 +238,11 @@ Ruby-specific reason, record that decision in the manifest with a short reason.
 `haxe.Json` has no direct upstream unitstd fixture. Its separate
 `npm run test:json-parity` lane adapts parser/writer cases from upstream
 `tests/unit/src/unit/TestJson.hx` plus the invalid-input and class-field issue
-regressions. Ruby's `JSON.parse`, `JSON.generate`, and `JSON.pretty_generate`
+regressions, and a duplicated object key keeps its last value as on the Haxe
+interpreter. `haxe.Json.parse` passes `allow_duplicate_key: true` for that
+rule: json 3 rejects a duplicated key by default and json 2.13 and later warn,
+while older json versions ignore the option and already keep the last value.
+Ruby's `JSON.parse`, `JSON.generate`, and `JSON.pretty_generate`
 remain the actual parser/generator; `HXRuby.json_prepare` only projects Haxe
 replacer, non-finite-number, enum, function, and generated-class semantics into
 native JSON-ready values. Invalid Ruby parser errors cross Haxe `try/catch`

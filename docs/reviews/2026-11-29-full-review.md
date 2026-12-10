@@ -203,7 +203,7 @@ a context object instead of statics.
 | --- | --- | --- | --- |
 | CI-1 | P0 | npm (handlebars, js-yaml, undici) and Ruby (46 advisories) audits fail on current lockfiles. Fixed in PR #55. | `99t1.1` |
 | CI-2 | P1 | Literal version pins in `release-contracts-check.js` reject every Dependabot bump by design. | `99t1.2` |
-| CI-3 | P2 | Dependabot disposition: #44/#51/#54 superseded by #55, #53 (json 3) breaks the app, the rest need pin updates. | `99t1.3`, `99t1.11` |
+| CI-3 | P2 | Dependabot disposition: #44/#51/#54 superseded by #55, #53 (json 3) breaks the app, the rest need pin updates. Correction (2026-12-09): the json 3 failure was in Rails, not in generated code. ActiveSupport before 8.1.4 gives `JSON.parse` a positional options hash, which json 3 rejects when Rails reads the session cookie; the reference app now runs json 3 on Rails 8.1.4.1. The work also found that json 3 rejects a duplicated key in `haxe.Json.parse`, which now keeps the Haxe last-value rule. | `99t1.3`, `99t1.11` |
 | CI-4 | P1 | The todoapp negative battery (about 398s) runs nine times per workflow. | `99t1.4` |
 | CI-5 | P2 | Haxe compile batteries run serially on three Ruby lines; a sharded graph targets 12-14 min against 44 min. | `99t1.8` |
 | CI-6 | P1 | 58 scripts fall back to sibling-repo Reflaxe and swallow diagnostics. Reproduced: a broken vendored Reflaxe still passes locally. | `99t1.6` |

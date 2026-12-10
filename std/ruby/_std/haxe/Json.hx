@@ -11,7 +11,10 @@ class Json {
 	public static function parse(text:String):Dynamic {
 		// JSON values are deliberately open at this std API boundary. Ruby parser
 		// failures cross Haxe try/catch through the compiler's StandardError rescue.
-		return untyped __ruby__("JSON.parse({0})", text);
+		// Haxe keeps the last value of a duplicated object key. The json gem raises
+		// for it from json 3.0 (and warns from 2.13), unless the caller opts in;
+		// older json versions ignore the option and already keep the last value.
+		return untyped __ruby__("JSON.parse({0}, allow_duplicate_key: true)", text);
 	}
 
 	public static function stringify(value:Dynamic, ?replacer:Dynamic, ?space:String):String {

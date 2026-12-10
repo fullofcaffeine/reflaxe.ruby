@@ -10,7 +10,7 @@ module Haxe
       {instance: [], static: ["parse", "stringify"]}
     end
     def self.parse(text)
-      return JSON.parse(text)
+      return JSON.parse(text, allow_duplicate_key: true)
     end
     def self.stringify(value, replacer = nil, space = nil)
       if (((space == nil) && (replacer != nil)) && replacer.is_a?(String))

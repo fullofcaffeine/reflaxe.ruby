@@ -34,6 +34,18 @@ conventional Rails artifacts, but they remain unverified until an executable
 lane proves them. `hxruby:doctor` warns for those versions rather than rejecting
 them.
 
+The reference app requires json `>= 2.21.2` without an upper bound, and its
+lock resolves json 3, so the Rails runtime, production, and browser lanes run
+on json 3. On the supported Rails 8.1 line, json 3 needs Rails 8.1.4 or later.
+Earlier 8.1 releases give `JSON.parse` its options as a positional hash, which
+json 3 rejects with `ArgumentError` (given 2, expected 1) when Rails reads the
+session cookie. The unverified Rails 8.0 line had no compatible release on
+2026-12-09: 8.0.5.2 still passes the `quirks_mode` option, which json 3 rejects
+as an unknown keyword. An application on such a Rails release keeps json 2 in
+its own lock. The pure Ruby lanes, `npm run test:json-parity` among them, use
+the default json gem of each Ruby branch. That lane keeps `haxe.Json.parse` on
+the Haxe rule for a duplicated key, which json 3 would otherwise reject.
+
 Ruby lifecycle dates are checked against the official
 [Ruby branch table](https://www.ruby-lang.org/en/downloads/branches/), Node
 against the [Node release table](https://nodejs.org/en/about/previous-releases),
