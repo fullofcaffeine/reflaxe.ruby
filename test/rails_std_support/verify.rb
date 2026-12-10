@@ -102,4 +102,24 @@ partial = ERB.new(output.join("app/views/inventory/_summary.html.erb").read)
 check("bulk partial", partial.result_with_hash(quantities: [4, 12]).include?("Bulk stock"), true)
 check("small partial", partial.result_with_hash(quantities: [4]).include?("Bulk stock"), false)
 
+# Closures in ERB code tags share the partial's locals (views.TemplateNamesView).
+# Each value is what the Haxe interpreter prints for the same expression; a
+# missing paragraph is nil.
+names = ERB.new(output.join("app/views/inventory/_names.html.erb").read)
+paragraph = ->(html, id) { html[%r{<p id="#{id}">([^<]*)</p>}, 1] }
+busy = names.result_with_hash(quantities: [1, 6], codes: ["live", "draft__hx1"], limit: 3, depth: 3)
+check("inline temporary keeps its own name", paragraph.(busy, "inline-temp"), "small")
+check("closure local named like a partial local", paragraph.(busy, "closure-local"), "large")
+check("partial local after the closure", paragraph.(busy, "limit"), "3")
+check("string literal keeps __hx1", paragraph.(busy, "literal"), "draft")
+check("locals field inside a closure", paragraph.(busy, "over-limit"), "over")
+check("recursive local function", paragraph.(busy, "countdown"), "3 2 1 go")
+quiet = names.result_with_hash(quantities: [4], codes: ["live"], limit: 9, depth: 1)
+check("quiet inline temporary", paragraph.(quiet, "inline-temp"), nil)
+check("quiet closure local", paragraph.(quiet, "closure-local"), nil)
+check("quiet partial local", paragraph.(quiet, "limit"), "9")
+check("quiet string literal", paragraph.(quiet, "literal"), nil)
+check("quiet locals field", paragraph.(quiet, "over-limit"), nil)
+check("quiet recursive local function", paragraph.(quiet, "countdown"), "1 go")
+
 puts "[rails-std-support] verify OK (#{real_rails ? "Rails #{Rails.version}, eager load" : "initializer stub"})"

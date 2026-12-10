@@ -517,6 +517,18 @@ inserts the resulting text into a larger raw expression. This closes the core
 category without pretending that the separately classified Rails artifact,
 compatibility, declaration, and explicit escape boundaries are also complete.
 
+Template Ruby follows the same rule. The ERB printer hands a function, an
+object literal, or a block to the ordinary compiler, and
+`printTemplateRubyExpr` lowers it in a new local-name scope that
+`RailsTemplateRubyScope` builds for the template: template locals keep their
+ERB names, `locals.field` is the partial local, and a local of the subtree
+that collides with an ERB local gets the normal `__hx<N>` suffix. Identity
+blocks are recognized on the typed AST by `RubyIdentityCarrier`. No printed
+text is rewritten: the former `__hx<N>` regex and the printed-`begin` matcher
+are gone, and the inventory check forbids them. The one remaining print, the
+ERB tag text itself, stays `print-reembed-debt` until templates have their own
+IR.
+
 Focused evidence for this contract includes:
 
 ```bash

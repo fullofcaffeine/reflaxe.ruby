@@ -215,6 +215,7 @@ Good beginner diagnostics matter more than clever lowering. Examples:
 - `TodoCardView.loadTodos calls Todo.where(...). View-local helpers must not query the database; load data in the controller and pass it through typed locals.`
 - `TodoCardView.saveLabel mutates locals.todo. View-local helpers must be pure presentation logic.`
 - `badge(...) returns HtmlNode; use it as HHX child markup, not inside a text or attribute expression.`
+- A helper argument read inside a function, object literal, or block (`haxe.Json.stringify({count: count})`) is a compile error. The compiler inlines a helper by writing the caller's argument in place of each read, and the ordinary Ruby lowering of those forms cannot do that, so it would print an unbound Ruby name.
 
 ## Tests
 

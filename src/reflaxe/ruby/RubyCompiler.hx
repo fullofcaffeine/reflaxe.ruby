@@ -133,7 +133,12 @@ typedef RubyMetadataField = {
 
 typedef RailsTemplateScope = {
 	localNames:Map<Int, String>,
+	// Ids in `localNames` that are view-local helper arguments: their names are
+	// the caller's printed argument, not Ruby locals.
+	substitutedLocals:Map<Int, Bool>,
 	localObjectNames:Map<Int, String>,
+	// Partial locals of the typed `locals` objects in `localObjectNames`.
+	localObjectFields:Array<String>,
 	viewHelpers:Map<String, RailsTemplateHelper>,
 	?formBuilderName:String,
 	// Model of the enclosing typed `<form_with scope=...>`; null when untyped.
@@ -158,7 +163,10 @@ typedef RailsComponentRef = {
 typedef LocalNameScope = {
 	names:Map<Int, String>,
 	nextByBase:Map<String, Int>,
-	capturedSelfAliases:Map<Int, Bool>
+	capturedSelfAliases:Map<Int, Bool>,
+	// Typed template `locals` objects while a template subtree is lowered; see
+	// `RailsTemplateRubyScope`.
+	?templateObjects:Map<Int, Bool>
 }
 
 /**
@@ -2231,6 +2239,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (keywordCarrierExpr != null) {
 			return keywordCarrierExpr;
 		}
+		var templateObjectField = reflaxe.ruby.rails.RailsTemplateRubyScope.objectField(expr, localNameScope?.templateObjects);
+		if (templateObjectField != null) {
+			return RubyLocal(fieldAccessName(templateObjectField));
+		}
 		var directYieldVariableId = activeRubyCallableContext == null ? null : RubyCallablePlan.directYieldVariableId(activeRubyCallableContext.plan);
 		// A direct-only owned block parameter is represented by Ruby's implicit
 		// block. Match it before generic/special call lowering so no Proc wrapper
@@ -2884,7 +2896,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		return switch info.name {
 			case "get" | "post" | "patch" | "delete" if (params.length == 1 || params.length == 2):
-				var args = [simplifyRubyIdentityBegin(printInlineExpr(params[0]))];
+				var args = [printInlineExpr(unwrapRubyCarrier(params[0]))];
 				if (params.length == 2) {
 					args = args.concat(renderKeywordArgs(params[1]));
 				}
@@ -5035,42 +5047,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return compileExpr(source);
 	}
 
-	static function simplifyRubyIdentityBegin(code:String):String {
-		var lines = code.split("\n");
-		if (lines.length == 6 && lines[0] == "begin" && lines[5] == "end") {
-			var firstPrefix = "  ";
-			var nilSuffix = " = nil";
-			if (StringTools.startsWith(lines[1], firstPrefix)
-				&& StringTools.startsWith(lines[2], firstPrefix)
-				&& StringTools.endsWith(lines[2], nilSuffix)) {
-				var valueAssign = lines[1].substr(firstPrefix.length);
-				var eq = valueAssign.indexOf(" = ");
-				var valueLocal = eq < 0 ? "" : valueAssign.substr(0, eq);
-				var valueExpr = eq < 0 ? "" : valueAssign.substr(eq + " = ".length);
-				var boxLocal = lines[2].substr(firstPrefix.length, lines[2].length - firstPrefix.length - nilSuffix.length);
-				var assignsBox = lines[3] == firstPrefix + boxLocal + " = " + valueLocal;
-				var returnsBox = lines[4] == firstPrefix + boxLocal;
-				if (valueLocal != "" && boxLocal != "" && assignsBox && returnsBox) {
-					return valueExpr;
-				}
-			}
-		}
-		if (lines.length != 5 || lines[0] != "begin" || lines[4] != "end") {
-			return code;
-		}
-		var prefix = "  ";
-		var nilSuffix = " = nil";
-		if (!StringTools.startsWith(lines[1], prefix) || !StringTools.endsWith(lines[1], nilSuffix)) {
-			return code;
-		}
-		var local = lines[1].substr(prefix.length, lines[1].length - prefix.length - nilSuffix.length);
-		var assignPrefix = prefix + local + " = ";
-		if (local == "" || !StringTools.startsWith(lines[2], assignPrefix) || lines[3] != prefix + local) {
-			return code;
-		}
-		return lines[2].substr(assignPrefix.length);
-	}
-
 	static function printRailsLocalsHash(expr:TypedExpr):Null<String> {
 		return switch (RailsCallArgumentPlan.classifyLocals(expr)) {
 			case RailsLocalsLiteral(fields):
@@ -5821,16 +5797,30 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function templateScopeFor(classType:ClassType, field:ClassFuncData, funcFields:Array<ClassFuncData>):RailsTemplateScope {
 		var localNames:Map<Int, String> = [];
 		var localObjectNames:Map<Int, String> = [];
+		var localObjectFields:Array<String> = [];
 		for (arg in field.args) {
 			if (arg.tvar != null) {
 				var argName = arg.getName();
 				localNames.set(arg.tvar.id, RubyNaming.toLocalName(argName));
 				if (argName == "locals") {
 					localObjectNames.set(arg.tvar.id, argName);
+					switch (TypeTools.follow(arg.tvar.t)) {
+						case TAnonymous(anon):
+							for (localField in anon.get().fields) {
+								localObjectFields.push(rubyFieldName(localField.name, localField.meta));
+							}
+						case _:
+					}
 				}
 			}
 		}
-		return {localNames: localNames, localObjectNames: localObjectNames, viewHelpers: templateViewHelpers(classType, funcFields, field.field.name)};
+		return {
+			localNames: localNames,
+			substitutedLocals: [],
+			localObjectNames: localObjectNames,
+			localObjectFields: localObjectFields,
+			viewHelpers: templateViewHelpers(classType, funcFields, field.field.name)
+		};
 	}
 
 	static function templateViewHelpers(classType:ClassType, funcFields:Array<ClassFuncData>, renderMethodName:String):Map<String, RailsTemplateHelper> {
@@ -6700,7 +6690,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				} else {
 					var binder = func.args[0].v;
 					var nextScope = cloneTemplateScope(scope);
-					var binderName = RubyNaming.toLocalName(haxeSourceLocalName(binder.name));
+					var binderName = RubyNaming.toLocalName(binder.name);
 					nextScope.localNames.set(binder.id, binderName);
 					var body = reflaxe.ruby.rails.RailsTemplateStatementPolicy.returnedMarkup(func.expr);
 					if (body == null) {
@@ -7805,7 +7795,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		return {
 			localNames: localNames,
+			substitutedLocals: [for (key in scope.substitutedLocals.keys()) key => true],
 			localObjectNames: localObjectNames,
+			localObjectFields: scope.localObjectFields,
 			viewHelpers: scope.viewHelpers,
 			formBuilderName: scope.formBuilderName,
 			formScopeModel: scope.formScopeModel
@@ -7950,7 +7942,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TLocal(v) if (scope.localNames.exists(v.id)):
 				scope.localNames.get(v.id);
 			case TLocal(v):
-				haxeSourceLocalName(v.name);
+				v.name;
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (isSlotContentCall(classRef.get(), fieldRef.get())):
 				Context.error("Slot.content() may only be used as the matching slot local for HtmlNode.Component.", unwrapped.pos);
 				"nil";
@@ -7976,7 +7968,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (staticValue != null) {
 					quoteRubyStringForCode(staticValue);
 				} else {
-					simplifyTemplateRubyIdentityBegin(reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(unwrapped)));
+					printTemplateRubyExpr(unwrapped, scope);
 				}
 			case TArray(target, index): printTemplateExpr(target, scope) + "[" + printTemplateExpr(index, scope) + "]";
 			case TArrayDecl(values): "[" + [for (value in values) printTemplateExpr(value, scope)].join(", ") + "]";
@@ -8018,16 +8010,26 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				templateConditionalExpr(printTemplateExpr(cond, scope), printTemplateExpr(eThen, scope),
 					eElse == null ? "nil" : printTemplateExpr(eElse, scope));
 			case _:
-				simplifyTemplateRubyIdentityBegin(reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(unwrapped)));
+				printTemplateRubyExpr(unwrapped, scope);
 		}
 	}
 
-	static function simplifyTemplateRubyIdentityBegin(code:String):String {
-		return simplifyRubyCompilerLocalNames(simplifyRubyIdentityBegin(code));
-	}
-
-	static function simplifyRubyCompilerLocalNames(code:String):String {
-		return ~/\b([a-z][A-Za-z0-9_]*)__hx[0-9]+\b/g.replace(code, "$1");
+	/**
+		Lowers a template subtree that the ERB printer does not write itself (a
+		function, an object literal, a block) with the ordinary compiler, and
+		prints it for the ERB tag. The subtree gets a new local-name scope with
+		the template's names bound and reserved (`RailsTemplateRubyScope`), so
+		the names are chosen in the AST and no printed text is rewritten.
+	**/
+	static function printTemplateRubyExpr(expr:TypedExpr, scope:RailsTemplateScope):String {
+		var names = reflaxe.ruby.rails.RailsTemplateRubyScope.names(expr, scope.localNames, scope.substitutedLocals, scope.localObjectNames,
+			scope.localObjectFields, scope.formBuilderName);
+		return withLocalNameScope([], () -> reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(expr)), {
+			names: names.bound,
+			nextByBase: [for (name in names.reserved) name => 1],
+			capturedSelfAliases: [],
+			templateObjects: names.objects
+		});
 	}
 
 	static function templateViewHelperExpr(classType:ClassType, field:ClassField, params:Array<TypedExpr>, scope:RailsTemplateScope):Null<String> {
@@ -8088,6 +8090,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			var arg = helper.args[index];
 			if (arg.tvar != null) {
 				helperScope.localNames.set(arg.tvar.id, "(" + printTemplateExpr(params[index], scope) + ")");
+				helperScope.substitutedLocals.set(arg.tvar.id, true);
 			}
 		}
 		return helperScope;
@@ -8189,15 +8192,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// Rails DateHelper methods want Time-like Ruby values; template lowering
 		// keeps Haxe Date.now() typed while emitting the Rails-native Time.now.
 		return classType.pack.length == 0 && classType.name == "Date" && field.name == "now";
-	}
-
-	static function haxeSourceLocalName(name:String):String {
-		var marker = name.lastIndexOf("__hx");
-		if (marker <= 0) {
-			return name;
-		}
-		var suffix = name.substr(marker + "__hx".length);
-		return ~/^[0-9]+$/.match(suffix) ? name.substr(0, marker) : name;
 	}
 
 	static function isSlotContentCall(classType:ClassType, field:haxe.macro.Type.ClassField):Bool {
@@ -8858,9 +8852,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function withLocalNameScope<T>(args:Array<TVar>, build:Void->T):T {
+	static function withLocalNameScope<T>(args:Array<TVar>, build:Void->T, ?scope:LocalNameScope):T {
 		var previous = localNameScope;
-		localNameScope = newLocalNameScope();
+		localNameScope = scope ?? newLocalNameScope();
 		for (arg in args) {
 			localName(arg);
 		}

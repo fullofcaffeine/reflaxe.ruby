@@ -3,6 +3,7 @@ package reflaxe.ruby.compiler;
 #if (macro || reflaxe_runtime)
 import haxe.macro.Type.TVar;
 import haxe.macro.Type.TypedExpr;
+import haxe.macro.TypedExprTools;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 
 /**
@@ -31,6 +32,12 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 	must not be read anywhere else, and the box must start as nothing or
 	`null`. Any other block is not an identity and returns `null`. The module
 	is pure and has no dependency on `RubyCompiler`.
+
+	The box of the first shape exists before `value` runs, so `value` must not
+	read it. A recursive local function has the same outline and does read
+	it: Haxe types `function fact(n) ... fact(n - 1) ...; fact` as
+	`{ var fact = null; fact = function(n) ... fact(n - 1) ...; fact; }`.
+	Returning the function alone would leave its call to `fact` unbound.
 **/
 class RubyIdentityCarrier {
 	/** The carried value, or `null` when `expr` is not an identity block. **/
@@ -47,7 +54,7 @@ class RubyIdentityCarrier {
 				{expr: TVar(boxLocal, boxInit)},
 				{expr: TBinop(OpAssign, {expr: TLocal(assignLocal)}, source)},
 				ret
-			]) if (isEmptyBox(boxInit) && boxLocal.id == assignLocal.id && sameLocal(ret, boxLocal)):
+			]) if (isEmptyBox(boxInit) && boxLocal.id == assignLocal.id && sameLocal(ret, boxLocal) && !readsLocal(source, boxLocal)):
 				source;
 			case TBlock(_) if (boundValue(expr) != null):
 				boundValue(expr);
@@ -88,6 +95,17 @@ class RubyIdentityCarrier {
 
 	static function isEmptyBox(init:Null<TypedExpr>):Bool {
 		return init == null || unwrapTypedExpr(init).expr.match(TConst(TNull));
+	}
+
+	/** Whether `expr` reads `local` anywhere, including inside a nested function. **/
+	static function readsLocal(expr:TypedExpr, local:TVar):Bool {
+		return switch (expr.expr) {
+			case TLocal(read): read.id == local.id;
+			case _:
+				var found = false;
+				TypedExprTools.iter(expr, child -> if (!found && readsLocal(child, local)) found = true);
+				found;
+		}
 	}
 
 	static function sameLocal(expr:TypedExpr, local:TVar):Bool {

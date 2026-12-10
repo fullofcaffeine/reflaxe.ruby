@@ -1327,13 +1327,13 @@
       "snippet": "RubyRawExpr(info.name + \"(\" + args.join(\", \") + \")\");"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestRequestCall::printInlineExpr::a35d67f7ac::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestRequestCall::printInlineExpr::f5faaad744::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileRailsTestRequestCall",
       "token": "printInlineExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "var args = [simplifyRubyIdentityBegin(printInlineExpr(params[0]))];"
+      "snippet": "var args = [printInlineExpr(unwrapRubyCarrier(params[0]))];"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestRequestParamsCall::RubyRawExpr::91ba2c11cc::1",
@@ -1786,22 +1786,13 @@
       "snippet": "var receiver = printInlineExpr(receiverExpr);"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::printTemplateExpr::RubyASTPrinter.printExpr::739412dc7b::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::printTemplateRubyExpr::RubyASTPrinter.printExpr::bb7f078242::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "printTemplateExpr",
+      "function": "printTemplateRubyExpr",
       "token": "RubyASTPrinter.printExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "simplifyTemplateRubyIdentityBegin(reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(unwrapped)));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::printTemplateExpr::RubyASTPrinter.printExpr::739412dc7b::2",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "printTemplateExpr",
-      "token": "RubyASTPrinter.printExpr",
-      "occurrence": 2,
-      "category": "print-reembed-debt",
-      "snippet": "simplifyTemplateRubyIdentityBegin(reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(unwrapped)));"
+      "snippet": "return withLocalNameScope([], () -> reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(expr)), {"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::railsStatusArg::RubyASTPrinter.printExpr::8a6937ee62::1",
