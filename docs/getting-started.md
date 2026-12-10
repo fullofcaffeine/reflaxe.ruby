@@ -229,12 +229,21 @@ source-checkout classpaths and macro wiring. See
   is still being built) and whose type the file neither imports nor writes
   with its full path, for example a type named only by an `import.hx`.
   Without the define the compiler prints a warning.
+- `reflaxe_ruby_strict_model_criteria`: in Rails mode, makes a query criteria
+  call (`where`, `whereNot`, `rewhere`, `findBy`, `exists`) on a model that
+  declares no `@:railsColumn` a compile error. Without columns the compiler
+  cannot check a criteria field, so by default such a model keeps the
+  `Dynamic` criteria of earlier releases and gets warning `RHX2017`. With the
+  define its criteria are `rails.active_record.UndeclaredCriteria`, which
+  accepts no object. Declare the columns that Haxe code queries.
 - `reflaxe_ruby_strict_slots`: makes a `String` used as a
-  `rails.action_view.Slot` a compile error. Earlier releases declared `Slot`
-  over `Dynamic`; without the define a `String` still converts, with a
-  deprecation warning. Write `Slot.text(value)` for a `<partial>` slot local
-  and `Slot.content()` for a `<component>` slot, where the compiler ignores
-  any other value and passes the captured children.
+  `rails.action_view.Slot` a compile error, and a `<component>` slot local
+  other than `Slot.content()` too. Earlier releases declared `Slot` over
+  `Dynamic`; without the define a `String` still converts, with a deprecation
+  warning. Write `Slot.text(value)` for a `<partial>` slot local and
+  `Slot.content()` for a `<component>` slot. In a `<component>` call the
+  compiler passes the captured children and ignores any other value; without
+  the define such a value is a warning.
 - `reflaxe_ruby_strict_turbo_streams`: makes the two compatibility
   conversions of Turbo Stream actions compile errors: markup in
   `render({turboStream: "..."})`, which Rails sends unescaped (write
@@ -246,11 +255,29 @@ source-checkout classpaths and macro wiring. See
   converts with a deprecation warning that names
   `ViewMacro.renderTemplate(this, Template.of(View), {...})`. Write
   `RenderLocals.unchecked({...})` to keep the unchecked render explicitly.
+- `reflaxe_ruby_strict_mail_render_locals`: the same rule for a mailer: makes
+  a hand-written `render({template: "path", locals: {...}})` in a
+  `@:railsMailer` a compile error. Without the define the object still
+  converts with a deprecation warning that names `MailerMacro.mailHtml`,
+  `mailText`, and `mailMultipart`. Write `MailRenderLocals.unchecked({...})` to
+  keep the unchecked render explicitly.
+- `reflaxe_ruby_strict_session_values`: makes the `String` keys of
+  `session()` (`session().get("userId")`, `set`, `delete`) compile errors, and
+  the session no longer a `KeyValueStore<Dynamic>`. Earlier releases typed the
+  session values as `Dynamic`; without the define those calls compile with a
+  deprecation warning and emit the same Ruby. Declare each key once with the
+  `SessionKey` factory for its value type, for example
+  `static inline final userId = SessionKey.int("user_id");`, and call
+  `session().get(userId)`. See the
+  [controller guide](railshx-controller-guide.md#stores-request-response-and-status).
 
-  These three defines are one per surface on purpose: each turns one
-  deprecation warning of a typed RailsHx surface into an error, so an app can
-  adopt them one at a time. The warnings are Haxe deprecation warnings
-  (`WDeprecated`); the errors become the default in the next major release.
+  These five deprecation defines (`slots`, `turbo_streams`, `render_locals`,
+  `mail_render_locals`, `session_values`) are one per surface on purpose: each
+  turns one deprecation warning of a typed RailsHx surface into an error, so
+  an app can adopt them one at a time. The warnings are Haxe deprecation
+  warnings (`WDeprecated`), except the `<component>` slot value warning,
+  which the compiler prints; the errors become the default in the next major
+  release.
 - `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
   app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
   table in place.

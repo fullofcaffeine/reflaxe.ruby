@@ -19,6 +19,9 @@ class ModelMacro {
 		var selfType:ComplexType = TPath({pack: cls.pack, name: cls.name});
 		var nullableSelf:ComplexType = TPath({pack: [], name: "Null", params: [TPType(selfType)]});
 		var criteriaType = criteriaComplexType(fields);
+		if (criteriaType == null) {
+			criteriaType = undeclaredCriteriaType(cls.name, cls.pos);
+		}
 		// Create/build/update accept model attributes, not arbitrary Dynamic hashes.
 		// Reuse the schema-derived optional column shape without association-only
 		// query fields so @:rubyKwargs remains a truthful, toolable ABI contract.
@@ -1343,8 +1346,42 @@ class ModelMacro {
 		});
 	}
 
-	static function criteriaComplexType(fields:Array<Field>):ComplexType {
-		return criteriaComplexTypeForFields(fields, true);
+	/** The query criteria of a model, or null when it has no field to put in them (see `undeclaredCriteriaType`). **/
+	static function criteriaComplexType(fields:Array<Field>):Null<ComplexType> {
+		var criteria = criteriaComplexTypeForFields(fields, true);
+		return criteria.match(TAnonymous(_)) ? criteria : null;
+	}
+
+	/** Gives a model without declared columns `UndeclaredCriteria` instead of `Dynamic` criteria (RHX2017). **/
+	public static inline final STRICT_MODEL_CRITERIA_DEFINE = "reflaxe_ruby_strict_model_criteria";
+
+	/**
+		The criteria type of a model that declares no `@:railsColumn` and no
+		association with a column to query.
+
+		Earlier releases used `Dynamic`, so `Post.where({titel: "x"})` compiled
+		and Rails reported the column only when the query ran. Code like that
+		compiled and may be correct (the column exists in the Rails schema), so
+		in major 1 the type stays `Dynamic` and the model gets warning RHX2017.
+		`-D reflaxe_ruby_strict_model_criteria` uses
+		`rails.active_record.UndeclaredCriteria` instead, which no object
+		converts to, so a criteria call is a compile error and there is no
+		warning. (The empty structure `{}` would not do: Haxe lets any object
+		unify with it.)
+	**/
+	static function undeclaredCriteriaType(modelName:String, pos:Position):ComplexType {
+		if (Context.defined(STRICT_MODEL_CRITERIA_DEFINE)) {
+			return macro :rails.active_record.UndeclaredCriteria;
+		}
+		var message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MODEL_CRITERIA_UNDECLARED)
+			+ modelName
+			+ " declares no @:railsColumn, so its query criteria (where, whereNot, rewhere, findBy, exists) accept any field,"
+			+ " and Rails reports a misspelled column only when the query runs. Declare the columns that Haxe code queries."
+			+ " Define "
+			+ STRICT_MODEL_CRITERIA_DEFINE
+			+ " to make a criteria call on such a model a compile error.";
+		Context.warning(message, pos);
+		return macro :Dynamic;
 	}
 
 	static function criteriaComplexTypeForFields(fields:Array<Field>, includeAssociations:Bool, includeExternalAttributes:Bool = false):ComplexType {
@@ -1444,7 +1481,11 @@ class ModelMacro {
 				pos: field.pos
 			});
 		}
-		return criteriaFields.length == 0 ? macro :Dynamic : TAnonymous(criteriaFields);
+		if (criteriaFields.length == 0) {
+			// An associated model without columns: RHX2017 is reported at that model.
+			return Context.defined(STRICT_MODEL_CRITERIA_DEFINE) ? macro :rails.active_record.UndeclaredCriteria : macro :Dynamic;
+		}
+		return TAnonymous(criteriaFields);
 	}
 
 	/**

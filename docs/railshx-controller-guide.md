@@ -322,15 +322,21 @@ compatibility, but new RailsHx examples and docs should prefer `lifecycle`.
 ## Stores, Request, Response, And Status
 
 Rails controller stores are typed facades over Rails runtime objects. `flash`
-and `cookies()` store `String` values. `session()` is still a
-`KeyValueStore<Dynamic>`: Rails serializes session values (JSON in the default
-cookie store), and a typed session-key contract is a tracked follow-up of
-`haxe_ruby-fj0j.8`.
+and `cookies()` store `String` values. `session()` takes typed
+`SessionKey<T>` keys:
 
 ```haxe
+import rails.action_controller.SessionKey;
+
+class TodoSession {
+	public static inline final visitCount = SessionKey.int("visit_count");
+	public static inline final lastPath = SessionKey.string("last_path");
+}
+
 flash.notice("Todo queued");
-session().set("lastTodoTitle", attrs);
-var remembered = session().get("lastTodoTitle");
+var visits:Null<Int> = session().get(TodoSession.visitCount);
+session().set(TodoSession.visitCount, (visits == null ? 0 : visits) + 1);
+session().delete(TodoSession.lastPath);
 cookies().delete("staleFilter");
 ```
 
@@ -338,10 +344,47 @@ Generated Ruby:
 
 ```ruby
 self.flash()[:notice] = "Todo queued"
-self.session()[:last_todo_title] = attrs__hx0
-remembered__hx0 = self.session()[:last_todo_title]
+visits = self.session()[:visit_count]
+self.session()[:visit_count] = (((visits == nil) ? 0 : visits) + 1)
+self.session().delete(:last_path)
 self.cookies().delete(:stale_filter)
 ```
+
+Why the session needs typed keys: Rails keeps the session between requests
+in a serialized form. The default `CookieStore` serializes it as JSON (the
+cookie serializer is `:json` since `config.load_defaults 7.0`), so a value
+that JSON cannot carry changes on the next request: a Haxe object or class
+instance comes back as a `Hash` with `String` keys, a `Symbol` as a `String`.
+In the request that stores the value it still looks right. The `SessionKey`
+factories allow only value types that JSON keeps: `SessionKey.string`,
+`int`, `float`, `bool`, and `stringArray`, `intArray`, `floatArray`,
+`boolArray`. A Ruby `Integer` stays an `Integer` and a `Float` a `Float`; a
+non-finite `Float` (`NaN`, the infinities) comes back as `null`, because
+ActiveSupport writes it as `null`.
+
+- The argument is the Rails name of the key, as Ruby code writes it:
+  `SessionKey.int("user_id")` is `session[:user_id]`, so Rails-owned code
+  reads the same entry. The macro accepts only a string literal of lowercase
+  letters, digits, and underscores, and rejects the keys that Rails writes
+  itself (`session_id`, `_csrf_token`, `flash`).
+- `get` and `delete` return `Null<T>`; `set` takes a `T`. A wrong value type
+  is a compile error (`String should be Int`).
+- Declare keys `static inline final`: Haxe copies each key into its uses, so no
+  Ruby code holds it. A `static final` key works the same way in session
+  calls, and its class keeps the name as a class-level `String`. A key passed
+  through a variable or a parameter reaches Rails as that `String`, which
+  Rails reads the same way, because session keys are strings.
+- The Rails runtime test in `scripts/ci/action-controller-params-smoke.js`
+  round-trips each value type through the encrypted JSON session cookie and
+  checks the Ruby class of what comes back.
+
+Earlier releases typed `session()` as `KeyValueStore<Dynamic>`, with `String`
+keys. `session().get("lastTodoTitle")`, `set`, and `delete` still compile in
+major 1, with a deprecation warning (`WDeprecated`), and emit the same Ruby:
+a literal key such as `"lastTodoTitle"` becomes `:last_todo_title`. Note
+that a typed key names the Rails key verbatim, so the typed form of that key
+is `SessionKey.string("last_todo_title")`. Compile with
+`-D reflaxe_ruby_strict_session_values` to make the `String` forms errors.
 
 Request/response facades stay Rails-native:
 

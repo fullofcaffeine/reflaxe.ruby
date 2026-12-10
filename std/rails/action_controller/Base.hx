@@ -30,7 +30,11 @@ class Base {
 		return cast null;
 	}
 
-	public function session():KeyValueStore<Dynamic> {
+	/**
+		The Rails `session`. Read and write it with typed `SessionKey<T>` keys;
+		see `SessionStore` for the value types and the deprecated `String` keys.
+	**/
+	public function session():SessionStore {
 		return cast null;
 	}
 

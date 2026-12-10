@@ -98,6 +98,13 @@ This lowers to Rails-native ERB:
   are now rejected. A `String` still converts in major 1, with a deprecation
   warning; `-D reflaxe_ruby_strict_slots` makes it an error. In a `<component>`
   call the value is still ignored, so write `Slot.content()`.
+- In a `<component>` call, a slot local other than `Slot.content()` (a
+  `String`, `Slot.text(...)`, a slot forwarded from the enclosing partial) is
+  a compile-time warning: the compiler passes the captured children in that
+  local and drops the value, so the value never reaches the partial. The
+  generated ERB does not change. `-D reflaxe_ruby_strict_slots` makes the
+  warning an error. To pass the value itself, render the partial with
+  `<partial>`.
 - A partial rendered with `<partial>` instead of `<component>` has no captured
   children. Pass text to its slot local with `Slot.text("...")`; the value is
   an ordinary Ruby string, so ERB escapes it.

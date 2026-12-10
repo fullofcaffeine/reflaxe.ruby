@@ -45,8 +45,6 @@ class TodosController < ApplicationController
     self.fresh_when(etag: "todos-create")
     cache_is_stale = self.stale?(weak_etag: "todos-create", template: "controllers/todos/create")
     self.flash()[:notice] = "Todo queued"
-    self.session()[:last_todo_title] = attrs
-    remembered = self.session()[:last_todo_title]
     self.cookies()[:todo_filter] = "open"
     self.cookies().delete(:stale_filter)
     self.respond_to do |format|
@@ -83,6 +81,24 @@ class TodosController < ApplicationController
   end
   def head_with_status(status)
     self.head(status.to_sym())
+  end
+  def session_visit()
+    visits = self.session()[:visit_count]
+    trail = self.session()[:visit_trail]
+    ratio = self.session()[:visit_ratio]
+    returning = self.session()[:returning_visitor]
+    path = self.session()[:last_path]
+    count = (((visits == nil) ? 0 : visits) + 1)
+    self.session()[:visit_count] = count
+    self.session()[:visit_trail] = (((trail == nil) ? [] : trail) + [count])
+    self.session()[:visit_ratio] = (count * 0.25)
+    self.session()[:returning_visitor] = true
+    self.session()[:last_path] = self.request().path()
+    self.render(json: {"visits" => visits, "trail" => trail, "ratio" => ratio, "returning" => returning, "path" => path}, status: :ok)
+  end
+  def session_forget()
+    forgotten = self.session().delete(:visit_count)
+    self.render(json: {"forgotten" => forgotten}, status: :ok)
   end
   def dynamic_permit()
     dynamic_name = "metadata"

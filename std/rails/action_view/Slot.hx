@@ -24,8 +24,10 @@ package rails.action_view;
 	compiling in major 1, a `String` still converts implicitly, with a
 	deprecation warning; `-D reflaxe_ruby_strict_slots` removes the conversion.
 	Other values, which only the old `from Dynamic` accepted, are rejected.
-	Follow-up: the compiler still replaces any `<component>` slot value other
-	than `Slot.content()` with the captured children; that could be an error.
+	In a `<component>` call the compiler passes the captured children in the
+	slot local and drops any other value written there, so a value other than
+	`Slot.content()` is a compile-time warning, and an error under the same
+	define (`reflaxe.ruby.rails.RailsComponentSlotPolicy`).
 **/
 abstract Slot(String) {
 	inline function new(value:String) {
