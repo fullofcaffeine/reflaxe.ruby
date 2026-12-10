@@ -120,6 +120,29 @@ Packages above the root do not namespace. Two classes that map to one Rails
 file (`shop.controllers.PostsController` and `blog.controllers.PostsController`)
 stop the compile.
 
+The app needs no `app/controllers/admin.rb` or `app/models/billing.rb`:
+Zeitwerk defines `Admin` and `Billing` from the directories, and one namespace
+can span `app/controllers`, `app/models` and `app/jobs`. A plain `require` of
+such a file raises `NameError`, because only Zeitwerk defines the namespace
+module. `npm run test:rails-integration` boots a namespaced app
+(`test/fixtures/rails_namespaces`): it runs `zeitwerk:check`, loads each
+namespaced controller, model and job first in its own process, and runs the
+app's request, model and job tests.
+
+A namespaced model keeps Rails' model naming. `models.billing.Invoice.railsParamKey`
+is `billing_invoice`, the `param_key` that ActiveModel derives from
+`Billing::Invoice`. So `<form_with scope=${Invoice.railsParamKey}>` posts
+`billing_invoice[number]`, `ParamsMacro.requirePermit(..., Invoice.railsParamKey, ...)`
+reads `params.require("billing_invoice")`, and `RequestParams.model` posts the
+same key: the HHX form, the controller, a Rails-owned `form_with model:` and a
+Rails scaffold request all agree. Route the model's resources inside the
+matching namespace (`namespace("billing", { resources(Invoice, ...); })`):
+Rails then defines `billing_invoices` and `billing_invoice`, the route keys
+that its polymorphic routes derive from `Billing::Invoice`. Rails drops the
+namespace from these names only when the module calls `isolate_namespace`
+(an engine). Such a model declares its own key, and every consumer uses it:
+`public static inline final railsParamKey:ModelKey<Invoice> = ModelKey.named("invoice");`.
+
 ## Strong Params
 
 Prefer model-owned field refs:
@@ -483,8 +506,9 @@ npm run test:rails-runtime
 checks the generated Ruby shape, rejects invalid Haxe inputs, materializes a
 minimal Rails app, syntax-checks it, and runs a Rails request test when the app
 bundle is available. `npm run test:rails-integration` covers the larger todoapp
-Rails app. `npm run test:rails-runtime` sets `REQUIRE_RAILS=1` and makes missing
-Rails runtime dependencies fail instead of skip.
+Rails app and the namespaced fixture app. `npm run test:rails-runtime` sets
+`REQUIRE_RAILS=1` and makes missing Rails runtime dependencies fail instead of
+skip.
 
 For browser UX regression coverage:
 

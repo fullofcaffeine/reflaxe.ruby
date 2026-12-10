@@ -171,6 +171,14 @@ requireRailsRanTests({
 
 stage("tracked schema", () => requireTrackedSchemaUnchanged("rails-integration", trackedSchema));
 
+// The todoapp has no namespaced artifacts. A second, small app does: its
+// controllers, model and job live in Rails namespaces (`Admin::`, `Billing::`).
+// It reuses this app's bundle (see rails-namespaces.js).
+stage("namespaced Rails app", () => {
+  const result = run(process.execPath, [join(root, "scripts", "ci", "rails-namespaces.js")]);
+  process.stdout.write(result.stdout);
+});
+
 // Runs Ruby inside the generated app. The script uses the database connection directly because the
 // schema is only partly migrated at this point.
 function railsRunner(lines) {

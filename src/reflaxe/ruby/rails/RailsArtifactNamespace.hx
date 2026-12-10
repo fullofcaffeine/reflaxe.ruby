@@ -61,6 +61,26 @@ class RailsArtifactNamespace {
 		return parts.join("/");
 	}
 
+	/**
+		The params key of a model: `billing_invoice` for `models.billing.Invoice`.
+
+		This is ActiveModel::Name#param_key, which Rails derives from the class
+		name as `underscore("Billing::Invoice").tr("/", "_")`
+		(activemodel/lib/active_model/naming.rb). `form_with model:` names its
+		fields `billing_invoice[...]` and a Rails scaffold reads
+		`params.require(:billing_invoice)`, so `Model.railsParamKey` takes this
+		value, and `form_with`, `ParamsMacro.requirePermit` and
+		`RequestParams.model` use that field. The underscored constant is the
+		Zeitwerk path, so the key is `relativePath` with `_` for `/`.
+
+		Rails drops the namespace only when a parent module answers
+		`use_relative_model_naming?` (an engine's `isolate_namespace`). A package
+		cannot say that, so such a model declares its own `railsParamKey`.
+	**/
+	public static function paramKey(pack:Array<String>, typeName:String):String {
+		return relativePath(pack, "models", typeName).split("/").join("_");
+	}
+
 	#if (macro || reflaxe_runtime)
 	/**
 		The `class_name:` an ActiveRecord association needs, or null.
