@@ -221,6 +221,36 @@ source-checkout classpaths and macro wiring. See
   working directory, in the working directory, and in the `ruby_output` Rails
   app. Earlier releases also looked in every parent directory, so without the
   define a file found only there still compiles with a warning.
+- `reflaxe_ruby_strict_model_column_types`: in Rails mode, makes a model column
+  without a precise type a compile error (`RHX2016`). Such a column accepts
+  any value in the typed criteria and field refs: a `@:railsColumn` declared
+  without a type whose initializer is not a literal, or a column of an
+  associated model that RailsHx reads from its source file (because that model
+  is still being built) and whose type the file neither imports nor writes
+  with its full path, for example a type named only by an `import.hx`.
+  Without the define the compiler prints a warning.
+- `reflaxe_ruby_strict_slots`: makes a `String` used as a
+  `rails.action_view.Slot` a compile error. Earlier releases declared `Slot`
+  over `Dynamic`; without the define a `String` still converts, with a
+  deprecation warning. Write `Slot.text(value)` for a `<partial>` slot local
+  and `Slot.content()` for a `<component>` slot, where the compiler ignores
+  any other value and passes the captured children.
+- `reflaxe_ruby_strict_turbo_streams`: makes the two compatibility
+  conversions of Turbo Stream actions compile errors: markup in
+  `render({turboStream: "..."})`, which Rails sends unescaped (write
+  `TurboStream.unchecked(markup)` to keep it), and a `TurboStream` action used
+  as a `String`. Without the define both compile with a deprecation warning.
+- `reflaxe_ruby_strict_render_locals`: makes a hand-written
+  `render({template: "path", locals: {...}})` a compile error. Nothing checks
+  such locals against a template, so without the define the object still
+  converts with a deprecation warning that names
+  `ViewMacro.renderTemplate(this, Template.of(View), {...})`. Write
+  `RenderLocals.unchecked({...})` to keep the unchecked render explicitly.
+
+  These three defines are one per surface on purpose: each turns one
+  deprecation warning of a typed RailsHx surface into an error, so an app can
+  adopt them one at a time. The warnings are Haxe deprecation warnings
+  (`WDeprecated`); the errors become the default in the next major release.
 - `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
   app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
   table in place.

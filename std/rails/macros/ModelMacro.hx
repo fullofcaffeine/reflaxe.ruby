@@ -14,6 +14,7 @@ class ModelMacro {
 	public static function build():Array<Field> {
 		var fields = Context.getBuildFields();
 		var cls = Context.getLocalClass().get();
+		inferUntypedColumnTypes(fields);
 		var pos = Context.currentPos();
 		var selfType:ComplexType = TPath({pack: cls.pack, name: cls.name});
 		var nullableSelf:ComplexType = TPath({pack: [], name: "Null", params: [TPType(selfType)]});
@@ -1466,52 +1467,274 @@ class ModelMacro {
 			&& (field.meta.has(name) || (StringTools.startsWith(name, ":") && field.meta.has(name.substr(1))));
 	}
 
+	/**
+		Reads the `@:railsColumn` fields of an associated model from its source
+		file, for the nested criteria of an association (`where({user: {...}})`).
+
+		Why from source: the associated model may still be inside its own build
+		macro (two models that name each other), and Haxe gives its class no
+		fields until that build returns. The column types are then source text
+		in the scope of that file, so `sourceColumnType` resolves each one the
+		way that file sees it before the type is used in this model.
+	**/
 	static function railsColumnFieldsFromSource(classType:haxe.macro.Type.ClassType, pos:Position):Array<Field> {
 		var source = Context.getPosInfos(classType.pos).file;
 		if (source == null || source == "" || !FileSystem.exists(source)) {
 			Context.error("RailsHx nested criteria could not inspect target model source for " + classType.name + ".", pos);
 			return [];
 		}
+		var content = File.getContent(source);
+		var scope = sourceTypeScope(classType, content);
 		var out:Array<Field> = [];
 		var pendingColumn = false;
 		var varPattern = ~/public\s+var\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^;]+)\s*;/;
-		for (line in File.getContent(source).split("\n")) {
-			if (line.indexOf("@:railsColumn") >= 0) {
+		var lineStart = 0;
+		for (line in content.split("\n")) {
+			var columnMeta = line.indexOf("@:railsColumn");
+			// The declaration may follow the metadata on the same line.
+			var declarationStart = columnMeta >= 0 ? columnMeta + "@:railsColumn".length : 0;
+			if (columnMeta >= 0) {
 				pendingColumn = true;
-				continue;
 			}
-			if (pendingColumn && varPattern.match(line)) {
+			if (pendingColumn && varPattern.match(line.substr(declarationStart))) {
+				var typeStart = lineStart + declarationStart + varPattern.matchedPos().pos;
+				var typePos = Context.makePosition({file: source, min: typeStart, max: typeStart + varPattern.matchedPos().len});
 				out.push({
 					name: varPattern.matched(1),
 					access: [],
-					kind: FVar(complexTypeFromSourceType(varPattern.matched(2)), null),
+					kind: FVar(sourceColumnType(varPattern.matched(2), scope, classType.name + "." + varPattern.matched(1), typePos), null),
 					pos: pos
 				});
 				pendingColumn = false;
-			} else if (pendingColumn && line.indexOf("@:") < 0 && StringTools.trim(line) != "") {
+			} else if (pendingColumn && columnMeta < 0 && line.indexOf("@:") < 0 && StringTools.trim(line) != "") {
 				pendingColumn = false;
 			}
+			lineStart += line.length + 1;
 		}
 		return out;
 	}
 
-	static function complexTypeFromSourceType(raw:String):ComplexType {
-		var normalized = StringTools.trim(raw);
-		if (StringTools.startsWith(normalized, "Null<") && StringTools.endsWith(normalized, ">")) {
-			var inner = normalized.substr(5, normalized.length - 6);
-			return TPath({pack: [], name: "Null", params: [TPType(complexTypeFromSourceType(inner))]});
+	/** Turns warning RHX2016 (an unresolved column type in nested criteria) into a compile error. **/
+	public static inline final STRICT_COLUMN_TYPES_DEFINE = "reflaxe_ruby_strict_model_column_types";
+
+	/**
+		The type of one column read from model source, resolved in that file.
+
+		Earlier releases kept only `String`, `Int`, `Float`, `Bool`, and
+		`Null<...>` of them, and widened every other column type, such as an
+		enum abstract, to `Dynamic`. A wrong value in the nested criteria then
+		compiled whenever the build order sent the type through this path.
+
+		Now the text is parsed as a Haxe type and each name is resolved as the
+		model file sees it (`resolveSourceTypePath`), then written with its full
+		path so that it means the same type in the model that uses it. A type
+		that cannot be resolved stays `Dynamic`, the earlier behavior, with
+		warning RHX2016 at the column; `-D reflaxe_ruby_strict_model_column_types`
+		makes that an error.
+	**/
+	static function sourceColumnType(raw:String, scope:SourceTypeScope, column:String, pos:Position):ComplexType {
+		var text = StringTools.trim(raw);
+		var initializer = text.indexOf("=");
+		if (initializer >= 0) {
+			text = StringTools.trim(text.substr(0, initializer));
 		}
-		return switch (normalized) {
-			case "String":
-				macro :String;
-			case "Int":
-				macro :Int;
-			case "Float":
-				macro :Float;
-			case "Bool":
-				macro :Bool;
+		var parsed:Null<ComplexType> = try {
+			switch (Context.parse("(null : " + text + ")", pos)) {
+				case {expr: EParenthesis({expr: ECheckType(_, type)})}: type;
+				case _: null;
+			}
+		} catch (error:haxe.Exception) {
+			null;
+		}
+		var resolved = parsed == null ? null : qualifySourceType(parsed, scope);
+		if (resolved != null) {
+			return resolved;
+		}
+		var detail = "RailsHx could not resolve the type `" + text + "` of column " + column + " in its model source,";
+		detail += " so that column of the nested association criteria accepts any value.";
+		reportUntypedColumn(detail + " Import the type in the model file or write its full path.", pos);
+		return macro :Dynamic;
+	}
+
+	/**
+		Gives a `@:railsColumn` field that has no declared type the type of its
+		literal initializer.
+
+		Haxe infers `public var nickname = "anon";` as `String`, but a build
+		macro sees no type, and earlier releases used `Dynamic` for the field
+		refs and the criteria of such a column. A literal gives the type that
+		Haxe infers, so the field is rewritten with it before any criteria or
+		ref type is built. Any other initializer keeps `Dynamic`, with warning
+		RHX2016 at the field.
+	**/
+	static function inferUntypedColumnTypes(fields:Array<Field>):Void {
+		for (field in fields) {
+			if (!isRailsColumn(field)) {
+				continue;
+			}
+			switch (field.kind) {
+				case FVar(null, init) if (init != null):
+					var inferred = switch (init.expr) {
+						case EConst(CString(_, _)): macro :String;
+						case EConst(CInt(_)): macro :Int;
+						case EConst(CFloat(_)): macro :Float;
+						case EConst(CIdent("true" | "false")): macro :Bool;
+						case _: null;
+					}
+					if (inferred != null) {
+						field.kind = FVar(inferred, init);
+					} else {
+						var detail = "@:railsColumn " + field.name + " has no declared type and its initializer is not a literal,";
+						reportUntypedColumn(detail + " so its field ref and criteria accept any value. Declare the column type.", field.pos);
+					}
+				case _:
+			}
+		}
+	}
+
+	/** Reports RHX2016: a warning, or an error under `reflaxe_ruby_strict_model_column_types`. **/
+	static function reportUntypedColumn(detail:String, pos:Position):Void {
+		var message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MODEL_COLUMN_TYPE_UNRESOLVED) + detail;
+		if (Context.defined(STRICT_COLUMN_TYPES_DEFINE)) {
+			Context.error(message, pos);
+		} else {
+			Context.warning(message + " Define " + STRICT_COLUMN_TYPES_DEFINE + " to make this an error.", pos);
+		}
+	}
+
+	/** The source scope that names in a model file resolve against. **/
+	static function sourceTypeScope(classType:haxe.macro.Type.ClassType, content:String):SourceTypeScope {
+		var imports = new Map<String, String>();
+		var wildcards:Array<String> = [];
+		var importPattern = ~/^\s*(?:import|using)\s+([A-Za-z_][A-Za-z0-9_.]*?)(\.\*)?(?:\s+(?:as|in)\s+([A-Za-z_][A-Za-z0-9_]*))?\s*;/;
+		for (line in content.split("\n")) {
+			if (!importPattern.match(line)) {
+				continue;
+			}
+			var path = importPattern.matched(1);
+			if (importPattern.matched(2) != null) {
+				wildcards.push(path);
+			} else {
+				var alias = importPattern.matched(3);
+				imports.set(alias != null ? alias : path.split(".").pop(), path);
+			}
+		}
+		return {
+			pack: classType.pack,
+			module: classType.module,
+			imports: imports,
+			wildcards: wildcards
+		};
+	}
+
+	static function qualifySourceType(type:ComplexType, scope:SourceTypeScope):Null<ComplexType> {
+		return switch (type) {
+			case TParent(inner):
+				qualifySourceType(inner, scope);
+			case TAnonymous(fields):
+				// A JSON column may be typed as a structure: qualify each field type.
+				var qualifiedFields:Array<Field> = [];
+				for (field in fields) {
+					switch (field.kind) {
+						case FVar(fieldType, null) if (fieldType != null):
+							var qualified = qualifySourceType(fieldType, scope);
+							if (qualified == null) {
+								return null;
+							}
+							qualifiedFields.push({
+								name: field.name,
+								meta: field.meta,
+								kind: FVar(qualified, null),
+								pos: field.pos
+							});
+						case _:
+							return null;
+					}
+				}
+				TAnonymous(qualifiedFields);
+			case TPath(path):
+				var params:Null<Array<TypeParam>> = null;
+				if (path.params != null && path.params.length > 0) {
+					params = [];
+					for (param in path.params) {
+						switch (param) {
+							case TPType(inner):
+								var qualified = qualifySourceType(inner, scope);
+								if (qualified == null) {
+									return null;
+								}
+								params.push(TPType(qualified));
+							case TPExpr(_):
+								return null;
+						}
+					}
+				}
+				var resolved = resolveSourceTypePath(path, scope);
+				resolved == null ? null : TPath({
+					pack: resolved.pack,
+					name: resolved.name,
+					sub: resolved.sub,
+					params: params
+				});
 			case _:
-				macro :Dynamic;
+				null;
+		}
+	}
+
+	/**
+		Resolves one type path the way Haxe does in the model file: a written
+		package first, else a type of the same module, an explicit import, a
+		type of the same package, a wildcard import, and last a top-level type
+		such as `Date`. Each candidate is checked with `Context.getType`. A
+		private type is not accessible from another module, so it stays
+		unresolved.
+	**/
+	static function resolveSourceTypePath(path:TypePath, scope:SourceTypeScope):Null<TypePath> {
+		var candidates:Array<String> = [];
+		if (path.pack.length > 0) {
+			candidates.push(path.pack.join(".") + "." + path.name);
+		} else {
+			var moduleName = scope.module.split(".").pop();
+			if (moduleName != path.name) {
+				candidates.push(scope.module + "." + path.name);
+			}
+			if (scope.imports.exists(path.name)) {
+				candidates.push(scope.imports.get(path.name));
+			}
+			if (scope.pack.length > 0) {
+				candidates.push(scope.pack.join(".") + "." + path.name);
+			}
+			for (wildcard in scope.wildcards) {
+				candidates.push(wildcard + "." + path.name);
+			}
+			candidates.push(path.name);
+		}
+		for (candidate in candidates) {
+			var found = try Context.getType(path.sub == null ? candidate : candidate + "." + path.sub) catch (error:haxe.Exception) null;
+			var base = found == null ? null : sourceBaseType(found);
+			if (base != null && !base.isPrivate) {
+				return canonicalTypePath(base);
+			}
+		}
+		return null;
+	}
+
+	/** The full path of a resolved type: `pack.Module.Sub`, or a top-level core type such as `Int`. **/
+	static function canonicalTypePath(base:haxe.macro.Type.BaseType):TypePath {
+		if (base.module == "StdTypes") {
+			return {pack: [], name: base.name};
+		}
+		var moduleName = base.module.split(".").pop();
+		return moduleName == base.name ? {pack: base.pack, name: base.name} : {pack: base.pack, name: moduleName, sub: base.name};
+	}
+
+	static function sourceBaseType(type:haxe.macro.Type):Null<haxe.macro.Type.BaseType> {
+		return switch (type) {
+			case TInst(ref, _): ref.get();
+			case TEnum(ref, _): ref.get();
+			case TAbstract(ref, _): ref.get();
+			case TType(ref, _): ref.get();
+			case _: null;
 		}
 	}
 
@@ -2221,6 +2444,14 @@ class ModelMacro {
 			pos: pos
 		});
 	}
+}
+
+/** What names in a model source file resolve against (`ModelMacro.sourceTypeScope`). **/
+private typedef SourceTypeScope = {
+	var pack:Array<String>;
+	var module:String;
+	var imports:Map<String, String>;
+	var wildcards:Array<String>;
 }
 #else
 class ModelMacro {}

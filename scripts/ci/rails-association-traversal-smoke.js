@@ -12,6 +12,14 @@
 //   4. Under `@:nullSafety(Strict)`, a read through an `optional: true`
 //      `belongs_to` or a `has_one` without a null check.
 //   5. `@:rubyEnumerable` with an argument.
+//   6. A wrong value in nested association criteria (`where({items: {...}})`)
+//      when the associated model is still being built, so its column types
+//      come from its source file (`nested_criteria/`). Earlier releases
+//      widened such a column to `Dynamic`. A type that the source file does
+//      not name is warning RHX2016, and an error under
+//      -D reflaxe_ruby_strict_model_column_types.
+//   7. A wrong value for a `@:railsColumn` declared without a type: a literal
+//      initializer gives its type, any other initializer is RHX2016.
 //
 // It also runs the generated relation loops of `reports.PostDigest` against
 // ActiveRecord and SQLite (`runtime.rb`): a Haxe `for` over a relation emits
@@ -88,8 +96,72 @@ for (const testCase of invalidCases) {
   }
 }
 
+const nestedCases = checkNestedCriteriaColumnTypes();
+
 const runtimeChecks = runRelationLoops(join(workRoot, "out"));
-console.log(`[rails-association-traversal] OK (${invalidCases.length} negative fixtures, ${runtimeChecks})`);
+console.log(`[rails-association-traversal] OK (${invalidCases.length} negative fixtures, ${nestedCases} nested criteria cases, ${runtimeChecks})`);
+
+// `nested_criteria/src_haxe/Main.hx` imports `catalog.Item` first, so
+// `accounts.Owner` reads the columns of `Item` from `catalog/Item.hx`.
+function checkNestedCriteriaColumnTypes() {
+  const nestedRoot = join(fixtureRoot, "nested_criteria");
+  const nestedSource = join(nestedRoot, "src_haxe");
+  const valid = compile(join(workRoot, "nested_valid"), [], nestedSource);
+  const validOutput = `${valid.stdout}\n${valid.stderr}`;
+  if (valid.status !== 0 || validOutput.includes("RHX2016")) {
+    process.stderr.write(validOutput);
+    fail("The nested criteria fixture should compile without RHX2016: every column type is resolvable from its source.");
+  }
+  const queries = readFileSync(join(workRoot, "nested_valid", "app", "lib", "railshx", "generated", "reports", "owner_queries.rb"), "utf8");
+  if (!queries.includes('Owner.where(items: {kind: "box", label: {text: "fragile"}}).count()') || !queries.includes('Owner.where(tier: "gold").count()')) {
+    process.stderr.write(queries);
+    fail("The nested criteria fixture should emit an ordinary nested ActiveRecord where.");
+  }
+
+  const wrongValue = compile(join(workRoot, "nested_invalid_value"), [join(nestedRoot, "invalid_value")], nestedSource);
+  const wrongOutput = `${wrongValue.stdout}\n${wrongValue.stderr}`;
+  const wrongLine = wrongOutput.split("\n").find((line) => line.includes("String should be Null<catalog.ItemKind>"));
+  if (wrongValue.status === 0 || wrongLine == null || !wrongLine.includes(join("invalid_value", "reports", "OwnerQueries.hx") + ":8:")) {
+    process.stderr.write(wrongOutput);
+    fail("A String for the enum column in nested criteria should fail at the query with the column type catalog.ItemKind.");
+  }
+
+  const untypedValue = compile(join(workRoot, "nested_invalid_untyped_value"), [join(nestedRoot, "invalid_untyped_value")], nestedSource);
+  const untypedValueOutput = `${untypedValue.stdout}\n${untypedValue.stderr}`;
+  const untypedValueLine = untypedValueOutput.split("\n").find((line) => line.includes("Int should be Null<String>"));
+  if (untypedValue.status === 0 || untypedValueLine == null || !untypedValueLine.includes(join("invalid_untyped_value", "reports", "OwnerQueries.hx") + ":9:")) {
+    process.stderr.write(untypedValueOutput);
+    fail("An Int for the untyped String column `tier` should fail at the query.");
+  }
+
+  const untypedExpression = compile(join(workRoot, "nested_untyped_expression"), [join(nestedRoot, "untyped_expression")], nestedSource);
+  const untypedExpressionOutput = `${untypedExpression.stdout}\n${untypedExpression.stderr}`;
+  const untypedExpressionLine = untypedExpressionOutput.split("\n").find((line) => line.includes("[RHX2016] @:railsColumn tier has no declared type"));
+  if (untypedExpression.status !== 0 || untypedExpressionLine == null || !untypedExpressionLine.includes("Warning")
+    || !untypedExpressionLine.includes(join("untyped_expression", "accounts", "Owner.hx") + ":16:")) {
+    process.stderr.write(untypedExpressionOutput);
+    fail("A column without a type and with a non-literal initializer should compile with warning RHX2016 at the field.");
+  }
+
+  const unresolvedDirs = [join(nestedRoot, "unresolved_type")];
+  const warning = compile(join(workRoot, "nested_unresolved"), unresolvedDirs, nestedSource);
+  const warningOutput = `${warning.stdout}\n${warning.stderr}`;
+  const warningLine = warningOutput.split("\n").find((line) => line.includes("[RHX2016]"));
+  if (warning.status !== 0 || warningLine == null || !warningLine.includes("Warning") || !warningLine.includes("column Item.mood")
+    || !warningLine.includes(join("unresolved_type", "catalog", "Item.hx") + ":21:")) {
+    process.stderr.write(warningOutput);
+    fail("A column type that only an import.hx names should compile with warning RHX2016 at the column.");
+  }
+
+  const strict = compile(join(workRoot, "nested_unresolved_strict"), unresolvedDirs, nestedSource, ["reflaxe_ruby_strict_model_column_types"]);
+  const strictOutput = `${strict.stdout}\n${strict.stderr}`;
+  const strictLine = strictOutput.split("\n").find((line) => line.includes("[RHX2016]"));
+  if (strict.status === 0 || strictLine == null || strictLine.includes("Warning")) {
+    process.stderr.write(strictOutput);
+    fail("-D reflaxe_ruby_strict_model_column_types should turn RHX2016 into a compile error.");
+  }
+  return 6;
+}
 
 // Runs `runtime.rb` with the installed ActiveRecord, or with the verified
 // bundle when REQUIRE_RAILS=1 and the gems are not installed.
@@ -134,7 +206,7 @@ function runRelationLoops(outputDir) {
 
 // Later class paths win in Haxe, so an override directory replaces the
 // matching module of the base fixture.
-function compile(outputDir, overrideDirs) {
+function compile(outputDir, overrideDirs, baseDir = sourceDir, defines = []) {
   const result = spawnSync("haxe", [
     "-D",
     `ruby_output=${outputDir}`,
@@ -144,10 +216,11 @@ function compile(outputDir, overrideDirs) {
     "reflaxe_ruby_strict_examples",
     "-D",
     "reflaxe_ruby_rails",
+    ...defines.flatMap((define) => ["-D", define]),
     "-cp",
     join(root, "src"),
     "-cp",
-    sourceDir,
+    baseDir,
     ...overrideDirs.flatMap((dir) => ["-cp", dir]),
     "-cp",
     reflaxeSrc,

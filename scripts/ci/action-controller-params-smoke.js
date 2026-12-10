@@ -446,6 +446,8 @@ if (!/RequestVariantToken|String|Cannot unify/.test(invalidRequestSetVariant.std
   process.exit(1);
 }
 
+checkTypedRenderOptions();
+
 materializeRuntimeRailsApp();
 syntaxCheckRuntimeRailsApp();
 const bundleProbe = run("bundle", ["check"], { cwd: runtimeAppDir, allowFailure: true });
@@ -469,6 +471,136 @@ const railsTests = run("bundle", ["exec", "rails", "test", "-v"], {
 });
 requireRailsRanTests({ label: "action-controller-params", appDir: runtimeAppDir, output: `${railsTests.stdout}${railsTests.stderr}` });
 
+// The render option types replace `Dynamic` fields (haxe_ruby-fj0j.8). A
+// snapshot cannot show what these cases prove: each accepted Rails shape still
+// lowers to the same keyword argument, each shape Rails would reject is a Haxe
+// compile error, and the forms that worked before (unchecked locals, markup
+// as a Turbo Stream body) warn by default and fail under their strict defines.
+function checkTypedRenderOptions() {
+  const renderSourceDir = join(root, "test", ".generated", "action_controller_params_render_src");
+  const renderOutputDir = join(root, "test", ".generated", "action_controller_params_render_out");
+  rmSync(renderSourceDir, { force: true, recursive: true });
+  mkdirSync(renderSourceDir, { recursive: true });
+  const controllerMain = (name, imports, lines) => {
+    writeFileSync(join(renderSourceDir, `${name}.hx`), [
+      ...imports.map((path) => `import ${path};`),
+      `class ${name} {`,
+      "\tstatic function main():Void {",
+      "\t\tvar controller = new controllers.TodosController();",
+      ...lines.map((line) => `\t\t${line}`),
+      "\t}",
+      "}",
+      "",
+    ].join("\n"));
+  };
+  controllerMain("RenderOptionsMain", [
+    "rails.action_controller.RenderLocals",
+    "rails.action_controller.Status",
+    "rails.action_view.Layout",
+    "rails.turbo.StreamTarget",
+    "rails.turbo.TurboStream",
+    "rails.turbo.TurboStreams",
+  ], [
+    'controller.render({plain: "no layout", layout: false});',
+    'controller.render({plain: "admin layout", layout: "admin"});',
+    // A typed Layout is the plain layout name in Ruby (`Layout.named` is inline).
+    'controller.render({plain: "typed layout", layout: Layout.named("admin")});',
+    'controller.render({template: "todos/index", locals: RenderLocals.unchecked({todoCount: 1})});',
+    "controller.render({json: [1, 2], status: Status.ok});",
+    // An Array<Dynamic> that collected the Dynamic results of earlier releases.
+    'var collected:Array<Dynamic> = [TurboStreams.remove(StreamTarget.named("todo_1"))];',
+    "controller.render({turboStream: collected});",
+    'controller.render({turboStream: TurboStream.unchecked("<turbo-stream action=\\"remove\\" target=\\"todo_2\\"></turbo-stream>")});',
+  ]);
+  controllerMain("RenderLocalsLegacyMain", [], ['controller.render({template: "todos/index", locals: {todoCount: 1}});']);
+  controllerMain("InvalidRenderLayoutMain", [], ['controller.render({plain: "x", layout: 3});']);
+  controllerMain("InvalidRenderLocalsMain", [], ['controller.render({template: "todos/index", locals: 3});']);
+  controllerMain("RenderTurboStreamMarkupMain", [], ['controller.render({turboStream: "<turbo-stream action=\\"remove\\"></turbo-stream>"});']);
+
+  const compileRender = (main, defines = []) => compileWithFirstAvailableReflaxe({
+    outputDir: renderOutputDir,
+    classPath: renderSourceDir,
+    main,
+    defines,
+    allowFailure: true,
+  });
+  const valid = compileRender("RenderOptionsMain");
+  const validOutput = `${valid.stdout}\n${valid.stderr}`;
+  if (valid.status !== 0 || /Warning/.test(validOutput)) {
+    process.stderr.write(validOutput);
+    fail("Typed render options should compile without warnings.");
+  }
+  const validRuby = readFileSync(join(renderOutputDir, "app", "lib", "railshx", "generated", "render_options_main.rb"), "utf8");
+  for (const expected of [
+    'controller.render(plain: "no layout", layout: false)',
+    'controller.render(plain: "admin layout", layout: "admin")',
+    'controller.render(plain: "typed layout", layout: "admin")',
+    'controller.render(template: "todos/index", locals: {todo_count: 1})',
+    "controller.render(json: [1, 2], status: :ok)",
+    "controller.render(turbo_stream: collected)",
+    'controller.render(turbo_stream: "<turbo-stream action=\\"remove\\" target=\\"todo_2\\"></turbo-stream>")',
+  ]) {
+    if (!validRuby.includes(expected)) {
+      process.stderr.write(validRuby);
+      fail(`Typed render options changed the generated Ruby; missing: ${expected}`);
+    }
+  }
+
+  const legacy = compileRender("RenderLocalsLegacyMain");
+  const legacyOutput = `${legacy.stdout}\n${legacy.stderr}`;
+  const legacyRuby = legacy.status === 0
+    ? readFileSync(join(renderOutputDir, "app", "lib", "railshx", "generated", "render_locals_legacy_main.rb"), "utf8")
+    : "";
+  if (legacy.status !== 0
+    || !/RenderLocalsLegacyMain\.hx:\d+: .*Warning : \(WDeprecated\) render\(\{locals: \.\.\.\}\) does not check the locals against a template/.test(legacyOutput)
+    || !legacyRuby.includes('controller.render(template: "todos/index", locals: {todo_count: 1})')) {
+    process.stderr.write(legacyOutput);
+    fail("Hand-written render locals should still compile, with a deprecation warning and unchanged Ruby.");
+  }
+  const strict = compileRender("RenderLocalsLegacyMain", ["reflaxe_ruby_strict_render_locals"]);
+  if (strict.status === 0 || !/\{ todoCount : Int \} should be Null<rails\.action_controller\.RenderLocals>/.test(strict.stdout + strict.stderr)) {
+    process.stderr.write(`${strict.stdout}\n${strict.stderr}`);
+    fail("-D reflaxe_ruby_strict_render_locals should reject hand-written render locals.");
+  }
+
+  // Markup in render({turboStream: ...}) rendered raw HTML in earlier
+  // releases. It still compiles in major 1 with a deprecation warning that
+  // names TurboStream.unchecked; -D reflaxe_ruby_strict_turbo_streams rejects it.
+  const markup = compileRender("RenderTurboStreamMarkupMain");
+  const markupOutput = `${markup.stdout}\n${markup.stderr}`;
+  const markupRuby = markup.status === 0
+    ? readFileSync(join(renderOutputDir, "app", "lib", "railshx", "generated", "render_turbo_stream_markup_main.rb"), "utf8")
+    : "";
+  if (markup.status !== 0
+    || !/RenderTurboStreamMarkupMain\.hx:\d+: .*Warning : \(WDeprecated\) render\(\{turboStream: "\.\.\."\}\) sends hand-written markup .*TurboStream\.unchecked\(markup\)/.test(markupOutput)
+    || !markupRuby.includes('controller.render(turbo_stream: "<turbo-stream action=\\"remove\\"></turbo-stream>")')) {
+    process.stderr.write(markupOutput);
+    fail("Markup in render({turboStream: ...}) should still compile, with a deprecation warning and unchanged Ruby.");
+  }
+  const strictMarkup = compileRender("RenderTurboStreamMarkupMain", ["reflaxe_ruby_strict_turbo_streams"]);
+  if (strictMarkup.status === 0 || !/String should be Null<rails\.action_controller\.TurboStreamBody>/.test(strictMarkup.stdout + strictMarkup.stderr)) {
+    process.stderr.write(`${strictMarkup.stdout}\n${strictMarkup.stderr}`);
+    fail("-D reflaxe_ruby_strict_turbo_streams should reject markup in render({turboStream: ...}).");
+  }
+
+  // Rails rejects these at render time, so they stay compile errors.
+  for (const negative of [
+    { main: "InvalidRenderLayoutMain", pattern: /Int should be Null<rails\.action_controller\.RenderLayout>/ },
+    { main: "InvalidRenderLocalsMain", pattern: /Int should be Null<rails\.action_controller\.RenderLocals>/ },
+  ]) {
+    const result = compileRender(negative.main);
+    if (result.status === 0 || !negative.pattern.test(result.stdout + result.stderr)) {
+      process.stderr.write(`${result.stdout}\n${result.stderr}`);
+      fail(`${negative.main} should fail with ${negative.pattern}.`);
+    }
+  }
+}
+
+function fail(message) {
+  console.error(`[action-controller-params] ${message}`);
+  process.exit(1);
+}
+
 function compileWithFirstAvailableReflaxe(options = {}) {
   // A present vendored compiler is authoritative. Falling through after a local
   // compile failure can produce a false green against a sibling checkout.
@@ -486,6 +618,7 @@ function compileWithFirstAvailableReflaxe(options = {}) {
       "reflaxe_runtime",
       "-D",
       "reflaxe_ruby_rails",
+      ...(options.defines ?? []).flatMap((define) => ["-D", define]),
       "-cp",
       join(root, "src"),
       "-cp",
