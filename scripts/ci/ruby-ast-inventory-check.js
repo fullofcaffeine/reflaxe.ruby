@@ -122,7 +122,7 @@ const compatibilityFunctions = new Set([
   "compileArrayCall",
   "compileBinaryOp",
   "compileIncrementExpr",
-  "compileSpecialCall",
+  "compileStdStaticCall",
   "compileStringCall",
   "compileStringStaticCall",
   "rubyStringToolsHex",

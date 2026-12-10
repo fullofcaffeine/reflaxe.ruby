@@ -171,6 +171,15 @@ const cases = [
     files: ["main.rb"],
   },
   {
+    // Sixteen chained `pop()` calls on a nested Array. No special-call matcher
+    // claims `pop`, so a matcher that lowers the receiver before it declines
+    // makes this case exponential (RubySpecialCalls); a regression stops the
+    // lane with a CI timeout. The lane has no wall-clock assertion on purpose.
+    name: "array_call_chain",
+    sourceRoot: "test/array_call_chain/src_haxe",
+    files: ["main.rb"],
+  },
+  {
     name: "dir_facade",
     sourceRoot: "test/dir_facade/src_haxe",
     files: ["main.rb", "hx_loader.rb", "run.rb"],

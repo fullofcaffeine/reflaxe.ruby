@@ -120,13 +120,13 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    the Gemfile line for release consumers (`z3lb.16`), a diagnostic catalogue
    with a doc check (`z3lb.10`), and the AGENTS.md split (`z3lb.3`).
 5. **RailsHx artifact safety `haxe_ruby-fj0j` (P0 epic, P2 items).** Migration
-   names that operations define (`fj0j.33`), cascade plus SQLite rebuild
-   (`fj0j.34`), `<submit text=${...}>` (`fj0j.35`), `Dynamic` in app-facing std
-   (`fj0j.8`), one view-root resolver (`fj0j.9`).
+   table-name and SQLite cascade-rebuild warnings (`fj0j.33`, `fj0j.34`), the
+   routes manifest paths (`fj0j.12`) and one view-root resolver (`fj0j.9`) are
+   done. Next: `Dynamic` in app-facing std (`fj0j.8`).
 6. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The uncoupled slices
-   (`0yfx.1`) are extracted, the controller lifecycle last. Next are
-   declaration AST nodes (`0yfx.2`), the special-call dispatch table
-   (`0yfx.3`) and template peepholes (`0yfx.4`).
+   (`0yfx.1`) are extracted, the controller lifecycle last, and special calls
+   go through a dispatch table (`0yfx.3`). Next are declaration AST nodes
+   (`0yfx.2`) and template peepholes (`0yfx.4`).
 7. **Generated Ruby shape `haxe_ruby-xq5l` (P1-P2).** The namespace root and
    usage-gated shells ship behind defines (`xq5l.1`, done in v1.34.0); making
    them the default needs a major release (`xq5l.17`). Next: private fields

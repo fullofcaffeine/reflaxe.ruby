@@ -2,6 +2,7 @@ package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
+import haxe.macro.Expr.Position;
 import haxe.macro.Type.TypedExpr;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 
@@ -37,6 +38,16 @@ class RailsTestAssertionLowering {
 	}
 
 	/**
+		A `rails.test.Dsl` declaration (`test`, `setup`, or `teardown`) that reached
+		lowering. A `@:railsTests` host erases the declarations at its top level
+		before lowering, so any other position is a misplaced declaration.
+	**/
+	public static function declarationOutsideTests(name:String, pos:Position):RubyExpr {
+		Context.error("rails.test.Dsl." + name + " is a compiler-erased RailsHx test declaration and can only be used at top level inside @:railsTests.", pos);
+		return RubyNil;
+	}
+
+	/**
 		Rails' `stub_connection identifier: value` for `ChannelTestCase.stubConnection`.
 
 		A channel test has only a stub connection. A channel that reads an
@@ -62,30 +73,30 @@ class RailsTestAssertionLowering {
 		}
 	}
 
+	/** Each case lowers the arguments only after it has chosen its form. **/
 	static function compileMinitest(name:String, params:Array<TypedExpr>, renderers:RailsTestAssertionRenderers):Null<RubyExpr> {
-		var args = [for (param in params) renderers.compileExpr(param)];
 		return switch (name) {
 			case "equal" | "assertEqual":
-				RubyCall(null, "assert_equal", args);
+				RubyCall(null, "assert_equal", minitestArgs(params, renderers));
 			case "notEqual" | "assertNotEqual":
-				RubyCall(null, "assert_not_equal", args);
+				RubyCall(null, "assert_not_equal", minitestArgs(params, renderers));
 			case "truthy" | "assertTrue":
-				RubyCall(null, "assert", args);
+				RubyCall(null, "assert", minitestArgs(params, renderers));
 			case "falsy" | "assertFalse":
-				RubyCall(null, "assert_not", args);
+				RubyCall(null, "assert_not", minitestArgs(params, renderers));
 			case "includes" | "assertIncludes":
-				RubyCall(null, "assert_includes", args);
+				RubyCall(null, "assert_includes", minitestArgs(params, renderers));
 			case "notIncludes" | "assertNotIncludes":
-				RubyCall(null, "assert_not_includes", args);
+				RubyCall(null, "assert_not_includes", minitestArgs(params, renderers));
 			case "nilValue" | "assertNil":
-				RubyCall(null, "assert_nil", args);
+				RubyCall(null, "assert_nil", minitestArgs(params, renderers));
 			case "notNil" | "assertNotNil":
-				RubyCall(null, "assert_not_nil", args);
+				RubyCall(null, "assert_not_nil", minitestArgs(params, renderers));
 			case "assertResponse" if (params.length == 1):
 				var status = renderers.railsStatusArg(params[0]);
-				status == null ? RubyCall(null, "assert_response", args) : RubyCall(null, "assert_response", [RubyRawExpr(status)]);
+				status == null ? RubyCall(null, "assert_response", minitestArgs(params, renderers)) : RubyCall(null, "assert_response", [RubyRawExpr(status)]);
 			case "assertRedirectedTo":
-				RubyCall(null, "assert_redirected_to", args);
+				RubyCall(null, "assert_redirected_to", minitestArgs(params, renderers));
 			case "assertDifference" if (params.length == 3):
 				RubyRawExpr("assert_difference(" + renderers.renderRubyProc(params[0]) + ", " + renderers.printInlineExpr(params[1]) + ") "
 					+ renderers.renderRubyBlock(params[2]));
@@ -94,6 +105,10 @@ class RailsTestAssertionLowering {
 			case _:
 				null;
 		}
+	}
+
+	static function minitestArgs(params:Array<TypedExpr>, renderers:RailsTestAssertionRenderers):Array<RubyExpr> {
+		return [for (param in params) renderers.compileExpr(param)];
 	}
 
 	static function compileRspec(name:String, params:Array<TypedExpr>, renderers:RailsTestAssertionRenderers):Null<RubyExpr> {
