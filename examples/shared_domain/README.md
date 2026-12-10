@@ -23,6 +23,13 @@ Try it: delete the `case PriorityOutOfRange(...)` branch of `encodeError` in
 `domain/TodoDraftContract.hx`. The compile fails with
 `Unmatched patterns: PriorityOutOfRange`.
 
+The committed negative fixture
+[`negative/UnhandledErrorKind.hx`](negative/UnhandledErrorKind.hx) makes the
+same mistake in a message table that was written before `PriorityOutOfRange`
+existed. `npm run test:full-stack-shared-behavior` compiles it through the
+Ruby compiler and through the JavaScript target, and fails unless both
+compiles fail with `Unmatched patterns: PriorityOutOfRange` at that file.
+
 `domain/TodoDraftContract.hx` demonstrates the useful shared middle of a
 full-stack application. Rails params, persistence, transactions, and localized
 error presentation remain Ruby/Rails-owned. DOM events, browser storage, and

@@ -428,4 +428,4 @@ npm run test:rails-adopt-generator
 npm run test:yard-adopt-generator
 ```
 
-The smoke compiles Haxe, materializes `test/.generated/rails_interop`, copies the Rails-owned Ruby/ERB files, checks the generated artifacts, verifies a wrong external-template locals object fails at Haxe compile time, and runs Rails request tests when the local Rails bundle is available.
+The smoke compiles Haxe, checks the generated artifacts, and compiles each negative fixture in `examples/rails_interop_app/negative` (a missing partial local, a missing ERB file, a misspelled `BadgeTone`, a String price passed to the Ruby service), each of which must fail with the error it names. It then materializes `test/.generated/rails_interop` from the committed Rails-owned files under `examples/rails_interop_app/rails` (Ruby, ERB, routes and request tests) and runs the request tests when the local Rails bundle is available.

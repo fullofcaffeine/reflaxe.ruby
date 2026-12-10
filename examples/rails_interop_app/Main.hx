@@ -9,12 +9,16 @@ import views.TypedWidgetView;
 // Demonstrates: one app combining existing Ruby/ERB, typed Haxe services, HHX
 // views, and RailsHx controllers.
 // Mistake prevented: a wrong local passed to an existing ERB partial, a render
-// of an ERB file that does not exist, and a wrong argument to an existing Ruby
-// service.
-// In plain Rails (general knowledge): each of these fails when the page
-// renders.
-// Try it: the README section "What The Compiler Catches" lists five one-line
-// edits and the compile error for each.
+// of an ERB file that does not exist, a misspelled badge tone, and a wrong
+// argument to an existing Ruby service.
+// In plain Rails (general knowledge): a wrong local or a missing file fails
+// when the page renders. A misspelled tone renders an unstyled badge, and
+// `LegacyPriceFormatter.call("12.99")` shows "$0.13"; neither raises.
+// Try it: the README section "What The Compiler Catches" lists one-line edits
+// and the compile error for each.
+// Negative fixtures: each file in `negative/` makes one of these mistakes and
+// must fail to compile with the error it names; `npm run test:rails-interop`
+// checks them (README section "Negative Fixtures").
 // Type safety: imports resolve each generated Haxe/RailsHx surface before the
 // Rails app is materialized; `TypedStats.summary` is checked as a typed service.
 // IntelliSense: editors should complete controller/view/service classes and

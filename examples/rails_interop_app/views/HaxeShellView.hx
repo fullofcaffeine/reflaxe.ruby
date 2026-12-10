@@ -4,9 +4,23 @@ import rails.action_view.HtmlNode;
 import rails.action_view.Template;
 import views.TypedWidgetView.TypedSummaryLocals;
 
+/**
+	The tones that `rails/app/views/legacy/_badge.html.erb` can show. The partial
+	writes `tone` into the CSS class `legacy-badge--<tone>`, and
+	`application.css` styles only `warm` and `cool`. In plain Rails a misspelled
+	tone renders an unstyled badge and nothing reports it. As an enum abstract,
+	a value outside this list fails the Haxe compile
+	(`negative/BadgeToneTypo.hx`). Each value compiles to its plain String, so
+	the generated ERB still passes `tone: "warm"`.
+**/
+enum abstract BadgeTone(String) to String {
+	var Warm = "warm";
+	var Cool = "cool";
+}
+
 typedef LegacyBadgeLocals = {
 	var label:String;
-	var tone:String;
+	var tone:BadgeTone;
 }
 
 typedef HaxeShellLocals = {
@@ -27,7 +41,9 @@ typedef HaxeShellLocals = {
 // that the HHX view class exists.
 // Limit: `LegacyBadgeLocals` is written by hand. Nothing compares it with the
 // variables that `legacy/_badge.html.erb` reads.
-// Try it: change `tone: "warm"` to `tine: "warm"` -> Object requires field tone
+// Try it: change `tone: Warm` to `tine: Warm` -> Object requires field tone
+// Try it: change `tone: Warm` to `tone: Wram`
+// -> Identifier 'Wram' is not part of views.BadgeTone
 // Try it: change `"legacy/badge"` to `"legacy/badges"` in the `<partial>` tag
 // -> Template.existing could not find a Rails ERB template for `legacy/badges`
 //    under app/views or rails/app/views.
@@ -58,7 +74,7 @@ class HaxeShellView {
 						<span class="eyebrow">Haxe renders existing ERB</span>
 						<partial template=${(Template.existing("legacy/badge") : Template<LegacyBadgeLocals>)} locals=${{
 							label: locals.legacyBadgeLabel,
-							tone: "warm"
+							tone: Warm
 						}} />
 						<p>The ERB partial is external Rails source; RailsHx type-checks the locals object before emitting the render call.</p>
 					</article>

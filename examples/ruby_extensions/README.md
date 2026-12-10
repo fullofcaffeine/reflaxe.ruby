@@ -48,9 +48,10 @@ LegacyPost has no field slugg (Suggestion: slug)
 
 ## Limits
 
-- The Ruby side (`support/extensions.rb`) is not in this directory.
-  `scripts/ci/ruby-extensions-smoke.js` writes it, so run the example through
-  the smoke test.
+- The Ruby side is plain Ruby in
+  [`support/extensions.rb`](support/extensions.rb). The generated program
+  loads it with `require_relative`, so copy `support/` next to the output
+  before you run the program by hand. The smoke test does this.
 - A Haxe-owned class such as `HaxeOwnedPost` is a normal Ruby class, but it
   also carries the `__hx_name`/`__hx_fields` reflection shell. `__hx_fields`
   lists the erased stubs by name.

@@ -124,7 +124,13 @@ const cases = [
       "sys/io/file_seek.rb",
     ],
   },
-  { name: "require_metadata", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  {
+    // Sorted, de-duplicated `require` lines from `@:rubyRequire` metadata.
+    // scripts/ci/require-registry-smoke.js runs the same program.
+    name: "require_registry",
+    sourceRoot: "test/fixtures/require_registry",
+    files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"],
+  },
   // Generated shapes for the wrong-code regressions that
   // scripts/ci/core-subset-smoke.js also runs against the Haxe interpreter.
   {
@@ -239,8 +245,9 @@ const cases = [
     dceFull: true,
     files: ["callable_api.rb", "main.rb", "hx_loader.rb", "run.rb"],
   },
-  { name: "native_mapping", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
-  { name: "ruby_call_shapes", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  // Std facade, library extern and app-owned extern call shapes (keywords,
+  // blocks, symbols, method values). It absorbed the native_mapping and
+  // ruby_call_shapes cases; scripts/ci/ruby-interop-smoke.js runs it.
   { name: "ruby_interop", files: ["hxruby/core.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   {
     name: "ruby_extensions",

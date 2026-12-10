@@ -13,8 +13,9 @@
 // -> String has no field headlin
 // Negative fixtures: `scripts/ci/ruby-extensions-smoke.js` (a duplicate
 // injected member, and a malformed `@:rubyPatch` contract).
-// Limit: the Ruby side (`support/extensions.rb`) is written by that smoke
-// script. Run this example with `npm run test:ruby-extensions`.
+// Ruby side: `support/extensions.rb` is plain Ruby. `npm run
+// test:ruby-extensions` copies it next to the generated output and runs the
+// example; to run it by hand, copy `support/` next to the output yourself.
 // Type safety: extension contracts inject typed instance/static members into
 // Haxe classes/externs; duplicates are compile errors unless explicitly
 // overridden; `@:native` keeps Ruby method names while preserving Haxe-friendly

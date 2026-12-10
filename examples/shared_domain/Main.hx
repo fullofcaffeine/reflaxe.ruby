@@ -12,6 +12,10 @@ import domain.TodoDraftVectors;
 	Try it: in `domain/TodoDraftContract.hx`, delete the
 	`case PriorityOutOfRange(...)` branch of `encodeError`
 	-> Unmatched patterns: PriorityOutOfRange
+
+	Negative fixture: `negative/UnhandledErrorKind.hx` makes that mistake and
+	must fail to compile on Ruby and on JavaScript;
+	`npm run test:full-stack-shared-behavior` checks it.
 **/
 class Main {
 	static function main():Void {

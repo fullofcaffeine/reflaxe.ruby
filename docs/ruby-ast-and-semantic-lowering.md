@@ -510,7 +510,7 @@ Focused evidence for this contract includes:
 npm run test:ruby-ast
 npm run test:active-record-model
 npm run test:ruby-structural-references
-npm run test:ruby-call-shapes
+npm run test:ruby-interop
 npm run test:action-controller-params
 npm run test:ruby-compiler-decomposition
 npm run test:ruby-loop-control

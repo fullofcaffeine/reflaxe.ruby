@@ -716,8 +716,9 @@ through `Dynamic`, casts, raw Ruby, or a wrapper runtime.
 Choose the smallest gate set that proves both authoring and emitted shape:
 
 - `npm run test:examples-compile` when a public example imports the facade.
-- Focused smoke tests such as `test:ruby-interop`, `test:ruby-call-shapes`, or a
-  new facade-specific smoke when behavior executes at runtime.
+- Focused smoke tests such as `test:ruby-interop` (keyword, block and symbol
+  call shapes and their negative fixtures) or a new facade-specific smoke when
+  behavior executes at runtime.
 - `npm run test:compiler-metadata-docs` when adding or changing compiler
   metadata; `docs/compiler-metadata.md` is the canonical target metadata index.
 - `UPDATE_SNAPSHOTS=1 npm run test:snapshots && npm run test:snapshots` when

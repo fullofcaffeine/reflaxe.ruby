@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
@@ -47,57 +47,8 @@ if (!reflaxeSrc) {
 
 compile(join(root, "examples", "ruby_extensions"), outputDir);
 
-const supportDir = join(outputDir, "support");
-mkdirSync(supportDir, { recursive: true });
-writeFileSync(join(supportDir, "extensions.rb"), [
-  "module Sluggable",
-  "  def slug",
-  "    @title.downcase.gsub(' ', '-')",
-  "  end",
-  "end",
-  "",
-  "module SlugSearch",
-  "  def find_by_slug(slug)",
-  "    new(slug.tr('-', ' '))",
-  "  end",
-  "end",
-  "",
-  "class LegacyPost",
-  "  include Sluggable",
-  "  extend SlugSearch",
-  "",
-  "  def initialize(title)",
-  "    @title = title",
-  "  end",
-  "end",
-  "",
-  "module Decorated",
-  "  def decorated",
-  "    \"decorated:#{@title}\"",
-  "  end",
-  "",
-  "  def build_label(value)",
-  "    \"label:#{value}\"",
-  "  end",
-  "end",
-  "",
-  "module RawDecorated",
-  "  def raw_decorated",
-  "    \"raw:#{@title}\"",
-  "  end",
-  "end",
-  "",
-  "class String",
-  "  def headline",
-  "    \"headline:#{self}\"",
-  "  end",
-  "",
-  "  def surround(left, right)",
-  "    \"#{left}#{self}#{right}\"",
-  "  end",
-  "end",
-  "",
-].join("\n"));
+// The Ruby side is committed as examples/ruby_extensions/support/extensions.rb.
+cpSync(join(root, "examples", "ruby_extensions", "support"), join(outputDir, "support"), { recursive: true });
 
 for (const file of [
   "hxruby/core.rb",
