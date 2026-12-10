@@ -1157,6 +1157,13 @@ Use ordinary static methods for class helpers that should remain `def self.*`.
 Use `@:railsScope` for composable query scopes that Rails developers should see
 as `scope :name`.
 
+Active Record's `scope` raises ArgumentError when the model loads for a name
+that it reserves for a class method: `new`, `allocate`, `name`, `superclass`,
+`private`, `public`, and `protected`. The compiler checks the scope name (the
+`@:railsScope("...")` argument or the method name) against that list and stops
+with [`RHX2023`](diagnostic-codes.md). Rails also refuses the name of another
+Active Record class method, such as `all`; that case is not checked yet.
+
 ## Current Limits
 
 The current query slice intentionally covers the common Rails relation path:

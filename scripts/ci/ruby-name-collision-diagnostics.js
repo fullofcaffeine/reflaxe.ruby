@@ -17,6 +17,11 @@
  * (underscore spellings, reserved Ruby method names, `@:native`, a property
  * with a backing field) still compile and get the documented Ruby names.
  *
+ * `@:native("new")` on a static member is the one limit of `@:native`: on a
+ * class that has a constructor, or under a parent that has one, the member
+ * would become `def self.new` and replace construction, so the compile
+ * stops. A class without a constructor keeps it as a factory.
+ *
  * The values these programs compute are checked by the differential lane
  * (test/differential/names_* and area_names_members), not here.
  */
@@ -98,6 +103,24 @@ const negativeCases = [
       "Main.hx": mainWith('class K {\n  public function new() {}\n  @:native("same") public function first() return 1;\n  @:native("same") public function second() return 2;\n}'),
     },
     expected: ["Members `first` and `second` of K both compile to the Ruby method name `same`."],
+  },
+  // `def self.new` replaces the class method that creates the object, so the
+  // constructor would never run (`new K(1)` raised ArgumentError).
+  {
+    name: "static_native_new_with_constructor",
+    files: { "Main.hx": mainWith('class K {\n  public function new(x:Int) {}\n  @:native("new") public static function make():String return "made";\n}') },
+    expected: ["Static member K.make cannot have the Ruby name `new`: it would replace K.new, the class method that creates the object", "constructor would never run", "Main.hx:3:"],
+  },
+  {
+    name: "static_native_new_under_parent_constructor",
+    files: { "Main.hx": mainWith('class P {\n  public function new() {}\n}\nclass K extends P {\n  @:native("new") public static var current:Int = 1;\n}') },
+    expected: ["Static member K.current cannot have the Ruby name `new`", "the constructor would never run", "Main.hx:5:"],
+  },
+  {
+    // Ruby looks up a class method through the parent classes.
+    name: "static_native_new_inherited_by_constructor",
+    files: { "Main.hx": mainWith('class F {\n  @:native("new") public static function make():String return "made";\n}\nclass K extends F {\n  public function new() {}\n}') },
+    expected: ["The constructor of K would never run: `new K(...)` compiles to K.new, and Ruby finds the class method `new` that F.make defines", "Main.hx:5:"],
   },
   {
     name: "types_one_file",
@@ -270,6 +293,19 @@ const positiveCases = [
     file: "my_error.rb",
     expected: ["def inspect()", "def freeze_()"],
     forbidden: ["def inspect_()"],
+  },
+  {
+    // A class without a constructor may keep a factory named `new`, and so may
+    // its subclasses. `@:rubyExternStub` names the `new` that Ruby already
+    // has, so it is no factory and construction still runs the constructor.
+    name: "static_native_new_factory",
+    files: {
+      "Main.hx": mainWith('class F {\n  @:native("new") public static function make():String return "made";\n}\nclass G extends F {\n  public static function other():String return "other";\n}\nclass Point {\n  public var x:Int;\n  public function new(x:Int) {\n    this.x = x;\n  }\n  @:native("new") @:rubyExternStub public static function build(x:Int):Point return null;\n}')
+        .replace("static function main():Void {}", "static function main():Void {\n    Sys.println(F.make() + G.other() + Point.build(4).x + new Point(5).x);\n  }"),
+    },
+    file: "f.rb",
+    expected: ["def self.new()"],
+    alsoFiles: [{ path: "point.rb", expected: ["def initialize(x)"], forbidden: ["def self.new"] }],
   },
   {
     name: "core_constant_types",

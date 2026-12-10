@@ -9,7 +9,6 @@ import reflaxe.data.ClassFuncData;
 import reflaxe.data.ClassVarData;
 import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
-import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.naming.RubyNaming;
@@ -104,9 +103,10 @@ class RailsControllerLifecycleDecl {
 	**/
 	public function protectedFiltersByAction(funcFields:Array<ClassFuncData>):Map<String, Map<String, Bool>> {
 		var out:Map<String, Map<String, Bool>> = new Map();
+		// The Haxe constructor is not an action: Rails creates the controller itself.
 		var actions = [
-			for (field in funcFields)
-				if (!field.isStatic && field.expr != null && !hasMeta(field.field.meta, ":rubyExternStub")) field.field.name
+			for (field in RubyMethodFields.railsArtifactMethods(funcFields))
+				if (!field.isStatic) field.field.name
 		];
 		each(function(decl:RailsControllerLifecycleEntry) {
 			switch (decl.kind) {

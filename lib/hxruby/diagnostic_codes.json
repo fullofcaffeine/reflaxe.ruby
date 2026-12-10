@@ -200,6 +200,18 @@
       "summary": "The compile stopped because of one or more RHX2020 refusals. No output was written."
     },
     {
+      "code": "RHX2022",
+      "name": "mailer-action-named-new",
+      "origin": "compiler",
+      "summary": "A mailer action has the Ruby name new (@:native(\"new\")). Rails sends mail through a call on the mailer class, and Mailer.new(...) creates a mailer object instead of running the action. Rename the action; templateName: \"new\" keeps the template name."
+    },
+    {
+      "code": "RHX2023",
+      "name": "model-scope-name-reserved",
+      "origin": "compiler",
+      "summary": "A @:railsScope has a name that Active Record reserves for a class method (new, allocate, name, superclass, private, public, protected). Rails' scope raises ArgumentError for it when the model loads. Rename the scope."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

@@ -17,6 +17,8 @@ const strictSkippedSourceDir = join(root, "test", ".generated", "devisehx_contro
 const strictSkippedOutputDir = join(root, "test", ".generated", "devisehx_controller_strict_skipped_out");
 const strictDirectSourceDir = join(root, "test", ".generated", "devisehx_controller_strict_direct_src");
 const strictDirectOutputDir = join(root, "test", ".generated", "devisehx_controller_strict_direct_out");
+const strictConstructorSourceDir = join(root, "test", ".generated", "devisehx_controller_strict_constructor_src");
+const strictConstructorOutputDir = join(root, "test", ".generated", "devisehx_controller_strict_constructor_out");
 const reflaxeSrc = join(root, "vendor", "reflaxe", "src");
 
 for (const dir of [
@@ -32,6 +34,8 @@ for (const dir of [
   strictSkippedOutputDir,
   strictDirectSourceDir,
   strictDirectOutputDir,
+  strictConstructorSourceDir,
+  strictConstructorOutputDir,
 ]) {
   rmSync(dir, { force: true, recursive: true });
 }
@@ -51,6 +55,11 @@ writeStrictSkippedSources(strictSkippedSourceDir);
 expectCompileFailure(strictSkippedSourceDir, strictSkippedOutputDir, "requires a matching beforeAction", { strictCurrentRequired: true });
 writeStrictDirectSources(strictDirectSourceDir);
 expectCompileFailure(strictDirectSourceDir, strictDirectOutputDir, "requires a matching beforeAction", { strictCurrentRequired: true });
+// A controller constructor is not the action `new`: Rails creates the
+// controller and the compiler does not emit the constructor body. The strict
+// check once read it as an action named `new` and failed this compile.
+writeStrictConstructorSources(strictConstructorSourceDir);
+compile(strictConstructorSourceDir, strictConstructorOutputDir, { strictCurrentRequired: true });
 
 function writePositiveSources(dir) {
   mkdirSync(join(dir, "app", "auth"), { recursive: true });
@@ -328,6 +337,31 @@ function writeStrictSkippedSources(dir) {
     "\tpublic function index():Void {",
     "\t\tvar user = UserAuth.currentRequired(this);",
     "\t\trender({plain: user.email});",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+}
+
+function writeStrictConstructorSources(dir) {
+  writePositiveSources(dir);
+  writeFileSync(join(dir, "controllers", "DashboardController.hx"), [
+    "package controllers;",
+    "",
+    "import fakecompanion.Audit;",
+    "import rails.macros.ControllerDsl.*;",
+    "",
+    "@:railsController",
+    "class DashboardController extends rails.action_controller.Base {",
+    "\tstatic final lifecycle = [];",
+    "",
+    "\tpublic function new() {",
+    "\t\tsuper();",
+    "\t\tAudit.actor(this);",
+    "\t}",
+    "",
+    "\tpublic function index():Void {",
+    "\t\trender({plain: \"ok\"});",
     "\t}",
     "}",
     "",

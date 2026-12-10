@@ -97,6 +97,7 @@ import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
 import reflaxe.ruby.rails.RailsControllerLifecycle;
 import reflaxe.ruby.rails.RailsJobLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
+import reflaxe.ruby.rails.RailsReservedMethodNames;
 import reflaxe.ruby.rails.RailsColumnInfo;
 import reflaxe.ruby.rails.RailsDiagnosticText;
 import reflaxe.ruby.rails.RailsMigrationsCompiler;
@@ -1189,6 +1190,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileRailsModelScope(field:ClassFuncData, classType:ClassType):String {
 		validateRailsModelScope(field, false);
 		var name = railsScopeName(field, ":railsScope");
+		RailsReservedMethodNames.validateScopeName(name, field.field.pos);
 		var lambda = railsScopeLambda(field, classType);
 		return "scope :" + RubyNaming.toMethodName(name) + ", " + lambda;
 	}
@@ -1202,9 +1204,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var label = defaultScope ? "@:railsDefaultScope" : "@:railsScope";
 		if (!field.isStatic) {
 			Context.error(label + " must annotate a static model method.", field.field.pos);
-		}
-		if (field.field.name == "new") {
-			Context.error(label + " cannot annotate a constructor.", field.field.pos);
 		}
 		if (field.expr == null) {
 			Context.error(label + " requires a typed method body.", field.field.pos);
@@ -1682,7 +1681,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
-		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
+		for (field in RailsReservedMethodNames.mailerMethods(classType, funcFields)) {
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
 		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
@@ -1850,8 +1849,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		var protectedFiltersByAction = lifecycle.protectedFiltersByAction(funcFields);
-		for (field in funcFields) {
-			if (field.isStatic || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
+		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
+			if (field.isStatic) {
 				continue;
 			}
 			var action = field.field.name;

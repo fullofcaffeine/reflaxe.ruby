@@ -33,6 +33,8 @@ class RailsDiagnosticCodes {
 	public static inline final MODEL_CRITERIA_UNDECLARED:String = "RHX2017";
 	public static inline final OUTPUT_OWNERSHIP_REFUSED:String = "RHX2020";
 	public static inline final OUTPUT_OWNERSHIP_CHECK_FAILED:String = "RHX2021";
+	public static inline final MAILER_ACTION_NAMED_NEW:String = "RHX2022";
+	public static inline final MODEL_SCOPE_NAME_RESERVED:String = "RHX2023";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

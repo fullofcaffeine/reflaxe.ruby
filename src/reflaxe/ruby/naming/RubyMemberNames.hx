@@ -54,7 +54,8 @@ private typedef MemberCandidate = {
 	What: one table for each class, built from the whole class, in this order:
 
 	1. `@:native("name")` is used as written. It is the documented way out of
-	   every rule below.
+	   every rule below, with one limit: a static member cannot take the Ruby
+	   name `new` on a class that has a constructor (see `validate`).
 	2. A member that implements an interface member, or overrides a member of
 	   an extern (Ruby) parent, takes the name the interface or the parent uses,
 	   so a call through that type reaches it.
@@ -240,7 +241,10 @@ class RubyMemberNames {
 		}
 	}
 
-	/** Reports the first collision in `classType`; call once for each emitted class. **/
+	/**
+		Reports the first collision in `classType`, then a static member named
+		`new` that would replace construction; call once for each emitted class.
+	**/
 	public static function validate(classType:ClassType):Void {
 		if (classType.isExtern) {
 			return;
@@ -249,6 +253,128 @@ class RubyMemberNames {
 		if (errors.length > 0) {
 			Context.error(errors[0].message, errors[0].pos);
 		}
+		validateClassMethodNew(classType);
+	}
+
+	/**
+		Stops the build when a static member named `new` (`@:native("new")`)
+		would replace the construction of a class that has a constructor.
+
+		Why: Ruby creates an object through the class method `new`: the
+		built-in one allocates the object and calls `initialize`, which is the
+		Haxe constructor. Haxe compiles `new C(...)` to `C.new(...)`, and Ruby
+		callers write the same. A `def self.new` replaces that method, and a
+		subclass inherits it, because Ruby looks up class methods through the
+		parent classes. Haxe code cannot call the built-in method from the
+		replacement (a static method has no `super`). So on a class with a
+		constructor the constructor never runs: `new C(1)` runs the static
+		method, or fails with ArgumentError when the arguments do not fit.
+
+		Rule: an error at the static member when its class or a parent class
+		(an extern parent too) declares a constructor, and otherwise an error
+		at the constructor of the first subclass that declares one. A class
+		without a constructor in its chain keeps a factory
+		named `new`: Haxe cannot construct it, so nothing is replaced. This is
+		the Ruby factory pattern, and `test/differential/native_new_method`
+		runs it. `Type.createInstance` calls `new` too, so it runs the factory
+		for such a class.
+
+		Not checked: members that Ruby does not define as a class method. An
+		`@:rubyExternStub` declaration names a `new` that Ruby already has, an
+		extern class is not emitted, and a model scope becomes a Rails `scope`,
+		whose name `@:railsScope` checks. A `@:rubyConcern` emits its static
+		members in `class_methods`, so a static `new` there replaces `new` on
+		each class that includes the concern; that case is not checked.
+	**/
+	static function validateClassMethodNew(classType:ClassType):Void {
+		var label = classType.pack.concat([classType.name]).join(".");
+		var own = classMethodNew(classType);
+		if (own != null) {
+			if (hasConstructor(classType)) {
+				Context.error("Static member "
+					+ label
+					+ "."
+					+ sourceNameOf(own)
+					+ " cannot have the Ruby name `new`: it would replace "
+					+ label
+					+ ".new, the class method that creates the object, so `new "
+					+ classType.name
+					+ "(...)` would call this member and the constructor would never run. "
+					+ "Give the member another Ruby name with @:native(\"...\"). "
+					+ "A static member named `new` is allowed only on a class without a constructor, as a factory.",
+					own.pos);
+			}
+			return;
+		}
+		if (classType.constructor == null) {
+			return;
+		}
+		// Report at the first class below the member that has a constructor: an
+		// owner with a constructor reports above, and so does a parent between.
+		var parent = classType.superClass;
+		while (parent != null) {
+			var ancestor = parent.t.get();
+			var inherited = ancestor.isExtern ? null : classMethodNew(ancestor);
+			if (inherited != null && !hasConstructor(ancestor)) {
+				var owner = ancestor.pack.concat([ancestor.name]).join(".");
+				Context.error("The constructor of "
+					+ label
+					+ " would never run: `new "
+					+ classType.name
+					+ "(...)` compiles to "
+					+ label
+					+ ".new, and Ruby finds the class method `new` that "
+					+ owner
+					+ "."
+					+ sourceNameOf(inherited)
+					+ " defines with @:native(\"new\"), because a class inherits the class methods of its parent. "
+					+ "Give that member another Ruby name, or remove the constructor of "
+					+ label
+					+ ".",
+					classType.constructor.get().pos);
+				return;
+			}
+			if (inherited != null || ancestor.constructor != null) {
+				return;
+			}
+			parent = ancestor.superClass;
+		}
+	}
+
+	/** The static member that this compiled class defines as the Ruby class method `new`, or null. **/
+	static function classMethodNew(classType:ClassType):Null<ClassField> {
+		var statics = namesOf(classType).statics;
+		for (field in classType.statics.get()) {
+			if (statics.get(field.name) != "new" || !occupiesRubyName(field)) {
+				continue;
+			}
+			if (field.meta.has(":rubyExternStub") || field.meta.has(":railsScope") || field.meta.has(":railsDefaultScope")) {
+				continue;
+			}
+			// A method without a body (`extern` on the field) is not emitted.
+			if (field.kind.match(FMethod(_)) && field.expr() == null) {
+				continue;
+			}
+			return field;
+		}
+		return null;
+	}
+
+	/**
+		True when `classType` or a parent class has a constructor. Haxe gives a
+		class without one the constructor of its parent, so this is usually the
+		class's own `constructor`; the walk also covers a class that Haxe did
+		not give one.
+	**/
+	static function hasConstructor(classType:ClassType):Bool {
+		var current:Null<ClassType> = classType;
+		while (current != null) {
+			if (current.constructor != null) {
+				return true;
+			}
+			current = current.superClass == null ? null : current.superClass.t.get();
+		}
+		return false;
 	}
 
 	/**

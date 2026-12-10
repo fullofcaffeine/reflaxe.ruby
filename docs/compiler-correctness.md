@@ -81,7 +81,7 @@ compiled class. Extern classes are not changed.
 
 | Case | Result |
 | --- | --- |
-| `@:native("name")` on the member | That name, as written. This is the way out of each rule below. |
+| `@:native("name")` on the member | That name, as written. This is the way out of each rule below, with one limit: see "A static member named `new`" below. |
 | The member implements an interface member, or overrides a parent member | The name the interface or the parent uses, so each typed call reaches one Ruby method. |
 | The Ruby name is one that Ruby or `hxruby` calls on each object: `initialize`, `hash`, `send`, `method`, `inspect`, `to_s`, `freeze`, `dup`, `object_id`, `instance_variable_get`, and the others in `RESERVED_INSTANCE` | A trailing underscore is added (`hash_`). Ruby keywords already use this rule (`end_`). |
 | A static member has the name of a method of each Ruby class object: `new`, `name`, `allocate`, `superclass`, `include`, `private`, `attr_accessor`, and the others in `RESERVED_STATIC` | A trailing underscore is added (`name_`). |
@@ -97,6 +97,16 @@ Main.hx:3: characters 3-26 : Members `fooBar` and `foo_bar` of CC both compile t
 
 A Haxe `toString` method is `to_string` in Ruby and is not affected. To define
 Ruby's own `to_s`, `inspect`, or `hash` from Haxe, use `@:native("to_s")`.
+
+A static member named `new` (`@:native("new")`) becomes the class method
+`self.new`. Ruby creates an object through that method: the built-in one
+allocates the object and calls `initialize`, the Haxe constructor, and a
+subclass inherits it. So the compiler stops when the class or a parent class
+has a constructor (at the member), or when a subclass declares one (at that
+constructor): `new K(1)` would run the static member, and the constructor
+would never run. A class without a constructor in its chain keeps `self.new`
+as a factory. An `@:rubyExternStub` declaration names Ruby's own `new` and is
+not affected. `npm run test:ruby-name-collisions` checks these cases.
 
 `Reflect` and `Dynamic` access convert a Haxe name to a Ruby name at run time.
 A class with a member whose Ruby name is not that default lists it in

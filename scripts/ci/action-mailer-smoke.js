@@ -255,6 +255,26 @@ if (!/WelcomeMailerParams|has no field message|requires field message|String|Can
   process.exit(1);
 }
 
+// A mail action named `new` (haxe_ruby-jlqg.83). Rails sends mail through a
+// call on the mailer class, and `NoticeMailer.new(...)` creates a mailer
+// instead of reaching the action: it raised ArgumentError, or returned a
+// mailer whose `deliver_now` raised NoMethodError. A snapshot cannot show a
+// compile that must fail.
+const invalidNewAction = compileActionMailer(invalidOutputDir, {
+  classPath: invalidSourceDir,
+  main: "InvalidMailerNewActionMain",
+  allowFailure: true,
+});
+const invalidNewActionOutput = invalidNewAction.stderr + invalidNewAction.stdout;
+if (invalidNewAction.status === 0
+  || !/InvalidMailerNewActionMain\.hx:6: [^\n]*\[RHX2022\] Mailer action NoticeMailer\.newNotice cannot have the Ruby name `new`\./.test(invalidNewActionOutput)
+  || !invalidNewActionOutput.includes('Rename the method and remove @:native("new").')) {
+  process.stdout.write(invalidNewAction.stdout);
+  process.stderr.write(invalidNewAction.stderr);
+  console.error("A mailer action with the Ruby name `new` should fail with RHX2022 at the method.");
+  process.exit(1);
+}
+
 for (const [main, expectedError] of [
   ["InvalidPreviewStaticMain", "@:railsMailerPreview methods must be instance methods so Rails can expose them as previews."],
   ["InvalidPreviewArgsMain", "@:railsMailerPreview methods must not declare parameters; build preview inputs inside the method body."],
@@ -494,6 +514,28 @@ function writeInvalidFixture() {
       "class InvalidMailerParamsMain {",
       "\tstatic function main():Void {",
       "\t\tUserMailer.withParams({email: \"reader@example.test\", name: \"Ada\"}).welcomeFromParams();",
+      "\t}",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  writeFileSync(
+    join(invalidSourceDir, "InvalidMailerNewActionMain.hx"),
+    [
+      "@:railsMailer",
+      "class NoticeMailer extends rails.action_mailer.Base {",
+      "\t// Haxe reserves `new` for the constructor, so the Ruby name comes from",
+      "\t// @:native, as for the controller action `new`.",
+      "\t@:native(\"new\")",
+      "\tpublic function newNotice(email:String):rails.action_mailer.MessageDelivery {",
+      "\t\treturn mail({to: email, subject: \"New notice\"});",
+      "\t}",
+      "}",
+      "",
+      "class InvalidMailerNewActionMain {",
+      "\tstatic function main():Void {",
+      "\t\tvar mailer:Class<NoticeMailer> = NoticeMailer;",
+      "\t\tSys.println(mailer != null);",
       "\t}",
       "}",
       "",
