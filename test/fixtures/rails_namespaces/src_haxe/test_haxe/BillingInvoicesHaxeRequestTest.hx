@@ -14,10 +14,17 @@ import routes.Routes;
 // `RequestParams.model(Invoice.railsParamKey, ...)` posts under the model's own
 // key, `billing_invoice`, which `InvoicesController.create` reads. The
 // generated Ruby is `params: {"billing_invoice" => {number: "HX-1"}}`.
+// `Routes.newBillingInvoicePath()` reaches the `new` action, which the Haxe
+// method `newAction` becomes through `@:native("new")`.
 @:railsTest("controllers/billing_invoices_haxe_request_test")
 class BillingInvoicesHaxeRequestTest extends RequestTestCase {
 	@:railsTests
 	static function define():Void {
+		test("the new action serves the form for the namespaced param key", () -> {
+			get(Routes.newBillingInvoicePath());
+			assertResponse(Status.ok);
+			includes(responseBody(), "billing_invoice[number]");
+		});
 		test("typed request params post under the namespaced param key", () -> {
 			assertDifference(() -> Invoice.count(), 1, () -> {
 				post(Routes.billingInvoicesPath(), {params: RequestParams.model(Invoice.railsParamKey, {number: "HX-1"})});

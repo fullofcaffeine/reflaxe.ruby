@@ -8,6 +8,7 @@ import rails.macros.ParamsMacro;
 import rails.macros.ViewMacro;
 import routes.Routes;
 import views.InvoiceIndexView;
+import views.InvoiceNewView;
 
 // `Billing::InvoicesController` in `app/controllers/billing/invoices_controller.rb`.
 //
@@ -16,16 +17,25 @@ import views.InvoiceIndexView;
 // `index` renders `app/views/billing/invoices/index.html.erb`. `settle`
 // enqueues the namespaced job, which Rails serializes by its constant name
 // (`Billing::SettleInvoiceJob`).
+// `newAction` is the Rails `new` action: `@:native("new")` gives it the Ruby
+// name `new` (Haxe reserves `new` for the constructor), so the compiler emits
+// `def new` and Rails renders `app/views/billing/invoices/new.html.erb`.
 // `create` reads `params.require("billing_invoice")`: `Invoice.railsParamKey`
 // is Rails' `param_key` for `Billing::Invoice`, the key that the form of
-// `InvoiceIndexView` and Rails' own `form_with model:` post.
+// `InvoiceNewView` and Rails' own `form_with model:` post.
 @:railsController
 class InvoicesController extends controllers.ApplicationController {
 	static final lifecycle = [];
 
 	public function index():Void {
 		ViewMacro.renderTemplate(this, (Template.of(InvoiceIndexView) : Template<InvoiceIndexLocals>), {
-			invoices: Invoice.order(Invoice.f.number.asc()).toArray(),
+			invoices: Invoice.order(Invoice.f.number.asc()).toArray()
+		});
+	}
+
+	@:native("new")
+	public function newAction():Void {
+		ViewMacro.renderTemplate(this, (Template.of(InvoiceNewView) : Template<InvoiceNewLocals>), {
 			formInvoice: Invoice.build({})
 		});
 	}

@@ -11,6 +11,7 @@ import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
+import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.naming.RubyNaming;
 
 /**
@@ -464,7 +465,7 @@ class RailsControllerLifecycle {
 		if (field.isStatic) {
 			Context.error(metaName + " must annotate an instance method.", field.field.pos);
 		}
-		if (field.field.name == "new") {
+		if (RubyMethodFields.isHaxeConstructor(field)) {
 			Context.error(metaName + " cannot annotate a constructor.", field.field.pos);
 		}
 		if (field.args.length > 0) {

@@ -2,6 +2,11 @@
 require "test_helper"
 
 class BillingInvoicesHaxeRequestTest < ActionDispatch::IntegrationTest
+  test "the new action serves the form for the namespaced param key" do
+    get(self.new_billing_invoice_path())
+    assert_response(:ok)
+    assert_includes(response.body, "billing_invoice[number]")
+  end
   test "typed request params post under the namespaced param key" do
     assert_difference(-> { Billing::Invoice.count() }, 1) { post(self.billing_invoices_path(), params: {"billing_invoice" => {number: "HX-1"}}) }
     assert_response(:see_other)

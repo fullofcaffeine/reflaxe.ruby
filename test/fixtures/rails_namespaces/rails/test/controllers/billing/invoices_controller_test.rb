@@ -10,6 +10,18 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "ul.invoices li.invoice", count: 2
     assert_equal %w[A-1 B-2], css_select("li.invoice").map(&:text)
+    assert_select "a.new-invoice[href=?]", new_billing_invoice_path
+  end
+
+  # The Haxe method `newAction` is the Rails `new` action through
+  # `@:native("new")`. The compiler once took it for the constructor and did
+  # not emit `def new`, so this request failed with ActionNotFound.
+  test "the new action renders its view from app/views/billing/invoices" do
+    get new_billing_invoice_path
+
+    assert_response :success
+    assert_equal "new", @controller.action_name
+    assert_select "section.invoice-form-page form[action=?]", billing_invoices_path
   end
 
   test "settle enqueues the namespaced job by its constant name" do
@@ -42,7 +54,7 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
   test "the RailsHx form posts what Rails' own form_with model: posts" do
     rails_form = form_fields(ApplicationController.render(inline: "<%= form_with(model: Billing::Invoice.new) { |form| form.text_field(:number) } %>"))
 
-    get billing_invoices_path
+    get new_billing_invoice_path
     railshx_form = form_fields(response.body)
 
     assert_equal ["/billing/invoices", ["billing_invoice[number]"]], railshx_form
@@ -50,7 +62,7 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "create reads the params that the RailsHx form posts" do
-    get billing_invoices_path
+    get new_billing_invoice_path
     action, names = form_fields(response.body)
 
     assert_difference -> { Billing::Invoice.count }, 1 do

@@ -7,7 +7,7 @@ Rails.application.routes.draw do
     resources :reports, controller: "reports", only: [:index]
   end
   namespace :billing do
-    resources :invoices, controller: "invoices", only: [:index, :create] do
+    resources :invoices, controller: "invoices", only: [:index, :new, :create] do
       member do
         patch "settle", to: "invoices#settle", as: :settle
       end

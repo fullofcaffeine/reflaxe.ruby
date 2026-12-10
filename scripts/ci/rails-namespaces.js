@@ -23,7 +23,9 @@
 //      the Haxe-authored test, and require a passing line for each one
 //      (lib/rails-test-evidence.js). The request tests post the RailsHx form
 //      of `Billing::Invoice` and a Rails scaffold request, so the param key
-//      (`billing_invoice`) must be Rails' own.
+//      (`billing_invoice`) must be Rails' own. They GET the form from the
+//      `new` action, a Haxe method named `newAction` with `@:native("new")`,
+//      so the compiler must emit `def new` for it.
 //
 // `test:rails-integration` runs this script after the todoapp, with the same
 // Rails availability rule: REQUIRE_RAILS=1 makes it mandatory. The app reuses

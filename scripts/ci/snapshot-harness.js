@@ -443,7 +443,8 @@ const cases = [
     // A Rails app whose controllers, model and job are namespaced
     // (`Admin::ReportsController`, `Billing::Invoice`, `Billing::SettleInvoiceJob`).
     // The form, `requirePermit` and the Haxe-authored test use Rails' param key
-    // for `Billing::Invoice`, `billing_invoice`.
+    // for `Billing::Invoice`, `billing_invoice`. `InvoicesController.newAction`
+    // (`@:native("new")`) must emit `def new`, not be taken for the constructor.
     // scripts/ci/rails-namespaces.js (run by test:rails-integration) boots this
     // output in Rails with Zeitwerk and runs its tests.
     name: "rails_namespaces",
@@ -455,6 +456,7 @@ const cases = [
       "app/models/billing/invoice.rb",
       "app/jobs/billing/settle_invoice_job.rb",
       "app/views/billing/invoices/index.html.erb",
+      "app/views/billing/invoices/new.html.erb",
       "config/routes.rb",
       "db/migrate/20260201000000_create_invoices.rb",
       "test/generated/controllers/billing_invoices_haxe_request_test.rb",

@@ -7,6 +7,7 @@ import models.billing.Invoice;
 import routes.AppRoutes;
 import test_haxe.BillingInvoicesHaxeRequestTest;
 import views.InvoiceIndexView;
+import views.InvoiceNewView;
 
 // Fixture: a Rails app whose controllers, model and job are namespaced.
 //
@@ -22,6 +23,8 @@ import views.InvoiceIndexView;
 // `models.billing.Invoice.railsParamKey` is `billing_invoice`, Rails'
 // `param_key` for `Billing::Invoice`, so the HHX form, `requirePermit` and the
 // Haxe-authored request test agree with Rails' own `form_with model:`.
+// `InvoicesController.newAction` is the Rails `new` action (`@:native("new")`),
+// which the compiler emits as `def new`.
 // Runtime evidence: `scripts/ci/rails-namespaces.js` (run by
 // `test:rails-integration`) boots this output in Rails, runs
 // `zeitwerk:check`, loads each constant first in its own process, and runs the
@@ -38,6 +41,7 @@ class Main {
 		var migration:Class<CreateInvoices> = CreateInvoices;
 		var routes:Class<AppRoutes> = null;
 		var indexView:Class<InvoiceIndexView> = InvoiceIndexView;
+		var newView:Class<InvoiceNewView> = InvoiceNewView;
 		var requestTest:Class<BillingInvoicesHaxeRequestTest> = BillingInvoicesHaxeRequestTest;
 		Sys.println(applicationController == null);
 		Sys.println(reports == null);
@@ -47,6 +51,7 @@ class Main {
 		Sys.println(migration != null);
 		Sys.println(routes == null);
 		Sys.println(indexView != null);
+		Sys.println(newView != null);
 		Sys.println(requestTest != null);
 	}
 }

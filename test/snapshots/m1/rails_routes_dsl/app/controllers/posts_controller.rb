@@ -8,6 +8,9 @@ class PostsController < ApplicationController
   def show()
     nil
   end
+  def new()
+    nil
+  end
   def edit()
     nil
   end
