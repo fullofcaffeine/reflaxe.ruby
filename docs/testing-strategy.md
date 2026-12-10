@@ -304,7 +304,7 @@ Evidence labels mean: **Observed** was read or executed in this checkout;
 | Browser/production | **Observed:** Playwright and production dogfood | User-visible and deployable app paths | Expensive by design; select locally by affected product boundary while retaining canonical backstop. |
 | Package/install | **Observed:** Haxelib ZIP, gem, package consumers, public upgrade | Current artifact shape and selected consumer paths | R1 uses checkout paths and must not be described as package-install evidence. |
 | CI/release | **Observed:** 14-job exact-SHA workflow and immutable releases | Clean supported matrix and publication policy | PR and main currently share the expensive full shape; optimize only after selection observation data. |
-| Agent efficiency | **Observed:** app watcher, heavy-run lease, measured R1 canary, and explain-only change-impact reports | Faster app rebuilds, contention control, quick cross-boundary feedback, and reviewable selected/omitted reasons | Selection is not blocking; rolling p50/p95, automated cross-job miss history, and flake history remain future evidence. |
+| Agent efficiency | **Observed:** app watcher, heavy-run lease, measured R1 canary, and explain-only change-impact reports | Faster app rebuilds, contention control, quick cross-boundary feedback, and reviewable selected/omitted reasons | Selection is not blocking (the decision is tracked in `haxe_ruby-99t1.24`); rolling p50/p95, automated cross-job miss history, and flake history remain future evidence. |
 
 ## Staged Consolidation
 

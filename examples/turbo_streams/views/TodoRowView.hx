@@ -15,10 +15,10 @@ typedef TodoRowLocals = {
 // Type safety: callers write `Template.of(TodoRowView) : Template<TodoRowLocals>`.
 // The stream append/replace/update/broadcast calls then require `domId`,
 // `title`, and `completed` with the expected Haxe types.
-// Limit: today the locals type comes from the caller's ascription.
-// `Template.of(TodoRowView)` does not read the `render(locals)` parameter type,
-// so an ascription with a different type also compiles. Bead
-// `haxe_ruby-jlqg.64`.
+// `Template.of(TodoRowView)` reads the `render(locals)` parameter type
+// (`haxe_ruby-jlqg.64`), so the callers' ascriptions are redundant and a
+// mismatched one fails to compile. Removing them is tracked in
+// `haxe_ruby-5ef1.26`.
 // IntelliSense: editors complete `TodoRowLocals`, `locals.domId`,
 // `locals.title`, and `locals.completed` both inside the view and at call sites.
 // Ruby/Rails output: `_todo.html.erb`, renderable by normal Rails

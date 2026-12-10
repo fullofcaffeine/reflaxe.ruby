@@ -148,8 +148,8 @@ For DeviseHx, a dogfood browser app should cover:
   per-user todos or admin-only user management
 
 The canonical `examples/todoapp_rails` can carry the first DeviseHx sentinel.
-A larger dedicated app can be added later for registrations, password reset,
-confirmable, OmniAuth, multi-scope, and custom controller matrices.
+A larger dedicated app for registrations, password reset, confirmable,
+OmniAuth, multi-scope, and custom controller matrices is tracked in `haxe_ruby-5ef1.45`.
 
 ## What Not To Test
 

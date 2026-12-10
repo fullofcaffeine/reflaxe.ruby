@@ -5,9 +5,9 @@ query APIs. The public Haxe contract is `Expr<TModel, TValue>` and
 `Predicate<TModel>`; Arel is a generated Ruby backend detail, not an app-facing
 DSL.
 
-Tracking bead: `haxe.ruby-deg`.
+Design bead (closed): `haxe.ruby-deg`.
 
-Aggregate/having implementation bead: `haxe.ruby-6ri`.
+Aggregate/having implementation bead (closed): `haxe.ruby-6ri`.
 
 Policy class: this layer is a typed default. It may consume checked field refs,
 but it is not an escape hatch; raw SQL remains behind explicit `Sql.unsafe*`
@@ -143,7 +143,7 @@ facades, not arbitrary expression strings:
   rather than introducing raw `select("COUNT(*) AS todo_count")` strings.
 
 Follow-up work should focus on richer grouped keys, joins, and aggregate
-expression breadth.
+expression breadth, tracked in `haxe_ruby-5ef1.42`.
 
 ## Implementation Rules
 

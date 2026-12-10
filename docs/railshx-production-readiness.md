@@ -93,7 +93,8 @@ compatible Ruby/Rails versions must fail.
 
 Support expectation for stable production use:
 
-- No silent production blockers: file or link a bead under `haxe.ruby-bjv`.
+- No silent production blockers: file or link a bead under the matching open
+  epic in [plan.md](plan.md) (the original `haxe.ruby-bjv` epic is closed).
 - No untracked unsafe shortcuts: raw Ruby/ERB/SQL/Dynamic paths must be explicit
   and documented.
 - No unsupported-version promises: users should stay on the documented matrix.
@@ -224,7 +225,7 @@ contract.
 | `haxe.ruby-bjv.7` | Public readiness checklist | User-facing docs state maturity, commands, versions, support expectations, known blockers, and release criteria. |
 | `haxe.ruby-bjv.13` | Upstream Haxe std parity lane | Curated Haxe `unitstd` fixtures compile through the Ruby target and run on Ruby via `npm run test:unitstd-ruby`, giving RubyHx std/runtime parity evidence underneath RailsHx. |
 | `haxe_ruby-a13d` | Supported RailsHx component dependency closure | The machine audit maps each marketed component family to required foundations and mandatory evidence, rejects unfinished Haxe std imports, and requires implemented direct Ruby facades. |
-| `haxe_ruby-hjm` | Typed Ruby core and stdlib catalog | The packaged inventory distinguishes core, stdlib, default gems, bundled gems, and platform-specific APIs, accounts for every maintained `ruby.*` facade, adds the reviewed-RBS URI slice, and packages a strict deterministic precise-or-omitted RBS extern generator. Broader RBS shapes and later library domains remain post-1.0 breadth unless a narrower marketed workflow depends on them. |
+| `haxe_ruby-hjm` | Typed Ruby core and stdlib catalog | The packaged inventory distinguishes core, stdlib, default gems, bundled gems, and platform-specific APIs, accounts for every maintained `ruby.*` facade, adds the reviewed-RBS URI slice, and packages a strict deterministic precise-or-omitted RBS extern generator. Broader RBS shapes (`haxe_ruby-5ef1.44`) and later library domains remain post-1.0 breadth unless a narrower marketed workflow depends on them. |
 
 Generator/task ownership details are tracked in
 [RailsHx Generators And Rails Tasks Design](railshx-generators-and-tasks-design.md).

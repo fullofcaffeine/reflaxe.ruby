@@ -344,8 +344,9 @@ class UserDeviseMailer extends DeviseMailer<User> {
 The token abstracts intentionally have no public string constructor. Devise owns
 token generation and validation; Haxe owns hook typing so confirmation,
 reset-password, and unlock tokens cannot be swapped accidentally. Broader
-Haxe-owned Devise mailer emission remains a follow-up; this surface is the
-typed contract used by generated app-local externs and future mailer lowering.
+Haxe-owned Devise mailer emission remains a follow-up (`haxe_ruby-5ef1.45`); this surface
+is the typed contract used by generated app-local externs and future mailer
+lowering.
 
 Generated Ruby should remain familiar:
 
@@ -662,7 +663,7 @@ remain Rails-owned unless the file is already manifest/header-owned or the user
 explicitly chooses a force/repair flow. The password edit skeleton uses the
 checked HHX form field `resetPasswordToken`, which lowers to Devise's
 conventional `reset_password_token` form key; richer field-specific Devise form
-refs remain a follow-up, not a reason to author raw ERB.
+refs remain a follow-up (`haxe_ruby-5ef1.45`), not a reason to author raw ERB.
 
 ## LLM-Assisted Adoption
 

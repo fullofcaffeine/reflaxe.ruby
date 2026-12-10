@@ -224,8 +224,8 @@ every unchanged hosted backstop conclusion and retains the JSON artifact for
 30 days. Failures in omitted shards become misses; cancellation or skipping
 remains incomplete evidence. Cross-run p50/p95 summaries, a selected-job
 completion aggregator, and any blocking CI selection remain deferred until
-enough representative observation evidence exists; a later topology change
-must retain full main/nightly and release backstops.
+enough representative observation evidence exists (tracked in `haxe_ruby-99t1.24`); a
+later topology change must retain full main/nightly and release backstops.
 
 ### Separate selector-risk review
 

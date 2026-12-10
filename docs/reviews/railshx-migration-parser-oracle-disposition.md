@@ -1,7 +1,7 @@
 # RailsHx migration-parser Oracle disposition
 
-Status: accepted local implementation plan. Current implementation and closure
-evidence are tracked by `haxe_ruby-zsf.5`.
+Status: implemented. The implementation and closure evidence are recorded in
+the closed bead `haxe_ruby-zsf.5`.
 
 Oracle request: `orq_20260824T151315Z_2b43f048`
 

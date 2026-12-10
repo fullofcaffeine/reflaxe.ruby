@@ -5,7 +5,7 @@ RailsHx and records how it is controlled. The goal is not to ban all Ruby/Rails
 escape hatches; the goal is to make them explicit, searchable, opt-in, and
 replaceable with typed APIs over time.
 
-Tracking gate: `haxe.ruby-bjv.4`.
+Tracking gate: `haxe.ruby-bjv.4` (closed).
 
 ## Policy
 
@@ -26,7 +26,10 @@ Tracking gate: `haxe.ruby-bjv.4`.
   raw Ruby, raw ERB, unchecked paths, and casual `Dynamic` when a typed RailsHx
   API exists.
 
-## Follow-Up Beads
+## Hardening Beads
+
+Every bead in this table is closed. Each one put a control in the inventory
+below in place.
 
 | Bead | Priority | Scope | Required outcome |
 | --- | --- | --- | --- |
@@ -39,6 +42,17 @@ Tracking gate: `haxe.ruby-bjv.4`.
 | `haxe_ruby-08b2` | P1 | Generator output containment | Reject manifest-owned, forced, manifest-file, route-extern, and parent-directory symlink escapes before any write or clean mutation. |
 
 ## Escape Hatch Inventory
+
+The Follow-up column names the beads that delivered or own each control. Every
+bead it names is closed. Open work on these boundaries is tracked under the
+emitted-artifact safety epic `haxe_ruby-fj0j`: ERB neutralization inside script
+and style text (`haxe_ruby-fj0j.14`, `haxe_ruby-fj0j.22`), HHX URL and source
+sinks (`haxe_ruby-fj0j.28`, `haxe_ruby-fj0j.29`, `haxe_ruby-fj0j.30`), output
+containment and the ownership manifest (`haxe_ruby-fj0j.17`,
+`haxe_ruby-fj0j.23`, `haxe_ruby-fj0j.24`, `haxe_ruby-fj0j.25`), an opt-in strict
+mode against `Dynamic` and `cast` in app code (`haxe_ruby-fj0j.31`), and the
+remaining `Dynamic` in model criteria (`haxe_ruby-fj0j.40`). The canonical
+client and Turbo facade cleanup is `haxe_ruby-xq5l.8`.
 
 | Boundary | Default | Escape hatch | Current enforcement | Tests/docs | Follow-up |
 | --- | --- | --- | --- | --- | --- |

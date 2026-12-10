@@ -63,11 +63,10 @@ The reviewed output is in `test/snapshots/m1/turbo_streams`:
 ## Limits
 
 - Each call repeats `(Template.of(TodoRowView) : Template<TodoRowLocals>)`.
-  The locals type comes from that ascription, not from `TodoRowView.render`,
-  so an ascription with a different type also compiles. Bead
-  `haxe_ruby-jlqg.64`.
-- The `refresh*` functions return `Dynamic`, and one call passes a `Dynamic`
-  locals value, which is not checked. Those lines pin compiler output. Do not
-  copy them into app code. Bead `haxe_ruby-fj0j.8`.
+  Since `haxe_ruby-jlqg.64`, `Template.of` carries the locals type of
+  `TodoRowView.render`, so the ascription is redundant and a mismatched one is
+  a compile error. Removing the ascriptions is tracked in `haxe_ruby-5ef1.26`.
+- One call passes a `Dynamic` locals value, which is not checked. That line
+  pins compiler output. Do not copy it into app code.
 - This example does not start Rails or a browser. `examples/todoapp_rails`
   shows Turbo Streams in a running app.

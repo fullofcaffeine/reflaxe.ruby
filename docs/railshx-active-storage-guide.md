@@ -215,5 +215,5 @@ and `Attachables.of(...)` cover the common Rails hash attachable path without
 raw object literals.
 
 Variants/previews, attachment validations, analyzer hooks, and richer attachable
-builders remain production follow-up work. Use `attachUnchecked(...)` only at
-reviewed Rails interop boundaries.
+builders remain production follow-up work, tracked in `haxe_ruby-5ef1.6`. Use
+`attachUnchecked(...)` only at reviewed Rails interop boundaries.

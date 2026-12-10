@@ -26,10 +26,10 @@ typedef WelcomeMailerParams = {
 // arbitrary object-shaped recipients unless `MailAddress.unchecked(...)` is used.
 // `MailerMacro.mailMultipart(...)` checks the locals object against the
 // `Template<WelcomeEmailLocals>` type before Ruby is generated.
-// Limit: today that type comes from the ascription written at the call site.
-// `Template.of(WelcomeEmailHtmlView)` does not read the view's
-// `render(locals)` parameter type, so an ascription with a different type
-// also compiles. Bead `haxe_ruby-jlqg.64`.
+// `Template.of(WelcomeEmailHtmlView)` reads the view's `render(locals)`
+// parameter type (`haxe_ruby-jlqg.64`), so the ascription written at the call
+// site is redundant and a mismatched one fails to compile. Removing it is
+// tracked in `haxe_ruby-5ef1.26`.
 // IntelliSense: editors should complete `mailMultipart`, `Template.of`, mail
 // kwargs such as `to`/`from`/`subject`, and `WelcomeEmailLocals` fields.
 // Ruby output: a Rails-native mailer with `mail(to:, from:, subject:)` and

@@ -360,8 +360,8 @@ The first parity checker intentionally validates the route shapes RailsHx can
 prove from the Haxe route manifest: root routes, direct verb routes, `match`,
 simple `scope`/`namespace` path prefixes, mounted routes, wrong path/verb/target
 diagnostics, missing routes, and opaque raw-route rejection. Full resource
-expansion and richer nested route parity remain follow-up work under the route
-coverage beads because Rails helper naming is still delegated to Rails.
+expansion and richer nested route parity remain follow-up work, tracked in
+`haxe_ruby-5ef1.43`, because Rails helper naming is still delegated to Rails.
 
 ## Implemented First-Slice Surface
 
@@ -442,7 +442,8 @@ Defer:
 
 Known deferred DSL calls should fail with RailsHx-specific diagnostics, not
 generic Haxe name-resolution errors. The public `RoutesDsl` intentionally
-defines unsupported macro entry points for deferred Rails concepts such as
+defines unsupported macro entry points for deferred Rails concepts (tracked in
+`haxe_ruby-5ef1.43`) such as
 `concern`, `shallow`, `drawExternal`, `redirect`, `direct`, `resolve`, and
 Devise-style route macros so users get an actionable message and a clear typed
 escape/adoption path.
@@ -483,9 +484,9 @@ them from the Haxe source with
   engine/app boundary needs its own explicit source-of-truth declaration.
 - Route helper externs are always generated from Rails output, even when Haxe
   emitted the route file. Rails remains the naming oracle.
-- Partial `config/routes.rb` marker-block ownership is future work. Route order
-  is semantic in Rails, so the first implementation must not silently splice
-  generated routes into a hand-written route file.
+- Partial `config/routes.rb` marker-block ownership is future work, tracked in
+  `haxe_ruby-5ef1.43`. Route order is semantic in Rails, so the first implementation must
+  not silently splice generated routes into a hand-written route file.
 
 ## Conflict Policy
 

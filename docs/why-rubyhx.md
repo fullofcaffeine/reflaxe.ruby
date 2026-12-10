@@ -30,8 +30,8 @@ a non-Ruby runtime or requiring Ruby to remain its main authoring language:
 
 - Haxe supplies static types, inference, algebraic enums, pattern matching,
   macros, editor tooling, and multiple compilation targets. Closed states
-  apply to Haxe domain code today; enum-backed model columns are tracked as
-  `haxe_ruby-5ef1.18`.
+  apply to Haxe domain code and, through `@:railsEnum` over a String-backed
+  Haxe `enum abstract`, to ActiveRecord enum columns.
 - RubyHx lowers that program to inspectable Ruby and models Ruby blocks,
   keywords, modules, mixins, patched receivers, exceptions, gems, and stdlib
   APIs through typed contracts.
@@ -416,8 +416,9 @@ Limits of this table:
 - Association options that name another model (`inverseOf`, `source`, a
   has-many `foreignKey`) are checked only when the target is a RailsHx model.
   A target declared as an `extern` Rails-owned model is accepted as written.
-- A model column cannot be backed by a Haxe enum yet (`haxe_ruby-5ef1.18`).
-  Exhaustive `switch` helps Haxe domain code, not ActiveRecord columns.
+- A model enum column can be backed by a String-backed Haxe `enum abstract`
+  (`@:railsEnum`), which gives typed criteria and an exhaustive `switch`. An
+  algebraic Haxe enum with arguments cannot back a column.
 
 ## Why Haxe Fits The Job
 
@@ -716,8 +717,9 @@ plain Rails app.
 - `hxruby:check FORMAT=json` gives diagnostics as data, but only a first set
   has a stable code. See [Diagnostic Codes](diagnostic-codes.md); the full
   catalogue is `haxe_ruby-z3lb.10`.
-- Some failures are plain Haxe type errors without a Rails hint
-  (`haxe_ruby-5ef1.15`).
+- Some failures are plain Haxe type errors. The `hxruby:*` Rake tasks add a
+  Rails hint after the known ones, but compile-server rebuilds in
+  `hxruby:watch` and `hxruby:dev` do not yet (`haxe_ruby-5ef1.38`).
 - Server backtraces point to generated Ruby or ERB, not to Haxe
   (`haxe_ruby-5ef1.5`).
 - A compile takes seconds, not milliseconds. See [Performance](performance.md).
@@ -951,8 +953,8 @@ Use these wording rules:
 - Say **“stable `1.x` for the documented and tested surface”** and keep the
   support-matrix limits adjacent to broader production claims.
 - Say **“readable and Rails-shaped”**, not “looks hand-written.”
-- Say **“closed states in Haxe domain code”** until enum-backed model columns
-  exist (`haxe_ruby-5ef1.18`).
+- Say **“closed states in Haxe domain code and `@:railsEnum` columns”**, not
+  “closed states everywhere”: other Rails strings stay strings.
 - Say **“supported mistakes fail at compile time”**, not “every Rails mistake
   fails at compile time”: the checks cover the documented surface.
 - Say **“distributed through GitHub Releases”**, not “on RubyGems” or “on

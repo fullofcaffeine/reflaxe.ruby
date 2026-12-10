@@ -298,7 +298,7 @@ Unsafe boundary policy is tracked in
 | Scaffold generator | `bin/rails generate hxruby:scaffold` / `rake hxruby:gen:model` | Implemented |
 | Rails engine/plugin affordances | `--rails-output-root`, engine-local `reflaxe_ruby_rails_output_root`, generated autoload initializer | Initial engine-local output and host-consumption slice |
 
-The rows above describe the current Rails MVP. The deeper typed Rails compiler layer is tracked as RailsHx; see `docs/railshx-roadmap.md`, [RailsHx Typed ActiveRecord Query Guide](railshx-query-guide.md), and the `haxe.ruby-wpi` bead epic.
+The rows above describe the current Rails MVP. The deeper typed Rails compiler layer is RailsHx; see [RailsHx Typed ActiveRecord Query Guide](railshx-query-guide.md) and, for open work, [the plan](plan.md). The original `haxe.ruby-wpi` epic is closed, and [the RailsHx roadmap](railshx-roadmap.md) is historical context.
 
 ## Strict Boundary Policy
 
@@ -329,4 +329,4 @@ generator-inference policy.
 | Generator-assisted contracts from RBS | `hxruby:adopt --service Foo --rbs sig/foo.rbs` | Strict non-executing precise-or-omitted subset with scalar/nilable/Symbol/Array typing, canonical path checks, malformed-file failures, and no broad fallback types |
 | Generator-assisted service contracts from YARD | `hxruby:adopt --service Foo --yard app/services/foo.rb` | Initial deterministic, no-execution, precise-or-omitted subset implemented |
 | Automatic gem contracts from YARD | `hxruby:adopt --gem some_gem --discover` / `--write contracts` | Bundler-resolved `lib` discovery implemented with canonical path checks, reopened-constant aggregation, strict precise-or-omitted YARD contracts, and review-marked source fallback only for constants without YARD signatures |
-| Generator-assisted contracts from broader Rails metadata/LLM suggestions | planned | Not implemented; LLM suggestions must remain advisory and pass compile/tests |
+| Generator-assisted contracts from broader Rails metadata/LLM suggestions | planned (`haxe_ruby-5ef1.44`) | Not implemented; LLM suggestions must remain advisory and pass compile/tests |

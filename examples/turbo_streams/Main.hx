@@ -26,9 +26,10 @@ import views.TodoRowView.TodoRowLocals;
 // `invalidTarget`, `invalidDelayedLocals`, `invalidDelayedStream`,
 // `invalidDelayedTarget`, `invalidDelayedTemplate`, `InvalidActionAsStringMain`,
 // `InvalidStringAsActionMain`).
-// Limit: each call repeats `(Template.of(TodoRowView) : Template<TodoRowLocals>)`.
-// The locals type comes from that ascription, not from `TodoRowView.render`.
-// An ascription with the wrong type compiles. Bead `haxe_ruby-jlqg.64`.
+// Each call repeats `(Template.of(TodoRowView) : Template<TodoRowLocals>)`.
+// `Template.of` already carries the locals type of `TodoRowView.render`
+// (`haxe_ruby-jlqg.64`), so the ascription is redundant and a mismatched one
+// fails to compile. Removing it is tracked in `haxe_ruby-5ef1.26`.
 // Stream actions (`append`, `replace`, `remove`, `refresh`, ...) return an
 // opaque `TurboStream`: `render({turboStream: ...})` takes one or an array.
 // Try it: change the return type of `refreshTag` to `String`

@@ -11,8 +11,8 @@ The static scalar contract shipped in `haxe_ruby-7pt`, and same-class
 `HtmlNode` composition shipped in `haxe_ruby-7ls`. The supported implementation
 inlines helper bodies into Rails-native ERB, keeps arguments and return types
 checked by Haxe, and rejects unsupported return types plus obvious query or
-mutation calls. Shared helpers and instance-style view objects remain future
-R&D rather than implied support.
+mutation calls. Shared helpers and instance-style view objects are not
+supported, not planned, and not tracked by a bead.
 
 ## Problem
 
@@ -256,7 +256,8 @@ Shipped:
 3. Component snapshots/negative compilation and todoapp dogfood.
 4. Same-class static `HtmlNode` helpers used in HHX child-markup position.
 
-Follow-up work may broaden purity analysis beyond the current conservative
+No bead tracks further work. If an app needs it, a new bead under
+`haxe_ruby-5ef1` could broaden purity analysis beyond the current conservative
 surface, add typed shared helpers, or revisit an instance-style surface:
 
    ```haxe
@@ -269,9 +270,10 @@ surface, add typed shared helpers, or revisit an instance-style surface:
    This may be nicer someday, but it is more magic and should not be the first
    contract.
 
-## Review Packet For A Future GPT-5.5 Pro Pass
+## Review Questions From The Design Packet
 
-Ask the reviewer to challenge these points:
+The R&D packet asked a reviewer to challenge these points. No further review is
+planned:
 
 - Is the static helper surface enough, or should the first public API reserve
   syntax for an eventual instance-style view class?
@@ -287,6 +289,6 @@ Ask the reviewer to challenge these points:
 ## Current Recommendation
 
 Keep static same-class scalar and `HtmlNode` helpers as the base contract.
-Treat instance-style views and shared/generated Rails helper methods as
-follow-up R&D; the current compile-time inlining remains the smallest
+Instance-style views and shared/generated Rails helper methods are unplanned
+R&D with no bead; the current compile-time inlining remains the smallest
 Rails-native implementation with no helper runtime.

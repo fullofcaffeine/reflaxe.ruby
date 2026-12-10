@@ -269,8 +269,9 @@ Failure example: `--timestamp` fails if any existing migration already uses that
 timestamp, duplicate migration class names are rejected before Rails runs, and
 `--from-schema` fails closed for missing tables/columns or unsupported
 `structure.sql` input. `--from-schema` validates the current `db/schema.rb`
-snapshot only; schema-history inference and public migration DSL expansion are
-tracked separately in blocked bead `haxe_ruby-zsf`.
+snapshot only. Schema-history inference and migration adoption were planned in
+the closed bead `haxe_ruby-zsf`; the remaining chain is tracked in
+`haxe_ruby-w7fn`.
 
 ### SQLite table rebuilds and ON DELETE actions
 

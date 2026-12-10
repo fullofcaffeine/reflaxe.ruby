@@ -199,8 +199,9 @@ through Genes, `PW.testPage(...)` hides Playwright's fixture-destructuring
 interop, and typed `Page`/`Locator`/`Expectation` externs cover the todoapp
 sentinel. This proves the path without replacing Playwright.
 
-Follow-up ergonomic gaps should be tracked as focused beads before widening
-APIs:
+Known ergonomic gaps. The fixture, request-param, and assertion items are
+tracked in `haxe_ruby-5ef1.46`, and the browser helpers in `haxe_ruby-5ef1.20`; track any
+new gap as a focused bead before widening APIs:
 
 - Rails fixtures/factories: typed fixture lookup or typed FactoryBot wrappers.
 - Request params: richer nested/non-model builders beyond `RequestParams.model`.
@@ -374,8 +375,8 @@ Haxe model/query expressions inside the measurement lambdas.
 
 Route helpers, model refs, assertions, and Devise test helper scopes remain
 typed Haxe inputs; Rails still receives normal Minitest/ActionDispatch output.
-Richer nested/non-model request-param builders remain follow-up work under
-`haxe.ruby-skz`.
+Richer nested/non-model request-param builders remain follow-up work, tracked
+in `haxe_ruby-5ef1.46` (`haxe.ruby-skz`, closed, shipped the first request helpers).
 
 Possible generated Minitest:
 

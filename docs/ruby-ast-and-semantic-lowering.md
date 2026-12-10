@@ -497,9 +497,10 @@ When adding lowering:
 
 ## Remaining Incremental Debt
 
-The inventory intentionally keeps future work visible. More declarations,
-Rails artifact IRs, and remaining framework/template adapters should move in
-independently tested slices. Ruby
+The inventory intentionally keeps future work visible. More declarations
+(`haxe_ruby-0yfx.2`), Rails artifact IRs, and remaining framework/template
+adapters should move in independently tested slices under the compiler
+decomposition epic `haxe_ruby-0yfx`. Ruby
 `ensure` should be admitted only when an actual source or framework producer
 owns its semantics. This work does not require:
 

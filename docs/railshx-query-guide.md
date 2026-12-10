@@ -834,7 +834,7 @@ invalid SQL.
 `haxe.ds.StringMap<Int>`, `Int` fields return `haxe.ds.IntMap<Int>`, and fields
 from another model are rejected before Rails runs. v1 deliberately rejects other
 key types, such as `Bool`, until the target has a clear map representation for
-those keys.
+those keys (tracked in `haxe_ruby-5ef1.42`).
 
 `Group.countHaving(...)` adds a typed aggregate `having` predicate to grouped
 counts. The predicate must be a `Predicate<TModel>` produced by typed field or
@@ -992,7 +992,7 @@ infer the primary-key field type. Relation-level `find(...)` intentionally uses
 IDs while rejecting accidental object-shaped arguments and still emits direct
 Rails `find(...)` calls without helper runtime. Carrying the exact primary-key
 type through
-`Relation<TModel, TCriteria>` is future work.
+`Relation<TModel, TCriteria>` is future work, tracked in `haxe_ruby-5ef1.42`.
 
 `findBy({...})` uses typed criteria and returns `Null<Todo>`:
 
@@ -1175,7 +1175,7 @@ The current query slice intentionally covers the common Rails relation path:
 
 Follow-up breadth remains for multi-model joins/projections, richer grouped-query
 key types, and less common Rails query APIs such as `unscope`, `only`, `except`,
-`references`, and `strict_loading`. Until those land, prefer small
+`references`, and `strict_loading` (tracked in `haxe_ruby-5ef1.42`). Until those land, prefer small
 typed externs or typed wrapper methods at the boundary rather than raw strings
 or `__ruby__` in app code.
 
