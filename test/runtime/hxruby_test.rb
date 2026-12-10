@@ -2,6 +2,7 @@
 
 ENV["MT_NO_PLUGINS"] = "1"
 
+require "json"
 require "minitest/autorun"
 require "pathname"
 require_relative "../../runtime/hxruby/core"
@@ -499,6 +500,53 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal({ "childValue" => "ruby", "parentValue" => 1 }, HXRuby.json_prepare(TestJsonFieldChild.new))
   end
 
+  def test_json_reject_lax_syntax_scans_only_for_json_gems_older_than_2_20
+    with_json_lax_parser(nil) do
+      assert_nil HXRuby.json_reject_lax_syntax("[1]")
+      assert_equal Gem::Version.new(JSON::VERSION) < Gem::Version.new("2.20"), HXRuby.instance_variable_get(:@json_lax_parser)
+    end
+    # json 2.20 and later reject this syntax in JSON.parse itself.
+    with_json_lax_parser(false) do
+      assert_nil HXRuby.json_reject_lax_syntax('{/*c*/"a":1}')
+      assert_nil HXRuby.json_reject_lax_syntax('["\\x"]')
+    end
+  end
+
+  def test_json_reject_lax_syntax_rejects_comments_and_unknown_escapes
+    with_json_lax_parser(true) do
+      {
+        '{/*c*/"a":1}' => "unexpected comment at byte 1",
+        "{\"a\":1 // c\n}" => "unexpected comment at byte 7",
+        "/*c*/[1]" => "unexpected comment at byte 0",
+        '{/* " */"a":1}' => "unexpected comment at byte 1",
+        '["é"]/**/' => "unexpected comment at byte 6",
+        '["\\x"]' => "unexpected escape at byte 2",
+        '{"k\\x":1}' => "unexpected escape at byte 3",
+        '["\\\\\\x"]' => "unexpected escape at byte 4"
+      }.each do |text, message|
+        error = assert_raises(JSON::ParserError, text) { HXRuby.json_reject_lax_syntax(text) }
+        assert_equal message, error.message
+      end
+      assert_raises(JSON::ParserError) { HXRuby.json_reject_lax_syntax("[1]/**/".encode(Encoding::UTF_16LE)) }
+    end
+  end
+
+  def test_json_reject_lax_syntax_accepts_slashes_and_escapes_inside_strings
+    with_json_lax_parser(true) do
+      [
+        '{"u":"http://x/*y*/","p":"a//b"}',
+        '["\\/\\\\\\b\\f\\n\\r\\t\\"\\u00e9"]',
+        '["C:\\\\Users"]',
+        '["a/b"]'.encode(Encoding::UTF_16LE),
+        '["a/b"]'.encode(Encoding::ISO_8859_1),
+        "[\"\xFF/\"]".b,
+        "[\"\xFF/\"]".dup.force_encoding(Encoding::UTF_8)
+      ].each do |text|
+        assert_nil HXRuby.json_reject_lax_syntax(text), text.inspect
+      end
+    end
+  end
+
   def test_data_define_compatibility_and_enum_metadata
     option = Data.define(:value, :__hx_tag, :__hx_index)
     some = option.new(41, "Some", 1)
@@ -992,5 +1040,17 @@ class HXRubyRuntimeTest < Minitest::Test
   def test_stringify_returns_strings_unchanged
     text = "plain"
     assert_same text, HXRuby.stringify(text)
+  end
+
+  private
+
+  # Sets the runtime's memo of whether the loaded json gem needs the scan, so
+  # both branches run whichever json version this test process loaded.
+  def with_json_lax_parser(value)
+    saved = HXRuby.instance_variable_get(:@json_lax_parser)
+    HXRuby.instance_variable_set(:@json_lax_parser, value)
+    yield
+  ensure
+    HXRuby.instance_variable_set(:@json_lax_parser, saved)
   end
 end

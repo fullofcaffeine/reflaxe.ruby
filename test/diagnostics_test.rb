@@ -368,6 +368,22 @@ class DiagnosticsTest < Minitest::Test
     assert_includes(found["diagnostics"].map { |entry| entry["severity"] }, "info")
   end
 
+  # A lockfile pairing json 3 with ActiveSupport 8.1.3 gives a warning, never
+  # an error. (The doctor fails here for the missing build file.)
+  def test_doctor_warns_about_a_json3_lockfile_rails_cannot_decode
+    write("Gemfile", "source \"https://rubygems.org\"\n")
+    write("Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    activesupport (8.1.3)\n    json (3.2.0)\n\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n  activesupport\n  json\n")
+    status, out, = rake("hxruby:doctor", PASSING_HAXE, hxml: nil, env: { "BUNDLE_GEMFILE" => File.join(@root, "Gemfile") })
+    found = document(out)
+
+    assert_equal(1, status)
+    warning = found["diagnostics"].find { |entry| entry["message"].to_s.include?("ActiveSupport 8.1.3 with json 3.2.0") }
+    refute_nil(warning, out)
+    assert_equal("warning", warning["severity"])
+    assert_includes(warning["message"], "upgrade to Rails 8.1.4 or later")
+    refute(found["diagnostics"].any? { |entry| entry["severity"] == "error" && entry["message"].to_s.include?("json 3") })
+  end
+
   def test_unknown_format_is_refused
     status, out, err = rake("hxruby:check", PASSING_HAXE, format: "xml")
 
@@ -397,12 +413,12 @@ class DiagnosticsTest < Minitest::Test
   end
 
   # Runs a Rake task in the app directory with `haxe` replaced by `script`.
-  def rake(task, script, format: "json", hxml: "-D ruby_output=out\n-cp src_haxe\n-main Main\n")
+  def rake(task, script, format: "json", hxml: "-D ruby_output=out\n-cp src_haxe\n-main Main\n", env: {})
     write("bin/haxe", script)
     FileUtils.chmod(0o755, File.join(@root, "bin/haxe"))
     write("Rakefile", "require \"hxruby/tasks\"\n")
     write("build.hxml", hxml) if hxml
-    env = { "PATH" => "#{File.join(@root, 'bin')}#{File::PATH_SEPARATOR}#{ENV.fetch('PATH')}", "FORMAT" => format }
+    env = { "PATH" => "#{File.join(@root, 'bin')}#{File::PATH_SEPARATOR}#{ENV.fetch('PATH')}", "FORMAT" => format }.merge(env)
     out, err, status = Open3.capture3(env, RbConfig.ruby, "-I", File.join(ROOT, "lib"), "-S", "rake", task, chdir: @root)
     [status.exitstatus, out, err]
   end

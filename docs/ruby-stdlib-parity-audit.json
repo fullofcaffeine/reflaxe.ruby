@@ -261,7 +261,7 @@
       "unitstdStatus": "no-upstream-spec",
       "owner": "std/ruby/_std/haxe/Json.hx",
       "next": "Keep covered by npm run test:json-parity and the focused runtime adapter tests.",
-      "notes": "No direct unitstd fixture exists. The broader-suite lane adapts upstream TestJson and issue regressions for native parsing/generation, invalid-input throws, duplicated keys that keep the last value on json 2 and json 3, non-finite numbers, replacers, pretty output, and generated-class fields."
+      "notes": "No direct unitstd fixture exists. The broader-suite lane adapts upstream TestJson and issue regressions for native parsing/generation, invalid-input throws, duplicated keys that keep the last value on json 2 and json 3, comments and unknown string escapes that throw on json 2 and json 3 as on haxe --interp (HXRuby.json_reject_lax_syntax covers json versions before 2.20), non-finite numbers, replacers, pretty output, and generated-class fields."
     },
     {
       "module": "haxe.Log",

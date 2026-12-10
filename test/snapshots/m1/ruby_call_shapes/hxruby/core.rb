@@ -40,6 +40,17 @@ module HXRuby
     end
   end
 
+  # A JSON document prefix that ends where Haxe's parser stops: at a `/`
+  # outside a string, which starts a comment, or at a backslash that starts
+  # an escape other than \" \\ \/ \b \f \n \r \t \u. Whole strings are
+  # skipped, so a URL inside a string never matches. The possessive
+  # quantifiers keep the scan linear.
+  JSON_LAX_SYNTAX = %r{
+    \A [^"/]*+
+    (?: " [^"\\]*+ (?: \\["\\/bfnrtu] [^"\\]*+ )*+ " [^"/]*+ )*+
+    (?: / | " [^"\\]*+ (?: \\["\\/bfnrtu] [^"\\]*+ )*+ \\ )
+  }x
+
   RUBY_MATH_UNARY = {
     sin: ::Math.method(:sin),
     cos: ::Math.method(:cos),
@@ -215,6 +226,32 @@ module HXRuby
     end
 
     value
+  end
+
+  # Raises the JSON parser error for syntax that Haxe's parser rejects but the
+  # loaded json gem would accept: comments, and unknown string escapes such as
+  # `\x`. json 2.20 and later reject both under the `allow_comments: false`
+  # option that haxe.Json.parse passes (unknown escapes fail from json 2.17),
+  # so this returns at once for them. Older json versions ignore the option,
+  # skip comments as whitespace, and read `\x` as `x`.
+  def json_reject_lax_syntax(text)
+    # [2, 9, 1] <=> [2, 20] is -1: that json version is older than 2.20.
+    @json_lax_parser = (JSON::VERSION.split(".").map(&:to_i) <=> [2, 20]).negative? if @json_lax_parser.nil?
+    return unless @json_lax_parser
+
+    # JSON reads UTF-8 and binary text as UTF-8 and transcodes other
+    # encodings. In UTF-8 the bytes of `"`, `/`, and `\` stand only for those
+    # characters, so a byte scan is exact and an invalid byte cannot stop it.
+    source = (text.encoding == Encoding::UTF_8 || text.encoding == Encoding::BINARY ? text : text.encode(Encoding::UTF_8)).b
+    # Without a `/` or an unknown escape there is nothing to find; this search
+    # is much cheaper than the full scan.
+    return unless source.match?(%r{/|\\[^"\\/bfnrtu]})
+
+    match = JSON_LAX_SYNTAX.match(source)
+    return if match.nil?
+
+    offset = match.end(0) - 1
+    raise JSON::ParserError, "unexpected #{source[offset] == "/" ? "comment" : "escape"} at byte #{offset}"
   end
 
   def parse_int(value)

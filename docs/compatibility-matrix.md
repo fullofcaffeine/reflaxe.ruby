@@ -41,10 +41,15 @@ Earlier 8.1 releases give `JSON.parse` its options as a positional hash, which
 json 3 rejects with `ArgumentError` (given 2, expected 1) when Rails reads the
 session cookie. The unverified Rails 8.0 line had no compatible release on
 2026-12-09: 8.0.5.2 still passes the `quirks_mode` option, which json 3 rejects
-as an unknown keyword. An application on such a Rails release keeps json 2 in
-its own lock. The pure Ruby lanes, `npm run test:json-parity` among them, use
-the default json gem of each Ruby branch. That lane keeps `haxe.Json.parse` on
-the Haxe rule for a duplicated key, which json 3 would otherwise reject.
+as an unknown keyword. The same keyword breaks Rails releases before 7.2.4,
+which 7.2.4 fixed. An application on such a Rails release keeps json 2 in its
+own lock, and `hxruby:doctor` warns when the application `Gemfile.lock` pairs
+json 3 with one of these ActiveSupport releases. The pure Ruby lanes,
+`npm run test:json-parity` among them, use the default json gem of each Ruby
+branch. That lane keeps `haxe.Json.parse` on the Haxe rules on every supported
+json version: a duplicated key keeps the last value (json 3 would otherwise
+reject it), and comments and unknown escapes are rejected (json before 3.0 and
+before 2.17 would otherwise accept them).
 
 Ruby lifecycle dates are checked against the official
 [Ruby branch table](https://www.ruby-lang.org/en/downloads/branches/), Node
@@ -60,7 +65,12 @@ engines/branches, Node.js lines other than Node 22 and Node 24, loaded Rails
 lines, and host platforms. A warning means the environment may work but is not
 covered by the support evidence; it is not an incompatibility claim. Rails 8.1
 patches are treated as one supported line while the lock records the exact patch
-used by canonical CI.
+used by canonical CI. One warning is an incompatibility claim: the doctor reads
+the application lockfile and warns when it pairs json 3 with ActiveSupport before
+7.2.4, 8.0 through 8.0.5.2, or 8.1.0 through 8.1.3.x, because their
+`ActiveSupport::JSON.decode` calls `JSON.parse` in a way json 3 rejects. The
+warning names the fixed Rails release or a `gem "json", "< 3"` pin. It stays a warning because the application
+boots and fails only when Rails decodes JSON, such as the session cookie.
 
 The full compiler, snapshot, package-consumer, and Rails runtime matrices run on
 Ruby 3.3, 3.4, and 4.0. The browser and production sentinels are representative

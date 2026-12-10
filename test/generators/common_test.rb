@@ -295,6 +295,59 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     assert_equal ["manifest .railshx/manifest.json uses unsupported version 2; expected 1"], errors
   end
 
+  def test_doctor_warns_when_the_lockfile_pairs_json3_with_an_activesupport_that_cannot_decode
+    write_lockfile("activesupport" => "8.1.3", "json" => "3.2.0")
+
+    warning = Dir.chdir(@root) { HXRuby::Tasks.diagnose_json_rails_compatibility("Gemfile.lock") }
+
+    assert_includes warning, "ActiveSupport 8.1.3 with json 3.2.0"
+    assert_includes warning, "upgrade to Rails 8.1.4 or later"
+  end
+
+  def test_doctor_accepts_a_lockfile_with_a_fixed_activesupport_or_json2
+    write_lockfile("activesupport" => "8.1.4.1", "json" => "3.2.0")
+    assert_nil Dir.chdir(@root) { HXRuby::Tasks.diagnose_json_rails_compatibility("Gemfile.lock") }
+
+    write_lockfile("activesupport" => "8.1.3", "json" => "2.21.2")
+    assert_nil Dir.chdir(@root) { HXRuby::Tasks.diagnose_json_rails_compatibility("Gemfile.lock") }
+  end
+
+  # Without json in the lockfile the application loads the json default gem.
+  def test_doctor_uses_the_loaded_json_when_the_lockfile_has_none
+    write_lockfile("activesupport" => "7.2.3.1")
+
+    warning = Dir.chdir(@root) { HXRuby::Tasks.diagnose_json_rails_compatibility("Gemfile.lock") }
+
+    # Which branch runs depends on the json this Ruby loaded: json 3 warns.
+    expected = HXRuby::SupportMatrix.json_activesupport_warning("7.2.3.1", JSON::VERSION)
+    if expected
+      assert_includes expected, "ActiveSupport 7.2.3.1 with json #{JSON::VERSION}"
+      assert_equal expected, warning
+    else
+      assert_nil warning
+    end
+  end
+
+  def test_doctor_finds_the_lockfile_through_bundler
+    File.write(File.join(@root, "Gemfile"), "source \"https://rubygems.org\"\n")
+    write_lockfile("activesupport" => "8.0.5.2", "json" => "3.2.0")
+    previous = ENV.delete("BUNDLE_GEMFILE")
+
+    warning = Dir.chdir(@root) { HXRuby::Tasks.diagnose_json_rails_compatibility }
+
+    assert_includes warning, "ActiveSupport 8.0.5.2 with json 3.2.0"
+    assert_includes warning, "no Rails 8.0 release fixes this yet"
+  ensure
+    ENV["BUNDLE_GEMFILE"] = previous if previous
+  end
+
+  def test_doctor_skips_a_missing_or_unreadable_lockfile
+    assert_nil Dir.chdir(@root) { HXRuby::Tasks.diagnose_json_rails_compatibility("Gemfile.lock") }
+
+    File.write(File.join(@root, "Gemfile.lock"), "<<<<<<< HEAD\nGEM\n=======\n>>>>>>> other\n")
+    assert_nil Dir.chdir(@root) { HXRuby::Tasks.diagnose_json_rails_compatibility("Gemfile.lock") }
+  end
+
   def test_atomic_route_extern_write_rejects_symlink_output
     outside = write_outside("routes.hx", "before\n")
     output = symlink_output("src_haxe/routes/Routes.hx", outside)
@@ -452,6 +505,16 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     path = File.join(@tmp, name)
     File.write(path, content)
     path
+  end
+
+  # A Bundler lockfile that pins the given gems, in the shape Bundler writes.
+  def write_lockfile(versions)
+    specs = versions.map { |name, version| "    #{name} (#{version})\n" }.join
+    dependencies = versions.keys.map { |name| "  #{name}\n" }.join
+    File.write(
+      File.join(@root, "Gemfile.lock"),
+      "GEM\n  remote: https://rubygems.org/\n  specs:\n#{specs}\nPLATFORMS\n  ruby\n\nDEPENDENCIES\n#{dependencies}"
+    )
   end
 
   def symlink_output(relative, target)

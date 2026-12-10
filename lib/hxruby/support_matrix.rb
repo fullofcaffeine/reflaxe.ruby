@@ -11,6 +11,31 @@ module HXRuby
     PATH = File.expand_path("support_matrix.json", __dir__)
     DATA = JSON.parse(File.read(PATH)).freeze
 
+    # ActiveSupport releases whose ActiveSupport::JSON.decode fails under json 3,
+    # which takes JSON.parse options only as keywords and rejects unknown ones.
+    # Rails decodes JSON cookies and messages, the encrypted session cookie among
+    # them, with that method. Each entry: the failing range, why, and the fix.
+    # Rails 7.2.4 and 8.1.4 call JSON.parse correctly. 8.0.5.2, the newest 8.0
+    # release on 2026-12-10, still passes `quirks_mode: true`; a later 8.0 release
+    # is not assumed to fail until it is checked.
+    JSON3_INCOMPATIBLE_ACTIVESUPPORT = [
+      [
+        Gem::Requirement.new("< 7.2.4"),
+        "passes the quirks_mode option, which json 3 rejects as an unknown keyword",
+        "upgrade to Rails 7.2.4 or later"
+      ],
+      [
+        Gem::Requirement.new(">= 8.0", "<= 8.0.5.2"),
+        "passes the quirks_mode option, which json 3 rejects as an unknown keyword",
+        "no Rails 8.0 release fixes this yet, so upgrade to Rails 8.1.4 or later"
+      ],
+      [
+        Gem::Requirement.new(">= 8.1", "< 8.1.4"),
+        "passes JSON.parse its options as a positional Hash, which json 3 rejects with ArgumentError (given 2, expected 1)",
+        "upgrade to Rails 8.1.4 or later"
+      ]
+    ].freeze
+
     module_function
 
     def ruby_error(version = RUBY_VERSION)
@@ -68,6 +93,24 @@ module HXRuby
       return nil if version_branch(normalized) == verified_line
 
       "Rails #{normalized} is outside the verified RailsHx stable line (Rails #{verified_line}, exercised at #{verified}); it may work but is unverified"
+    end
+
+    # A warning, not an error: the application still boots, and the failure
+    # surfaces only when Rails decodes JSON. Prerelease versions count as their
+    # release (8.1.0.rc1 as 8.1.0, json 3.0.0.rc1 as json 3).
+    def json_activesupport_warning(activesupport_version, json_version)
+      # Gem::Version reads "" as "0", so a missing version must stop here.
+      return nil if activesupport_version.to_s.empty? || json_version.to_s.empty?
+      return nil if Gem::Version.new(json_version.to_s).release < Gem::Version.new("3")
+
+      activesupport = Gem::Version.new(activesupport_version.to_s).release
+      _, problem, fix = JSON3_INCOMPATIBLE_ACTIVESUPPORT.find { |requirement, _, _| requirement.satisfied_by?(activesupport) }
+      return nil unless problem
+
+      "ActiveSupport #{activesupport_version} with json #{json_version}: ActiveSupport::JSON.decode #{problem}, " \
+        "so Rails cannot read JSON cookies such as the encrypted session cookie; #{fix}, or keep json below 3 (gem \"json\", \"< 3\")"
+    rescue ArgumentError
+      nil
     end
 
     def platform_warning(host_os = RbConfig::CONFIG.fetch("host_os"), host_cpu = RbConfig::CONFIG.fetch("host_cpu"))
