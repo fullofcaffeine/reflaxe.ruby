@@ -101,7 +101,7 @@ code runs.
 | [`active_storage`](active_storage/Main.hx) | Attachment refs generated from the model. | A misspelled attachment name. | `NoMethodError` when the line runs. |
 | [`active_support_facades`](active_support_facades/Main.hx) | ActiveSupport receiver methods through `using`. | `squish()` on a value that is not a String. | `NoMethodError` when the line runs. |
 | [`instrumentation`](instrumentation/Main.hx) | `ActiveSupport::Notifications` with a typed payload. | A payload field of the wrong type. | A subscriber reads a wrong or missing value. |
-| [`rails_test_adapters`](rails_test_adapters/Main.hx) | Tests written in Haxe, emitted as Minitest and RSpec files. | None shown. The output is compile-only: no Rails or RSpec process runs it. | |
+| [`rails_test_adapters`](rails_test_adapters/Main.hx) | Tests written in Haxe, emitted as Minitest and RSpec files. | None shown. `REQUIRE_RAILS=1 npm run test:scaffold-cli` runs the output in small Rails apps: the Minitest file with `bin/rails test`, the specs with `bundle exec rspec`. | |
 | [`rails_interop_app`](rails_interop_app/README.md) | Haxe added to an existing Rails app with ERB and Ruby services. | A wrong local for an existing ERB partial, a missing ERB file, a wrong argument to a Ruby service. | The error is raised when the page renders. |
 
 ## Ruby Interop Examples

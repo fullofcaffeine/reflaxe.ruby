@@ -415,7 +415,9 @@ Minitest is the default adapter and emits `test/generated/**/*_test.rb`.
 `--adapter=rspec` emits `@:railsTestAdapter("rails.rspec")` and compiles to
 `spec/generated/**/*_spec.rb`. `--adapter=auto` chooses RSpec when the app has
 `spec/rails_helper.rb`, `spec/spec_helper.rb`, or `rspec-rails` in
-`Gemfile`/`Gemfile.lock`; otherwise it stays on Minitest.
+`Gemfile`/`Gemfile.lock`; otherwise it stays on Minitest. RailsHx does not
+install RSpec: a generated spec requires `rails_helper`, so the app needs
+`rspec-rails` and the files of `bin/rails generate rspec:install`.
 
 Rails still runs the generated Ruby test:
 
@@ -450,6 +452,13 @@ and a Haxe-authored Rails test. The generated test compiles into ordinary
 Minitest output under `test/generated/**` by default. Pass
 `--test-adapter=rspec` or `TEST_ADAPTER=rspec` when generating to target
 RSpec output under `spec/generated/**`.
+
+What runs: `REQUIRE_RAILS=1 npm run test:scaffold-cli` runs the generated test
+of a Minitest scaffold with `bin/rails test -v`, and the generated spec of an
+RSpec scaffold with `bundle exec rspec` in an app with `rspec-rails` and the
+files of `rails generate rspec:install`. That is the command that
+`rake hxruby:test HXRUBY_TEST_ADAPTER=rspec` runs after its compile; the lane
+does not run the rake task itself.
 
 Run:
 

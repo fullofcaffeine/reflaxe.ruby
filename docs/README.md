@@ -116,7 +116,8 @@ design records.
 - `examples/rails_routes_dsl`: focused Haxe-owned Rails route DSL fixture with
   committed `config/routes.rb` and route-manifest snapshots.
 - `examples/rails_test_adapters`: focused Haxe-authored Rails test fixture for
-  default Minitest and explicit RSpec adapter output.
+  default Minitest and explicit RSpec adapter output; the Rails runtime lane
+  runs both outputs.
 - `examples/rails_interop_app`: gradual Rails adoption with existing Ruby/ERB seams.
 - `examples/shared_domain`: one validation and serialization module compiled
   to Ruby and JavaScript, with seven common vectors.
