@@ -34,6 +34,11 @@ At this slice:
 - `RubyValueTailLowering.hx` owns the value of a used block, `switch` arm, or
   `try`/`catch` body that ends in a postfix `++`/`--`: it lowers that step in
   value position, so the body yields the value from before the update.
+- `RubyIdentityCarrier.hx` recognizes the blocks that an inline abstract
+  conversion leaves in the typed AST (`{ var v = value; var this1; this1 = v;
+  this1; }` and its nested and cast forms) and returns the carried value, so
+  `render(locals: {...})` and other abstract-typed keyword values stay Ruby
+  literals.
 - `RubySpecialCalls.hx` owns the dispatch of special calls (`Std.string(x)`,
   `s.substr(1)`, `relation.where({...})`, `__ruby__(...)`): a table keyed by
   the callee's owner path and field name decides which matchers a call

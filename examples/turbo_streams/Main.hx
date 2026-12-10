@@ -4,6 +4,7 @@ import rails.turbo.StreamTarget;
 import rails.turbo.TurboRefreshMethod;
 import rails.turbo.TurboRefreshScroll;
 import rails.turbo.TurboRequestId;
+import rails.turbo.TurboStream;
 import rails.turbo.TurboStreams;
 import views.TodoRowView;
 import views.TodoRowView.TodoRowLocals;
@@ -23,12 +24,18 @@ import views.TodoRowView.TodoRowLocals;
 // -> String should be rails.turbo.StreamTarget
 // Negative fixtures: `scripts/ci/turbo-streams-smoke.js` (`invalidLocals`,
 // `invalidTarget`, `invalidDelayedLocals`, `invalidDelayedStream`,
-// `invalidDelayedTarget`, `invalidDelayedTemplate`).
+// `invalidDelayedTarget`, `invalidDelayedTemplate`, `InvalidActionAsStringMain`,
+// `InvalidStringAsActionMain`).
 // Limit: each call repeats `(Template.of(TodoRowView) : Template<TodoRowLocals>)`.
 // The locals type comes from that ascription, not from `TodoRowView.render`.
 // An ascription with the wrong type compiles. Bead `haxe_ruby-jlqg.64`.
-// Limit: the `refresh*` functions return `Dynamic`, and `dynamicLocals` below
-// is unchecked. Bead `haxe_ruby-fj0j.8`.
+// Stream actions (`append`, `replace`, `remove`, `refresh`, ...) return an
+// opaque `TurboStream`: `render({turboStream: ...})` takes one or an array.
+// Try it: change the return type of `refreshTag` to `String`
+// -> Warning : (WDeprecated) A TurboStream action is not a String (an error
+//    with -D reflaxe_ruby_strict_turbo_streams)
+// Limit: `dynamicLocals` below is a `Dynamic` value, which Haxe lets through
+// any locals type unchecked.
 class TodoStreams {
 	// Demonstrates: central typed stream targets instead of repeating app-level
 	// string literals. `StreamTarget.named(...)` is an explicit boundary: the
@@ -46,15 +53,15 @@ class TodoStreams {
 }
 
 class Main {
-	public static function refreshTag():Dynamic {
+	public static function refreshTag():TurboStream {
 		return TurboStreams.refresh();
 	}
 
-	public static function refreshTagForRequest():Dynamic {
+	public static function refreshTagForRequest():TurboStream {
 		return TurboStreams.refresh(TurboRequestId.named("request-123"));
 	}
 
-	public static function refreshTagWithDisplayOptions():Dynamic {
+	public static function refreshTagWithDisplayOptions():TurboStream {
 		return TurboStreams.refresh({method: Morph, scroll: Preserve});
 	}
 

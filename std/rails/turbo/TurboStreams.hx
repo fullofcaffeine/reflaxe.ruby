@@ -11,34 +11,35 @@ import rails.action_view.Template;
 **/
 @:rubyRequire("turbo-rails")
 class TurboStreams {
-	// These methods return `Dynamic` so app code can pass a typed stream action
-	// into `render({turboStream: ...})`. The Haxe body is never the Rails
-	// runtime: reflaxe.ruby lowers these calls directly to `turbo_stream.*`.
-	public static function append<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):Dynamic {
+	// These methods return an opaque `TurboStream`, which
+	// `render({turboStream: ...})` accepts alone or in an array. The Haxe body
+	// is never the Rails runtime: reflaxe.ruby lowers these calls directly to
+	// `turbo_stream.*`, so the `null` returns below never run.
+	public static function append<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):TurboStream {
 		return null;
 	}
 
-	public static function prepend<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):Dynamic {
+	public static function prepend<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):TurboStream {
 		return null;
 	}
 
-	public static function before<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):Dynamic {
+	public static function before<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):TurboStream {
 		return null;
 	}
 
-	public static function after<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):Dynamic {
+	public static function after<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):TurboStream {
 		return null;
 	}
 
-	public static function replace<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):Dynamic {
+	public static function replace<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):TurboStream {
 		return null;
 	}
 
-	public static function update<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):Dynamic {
+	public static function update<TLocals>(target:StreamTarget, template:Template<TLocals>, locals:TLocals):TurboStream {
 		return null;
 	}
 
-	public static function remove(target:StreamTarget):Dynamic {
+	public static function remove(target:StreamTarget):TurboStream {
 		return null;
 	}
 
@@ -50,7 +51,7 @@ class TurboStreams {
 		select replace/morph rendering, reset/preserve scrolling, and the request
 		ID Turbo uses to suppress a duplicate refresh in the initiating browser.
 	**/
-	public static function refresh(?options:TurboRefreshOptions):Dynamic {
+	public static function refresh(?options:TurboRefreshOptions):TurboStream {
 		return null;
 	}
 

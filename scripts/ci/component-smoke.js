@@ -210,6 +210,71 @@ if (!/View-local helper .* calls "update"/.test(invalidMarkupMutationHelper.stde
   fail("Mutation-looking markup view-local helper failed for an unexpected reason.");
 }
 
+// `Slot` is opaque (haxe_ruby-fj0j.8). Earlier releases declared it
+// `from Dynamic`, so a String type-checked as a slot: printed as text in a
+// <partial>, and silently replaced by the captured children in a <component>.
+// A String still converts in major 1 with a deprecation warning that names
+// `Slot.text(...)`; -D reflaxe_ruby_strict_slots makes it an error.
+const slotDeprecation = /Warning : \(WDeprecated\) A String is not a Slot\. In a <partial> slot local write Slot\.text\(value\)/;
+const stringSlotOutputDir = join(root, "test", ".generated", "components_string_slot_out");
+for (const legacy of [
+  {
+    main: "InvalidStringSlotMain",
+    view: "BadStringSlotView",
+    erb: "bad_string_slot.html.erb",
+    expected: 'locals: {title: "String slot", tone: "warm", body: railshx_component_body}',
+  },
+  {
+    main: "PartialStringSlotMain",
+    view: "PartialStringSlotView",
+    erb: "partial_string_slot.html.erb",
+    expected: 'locals: {title: "Plain text slot", tone: "cool", body: "Plain text, escaped by ERB"}',
+  },
+]) {
+  rmSync(stringSlotOutputDir, { force: true, recursive: true });
+  const result = compileComponents(stringSlotOutputDir, { classPath: invalidSourceDir, main: legacy.main, allowFailure: true });
+  const output = result.stdout + result.stderr;
+  if (result.status !== 0 || !new RegExp(`${legacy.view}\\.hx:\\d+: .*${slotDeprecation.source}`).test(output)) {
+    process.stdout.write(result.stdout);
+    process.stderr.write(result.stderr);
+    fail(`${legacy.main}: a String slot local should still compile, with a deprecation warning that names Slot.text.`);
+  }
+  const erb = readFileSync(join(stringSlotOutputDir, "app", "views", "components", legacy.erb), "utf8");
+  if (!erb.includes(legacy.expected)) {
+    process.stdout.write(erb);
+    fail(`${legacy.main}: the deprecated String slot changed the generated ERB.`);
+  }
+  const strict = compileComponents(invalidOutputDir, {
+    classPath: invalidSourceDir,
+    main: legacy.main,
+    defines: ["reflaxe_ruby_strict_slots"],
+    allowFailure: true,
+  });
+  if (strict.status === 0 || !new RegExp(`${legacy.view}\\.hx:\\d+: .*String should be rails\\.action_view\\.Slot`).test(strict.stdout + strict.stderr)) {
+    process.stdout.write(strict.stdout);
+    process.stderr.write(strict.stderr);
+    fail(`${legacy.main}: -D reflaxe_ruby_strict_slots should reject a String slot local.`);
+  }
+}
+
+const textSlotOutputDir = join(root, "test", ".generated", "components_text_slot_out");
+rmSync(textSlotOutputDir, { force: true, recursive: true });
+const textSlot = compileComponents(textSlotOutputDir, {
+  classPath: invalidSourceDir,
+  main: "TextSlotMain",
+  allowFailure: true,
+});
+if (textSlot.status !== 0 || /Warning/.test(textSlot.stdout + textSlot.stderr)) {
+  process.stdout.write(textSlot.stdout);
+  process.stderr.write(textSlot.stderr);
+  fail("Expected Slot.text(...) in a <partial> slot local to compile without a warning.");
+}
+const textSlotErb = readFileSync(join(textSlotOutputDir, "app", "views", "components", "text_slot.html.erb"), "utf8");
+if (!textSlotErb.includes('<%= render partial: "components/card", locals: {title: "Plain text slot", tone: "cool", body: "Plain text, escaped by ERB"} %>')) {
+  process.stdout.write(textSlotErb);
+  fail("Slot.text(...) should lower to a plain Ruby string local that ERB escapes.");
+}
+
 console.log("[components] OK");
 
 function compileComponents(targetDir, options = {}) {
@@ -220,6 +285,7 @@ function compileComponents(targetDir, options = {}) {
     "reflaxe_runtime",
     "-D",
     "reflaxe_ruby_rails",
+    ...(options.defines ?? []).flatMap((define) => ["-D", define]),
     "-cp",
     join(root, "src"),
     "-cp",
@@ -240,6 +306,81 @@ function compileComponents(targetDir, options = {}) {
 
 function writeInvalidFixtures() {
   mkdirSync(join(invalidSourceDir, "views"), { recursive: true });
+
+  writeFileSync(join(invalidSourceDir, "InvalidStringSlotMain.hx"), [
+    "import views.BadStringSlotView;",
+    "class InvalidStringSlotMain { static function main():Void {} }",
+    "",
+  ].join("\n"));
+  writeFileSync(join(invalidSourceDir, "views", "BadStringSlotView.hx"), [
+    "package views;",
+    "import rails.action_view.Component as RailsComponent;",
+    "import rails.action_view.HtmlNode;",
+    "import shared.CardSlots;",
+    "import views.ComponentCardView;",
+    "import views.ComponentCardView.ComponentCardLocals;",
+    "@:railsTemplate(\"components/bad_string_slot\")",
+    "@:railsTemplateAst(\"render\")",
+    "class BadStringSlotView {",
+    "\tpublic static function render():HtmlNode {",
+    "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, CardSlots.body) : RailsComponent<ComponentCardLocals>)} locals=${{",
+    "\t\t\ttitle: \"String slot\",",
+    "\t\t\ttone: \"warm\",",
+    "\t\t\tbody: \"not a slot\"",
+    "\t\t}}>Children</component>;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+
+  writeFileSync(join(invalidSourceDir, "PartialStringSlotMain.hx"), [
+    "import views.PartialStringSlotView;",
+    "class PartialStringSlotMain { static function main():Void {} }",
+    "",
+  ].join("\n"));
+  writeFileSync(join(invalidSourceDir, "views", "PartialStringSlotView.hx"), [
+    "package views;",
+    "import rails.action_view.HtmlNode;",
+    "import rails.action_view.Template;",
+    "import views.ComponentCardView;",
+    "@:railsTemplate(\"components/partial_string_slot\")",
+    "@:railsTemplateAst(\"render\")",
+    "class PartialStringSlotView {",
+    "\tpublic static function render():HtmlNode {",
+    "\t\treturn <partial template=${Template.of(ComponentCardView)} locals=${{",
+    "\t\t\ttitle: \"Plain text slot\",",
+    "\t\t\ttone: \"cool\",",
+    "\t\t\tbody: \"Plain text, escaped by ERB\"",
+    "\t\t}} />;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+
+  writeFileSync(join(invalidSourceDir, "TextSlotMain.hx"), [
+    "import views.TextSlotView;",
+    "class TextSlotMain { static function main():Void {} }",
+    "",
+  ].join("\n"));
+  writeFileSync(join(invalidSourceDir, "views", "TextSlotView.hx"), [
+    "package views;",
+    "import rails.action_view.HtmlNode;",
+    "import rails.action_view.Slot;",
+    "import rails.action_view.Template;",
+    "import views.ComponentCardView;",
+    "@:railsTemplate(\"components/text_slot\")",
+    "@:railsTemplateAst(\"render\")",
+    "class TextSlotView {",
+    "\tpublic static function render():HtmlNode {",
+    "\t\treturn <partial template=${Template.of(ComponentCardView)} locals=${{",
+    "\t\t\ttitle: \"Plain text slot\",",
+    "\t\t\ttone: \"cool\",",
+    "\t\t\tbody: Slot.text(\"Plain text, escaped by ERB\")",
+    "\t\t}} />;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
 
   writeFileSync(join(invalidSourceDir, "InvalidSlotMain.hx"), [
     "import views.BadSlotShellView;",

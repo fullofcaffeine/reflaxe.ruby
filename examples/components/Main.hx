@@ -12,8 +12,12 @@ import views.ComponentShellView;
 // raises when the partial renders.
 // Try it: in `ComponentShellView`, delete the `title:` line
 // -> Object requires field title
+// Try it: in `ComponentShellView`, replace `Slot.content()` with `"text"`
+// -> Warning : (WDeprecated) A String is not a Slot (an error with
+//    -D reflaxe_ruby_strict_slots)
 // Negative fixtures: `scripts/ci/component-smoke.js` (`invalidSlot`,
-// `invalidLocals`, `invalidTemplate`, `invalidExisting`, `invalidSlotName`).
+// `invalidLocals`, `invalidTemplate`, `invalidExisting`, `invalidSlotName`,
+// `stringSlot`).
 // Limit: `CardSlot` in `shared/CardSlots.hx` converts from any String, so the
 // plain literal `"body"` compiles in place of `CardSlots.body`. A wrong slot
 // name still fails, because `Slot.content()` must match the named local.

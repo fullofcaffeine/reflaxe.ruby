@@ -323,6 +323,33 @@ cases the compiler emits a Rails `locals: {snake_case: ...}` hash. Values typed
 as `Dynamic` are treated as explicit Ruby/Rails-owned runtime hashes and are
 passed through unchanged.
 
+The stream actions (`append`, `prepend`, `before`, `after`, `replace`,
+`update`, `remove`, `refresh`) return an opaque `rails.turbo.TurboStream`: the
+`<turbo-stream>` markup that turbo-rails builds. A controller sends one action
+or an array of them with `render({turboStream: ...})`, whose field type
+`TurboStreamBody` accepts exactly those two shapes:
+
+```haxe
+format.turboStream(function() {
+	render({
+		turboStream: [
+			TurboStreams.replace(StreamTarget.named(TodoHooks.todoListId), (Template.of(TodoListView) : Template<TodoListLocals>), {todos: todos}),
+			TurboStreams.remove(StreamTarget.named("flash"))
+		]
+	});
+});
+```
+
+The Ruby is `render(turbo_stream: [turbo_stream.replace(...), turbo_stream.remove("flash")])`.
+Earlier releases typed these actions and the render field as `Dynamic`, so
+hand-written markup compiled and Rails sent it unescaped. The explicit form of
+that raw render is `TurboStream.unchecked(markup)`; see the
+[escape-hatch audit](railshx-escape-hatch-security-audit.md). Two forms of
+earlier releases still compile in major 1, each with a deprecation warning:
+a markup `String` in `render({turboStream: ...})`, and a `TurboStream` action
+used as a `String` (turbo-rails returns an `ActiveSupport::SafeBuffer`).
+`-D reflaxe_ruby_strict_turbo_streams` makes both compile errors.
+
 ## Rails Workflow
 
 In RailsHx apps, Haxe-authored JS compiles into importmap-friendly assets under

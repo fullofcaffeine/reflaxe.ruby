@@ -92,6 +92,15 @@ This lowers to Rails-native ERB:
 - The cast to `RailsComponent<CardLocals>` makes the `locals={{...}}` object
   type-check against the component locals contract.
 - `Slot.content()` may only be used as the matching component slot local.
+- `Slot` is opaque. Earlier releases declared it over `Dynamic`, so any value
+  compiled in a slot local, and in a `<component>` call the compiler passed the
+  captured children in its place without a word. Values other than a `String`
+  are now rejected. A `String` still converts in major 1, with a deprecation
+  warning; `-D reflaxe_ruby_strict_slots` makes it an error. In a `<component>`
+  call the value is still ignored, so write `Slot.content()`.
+- A partial rendered with `<partial>` instead of `<component>` has no captured
+  children. Pass text to its slot local with `Slot.text("...")`; the value is
+  an ordinary Ruby string, so ERB escapes it.
 - The slot name must match a field in the locals object, so changing `"body"` to
   `"content"` without changing the locals contract fails during Haxe compile.
 - Editors should complete `RailsComponent.of`, `Slot.content()`, and the locals

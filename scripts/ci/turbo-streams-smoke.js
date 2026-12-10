@@ -182,6 +182,40 @@ if (!/String should be rails\.action_view\.Template|Template|Cannot unify/.test(
   fail("Invalid delayed Turbo render template failed for an unexpected reason.");
 }
 
+// A stream action is an opaque TurboStream (haxe_ruby-fj0j.8). turbo-rails
+// returns a String subclass, and earlier releases typed the action as
+// Dynamic, so using it as a String stays legal in major 1 with a deprecation
+// warning; -D reflaxe_ruby_strict_turbo_streams makes it an error. A String
+// used as an action never compiled through a typed TurboStream, so it is
+// always an error.
+const actionAsString = compileTurboStreams(invalidOutputDir, { classPath: invalidSourceDir, main: "InvalidActionAsStringMain", allowFailure: true });
+if (actionAsString.status !== 0
+  || !/InvalidActionAsStringMain\.hx:\d+: .*Warning : \(WDeprecated\) A TurboStream action is not a String/.test(actionAsString.stderr + actionAsString.stdout)) {
+  process.stdout.write(actionAsString.stdout);
+  process.stderr.write(actionAsString.stderr);
+  fail("A stream action used as a String should still compile, with a deprecation warning.");
+}
+const actionAsStringRuby = readFileSync(join(invalidOutputDir, "app", "lib", "railshx", "generated", "invalid_action_as_string_main.rb"), "utf8");
+if (!actionAsStringRuby.includes('markup = turbo_stream.remove("todos")')) {
+  process.stdout.write(actionAsStringRuby);
+  fail("The deprecated TurboStream-to-String conversion should leave the plain turbo_stream call.");
+}
+for (const negative of [
+  {
+    main: "InvalidActionAsStringMain",
+    defines: ["reflaxe_ruby_strict_turbo_streams"],
+    pattern: /rails\.turbo\.TurboStream should be String/,
+  },
+  { main: "InvalidStringAsActionMain", defines: [], pattern: /String should be rails\.turbo\.TurboStream/ },
+]) {
+  const result = compileTurboStreams(invalidOutputDir, { classPath: invalidSourceDir, main: negative.main, defines: negative.defines, allowFailure: true });
+  if (result.status === 0 || !negative.pattern.test(result.stderr + result.stdout)) {
+    process.stdout.write(result.stdout);
+    process.stderr.write(result.stderr);
+    fail(`${negative.main} should fail with ${negative.pattern}.`);
+  }
+}
+
 // `Template.of(ViewClass)` reads `Template<TLocals>` from the view's
 // `@:railsTemplateAst` method. A snapshot cannot own these checks: the positive
 // case proves that an un-ascribed call type-checks its locals and still emits
@@ -380,6 +414,7 @@ function compileTurboStreams(targetDir, options = {}) {
     "reflaxe_runtime",
     "-D",
     "reflaxe_ruby_rails",
+    ...(options.defines ?? []).flatMap((define) => ["-D", define]),
     "-cp",
     join(root, "src"),
     "-cp",
@@ -400,6 +435,28 @@ function compileTurboStreams(targetDir, options = {}) {
 
 function writeInvalidFixtures() {
   mkdirSync(invalidSourceDir, { recursive: true });
+  // A stream action is an opaque TurboStream (haxe_ruby-fj0j.8): text is not
+  // a server-rendered stream action, and using an action as text is deprecated.
+  writeFileSync(join(invalidSourceDir, "InvalidActionAsStringMain.hx"), [
+    "import rails.turbo.StreamTarget;",
+    "import rails.turbo.TurboStreams;",
+    "class InvalidActionAsStringMain {",
+    "\tstatic function main():Void {",
+    "\t\tvar markup:String = TurboStreams.remove(StreamTarget.named(\"todos\"));",
+    "\t\tSys.println(markup);",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(invalidSourceDir, "InvalidStringAsActionMain.hx"), [
+    "import rails.turbo.TurboStream;",
+    "class InvalidStringAsActionMain {",
+    "\tstatic function main():Void {",
+    "\t\tvar action:TurboStream = \"<turbo-stream action=\\\"remove\\\" target=\\\"todos\\\"></turbo-stream>\";",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
   writeFileSync(join(invalidSourceDir, "InvalidLocalsMain.hx"), [
     "import rails.action_view.Template;",
     "import rails.turbo.StreamTarget;",

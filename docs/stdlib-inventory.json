@@ -1079,6 +1079,38 @@
       "reason": "Typed direct render kwargs for ActionController helpers, including Status-typed response status."
     },
     {
+      "id": "std.rails.action_controller_render_json",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/RenderJson.hx",
+      "surface": "rails.action_controller.RenderJson",
+      "reason": "Write-only open payload of render json: any value Rails encodes with to_json, without exposing Dynamic to app code."
+    },
+    {
+      "id": "std.rails.action_controller_render_layout",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/RenderLayout.hx",
+      "surface": "rails.action_controller.RenderLayout",
+      "reason": "Typed render layout option: a Layout reference, a layout name, or a Bool, the shapes Rails accepts."
+    },
+    {
+      "id": "std.rails.action_controller_render_locals",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/RenderLocals.hx",
+      "surface": "rails.action_controller.RenderLocals",
+      "reason": "Render locals hash; implicit unchecked locals are deprecated in favor of ViewMacro template-checked renders or RenderLocals.unchecked."
+    },
+    {
+      "id": "std.rails.action_controller_turbo_stream_body",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/TurboStreamBody.hx",
+      "surface": "rails.action_controller.TurboStreamBody",
+      "reason": "Typed render turbo_stream option: one TurboStream action or an array of them."
+    },
+    {
       "id": "std.rails.action_controller_redirect_options",
       "owner": "std",
       "status": "implemented",
@@ -1693,6 +1725,14 @@
       "path": "std/rails/turbo/TurboStreams.hx",
       "surface": "rails.turbo.TurboStreams",
       "reason": "Typed server-side Turbo stream facade lowered to Rails turbo_stream helpers and Turbo::StreamsChannel broadcast helpers, including targetless refresh rendering, closed method/scroll behavior, synchronous broadcasts, debounced ActiveJob refresh broadcasts, six typed ActionBroadcastJob render broadcasts, and optional typed request-ID correlation."
+    },
+    {
+      "id": "std.rails.turbo_stream",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboStream.hx",
+      "surface": "rails.turbo.TurboStream",
+      "reason": "Opaque rendered Turbo Stream action returned by TurboStreams actions; TurboStream.unchecked is the explicit raw-markup escape."
     },
     {
       "id": "std.rails.turbo_event",

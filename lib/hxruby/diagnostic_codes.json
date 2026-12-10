@@ -176,6 +176,12 @@
       "summary": "Template.existing, Component.existing, or StreamTarget.existing found its Rails ERB file only outside the project: in an app/views directory that is not between the source file and the compiler working directory, in that directory, or in the ruby_output Rails app. Earlier releases searched every parent directory. A warning; -D reflaxe_ruby_strict_view_roots makes it an error."
     },
     {
+      "code": "RHX2016",
+      "name": "model-column-type-unresolved",
+      "origin": "compiler",
+      "summary": "A model column has no precise type for its field ref and criteria, so it accepts any value there: a @:railsColumn declared without a type whose initializer is not a literal, or a column of an associated model that is read from its source file, because that model is still being built, and names a type the file neither imports nor writes with its full path. A warning; -D reflaxe_ruby_strict_model_column_types makes it an error."
+    },
+    {
       "code": "RHX2020",
       "name": "output-ownership-refused",
       "origin": "compiler",

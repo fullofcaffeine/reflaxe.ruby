@@ -321,7 +321,11 @@ compatibility, but new RailsHx examples and docs should prefer `lifecycle`.
 
 ## Stores, Request, Response, And Status
 
-Rails controller stores are typed facades over Rails runtime objects:
+Rails controller stores are typed facades over Rails runtime objects. `flash`
+and `cookies()` store `String` values. `session()` is still a
+`KeyValueStore<Dynamic>`: Rails serializes session values (JSON in the default
+cookie store), and a typed session-key contract is a tracked follow-up of
+`haxe_ruby-fj0j.8`.
 
 ```haxe
 flash.notice("Todo queued");
@@ -408,6 +412,17 @@ Generated Ruby:
 self.render(json: attrs__hx0, status: :created)
 self.head(:no_content)
 ```
+
+Each `render({...})` field names what Rails accepts there, instead of
+`Dynamic` (the types are in `rails.action_controller`):
+
+| Field | Type | Accepts |
+| --- | --- | --- |
+| `json` | `RenderJson` | Any value: Rails calls `to_json` on it, or sends a `String` as JSON text that is already encoded. The payload stays open because Rails and the app own the encoding; the field cannot be read back as `Dynamic`. |
+| `turboStream` | `TurboStreamBody` | One `TurboStream` action from `TurboStreams.*`, or an array of them. Hand-written markup, which Rails sends unescaped, is `TurboStream.unchecked(markup)`; a bare markup `String` still compiles with a deprecation warning, and is an error with `-D reflaxe_ruby_strict_turbo_streams`. |
+| `layout` | `RenderLayout` | A typed `Layout` (`Template.layout(View)`, `Layout.named(...)`), a layout name, or a `Bool`. Other values raise `ArgumentError` in Rails, and fail the Haxe compile here. |
+| `locals` | `RenderLocals` | An object. A hand-written `render({template: "path", locals: {...}})` warns that nothing checks the locals against the template; see below. |
+| `status` | `Status` | A typed status token. |
 
 Use `redirectTo("/path")` for location redirects and
 `redirectToOptions({action: "index", status: Status.seeOther})` for Rails
@@ -517,6 +532,15 @@ self.render(template: "controllers/todos/index", locals: {
 
 For existing ERB, use `Template.existing("path") : Template<TLocals>` from the
 gradual-adoption guide. RailsHx should not overwrite Rails-owned ERB.
+
+A hand-written `render({template: "todos/index", locals: {...}})` has no
+`Template<TLocals>` to check the locals against, so Rails reports a missing
+local only when the template renders. Earlier releases typed `locals` as
+`Dynamic`. Such code still compiles in major 1, with a deprecation warning
+(`WDeprecated`) that names `ViewMacro.renderTemplate`. Write
+`RenderLocals.unchecked({...})` to keep the unchecked render on purpose, and
+compile with `-D reflaxe_ruby_strict_render_locals` to make the implicit form
+an error now. The generated Ruby is the same in every case.
 
 ## Dev And Test Flow
 

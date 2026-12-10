@@ -50,6 +50,7 @@ import reflaxe.ruby.compiler.RubyDynamicValueSemantics;
 import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
+import reflaxe.ruby.compiler.RubyIdentityCarrier;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyKernelCallLowering;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
@@ -2295,6 +2296,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				} else {
 					RubyCall(receiver, "new", [for (param in params) compileExpr(param)]);
 				}
+			case TBlock(_) if (RubyIdentityCarrier.boundValue(expr) != null):
+				compileExpr(RubyIdentityCarrier.boundValue(expr));
 			case TBlock(exprs):
 				RubyArrayLoopLowering.mapValue(exprs, arrayLoops) ?? RubyBegin(compileBlockValue(exprs));
 			case TIf(cond, eThen, eElse):
@@ -5001,7 +5004,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function unwrapRubyCarrier(expr:TypedExpr):TypedExpr {
 		var unwrapped = unwrapTypedExpr(expr);
-		var identity = abstractIdentityBlockValue(unwrapped);
+		var identity = RubyIdentityCarrier.value(unwrapped);
 		return identity == null ? unwrapped : unwrapRubyCarrier(identity);
 	}
 
@@ -5030,43 +5033,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 		}
 		return compileExpr(source);
-	}
-
-	/** Unwraps only compiler identity carriers whose discarded initializer is provably nil. **/
-	static function abstractIdentityBlockValue(expr:TypedExpr):Null<TypedExpr> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TBlock([
-				{expr: TVar(valueLocal, valueInit)},
-				{expr: TVar(boxLocal, boxInit)},
-				{expr: TBinop(OpAssign, {expr: TLocal(assignLocal)}, {expr: TLocal(sourceLocal)})},
-				{expr: TLocal(retLocal)}
-			])
-				if (valueInit != null
-					&& (boxInit == null || isNullLiteral(unwrapTypedExpr(boxInit)))
-					&& boxLocal.id == assignLocal.id
-					&& boxLocal.id == retLocal.id
-					&& valueLocal.id == sourceLocal.id):
-				valueInit;
-			case TBlock([
-				{expr: TVar(local, localInit)},
-				{expr: TBinop(OpAssign, {expr: TLocal(assignLocal)}, value)},
-				ret
-			]):
-				var retLocal = transparentLocalVariable(ret);
-				retLocal != null
-				&& (localInit == null || isNullLiteral(unwrapTypedExpr(localInit)))
-				&& local.id == assignLocal.id
-				&& local.id == retLocal.id ? value : null;
-			case _:
-				null;
-		}
-	}
-
-	static function transparentLocalVariable(expr:TypedExpr):Null<TVar> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TLocal(variable): variable;
-			case _: null;
-		}
 	}
 
 	static function simplifyRubyIdentityBegin(code:String):String {
@@ -7976,7 +7942,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function printTemplateExpr(expr:TypedExpr, scope:RailsTemplateScope):String {
 		var unwrapped = unwrapTemplateExpr(expr);
-		var abstractValue = abstractIdentityBlockValue(unwrapped);
+		var abstractValue = RubyIdentityCarrier.value(unwrapped);
 		if (abstractValue != null) {
 			return printTemplateExpr(abstractValue, scope);
 		}

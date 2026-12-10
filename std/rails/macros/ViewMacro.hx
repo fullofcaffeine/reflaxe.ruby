@@ -15,7 +15,7 @@ class ViewMacro {
 		var templatePath = extractTemplatePath(template);
 		validateLocalsObject(locals);
 		validateLocalsType(template, locals);
-		var railsLocals = railsLocalsObject(locals);
+		var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
 		return macro $controller.render({template: $v{templatePath}, locals: $railsLocals});
 		#else
 		return macro null;
@@ -29,7 +29,7 @@ class ViewMacro {
 		var layoutPath = extractLayoutPath(layout);
 		validateLocalsObject(locals);
 		validateLocalsType(template, locals);
-		var railsLocals = railsLocalsObject(locals);
+		var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
 		return macro $controller.render({template: $v{templatePath}, locals: $railsLocals, layout: $v{layoutPath}});
 		#else
 		return macro null;
@@ -43,7 +43,7 @@ class ViewMacro {
 		var layoutPath = extractLayoutPath(layout);
 		validateLocalsObject(locals);
 		validateLocalsType(template, locals);
-		var railsLocals = railsLocalsObject(locals);
+		var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
 		return macro $controller.render({
 			template: $v{templatePath},
 			locals: $railsLocals,
@@ -186,6 +186,20 @@ class ViewMacro {
 			case _:
 				locals;
 		}
+	}
+
+	/**
+		Wraps locals that `validateLocalsType` has checked against the
+		template's `TLocals`.
+
+		`RenderOptions.locals` is a `RenderLocals`, whose implicit conversion
+		from an object is deprecated because a hand-written render has no
+		template to check against. The macro has done that check, so it uses the
+		private inline constructor (an identity: the compiler still sees the
+		object literal and emits the same Rails locals hash).
+	**/
+	static function checkedRenderLocals(railsLocals:Expr):Expr {
+		return macro @:privateAccess new rails.action_controller.RenderLocals($railsLocals);
 	}
 
 	static function extractString(expr:Expr, message:String):String {
