@@ -3352,7 +3352,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	/**
-		The ActionCable test and channel facades, keyed on `@:railsActionCable*`
+		The ActionCable test and channel facades, keyed on the ActionCable field metadata family
 		field metadata. The special-call table offers every call to this matcher,
 		so it reads the field metadata once.
 	**/

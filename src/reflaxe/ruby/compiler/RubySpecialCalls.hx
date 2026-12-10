@@ -181,7 +181,7 @@ private typedef RubySpecialCallEntry = {
 	**Unindexed entries.** Three matchers key on metadata that no path or name
 	reveals, so every call reaches them: `rubyExtensionExpr` (field
 	`@:rubyExtensionExpr`), `rubyPatch` (owner class `@:rubyPatch`), and
-	`actionCable` (field `@:railsActionCable*`). Each one reads one metadata
+	`actionCable` (the ActionCable field metadata family). Each one reads one metadata
 	list and declines at once.
 
 	**First match is kept.** The rows are in the order of the old chain, and a
