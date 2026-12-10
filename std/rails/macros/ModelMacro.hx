@@ -29,7 +29,7 @@ class ModelMacro {
 		// something that needs an emitted model gets the mode diagnostic, not a
 		// later one about metadata details.
 		if (cls.isExtern) {
-			validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.name));
+			validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.pack, cls.name));
 		}
 		validateModelMetadata(fields);
 		addModelFieldRefs(fields, selfType, cls.pack, cls.name, pos);
@@ -133,8 +133,14 @@ class ModelMacro {
 		":afterRollback" => "a callback"
 	];
 
-	static function railsOwnedModelPath(className:String):String {
-		return "app/models/" + RubyNaming.toLocalName(className) + ".rb";
+	/**
+		The file that Rails loads the Rails-owned model from, which the
+		diagnostics name: `app/models/billing/invoice.rb` for
+		`models.billing.Invoice` (`Billing::Invoice`). The packages below `models`
+		are the Rails namespace, by the same rule as an emitted model's path.
+	**/
+	static function railsOwnedModelPath(pack:Array<String>, className:String):String {
+		return RailsArtifactNamespace.outputPath(pack, "models", className);
 	}
 
 	/**

@@ -39,10 +39,15 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
 
   # The compiler gives `models.billing.Invoice` the keys that ActiveModel::Name
   # derives from `Billing::Invoice`, and AppRoutes defines the routes that
-  # Rails' polymorphic routes look up from them.
+  # Rails' polymorphic routes look up from them. The table `billing_invoices`
+  # carries the namespace too, and the route names must not repeat it.
   test "Rails derives the namespaced keys that the app uses" do
     model_name = Billing::Invoice.model_name
     invoice = Billing::Invoice.create!(number: "A-1")
+    route_names = Rails.application.routes.named_routes.names.map(&:to_s)
+
+    assert_includes route_names, "billing_invoices"
+    assert_empty route_names.grep(/billing_billing/)
 
     assert_equal "billing_invoice", model_name.param_key
     assert_equal "billing_invoices", model_name.route_key

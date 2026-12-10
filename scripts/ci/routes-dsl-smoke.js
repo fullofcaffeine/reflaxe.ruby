@@ -154,6 +154,42 @@ for (const expected of [
   }
 }
 
+// A model resource is the model's route key relative to the enclosing
+// `namespace` or `scope as:` (haxe_ruby-5ef1.41). Rails prefixes every route
+// name with those `as:` names, and ActiveModel puts the model namespace in the
+// route key (`Billing::Invoice` is `billing_invoices`). So `billing_invoices`
+// prints as `invoices` inside `namespace :billing` and defines
+// `billing_invoices`, not `billing_billing_invoices`. A model whose name has
+// no prefix (`payments`), a model without a namespace (`BillingReport`, whose
+// namespaced route key is `billing_billing_reports`), and a resource outside
+// the namespace print as before.
+for (const expected of [
+  [
+    "  namespace :billing do",
+    '    resources :invoices, controller: "invoices", only: [:index]',
+    '    resources :payments, controller: "invoices", only: [:index]',
+    '    resources :billing_reports, controller: "invoices", only: [:index]',
+    "  end",
+  ].join("\n"),
+  [
+    '  scope "/accounts", as: :billing do',
+    '    resources :invoices, controller: "billing/invoices", only: [:new]',
+    "  end",
+  ].join("\n"),
+  '\n  resource :billing_invoice, controller: "billing/invoices", only: [:show]\n',
+]) {
+  if (!routes.includes(expected)) {
+    console.error(`[routes-dsl] generated config/routes.rb missing the namespaced model resources:\n${expected}\n--- got ---\n${routes}`);
+    process.exit(1);
+  }
+}
+const billingResourceNames = (routeManifest.declarations.find((decl) => decl.kind === "namespace" && decl.name === "billing")?.children ?? [])
+  .map((decl) => decl.name);
+if (JSON.stringify(billingResourceNames) !== JSON.stringify(["invoices", "payments", "billing_reports"])) {
+  console.error(`[routes-dsl] route manifest must record the resource names that config/routes.rb prints, got ${JSON.stringify(billingResourceNames)}.`);
+  process.exit(1);
+}
+
 expectInvalidRouteDslFailure("missing routes field", [
   "package routes;",
   "",
@@ -804,6 +840,7 @@ function writeValidFixture() {
   mkdirSync(join(sourceDir, "models"), { recursive: true });
   mkdirSync(join(sourceDir, "routes"), { recursive: true });
   writeCommonTypes(sourceDir);
+  writeNamespacedModelTypes(sourceDir);
   writeFileSync(join(sourceDir, "RouteDslSmokeMain.hx"), [
     "import routes.AppRoutes;",
     "",
@@ -822,12 +859,16 @@ function writeValidFixture() {
     "import controllers.ProfilesController;",
     "import controllers.HealthController;",
     "import controllers.admin.PostsController as AdminPostsController;",
+    "import controllers.billing.InvoicesController as BillingInvoicesController;",
     "import app.auth.AdminAuth;",
     "import app.auth.UserAuth;",
     "import devisehx.routes.DeviseRouteGroup.*;",
     "import devisehx.routes.DeviseRoutes;",
+    "import models.BillingReport;",
     "import models.Post;",
     "import models.Profile;",
+    "import models.billing.Invoice as BillingInvoice;",
+    "import models.billing.Payment as BillingPayment;",
     "import rails.macros.RoutesDsl.*;",
     "",
     "@:railsRoutes",
@@ -876,8 +917,60 @@ function writeValidFixture() {
     "\t\tcontroller(HealthController, {",
     "\t\t\tget(\"up\", to(HealthController, show), {asName: routeName(\"health\")});",
     "\t\t});",
+    // One controller serves these resources to keep the fixture small.
+    "\t\tnamespace(\"billing\", {",
+    "\t\t\tresources(BillingInvoice, BillingInvoicesController, {only: [index]});",
+    "\t\t\tresources(BillingPayment, BillingInvoicesController, {only: [index]});",
+    "\t\t\tresources(BillingReport, BillingInvoicesController, {only: [index]});",
+    "\t\t});",
+    "\t\tscope(\"/accounts\", {asName: routeName(\"billing\")}, {",
+    "\t\t\tresources(BillingInvoice, BillingInvoicesController, {only: [newAction]});",
+    "\t\t});",
+    "\t\tresource(BillingInvoice, BillingInvoicesController, {only: [show]});",
     "\t};",
     "}",
+    "",
+  ].join("\n"));
+}
+
+// Models for the namespaced resource names (haxe_ruby-5ef1.41). `Invoice` has
+// the table that `rails generate model billing/invoice` makes; `Payment` keeps
+// the RailsHx default table (`payments`); `BillingReport` has no namespace.
+function writeNamespacedModelTypes(baseDir) {
+  mkdirSync(join(baseDir, "controllers", "billing"), { recursive: true });
+  mkdirSync(join(baseDir, "models", "billing"), { recursive: true });
+  writeFileSync(join(baseDir, "controllers", "billing", "InvoicesController.hx"), [
+    "package controllers.billing;",
+    "",
+    "@:railsController",
+    "class InvoicesController extends rails.action_controller.Base {",
+    "\tstatic final lifecycle = [];",
+    "",
+    "\tpublic function index():Void {}",
+    "\tpublic function show():Void {}",
+    "\t@:native(\"new\") public function newAction():Void {}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(baseDir, "models", "billing", "Invoice.hx"), [
+    "package models.billing;",
+    "",
+    "@:railsModel(\"billing_invoices\")",
+    "class Invoice extends rails.active_record.Base<Invoice> {}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(baseDir, "models", "billing", "Payment.hx"), [
+    "package models.billing;",
+    "",
+    "@:railsModel",
+    "class Payment extends rails.active_record.Base<Payment> {}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(baseDir, "models", "BillingReport.hx"), [
+    "package models;",
+    "",
+    "@:railsModel(\"billing_reports\")",
+    "class BillingReport extends rails.active_record.Base<BillingReport> {}",
     "",
   ].join("\n"));
 }

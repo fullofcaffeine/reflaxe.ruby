@@ -39,7 +39,9 @@ typedef RailsRoutesArtifactPlan = {
 	route file.
 
 	The module lowers no expression: every marker argument must be a literal, and
-	any other shape is a compile error. It has no dependency on `RubyCompiler`.
+	any other shape is a compile error. The one name it resolves is the resource
+	of a namespaced model inside a `namespace` (`scopedResourceName`). It has no
+	dependency on `RubyCompiler`.
 	The root calls `reset` and `prepare` and keeps the owned-file write.
 **/
 class RailsRoutesCompiler {
@@ -143,13 +145,18 @@ class RailsRoutesCompiler {
 		}
 		var decls:Array<RailsRouteDecl> = [];
 		for (entry in entries) {
-			decls.push(railsRouteDecl(entry));
+			decls.push(railsRouteDecl(entry, ""));
 		}
 		RailsRoutesExtractor.validateTopLevel(decls);
 		return decls;
 	}
 
-	static function railsRouteDecl(expr:TypedExpr):RailsRouteDecl {
+	/**
+		Reads one marker call. `scopeAs` is the route name prefix of the
+		enclosing `namespace` and `scope as:` blocks (`admin_billing`), which
+		Rails joins with `_`; `scopedResourceName` reads it.
+	**/
+	static function railsRouteDecl(expr:TypedExpr, scopeAs:String):RailsRouteDecl {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TCall(callee, params):
 				var info = staticCallInfo(callee);
@@ -209,7 +216,7 @@ class RailsRoutesCompiler {
 								children: [],
 								pos: expr.pos
 							};
-						case "resources" if (params.length == 6):
+						case "resources" if (params.length == 6 || params.length == 7):
 							{
 								kind: "resources",
 								target: null,
@@ -217,17 +224,17 @@ class RailsRoutesCompiler {
 								verb: "",
 								verbs: [],
 								path: "",
-								name: railsRouteString(params[0], "resources name"),
+								name: scopedResourceName(railsRouteString(params[0], "resources name"), params, scopeAs),
 								controller: railsRouteString(params[1], "resources controller"),
 								moduleName: "",
 								only: railsRouteStringArray(params[2], "resources only"),
 								except: railsRouteStringArray(params[3], "resources except"),
 								param: railsRouteStringAllowEmpty(params[4], "resources param"),
 								options: [],
-								children: railsRouteChildren(params[5], "resources children"),
+								children: railsRouteChildren(params[5], "resources children", scopeAs),
 								pos: expr.pos
 							};
-						case "resource" if (params.length == 6):
+						case "resource" if (params.length == 6 || params.length == 7):
 							{
 								kind: "resource",
 								target: null,
@@ -235,14 +242,14 @@ class RailsRoutesCompiler {
 								verb: "",
 								verbs: [],
 								path: "",
-								name: railsRouteString(params[0], "resource name"),
+								name: scopedResourceName(railsRouteString(params[0], "resource name"), params, scopeAs),
 								controller: railsRouteString(params[1], "resource controller"),
 								moduleName: "",
 								only: railsRouteStringArray(params[2], "resource only"),
 								except: railsRouteStringArray(params[3], "resource except"),
 								param: railsRouteStringAllowEmpty(params[4], "resource param"),
 								options: [],
-								children: railsRouteChildren(params[5], "resource children"),
+								children: railsRouteChildren(params[5], "resource children", scopeAs),
 								pos: expr.pos
 							};
 						case "collection" if (params.length == 1):
@@ -260,7 +267,7 @@ class RailsRoutesCompiler {
 								except: [],
 								param: "",
 								options: [],
-								children: railsRouteChildren(params[0], "collection children"),
+								children: railsRouteChildren(params[0], "collection children", scopeAs),
 								pos: expr.pos
 							};
 						case "member" if (params.length == 1):
@@ -278,10 +285,11 @@ class RailsRoutesCompiler {
 								except: [],
 								param: "",
 								options: [],
-								children: railsRouteChildren(params[0], "member children"),
+								children: railsRouteChildren(params[0], "member children", scopeAs),
 								pos: expr.pos
 							};
 						case "namespace" if (params.length == 2):
+							var name = railsRouteString(params[0], "namespace name");
 							{
 								kind: "namespace",
 								target: null,
@@ -289,17 +297,18 @@ class RailsRoutesCompiler {
 								verb: "",
 								verbs: [],
 								path: "",
-								name: railsRouteString(params[0], "namespace name"),
+								name: name,
 								controller: "",
 								moduleName: "",
 								only: [],
 								except: [],
 								param: "",
 								options: [],
-								children: railsRouteChildren(params[1], "namespace children"),
+								children: railsRouteChildren(params[1], "namespace children", joinScopeAs(scopeAs, name)),
 								pos: expr.pos
 							};
 						case "scope" if (params.length == 4):
+							var name = railsRouteStringAllowEmpty(params[2], "scope name");
 							{
 								kind: "scope",
 								target: null,
@@ -307,14 +316,14 @@ class RailsRoutesCompiler {
 								verb: "",
 								verbs: [],
 								path: railsRouteString(params[0], "scope path"),
-								name: railsRouteStringAllowEmpty(params[2], "scope name"),
+								name: name,
 								controller: "",
 								moduleName: railsRouteStringAllowEmpty(params[1], "scope moduleName"),
 								only: [],
 								except: [],
 								param: "",
 								options: [],
-								children: railsRouteChildren(params[3], "scope children"),
+								children: railsRouteChildren(params[3], "scope children", joinScopeAs(scopeAs, name)),
 								pos: expr.pos
 							};
 						case "controller" if (params.length == 2):
@@ -332,7 +341,7 @@ class RailsRoutesCompiler {
 								except: [],
 								param: "",
 								options: [],
-								children: railsRouteChildren(params[1], "controller children"),
+								children: railsRouteChildren(params[1], "controller children", scopeAs),
 								pos: expr.pos
 							};
 						case "defaults" if (params.length == 2):
@@ -350,7 +359,7 @@ class RailsRoutesCompiler {
 								except: [],
 								param: "",
 								options: railsRouteStringArray(params[0], "defaults options"),
-								children: railsRouteChildren(params[1], "defaults children"),
+								children: railsRouteChildren(params[1], "defaults children", scopeAs),
 								pos: expr.pos
 							};
 						case "constraints" if (params.length == 2):
@@ -368,7 +377,7 @@ class RailsRoutesCompiler {
 								except: [],
 								param: "",
 								options: railsRouteStringArray(params[0], "constraints options"),
-								children: railsRouteChildren(params[1], "constraints children"),
+								children: railsRouteChildren(params[1], "constraints children", scopeAs),
 								pos: expr.pos
 							};
 						case "mount" if (params.length == 3):
@@ -490,14 +499,49 @@ class RailsRoutesCompiler {
 		}
 	}
 
-	static function railsRouteChildren(expr:TypedExpr, label:String):Array<RailsRouteDecl> {
+	static function railsRouteChildren(expr:TypedExpr, label:String, scopeAs:String):Array<RailsRouteDecl> {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TArrayDecl(values):
-				[for (value in values) railsRouteDecl(value)];
+				[for (value in values) railsRouteDecl(value, scopeAs)];
 			case _:
 				Context.error('@:railsRoutes $label must be an Array<RouteDecl> marker value.', expr.pos);
 				[];
 		}
+	}
+
+	/**
+		The name that `resources` or `resource` prints for a model inside the
+		enclosing `namespace` and `scope as:` blocks.
+
+		Rails puts those blocks' `as:` names before every route name
+		(`merge_as_scope` in actionpack/lib/action_dispatch/routing/mapper.rb),
+		so `namespace :billing` with `resources :invoices` defines
+		`billing_invoices`. ActiveModel derives the route key of a namespaced
+		model from its class name: `Billing::Invoice` has the route key
+		`billing_invoices` (activemodel/lib/active_model/naming.rb). The resource
+		inside the namespace is therefore that key without the namespace prefix.
+
+		RoutesDsl takes a model's name from its table. A table with the
+		namespace prefix, such as `billing_invoices` (what
+		`rails generate model billing/invoice` makes through
+		`Billing.table_name_prefix`), would define `billing_billing_invoices`.
+		When the model lives in the enclosing namespace (or below it), this drops
+		the prefix. Names without the prefix, `resourceName(...)`, and models
+		without a namespace (an empty marker argument) print as written.
+	**/
+	static function scopedResourceName(name:String, params:Array<TypedExpr>, scopeAs:String):String {
+		var modelNamespace = params.length > 6 ? railsRouteOptionalString(params[6], "resource model namespace") : "";
+		if (modelNamespace == "" || scopeAs == "") {
+			return name;
+		}
+		var prefix = scopeAs + "_";
+		var modelInScope = modelNamespace == scopeAs || StringTools.startsWith(modelNamespace, prefix);
+		return modelInScope && StringTools.startsWith(name, prefix) && name.length > prefix.length ? name.substr(prefix.length) : name;
+	}
+
+	/** Rails' `merge_as_scope`: nested `as:` names join with `_`. **/
+	static function joinScopeAs(parent:String, child:String):String {
+		return child == "" ? parent : (parent == "" ? child : parent + "_" + child);
 	}
 
 	static function railsRouteString(expr:TypedExpr, label:String):String {
@@ -517,6 +561,14 @@ class RailsRoutesCompiler {
 			case _:
 				Context.error('@:railsRoutes $label must be a String literal marker value.', expr.pos);
 				"";
+		}
+	}
+
+	/** A String literal, or `""` for the `null` of an omitted optional marker argument. **/
+	static function railsRouteOptionalString(expr:TypedExpr, label:String):String {
+		return switch (unwrapTypedExpr(expr).expr) {
+			case TConst(TNull): "";
+			case _: railsRouteStringAllowEmpty(expr, label);
 		}
 	}
 

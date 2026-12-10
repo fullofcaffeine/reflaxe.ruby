@@ -162,7 +162,10 @@ same key: the HHX form, the controller, a Rails-owned `form_with model:` and a
 Rails scaffold request all agree. Route the model's resources inside the
 matching namespace (`namespace("billing", { resources(Invoice, ...); })`):
 Rails then defines `billing_invoices` and `billing_invoice`, the route keys
-that its polymorphic routes derive from `Billing::Invoice`. Rails drops the
+that its polymorphic routes derive from `Billing::Invoice`. This holds for
+the table that `rails generate model billing/invoice` makes too:
+with `@:railsModel("billing_invoices")`, the compiler prints
+`resources :invoices` inside the namespace, not `billing_billing_invoices`. Rails drops the
 namespace from these names only when the module calls `isolate_namespace`
 (an engine). Such a model declares its own key, and every consumer uses it:
 `public static inline final railsParamKey:ModelKey<Invoice> = ModelKey.named("invoice");`.

@@ -81,6 +81,18 @@ class RailsArtifactNamespace {
 		return relativePath(pack, "models", typeName).split("/").join("_");
 	}
 
+	/**
+		The namespace part of a model's ActiveModel keys: `billing` for
+		`models.billing.Invoice`, whose `param_key` is `billing_invoice` and whose
+		`route_key` is `billing_invoices`. Empty for a model without a namespace.
+
+		The routes compiler uses it to write a model resource relative to an
+		enclosing `namespace`, which adds the same prefix to every route name.
+	**/
+	public static function modelKeyPrefix(pack:Array<String>):String {
+		return [for (part in segments(pack, "models")) RubyNaming.fileName(part)].join("_");
+	}
+
 	#if (macro || reflaxe_runtime)
 	/**
 		The `class_name:` an ActiveRecord association needs, or null.

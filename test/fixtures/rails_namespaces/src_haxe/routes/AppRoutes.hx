@@ -13,7 +13,9 @@ import rails.macros.RoutesDsl.*;
 // `resources(Invoice, ...)` inside `namespace("billing", ...)` defines
 // `billing_invoices`, the route key that Rails' polymorphic routes derive from
 // `Billing::Invoice` (`form_with model:` without `url:`, `redirect_to`), so
-// Rails-owned code finds the route too. Its member routes use the singular
+// Rails-owned code finds the route too. The model's table is also
+// `billing_invoices`; the compiler drops the namespace prefix inside the
+// namespace and prints `resources :invoices`, not `billing_billing_invoices`. Its member routes use the singular
 // route key: `settle_billing_invoice`. The `newAction` token is the Rails
 // `:new` action (`new_billing_invoice`).
 @:railsRoutes
