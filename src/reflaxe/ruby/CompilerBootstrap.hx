@@ -4,6 +4,7 @@ package reflaxe.ruby;
 import haxe.io.Path;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
+import reflaxe.ruby.compiler.RubyStageTimes;
 import sys.FileSystem;
 #end
 
@@ -16,6 +17,7 @@ class CompilerBootstrap {
 			return;
 		}
 		bootstrapped = true;
+		RubyStageTimes.bootstrap();
 
 		var root = findLibraryRoot();
 		var stagedStd = Path.normalize(Path.join([root, "std", "ruby", "_std"]));
