@@ -23,6 +23,12 @@
 //      (services.StockUnits). A template class used as a runtime value gets
 //      a warning at the Haxe position, and a compile error with
 //      -D reflaxe_ruby_strict_erased_values.
+//   6. Template closures (views.TemplateNamesView): verify.rb renders Ruby
+//      that the ordinary compiler lowered inside ERB code tags. The values
+//      must match the Haxe interpreter: a renamed local keeps its suffix, a
+//      closure local does not overwrite a partial local, a string literal is
+//      not rewritten, `locals.limit` is the partial local, and a recursive
+//      local function keeps its local.
 
 const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { join, relative, resolve } = require("node:path");
@@ -73,6 +79,7 @@ for (const file of [
   "app/lib/railshx/generated/services/stock_units.rb",
   "app/lib/railshx/runtime/hxruby/core.rb",
   "app/lib/railshx/runtime/hxruby/data_define.rb",
+  "app/views/inventory/_names.html.erb",
   "app/views/inventory/_summary.html.erb",
   "config/initializers/railshx_haxe_std.rb",
   "run.rb",

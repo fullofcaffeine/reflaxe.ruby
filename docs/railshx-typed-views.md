@@ -44,7 +44,7 @@ fails during Haxe compilation.
 | Surface | Compile-time value |
 | --- | --- |
 | Haxe and HHX syntax | Parser-valid Haxe, a balanced HHX tree, and valid embedded expression syntax. |
-| Embedded values | `${...}` expressions, conditions, loops, and view-local helper calls use normal Haxe type checking. |
+| Embedded values | `${...}` expressions, conditions, loops, and view-local helper calls use normal Haxe type checking. A function, object literal, or block inside `${...}` is lowered as Ruby in the template's own scope: it reads template locals and `locals.field` by their ERB names, and its own locals never take the name of an ERB local. |
 | Locals and assigns | Typedefs and model types provide required fields, nullability, completion, and refactorable member access. |
 | Rails helpers | Supported HHX tags such as forms, links, partials, content slots, Turbo helpers, and formatting helpers validate their known argument shapes. |
 | Templates and layouts | `Template.of(ViewClass)` and `Template.layout(ViewClass)` prove that a Haxe-owned view class exists and owns a template path. `Template.of(ViewClass)` also reads the locals type from the view, so each render call checks its locals against that view. |

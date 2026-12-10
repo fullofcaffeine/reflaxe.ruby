@@ -543,6 +543,7 @@ const cases = [
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash_entry.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_iterator.rb",
+      "app/views/inventory/_names.html.erb",
       "app/views/inventory/_summary.html.erb",
       "config/initializers/railshx_haxe_std.rb",
       "run.rb",

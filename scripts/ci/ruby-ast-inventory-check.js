@@ -484,6 +484,13 @@ for (const forbidden of [
 	"case _: RubyRawExpr(printInlineExpr(expr))",
 	"actionControllerStaticToken(",
 	"staticRuntimeMethodValue(",
+	// Template Ruby is named in its own local-name scope and identity blocks
+	// are recognized on the typed AST (RailsTemplateRubyScope,
+	// RubyIdentityCarrier); printed text is never rewritten.
+	"simplifyRubyIdentityBegin(",
+	"simplifyTemplateRubyIdentityBegin(",
+	"simplifyRubyCompilerLocalNames(",
+	"haxeSourceLocalName(",
 ]) {
 	forbidIncludes(compiler, forbidden, "RubyCompiler");
 }

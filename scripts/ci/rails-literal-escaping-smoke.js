@@ -395,6 +395,13 @@ for (const negative of [
     what: "a statement before the return of a view-local markup helper",
   },
   {
+    // A helper argument is printed text, not a Ruby local, so the ordinary
+    // compiler cannot read it inside an object literal, function, or block.
+    main: "InvalidHelperArgumentObjectMain",
+    diagnostic: /HelperArgumentObjectView\.hx:\d+: .*This template expression reads the view-local helper argument "total" inside a function, object literal, or block\./,
+    what: "a view-local helper argument read inside an object literal",
+  },
+  {
     main: "InvalidAttributeNameMain",
     diagnostic: /HtmlAttr\.Static name must be a non-empty HTML name without whitespace/,
     what: "an unsafe hand-built attribute name",
