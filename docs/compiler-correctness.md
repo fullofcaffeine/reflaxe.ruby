@@ -268,6 +268,16 @@ and that an invalid root stops the compile. The differential lane takes the
 same defines: `npm run test:differential -- -D reflaxe_ruby_namespace_root=Hx
 -D reflaxe_ruby_prune_type_shells`.
 
+The opt-in protected accessors of private variables
+([Private Variables](getting-started.md#private-variables)) have the
+differential fixture `private_field_access` and the snapshot case
+`private_field_accessors`, which compile one program. The program reads and
+writes private variables from each place that Haxe allows: the object, another
+instance, a subclass, a static method, `@:access`, `@:privateAccess`, an
+expanded `inline` method, a closure, and reflection. Run the lane with and
+without the define:
+`npm run test:differential -- -D reflaxe_ruby_private_field_accessors`.
+
 ## Executable Gate
 
 Run:

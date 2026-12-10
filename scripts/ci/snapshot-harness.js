@@ -101,6 +101,19 @@ const cases = [
     ],
   },
   {
+    // Opt-in private variables (docs/getting-started.md, "Private Variables"):
+    // `protected attr_accessor` for each private instance variable, the
+    // unchanged `self.x`/`other.x` accesses inside instance methods of the
+    // class and its subclass, and `__send__` for the accesses Ruby would
+    // refuse (a static method, @:access, @:privateAccess, an expanded inline
+    // method). The source is the differential fixture, so the same program
+    // is also run against the Haxe interpreter, with and without the define.
+    name: "private_field_accessors",
+    sourceRoot: "test/differential/private_field_access",
+    defines: ["reflaxe_ruby_private_field_accessors"],
+    files: ["account.rb", "auditor.rb", "main.rb", "savings.rb", "string_buf.rb"],
+  },
+  {
     // Generated shape of the std classes whose behavior test:runtime-parity
     // checks: the mutable-String StringBuf, the Sys method bodies behind
     // function values, and the linear EReg.split/map scan.

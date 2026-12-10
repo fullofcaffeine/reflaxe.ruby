@@ -12,10 +12,15 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 	not known at compile time. An anonymous structure is a Ruby Hash, but the same
 	static type also accepts a class instance, so both its reads and its writes
 	must go through the hxruby field helpers and can never be `receiver.name = v`.
+	`SendPlace` is an instance variable whose Ruby accessor is protected, reached
+	where Ruby would refuse `receiver.name` (see RubyPrivateFields): it is read
+	with `receiver.__send__(:name)` and written with
+	`receiver.__send__(:name=, value)`, which bypass Ruby visibility.
 **/
 enum RubyPlace {
 	NativePlace(target:RubyExpr);
 	ReflectivePlace(receiver:RubyExpr, field:String);
+	SendPlace(receiver:RubyExpr, rubyName:String);
 }
 
 /** Builds a compiler-selected hxruby call and records its runtime use. **/
@@ -43,6 +48,7 @@ class RubyPlaceLowering {
 		return switch (place) {
 			case NativePlace(target): target;
 			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.ReflectField, [receiver, RubyString(field)]);
+			case SendPlace(receiver, rubyName): RubyCall(receiver, "__send__", [RubySymbol(rubyName)]);
 		}
 	}
 
@@ -50,7 +56,7 @@ class RubyPlaceLowering {
 	public static function assign(place:RubyPlace, value:RubyExpr, runtime:RubyPlaceRuntime):RubyStatement {
 		return switch (place) {
 			case NativePlace(target): RubyAssign(target, value);
-			case ReflectivePlace(_, _): RubyExprStatement(assignedValue(place, value, runtime));
+			case ReflectivePlace(_, _) | SendPlace(_, _): RubyExprStatement(assignedValue(place, value, runtime));
 		}
 	}
 
@@ -59,6 +65,8 @@ class RubyPlaceLowering {
 		return switch (place) {
 			case NativePlace(target): RubyNumericLowering.assignedResult(target, value);
 			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.SetField, [receiver, RubyString(field), value]);
+			// The writer of `attr_accessor` returns the stored value.
+			case SendPlace(receiver, rubyName): RubyCall(receiver, "__send__", [RubySymbol(rubyName + "="), value]);
 		}
 	}
 
@@ -93,14 +101,14 @@ class RubyPlaceLowering {
 		var stable = stabilize(place, body, allocate);
 		var isNative = switch (stable) {
 			case NativePlace(_): true;
-			case ReflectivePlace(_, _): false;
+			case ReflectivePlace(_, _) | SendPlace(_, _): false;
 		}
 		if (isNative && body.length == 0) {
 			return null;
 		}
 		if (!postFix) {
-			// A Ruby assignment and the hxruby setter both yield the stored value,
-			// so the write is also the value of the block.
+			// A Ruby assignment, the hxruby setter, and a `__send__` writer all
+			// yield the stored value, so the write is also the value of the block.
 			body.push(assign(stable, stepped(read(stable, runtime), delta, normalize), runtime));
 			return switch (body) {
 				case [RubyExprStatement(stored)]: stored;
@@ -164,6 +172,8 @@ class RubyPlaceLowering {
 				place;
 			case ReflectivePlace(receiver, field):
 				ReflectivePlace(bind(receiver, "step_receiver"), field);
+			case SendPlace(receiver, rubyName):
+				SendPlace(bind(receiver, "step_receiver"), rubyName);
 		}
 	}
 

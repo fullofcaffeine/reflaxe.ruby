@@ -62,6 +62,7 @@ import reflaxe.ruby.compiler.RubyModuleNesting;
 import reflaxe.ruby.compiler.RubyNamespaceRoot;
 import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyTypeShells;
+import reflaxe.ruby.compiler.RubyPrivateFields;
 import reflaxe.ruby.compiler.RubyStaticInitOrder;
 import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
@@ -279,6 +280,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyOutputLayout.reset();
 		RubyNamespaceRoot.reset(buildContext.railsMode);
 		RubyTypeShells.reset(buildContext.railsMode);
+		RubyPrivateFields.reset(isRailsArtifactType);
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
@@ -984,7 +986,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var keywordVariable = keywordArg == null ? null : keywordArg.tvar;
 		var materializeKeywordCarrier = RubyCallablePlan.materializesKeywords(callablePlan);
 
-		return withLocalNameScope([], () -> {
+		// Which class's instance `self` is decides how a private variable is reached (RubyPrivateFields).
+		return RubyPrivateFields.within(field.isStatic || emitStatic ? null : field.classType, () -> withLocalNameScope([], () -> {
 			// Required Ruby keyword labels also become local variables. Reserve those
 			// exact names before assigning Haxe locals so a positional/local collision
 			// receives the compiler's normal deterministic suffix instead of producing
@@ -1070,7 +1073,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				], null));
 			}
 			return RubyMethodDecl(name, args, entry.concat(RubyDefaultArguments.nilGuards(args)).concat(body));
-		});
+		}));
 	}
 
 	/**
@@ -1253,7 +1256,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return withLocalNameScope([], () -> {
 			var name = RubyMemberNames.lookup(field.classType, field.field.name) ?? RubyNaming.toLocalName(field.field.name);
 			if (!field.isStatic) {
-				return RubyRawStatement("attr_accessor :" + name);
+				return RubyRawStatement((RubyPrivateFields.isProtected(field.classType, field.field) ? "protected " : "") + "attr_accessor :" + name);
 			}
 			// Static fields can retain their typed initializer directly on the class
 			// field (notably enum-abstract constants such as XmlType.Element). Prefer
@@ -2398,6 +2401,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				hxrubyCall(RubyRuntimeHelper.ReflectField, [compileExpr(target), RubyString(fieldAccessRawName(access))]);
 			case TField(target, FAnon(fieldRef)):
 				hxrubyCall(RubyRuntimeHelper.ReflectField, [compileExpr(target), RubyString(fieldRef.get().name)]);
+			case TField(target, access) if (RubyPrivateFields.needsSend(access)):
+				RubyPlaceLowering.read(SendPlace(compileExpr(target), fieldAccessName(access)), hxrubyCall);
 			case TField(target, access):
 				RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access));
 			case TTypeExpr(moduleType):
@@ -2452,6 +2457,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// they are read: through the hxruby field helpers, never `target.name = v`.
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				ReflectivePlace(compileExpr(target), fieldAccessRawName(access));
+			case TField(target, access) if (RubyPrivateFields.needsSend(access)): SendPlace(compileExpr(target), fieldAccessName(access));
 			case TField(target, access): NativePlace(RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access)));
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compilePlace(inner);
 			case _:
