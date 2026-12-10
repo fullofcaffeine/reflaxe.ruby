@@ -440,6 +440,24 @@ const cases = [
     ],
   },
   {
+    // A Rails app whose controllers, model and job are namespaced
+    // (`Admin::ReportsController`, `Billing::Invoice`, `Billing::SettleInvoiceJob`).
+    // scripts/ci/rails-namespaces.js (run by test:rails-integration) boots this
+    // output in Rails with Zeitwerk and runs its tests.
+    name: "rails_namespaces",
+    sourceRoot: "test/fixtures/rails_namespaces/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/controllers/admin/reports_controller.rb",
+      "app/controllers/billing/invoices_controller.rb",
+      "app/models/billing/invoice.rb",
+      "app/jobs/billing/settle_invoice_job.rb",
+      "app/views/billing/invoices/index.html.erb",
+      "config/routes.rb",
+      "db/migrate/20260201000000_create_invoices.rb",
+    ],
+  },
+  {
     name: "todoapp_rails",
     // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
     defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters"],
