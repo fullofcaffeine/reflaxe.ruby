@@ -46,7 +46,8 @@ if (actual !== "json-parity ok\n") {
 const jsonRuby = readFileSync(join(outputDir, "haxe", "json.rb"), "utf8");
 for (const expectedShape of [
   'require "json"',
-  "JSON.parse(text, allow_duplicate_key: true)",
+  "HXRuby.json_reject_lax_syntax(text)",
+  "JSON.parse(text, allow_duplicate_key: true, allow_comments: false)",
   "HXRuby.json_prepare(value, replacer)",
   "JSON.generate(prepared)",
   "JSON.pretty_generate(prepared, indent: space)",

@@ -84,7 +84,42 @@ class Main {
 		}
 		JsonParityAssert.isTrue(invalidRaised, "invalid JSON must raise");
 
+		// Haxe's parser (`haxe --interp`) and JavaScript's reject comments and
+		// unknown string escapes. Before json 3.0 the json gem accepts comments by
+		// default, and before json 2.17 it reads `\x` as `x`.
+		assertRejects('{/*c*/"a":1}', "block comment");
+		assertRejects('{"a":1 // c\n}', "line comment");
+		assertRejects('/*c*/[1]', "leading comment");
+		assertRejects('[1]/*c*/', "trailing comment");
+		assertRejects('{/* " */"a":1}', "comment holding a quote");
+		assertRejects('["\\x"]', "unknown escape");
+		assertRejects('{"k\\x":1}', "unknown escape in a key");
+		// Other JSON extensions that both Ruby's parser and Haxe's reject.
+		assertRejects('[NaN]', "NaN literal");
+		assertRejects('[Infinity]', "Infinity literal");
+		assertRejects('[-Infinity]', "negative Infinity literal");
+		assertRejects('[1,]', "trailing comma in an array");
+		assertRejects('{"a":1,}', "trailing comma in an object");
+		assertRejects("['a']", "single-quoted string");
+		assertRejects('{a:1}', "unquoted key");
+		// A slash or an escaped backslash inside a string is ordinary JSON.
+		var slashes:Dynamic = haxe.Json.parse('{"u":"http://x/*y*/","p":"a//b"}');
+		JsonParityAssert.equal("http://x/*y*/", Reflect.field(slashes, "u"), "comment-like text in a string");
+		JsonParityAssert.equal("a//b", Reflect.field(slashes, "p"), "double slash in a string");
+		JsonParityAssert.equal("\\x", haxe.Json.parse('"\\\\x"'), "escaped backslash before x");
+		JsonParityAssert.equal("/\\\x08\x0C\n\r\t\"é", haxe.Json.parse('"\\/\\\\\\b\\f\\n\\r\\t\\"\\u00e9"'), "every valid escape");
+
 		Sys.println("json-parity ok");
+	}
+
+	static function assertRejects(text:String, label:String):Void {
+		var raised = false;
+		try {
+			haxe.Json.parse(text);
+		} catch (_:Dynamic) {
+			raised = true;
+		}
+		JsonParityAssert.isTrue(raised, '${label} must raise');
 	}
 
 	static function assertStableRoundTrip(value:Dynamic):Void {

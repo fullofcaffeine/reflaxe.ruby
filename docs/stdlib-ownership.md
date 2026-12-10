@@ -242,6 +242,22 @@ regressions, and a duplicated object key keeps its last value as on the Haxe
 interpreter. `haxe.Json.parse` passes `allow_duplicate_key: true` for that
 rule: json 3 rejects a duplicated key by default and json 2.13 and later warn,
 while older json versions ignore the option and already keep the last value.
+The Haxe interpreter also rejects comments and unknown string escapes such as
+`\x`. `haxe.Json.parse` passes `allow_comments: false`, which json 2.20 and
+later honor; unknown escapes fail from json 2.17. Older json versions, among
+them the default gems of Ruby 3.3 (json 2.7) and Ruby 3.4 (json 2.9), ignore
+that option, skip comments, and read `\x` as `x`. For them
+`HXRuby.json_reject_lax_syntax` first raises `JSON::ParserError` when the text
+has a `/` outside a string or an unknown escape. It scans only on those json
+versions and only when the text has a `/` or an unknown escape; on json 2.20
+and later it costs one cached version check. NaN and Infinity literals,
+trailing commas, single-quoted strings, and unquoted keys are rejected by both
+parsers, and a top-level scalar is accepted by both; the parity lane covers
+each of them. In the other direction the interpreter's parser accepts some text
+that RFC 8259 and JavaScript's `JSON.parse` reject, such as a raw newline
+inside a string, `1.e5`, or a lone `\ud800` escape, and it rejects the valid
+`0e5`. Ruby follows the json gem there, as the JavaScript target follows
+`JSON.parse`.
 Ruby's `JSON.parse`, `JSON.generate`, and `JSON.pretty_generate`
 remain the actual parser/generator; `HXRuby.json_prepare` only projects Haxe
 replacer, non-finite-number, enum, function, and generated-class semantics into
