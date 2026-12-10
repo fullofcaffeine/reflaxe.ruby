@@ -18,6 +18,9 @@ class WithConstructor {
 }
 
 // Without a constructor, Haxe code reaches the instance method through an empty instance.
+// The static `new` is a factory, which Ruby allows only here: on a class with a constructor it
+// would replace the class method that creates the object, so that compile stops
+// (`npm run test:ruby-name-collisions`).
 class WithoutConstructor {
 	@:native("new")
 	public function newAction():String {

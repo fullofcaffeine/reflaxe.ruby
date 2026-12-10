@@ -73,5 +73,30 @@ class RailsDiagnosticText {
 			+ example
 			+ ".";
 	}
+
+	/** `mailer` is the Haxe class name of the mailer and `action` the Haxe name of the method. **/
+	public static function mailerActionNamedNew(mailer:String, action:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MAILER_ACTION_NAMED_NEW)
+			+ "Mailer action "
+			+ mailer
+			+ "."
+			+ action
+			+ " cannot have the Ruby name `new`. Rails sends mail through a call on the mailer class, for example "
+			+ mailer
+			+ ".welcome(...).deliver_later, and ActionMailer turns that call into a call of the action. For `new` the call is "
+			+ mailer
+			+ ".new(...), which creates a mailer object and never reaches the action: it raises ArgumentError, or returns a mailer instead of a message. "
+			+ "Rename the method and remove @:native(\"new\"). If the template must keep the name `new`, pass templateName: \"new\" to mail(...).";
+	}
+
+	/** `scope` is the scope name as written; `reserved` lists the names Active Record refuses. **/
+	public static function modelScopeNameReserved(scope:String, reserved:Array<String>):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MODEL_SCOPE_NAME_RESERVED)
+			+ "@:railsScope cannot define a scope named `"
+			+ scope
+			+ "`: Active Record's `scope` raises ArgumentError when the model class loads, because Active Record reserves these class method names: "
+			+ reserved.join(", ")
+			+ ". Rename the method, or give the scope another name with @:railsScope(\"...\").";
+	}
 }
 #end

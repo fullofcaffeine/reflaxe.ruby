@@ -37,7 +37,8 @@ class RubyMethodFields {
 		or cable connection) defines: each method with a body, without the Haxe
 		constructor and without `@:rubyExternStub` declarations. Rails creates
 		these objects itself, so a Haxe constructor body is not emitted. A
-		`@:native("new")` action is a method and is kept.
+		`@:native("new")` action is a method and is kept, except in a mailer,
+		where Rails cannot call it (`RailsReservedMethodNames.mailerMethods`).
 	**/
 	public static function railsArtifactMethods(funcFields:Array<ClassFuncData>):Array<ClassFuncData> {
 		return [

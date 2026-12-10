@@ -3115,6 +3115,42 @@ function positionedModelDiagnosticCases() {
       line: 8,
       diagnostic: "Static variable BadTodo.tableName would replace the ActiveRecord class method `table_name`",
     },
+    // Active Record's `scope` raises ArgumentError at class load for a name in
+    // RESTRICTED_CLASS_METHODS (haxe_ruby-jlqg.83). `@:railsScope("new")` used
+    // to emit `scope :initialize`, which Rails refuses too.
+    {
+      name: "scope_named_new",
+      body: [
+        "\t@:railsScope(\"new\")",
+        "\tpublic static function fresh() {",
+        "\t\treturn BadTodo.where({title: \"fresh\"});",
+        "\t}",
+      ],
+      line: 9,
+      diagnostic: "[RHX2023] @:railsScope cannot define a scope named `new`: Active Record's `scope` raises ArgumentError when the model class loads",
+    },
+    {
+      name: "scope_native_new",
+      body: [
+        "\t@:native(\"new\") @:railsScope",
+        "\tpublic static function fresh() {",
+        "\t\treturn BadTodo.where({title: \"fresh\"});",
+        "\t}",
+      ],
+      line: 9,
+      diagnostic: "[RHX2023] @:railsScope cannot define a scope named `new`",
+    },
+    {
+      name: "scope_named_superclass",
+      body: [
+        "\t@:railsScope",
+        "\tpublic static function superclass() {",
+        "\t\treturn BadTodo.where({title: \"fresh\"});",
+        "\t}",
+      ],
+      line: 9,
+      diagnostic: "[RHX2023] @:railsScope cannot define a scope named `superclass`",
+    },
   ];
 }
 

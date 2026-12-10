@@ -59,6 +59,14 @@ class UserMailer < ActionMailer::Base
 end
 ```
 
+A mail action cannot have the Ruby name `new` (`@:native("new")`). Rails
+sends mail through a call on the mailer class, `UserMailer.welcome(...)`, which
+ActionMailer turns into a call of the action. `UserMailer.new(...)` is the
+Ruby method that creates the mailer, so it never reaches an action named
+`new`. The compiler stops with
+[`RHX2022`](diagnostic-codes.md); rename the action, and pass
+`templateName: "new"` to `mail(...)` if the template must keep that name.
+
 ## Typed Templates
 
 Mailer templates use the same Rails HHX path as ActionView:
