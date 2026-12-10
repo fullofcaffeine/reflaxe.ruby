@@ -141,8 +141,8 @@ RailsHx supports every Rails 7.1 migration form.
 | Profile | Initial role | Publication state |
 | --- | --- | --- |
 | ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.4.1 and the `sqlite3` gem 2.10.2 | Static round trip and first behavioral oracle | Static dry-run qualified; database behavior qualified for the parity fixtures only |
-| ActiveRecord migration 7.1 with PostgreSQL | Later adapter oracle | Disabled and unclaimed |
-| ActiveRecord migration 7.1 with MySQL | Later adapter oracle | Disabled and unclaimed |
+| ActiveRecord migration 7.1 with PostgreSQL | Later adapter oracle (`haxe_ruby-zsf.9`) | Disabled and unclaimed |
+| ActiveRecord migration 7.1 with MySQL | Later adapter oracle (`haxe_ruby-zsf.9`) | Disabled and unclaimed |
 
 The SQLite profile separates source compatibility from execution. Rails 8.1.4.1
 executes a migration that declares the 7.1 compatibility API. The versions come

@@ -87,7 +87,8 @@ Release additionally requires the observation job to succeed, while continuing
 to require each original gate directly, so malformed observation data cannot
 create a publication bypass. Any future blocking selection requires a separate
 review across the retained per-run artifacts, with full `main`, periodic
-nightly, and release runs retained.
+nightly, and release runs retained. That review and decision are tracked in
+`haxe_ruby-99t1.24`.
 
 Because advisory mode does not schedule jobs, a selected-job completion
 aggregator is not yet meaningful. The current observer records what the full

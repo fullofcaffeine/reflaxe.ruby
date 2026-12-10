@@ -316,8 +316,8 @@ the same stream and request ID, serializes the final refresh tag, and enqueues
 runtime wrapper. The six delayed render helpers map directly to turbo-rails'
 `broadcast_*_later_to` methods and enqueue `Turbo::Streams::ActionBroadcastJob`,
 which renders the typed partial and broadcasts the resulting stream action.
-Model callback macros remain a separate follow-up because they add transaction
-and model-lifecycle ordering rather than another call shape.
+Model callback macros remain a separate follow-up (`haxe_ruby-5ef1.6`) because
+they add transaction and model-lifecycle ordering rather than another call shape.
 Pass locals as object literals or typed anonymous-object/typedef values. In both
 cases the compiler emits a Rails `locals: {snake_case: ...}` hash. Values typed
 as `Dynamic` are treated as explicit Ruby/Rails-owned runtime hashes and are

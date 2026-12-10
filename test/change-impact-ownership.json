@@ -281,11 +281,19 @@
       "full": true
     },
     {
+      "id": "documentation-release-prose",
+      "owners": ["documentation-and-release-prose"],
+      "surfaces": [],
+      "reason": "Ordinary documentation changes borrow no behavior claim, but the release-contracts check reads current docs: its safety prose pins, the em-dash style rule, stated Rails and Prism versions, and named workflow paths.",
+      "prefixes": ["docs/", "README"],
+      "select": ["release-contracts"]
+    },
+    {
       "id": "documentation-only",
       "owners": ["documentation-and-issue-tracking"],
       "surfaces": [],
-      "reason": "Ordinary documentation changes retain central sentinels without borrowing a behavior claim.",
-      "prefixes": ["docs/", ".beads/", "README", "CONTRIBUTING", "LICENSE"],
+      "reason": "Issue-tracking changes and the remaining top-level prose retain central sentinels without borrowing a behavior claim.",
+      "prefixes": [".beads/", "CONTRIBUTING", "LICENSE"],
       "select": []
     }
   ]

@@ -111,7 +111,7 @@ end
   - `Field<TModel, String>` returns `haxe.ds.StringMap<Int>`.
   - `Field<TModel, Int>` returns `haxe.ds.IntMap<Int>`.
   - Other key types are deferred unless already supported by a concrete Haxe map
-    target in this repo.
+    target in this repo (tracked in `haxe_ruby-5ef1.42`).
 
 Generated Ruby:
 
@@ -162,14 +162,14 @@ Implementation should produce clear macro errors:
   helpers only when the compiler cannot preserve semantics with idiomatic Ruby.
 - Keep single-field `select`, `pluck`, `minimum`, and `maximum` unchanged.
 
-## Follow-Up Beads
+## Implementation Beads
 
-Created follow-up beads:
+All three implementation beads are closed:
 
 - `haxe.ruby-4fa`: `Implement RailsHx named multi-field Projection.pluck`
 - `haxe.ruby-fbw`: `Implement RailsHx typed Group.count`
 - `haxe.ruby-lbt`: `Document RailsHx projection and grouped count query APIs`
 
-Each implementation bead must update `examples/active_record_model`, generated
+Each implementation bead updated `examples/active_record_model`, generated
 Ruby smoke assertions, negative compile cases, snapshots, query docs, and package
-inventory.
+inventory. Further grouped-key and projection breadth is tracked in `haxe_ruby-5ef1.42`.

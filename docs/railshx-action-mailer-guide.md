@@ -263,8 +263,8 @@ Mailers::UserMailer.with(
 ```
 
 Typed scheduling options such as `wait`, `waitUntil`, queue override, and
-priority should be added as explicit typed follow-ups rather than passed as raw
-hashes.
+priority should be added as explicit typed follow-ups (`haxe_ruby-5ef1.6`)
+rather than passed as raw hashes.
 
 To scaffold this full shape in a Rails app, use the Rails-native generator:
 
@@ -314,5 +314,5 @@ are supported as generated `ActionMailer::Preview` artifacts. The
 `hxruby:mailer` generator can create the supported mailer/preview/test workflow.
 `deliverLater()` is typed as the Rails ActiveJob enqueue seam. Unusual
 attachment shapes and richer mailer/job options remain explicit interop or
-follow-up surfaces. Do not represent those as supported just because the
-lower-level Rails API can be reached with unchecked interop.
+follow-up surfaces (`haxe_ruby-5ef1.6`). Do not represent those as supported
+just because the lower-level Rails API can be reached with unchecked interop.

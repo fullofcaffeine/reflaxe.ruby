@@ -350,7 +350,9 @@ until RailsHx has an independently verified RSpec connection-test contract.
 
 ### Deferred Patterns
 
-These should remain explicit follow-up work rather than half-supported magic:
+These patterns stay unsupported rather than half-supported magic. They are
+not planned and no bead tracks them; file one under `haxe_ruby-5ef1` when a
+real app needs a pattern:
 
 - Multiple connection classes mounted under different Cable servers.
 - Arbitrary Rack env/Warden strategy inference.

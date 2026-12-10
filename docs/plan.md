@@ -101,18 +101,15 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
 
 1. **Compiler correctness `haxe_ruby-jlqg` (P0 epic).** New wrong-code reports
    first, and keep the differential known-bug list at zero. Open items are P2
-   and P3: `Std.string` of a class instance (`jlqg.28`), model static
-   variables (`jlqg.68`), static-init cycles (`jlqg.69`), erased classes in
-   runtime positions (`jlqg.70`), runtime requires for the remaining output
-   kinds (`jlqg.76`), and `assert_response` with a runtime `Status`
-   (`jlqg.77`).
+   and P3: `Std.string` of a class instance (`jlqg.28`), static-init cycles
+   (`jlqg.69`), erased classes in runtime positions (`jlqg.70`), and runtime
+   requires for the remaining output kinds (`jlqg.76`).
 2. **Compiler speed `haxe_ruby-o91i` (P1, owner goal).** Typing is no longer
    the bottleneck. Next: managed-server follow-ups (`o91i.13`), the stage
    benchmark (`o91i.5`), then `o91i.14`, `o91i.16`, `o91i.17`, `o91i.6`.
    Guard regressions with counters and broad caps, not tight timing gates.
-3. **Adoption and authoring quality `haxe_ruby-5ef1` (P2).** JSON diagnostics
-   and codes (`5ef1.16`), typed association traversal (`5ef1.22`),
-   namespaced Rails apps (`5ef1.8`, `5ef1.9`), redundant `Template.of`
+3. **Adoption and authoring quality `haxe_ruby-5ef1` (P2).** Namespaced Rails
+   apps (`5ef1.8`, `5ef1.9`), redundant `Template.of`
    ascriptions (`5ef1.26`), Rails-owned model follow-ups (`5ef1.32`),
    `form_with model=` follow-ups (`5ef1.33`), then the P3 breadth items.
 4. **Examples and docs `haxe_ruby-z3lb` (P1-P2, owner goal).** Merge the
@@ -171,9 +168,9 @@ owner. Each has a bead with the options.
 
 | Date | Event | Owner bead |
 | --- | --- | --- |
-| 2027-03-31 | Ruby 3.3 sunset in `lib/hxruby/support_matrix.json`; remove it from the matrix | `haxe_ruby-9rea.1` |
-| 2027-04-30 | Node 22 end of life; move the release toolchain to Node 24 first | `haxe_ruby-9rea.2` |
-| 2028-04-30 | Node 24 end of life | none yet |
+| 2027-03-31 | Ruby 3.3 sunset in `lib/hxruby/support_matrix.json`; remove it from the matrix | `haxe_ruby-9rea.4` |
+| 2027-04-30 | Node 22 end of life; move the release toolchain to Node 24 first | `haxe_ruby-9rea.5` |
+| 2028-04-30 | Node 24 end of life | `haxe_ruby-9rea.6` |
 | 2027-10-10 | Rails 8.1 security support ends | `haxe_ruby-9rea.3` |
 
 ## Non-Goals

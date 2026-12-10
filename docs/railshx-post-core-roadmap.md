@@ -1,8 +1,10 @@
 # RailsHx Post-Core Roadmap
 
 > **Historical design context.** Some items below have shipped (for example the
-> Haxe-owned `@:railsRoutes` DSL) and the deferred ones are tracked under
-> `haxe_ruby-5ef1`. The current plan is [plan.md](plan.md).
+> Haxe-owned `@:railsRoutes` DSL and parameterized mailers with previews). The
+> deferred mailer, storage, Turbo and engine items are tracked in
+> `haxe_ruby-5ef1.6` under the RailsHx breadth epic `haxe_ruby-5ef1`. The
+> current plan is [plan.md](plan.md).
 
 Core RailsHx is the CRUD spine: models, queries, migrations, controllers,
 templates, routes, generators, and Rails runtime tests. Post-core RailsHx should
@@ -78,8 +80,8 @@ Graduation criteria:
 - Typed locals render both HTML and text templates.
 - Missing template/locals failures happen at Haxe compile time.
 - Generated mailer tests run under `REQUIRE_RAILS=1`.
-- Parameterized mailers and previews are either implemented with typed APIs or
-  explicitly deferred behind tracked beads.
+- Parameterized mailers and previews are implemented with typed APIs (both
+  shipped; see the [ActionMailer guide](railshx-action-mailer-guide.md)).
 
 ## ActiveJob
 
@@ -149,7 +151,7 @@ Graduation criteria:
 - Runtime test proves attach/read/purge in generated Rails app.
 - Direct-upload helpers, blob metadata facades, and common attachable hash
   builders are implemented with typed APIs; variants/previews, validations,
-  analyzers, and richer builder coverage remain deferred behind tracked beads.
+  analyzers, and richer builder coverage remain deferred (`haxe_ruby-5ef1.6`).
 
 ## Hotwire, Turbo, And ActionCable
 
@@ -185,15 +187,17 @@ Typed boundary:
   method/scroll attributes, synchronous refresh broadcasts, the
   debounced/ActiveJob `broadcast_refresh_later_to` path, and all six named
   delayed render actions are proven against `turbo-rails` in the mandatory
-  Rails runtime lane. Model callback macros remain a separate follow-up because
-  they add transaction and model-lifecycle ordering.
+  Rails runtime lane. Model callback macros remain a separate follow-up
+  (`haxe_ruby-5ef1.6`) because they add transaction and model-lifecycle
+  ordering.
 - Haxe-authored JS clients that layer on Rails importmap/Turbo conventions.
 - The first `@:hotwireContract` slice now generates typed stream-name,
   stream-target, and HHX row-template accessors from one declaration. Static
   target existence is now proven separately by `@:railsDomTargets(...)` for
   RailsHx-owned HHX or `StreamTarget.existing(...)` for Rails-owned ERB.
   Optional channel subscription composition and browser-test hook generation
-  remain separate follow-ups so each can fail closed with its own evidence.
+  remain separate follow-ups (`haxe_ruby-5ef1.6`) so each can fail closed with
+  its own evidence.
 
 Lowering strategy:
 

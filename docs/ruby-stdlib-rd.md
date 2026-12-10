@@ -393,20 +393,22 @@ For Ruby stdlib facades:
 - Snapshot generated require paths when a facade introduces a new Ruby stdlib
   dependency.
 
-## First Follow-Up Beads
+## Follow-Up Work
 
-Create work from `docs/ruby-stdlib-parity-audit.json` in small slices:
+Create work from `docs/ruby-stdlib-parity-audit.json` in small slices. Item 1
+is done. Items 2 and 3 have no bead yet; file each slice under the runtime and
+std epic `haxe_ruby-d4ue` when it is scheduled:
 
 1. `haxe_ruby-hjm` owns the broad versioned Ruby
    core/stdlib/default-gem coverage inventory and deterministic RBS-to-Haxe
    contract pipeline. The first curated inventory, reviewed URI, CSV,
    capture-only Open3, generic Ruby-semantic Set, native Time/Date facades, and
    strict require-backed Time parsing, plus the strict precise-or-omitted
-   generator foundation, are complete. The catalog epic is closed; the bounded
-   native Regexp/MatchData slice is tracked separately as `haxe_ruby-roy7`.
-   Broader RBS shapes and each later library facade remain separate work;
-   generated contracts remain conservative, reviewed, compiled, and
-   runtime-tested.
+   generator foundation, are complete. The catalog epic is closed, and the
+   bounded native Regexp/MatchData slice shipped in `haxe_ruby-roy7` (closed).
+   Broader RBS shapes are tracked in `haxe_ruby-5ef1.44`; each later library facade is
+   separate work under item 2. Generated contracts remain conservative,
+   reviewed, compiled, and runtime-tested.
 2. Add later Ruby stdlib facades separately under `std/ruby/**` as bounded
    library domains with their own evidence.
 3. Audit existing `_std` raw-native seams and replace them with shared typed

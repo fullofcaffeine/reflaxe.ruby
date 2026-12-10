@@ -293,9 +293,16 @@ Bead `haxe_ruby-0yfx.1` covers the slices that never call expression
 lowering: migrations, routes, and the declaration DSLs (job lifecycle, cable
 connection identifiers, controller lifecycle). All of them are now in focused
 modules, so the extraction work of that bead is complete. The slices below
-call expression lowering or share root rules, and belong to later work.
+call expression lowering or share root rules, and belong to later work,
+tracked in `haxe_ruby-0yfx.7`.
 
 ## Remaining Slices By Measured Coupling
+
+These slices, and the target modules in the table above that do not exist yet
+(`RailsTemplatesCompiler`, `RailsTurboCompiler`, `RailsControllersCompiler`,
+`RailsActiveRecordCompiler`, `RailsMailersCompiler`, `RailsJobsCompiler`,
+`RailsCableCompiler`, `RailsTestsCompiler`, and the companion registry), are
+tracked in `haxe_ruby-0yfx.7`.
 
 - **The required-filter check:** `validateRequiredControllerFilters` and
   `requiredControllerFilter` stay in the root. They walk method bodies and

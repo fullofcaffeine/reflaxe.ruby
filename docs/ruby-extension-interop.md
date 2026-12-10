@@ -355,7 +355,10 @@ npm run test:ruby-extensions
 
 ## Follow-Up Work
 
-The current slice supports typed mixin consumption, Haxe-owned `include`/`extend`/`prepend` emission, Haxe-authored Ruby modules, initial Haxe-authored ActiveSupport::Concern output, typed monkey-patch/`using` contracts, and source-backed generation of initial `@:rubyMixin` contracts. Remaining work:
+The current slice supports typed mixin consumption, Haxe-owned `include`/`extend`/`prepend` emission, Haxe-authored Ruby modules, initial Haxe-authored ActiveSupport::Concern output, typed monkey-patch/`using` contracts, and source-backed generation of initial `@:rubyMixin` contracts. Automatic YARD
+discovery for installed gems has since shipped (see
+[RailsHx Gem Layers](railshx-gem-layers.md)). The remaining work below is
+tracked in `haxe_ruby-5ef1.44`:
 
 - add richer generator-assisted contract discovery from YARD, Rails schema/routes, and optional LLM suggestions;
 - expand RBS support beyond the initial deterministic service-signature subset;

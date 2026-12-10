@@ -30,9 +30,9 @@ There are two time horizons:
   the precise-or-omitted YARD contract for those constants. For a selected app
   service constant, `hxruby:adopt --service CONSTANT --yard PATH` exposes the
   same precise deterministic subset explicitly without executing Ruby.
-- **Planned next:** grow a dedicated `hxruby:gem-layer` generator and reusable
-  companion packages such as DeviseHx once the generic adoption lane has enough
-  production evidence.
+- **Planned next:** grow a dedicated `hxruby:gem-layer` generator (`haxe_ruby-5ef1.44`)
+  and reusable companion packages such as DeviseHx once the generic adoption
+  lane has enough production evidence.
 
 For a generic installed gem, the current flow is:
 
@@ -63,9 +63,9 @@ methods are omitted rather than widened. RBS has precedence over explicitly
 supplied YARD for an app service, and YARD has precedence over shape-only
 Ruby-source inference. Automatic installed-gem RBS discovery is not yet part of
 the generic gem lane. A dedicated
-`hxruby:gem-layer` command and broader metadata inventory remain future work;
-automatic strict YARD discovery itself is implemented in the generic adoption
-lane.
+`hxruby:gem-layer` command, installed-gem RBS discovery, and broader metadata
+inventory remain future work, tracked in `haxe_ruby-5ef1.44`; automatic strict YARD
+discovery itself is implemented in the generic adoption lane.
 
 Gem inspection trusts Bundler only for the installed root. RailsHx canonicalizes
 the resolved `lib` directory and every discovered Ruby source, rejects symlink
@@ -261,8 +261,9 @@ should prove the boundary RailsHx owns:
 - focused Rails request/browser dogfood only where Rails must consume generated
   artifacts end-to-end, such as a later DeviseHx login/logout example.
 
-This is now tracked as `haxe.ruby-8jr` so future companion gem layers inherit
-the same pattern instead of growing ad hoc test suites.
+`haxe.ruby-8jr` (closed) documented this pattern in
+[RailsHx Gem Layer Testing](railshx-gem-layer-testing.md) so future companion
+gem layers inherit it instead of growing ad hoc test suites.
 
 ## Starter Template
 

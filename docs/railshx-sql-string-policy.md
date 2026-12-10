@@ -1,6 +1,6 @@
 # RailsHx SQL And String-Bearing API Policy
 
-Tracking beads: `haxe.ruby-bjv.3.7`, `haxe.ruby-bjv.10`, and
+Original beads (all closed): `haxe.ruby-bjv.3.7`, `haxe.ruby-bjv.10`, and
 `haxe.ruby-bjv.4.1`.
 
 RailsHx should emit normal Rails and Ruby, but Haxe authors should not have to
@@ -13,7 +13,7 @@ belong to one of three classes before it is added.
 | --- | --- | --- | --- |
 | Typed default | Normal RailsHx app code uses typed refs, builders, externs, macros, or generated constants. No raw strings are needed for known behavior-bearing names. | `Todo.where({status: "open"})`, `Todo.f.title.asc()`, `Todo.a.user`, `Projection.pluck(...)`, `Template.of(View)`, typed Turbo targets. | Positive examples use the typed API; wrong fields/owners/types fail at Haxe compile time. |
 | Checked literal | A literal string is accepted because Rails owns the value, but RailsHx checks shape, path, owner, or filesystem state where practical. | `Template.existing("legacy/badge")`, route dump paths, RBS/source paths, `externalTables: ["legacy_events"]`. | Missing/unsafe literals fail closed unless the API name explicitly says unchecked/external. |
-| Explicit escape hatch | The value is intentionally raw, dynamic, or not fully statically knowable. The API name must make that risk searchable. | `@:railsAllowRawErb`, future `Sql.raw(...)`, future `Sql.fragment(...)`, `Template.external(...)`, `Lock.custom(...)`. | Canonical examples do not use it casually; docs link the escape to the safer typed alternative or a follow-up bead. |
+| Explicit escape hatch | The value is intentionally raw, dynamic, or not fully statically knowable. The API name must make that risk searchable. | `@:railsAllowRawErb`, `Sql.unsafeWhere(...)`, `Sql.unsafeOrder(...)`, `Template.external(...)`, `Lock.custom(...)`. | Canonical examples do not use it casually; docs link the escape to the safer typed alternative or a follow-up bead. |
 
 If an API cannot be classified, do not add it yet. File a bead or design note
 instead.
@@ -93,8 +93,8 @@ Any bead that adds or widens a string/SQL-bearing API must:
 ## Current Decision
 
 RailsHx currently forbids raw SQL/string query fragments in canonical examples.
-That is intentional. `haxe.ruby-bjv.10` should keep adding typed ActiveRecord
+That is intentional. `haxe.ruby-bjv.10` (closed) added typed ActiveRecord
 builders such as `Expr.lower(...)`, `whereExpr(...)`, typed aggregates, and
-typed escape hatches for common missing query shapes first, and only introduce
-explicit SQL escape hatches where typed builders cannot reasonably model Rails
-behavior.
+typed escape hatches for common missing query shapes. Further typed builders
+are tracked in `haxe_ruby-5ef1.42`. Explicit SQL escape hatches come only where typed
+builders cannot reasonably model Rails behavior.
