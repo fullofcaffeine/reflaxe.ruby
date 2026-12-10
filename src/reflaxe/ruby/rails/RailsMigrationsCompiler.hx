@@ -17,6 +17,7 @@ import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsMigrationForeignKeyLedger.RailsForeignKeyEvent;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationForeignKeyRef;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationOperationInfo;
+import reflaxe.ruby.rails.RailsMigrationTableNames.RailsMigrationTableNameFacts;
 
 /**
 	Model facts the migration compiler reads but does not own.
@@ -82,8 +83,18 @@ typedef RailsEmittedMigration = {
 	createdTables:Array<String>,
 	foreignKeys:Array<RailsMigrationForeignKeyRef>,
 
-	/** The foreign keys that the migration adds and removes, for `RailsMigrationForeignKeyLedger`. **/
-	foreignKeyEvents:Array<RailsForeignKeyEvent>
+	/** The foreign keys that the migration adds and removes, and its SQLite table rebuilds, for `RailsMigrationForeignKeyLedger`. **/
+	foreignKeyEvents:Array<RailsForeignKeyEvent>,
+
+	disableDdlTransaction:Bool,
+
+	/** True when `models` or `knownModels` checks the table names of the migration. **/
+	checksTables:Bool,
+
+	externalTables:Array<String>,
+
+	/** The table names of the operations, for `RailsMigrationTableNames`. **/
+	tableNames:RailsMigrationTableNameFacts
 }
 
 /** One `name: value` entry of a metadata object literal, as the Haxe parser gives it. **/
@@ -114,9 +125,13 @@ private typedef RubyMetadataField = {
 	  `RailsMigrationModelMetadata`. The module never imports `RubyCompiler`.
 	- Every diagnostic is a `Context.error` at the position of the offending
 	  Haxe value. The functions then return a placeholder so that one compile
-	  reports all the errors it can. The one exception is the duplicate
-	  foreign-key report of `RailsMigrationForeignKeyLedger`, a warning unless
-	  its strict define is set.
+	  reports all the errors it can. Three cross-migration reports are
+	  warnings unless their strict define is set: the duplicate foreign key of
+	  `RailsMigrationForeignKeyLedger`, the SQLite table rebuild that fires an
+	  `ON DELETE` action of `RailsMigrationSqliteRebuilds`, and the misspelled
+	  table name of `RailsMigrationTableNames` in a migration without `models`
+	  or `knownModels`. The last one reads the tables of all `@:railsModel`
+	  classes of the compilation, in `finish` only.
 **/
 class RailsMigrationsCompiler {
 	final modelMetadata:RailsMigrationModelMetadata;
@@ -160,7 +175,8 @@ class RailsMigrationsCompiler {
 				classType.pos);
 			return null;
 		}
-		registerRailsMigration(config, source, classType.pos, railsMigrationForeignKeyEvents(config, varFields, classType.pos));
+		registerRailsMigration(config, source, classType.pos, railsMigrationForeignKeyEvents(config, varFields, classType.pos),
+			RailsMigrationTableNames.facts(railsMigrationOperationsLiteral(varFields)));
 		emittedRailsMigrationPaths.set(outputPath, source);
 		return {outputPath: outputPath, body: body, source: source};
 	}
@@ -178,17 +194,36 @@ class RailsMigrationsCompiler {
 	}
 
 	/** Records the ordering facts of one migration, then rechecks the whole registry. **/
-	function registerRailsMigration(config:RailsMigrationConfig, source:String, pos:Position, foreignKeyEvents:Array<RailsForeignKeyEvent>):Void {
+	function registerRailsMigration(config:RailsMigrationConfig, source:String, pos:Position, foreignKeyEvents:Array<RailsForeignKeyEvent>,
+			tableNames:RailsMigrationTableNameFacts):Void {
+		var createdTables = [for (model in config.models) railsModelTableName(model)];
 		emittedRailsMigrations.push({
 			timestamp: config.timestamp,
 			className: config.className,
 			source: source,
 			pos: pos,
-			createdTables: [for (model in config.models) railsModelTableName(model)],
+			createdTables: createdTables,
 			foreignKeys: railsMigrationForeignKeys(config),
-			foreignKeyEvents: foreignKeyEvents
+			foreignKeyEvents: foreignKeyEvents,
+			disableDdlTransaction: config.disableDdlTransaction,
+			checksTables: config.models.length > 0 || config.knownModels.length > 0,
+			externalTables: config.externalTables,
+			tableNames: {
+				references: tableNames.references,
+				created: tableNames.created.concat(createdTables)
+			}
 		});
 		validateRailsMigrationRegistry();
+	}
+
+	/** The typed literal of the `static final operations` field, or null. **/
+	static function railsMigrationOperationsLiteral(varFields:Array<ClassVarData>):Null<TypedExpr> {
+		for (field in varFields) {
+			if (field.isStatic && field.field.name == "operations") {
+				return field.field.expr();
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -209,6 +244,7 @@ class RailsMigrationsCompiler {
 						fromTable: table,
 						column: assoc.columnName,
 						toTable: assoc.referencedTable,
+						onDelete: null,
 						pos: pos
 					}));
 				}
@@ -231,6 +267,45 @@ class RailsMigrationsCompiler {
 			for (migration in emittedRailsMigrations)
 				{timestamp: migration.timestamp, source: migration.source, events: migration.foreignKeyEvents}
 		]);
+		RailsMigrationSqliteRebuilds.check([
+			for (migration in emittedRailsMigrations)
+				{
+					timestamp: migration.timestamp,
+					source: migration.source,
+					disableDdlTransaction: migration.disableDdlTransaction,
+					events: migration.foreignKeyEvents
+				}
+		]);
+		RailsMigrationTableNames.check([
+			for (migration in emittedRailsMigrations)
+				{
+					source: migration.source,
+					checked: migration.checksTables,
+					externalTables: migration.externalTables,
+					facts: migration.tableNames
+				}
+		], railsModelTables);
+	}
+
+	/**
+		Maps the table of each `@:railsModel` class of the compilation to the
+		class name. A model that the compilation never types is not listed.
+	**/
+	function railsModelTables():Map<String, String> {
+		var tables:Map<String, String> = [];
+		for (moduleType in Context.getAllModuleTypes()) {
+			switch (moduleType) {
+				case TClassDecl(ref):
+					var model = ref.get();
+					var table = hasMeta(model.meta, ":railsModel") ? railsModelTableName(model) : null;
+					if (table != null && !tables.exists(table)) {
+						tables.set(table, model.module == model.name || StringTools.endsWith(model.module,
+							"." + model.name) ? model.module : model.module + "." + model.name);
+					}
+				case _:
+			}
+		}
+		return tables;
 	}
 
 	/**

@@ -22,8 +22,10 @@ import rails.migration.MigrationOperation;
 // and renames the copy, inside the migration transaction. Dropping `users`
 // that way fires `ON DELETE CASCADE` and deletes every todo. `UpdateUsers`
 // rebuilds `users` (`change_column_null`), and so does any later
-// `remove_column` on it. `User` already declares `dependent: "destroy"`, so
-// the app removes a user's todos without a database cascade.
+// `remove_column` on it, including the rollback of an `AddColumn`. With
+// `onDelete: Cascade` here, the compiler prints warning RHX2014 at each of
+// those operations. `User` already declares `dependent: "destroy"`, so the
+// app removes a user's todos without a database cascade.
 //
 // `priority` is added as `NOT NULL DEFAULT 0`. The database fills existing rows
 // with the default, so this migration needs no data backfill and no raw SQL.

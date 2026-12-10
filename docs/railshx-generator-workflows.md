@@ -272,6 +272,65 @@ timestamp, duplicate migration class names are rejected before Rails runs, and
 snapshot only; schema-history inference and public migration DSL expansion are
 tracked separately in blocked bead `haxe_ruby-zsf`.
 
+### SQLite table rebuilds and ON DELETE actions
+
+SQLite cannot change most column and constraint definitions in place. Rails'
+SQLite adapter runs these changes through `alter_table`: it copies the table,
+drops the old table, and renames the copy. These operations rebuild the table
+(ActiveRecord 8.1, `connection_adapters/sqlite3_adapter.rb` and
+`sqlite3/schema_statements.rb`):
+
+| Rebuilds the table when it runs | Rebuilds the table only when it is rolled back |
+| --- | --- |
+| `ChangeColumn`, `ChangeNull`, `ChangeDefault`, `RenameColumn`, `RemoveColumn`, `RemoveColumns`, `AddTimestamps`, `RemoveTimestamps`, `AddForeignKey` and `RemoveForeignKey` (on the table that holds the key), `AddCheckConstraint`, `RemoveCheckConstraint`, `AddReference` with a foreign key, `RemoveReference`, and the matching `ChangeTable` members | `AddColumn` (its rollback is `remove_column`), and `AddReference` without a foreign key |
+
+Most operations in the first column also rebuild the table when they are
+rolled back, because their inverse is in the same column. In a
+`Reversible(up, down)`, each list counts as written: `up` when the migration
+runs, `down` when it is rolled back. `AddIndex`, `RenameIndex`, `RenameTable`,
+and `CreateTable` do not rebuild a table.
+
+The hazard: `alter_table` turns foreign keys off with `PRAGMA foreign_keys =
+OFF`, but SQLite ignores that pragma inside a transaction, and Rails runs
+each migration inside one. When Rails drops the old table, SQLite runs the
+`ON DELETE` action of every foreign key that points at it:
+
+- `onDelete: Cascade` deletes every child row;
+- `onDelete: Nullify` sets the key column of every child row to NULL.
+
+`onDelete: Restrict` and a foreign key without an `ON DELETE` action keep the
+rows. The todoapp lost every todo this way: `fk_todos_users` had
+`onDelete: Cascade`, and the later `ChangeNull("users", "email", false)`
+rebuilt `users`.
+
+The compiler replays the foreign keys of all `@:railsMigration` classes in
+timestamp order and reports such a rebuild as warning `RHX2014`, at the
+operation that rebuilds the table:
+
+```text
+[RHX2014] @:railsMigration ChangeNull rebuilds table "users" on SQLite when it runs and when it is rolled back, and the foreign key todos.user_id (ON DELETE CASCADE, added by migrations.UpdateTodos) deletes every row of todos. ...
+```
+
+To fix it, do one of these:
+
+1. Remove `onDelete` from the foreign key, and declare `dependent: "destroy"`
+   on the `hasMany` association, so that Rails removes the child rows. The
+   todoapp does this. For a key that has already run, add a new migration
+   that removes the key and adds it back without `onDelete`.
+2. Add `disableDdlTransaction: true` to the migration that rebuilds the
+   table. The pragma then takes effect, and the rebuild keeps the rows. The
+   migration has no transaction, so a failure part-way leaves the earlier
+   steps applied.
+
+`-D reflaxe_ruby_strict_sqlite_cascade_rebuilds` makes the report an error.
+PostgreSQL and MySQL change a table in place, so an app that never runs its
+migrations on SQLite can turn the check off with
+`-D reflaxe_ruby_no_sqlite_migrations`.
+
+The check prefers silence to a false report: a removal clears every matching
+key of the table, `ExecuteSql` clears all keys, and a `Reference` whose target
+table Rails derives is matched only for a regular plural (`user` to `users`).
+
 ## Controller And HHX
 
 ```bash

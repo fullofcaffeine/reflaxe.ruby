@@ -198,6 +198,24 @@ source-checkout classpaths and macro wiring. See
   define it prints a warning, because an existing app can hold such a pair in
   migrations that have already run. A new migration that removes the keys and
   adds one back ends the report.
+- `reflaxe_ruby_strict_migration_tables`: in Rails mode, makes a misspelled
+  table name in a `@:railsMigration` without `models` or `knownModels` a
+  compile error (`RHX2013`). Such a migration has no table check, so the
+  compiler compares its table names with the tables of the `@:railsModel`
+  classes, the tables that Haxe migrations create, and the `externalTables`
+  entries, and reports a name that is one edit away from one of them, such as
+  `"userz"` for `"users"`. Without the define it prints a warning, because a
+  Rails-owned table can have such a name; list it in `externalTables`.
+- `reflaxe_ruby_strict_sqlite_cascade_rebuilds`: in Rails mode, makes a
+  migration operation that rebuilds a table on SQLite while an
+  `onDelete: Cascade` or `onDelete: Nullify` foreign key points at it a
+  compile error (`RHX2014`). Inside the migration transaction the rebuild
+  deletes or nullifies the child rows; see
+  [SQLite table rebuilds](railshx-generator-workflows.md#sqlite-table-rebuilds-and-on-delete-actions).
+  Without the define it prints a warning.
+- `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
+  app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
+  table in place.
 - `reflaxe_ruby_namespace_root=<Module>`: in pure Ruby output, declares every
   generated type, package module, and the `hxruby` runtime below one Ruby
   module, for example `MyLib::Main`, `MyLib::Std`, `MyLib::Haxe::Ds::StringMap`
