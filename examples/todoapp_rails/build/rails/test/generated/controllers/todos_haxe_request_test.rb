@@ -40,11 +40,7 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     get(self.completed_todos_path())
     assert_response(:ok)
     assert_equal("Completed todos: haxe completed route", response.body)
-    get(self.file_path(begin
-      this1 = nil
-      this1 = "docs/readme"
-      this1
-    end))
+    get(self.file_path("docs/readme"))
     assert_response(:ok)
     assert_equal("text/plain", response.media_type)
     assert_equal("RailsHx file route: docs/readme\n", response.body)

@@ -1,0 +1,118 @@
+package reflaxe.ruby.rails;
+
+#if (macro || reflaxe_runtime)
+import haxe.macro.Expr;
+import haxe.macro.Type;
+import reflaxe.data.ClassFuncData;
+import reflaxe.ruby.compiler.RubyMethodFields;
+import reflaxe.ruby.naming.RubyNaming;
+
+/**
+	Output-shape decisions for the class body of a `@:railsModel`.
+
+	Why: a generated model should read like a hand-written Rails model. Text
+	that only repeats what ActiveRecord already does (a forwarding
+	`initialize`, a `foreign_key:` that equals the derived one) is noise, and
+	text that documents the Haxe contract (the `# haxe column` lines) must be
+	accurate.
+
+	Rule: text is left out only when Rails behaves the same without it in every
+	app, whatever its configuration. A value that depends on app settings or
+	inflections (`self.table_name`, `optional: false` under
+	`belongs_to_required_by_default`) is kept. The module is pure: it reads
+	typed metadata and returns text, and `RubyCompiler` places that text.
+**/
+class RailsModelShape {
+	/**
+		The `initialize` text for a model constructor, or `null` to emit none.
+
+		ActiveRecord owns construction: `Todo.new(title: "x")`, `Todo.new(attrs)`,
+		and a block all reach `ActiveRecord::Core#initialize(attributes = nil)`,
+		and Ruby passes keywords to a method without keyword parameters as one
+		positional Hash. The constructor that Haxe adds (it only calls `super`)
+		therefore needs no Ruby method. Any other constructor body is not
+		emitted either, because ActiveRecord also builds loaded rows without
+		calling `initialize`. That case keeps the forwarding method, and its
+		comment says why the body is missing.
+	**/
+	public static function constructor(field:ClassFuncData):Null<String> {
+		if (RubyMethodFields.onlyForwardsToSuper(field)) {
+			return null;
+		}
+		return "# ActiveRecord builds model instances itself (loaded rows skip initialize), so the Haxe\n"
+			+ "# constructor body is not emitted; this method only passes the arguments to ActiveRecord.\n"
+			+ "def initialize(*args, **kwargs)\n  args = args + [kwargs] unless kwargs.empty?\n  super(*args)\nend";
+	}
+
+	/**
+		The Haxe type of a model column, as the `# haxe column` comment shows it.
+
+		The comment documents the Haxe contract of the column, so it keeps type
+		parameters: `Null<String>`, not `Null`.
+	**/
+	public static function columnTypeLabel(type:Type):String {
+		function withParams(name:String, params:Array<Type>):String {
+			return params.length == 0 ? name : name + "<" + [for (param in params) columnTypeLabel(param)].join(", ") + ">";
+		}
+		return switch (type) {
+			case TAbstract(ref, params): withParams(ref.get().name, params);
+			case TInst(ref, params): withParams(ref.get().name, params);
+			case TEnum(ref, params): withParams(ref.get().name, params);
+			case TType(ref, params): withParams(ref.get().name, params);
+			case TLazy(lazy): columnTypeLabel(lazy());
+			case TDynamic(_): "Dynamic";
+			case TFun(_, _): "Function";
+			case TAnonymous(_): "Anonymous";
+			case TMono(_): "Unknown";
+		}
+	}
+
+	/**
+		The foreign key that Rails derives for `belongs_to :association` of
+		`model`, or `null` when the compiler cannot be sure of it.
+
+		Rails derives `"#{name}_id"` for every `belongs_to`
+		(`AssociationReflection#derive_foreign_key`), with no app setting or
+		inflection involved. One model-level call changes that: after
+		`query_constraints`, Rails derives a composite key instead. A model that
+		names `query_constraints` through `@:railsClassMacro`, or that mixes in a
+		Ruby module that could call it, gets `null`, so its explicit
+		`foreign_key:` stays.
+	**/
+	public static function derivedBelongsToForeignKey(model:ClassType, association:String):Null<String> {
+		for (metaName in [":rubyInclude", ":rubyPrepend", ":rubyExtend"]) {
+			if (model.meta.has(metaName)) {
+				return null;
+			}
+		}
+		for (entry in model.meta.extract(":railsClassMacro")) {
+			if (entry.params == null || entry.params.length == 0) {
+				continue;
+			}
+			switch (entry.params[0].expr) {
+				case EConst(CString("query_constraints", _)):
+					return null;
+				case EConst(CString(_, _)):
+				case _:
+					return null;
+			}
+		}
+		return RubyNaming.toMethodName(association) + "_id";
+	}
+
+	/**
+		Whether association option `name: value` is a `foreignKey` that equals
+		`derived` (from `derivedBelongsToForeignKey`), so Rails needs no
+		`foreign_key:` for it. Only a String literal can be compared.
+	**/
+	public static function isDerivedForeignKey(name:String, value:Expr, derived:Null<String>):Bool {
+		if (derived == null || name != "foreignKey") {
+			return false;
+		}
+		return switch (value.expr) {
+			case EConst(CString(key, _)): RubyNaming.toMethodName(key) == derived;
+			case _: false;
+		}
+	}
+}
+#end

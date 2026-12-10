@@ -7,8 +7,4 @@ class Billing::Invoice < ApplicationRecord
   # haxe column number: String
   # haxe column settled: Bool
   validates :number, presence: true
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
 end

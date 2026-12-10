@@ -4,10 +4,10 @@
 
 Rails.application.routes.draw do
   namespace :admin do
-    resources :reports, controller: "reports", only: [:index]
+    resources :reports, only: [:index]
   end
   namespace :billing do
-    resources :invoices, controller: "invoices", only: [:index, :new, :create] do
+    resources :invoices, only: [:index, :new, :create] do
       member do
         patch "settle", to: "invoices#settle", as: :settle
       end

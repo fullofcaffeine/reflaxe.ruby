@@ -261,7 +261,7 @@ Emitted `config/routes.rb` (trimmed):
 
 ```ruby
 root "todos#index"
-resources :todos, controller: "todos", only: [:index, :create] do
+resources :todos, only: [:index, :create] do
   member do
     patch "complete", to: "todos#complete"
   end
@@ -737,10 +737,10 @@ remain consumable by Ruby-owned code.
 
 Recognizable does not mean identical to hand-written code. The generated
 `todo.rb` of the reference app is an ordinary `ApplicationRecord` subclass with
-`belongs_to`, `validates`, and `before_validation`. It also has an
-`initialize(*args, **kwargs)` override, methods defined with empty
-parentheses, `if (self.title != nil)`, an explicit `return`, and
-`# haxe column` comments. The accurate words are "readable and Rails-shaped".
+`belongs_to`, `validates`, and `before_validation`. It also has methods
+defined with empty parentheses, `if (self.title != nil)`, an explicit
+`return`, and `# haxe column` comments. The accurate words are "readable and
+Rails-shaped".
 
 “Ordinary Ruby” does not promise zero support code in every program. Some Haxe
 semantics need small, versioned `hxruby` helpers. Those helpers are explicit,
@@ -842,8 +842,7 @@ facts.
   The `hxruby` runtime helpers are about 1,470 lines of Ruby.
 - **Generated code is not hand-written code.** It is readable and
   Rails-shaped, but you will see explicit `self.`, `return`, method
-  parentheses, `# haxe column` comments, and an `initialize` override in
-  models.
+  parentheses, and `# haxe column` comments in models.
 - **Verified platform.** CI verifies Ubuntu 24.04 on x86_64, MRI Ruby 3.3,
   3.4, and 4.0, Rails 8.1.4.1, SQLite, and Chromium. Development on macOS
   works in practice, but no CI lane proves it. Windows, ARM Linux, PostgreSQL,

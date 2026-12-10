@@ -26,7 +26,9 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 	local (an object or array literal, a call), and adds casts where the box
 	type differs. Each shape evaluates `value` once and returns it, so the
 	compiler may emit `value` alone: a keyword argument stays a Ruby literal and
-	a Rails locals object keeps its symbol keys.
+	a Rails locals object keeps its symbol keys. Every block in value position
+	gets the same treatment, so an argument such as `Routes.filePath("a")`
+	prints as `file_path("a")`, not as a `begin this1 = nil ... end` block.
 
 	`value` recognizes only these exact shapes: the bound local and the box
 	must not be read anywhere else, and the box must start as nothing or
@@ -69,10 +71,9 @@ class RubyIdentityCarrier {
 		The value of `{ var v = value; v; }`, the block an inline `@:to`
 		conversion leaves when its receiver is not a local, or `null`.
 
-		The compiler also applies this one shape to every block in value
-		position: binding a fresh local and returning it is `value` evaluated
-		once. A local named function is the exception, because its body can
-		call itself through the local, so it keeps its block.
+		Binding a fresh local and returning it is `value` evaluated once. A
+		local named function is the exception, because its body can call itself
+		through the local, so it keeps its block.
 	**/
 	public static function boundValue(expr:TypedExpr):Null<TypedExpr> {
 		return switch (unwrapTypedExpr(expr).expr) {

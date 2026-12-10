@@ -1,8 +1,10 @@
 package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Type.TypedExpr;
 import reflaxe.data.ClassFuncData;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 
 using reflaxe.helpers.ClassFieldHelper;
 
@@ -30,6 +32,47 @@ class RubyMethodFields {
 	/** True for the constructor of the class; false for a method that `@:native` renamed to `new`. **/
 	public static function isHaxeConstructor(field:ClassFuncData):Bool {
 		return !field.isStatic && field.field.getHaxeName() == "new";
+	}
+
+	/**
+		True when a constructor only passes its own arguments, in order, to the
+		superclass constructor (`super(a, b)`), or has an empty body.
+
+		Haxe gives a class without a constructor one that calls `super` with the
+		same arguments, and it moves instance field initializers into the
+		constructor. So a constructor that passes this test has nothing of its
+		own to run. A Rails model uses it to leave `initialize` to ActiveRecord.
+	**/
+	public static function onlyForwardsToSuper(field:ClassFuncData):Bool {
+		if (field.expr == null) {
+			return true;
+		}
+		var statements = switch (unwrapTypedExpr(field.expr).expr) {
+			case TBlock(exprs): exprs;
+			case _: [field.expr];
+		}
+		return switch (statements.map(unwrapTypedExpr)) {
+			case []: true;
+			case [{expr: TCall({expr: TConst(TSuper)}, params)}]: forwardsArgs(params, field);
+			case _: false;
+		}
+	}
+
+	static function forwardsArgs(params:Array<TypedExpr>, field:ClassFuncData):Bool {
+		if (params.length != field.args.length) {
+			return false;
+		}
+		for (index in 0...params.length) {
+			var arg = field.args[index].tvar;
+			var forwarded = switch (unwrapTypedExpr(params[index]).expr) {
+				case TLocal(local): arg != null && local.id == arg.id;
+				case _: false;
+			}
+			if (!forwarded) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

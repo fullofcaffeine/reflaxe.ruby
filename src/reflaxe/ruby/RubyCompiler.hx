@@ -51,6 +51,7 @@ import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
 import reflaxe.ruby.compiler.RubyIdentityCarrier;
+import reflaxe.ruby.compiler.RubyLocalDeclarations;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyKernelCallLowering;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
@@ -83,6 +84,7 @@ import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
+import reflaxe.ruby.rails.RailsModelShape;
 import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
@@ -453,6 +455,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		setRubyOutputPathForClass(classType);
 		RubyMemberNames.validate(classType);
+		// Framework requires below are no-ops in a booted Rails app, but they stay: `run.rb`, the runtime lanes,
+		// and scripts load a generated artifact directly, and a mailer, job, or channel names its framework base class.
 		if (hasMeta(classType.meta, ":railsModel")) {
 			requireRegistry.addRequire("active_record");
 			moduleRequires.addRequire("active_record");
@@ -1162,9 +1166,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return entry;
 	}
 
-	static function compileRailsModelMethod(field:ClassFuncData, classType:ClassType):RubyStatement {
+	/** A model leaves `initialize` to ActiveRecord; `RailsModelShape.constructor` owns the rule. **/
+	static function compileRailsModelMethod(field:ClassFuncData, classType:ClassType):Null<RubyStatement> {
 		if (RubyMethodFields.isHaxeConstructor(field)) {
-			return RubyRawStatement("def initialize(*args, **kwargs)\n  args = args + [kwargs] unless kwargs.empty?\n  super(*args)\nend");
+			var text = RailsModelShape.constructor(field);
+			return text == null ? null : RubyRawStatement(text);
 		}
 		return compileMethod(field, classType);
 	}
@@ -1936,7 +1942,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (hasMeta(field.field.meta, ":belongsTo")) {
 				body.push("belongs_to :"
 					+ RubyNaming.toMethodName(field.field.name)
-					+ railsAssociationOptionsSuffix(field.field.meta, ":belongsTo", field.field.type));
+					+ railsAssociationOptionsSuffix(field.field.meta, ":belongsTo", field.field.type,
+						RailsModelShape.derivedBelongsToForeignKey(classType, field.field.name)));
 			}
 			if (hasMeta(field.field.meta, ":hasMany")) {
 				body.push("has_many :"
@@ -1970,7 +1977,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		for (field in varFields) {
 			if (hasMeta(field.field.meta, ":railsColumn")) {
-				body.push("# haxe column " + RubyNaming.toMethodName(field.field.name) + ": " + typeLabel(field.field.type));
+				body.push("# haxe column " + RubyNaming.toMethodName(field.field.name) + ": " + RailsModelShape.columnTypeLabel(field.field.type));
 			}
 		}
 		for (field in varFields) {
@@ -1993,7 +2000,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (hasMeta(field.field.meta, ":railsScope") || hasMeta(field.field.meta, ":railsDefaultScope")) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileRailsModelMethod(field, classType)]));
+			var method = compileRailsModelMethod(field, classType);
+			if (method != null) {
+				body = body.concat(renderStatements([method]));
+			}
 		}
 		body = body.concat(staticLines.afterMethods);
 		if (body.length == 0) {
@@ -2142,7 +2152,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (index in 0...exprs.length) {
 			RubyStringConcatSemantics.declare(exprs, index);
 			RubyDynamicValueSemantics.declare(exprs[index]);
-			out.push(RubyArrayLoopLowering.statement(exprs, index, arrayLoops) ?? compileStatement(exprs[index]));
+			var loop = RubyArrayLoopLowering.statement(exprs, index, arrayLoops);
+			// `var a; a = x;` needs no `a = nil` line (RubyLocalDeclarations); the name is still reserved here.
+			var skipped = loop == null ? RubyLocalDeclarations.overwrittenBeforeUse(exprs, index) : null;
+			if (skipped != null) {
+				localName(skipped);
+				continue;
+			}
+			out.push(loop ?? compileStatement(exprs[index]));
 		}
 		return normalizeRubyStatements(out);
 	}
@@ -2307,8 +2324,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				} else {
 					RubyCall(receiver, "new", [for (param in params) compileExpr(param)]);
 				}
-			case TBlock(_) if (RubyIdentityCarrier.boundValue(expr) != null):
-				compileExpr(RubyIdentityCarrier.boundValue(expr));
+			case TBlock(_) if (RubyIdentityCarrier.value(expr) != null):
+				compileExpr(RubyIdentityCarrier.value(expr));
 			case TBlock(exprs):
 				RubyArrayLoopLowering.mapValue(exprs, arrayLoops) ?? RubyBegin(compileBlockValue(exprs));
 			case TIf(cond, eThen, eElse):
@@ -8593,11 +8610,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return [metadataValueCode(entries[0].params[0])].concat(entries[0].params.length > 1 ? metadataObjectOptions(entries[0].params[1]) : []).join(", ");
 	}
 
-	static function railsAssociationOptionsSuffix(meta:Null<haxe.macro.Type.MetaAccess>, name:String, type:Type):String {
+	/** `derivedForeignKey` is the key Rails derives itself; an equal `foreignKey` option is not printed. **/
+	static function railsAssociationOptionsSuffix(meta:Null<haxe.macro.Type.MetaAccess>, name:String, type:Type, ?derivedForeignKey:String):String {
 		var entries = meta == null || meta.extract == null ? [] : meta.extract(name);
 		var options = entries.length == 0
 			|| entries[0].params == null
-			|| entries[0].params.length == 0 ? [] : railsAssociationOptions(entries[0].params[0]);
+			|| entries[0].params.length == 0 ? [] : railsAssociationOptions(entries[0].params[0], derivedForeignKey);
 		var target = activeBuildContext.usesRailsNativeLayout() ? RailsArtifactNamespace.associationClassName(type, options) : null;
 		if (target != null) {
 			options.push("class_name: " + quoteRubyStringForCode(target));
@@ -8605,10 +8623,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return options.length == 0 ? "" : ", " + options.join(", ");
 	}
 
-	static function railsAssociationOptions(expr:haxe.macro.Expr):Array<String> {
+	static function railsAssociationOptions(expr:haxe.macro.Expr, ?derivedForeignKey:String):Array<String> {
 		return switch (expr.expr) {
 			case EObjectDecl(fields):
-				[for (field in fields) railsAssociationOption(field.field, field.expr)];
+				[
+					for (field in fields)
+						if (!RailsModelShape.isDerivedForeignKey(field.field, field.expr, derivedForeignKey)) railsAssociationOption(field.field, field.expr)
+				];
 			case _:
 				[];
 		}
