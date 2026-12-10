@@ -187,7 +187,7 @@ extraction targets. That is the opposite of the order in
 | --- | --- | --- | --- |
 | ARCH-8 | P2 | Extract by measured coupling, starting with migrations and routes. | `0yfx.1` |
 | ARCH-10 | P2 | Add declaration AST nodes; validate once per file, read-only. | `0yfx.2` |
-| ARCH-6 (wider) | P2 | Replace the 40-matcher special-call chain with a dispatch table. | `0yfx.3` |
+| ARCH-6 (wider) | P2 | Replace the 40-matcher special-call chain with a dispatch table. Update (2026-12-10): done in `RubySpecialCalls`, a table keyed by the callee's owner path and field name that keeps the order of the old chain (29 matchers and a final `switch`). Output stayed byte-identical over the snapshot, example, differential, todoapp, and gate outputs. The String chain was already linear after `o91i.1`; the review missed one more exponential case. The Array matcher lowered its receiver before it checked the member name, and `compileExpr` offered every call to the chain twice, so a chain of calls that no matcher claims (`a.pop().pop()` on a nested Array) lowered its receiver 3^n times: 12 links took 179 s and now take 1.3 s. The new `array_call_chain` snapshot case guards it. Ordinary builds did not change measurably (todoapp 3.0 s against 2.9 s). | `0yfx.3` |
 | ARCH-9 | P2 | Remove the template `__hx<N>` regex strip and the printed-`begin` peephole. | `0yfx.4` |
 | ARCH-11 | P3 | Replace eleven statics with a lowering context (warm builds were byte-identical, so this is not a live bug). | `0yfx.5` |
 | ARCH-13 | P3 | Stale size numbers and guard ceilings. | `0yfx.6` |

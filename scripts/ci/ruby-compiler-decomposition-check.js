@@ -17,6 +17,7 @@ const staticInitOrderPath = join(root, "src", "reflaxe", "ruby", "compiler", "Ru
 const stringLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringLowering.hx");
 const stringConcatSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringConcatSemantics.hx");
 const reflectiveFieldSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReflectiveFieldSemantics.hx");
+const specialCallsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubySpecialCalls.hx");
 const railsCallArgumentPlanPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsCallArgumentPlan.hx");
 const railsActiveRecordResultLoweringPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsActiveRecordResultLowering.hx");
 const railsStaticReferenceLoweringPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsStaticReferenceLowering.hx");
@@ -28,8 +29,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 9539;
-const MAX_ROOT_FUNCTIONS = 570;
+const MAX_ROOT_LINES = 9151;
+const MAX_ROOT_FUNCTIONS = 558;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This
@@ -62,9 +63,18 @@ const requiredServices = [
 
 const forbiddenMovedFunctions = [
   "appendRailsCreateTableMigration",
+  "compileArrayCall",
+  "compileNativeArrayTransform",
+  "compileReflectCall",
+  "compileRubyStringify",
+  "compileStringCall",
+  "compileStringStaticCall",
+  "fieldAccessRawName",
   "fullTypeName",
   "hasMeta",
   "invalidRailsRouteDecl",
+  "isIdentifierCallee",
+  "isPrivateImplementationPackPart",
   "isRailsCableConnectionDeclMarker",
   "isRailsCableConnectionInternalField",
   "isRailsControllerLifecycleField",
@@ -74,14 +84,15 @@ const forbiddenMovedFunctions = [
   "isRubyBangOrPredicateMethodName",
   "isRubyIdentPart",
   "isRubyIdentStart",
+  "isRubyInjectionCallee",
   "isSimpleRubySymbol",
-  "isPrivateImplementationPackPart",
+  "isStringFieldAccess",
   "isSupportedRailsControllerFilter",
-  "metaStringParam",
-  "metaStringValue",
   "metadataBoolLiteral",
   "metadataStringArray",
   "metadataStringLiteral",
+  "metaStringParam",
+  "metaStringValue",
   "normalizeRailsMailerPreviewPath",
   "normalizeRailsTestPath",
   "privateImplementationOwnerIsClass",
@@ -134,11 +145,11 @@ const forbiddenMovedFunctions = [
   "railsRouteDecl",
   "railsRouteDecls",
   "railsRouteLine",
+  "railsRoutesField",
   "railsRouteString",
   "railsRouteStringAllowEmpty",
   "railsRouteStringArray",
   "railsRouteTarget",
-  "railsRoutesField",
   "railsSpecOutputPath",
   "railsTestAdapter",
   "railsTestArtifactLines",
@@ -146,6 +157,9 @@ const forbiddenMovedFunctions = [
   "railsTestRSpecType",
   "railsTestSuperclass",
   "registerRailsMigration",
+  "rubyStringToolsHex",
+  "rubyStringToolsHtmlEscape",
+  "rubyStringToolsReplace",
   "rubySymbolLiteral",
   "staticCallInfo",
   "typedBoolLiteral",
@@ -246,6 +260,34 @@ for (const expected of ["class RubyStringLowering", "public static function html
 if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(stringLowering) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(stringLowering)) {
   fail("RubyStringLowering introduced an unsafe broad type or raw/print boundary");
 }
+// The special-call table owns which matcher may lower a call. It keeps the
+// matcher order of the old chain, receives every RubyCompiler entry point and
+// RailsHx matcher as a function value, and owns the core Std/Reflect/Sys/
+// StringTools, String, and Array call lowerings.
+if (!existsSync(specialCallsPath)) {
+  fail("required special-call compiler service is missing: " + relative(root, specialCallsPath));
+}
+const specialCalls = readFileSync(specialCallsPath, "utf8");
+if (specialCalls.includes("reflaxe.ruby.RubyCompiler") || /^\s*import\s+reflaxe\.ruby\.rails\./m.test(specialCalls)) {
+  fail("RubySpecialCalls depends on RubyCompiler or a Rails service; it must receive them as function values");
+}
+for (const expected of [
+  "class RubySpecialCalls",
+  "enum RubySpecialCallKey",
+  "typedef RubySpecialCallHost",
+  "typedef RubySpecialCallMatchers",
+  "public function lower(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr>",
+  "candidates.sort((left, right) -> left - right);",
+  "RubyStringLowering.htmlEscape(host.compileParam(params, 0),",
+  "function compileStdStaticCall(info:RubyStaticCallInfo, params:Array<TypedExpr>):Null<RubyExpr>",
+  "function compileArrayCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr>",
+  "function compileStringCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr>",
+]) {
+  if (!specialCalls.includes(expected)) fail(`RubySpecialCalls is missing owned special-call contract: ${expected}`);
+}
+if (/\b(?:Dynamic|Any|cast)\b/.test(specialCalls) || /\bReflect\s*\./.test(specialCalls) || /\bstatic var\b/.test(specialCalls)) {
+  fail("RubySpecialCalls introduced an unsafe broad type or static mutable state");
+}
 const reflectiveFieldSemantics = readFileSync(reflectiveFieldSemanticsPath, "utf8");
 const railsCallArgumentPlan = readFileSync(railsCallArgumentPlanPath, "utf8");
 const railsActiveRecordResultLowering = readFileSync(railsActiveRecordResultLoweringPath, "utf8");
@@ -331,8 +373,9 @@ for (const expected of [
   "RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam)",
   "RubyStringConcatSemantics.declare(exprs, index);",
   "RubyStringConcatSemantics.reset();",
-  "import reflaxe.ruby.compiler.RubyStringLowering;",
-  "RubyStringLowering.htmlEscape(compileParam(params, 0),",
+  "import reflaxe.ruby.compiler.RubySpecialCalls;",
+  "static final specialCalls = new RubySpecialCalls({",
+  "return specialCalls.lower(callee, params);",
   "RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access))",
   "RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,",
   "import reflaxe.ruby.compiler.RubyStaticInitOrder;",
@@ -606,6 +649,7 @@ for (const [label, path, contract] of [
       "public static function metaStringParam(meta:Null<haxe.macro.Type.MetaAccess>, name:String, index:Int):Null<String>",
       "public static function fullTypeName(pack:Array<String>, name:String):String",
       "public static function staticCallInfo(callee:TypedExpr):Null<{owner:String, name:String}>",
+      "public static function fieldAccessRawName(access:haxe.macro.Type.FieldAccess):String",
     ],
   ],
   [
@@ -628,7 +672,7 @@ for (const [label, path, contract] of [
 // A Rails service must import the shared helpers instead of keeping a copy.
 for (const path of haxeFiles(railsRoot)) {
   const source = readFileSync(path, "utf8");
-  if (/static function (?:unwrap|unwrapTypedExpr|typedStringLiteral|metadataStringLiteral|metadataStringParam|metaStringParam|hasMeta)\(/.test(source)
+  if (/static function (?:unwrap|unwrapTypedExpr|typedStringLiteral|metadataStringLiteral|metadataStringParam|metaStringParam|hasMeta|fieldAccessRawName)\(/.test(source)
     || /static function fullTypeName\(pack:/.test(source)) {
     fail(`${relative(root, path)} keeps a private copy of a RubyMetadataLiterals helper; import the shared one`);
   }
@@ -716,6 +760,7 @@ for (const expected of [
   "RailsControllerLifecycle",
   "RailsJobLifecycle",
   "RubyMetadataLiterals",
+  "RubySpecialCalls",
   "RubySymbolLiteral",
   "RailsMailerPreviewArtifacts",
   "RailsMigrationsCompiler",

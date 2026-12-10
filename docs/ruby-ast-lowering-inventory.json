@@ -1030,22 +1030,13 @@
       "snippet": "RubyRawExpr(printInlineExpr(params[0]));"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveStorageCall::RubyRawExpr::f7ea7c9c5b::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveStorageAttachmentCall::RubyRawExpr::d24b5fe198::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveStorageCall",
+      "function": "compileActiveStorageAttachmentCall",
       "token": "RubyRawExpr",
       "occurrence": 1,
       "category": "validated-framework-artifact",
-      "snippet": "RubyCall(receiver, \"attach\", [RubyRawExpr(printActiveStorageAttachableValue(params[1]))]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveStorageStaticCall::RubyRawExpr::981ea72242::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveStorageStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyCall(receiver, \"attach\", [RubyRawExpr(printActiveStorageAttachableValue(params[2]))]);"
+      "snippet": "[RubyRawExpr(printActiveStorageAttachableValue(attachable))]) : RubyCall(receiver, name == \"attached\" ? \"attached?\" : \"purge\", []);"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveSupportNotificationPayloadField::RubyRawExpr::30eea1f659::1",
@@ -1091,24 +1082,6 @@
       "occurrence": 1,
       "category": "validated-framework-artifact",
       "snippet": "RubyRawExpr(\"ActiveSupport::Notifications.unsubscribe(\" + printParam(params, 0) + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileArrayCall::RubyRawExpr::6d79f370ae::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileArrayCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"(\" + printInlineExpr(target) + \".reverse!; nil)\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileArrayCall::printInlineExpr::6d79f370ae::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileArrayCall",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(\"(\" + printInlineExpr(target) + \".reverse!; nil)\");"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileClassImpl::RubyRawStatement::efaefc7805::1",
@@ -1397,78 +1370,6 @@
       "occurrence": 1,
       "category": "print-reembed-debt",
       "snippet": "return printInlineExpr(params[index + 1]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileSpecialCall::RubyRawExpr::e4d8c0c4bd::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileSpecialCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"ARGV\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileSpecialCall::RubyRawExpr::35f67e0222::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileSpecialCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"Dir.chdir(\" + printParam(params, 0) + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileSpecialCall::RubyRawExpr::0042eb183b::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileSpecialCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"Dir.pwd\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileSpecialCall::RubyRawExpr::be7b438da9::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileSpecialCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"ENV[\" + printParam(params, 0) + \"] = \" + printParam(params, 1));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileSpecialCall::RubyRawExpr::812717bb16::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileSpecialCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"ENV[\" + printParam(params, 0) + \"]\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileSpecialCall::RubyRawExpr::67ed423eff::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileSpecialCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"Time.now.to_f\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileSpecialCall::RubyRawExpr::4c14670bc0::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileSpecialCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(printParam(params, 0)"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileStringStaticCall::RubyRawExpr::af4033ee47::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileStringStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"(\" + printParam(params, 0) + \").chr(Encoding::UTF_8)\");"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileTurboStreamBroadcastCall::RubyRawExpr::63219f25a5::1",
@@ -1993,24 +1894,6 @@
       "snippet": "return [for (line in rubyExtensionLines(meta, owner)) RubyRawStatement(line)];"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::rubyStringToolsHex::RubyRawExpr::0c72db01cc::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "rubyStringToolsHex",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "return RubyRawExpr(\"(->(value, digits) { out = (value.to_i & 0xffffffff).to_s(16).upcase; digits.nil? ? out : out.rjust(digits.to_i, '0') }).call(\""
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::rubyStringToolsReplace::RubyRawExpr::3f3506dfb5::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "rubyStringToolsReplace",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"(->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call(\""
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::turboStreamLocals::printInlineExpr::53a79bd6cc::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "turboStreamLocals",
@@ -2119,6 +2002,114 @@
       "snippet": "case RubyNoop | RubyComment(_) | RubyRawStatement(_):"
     },
     {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileArrayCall::RubyRawExpr::9b7380eb85::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileArrayCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "return RubyRawExpr(\"(\" + host.printInlineExpr(target) + \".reverse!; nil)\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileArrayCall::printInlineExpr::9b7380eb85::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileArrayCall",
+      "token": "printInlineExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "return RubyRawExpr(\"(\" + host.printInlineExpr(target) + \".reverse!; nil)\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStdStaticCall::RubyRawExpr::e4d8c0c4bd::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileStdStaticCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"ARGV\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStdStaticCall::RubyRawExpr::4fc8ca239d::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileStdStaticCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"Dir.chdir(\" + host.printParam(params, 0) + \")\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStdStaticCall::RubyRawExpr::0042eb183b::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileStdStaticCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"Dir.pwd\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStdStaticCall::RubyRawExpr::1f30666fca::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileStdStaticCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"ENV[\" + host.printParam(params, 0) + \"] = \" + host.printParam(params, 1));"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStdStaticCall::RubyRawExpr::ed67004c4d::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileStdStaticCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"ENV[\" + host.printParam(params, 0) + \"]\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStdStaticCall::RubyRawExpr::67ed423eff::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileStdStaticCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"Time.now.to_f\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStdStaticCall::RubyRawExpr::f0d21477a7::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileStdStaticCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(host.printParam(params, 0)"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStringStaticCall::RubyRawExpr::3e5fee974a::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "compileStringStaticCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"(\" + host.printParam(params, 0) + \").chr(Encoding::UTF_8)\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::rubyStringToolsHex::RubyRawExpr::0c72db01cc::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "rubyStringToolsHex",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "return RubyRawExpr(\"(->(value, digits) { out = (value.to_i & 0xffffffff).to_s(16).upcase; digits.nil? ? out : out.rjust(digits.to_i, '0') }).call(\""
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::rubyStringToolsReplace::RubyRawExpr::3f3506dfb5::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "rubyStringToolsReplace",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"(->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call(\""
+    },
+    {
       "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::finishPreludes::RubyRawStatement::d1d917fa7b::1",
       "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
       "function": "finishPreludes",
@@ -2218,13 +2209,13 @@
       "snippet": "RubyRawExpr(\"assert_no_difference(\" + renderers.renderRubyProc(params[0]) + \") \" + renderers.renderRubyBlock(params[1]));"
     },
     {
-      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileMinitest::RubyRawExpr::8086b171f0::1",
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileMinitest::RubyRawExpr::99da9c13f9::1",
       "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
       "function": "compileMinitest",
       "token": "RubyRawExpr",
       "occurrence": 1,
       "category": "validated-framework-artifact",
-      "snippet": "status == null ? RubyCall(null, \"assert_response\", args) : RubyCall(null, \"assert_response\", [RubyRawExpr(status)]);"
+      "snippet": "status == null ? RubyCall(null, \"assert_response\", minitestArgs(params, renderers)) : RubyCall(null, \"assert_response\", [RubyRawExpr(status)]);"
     },
     {
       "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileMinitest::printInlineExpr::bc4c9989cc::1",

@@ -63,6 +63,7 @@ import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyTypeShells;
 import reflaxe.ruby.compiler.RubyStaticInitOrder;
 import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam;
@@ -72,8 +73,8 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
+import reflaxe.ruby.compiler.RubySpecialCalls;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
-import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.compiler.RubySuperCallLowering;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
@@ -2337,8 +2338,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				// Ruby evaluates that receiver before arguments, preserving Haxe order.
 				compileFunctionValueCall(callee, params);
 			case TCall(callee = {expr: TField(target, access)}, params):
-				var special = compileSpecialCall({expr: TField(target, access), t: expr.t, pos: expr.pos}, params);
-				special != null ? special : RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,
+				// `compileSpecialExpr` at the top of this function has already offered this call to the special-call table.
+				RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,
 					params) : RubyCall(compileExpr(target), fieldAccessName(access), [for (param in params) compileExpr(param)]);
 			case TCall({expr: TConst(TSuper)}, params):
 				RubyCall(null, "super", [for (param in params) compileExpr(param)]);
@@ -2808,229 +2809,60 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
+	/**
+		The special-call table (`RubySpecialCalls`): which matcher may lower a
+		call, keyed by the callee's owner and field name. The matchers that stay
+		here are reached only through a key in that table, so a new case needs a
+		new key there.
+	**/
+	static final specialCalls = new RubySpecialCalls({
+		compileExpr: compileExpr,
+		compileParam: compileParam,
+		printParam: printParam,
+		printInlineExpr: printInlineExpr,
+		compileRubyStringifyParam: compileRubyStringifyParam,
+		compileTypeCheckParam: compileTypeCheckParam,
+		compileRubySymbol: compileRubySymbol,
+		hxrubyCall: hxrubyCall,
+		markCoreRuntimeUse: markCoreRuntimeUse,
+		allocateSyntheticLocalName: allocateSyntheticLocalName,
+		compileRubyBlockNode: compileRubyBlockNode,
+		isStringExpr: isStringExpr,
+		isArrayReceiverFieldAccess: isArrayReceiverFieldAccess,
+		fieldAccessName: fieldAccessName,
+		isPortable: () -> activeBuildContext.isPortable(),
+		shadowedKernelNames: () -> shadowedKernelNames
+	}, {
+		rubyInjection: compileRubyInjection,
+		rubyExtensionExpr: compileRubyExtensionExpr,
+		rubyPatch: compileRubyPatchCall,
+		activeRecordRelation: compileActiveRecordRelationCall,
+		activeRecordProjection: compileActiveRecordProjectionStaticCall,
+		activeRecordGroup: compileActiveRecordGroupStaticCall,
+		activeRecordSql: compileActiveRecordSqlStaticCall,
+		actionControllerStore: compileActionControllerStoreCall,
+		actionControllerParams: compileActionControllerParamsCall,
+		actionControllerParamsRuntime: compileActionControllerParamsRuntimeCall,
+		actionControllerResponse: compileActionControllerResponseCall,
+		activeStorage: compileActiveStorageCall,
+		actionCable: compileActionCableCall,
+		actionMailer: compileActionMailerCall,
+		railsTestAssertion: compileRailsTestAssertionCall,
+		railsTestRequest: compileRailsTestRequestCall,
+		railsTestRequestParams: compileRailsTestRequestParamsCall,
+		railsTestDeclarationOutsideTests: RailsTestAssertionLowering.declarationOutsideTests,
+		actionCableStatic: compileActionCableStaticCall,
+		turboStreams: compileTurboStreamsCall,
+		activeSupportNotifications: compileActiveSupportNotificationsCall,
+		activeStorageStatic: compileActiveStorageStaticCall,
+		activeJobStatic: compileActiveJobStaticCall,
+		actionMailerStatic: compileActionMailerStaticCall,
+		railsPermitSpecField: compileRailsPermitSpecField,
+		railsPermitSpecNested: compileRailsPermitSpecNested
+	});
+
 	static function compileSpecialCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
-		var injected = compileRubyInjection(callee, params);
-		if (injected != null) {
-			return injected;
-		}
-		var extensionExpr = compileRubyExtensionExpr(callee, params);
-		if (extensionExpr != null) {
-			return extensionExpr;
-		}
-		var rubyPatchCall = compileRubyPatchCall(callee, params);
-		if (rubyPatchCall != null) {
-			return rubyPatchCall;
-		}
-		if (isIdentifierCallee(callee, "__is__")) {
-			return hxrubyCall(RubyRuntimeHelper.IsOfType, [compileParam(params, 0), compileParam(params, 1)]);
-		}
-		var activeRecordCall = compileActiveRecordRelationCall(callee, params);
-		if (activeRecordCall != null) {
-			return activeRecordCall;
-		}
-		var activeRecordProjectionCall = compileActiveRecordProjectionStaticCall(callee, params);
-		if (activeRecordProjectionCall != null) {
-			return activeRecordProjectionCall;
-		}
-		var activeRecordGroupCall = compileActiveRecordGroupStaticCall(callee, params);
-		if (activeRecordGroupCall != null) {
-			return activeRecordGroupCall;
-		}
-		var activeRecordSqlCall = compileActiveRecordSqlStaticCall(callee, params);
-		if (activeRecordSqlCall != null) {
-			return activeRecordSqlCall;
-		}
-		var stringCall = compileStringCall(callee, params);
-		if (stringCall != null) {
-			return stringCall;
-		}
-		var arrayCall = compileArrayCall(callee, params);
-		if (arrayCall != null) {
-			return arrayCall;
-		}
-		var actionControllerStoreCall = compileActionControllerStoreCall(callee, params);
-		if (actionControllerStoreCall != null) {
-			return actionControllerStoreCall;
-		}
-		var actionControllerParamsCall = compileActionControllerParamsCall(callee, params);
-		if (actionControllerParamsCall != null) {
-			return actionControllerParamsCall;
-		}
-		var actionControllerParamsRuntimeCall = compileActionControllerParamsRuntimeCall(callee, params);
-		if (actionControllerParamsRuntimeCall != null) {
-			return actionControllerParamsRuntimeCall;
-		}
-		var actionControllerResponseCall = compileActionControllerResponseCall(callee, params);
-		if (actionControllerResponseCall != null) {
-			return actionControllerResponseCall;
-		}
-		var activeStorageCall = compileActiveStorageCall(callee, params);
-		if (activeStorageCall != null) {
-			return activeStorageCall;
-		}
-		var actionCableCall = compileActionCableCall(callee, params);
-		if (actionCableCall != null) {
-			return actionCableCall;
-		}
-		var actionMailerCall = compileActionMailerCall(callee, params);
-		if (actionMailerCall != null) {
-			return actionMailerCall;
-		}
-		var info = staticCallInfo(callee);
-		if (info == null) {
-			return null;
-		}
-		var stringStaticCall = compileStringStaticCall(info, params);
-		if (stringStaticCall != null) {
-			return stringStaticCall;
-		}
-		var railsTestAssertion = compileRailsTestAssertionCall(info, params);
-		if (railsTestAssertion != null) {
-			return railsTestAssertion;
-		}
-		var railsTestRequest = compileRailsTestRequestCall(info, params);
-		if (railsTestRequest != null) {
-			return railsTestRequest;
-		}
-		var railsTestRequestParams = compileRailsTestRequestParamsCall(info, params);
-		if (railsTestRequestParams != null) {
-			return railsTestRequestParams;
-		}
-		if (info.owner == "rails.test.Dsl" && (info.name == "test" || info.name == "setup" || info.name == "teardown")) {
-			var name = info.name;
-			Context.error('rails.test.Dsl.$name is a compiler-erased RailsHx test declaration and can only be used at top level inside @:railsTests.',
-				callee.pos);
-			return RubyNil;
-		}
-		var actionCableStaticCall = compileActionCableStaticCall(info, params);
-		if (actionCableStaticCall != null) {
-			return actionCableStaticCall;
-		}
-		var turboStreamsCall = compileTurboStreamsCall(info, params);
-		if (turboStreamsCall != null) {
-			return turboStreamsCall;
-		}
-		var activeSupportNotificationsCall = compileActiveSupportNotificationsCall(info, params);
-		if (activeSupportNotificationsCall != null) {
-			return activeSupportNotificationsCall;
-		}
-		var activeStorageStaticCall = compileActiveStorageStaticCall(info, params);
-		if (activeStorageStaticCall != null) {
-			return activeStorageStaticCall;
-		}
-		var activeJobStaticCall = compileActiveJobStaticCall(info, params);
-		if (activeJobStaticCall != null) {
-			return activeJobStaticCall;
-		}
-		var actionMailerStaticCall = compileActionMailerStaticCall(info, params);
-		if (actionMailerStaticCall != null) {
-			return actionMailerStaticCall;
-		}
-		if (info.owner == "ruby.Symbol" || StringTools.endsWith(info.owner, ".Symbol_Impl_")) {
-			// `ruby.Symbol` conversions are `@:from`/`@:to` functions, so implicit String <-> Symbol
-			// casts arrive here as the same calls as the explicit `Symbol.of(...)`/`toString()`.
-			if (info.name == "of") {
-				return compileRubySymbol(params);
-			}
-			if (info.name == "toString" && params.length == 1) {
-				return RubyCall(compileExpr(params[0]), "to_s", []);
-			}
-		}
-		return switch [info.owner, info.name] {
-			case ["rails.action_controller.PermitSpec", "field"]:
-				compileRailsPermitSpecField(params);
-			case ["rails.action_controller.PermitSpec", "nested"]:
-				compileRailsPermitSpecNested(params);
-			case ["Std", "string"]:
-				compileRubyStringifyParam(params[0]);
-			case ["Std", "is"] | ["Std", "isOfType"]:
-				hxrubyCall(RubyRuntimeHelper.IsOfType, [compileParam(params, 0), compileTypeCheckParam(params, 1)]);
-			case ["Std", "parseInt"]:
-				hxrubyCall(RubyRuntimeHelper.ParseInt, [compileExpr(params[0])]);
-			case ["Std", "parseFloat"]:
-				hxrubyCall(RubyRuntimeHelper.ParseFloat, [compileExpr(params[0])]);
-			case ["Reflect", name]:
-				compileReflectCall(name, params);
-			case ["Sys", "println"]:
-				RubyKernelCallLowering.println(params[0], compileRubyStringifyParam(params[0]), shadowedKernelNames, activeBuildContext.isPortable());
-			case ["Sys", "print"]:
-				RubyKernelCallLowering.call("print", [compileRubyStringifyParam(params[0])], shadowedKernelNames);
-			case ["Sys", "args"]:
-				RubyRawExpr("ARGV");
-			case ["Sys", "getEnv"]:
-				RubyRawExpr("ENV[" + printParam(params, 0) + "]");
-			case ["Sys", "putEnv"]:
-				RubyRawExpr("ENV[" + printParam(params, 0) + "] = " + printParam(params, 1));
-			case ["Sys", "getCwd"]:
-				RubyRawExpr("Dir.pwd");
-			case ["Sys", "setCwd"]:
-				RubyRawExpr("Dir.chdir(" + printParam(params, 0) + ")");
-			case ["Sys", "time"]:
-				RubyRawExpr("Time.now.to_f");
-			case ["Sys", "exit"]:
-				RubyKernelCallLowering.call("exit", [compileParam(params, 0)], shadowedKernelNames);
-			case ["StringTools", name = "trim" | "ltrim" | "rtrim"]:
-				RubyStringLowering.trim(compileParam(params, 0), name != "rtrim", name != "ltrim", activeBuildContext.isPortable());
-			case ["StringTools", "htmlEscape"]:
-				rubyStringToolsHtmlEscape(params);
-			case ["StringTools", "htmlUnescape"]:
-				RubyRawExpr(printParam(params, 0)
-					+ ".to_s.gsub('&lt;', '<').gsub('&gt;', '>').gsub('&quot;', 34.chr).gsub('&#039;', 39.chr).gsub('&amp;', '&')");
-			case ["StringTools", "isSpace"]:
-				hxrubyCall(RubyRuntimeHelper.StringToolsIsSpace, [compileParam(params, 0), compileParam(params, 1)]);
-			case ["StringTools", "lpad"]:
-				hxrubyCall(RubyRuntimeHelper.StringToolsLpad, [compileParam(params, 0), compileParam(params, 1), compileParam(params, 2)]);
-			case ["StringTools", "rpad"]:
-				hxrubyCall(RubyRuntimeHelper.StringToolsRpad, [compileParam(params, 0), compileParam(params, 1), compileParam(params, 2)]);
-			case ["StringTools", "replace"]:
-				rubyStringToolsReplace(params);
-			case ["StringTools", "startsWith"]:
-				RubyCall(compileParam(params, 0), "start_with?", [compileParam(params, 1)]);
-			case ["StringTools", "endsWith"]:
-				RubyCall(compileParam(params, 0), "end_with?", [compileParam(params, 1)]);
-			case ["StringTools", "contains"]:
-				RubyCall(compileParam(params, 0), "include?", [compileParam(params, 1)]);
-			case ["StringTools", "hex"]:
-				rubyStringToolsHex(params);
-			case ["StringTools", "urlEncode"]:
-				RubyStringLowering.urlEncode(compileParam(params, 0));
-			case ["StringTools", "urlDecode"]:
-				RubyStringLowering.urlDecode(compileParam(params, 0));
-			case ["StringTools", "fastCodeAt"]:
-				hxrubyCall(RubyRuntimeHelper.StringToolsFastCodeAt, [compileParam(params, 0), compileParam(params, 1)]);
-			case ["StringTools", "isEof"]:
-				hxrubyCall(RubyRuntimeHelper.StringToolsIsEof, [compileParam(params, 0)]);
-			case ["StringTools", "iterator"]:
-				hxrubyCall(RubyRuntimeHelper.NativeIterator, [RubyCall(compileParam(params, 0), "codepoints", [])]);
-			case ["StringTools", "keyValueIterator"]:
-				hxrubyCall(RubyRuntimeHelper.KeyValueIterator, [RubyCall(compileParam(params, 0), "codepoints", [])]);
-			case _:
-				null;
-		}
-	}
-
-	static function rubyStringToolsHtmlEscape(params:Array<TypedExpr>):RubyExpr {
-		return RubyStringLowering.htmlEscape(compileParam(params, 0), params.length > 1 ? compileParam(params, 1) : null, allocateSyntheticLocalName);
-	}
-
-	static function rubyStringToolsReplace(params:Array<TypedExpr>):RubyExpr {
-		return
-			RubyRawExpr("(->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call("
-			+ printParam(params, 0)
-			+ ".to_s, "
-			+ printParam(params, 1)
-			+ ".to_s, "
-			+ printParam(params, 2)
-			+ ".to_s)");
-	}
-
-	static function rubyStringToolsHex(params:Array<TypedExpr>):RubyExpr {
-		var digits = params.length > 1 ? printParam(params, 1) : "nil";
-		return RubyRawExpr("(->(value, digits) { out = (value.to_i & 0xffffffff).to_s(16).upcase; digits.nil? ? out : out.rjust(digits.to_i, '0') }).call("
-			+ printParam(params, 0)
-			+ ", "
-			+ digits
-			+ ")");
+		return specialCalls.lower(callee, params);
 	}
 
 	static function compileRailsTestAssertionCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -3082,10 +2914,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function compileRubyStringify(value:RubyExpr):RubyExpr {
-		return hxrubyCall(RubyRuntimeHelper.Stringify, [value]);
-	}
-
 	static function hxrubyCall(helper:RubyRuntimeHelper, args:Array<RubyExpr>):RubyExpr {
 		markCoreRuntimeUse();
 		return RubyRuntimeCall(RubyRuntimePlan.select(helper), args);
@@ -3115,184 +2943,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function compileReflectCall(name:String, params:Array<TypedExpr>):RubyExpr {
-		return switch name {
-			case "hasField":
-				hxrubyCall(RubyRuntimeHelper.ReflectHasField, [compileParam(params, 0), compileParam(params, 1)]);
-			case "field":
-				hxrubyCall(RubyRuntimeHelper.ReflectField, [compileParam(params, 0), compileParam(params, 1)]);
-			case "setField":
-				hxrubyCall(RubyRuntimeHelper.ReflectSetField, [compileParam(params, 0), compileParam(params, 1), compileParam(params, 2)]);
-			case "getProperty":
-				hxrubyCall(RubyRuntimeHelper.ReflectGetProperty, [compileParam(params, 0), compileParam(params, 1)]);
-			case "setProperty":
-				hxrubyCall(RubyRuntimeHelper.ReflectSetProperty, [compileParam(params, 0), compileParam(params, 1), compileParam(params, 2)]);
-			case "callMethod":
-				hxrubyCall(RubyRuntimeHelper.ReflectCallMethod, [compileParam(params, 0), compileParam(params, 1), compileParam(params, 2)]);
-			case "fields":
-				hxrubyCall(RubyRuntimeHelper.ReflectFields, [compileParam(params, 0)]);
-			case "isFunction":
-				hxrubyCall(RubyRuntimeHelper.ReflectIsFunction, [compileParam(params, 0)]);
-			case "compare":
-				hxrubyCall(RubyRuntimeHelper.ReflectCompare, [compileParam(params, 0), compileParam(params, 1)]);
-			case "compareMethods":
-				hxrubyCall(RubyRuntimeHelper.ReflectCompareMethods, [compileParam(params, 0), compileParam(params, 1)]);
-			case "isObject":
-				hxrubyCall(RubyRuntimeHelper.ReflectIsObject, [compileParam(params, 0)]);
-			case "isEnumValue":
-				hxrubyCall(RubyRuntimeHelper.ReflectIsEnumValue, [compileParam(params, 0)]);
-			case "deleteField":
-				hxrubyCall(RubyRuntimeHelper.ReflectDeleteField, [compileParam(params, 0), compileParam(params, 1)]);
-			case "copy":
-				hxrubyCall(RubyRuntimeHelper.ReflectCopy, [compileParam(params, 0)]);
-			case "makeVarArgs":
-				hxrubyCall(RubyRuntimeHelper.ReflectMakeVarArgs, [compileParam(params, 0)]);
-			case _:
-				RubyNil;
-		}
-	}
-
-	static function compileArrayCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
-		return switch (callee.expr) {
-			case TField(target, access) if (isArrayReceiverFieldAccess(target, access)):
-				var receiver = compileExpr(target);
-				switch (fieldAccessRawName(access)) {
-					case "concat":
-						RubyBinary("+", receiver, compileParam(params, 0));
-					case "join": activeBuildContext.isPortable() || !RubyStringConcatSemantics.joinKeepsRubyText(target) ? hxrubyCall(RubyRuntimeHelper.ArrayJoin,
-							[receiver, compileParam(params, 0)]) : RubyCall(receiver, "join", [compileParam(params, 0)]);
-					case "push":
-						RubyCall(RubyCall(receiver, "push", [compileParam(params, 0)]), "length", []);
-					case "reverse":
-						RubyRawExpr("(" + printInlineExpr(target) + ".reverse!; nil)");
-					case "slice":
-						hxrubyCall(RubyRuntimeHelper.ArraySlice, [
-							receiver,
-							compileParam(params, 0),
-							params.length > 1 ? compileExpr(params[1]) : RubyNil
-						]);
-					case "sort":
-						hxrubyCall(RubyRuntimeHelper.ArraySort, [receiver, compileParam(params, 0)]);
-					case "splice":
-						hxrubyCall(RubyRuntimeHelper.ArraySplice, [receiver, compileParam(params, 0), compileParam(params, 1)]);
-					case "toString":
-						compileRubyStringify(receiver);
-					case "insert":
-						hxrubyCall(RubyRuntimeHelper.ArrayInsert, [receiver, compileParam(params, 0), compileParam(params, 1)]);
-					case "remove":
-						hxrubyCall(RubyRuntimeHelper.ArrayRemove, RubyEqualityLowering.searchArguments(target, params[0], [receiver, compileParam(params, 0)]));
-					case "contains":
-						RubyEqualityLowering.contains(target, params[0], receiver, compileParam(params, 0), markCoreRuntimeUse);
-					case "indexOf":
-						hxrubyCall(RubyRuntimeHelper.ArrayIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [
-							receiver,
-							compileParam(params, 0),
-							params.length > 1 ? compileExpr(params[1]) : RubyNil
-						]));
-					case "lastIndexOf":
-						hxrubyCall(RubyRuntimeHelper.ArrayLastIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [
-							receiver,
-							compileParam(params, 0),
-							params.length > 1 ? compileExpr(params[1]) : RubyNil
-						]));
-					case "copy":
-						RubyCall(receiver, "dup", []);
-					case "map":
-						compileNativeArrayTransform(receiver, "map", params[0]);
-					case "filter":
-						compileNativeArrayTransform(receiver, "select", params[0]);
-					case "resize":
-						hxrubyCall(RubyRuntimeHelper.ArrayResize, [receiver, compileParam(params, 0)]);
-					case "keyValueIterator":
-						hxrubyCall(RubyRuntimeHelper.KeyValueIterator, [receiver]);
-					case _:
-						null;
-				}
-			case _:
-				null;
-		}
-	}
-
-	/**
-		Lowers behavior-preserving Haxe Array transforms to native Ruby blocks.
-
-		Ruby `Array#map` and `Array#select` have the same new-array, element-order,
-		and one-callback-per-element contract used by Haxe `map` and `filter`.
-		Tail-safe inline functions therefore become ordinary Ruby blocks. Stored
-		functions and inline callbacks with a non-tail Haxe `return` remain strict
-		Ruby lambdas passed with `&`; otherwise Ruby's block-local `return` rules
-		could incorrectly exit the enclosing generated method.
-	**/
-	static function compileNativeArrayTransform(receiver:RubyExpr, method:String, callback:TypedExpr):RubyExpr {
-		if (isFunctionExpr(callback) && !RubyBlockSemantics.inlineFunctionNeedsLambda(callback)) {
-			return RubyCallableCall(receiver, method, [], compileRubyBlockNode(callback));
-		}
-		return RubyCallableCall(receiver, method, [RubyBlockPassArgument(compileExpr(callback))]);
-	}
-
-	static function compileStringCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
-		return switch (callee.expr) {
-			case TField(target, access) if (isStringExpr(target) || isStringFieldAccess(access)):
-				switch (fieldAccessRawName(access)) {
-					case "substr" if (params.length == 1):
-						hxrubyCall(RubyRuntimeHelper.StringSubstr, [compileExpr(target), compileParam(params, 0)]);
-					case "substr" if (params.length == 2):
-						hxrubyCall(RubyRuntimeHelper.StringSubstr, [compileExpr(target), compileParam(params, 0), compileParam(params, 1)]);
-					case "charAt" if (params.length == 1):
-						hxrubyCall(RubyRuntimeHelper.StringCharAt, [compileExpr(target), compileParam(params, 0)]);
-					case "charCodeAt" if (params.length == 1):
-						hxrubyCall(RubyRuntimeHelper.StringCharCodeAt, [compileExpr(target), compileParam(params, 0)]);
-					case "indexOf" if (params.length == 1):
-						hxrubyCall(RubyRuntimeHelper.StringIndexOf, [compileExpr(target), compileParam(params, 0)]);
-					case "indexOf" if (params.length == 2):
-						hxrubyCall(RubyRuntimeHelper.StringIndexOf, [compileExpr(target), compileParam(params, 0), compileParam(params, 1)]);
-					case "lastIndexOf" if (params.length == 1):
-						hxrubyCall(RubyRuntimeHelper.StringLastIndexOf, [compileExpr(target), compileParam(params, 0)]);
-					case "lastIndexOf" if (params.length == 2):
-						hxrubyCall(RubyRuntimeHelper.StringLastIndexOf, [compileExpr(target), compileParam(params, 0), compileParam(params, 1)]);
-					case "split" if (params.length == 1):
-						hxrubyCall(RubyRuntimeHelper.StringSplit, [compileExpr(target), compileParam(params, 0)]);
-					case "substring" if (params.length == 1):
-						hxrubyCall(RubyRuntimeHelper.StringSubstring, [compileExpr(target), compileParam(params, 0)]);
-					case "substring" if (params.length == 2):
-						hxrubyCall(RubyRuntimeHelper.StringSubstring, [compileExpr(target), compileParam(params, 0), compileParam(params, 1)]);
-					case "toUpperCase" if (params.length == 0):
-						RubyCall(compileExpr(target), "upcase", []);
-					case "toLowerCase" if (params.length == 0):
-						RubyCall(compileExpr(target), "downcase", []);
-					case _:
-						null;
-				}
-			case _:
-				null;
-		}
-	}
-
-	static function compileStringStaticCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (info.owner != "String") {
-			return null;
-		}
-		return switch info.name {
-			case "fromCharCode" if (params.length == 1):
-				RubyRawExpr("(" + printParam(params, 0) + ").chr(Encoding::UTF_8)");
-			case _:
-				null;
-		}
-	}
-
 	static function isStringExpr(expr:TypedExpr):Bool {
 		return TypeTools.toString(expr.t) == "String";
-	}
-
-	/** A member of the String class, as in a `Null<String>` receiver. A Dynamic receiver is not one: its value decides at run time. **/
-	static function isStringFieldAccess(access:haxe.macro.Type.FieldAccess):Bool {
-		return switch (access) {
-			case FInstance(classRef, _, _):
-				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) == "String";
-			case _:
-				false;
-		}
 	}
 
 	static function isStringComparison(op:haxe.macro.Expr.Binop, lhs:TypedExpr, rhs:TypedExpr):Bool {
@@ -3303,6 +2955,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
+	/** Reached only for the names in `RubySpecialCalls.ACTIVE_RECORD_RELATION_METHODS`; a new case needs its name there. **/
 	static function compileActiveRecordRelationCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
 			case TField(target, access)
@@ -3542,25 +3195,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
+	/** `Model.attachments.cover.attach(record, value)`: reached only for `RubySpecialCalls.ACTIVE_STORAGE_ATTACHMENT_METHODS`. **/
 	static function compileActiveStorageCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
-			case TField(target, access):
-				var attachment = typedExprRailsAttachmentName(target);
-				if (attachment == null || params.length == 0) {
-					null;
-				} else {
-					var receiver = RubyCall(compileExpr(params[0]), RubyNaming.toMethodName(attachment), []);
-					switch (fieldAccessRawName(access)) {
-						case "attached":
-							RubyCall(receiver, "attached?", []);
-						case "attach" | "attachUnchecked" if (params.length == 2):
-							RubyCall(receiver, "attach", [RubyRawExpr(printActiveStorageAttachableValue(params[1]))]);
-						case "purge":
-							RubyCall(receiver, "purge", []);
-						case _:
-							null;
-					}
-				}
+			case TField(target, access): var attachment = typedExprRailsAttachmentName(target); attachment == null || params.length == 0 ? null : compileActiveStorageAttachmentCall(fieldAccessRawName(access),
+					attachment, params[0], params.length == 2 ? params[1] : null);
 			case _:
 				null;
 		}
@@ -3577,20 +3216,23 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return null;
 		}
 		var attachment = typedExprRailsAttachmentName(params[0]);
-		if (attachment == null) {
+		return attachment == null ? null : compileActiveStorageAttachmentCall(info.name, attachment, params[1], params.length == 3 ? params[2] : null);
+	}
+
+	/**
+		`attached`, `attach`, or `purge` on the attachment `attachment` of
+		`record`. `attachable` is the value of `attach`, or null when the call
+		has none. The record is lowered only after the name has chosen a
+		lowering, so a declined call lowers nothing.
+	**/
+	static function compileActiveStorageAttachmentCall(name:String, attachment:String, record:TypedExpr, attachable:Null<TypedExpr>):Null<RubyExpr> {
+		var attach = (name == "attach" || name == "attachUnchecked") && attachable != null;
+		if (name != "attached" && name != "purge" && !attach) {
 			return null;
 		}
-		var receiver = RubyCall(compileExpr(params[1]), RubyNaming.toMethodName(attachment), []);
-		return switch (info.name) {
-			case "attached":
-				RubyCall(receiver, "attached?", []);
-			case "attach" | "attachUnchecked" if (params.length == 3):
-				RubyCall(receiver, "attach", [RubyRawExpr(printActiveStorageAttachableValue(params[2]))]);
-			case "purge":
-				RubyCall(receiver, "purge", []);
-			case _:
-				null;
-		}
+		var receiver = RubyCall(compileExpr(record), RubyNaming.toMethodName(attachment), []);
+		return attach ? RubyCall(receiver, "attach",
+			[RubyRawExpr(printActiveStorageAttachableValue(attachable))]) : RubyCall(receiver, name == "attached" ? "attached?" : "purge", []);
 	}
 
 	static function compileActiveStorageAttachableStaticCall(name:String, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -3709,30 +3351,40 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return owner == "rails.active_storage.Attachables" || StringTools.endsWith(owner, ".Attachables_Impl_");
 	}
 
+	/**
+		The ActionCable test and channel facades, keyed on `@:railsActionCable*`
+		field metadata. The special-call table offers every call to this matcher,
+		so it reads the field metadata once.
+	**/
 	static function compileActionCableCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
-		return switch (callee.expr) {
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableTestConnect") && params.length == 2):
-				RubyCallableCall(RubyLocal("self"), "connect", [
-					RubyKeywordArgument("params", RubyHash([{key: actionCableConnectionParamName(params[0]), value: compileExpr(params[1])}]))
-				]);
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableTestConnectionValue") && params.length == 1):
-				RubyMember(RubyCall(RubyLocal("self"), "connection", []), actionCableConnectionIdentifierName(params[0]));
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableTestReject") && params.length == 1):
-				RubyCallableCall(RubyLocal("self"), "assert_reject_connection", [], compileRubyBlockNode(params[0]));
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableTestStubConnection") && params.length == 2):
-				RailsTestAssertionLowering.stubConnection(actionCableConnectionIdentifierName(params[0]), compileExpr(params[1]));
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableTestSubscribe") && params.length == 1):
-				RubyCall(RubyLocal("self"), "subscribe", [actionCableTestSubscriptionParams(params[0])]);
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableParam") && params.length == 1):
-				RubyRawExpr("params[" + actionCableParamKey(params[0]) + "]");
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableConnectionParam") && params.length == 1):
-				RubyRawExpr("request.params[" + actionCableConnectionParamKey(params[0]) + "]");
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableConnectionAssign") && params.length == 2):
-				RubyRawExpr("self." + actionCableConnectionIdentifierName(params[0]) + " = " + printParam(params, 1));
-			case TField(_, access) if (hasFieldAccessMeta(access, ":railsActionCableConnectionAccess") && params.length == 1):
-				RubyRawExpr(actionCableConnectionIdentifierName(params[0]));
-			case _:
-				null;
+		var meta = switch (callee.expr) {
+			case TField(_, access): fieldAccessMeta(access);
+			case _: null;
+		}
+		return if (meta == null) {
+			null;
+		} else if (hasMeta(meta, ":railsActionCableTestConnect") && params.length == 2) {
+			RubyCallableCall(RubyLocal("self"), "connect", [
+				RubyKeywordArgument("params", RubyHash([{key: actionCableConnectionParamName(params[0]), value: compileExpr(params[1])}]))
+			]);
+		} else if (hasMeta(meta, ":railsActionCableTestConnectionValue") && params.length == 1) {
+			RubyMember(RubyCall(RubyLocal("self"), "connection", []), actionCableConnectionIdentifierName(params[0]));
+		} else if (hasMeta(meta, ":railsActionCableTestReject") && params.length == 1) {
+			RubyCallableCall(RubyLocal("self"), "assert_reject_connection", [], compileRubyBlockNode(params[0]));
+		} else if (hasMeta(meta, ":railsActionCableTestStubConnection") && params.length == 2) {
+			RailsTestAssertionLowering.stubConnection(actionCableConnectionIdentifierName(params[0]), compileExpr(params[1]));
+		} else if (hasMeta(meta, ":railsActionCableTestSubscribe") && params.length == 1) {
+			RubyCall(RubyLocal("self"), "subscribe", [actionCableTestSubscriptionParams(params[0])]);
+		} else if (hasMeta(meta, ":railsActionCableParam") && params.length == 1) {
+			RubyRawExpr("params[" + actionCableParamKey(params[0]) + "]");
+		} else if (hasMeta(meta, ":railsActionCableConnectionParam") && params.length == 1) {
+			RubyRawExpr("request.params[" + actionCableConnectionParamKey(params[0]) + "]");
+		} else if (hasMeta(meta, ":railsActionCableConnectionAssign") && params.length == 2) {
+			RubyRawExpr("self." + actionCableConnectionIdentifierName(params[0]) + " = " + printParam(params, 1));
+		} else if (hasMeta(meta, ":railsActionCableConnectionAccess") && params.length == 1) {
+			RubyRawExpr(actionCableConnectionIdentifierName(params[0]));
+		} else {
+			null;
 		}
 	}
 
@@ -5133,10 +4785,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
+	/** `__ruby__("template", ...)`. The `Identifier("__ruby__")` key of the special-call table selects the callee exactly. **/
 	static function compileRubyInjection(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (!isRubyInjectionCallee(callee)) {
-			return null;
-		}
 		if (params.length == 0) {
 			Context.error("__ruby__ requires at least one String argument.", callee.pos);
 			return RubyNil;
@@ -5180,12 +4830,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function rubyExtensionExprCode(callee:TypedExpr, params:Array<TypedExpr>, render:TypedExpr->String):Null<String> {
 		return switch (unwrapTypedExpr(callee).expr) {
 			case TField(_, FStatic(classRef, fieldRef)):
-				var owner = classRef.get();
+				// The special-call table offers every call to this matcher: read the owner only for a field with the contract.
 				var field = fieldRef.get();
 				var contract = metadataObject(field.meta, ":rubyExtensionExpr");
 				if (contract == null) {
 					null;
 				} else {
+					var owner = classRef.get();
 					if (!hasRubyNoEmit(owner.meta) || !hasMeta(owner.meta, ":rubyAllowRaw")) {
 						Context.error("@:rubyExtensionExpr requires an owning compile-time facade marked with both @:rubyNoEmit and @:rubyAllowRaw.",
 							field.pos);
@@ -5235,21 +4886,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case _:
 				Context.error(message, expr.pos);
 				"";
-		}
-	}
-
-	static function isRubyInjectionCallee(callee:TypedExpr):Bool {
-		return isIdentifierCallee(callee, "__ruby__");
-	}
-
-	static function isIdentifierCallee(callee:TypedExpr, name:String):Bool {
-		return switch (callee.expr) {
-			case TIdent(value) if (value == name): true;
-			case TLocal(variable) if (variable.name == name): true;
-			case TField(_, access):
-				fieldAccessName(access) == name;
-			case _:
-				false;
 		}
 	}
 
@@ -8714,17 +8350,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function fieldAccessRawName(access:haxe.macro.Type.FieldAccess):String {
-		// `Ref<ClassField>.toString()` is the field name; `get().name` would first encode the
-		// whole field for the macro interpreter, and this runs for most call/field lowerings.
-		return switch (access) {
-			case FInstance(_, _, field) | FStatic(_, field): field.toString();
-			case FAnon(fieldRef) | FClosure(_, fieldRef): fieldRef.toString();
-			case FDynamic(name): name;
-			case FEnum(_, field): field.name;
-		}
-	}
-
 	static function isArrayFieldAccess(access:haxe.macro.Type.FieldAccess):Bool {
 		return switch (access) {
 			case FInstance(classRef, _, _):
@@ -8753,14 +8378,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyReflectiveFieldSemantics.isReflective(target, access, isArrayReceiverFieldAccess(target, access));
 	}
 
-	static function hasFieldAccessMeta(access:haxe.macro.Type.FieldAccess, name:String):Bool {
-		var meta = switch (access) {
+	static function fieldAccessMeta(access:haxe.macro.Type.FieldAccess):Null<haxe.macro.Type.MetaAccess> {
+		return switch (access) {
 			case FInstance(_, _, field) | FStatic(_, field): field.get().meta;
 			case FAnon(fieldRef) | FClosure(_, fieldRef): fieldRef.get().meta;
 			case FEnum(_, field): field.meta;
 			case FDynamic(_): null;
 		}
-		return hasMeta(meta, name);
 	}
 
 	static function moduleTypeName(moduleType:ModuleType):String {
