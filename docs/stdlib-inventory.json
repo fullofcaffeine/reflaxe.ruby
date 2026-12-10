@@ -1919,6 +1919,14 @@
       "reason": "Macro-only message text shared by Template.of/layout, Component.of, ViewMacro, and MailerMacro: the rule, the fix, and the missing or unknown locals of a render."
     },
     {
+      "id": "std.rails.view_roots",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/RailsViewRoots.hx",
+      "surface": "rails.macros.RailsViewRoots",
+      "reason": "Macro-only resolver of the Rails view roots that Template.existing, Component.existing, StreamTarget.existing, ViewMacro, and MailerMacro check: bounded to the project and the ruby_output Rails app, cached per compile, and registered as compile-server file dependencies."
+    },
+    {
       "id": "std.rails.diagnostic_codes",
       "owner": "std",
       "status": "implemented",

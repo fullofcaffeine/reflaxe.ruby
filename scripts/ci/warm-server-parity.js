@@ -36,7 +36,11 @@
  * - pure:   add, rename and delete a class; edit a method body; add and
  *           remove a static-initializer dependency; add and delete an enum.
  * - rails:  add and delete an `@:railsTemplate` view, a controller and a
- *           model; edit a controller body.
+ *           model; edit a controller body; reference a Rails-owned ERB
+ *           partial through `Template.existing` and `StreamTarget.existing`,
+ *           then remove its target id and delete it. Those steps set
+ *           `expectError`: the warm compile must fail like the fresh one,
+ *           which needs the file dependency that `RailsViewRoots` registers.
  * - cli:    `examples/rubyhx_cli`, the example where a body edit dropped
  *           about 50 requires from the loader.
  * - todoapp: `examples/todoapp_rails`; edit a controller body, add and
@@ -91,9 +95,31 @@ for (let index = 0; index < args.length; index += 1) {
 
 // Each step edits the source copy through `edit`, which has `write`, `remove`
 // and `replace`. `run` gives arguments for `ruby run.rb` and the expected
-// standard output of the warm build.
+// standard output of the warm build. `expectError` is a pattern that both the
+// warm and the fresh compile must fail with; no trees are compared then.
 const pureMain = (body) => `class Main {\n\tstatic function main():Void {\n${body.map((line) => `\t\t${line}\n`).join("")}\t}\n}\n`;
 const baseBody = ['Sys.println(Greeter.greet("warm"));', "Sys.println(Registry.describe());"];
+// A Rails-owned ERB partial inside the source copy (a view root between the
+// source files and the working directory) and the class that checks it.
+const legacyBadgePath = "app/views/legacy/_badge.html.erb";
+const legacyBadgeErb = '<span id="legacy-badge"><%= label %></span>\n';
+const legacyRefsSource = [
+  "import rails.action_view.Template;",
+  "import rails.turbo.StreamTarget;",
+  "",
+  "typedef LegacyBadgeLocals = {",
+  "\tvar label:String;",
+  "}",
+  "",
+  "class LegacyRefs {",
+  "\tpublic static function describe():String {",
+  '\t\tvar badge:Template<LegacyBadgeLocals> = Template.existing("legacy/badge");',
+  '\t\tvar target:StreamTarget = StreamTarget.existing("legacy/badge", "legacy-badge");',
+  '\t\treturn badge.templatePath + " " + target;',
+  "\t}",
+  "}",
+  "",
+].join("\n");
 const scenarios = [
   {
     name: "pure",
@@ -232,6 +258,31 @@ const scenarios = [
           src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "views.NoteView"]));
         },
         expectNoFiles: ["app/models/tag.rb"],
+      },
+      // A Rails-owned ERB file is not a Haxe source, so only the dependency
+      // that `rails.macros.RailsViewRoots` registers makes the server type
+      // the referencing module again when the file changes.
+      {
+        label: "reference a Rails-owned ERB partial",
+        edit: (src) => {
+          src.write(legacyBadgePath, legacyBadgeErb);
+          src.write("LegacyRefs.hx", legacyRefsSource);
+          src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "views.NoteView", "LegacyRefs"]));
+        },
+      },
+      {
+        label: "remove the stream target id from the ERB partial",
+        edit: (src) => src.replace(legacyBadgePath, 'id="legacy-badge"', 'id="legacy-badge-renamed"'),
+        expectError: /StreamTarget\.existing could not find static id="legacy-badge" in Rails ERB template "legacy\/badge"/,
+      },
+      {
+        label: "delete the ERB partial",
+        edit: (src) => src.remove(legacyBadgePath),
+        expectError: /Template\.existing could not find a Rails ERB template for `legacy\/badge`/,
+      },
+      {
+        label: "restore the ERB partial",
+        edit: (src) => src.write(legacyBadgePath, legacyBadgeErb),
       },
     ],
   },
@@ -461,6 +512,25 @@ async function runScenario(scenario, { defines, work, report }) {
       ]);
       if (timings && report) {
         console.log(`[warm-server-parity] ${label}: warm ${warm.ms}ms, fresh ${cold.ms}ms`);
+      }
+      if (step.expectError) {
+        // Both compiles must stop with the same diagnostic. A warm compile
+        // that passes here reused a module whose input file changed.
+        if (cold.status === 0 || !step.expectError.test(`${cold.stdout}${cold.stderr}`)) {
+          throw new Error(`${label}: the fresh compile did not fail with ${step.expectError}, so the step itself is wrong.\n${cold.stdout}${cold.stderr}`);
+        }
+        rmSync(coldOut, { force: true, recursive: true });
+        if (warm.status !== 0 && step.expectError.test(`${warm.stdout}${warm.stderr}`)) {
+          if (report) console.log(`[warm-server-parity] ${label}: fails like a fresh compile`);
+          continue;
+        }
+        differing += 1;
+        if (report) {
+          const outcome = warm.status === 0 ? "passed" : `failed differently:\n${warm.stdout}${warm.stderr}`;
+          console.error(`[warm-server-parity] ${label}: a fresh compile fails with ${step.expectError}, but the warm compile ${outcome}`);
+        }
+        if (!keepGoing) return differing;
+        continue;
       }
       if (cold.status !== 0) {
         throw new Error(`${label}: the fresh compile failed, so the step itself is wrong.\n${cold.stdout}${cold.stderr}`);

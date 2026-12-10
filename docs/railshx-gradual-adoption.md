@@ -7,7 +7,7 @@ RailsHx should make mixed Rails apps boring. A team can start with a quick pure 
 RailsHx-authored UI is HHX-first. Existing Rails UI is external Rails source.
 
 - Use HHX and `@:railsTemplateAst(...)` for new Haxe-owned templates, partials, and layouts.
-- Use `Template.existing("path") : Template<TLocals>` when Haxe renders an existing ERB partial/template that is discoverable under `app/views` or `rails/app/views`.
+- Use `Template.existing("path") : Template<TLocals>` when Haxe renders an existing ERB partial/template that is discoverable under `app/views` or `rails/app/views`. The macro looks in the project only: from the source file's directory up to the compiler working directory, in the working directory itself (the Rails root when you compile with `bundle exec rake hxruby:compile`), and in the `ruby_output` Rails app. A file found only in a parent directory above the working directory is warning `RHX2015`; `-D reflaxe_ruby_strict_view_roots` makes it an error. The compile server types the referencing module again when the ERB file changes or is deleted.
 - Reserve lower-level `Template.external("path") : Template<TLocals>` for unusual/test layouts where the macro cannot discover the file, and document why the filesystem check cannot apply.
 - Missing `Template.existing(...)` / `Component.existing(...)` files fail during Haxe compilation; use this as the default for gradual conversion from Rails-owned ERB to typed HHX.
 - Use `@:native("RubyConstant") extern class ...` for existing Ruby services, helpers, components, and framework objects.

@@ -182,12 +182,36 @@ for (const [path, content] of Object.entries(railsOwned)) {
   }
 }
 
-// An unreadable manifest cannot prove ownership, so it stops the compile.
-const badManifest = freshOutput("bad_manifest");
-seed(badManifest, ".railshx/manifest.json", "{ not json\n");
-const badResult = compile(badManifest, "Main", [], true);
-if (badResult.status === 0 || !`${badResult.stdout}\n${badResult.stderr}`.includes("Invalid RailsHx manifest")) {
-  reportAndFail(badResult, "A malformed manifest did not stop the compile.");
+// A manifest that cannot prove ownership stops the compile before any write.
+// The full rule set is test/rails_output_ownership/manifest_contract.json,
+// which RailsOwnershipManifestTestMain and the Ruby generator test both run;
+// these compiles prove that the compiler applies it. Each case has a
+// hand-written view at the emitted path, which an accepted entry would let
+// the compile overwrite.
+for (const [name, manifest, expected] of [
+  ["bad_manifest", "{ not json\n", "Invalid RailsHx manifest"],
+  [
+    "unsafe_manifest_path",
+    `${JSON.stringify({ version: 1, outputs: [{ output: `../rails_output_ownership/victim/${viewPath}`, sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] })}\n`,
+    "output entry 0: manifest output must be a safe relative path",
+  ],
+  [
+    "duplicate_manifest_path",
+    `${JSON.stringify({ version: 1, outputs: [viewPath, viewPath].map((output) => ({ output, sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" })) })}\n`,
+    `duplicate output "${viewPath}"`,
+  ],
+]) {
+  const out = freshOutput(name);
+  seed(out, ".railshx/manifest.json", manifest);
+  seed(out, viewPath, handWritten[viewPath]);
+  const before = snapshotTree(out);
+  const result = compile(out, "Main", [], true);
+  if (result.status === 0 || !`${result.stdout}\n${result.stderr}`.includes(expected)) {
+    reportAndFail(result, `The ${name} manifest did not stop the compile with "${expected}".`);
+  }
+  if (JSON.stringify(snapshotTree(out)) !== JSON.stringify(before)) {
+    fail(`The ${name} manifest stopped the compile, but the output tree changed.`);
+  }
 }
 
 // 7. Containment. Each victim is outside the output root; a compile that

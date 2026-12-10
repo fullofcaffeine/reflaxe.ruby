@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "purpose": "One contract for .railshx/manifest.json. The compiler reader (src/reflaxe/ruby/rails/RailsOwnershipManifest.hx, run by test/RailsOwnershipManifestTestMain.hx) and the Ruby reader (read_manifest in lib/hxruby/generators/common.rb, run by test/generators/common_test.rb) must accept every valid case and reject every invalid case with a message that contains `message`. A case gives the file either as `text` or as the JSON value `manifest`.",
+  "valid": [
+    {
+      "name": "the shape earlier releases wrote",
+      "manifest": {
+        "version": 1,
+        "outputs": [
+          { "output": "app/controllers/home_controller.rb", "kind": "ruby_source", "source": "reflaxe.ruby:compile", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
+          { "output": "src_haxe/Main.hx", "kind": "haxe_source", "source": "hxruby:rails:app", "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" }
+        ]
+      },
+      "outputs": ["app/controllers/home_controller.rb", "src_haxe/Main.hx"]
+    },
+    {
+      "name": "no outputs",
+      "manifest": { "version": 1, "outputs": [] },
+      "outputs": []
+    },
+    {
+      "name": "an entry without kind or source, and an unknown key",
+      "manifest": { "version": 1, "note": "kept by neither reader", "outputs": [{ "output": "config/routes.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "extra": true }] },
+      "outputs": ["config/routes.rb"]
+    },
+    {
+      "name": "version written as 1.0",
+      "text": "{\"version\": 1.0, \"outputs\": []}\n",
+      "outputs": []
+    }
+  ],
+  "invalid": [
+    { "name": "not JSON", "text": "{ not json\n", "message": "Invalid RailsHx manifest " },
+    { "name": "a JSON array", "manifest": [], "message": ": root must be an object" },
+    { "name": "a JSON string", "manifest": "manifest", "message": ": root must be an object" },
+    { "name": "no version", "manifest": { "outputs": [] }, "message": "Unsupported RailsHx manifest version " },
+    { "name": "a future version", "manifest": { "version": 2, "outputs": [] }, "message": "Unsupported RailsHx manifest version 2 in " },
+    { "name": "a string version", "manifest": { "version": "1", "outputs": [] }, "message": "Unsupported RailsHx manifest version \"1\" in " },
+    { "name": "no outputs", "manifest": { "version": 1 }, "message": ": outputs must be an array" },
+    { "name": "outputs is an object", "manifest": { "version": 1, "outputs": {} }, "message": ": outputs must be an array" },
+    { "name": "an entry that is not an object", "manifest": { "version": 1, "outputs": ["app/a.rb"] }, "message": ": output entry 0 must be an object" },
+    { "name": "an entry without output", "manifest": { "version": 1, "outputs": [{ "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0 must contain a string output" },
+    { "name": "a numeric output", "manifest": { "version": 1, "outputs": [{ "output": 7, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0 must contain a string output" },
+    { "name": "an absolute output", "manifest": { "version": 1, "outputs": [{ "output": "/etc/passwd", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must be a safe relative path" },
+    { "name": "an output that leaves the root", "manifest": { "version": 1, "outputs": [{ "output": "../outside.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must be a safe relative path" },
+    { "name": "an empty output", "manifest": { "version": 1, "outputs": [{ "output": "", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must be a safe relative path" },
+    { "name": "a double slash", "manifest": { "version": 1, "outputs": [{ "output": "app//a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must be a safe relative path" },
+    { "name": "a backslash", "manifest": { "version": 1, "outputs": [{ "output": "app\\a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must use forward-slash relative paths" },
+    { "name": "a dot segment", "manifest": { "version": 1, "outputs": [{ "output": "app/./a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must not contain empty, '.', or '..' segments" },
+    { "name": "a repeated output", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }, { "output": "app/a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": duplicate output \"app/a.rb\"" },
+    { "name": "no checksum", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb" }] }, "message": ": output entry 0 must contain a lowercase SHA-256" },
+    { "name": "an uppercase checksum", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855" }] }, "message": ": output entry 0 must contain a lowercase SHA-256" },
+    { "name": "a short checksum in the second entry", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }, { "output": "app/b.rb", "sha256": "e3b0c442" }] }, "message": ": output entry 1 must contain a lowercase SHA-256" }
+  ]
+}

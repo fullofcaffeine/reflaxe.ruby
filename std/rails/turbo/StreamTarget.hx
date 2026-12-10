@@ -4,7 +4,6 @@ package rails.turbo;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
-import sys.FileSystem;
 import sys.io.File;
 #end
 
@@ -31,7 +30,9 @@ abstract StreamTarget(String) to String {
 		Use `@:railsDomTargets(...)` on RailsHx-owned HHX views instead. This
 		explicit interop form names both the legacy template and its static id, so
 		a missing file or renamed target becomes a compile error rather than a
-		silently ignored Turbo update.
+		silently ignored Turbo update. The template is found like
+		`Template.existing` finds it (`rails.macros.RailsViewRoots`), and every
+		file that Rails could render for the path is read.
 	**/
 	public static macro function existing(templatePath:ExprOf<String>, target:ExprOf<String>):Expr {
 		#if macro
@@ -106,43 +107,7 @@ abstract StreamTarget(String) to String {
 	}
 
 	static function existingTemplateFiles(path:String, pos:Position):Array<String> {
-		var normalized = normalizeRenderPath(path);
-		var files:Array<String> = [];
-		var sourceDir = haxe.io.Path.directory(Context.getPosInfos(pos).file);
-		for (root in railsViewRoots(sourceDir)) {
-			var slash = normalized.lastIndexOf("/");
-			var dir = slash == -1 ? "" : normalized.substr(0, slash + 1);
-			var name = slash == -1 ? normalized : normalized.substr(slash + 1);
-			for (candidate in [
-				root + "/" + normalized + ".html.erb",
-				root + "/" + normalized + ".erb",
-				root + "/" + dir + "_" + name + ".html.erb",
-				root + "/" + dir + "_" + name + ".erb"
-			]) {
-				if (FileSystem.exists(candidate) && !FileSystem.isDirectory(candidate)) {
-					files.push(candidate);
-				}
-			}
-		}
-		return files;
-	}
-
-	static function railsViewRoots(sourceDir:String):Array<String> {
-		var roots:Array<String> = [];
-		var current = normalize(sourceDir);
-		while (current != "" && current != ".") {
-			for (candidate in [current + "/app/views", current + "/rails/app/views"]) {
-				if (FileSystem.exists(candidate) && FileSystem.isDirectory(candidate) && roots.indexOf(candidate) == -1) {
-					roots.push(candidate);
-				}
-			}
-			var parent = haxe.io.Path.directory(current);
-			if (parent == current || parent == "") {
-				break;
-			}
-			current = parent;
-		}
-		return roots;
+		return rails.macros.RailsViewRoots.templateFiles("StreamTarget.existing", path, normalizeRenderPath(path), pos);
 	}
 
 	static function normalizeRenderPath(path:String):String {
