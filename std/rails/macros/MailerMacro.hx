@@ -58,7 +58,7 @@ class MailerMacro {
 		var templatePath = extractTemplatePath(template);
 		validateLocalsObject(locals);
 		validateLocalsType(template, locals, "MailerMacro.mailHtml");
-		var railsLocals = railsLocalsObject(locals);
+		var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
 		return macro $mailer.mail($options, function(format) {
 			format.html(function() {
 				$mailer.render({template: $v{templatePath}, locals: $railsLocals});
@@ -75,7 +75,7 @@ class MailerMacro {
 		var templatePath = formatBlockRenderPath(extractTemplatePath(template), "text");
 		validateLocalsObject(locals);
 		validateLocalsType(template, locals, "MailerMacro.mailText");
-		var railsLocals = railsLocalsObject(locals);
+		var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
 		return macro $mailer.mail($options, function(format) {
 			format.text(function() {
 				$mailer.render({template: $v{templatePath}, locals: $railsLocals});
@@ -96,8 +96,8 @@ class MailerMacro {
 		validateLocalsObject(textLocals);
 		validateLocalsType(htmlTemplate, htmlLocals, "MailerMacro.mailMultipart html");
 		validateLocalsType(textTemplate, textLocals, "MailerMacro.mailMultipart text");
-		var railsHtmlLocals = railsLocalsObject(htmlLocals);
-		var railsTextLocals = railsLocalsObject(textLocals);
+		var railsHtmlLocals = checkedMailRenderLocals(railsLocalsObject(htmlLocals));
+		var railsTextLocals = checkedMailRenderLocals(railsLocalsObject(textLocals));
 		return macro $mailer.mail($options, function(format) {
 			format.html(function() {
 				$mailer.render({template: $v{htmlTemplatePath}, locals: $railsHtmlLocals});
@@ -343,6 +343,20 @@ class MailerMacro {
 		if (!Context.unify(actual, expected)) {
 			Context.error(TemplateDiagnostics.localsMismatch(context, expected, actual), locals.pos);
 		}
+	}
+
+	/**
+		Wraps locals that `validateLocalsType` has checked against the
+		template's `TLocals`.
+
+		`MailRenderOptions.locals` is a `MailRenderLocals`, whose implicit
+		conversion from an object is deprecated because a hand-written render
+		has no template to check against. The macro has done that check, so it
+		uses the private inline constructor (an identity: the compiler still
+		sees the object literal and emits the same Rails locals hash).
+	**/
+	static function checkedMailRenderLocals(railsLocals:Expr):Expr {
+		return macro @:privateAccess new rails.action_mailer.MailRenderLocals($railsLocals);
 	}
 
 	static function railsLocalsObject(locals:Expr):Expr {

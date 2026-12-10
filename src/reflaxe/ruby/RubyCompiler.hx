@@ -3958,7 +3958,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function isActionControllerKeyValueStore(expr:TypedExpr):Bool {
 		return switch (expr.t) {
 			case TInst(classRef, _): var classType = classRef.get(); classType.pack.join(".") == "rails.action_controller" && (classType.name == "KeyValueStore"
-					|| classType.name == "FlashStore");
+					|| classType.name == "FlashStore" || classType.name == "SessionStore");
 			case _:
 				false;
 		}
@@ -4034,7 +4034,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function railsStoreKey(expr:TypedExpr):String {
-		return switch (expr.expr) {
+		// A typed `SessionKey` names its Rails key verbatim; a String literal keeps the old snake_case rule.
+		var sessionKey = reflaxe.ruby.rails.RailsSessionKeys.railsName(expr);
+		return sessionKey != null ? rubySymbolLiteral(sessionKey) : switch (expr.expr) {
 			case TConst(TString(value)):
 				rubySymbolLiteral(RubyNaming.toLocalName(value));
 			case _:
@@ -7723,6 +7725,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						for (field in fields) {
 							var value = if (slotName != null && field.name == slotName) {
 								foundSlot = true;
+								reflaxe.ruby.rails.RailsComponentSlotPolicy.checkComponentSlotValue(field.expr, slotName);
 								slotBuffer == null ? "nil" : slotBuffer;
 							} else {
 								printTemplateExpr(field.expr, scope);

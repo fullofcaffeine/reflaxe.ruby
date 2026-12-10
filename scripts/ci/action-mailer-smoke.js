@@ -276,6 +276,8 @@ for (const [main, expectedError] of [
   }
 }
 
+stage("mail render locals", checkMailRenderLocals);
+
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
   "app/mailers/user_mailer.rb",
@@ -319,6 +321,7 @@ function compileActionMailer(targetDir, options = {}) {
     "reflaxe_runtime",
     "-D",
     "reflaxe_ruby_rails",
+    ...(options.defines ?? []).flatMap((define) => ["-D", define]),
     "-cp",
     join(root, "src"),
     "-cp",
@@ -337,6 +340,82 @@ function compileActionMailer(targetDir, options = {}) {
     options.main ?? "Main",
   ];
   return run("haxe", args, { allowFailure: options.allowFailure });
+}
+
+// `MailRenderOptions.locals` was `Dynamic` (haxe_ruby-fj0j.39). A snapshot
+// cannot show what these cases prove: the typed MailerMacro path emits no
+// warning (the example compile above); a hand-written mailer render still
+// compiles, with a deprecation warning and the Ruby it always produced; the
+// strict define rejects it; `MailRenderLocals.unchecked` keeps it explicitly;
+// and a scalar, which Rails rejects at render time, is a compile error.
+function checkMailRenderLocals() {
+  const sourceDir = join(root, "test", ".generated", "action_mailer_render_locals_src");
+  const targetDir = join(root, "test", ".generated", "action_mailer_render_locals_out");
+  rmSync(sourceDir, { force: true, recursive: true });
+  mkdirSync(sourceDir, { recursive: true });
+  const mailerMain = (name, imports, localsExpr) => {
+    writeFileSync(join(sourceDir, `${name}.hx`), [
+      ...imports.map((path) => `import ${path};`),
+      "",
+      "@:railsMailer",
+      `class ${name}Mailer extends rails.action_mailer.Base {`,
+      "\tpublic function notice(name:String):Void {",
+      '\t\tmail({to: "reader@example.test", subject: "Notice"}, function(format) {',
+      "\t\t\tformat.html(function() {",
+      `\t\t\t\trender({template: "mailers/notice", locals: ${localsExpr}});`,
+      "\t\t\t});",
+      "\t\t});",
+      "\t}",
+      "}",
+      "",
+      `class ${name} {`,
+      "\tstatic function main():Void {",
+      `\t\tvar mailer:${name}Mailer = null;`,
+      "\t\tSys.println(mailer == null);",
+      "\t}",
+      "}",
+      "",
+    ].join("\n"));
+  };
+  mailerMain("MailRenderLegacyMain", [], "{name: name}");
+  mailerMain("MailRenderUncheckedMain", ["rails.action_mailer.MailRenderLocals"], "MailRenderLocals.unchecked({name: name})");
+  mailerMain("InvalidMailRenderLocalsMain", [], "3");
+  const compile = (main, defines = []) => compileActionMailer(targetDir, { classPath: sourceDir, main, defines, allowFailure: true });
+  const expectedRuby = 'self.render(template: "mailers/notice", locals: {name: name})';
+  const mailerRuby = (main) => {
+    const path = join(targetDir, "app", "mailers", `${main.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()}_mailer.rb`);
+    return existsSync(path) ? readFileSync(path, "utf8") : "";
+  };
+
+  const legacy = compile("MailRenderLegacyMain");
+  const legacyOutput = legacy.stdout + legacy.stderr;
+  if (legacy.status !== 0
+    || !/MailRenderLegacyMain\.hx:\d+: [^\n]*Warning : \(WDeprecated\) A mailer render\(\{locals: \.\.\.\}\) does not check the locals against a template/.test(legacyOutput)
+    || !mailerRuby("MailRenderLegacyMain").includes(expectedRuby)) {
+    process.stderr.write(`${legacyOutput}\n${mailerRuby("MailRenderLegacyMain")}`);
+    console.error("A hand-written mailer render should still compile, with a deprecation warning and unchanged Ruby.");
+    process.exit(1);
+  }
+  const strict = compile("MailRenderLegacyMain", ["reflaxe_ruby_strict_mail_render_locals"]);
+  if (strict.status === 0 || !/\{ name : String \} should be Null<rails\.action_mailer\.MailRenderLocals>/.test(strict.stdout + strict.stderr)) {
+    process.stderr.write(strict.stdout + strict.stderr);
+    console.error("-D reflaxe_ruby_strict_mail_render_locals should reject hand-written mailer render locals.");
+    process.exit(1);
+  }
+  for (const defines of [[], ["reflaxe_ruby_strict_mail_render_locals"]]) {
+    const unchecked = compile("MailRenderUncheckedMain", defines);
+    if (unchecked.status !== 0 || /Warning/.test(unchecked.stdout + unchecked.stderr) || !mailerRuby("MailRenderUncheckedMain").includes(expectedRuby)) {
+      process.stderr.write(`${unchecked.stdout}${unchecked.stderr}\n${mailerRuby("MailRenderUncheckedMain")}`);
+      console.error("MailRenderLocals.unchecked should compile without a warning and emit the same Ruby.");
+      process.exit(1);
+    }
+  }
+  const scalar = compile("InvalidMailRenderLocalsMain");
+  if (scalar.status === 0 || !/Int should be Null<rails\.action_mailer\.MailRenderLocals>/.test(scalar.stdout + scalar.stderr)) {
+    process.stderr.write(scalar.stdout + scalar.stderr);
+    console.error("A scalar mailer render locals value should be a compile error.");
+    process.exit(1);
+  }
 }
 
 function assertGeneratedMailerFile(relativePath, snippets) {

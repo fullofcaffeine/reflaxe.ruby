@@ -109,8 +109,9 @@ for (const expected of [
   /self\.fresh_when\(etag: "todos-create"\)/,
   /cache_is_stale(?:__hx\d+)? = self\.stale\?\(weak_etag: "todos-create", template: "controllers\/todos\/create"\)/,
   /self\.flash\(\)\[:notice\] = "Todo queued"/,
-  /self\.session\(\)\[:last_todo_title\] = attrs(?:__hx\d+)?/,
-  /remembered(?:__hx\d+)? = self\.session\(\)\[:last_todo_title\]/,
+  /visits(?:__hx\d+)? = self\.session\(\)\[:visit_count\]/,
+  /self\.session\(\)\[:visit_count\] = count(?:__hx\d+)?/,
+  /self\.session\(\)\.delete\(:visit_count\)/,
   /self\.cookies\(\)\[:todo_filter\] = "open"/,
   /self\.cookies\(\)\.delete\(:stale_filter\)/,
   /self\.respond_to do \|format(?:__hx\d+)?\|/,
@@ -447,6 +448,7 @@ if (!/RequestVariantToken|String|Cannot unify/.test(invalidRequestSetVariant.std
 }
 
 checkTypedRenderOptions();
+checkTypedSessionKeys();
 
 materializeRuntimeRailsApp();
 syntaxCheckRuntimeRailsApp();
@@ -589,6 +591,141 @@ function checkTypedRenderOptions() {
     { main: "InvalidRenderLocalsMain", pattern: /Int should be Null<rails\.action_controller\.RenderLocals>/ },
   ]) {
     const result = compileRender(negative.main);
+    if (result.status === 0 || !negative.pattern.test(result.stdout + result.stderr)) {
+      process.stderr.write(`${result.stdout}\n${result.stderr}`);
+      fail(`${negative.main} should fail with ${negative.pattern}.`);
+    }
+  }
+}
+
+// The session store takes typed SessionKey keys (haxe_ruby-fj0j.39). A
+// snapshot cannot show what these cases prove: a typed key emits the Rails
+// symbol it names; the String keys of earlier releases still compile, with a
+// deprecation warning and the Ruby they always produced; the strict define
+// rejects them; and a value or a name that the Rails session would not keep
+// is a compile error. The Rails runtime test below proves the round trip.
+function checkTypedSessionKeys() {
+  const sessionSourceDir = join(root, "test", ".generated", "action_controller_params_session_src");
+  const sessionOutputDir = join(root, "test", ".generated", "action_controller_params_session_out");
+  rmSync(sessionSourceDir, { force: true, recursive: true });
+  mkdirSync(sessionSourceDir, { recursive: true });
+  const controllerMain = (name, imports, lines) => {
+    writeFileSync(join(sessionSourceDir, `${name}.hx`), [
+      ...imports.map((path) => `import ${path};`),
+      `class ${name} {`,
+      "\tstatic function main():Void {",
+      "\t\tvar controller = new controllers.TodosController();",
+      ...lines.map((line) => `\t\t${line}`),
+      "\t}",
+      "}",
+      "",
+    ].join("\n"));
+  };
+  // A `static final` key, which the class keeps as a String; the session call
+  // still reads its literal.
+  writeFileSync(join(sessionSourceDir, "FinalSessionKeys.hx"), [
+    "import rails.action_controller.SessionKey;",
+    "",
+    "class FinalSessionKeys {",
+    '\tpublic static final userId = SessionKey.int("user_id");',
+    "}",
+    "",
+  ].join("\n"));
+  controllerMain("SessionKeysMain", ["controllers.TodoSession", "rails.action_controller.SessionKey"], [
+    "controller.session().set(TodoSession.visitCount, 2);",
+    "var visits:Null<Int> = controller.session().get(TodoSession.visitCount);",
+    "var trail:Null<Array<Int>> = controller.session().delete(TodoSession.visitTrail);",
+    "controller.session().set(FinalSessionKeys.userId, 7);",
+    // A key that reaches the call through a parameter is its Rails name as a String.
+    "function remember<T>(key:SessionKey<T>, value:T):Void {",
+    "\tcontroller.session().set(key, value);",
+    "}",
+    'remember(TodoSession.lastPath, "/todos");',
+  ]);
+  controllerMain("SessionLegacyMain", ["rails.action_controller.KeyValueStore"], [
+    'controller.session().set("lastTodoTitle", {title: "Ship"});',
+    'var title:String = controller.session().get("lastTodoTitle");',
+    'var count:Int = controller.session().get("visitCount");',
+    'controller.session().delete("lastTodoTitle");',
+    // The type that session() returned in earlier releases.
+    "var store:KeyValueStore<Dynamic> = controller.session();",
+  ]);
+  controllerMain("InvalidSessionValueMain", ["controllers.TodoSession"], ['controller.session().set(TodoSession.visitCount, "1");']);
+  controllerMain("InvalidSessionObjectMain", ["controllers.TodoSession"], ['controller.session().set(TodoSession.lastPath, {path: "/todos"});']);
+  controllerMain("InvalidSessionNameCaseMain", ["rails.action_controller.SessionKey"], ['var key = SessionKey.int("visitCount");']);
+  controllerMain("InvalidSessionNameLiteralMain", ["rails.action_controller.SessionKey"], ['var name = "visit_count";', "var key = SessionKey.int(name);"]);
+  controllerMain("InvalidSessionNameOwnedMain", ["rails.action_controller.SessionKey"], ['var key = SessionKey.string("_csrf_token");']);
+
+  const compileSession = (main, defines = []) => compileWithFirstAvailableReflaxe({
+    outputDir: sessionOutputDir,
+    classPath: sessionSourceDir,
+    main,
+    defines,
+    allowFailure: true,
+  });
+  const generated = (file) => readFileSync(join(sessionOutputDir, "app", "lib", "railshx", "generated", file), "utf8");
+  const typedRuby = [
+    "controller.session()[:visit_count] = 2",
+    "visits = controller.session()[:visit_count]",
+    "trail = controller.session().delete(:visit_trail)",
+    "controller.session()[:user_id] = 7",
+    "controller.session()[key] = value",
+    'remember.call("last_path", "/todos")',
+  ];
+  for (const defines of [[], ["reflaxe_ruby_strict_session_values"]]) {
+    const typed = compileSession("SessionKeysMain", defines);
+    const typedOutput = `${typed.stdout}\n${typed.stderr}`;
+    if (typed.status !== 0 || /Warning/.test(typedOutput)) {
+      process.stderr.write(typedOutput);
+      fail(`Typed session keys should compile without warnings (defines: ${defines.join(", ") || "none"}).`);
+    }
+    const ruby = generated("session_keys_main.rb");
+    for (const expected of typedRuby) {
+      if (!ruby.includes(expected)) {
+        process.stderr.write(ruby);
+        fail(`Typed session keys should emit the Rails key; missing: ${expected}`);
+      }
+    }
+  }
+
+  // The String keys of earlier releases: same Ruby, one warning per call.
+  const legacy = compileSession("SessionLegacyMain");
+  const legacyOutput = `${legacy.stdout}\n${legacy.stderr}`;
+  const legacyRuby = legacy.status === 0 ? generated("session_legacy_main.rb") : "";
+  const legacyWarnings = legacyOutput.match(/SessionLegacyMain\.hx:\d+: [^\n]*Warning : \(WDeprecated\) session\(\)\.(get|set|delete)\("name"/g) ?? [];
+  if (legacy.status !== 0 || legacyWarnings.length !== 4) {
+    process.stderr.write(legacyOutput);
+    fail(`String session keys should still compile, with one deprecation warning per call (found ${legacyWarnings.length}).`);
+  }
+  for (const expected of [
+    'controller.session()[:last_todo_title] = {"title" => "Ship"}',
+    "title = controller.session()[:last_todo_title]",
+    "count = controller.session()[:visit_count]",
+    "controller.session().delete(:last_todo_title)",
+    "store = controller.session()",
+  ]) {
+    if (!legacyRuby.includes(expected)) {
+      process.stderr.write(legacyRuby);
+      fail(`String session keys changed the generated Ruby; missing: ${expected}`);
+    }
+  }
+  const strict = compileSession("SessionLegacyMain", ["reflaxe_ruby_strict_session_values"]);
+  const strictOutput = strict.stdout + strict.stderr;
+  if (strict.status === 0
+    || !/String should be rails\.action_controller\.SessionKey/.test(strictOutput)
+    || !/rails\.action_controller\.SessionStore should be rails\.action_controller\.KeyValueStore<Dynamic>/.test(strictOutput)) {
+    process.stderr.write(strictOutput);
+    fail("-D reflaxe_ruby_strict_session_values should reject String session keys and the KeyValueStore<Dynamic> view.");
+  }
+
+  for (const negative of [
+    { main: "InvalidSessionValueMain", pattern: /String should be Int/ },
+    { main: "InvalidSessionObjectMain", pattern: /\{ path : String \} should be String/ },
+    { main: "InvalidSessionNameCaseMain", pattern: /SessionKey name "visitCount" is not a Rails session key name/ },
+    { main: "InvalidSessionNameLiteralMain", pattern: /SessionKey needs the Rails name as a string literal/ },
+    { main: "InvalidSessionNameOwnedMain", pattern: /Rails writes the session key "_csrf_token" itself/ },
+  ]) {
+    const result = compileSession(negative.main);
     if (result.status === 0 || !negative.pattern.test(result.stdout + result.stderr)) {
       process.stderr.write(`${result.stdout}\n${result.stderr}`);
       fail(`${negative.main} should fail with ${negative.pattern}.`);
@@ -939,6 +1076,8 @@ Rails.application.initialize!
   get "/runtime-head-named-status", to: "todos#runtime_head_named_status"
   get "/todos", to: "todos#index"
   post "/dynamic-permit", to: "todos#dynamic_permit"
+  get "/session-visit", to: "todos#session_visit"
+  get "/session-forget", to: "todos#session_forget"
 end
 `);
 
@@ -1011,6 +1150,41 @@ class ActionControllerParamsRuntimeTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_equal({"metadata" => {"source" => "typed"}}, JSON.parse(response.body))
+  end
+
+  # Each response shows the session values that came back from the previous
+  # request, so the second request reads what the first one stored through the
+  # encrypted JSON session cookie. A value that the typed keys would reject
+  # changes on that trip (an object becomes a Hash with String keys).
+  test "typed session keys keep their value types across requests" do
+    assert_equal ActionDispatch::Session::CookieStore, Rails.application.config.session_store
+    assert_equal :json, Rails.application.config.action_dispatch.cookies_serializer
+
+    get "/session-visit"
+    assert_response :success
+    assert_equal({"visits" => nil, "trail" => nil, "ratio" => nil, "returning" => nil, "path" => nil}, JSON.parse(response.body))
+
+    get "/session-visit"
+    assert_response :success
+    first = JSON.parse(response.body)
+    assert_equal({"visits" => 1, "trail" => [1], "ratio" => 0.25, "returning" => true, "path" => "/session-visit"}, first)
+    assert_kind_of Integer, first["visits"]
+    assert_kind_of Float, first["ratio"]
+    assert(first["trail"].all?(Integer))
+
+    get "/session-visit"
+    second = JSON.parse(response.body)
+    assert_equal 2, second["visits"]
+    assert_equal [1, 2], second["trail"]
+    assert_equal 0.5, second["ratio"]
+
+    get "/session-forget"
+    assert_equal({"forgotten" => 3}, JSON.parse(response.body))
+
+    get "/session-visit"
+    after_forget = JSON.parse(response.body)
+    assert_nil after_forget["visits"]
+    assert_equal [1, 2, 3], after_forget["trail"]
   end
 end
 `);

@@ -275,6 +275,41 @@ if (!textSlotErb.includes('<%= render partial: "components/card", locals: {title
   fail("Slot.text(...) should lower to a plain Ruby string local that ERB escapes.");
 }
 
+// In a <component> call the compiler passes the captured children as the
+// slot local and drops the value written there (haxe_ruby-fj0j.39). A value
+// other than Slot.content() is a warning, with unchanged ERB, and an error
+// under -D reflaxe_ruby_strict_slots.
+const componentSlotWarning = /TextComponentSlotView\.hx:\d+: [^\n]*Warning : The <component> slot local "body" is not Slot\.content\(\)/;
+const componentSlotOutputDir = join(root, "test", ".generated", "components_component_slot_out");
+rmSync(componentSlotOutputDir, { force: true, recursive: true });
+const componentSlot = compileComponents(componentSlotOutputDir, {
+  classPath: invalidSourceDir,
+  main: "TextComponentSlotMain",
+  allowFailure: true,
+});
+if (componentSlot.status !== 0 || !componentSlotWarning.test(componentSlot.stdout + componentSlot.stderr)) {
+  process.stdout.write(componentSlot.stdout);
+  process.stderr.write(componentSlot.stderr);
+  fail("A <component> slot local other than Slot.content() should compile with a warning.");
+}
+const componentSlotErb = readFileSync(join(componentSlotOutputDir, "app", "views", "components", "text_component_slot.html.erb"), "utf8");
+if (!componentSlotErb.includes('locals: {title: "Text slot", tone: "warm", body: railshx_component_body}')) {
+  process.stdout.write(componentSlotErb);
+  fail("The <component> slot warning should not change the generated ERB.");
+}
+const strictComponentSlot = compileComponents(invalidOutputDir, {
+  classPath: invalidSourceDir,
+  main: "TextComponentSlotMain",
+  defines: ["reflaxe_ruby_strict_slots"],
+  allowFailure: true,
+});
+if (strictComponentSlot.status === 0
+  || !/TextComponentSlotView\.hx:\d+: [^\n]*The <component> slot local "body" is not Slot\.content\(\)/.test(strictComponentSlot.stdout + strictComponentSlot.stderr)) {
+  process.stdout.write(strictComponentSlot.stdout);
+  process.stderr.write(strictComponentSlot.stderr);
+  fail("-D reflaxe_ruby_strict_slots should reject a <component> slot local other than Slot.content().");
+}
+
 console.log("[components] OK");
 
 function compileComponents(targetDir, options = {}) {
@@ -377,6 +412,33 @@ function writeInvalidFixtures() {
     "\t\t\ttone: \"cool\",",
     "\t\t\tbody: Slot.text(\"Plain text, escaped by ERB\")",
     "\t\t}} />;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+
+  writeFileSync(join(invalidSourceDir, "TextComponentSlotMain.hx"), [
+    "import views.TextComponentSlotView;",
+    "class TextComponentSlotMain { static function main():Void {} }",
+    "",
+  ].join("\n"));
+  writeFileSync(join(invalidSourceDir, "views", "TextComponentSlotView.hx"), [
+    "package views;",
+    "import rails.action_view.Component as RailsComponent;",
+    "import rails.action_view.HtmlNode;",
+    "import rails.action_view.Slot;",
+    "import shared.CardSlots;",
+    "import views.ComponentCardView;",
+    "import views.ComponentCardView.ComponentCardLocals;",
+    "@:railsTemplate(\"components/text_component_slot\")",
+    "@:railsTemplateAst(\"render\")",
+    "class TextComponentSlotView {",
+    "\tpublic static function render():HtmlNode {",
+    "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, CardSlots.body) : RailsComponent<ComponentCardLocals>)} locals=${{",
+    "\t\t\ttitle: \"Text slot\",",
+    "\t\t\ttone: \"warm\",",
+    "\t\t\tbody: Slot.text(\"dropped in a component\")",
+    "\t\t}}>Children</component>;",
     "\t}",
     "}",
     "",

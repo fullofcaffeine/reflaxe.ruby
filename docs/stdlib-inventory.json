@@ -807,6 +807,14 @@
       "reason": "Typed options object for ActiveRecord transaction blocks, including requiresNew, joinable, and isolation."
     },
     {
+      "id": "std.rails.active_record_undeclared_criteria",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/UndeclaredCriteria.hx",
+      "surface": "rails.active_record.UndeclaredCriteria",
+      "reason": "Criteria type of a model without declared columns under -D reflaxe_ruby_strict_model_criteria (RHX2017): no object converts to it, so criteria calls fail to compile."
+    },
+    {
       "id": "std.rails.active_record_model_key",
       "owner": "std",
       "status": "implemented",
@@ -1060,7 +1068,23 @@
       "status": "implemented",
       "path": "std/rails/action_controller/KeyValueStore.hx",
       "surface": "rails.action_controller.KeyValueStore",
-      "reason": "Typed controller facade for Rails flash/session/cookies get/set/delete calls lowered into Rails-native bracket/delete access."
+      "reason": "Typed controller facade for Rails flash/cookies get/set/delete calls lowered into Rails-native bracket/delete access; the deprecated String-key session calls go through SessionStore."
+    },
+    {
+      "id": "std.rails.action_controller_session_key",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/SessionKey.hx",
+      "surface": "rails.action_controller.SessionKey",
+      "reason": "Typed session key: a checked Rails name and a value type that survives the JSON cookie serializer (String, Int, Float, Bool, or an array of one), lowered to session[:name]."
+    },
+    {
+      "id": "std.rails.action_controller_session_store",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/SessionStore.hx",
+      "surface": "rails.action_controller.SessionStore",
+      "reason": "Typed controller session facade over SessionKey get/set/delete; String keys with Dynamic values are deprecated and removed by -D reflaxe_ruby_strict_session_values."
     },
     {
       "id": "std.rails.action_controller_status",
@@ -1269,6 +1293,14 @@
       "path": "std/rails/action_mailer/MailRenderOptions.hx",
       "surface": "rails.action_mailer.MailRenderOptions",
       "reason": "Typed render kwargs surface for ActionMailer template rendering used by mailer macros."
+    },
+    {
+      "id": "std.rails.action_mailer_mail_render_locals",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_mailer/MailRenderLocals.hx",
+      "surface": "rails.action_mailer.MailRenderLocals",
+      "reason": "Mailer render locals hash; implicit unchecked locals are deprecated in favor of MailerMacro template-checked renders or MailRenderLocals.unchecked, removed by -D reflaxe_ruby_strict_mail_render_locals."
     },
     {
       "id": "std.rails.action_mailer_message_delivery",

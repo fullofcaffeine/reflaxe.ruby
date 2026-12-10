@@ -21,7 +21,8 @@ import rails.macros.ParamsMacro;
 // refs such as `Todo.f.title` when a model schema is available. Nested permit
 // specs use Rails-shaped Haxe object literals, e.g. `{metadata: ["source"]}`.
 // `flash`, `session`, and `cookies` expose typed store helpers instead of raw
-// Dynamic bracket access. `request` and `response` expose typed facades
+// Dynamic bracket access; the session takes typed `SessionKey` keys
+// (`TodoSession`). `request` and `response` expose typed facades
 // over the Rails runtime objects without wrapping them, including the
 // `RequestFormat` MIME facade returned by `request.format()` and the
 // accepted/negotiated MIME arrays returned by `request.accepts()`/`formats()`,
@@ -103,8 +104,6 @@ class TodosController extends rails.action_controller.Base {
 		freshWhen({etag: "todos-create"});
 		var cacheIsStale = stale({weakEtag: "todos-create", template: "controllers/todos/create"});
 		flash.notice("Todo queued");
-		session().set("lastTodoTitle", attrs);
-		var remembered = session().get("lastTodoTitle");
 		cookies().set("todoFilter", "open");
 		cookies().delete("staleFilter");
 		respondTo(function(format) {
@@ -168,6 +167,43 @@ class TodosController extends rails.action_controller.Base {
 
 	function headWithStatus(status:Status):Void {
 		head(status);
+	}
+
+	// Typed session keys (`TodoSession`). Rails keeps the session in a JSON
+	// cookie between requests, so each key allows only a value type that JSON
+	// returns unchanged. The JSON response shows the values that came back from
+	// the previous request: `visits` is an Integer, `ratio` a Float, `returning`
+	// a Bool. The Rails runtime test in
+	// `scripts/ci/action-controller-params-smoke.js` checks those Ruby classes.
+	// Ruby output: `session[:visit_count]`, `session[:visit_count] = count`,
+	// `session.delete(:visit_count)`.
+	public function sessionVisit() {
+		var visits = session().get(TodoSession.visitCount);
+		var trail = session().get(TodoSession.visitTrail);
+		var ratio = session().get(TodoSession.visitRatio);
+		var returning = session().get(TodoSession.returningVisitor);
+		var path = session().get(TodoSession.lastPath);
+		var count = (visits == null ? 0 : visits) + 1;
+		session().set(TodoSession.visitCount, count);
+		session().set(TodoSession.visitTrail, (trail == null ? [] : trail).concat([count]));
+		session().set(TodoSession.visitRatio, count * 0.25);
+		session().set(TodoSession.returningVisitor, true);
+		session().set(TodoSession.lastPath, request.path());
+		render({
+			json: {
+				visits: visits,
+				trail: trail,
+				ratio: ratio,
+				returning: returning,
+				path: path
+			},
+			status: Status.ok
+		});
+	}
+
+	public function sessionForget() {
+		var forgotten = session().delete(TodoSession.visitCount);
+		render({json: {forgotten: forgotten}, status: Status.ok});
 	}
 
 	/** Exercises the low-level dynamic-key extern; canonical app code uses ParamsMacro. **/

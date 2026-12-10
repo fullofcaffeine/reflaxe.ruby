@@ -30,6 +30,7 @@ class RailsDiagnosticCodes {
 	public static inline final MIGRATION_SQLITE_CASCADE_REBUILD:String = "RHX2014";
 	public static inline final VIEW_ROOT_OUTSIDE_PROJECT:String = "RHX2015";
 	public static inline final MODEL_COLUMN_TYPE_UNRESOLVED:String = "RHX2016";
+	public static inline final MODEL_CRITERIA_UNDECLARED:String = "RHX2017";
 	public static inline final OUTPUT_OWNERSHIP_REFUSED:String = "RHX2020";
 	public static inline final OUTPUT_OWNERSHIP_CHECK_FAILED:String = "RHX2021";
 

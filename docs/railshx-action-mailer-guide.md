@@ -89,6 +89,18 @@ and is annotated with `@:railsTemplate`. `MailerMacro.mailHtml`,
 against `Template<TLocals>` before Ruby is emitted, then lower Haxe camelCase
 locals such as `productName` to Rails locals such as `product_name`.
 
+A `render({template: "path", locals: {...}})` written by hand inside a mail
+format block has no `Template<TLocals>` to check the locals against, so Rails
+reports a missing local only when the mail renders. Earlier releases typed
+`MailRenderOptions.locals` as `Dynamic`. Such code still compiles in major 1,
+with a deprecation warning (`WDeprecated`) that names the `MailerMacro`
+forms, and emits the same Ruby. Write `MailRenderLocals.unchecked({...})` to
+keep the unchecked render on purpose, and compile with
+`-D reflaxe_ruby_strict_mail_render_locals` to make the implicit form an
+error. A scalar such as `locals: 3`, which Rails rejects at render time, is a
+compile error. This is the mailer form of the controller rule for
+`RenderLocals`.
+
 ## Typed Mail Options And Attachments
 
 `MailOptions` keeps common Rails kwargs typed while still lowering to normal

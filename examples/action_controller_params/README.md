@@ -14,6 +14,10 @@ response helpers.
 - The response helpers (`render`, `redirectTo`, `head`, `sendFile`,
   `sendData`, `freshWhen`, `respondTo`) and the `flash`, `session` and
   `cookies` stores emit the Rails calls of the same name.
+- `controllers/TodoSession.hx` declares typed session keys
+  (`SessionKey.int("visit_count")`). `TodosController.sessionVisit` reads them
+  back on the next request; the smoke test's Rails request test checks that
+  each value keeps its Ruby class through the JSON session cookie.
 
 ## The Mistake It Prevents
 

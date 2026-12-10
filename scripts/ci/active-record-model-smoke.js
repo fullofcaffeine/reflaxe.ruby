@@ -842,6 +842,7 @@ expectInvalidAggregateFieldOwnerFailure();
 expectInvalidAggregateNumericFieldFailure();
 expectInvalidScopeInstanceFailure();
 expectInvalidDefaultScopeArgsFailure();
+expectUndeclaredCriteriaWarning();
 expectPositionedModelDiagnostics();
 expectExternAssociationTargetAccepted();
 expectFreeStaticNamesAccepted();
@@ -3312,6 +3313,77 @@ function expectFreeStaticNamesAccepted() {
 // `expectedLocation` is the `file:line:` prefix Haxe prints for the diagnostic.
 // A model mistake must be reported at the user's source, never as an
 // "Uncaught exception" macro stack trace that starts in the RailsHx std.
+// A model without a @:railsColumn has `Dynamic` query criteria (haxe_ruby-fj0j.39).
+// Such code compiled in earlier releases and may be correct, so it still
+// compiles, with warning RHX2017 at the model and the same Ruby;
+// -D reflaxe_ruby_strict_model_criteria types the criteria as
+// UndeclaredCriteria, so the criteria call becomes a compile error.
+function expectUndeclaredCriteriaWarning() {
+  const sourceDir = join(root, "test", ".generated", "active_record_model_undeclared_criteria_src");
+  const outputDir = join(root, "test", ".generated", "active_record_model_undeclared_criteria_out");
+  rmSync(sourceDir, { force: true, recursive: true });
+  mkdirSync(join(sourceDir, "undeclared"), { recursive: true });
+  writeFileSync(join(sourceDir, "Main.hx"), [
+    "import undeclared.ColumnlessNote;",
+    "",
+    "class Main {",
+    "\tstatic function main() {",
+    '\t\tvar notes = ColumnlessNote.where({title: "kept"});',
+    "\t\tSys.println(notes == null);",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "undeclared", "ColumnlessNote.hx"), [
+    "package undeclared;",
+    "",
+    '@:railsModel("columnless_notes")',
+    "class ColumnlessNote extends rails.active_record.Base<ColumnlessNote> {}",
+    "",
+  ].join("\n"));
+  const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
+  const compile = (defines) => run("haxe", [
+    "-D",
+    `ruby_output=${outputDir}`,
+    "-D",
+    "reflaxe_runtime",
+    "-D",
+    "reflaxe_ruby_rails",
+    ...defines.flatMap((define) => ["-D", define]),
+    "-cp",
+    join(root, "src"),
+    "-cp",
+    sourceDir,
+    "-cp",
+    reflaxeSrc,
+    "--macro",
+    "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro",
+    "reflaxe.ruby.CompilerInit.Start()",
+    "-main",
+    "Main",
+  ], { allowFailure: true });
+
+  const warned = compile([]);
+  const warnedOutput = `${warned.stdout}\n${warned.stderr}`;
+  const warningLine = warnedOutput.split("\n").find((line) => line.includes("[RHX2017] ColumnlessNote declares no @:railsColumn"));
+  const mainRuby = warned.status === 0 ? readFileSync(join(outputDir, "app", "lib", "railshx", "generated", "main.rb"), "utf8") : "";
+  if (warned.status !== 0 || warningLine == null || !warningLine.includes("Warning")
+    || !warningLine.includes(join("undeclared", "ColumnlessNote.hx") + ":4:")
+    || !mainRuby.includes('notes = ColumnlessNote.where(title: "kept")')) {
+    process.stderr.write(`${warnedOutput}\n${mainRuby}`);
+    console.error("A model without columns should still compile, with warning RHX2017 at the model and unchanged Ruby.");
+    process.exit(1);
+  }
+  const strict = compile(["reflaxe_ruby_strict_model_criteria"]);
+  const strictOutput = `${strict.stdout}\n${strict.stderr}`;
+  if (strict.status === 0 || !strictOutput.includes("should be rails.active_record.UndeclaredCriteria") || strictOutput.includes("RHX2017")) {
+    process.stderr.write(strictOutput);
+    console.error("-D reflaxe_ruby_strict_model_criteria should reject criteria on a model without columns.");
+    process.exit(1);
+  }
+}
+
 function expectInvalidCompile(sourceDir, rubyOutputDir, successMessage, expectedDiagnostic, expectedLocation = null) {
   let sawCandidate = false;
   for (const reflaxeSrc of reflaxeCandidates) {
