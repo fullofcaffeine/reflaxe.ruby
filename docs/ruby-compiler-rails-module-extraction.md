@@ -47,6 +47,7 @@ snapshot-backed steps.
 | Job class emission, methods, and typed enqueue lowering | `rails.RailsJobsCompiler` | `test:active-job`, snapshots |
 | ActionCable connection `identifiers` block and its `identified_by` lines | Existing `rails.RailsCableConnectionIdentifiers`; `RubyCompiler` passes the two identifier rules in and calls `lines` and `isInternalField` | `test:action-cable`, snapshots |
 | ActionCable channel/connection class emission and call lowering | `rails.RailsCableCompiler` | `test:action-cable`, browser/live smoke where relevant, snapshots |
+| Special-call dispatch: which matcher may lower a call, and the core `Std`, `Reflect`, `Sys`, `StringTools`, `String`, and `Array` call lowerings | Existing `compiler.RubySpecialCalls`; the RailsHx call matchers stay in `RubyCompiler`, are passed in as function values, and move with their own slices | `test:snapshots` (including the `string_call_chain` and `array_call_chain` timeout guards), `test:examples-compile`, `test:differential`, `test:ruby-compiler-decomposition`, `test:ruby-ast-inventory` |
 | Typed-literal, metadata, type-name, and symbol-literal readers shared by the root and the Rails services | Existing `compiler.RubyMetadataLiterals` and `ast.RubySymbolLiteral`; callers import the functions by name | Every gate that compiles: the helpers are on the path of all Rails and core lowering; `test:snapshots` proves byte-identical output |
 | `@:railsRoutes` marker walk, route file text, route manifest, and the duplicate route-file check | Existing `rails.RailsRoutesCompiler`, which calls `RailsRoutesExtractor`, `RailsRoutesEmitter`, and `RailsRouteManifest`; `RubyCompiler` calls `reset` and `prepare` and keeps the owned-file writes | `test:routes-dsl`, `test:routes-generator`, the `rails_routes_dsl` snapshot, `test:todoapp-rails`, route parity dogfood |
 | Migration options, typed operations, table and column checks, Ruby lines, and cross-migration order checks | Existing `rails.RailsMigrationsCompiler`; `RubyCompiler` calls `reset` and `prepare` and keeps the owned-file write | `test:migration-generator`, `test:migration-parser`, generated migration snapshots, `test:todoapp-rails`, and real Rails rollback |
@@ -261,6 +262,33 @@ diagnostics are byte-identical.
 - The messages that used a `$name` reference now use `+`. The text is the
   same.
 
+The special-call slice (bead `haxe_ruby-0yfx.3`) replaces the first-match
+chain in `compileSpecialCall` (29 matchers and a final `switch` on the owner)
+with the 31-row table in `RubySpecialCalls`. Generated output and diagnostics
+are byte-identical.
+
+- **The key.** A call is looked up by the Ruby name of an identifier or field
+  callee (`__ruby__`, `__is__`), the Haxe field name, and for a static
+  function the owner path, the last segment of the owner path (abstract
+  `X_Impl_` classes in any package), and the field name on any owner. Three
+  matchers key on metadata and are offered every call: `@:rubyExtensionExpr`,
+  `@:rubyPatch`, and the `@:railsActionCable*` field metadata.
+- **First match.** The rows keep the order of the old chain, a call tries its
+  candidates in row order, and every matcher keeps its own guard. The keys
+  only skip rows that cannot accept the call, so a call that two rows could
+  claim still goes to the earlier row. The module comment lists the overlaps.
+- **No lowering before a decision.** The Array matcher, both ActiveStorage
+  attachment matchers, and the Minitest assertions lowered a subtree before
+  they declined or chose a form. They now lower only after the decision.
+  `compileExpr` also no longer offers a field call to the table a second time
+  after `compileSpecialExpr` has declined it.
+- **What moved.** The table, the core matchers, and `isStringFieldAccess`
+  moved to `RubySpecialCalls`; `fieldAccessRawName` moved to
+  `RubyMetadataLiterals`; the `rails.test.Dsl` diagnostic moved to
+  `RailsTestAssertionLowering`. The RailsHx matchers stay in the root because
+  they share ActiveRecord, template, and callable helpers with other root
+  lowerings.
+
 Bead `haxe_ruby-0yfx.1` covers the slices that never call expression
 lowering: migrations, routes, and the declaration DSLs (job lifecycle, cable
 connection identifiers, controller lifecycle). All of them are now in focused
@@ -286,8 +314,8 @@ Run `npm run test:ruby-compiler-decomposition` to enforce the extraction
 boundary. The guard requires the documented service modules and typed root
 delegation, rejects any Rails service dependency back on `RubyCompiler`, blocks
 reintroduction of moved helpers, and caps both root lines and root function
-count at the post-extraction values. The current exact ceilings are 9,571
-lines and 574 functions. The same guard enforces the one-way, no-raw/no-printer
+count at the post-extraction values. The current exact ceilings are 9,151
+lines and 558 functions. The same guard enforces the one-way, no-raw/no-printer
 contracts for target-neutral `RubyReferenceLowering` and Rails-owned
 `RailsActiveRecordResultLowering`. Those ceilings should
 move downward as later slices land; raising them requires an explicit reviewed
@@ -317,6 +345,8 @@ contract of each new module and blocks every moved function from the root.
 | Job lifecycle and cable identifiers | 9,962 | 600 |
 | Fixes after those slices (no extraction) | 9,957 | 598 |
 | Controller lifecycle (`RailsControllerLifecycle`) | 9,571 | 574 |
+| Fixes after that slice (no extraction) | 9,527 | 570 |
+| Special-call table (`RubySpecialCalls`) | 9,151 | 558 |
 
 The guard also rejects a private copy of a shared helper in any Rails
 service, and it requires the shared helpers to stay pure: no diagnostics, no

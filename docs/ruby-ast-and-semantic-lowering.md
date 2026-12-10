@@ -39,6 +39,14 @@ At this slice:
   this1; }` and its nested and cast forms) and returns the carried value, so
   `render(locals: {...})` and other abstract-typed keyword values stay Ruby
   literals.
+- `RubySpecialCalls.hx` owns the dispatch of special calls (`Std.string(x)`,
+  `s.substr(1)`, `relation.where({...})`, `__ruby__(...)`): a table keyed by
+  the callee's owner path and field name decides which matchers a call
+  reaches, in the order of the former matcher chain. It also owns the core
+  `Std`, `Reflect`, `Sys`, `StringTools`, `String`, and `Array` call
+  lowerings. The RailsHx matchers stay in `RubyCompiler` and are passed in as
+  function values. A matcher lowers a subtree only after it has decided to
+  claim the call.
 - `RubySwitchLowering.hx` owns the `RubyCase` for a typed `switch`. A `switch`
   that compares class or enum type values becomes a `case` without a subject
   and with `subject == Type` conditions, because Ruby `when Type` tests

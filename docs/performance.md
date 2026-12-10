@@ -251,7 +251,10 @@ Two patterns have caused large costs in this compiler:
 - Lowering one sub-expression more than once. If each level of a nested
   expression lowers its child two or three times, compile time grows
   exponentially with the nesting depth. The `string_call_chain` snapshot case
-  compiles a 40-call chain to catch this.
+  compiles a 40-call chain to catch this, and `array_call_chain` a 16-call
+  chain that no special-call matcher claims. The special-call table
+  (`RubySpecialCalls`) keeps the rule for its matchers: a matcher lowers a
+  subtree only after it has decided to claim the call.
 
 ### Typing cost of string interpolation
 

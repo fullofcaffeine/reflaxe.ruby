@@ -8,9 +8,9 @@ import haxe.macro.Type.TypedExpr;
 
 	The compiler root and the Rails services all ask the same small questions:
 	which literal is under the typer's wrappers, is this metadata present, what
-	is the full name of this type, and which static function does this call
-	name. Each service used to keep a private copy of the answer. This module is
-	the one copy.
+	is the full name of this type, which static function does this call name,
+	and which field does this access reach. Each service used to keep a private
+	copy of the answer. This module is the one copy.
 
 	Every function is pure: it reads its arguments, reports no error, and keeps
 	no state. The module has no dependency on `RubyCompiler` and lowers no
@@ -88,6 +88,18 @@ class RubyMetadataLiterals {
 				{owner: fullTypeName(classType.pack, classType.name), name: fieldRef.get().name};
 			case _:
 				null;
+		}
+	}
+
+	/** The Haxe name of the field that `access` reaches. **/
+	public static function fieldAccessRawName(access:haxe.macro.Type.FieldAccess):String {
+		// `Ref<ClassField>.toString()` is the field name; `get().name` would first encode the
+		// whole field for the macro interpreter, and this runs for most call/field lowerings.
+		return switch (access) {
+			case FInstance(_, _, field) | FStatic(_, field): field.toString();
+			case FAnon(fieldRef) | FClosure(_, fieldRef): fieldRef.toString();
+			case FDynamic(name): name;
+			case FEnum(_, field): field.name;
 		}
 	}
 }
