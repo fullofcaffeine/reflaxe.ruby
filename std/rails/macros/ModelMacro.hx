@@ -68,12 +68,10 @@ class ModelMacro {
 		addPlainStub(fields, "reorder", orderComplexType(selfType), relationComplexType(selfType, criteriaType, pos), "order", pos);
 		addPlainStub(fields, "orderSql", sqlComplexType(selfType, "SqlOrder"), relationComplexType(selfType, criteriaType, pos), "fragment", pos);
 		addPlainStub(fields, "reorderSql", sqlComplexType(selfType, "SqlOrder"), relationComplexType(selfType, criteriaType, pos), "fragment", pos);
-		addPlainStub(fields, "includes", associationComplexType(selfType, macro :Dynamic), relationComplexType(selfType, criteriaType, pos), "association",
-			pos);
-		addPlainStub(fields, "preload", associationComplexType(selfType, macro :Dynamic), relationComplexType(selfType, criteriaType, pos), "association", pos);
-		addPlainStub(fields, "joins", associationComplexType(selfType, macro :Dynamic), relationComplexType(selfType, criteriaType, pos), "association", pos);
-		addPlainNativeStub(fields, "eagerLoad", "eager_load", associationComplexType(selfType, macro :Dynamic),
-			relationComplexType(selfType, criteriaType, pos), "association", pos);
+		addAssociationStub(fields, "includes", "includes", selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addAssociationStub(fields, "preload", "preload", selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addAssociationStub(fields, "joins", "joins", selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addAssociationStub(fields, "eagerLoad", "eager_load", selfType, relationComplexType(selfType, criteriaType, pos), pos);
 		addPlainStub(fields, "offset", macro :Int, relationComplexType(selfType, criteriaType, pos), "count", pos);
 		addNoArgStub(fields, "all", relationComplexType(selfType, criteriaType, pos), pos);
 		addNoArgStub(fields, "distinct", relationComplexType(selfType, criteriaType, pos), pos);
@@ -1453,7 +1451,7 @@ class ModelMacro {
 								targetFields.push({
 									name: classField.name,
 									access: [],
-									kind: FVar(TypeTools.toComplexType(classField.type), null),
+									kind: FVar(portableComplexType(classField.type), null),
 									pos: classField.pos
 								});
 							}
@@ -1700,9 +1698,8 @@ class ModelMacro {
 				}
 				TAnonymous(qualifiedFields);
 			case TPath(path):
-				var params:Null<Array<TypeParam>> = null;
-				if (path.params != null && path.params.length > 0) {
-					params = [];
+				var params:Array<ComplexType> = [];
+				if (path.params != null) {
 					for (param in path.params) {
 						switch (param) {
 							case TPType(inner):
@@ -1710,19 +1707,14 @@ class ModelMacro {
 								if (qualified == null) {
 									return null;
 								}
-								params.push(TPType(qualified));
+								params.push(qualified);
 							case TPExpr(_):
 								return null;
 						}
 					}
 				}
 				var resolved = resolveSourceTypePath(path, scope);
-				resolved == null ? null : TPath({
-					pack: resolved.pack,
-					name: resolved.name,
-					sub: resolved.sub,
-					params: params
-				});
+				resolved == null ? null : baseTypeComplexType(resolved, params);
 			case _:
 				null;
 		}
@@ -1732,11 +1724,21 @@ class ModelMacro {
 		Resolves one type path the way Haxe does in the model file: a written
 		package first, else a type of the same module, an explicit import, a
 		type of the same package, a wildcard import, and last a top-level type
-		such as `Date`. Each candidate is checked with `Context.getType`. A
-		private type is not accessible from another module, so it stays
-		unresolved.
+		such as `Date`. Each candidate is checked with `Context.getType`.
+
+		`Context.getType` refuses a private type outside its own module, so a
+		bare name is first looked up among the private types of the model's
+		module (`privateModuleType`): only that module can name one, and Haxe
+		searches it first. `baseTypeComplexType` then writes it as a
+		`privateTypeRef`.
 	**/
-	static function resolveSourceTypePath(path:TypePath, scope:SourceTypeScope):Null<TypePath> {
+	static function resolveSourceTypePath(path:TypePath, scope:SourceTypeScope):Null<haxe.macro.Type.BaseType> {
+		if (path.pack.length == 0 && path.sub == null) {
+			var local = privateModuleType(scope.module, path.name);
+			if (local != null) {
+				return sourceBaseType(local);
+			}
+		}
 		var candidates:Array<String> = [];
 		if (path.pack.length > 0) {
 			candidates.push(path.pack.join(".") + "." + path.name);
@@ -1760,7 +1762,174 @@ class ModelMacro {
 			var found = try Context.getType(path.sub == null ? candidate : candidate + "." + path.sub) catch (error:haxe.Exception) null;
 			var base = found == null ? null : sourceBaseType(found);
 			if (base != null && !base.isPrivate) {
-				return canonicalTypePath(base);
+				return base;
+			}
+		}
+		return null;
+	}
+
+	/** Whether a private type appears in `type`, outside the definitions of the named types in it. **/
+	static function containsPrivateType(type:haxe.macro.Type):Bool {
+		return switch (type) {
+			case TMono(ref): var bound = ref.get(); bound != null && containsPrivateType(bound);
+			case TLazy(resolve):
+				containsPrivateType(resolve());
+			case TInst(ref, params): ref.get().isPrivate || Lambda.exists(params, containsPrivateType);
+			case TEnum(ref, params): ref.get().isPrivate || Lambda.exists(params, containsPrivateType);
+			case TAbstract(ref, params): ref.get().isPrivate || Lambda.exists(params, containsPrivateType);
+			case TType(ref, params): ref.get().isPrivate || Lambda.exists(params, containsPrivateType);
+			case TAnonymous(anon):
+				Lambda.exists(anon.get().fields, field -> containsPrivateType(field.type));
+			case TFun(args, ret): Lambda.exists(args, arg -> containsPrivateType(arg.t)) || containsPrivateType(ret);
+			case TDynamic(inner): inner != null && containsPrivateType(inner);
+		}
+	}
+
+	/**
+		A column type read from a built model, written so that the model that
+		queries it through an association can load it.
+
+		`TypeTools.toComplexType` writes a private type by its bare name, which
+		resolves only in the module that declares the type, so the nested
+		criteria of a model with a `private enum abstract` column failed with
+		`Type not found`. A type without a private part keeps that plain
+		conversion. In the others, each private type becomes a
+		`privateTypeRef`, and the rest is written as `TypeTools.toComplexType`
+		writes it.
+	**/
+	static function portableComplexType(type:haxe.macro.Type):ComplexType {
+		if (!containsPrivateType(type)) {
+			return TypeTools.toComplexType(type);
+		}
+		return switch (type) {
+			case TMono(ref):
+				portableComplexType(ref.get());
+			case TLazy(resolve):
+				portableComplexType(resolve());
+			case TInst(ref, params):
+				baseTypeComplexType(ref.get(), params.map(portableComplexType));
+			case TEnum(ref, params):
+				baseTypeComplexType(ref.get(), params.map(portableComplexType));
+			case TAbstract(ref, params):
+				baseTypeComplexType(ref.get(), params.map(portableComplexType));
+			case TType(ref, params):
+				baseTypeComplexType(ref.get(), params.map(portableComplexType));
+			case TAnonymous(anon):
+				// The field metadata carries `@:optional` for a `?field`.
+				TAnonymous([
+					for (field in anon.get().fields)
+						{
+							name: field.name,
+							meta: field.meta.get(),
+							kind: FVar(portableComplexType(field.type), null),
+							pos: field.pos
+						}
+				]);
+			case TFun(args, ret):
+				var argTypes:Array<ComplexType> = [];
+				for (arg in args) {
+					var argType = portableComplexType(arg.t);
+					if (arg.name != "") {
+						argType = TNamed(arg.name, argType);
+					}
+					argTypes.push(arg.opt ? TOptional(argType) : argType);
+				}
+				TFunction(argTypes, portableComplexType(ret));
+			case TDynamic(inner):
+				TPath({pack: [], name: "Dynamic", params: [TPType(portableComplexType(inner))]});
+		}
+	}
+
+	/** A named type with its type parameters, by its full path, or as a `privateTypeRef` when it is private. **/
+	static function baseTypeComplexType(base:haxe.macro.Type.BaseType, params:Array<ComplexType>):ComplexType {
+		if (base.isPrivate) {
+			return privateTypeRef(base, params);
+		}
+		var path = canonicalTypePath(base);
+		if (params.length > 0) {
+			path.params = [for (param in params) TPType(param)];
+		}
+		return TPath(path);
+	}
+
+	/**
+		A ComplexType for a private type, valid in any module.
+
+		Haxe gives no type path to a private type outside its module: its name
+		resolves only there, and `Context.getType` refuses it elsewhere. A
+		model's nested criteria live in the other model of an association, so
+		they cannot name a private column type of the associated model.
+
+		`haxe.macro.MacroType<[call]>` is the Haxe 4.3 way around that: when the
+		ComplexType is loaded, Haxe runs the macro call and uses the
+		`haxe.macro.Type` that it returns, without resolving any name. The call,
+		`privateType`, finds the type by module and name. Each type parameter is
+		passed as a `(null : T)` expression and resolved there, so
+		`Null<Grade>` or a private generic type keeps its parameters. The
+		reference holds only strings, so a compilation server that reuses the
+		typed model sees the same type.
+
+		The criteria then accept the private type itself: a value read from the
+		model (`child.grade`), or a constructor in the model's own module, type-
+		checks, and a plain `"top"` does not.
+	**/
+	static function privateTypeRef(base:haxe.macro.Type.BaseType, params:Array<ComplexType>):ComplexType {
+		var pos = Context.currentPos();
+		var args:Array<Expr> = [macro $v{base.module}, macro $v{base.name}];
+		for (param in params) {
+			args.push({expr: ECheckType(macro null, param), pos: pos});
+		}
+		return TPath({
+			pack: ["haxe", "macro"],
+			name: "MacroType",
+			params: [TPExpr(macro rails.macros.ModelMacro.privateType($a{args}))]
+		});
+	}
+
+	/**
+		Runs inside the `haxe.macro.MacroType` that `privateTypeRef` writes,
+		and returns the private type `name` of `module` with the given type
+		parameters (`(null : T)` expressions). Only ModelMacro writes calls to
+		it; app code has no reason to.
+	**/
+	@:noCompletion
+	public static function privateType(module:String, name:String, params:Array<Expr>):haxe.macro.Type {
+		var type = privateModuleType(module, name);
+		if (type == null) {
+			return Context.error("RailsHx could not find the private type " + name + " of module " + module + ".", Context.currentPos());
+		}
+		var resolved:Array<haxe.macro.Type> = [];
+		for (param in params) {
+			switch (param.expr) {
+				case ECheckType(_, paramType):
+					resolved.push(Context.resolveType(paramType, param.pos));
+				case _:
+					return Context.error("RailsHx expected a (null : T) type parameter for the private type " + name + ".", param.pos);
+			}
+		}
+		return switch (type) {
+			case TInst(ref, _): TInst(ref, resolved);
+			case TEnum(ref, _): TEnum(ref, resolved);
+			case TAbstract(ref, _): TAbstract(ref, resolved);
+			case TType(ref, _): TType(ref, resolved);
+			case _: type;
+		}
+	}
+
+	/**
+		The private type `name` of `module`, or null. `Context.getModule` lists
+		the private types of a module too, where `Context.getType` cannot reach
+		them from another module.
+	**/
+	static function privateModuleType(module:String, name:String):Null<haxe.macro.Type> {
+		var types = try Context.getModule(module) catch (error:haxe.Exception) null;
+		if (types == null) {
+			return null;
+		}
+		for (type in types) {
+			var base = sourceBaseType(type);
+			if (base != null && base.isPrivate && base.name == name) {
+				return type;
 			}
 		}
 		return null;
@@ -2454,6 +2623,49 @@ class ModelMacro {
 			access: [APublic, AStatic],
 			kind: FFun({
 				args: [{name: argName, type: argType, opt: true}],
+				ret: ret,
+				expr: macro return cast null
+			}),
+			meta: [
+				{name: ":native", params: [macro $v{nativeName}], pos: pos},
+				{name: ":rubyExternStub", params: [], pos: pos}
+			],
+			pos: pos
+		});
+	}
+
+	/**
+		Adds a static `includes`/`preload`/`joins`/`eagerLoad` stub that takes
+		an association of this model to any target.
+
+		Earlier releases typed the argument `Association<Self, Dynamic>`, so
+		app code saw `Dynamic` for "any target". The stub now has a type
+		parameter, `TTarget`, as the same methods of `Relation` do: the call
+		infers it from the association ref (`Todo.associations.user`), and the
+		owner type still rejects an association of another model. Every
+		argument that `Association<Self, Dynamic>` took still unifies, and the
+		compiler lowers the call by its name and the ref expression, so the
+		Ruby (`includes(:user)`) is unchanged.
+	**/
+	static function addAssociationStub(fields:Array<Field>, name:String, nativeName:String, selfType:ComplexType, ret:ComplexType, pos:Position):Void {
+		if (hasFieldNamed(fields, name)) {
+			return;
+		}
+		fields.push({
+			name: name,
+			access: [APublic, AStatic],
+			kind: FFun({
+				params: [
+					{
+						name: "TTarget",
+						constraints: [],
+						params: [],
+						meta: []
+					}
+				],
+				args: [
+					{name: "association", type: associationComplexType(selfType, TPath({pack: [], name: "TTarget"}))}
+				],
 				ret: ret,
 				expr: macro return cast null
 			}),
