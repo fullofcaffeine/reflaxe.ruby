@@ -20,6 +20,13 @@ import haxe.macro.TypeTools;
 	therefore has exactly the type of `Todo.all()`: both sides of
 	`user.todos.merge(Todo.incomplete())` agree.
 
+	The macro returns that `haxe.macro.Type` itself, which Haxe 4.3 accepts
+	from a `@:genericBuild` macro, and not a ComplexType of it. A ComplexType
+	names each type by its path, and a private column type of the target
+	model (`private enum abstract Grade` in `Todo.hx`) has no path outside
+	that file: `TypeTools.toComplexType` writes it as a bare `Grade`, and the
+	model that declares the `has_many` failed with `Type not found : Grade`.
+
 	Boundary: a target with no generated `all()` stub (not a model) resolves to
 	`Relation<T, Dynamic>`. `ModelMacro` rejects such a target on a model field,
 	so app code does not see the untyped form.
@@ -28,7 +35,7 @@ import haxe.macro.TypeTools;
 	compile `std/` without them.
 **/
 class AssociationTypeMacro {
-	public static function hasMany():ComplexType {
+	public static function hasMany():Type {
 		return switch (Context.getLocalType()) {
 			case TInst(_, [target]):
 				var relation = modelRelationType(target);
@@ -39,14 +46,14 @@ class AssociationTypeMacro {
 	}
 
 	/** The return type of the target model's generated static `all()`, or null. **/
-	static function modelRelationType(target:Type):Null<ComplexType> {
+	static function modelRelationType(target:Type):Null<Type> {
 		return switch (Context.follow(target)) {
 			case TInst(ref, _):
 				for (field in ref.get().statics.get()) {
 					if (field.name == "all") {
 						switch (Context.follow(field.type)) {
 							case TFun(_, ret):
-								return TypeTools.toComplexType(ret);
+								return ret;
 							case _:
 						}
 					}
@@ -57,16 +64,16 @@ class AssociationTypeMacro {
 		}
 	}
 
-	static function untypedRelation(target:Type):ComplexType {
+	static function untypedRelation(target:Type):Type {
 		var targetType = TypeTools.toComplexType(target);
 		if (targetType == null) {
 			targetType = macro :Dynamic;
 		}
-		return TPath({
+		return Context.resolveType(TPath({
 			pack: ["rails", "active_record"],
 			name: "Relation",
 			params: [TPType(targetType), TPType(macro :Dynamic)]
-		});
+		}), Context.currentPos());
 	}
 }
 #end

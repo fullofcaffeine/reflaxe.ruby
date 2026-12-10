@@ -20,6 +20,10 @@
 //      -D reflaxe_ruby_strict_model_column_types.
 //   7. A wrong value for a `@:railsColumn` declared without a type: a literal
 //      initializer gives its type, any other initializer is RHX2016.
+//   8. A wrong value for a private enum abstract column of the associated
+//      model (`family.Child`), read from source and from the built class.
+//      Haxe gives a private type no path outside its module, and earlier
+//      releases failed both models with "Type not found : Grade".
 //
 // It also runs the generated relation loops of `reports.PostDigest` against
 // ActiveRecord and SQLite (`runtime.rb`): a Haxe `for` over a relation emits
@@ -118,6 +122,22 @@ function checkNestedCriteriaColumnTypes() {
     fail("The nested criteria fixture should emit an ordinary nested ActiveRecord where.");
   }
 
+  const child = readFileSync(join(workRoot, "nested_valid", "app", "models", "child.rb"), "utf8");
+  if (!child.includes('Parent.where(children: {grade: "top"}).count()') || !child.includes('Household.where(children: {grade: "top"}).count()')) {
+    process.stderr.write(child);
+    fail("The private column criteria of family.Child should emit an ordinary nested ActiveRecord where.");
+  }
+  for (const [path, line] of [["source", 29], ["built", 33]]) {
+    const name = `invalid_private_value_${path}`;
+    const privateValue = compile(join(workRoot, `nested_${name}`), [join(nestedRoot, name)], nestedSource);
+    const privateOutput = `${privateValue.stdout}\n${privateValue.stderr}`;
+    const privateLine = privateOutput.split("\n").find((candidate) => candidate.includes("String should be Null<family._Child.Grade>"));
+    if (privateValue.status === 0 || privateLine == null || !privateLine.includes(join(name, "family", "Child.hx") + `:${line}:`)) {
+      process.stderr.write(privateOutput);
+      fail(`A String for the private Grade column (${path} path) should fail at the query with the private column type.`);
+    }
+  }
+
   const wrongValue = compile(join(workRoot, "nested_invalid_value"), [join(nestedRoot, "invalid_value")], nestedSource);
   const wrongOutput = `${wrongValue.stdout}\n${wrongValue.stderr}`;
   const wrongLine = wrongOutput.split("\n").find((line) => line.includes("String should be Null<catalog.ItemKind>"));
@@ -160,7 +180,7 @@ function checkNestedCriteriaColumnTypes() {
     process.stderr.write(strictOutput);
     fail("-D reflaxe_ruby_strict_model_column_types should turn RHX2016 into a compile error.");
   }
-  return 6;
+  return 8;
 }
 
 // Runs `runtime.rb` with the installed ActiveRecord, or with the verified
