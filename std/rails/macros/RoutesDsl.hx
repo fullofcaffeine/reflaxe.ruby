@@ -152,7 +152,7 @@ class RoutesDsl {
 
 	public static macro function resources(model:Expr, controller:Expr, ?options:Expr, ?children:Expr):Expr {
 		#if macro
-		var name = resourceRouteName(model, "resources", false);
+		var route = resourceRoute(model, "resources", false);
 		var controllerType = controllerClass(controller, "resources");
 		var optionsInfo = resourceOptions(options);
 		for (action in optionsInfo.only) {
@@ -161,10 +161,10 @@ class RoutesDsl {
 		for (action in optionsInfo.except) {
 			validateAction(controllerType, action, options == null ? controller.pos : options.pos, "resources except");
 		}
-		return macro @:pos(model.pos) rails.routing.RouteDecl.resources($v{name}, $v{controllerPath(controllerType)},
+		return macro @:pos(model.pos) rails.routing.RouteDecl.resources($v{route.name}, $v{controllerPath(controllerType)},
 			$e{stringArray([for (action in optionsInfo.only) railsActionName(controllerType, action)], model.pos)},
 			$e{stringArray([for (action in optionsInfo.except) railsActionName(controllerType, action)], model.pos)}, $v{optionsInfo.param},
-			$e{routeDeclArray(children, model.pos)});
+			$e{routeDeclArray(children, model.pos)}, $v{route.modelNamespace});
 		#else
 		return macro null;
 		#end
@@ -172,7 +172,7 @@ class RoutesDsl {
 
 	public static macro function resource(model:Expr, controller:Expr, ?options:Expr, ?children:Expr):Expr {
 		#if macro
-		var name = resourceRouteName(model, "resource", true);
+		var route = resourceRoute(model, "resource", true);
 		var controllerType = controllerClass(controller, "resource");
 		var optionsInfo = resourceOptions(options);
 		for (action in optionsInfo.only) {
@@ -181,10 +181,10 @@ class RoutesDsl {
 		for (action in optionsInfo.except) {
 			validateAction(controllerType, action, options == null ? controller.pos : options.pos, "resource except");
 		}
-		return macro @:pos(model.pos) rails.routing.RouteDecl.resource($v{name}, $v{controllerPath(controllerType)},
+		return macro @:pos(model.pos) rails.routing.RouteDecl.resource($v{route.name}, $v{controllerPath(controllerType)},
 			$e{stringArray([for (action in optionsInfo.only) railsActionName(controllerType, action)], model.pos)},
 			$e{stringArray([for (action in optionsInfo.except) railsActionName(controllerType, action)], model.pos)}, $v{optionsInfo.param},
-			$e{routeDeclArray(children, model.pos)});
+			$e{routeDeclArray(children, model.pos)}, $v{route.modelNamespace});
 		#else
 		return macro null;
 		#end
@@ -425,20 +425,33 @@ class RoutesDsl {
 		}
 	}
 
-	static function resourceRouteName(expr:Expr, context:String, singular:Bool):String {
-		return switch (unwrap(expr).expr) {
+	/**
+		The resource name of `resources(...)` or `resource(...)`, and the Rails
+		namespace key of the model it comes from: `billing` for
+		`models.billing.Invoice`, empty for `resourceName(...)` and for a model
+		without a namespace.
+
+		The macro cannot see an enclosing `namespace(...)`, because Haxe expands
+		the outer call first. The compiler reads the key and writes a model's
+		name relative to that namespace (`RailsRoutesCompiler`), so a model with
+		the table `billing_invoices` routes as `resources :invoices` inside
+		`namespace :billing`.
+	**/
+	static function resourceRoute(expr:Expr, context:String, singular:Bool):{name:String, modelNamespace:String} {
+		switch (unwrap(expr).expr) {
 			case ECall(callee, [arg]):
 				switch (unwrap(callee).expr) {
 					case EConst(CIdent("resourceName")):
-						routeNameLiteral(arg, context + " resourceName");
+						return {name: routeNameLiteral(arg, context + " resourceName"), modelNamespace: ""};
 					case _:
-						var classType = modelClass(expr, context);
-						singular ? modelSingularRouteName(classType) : modelRouteName(classType);
 				}
 			case _:
-				var classType = modelClass(expr, context);
-				singular ? modelSingularRouteName(classType) : modelRouteName(classType);
 		}
+		var classType = modelClass(expr, context);
+		return {
+			name: singular ? modelSingularRouteName(classType) : modelRouteName(classType),
+			modelNamespace: RailsArtifactNamespace.modelKeyPrefix(classType.pack)
+		};
 	}
 
 	static function resourceOptions(options:Null<Expr>):ResourceOptions {

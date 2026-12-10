@@ -14,11 +14,18 @@ extern class RouteDecl {
 
 	public static function match(path:String, target:RouteTarget, verbs:Array<String>, name:String):RouteDecl;
 
-	public static function resources(name:String, controller:String, only:Array<String>, except:Array<String>, param:String,
-		children:Array<RouteDecl>):RouteDecl;
+	/**
+		`modelNamespace` is the Rails namespace key of the model that `name`
+		comes from (`billing` for `models.billing.Invoice`). The compiler drops
+		that prefix from `name` inside the matching `namespace`, as Rails route
+		keys expect. It is optional so that older marker calls still compile.
+	**/
+	public static function resources(name:String, controller:String, only:Array<String>, except:Array<String>, param:String, children:Array<RouteDecl>,
+		?modelNamespace:String):RouteDecl;
 
-	public static function resource(name:String, controller:String, only:Array<String>, except:Array<String>, param:String,
-		children:Array<RouteDecl>):RouteDecl;
+	/** The singular form of `resources`, with the same `modelNamespace` rule. **/
+	public static function resource(name:String, controller:String, only:Array<String>, except:Array<String>, param:String, children:Array<RouteDecl>,
+		?modelNamespace:String):RouteDecl;
 
 	public static function collection(children:Array<RouteDecl>):RouteDecl;
 

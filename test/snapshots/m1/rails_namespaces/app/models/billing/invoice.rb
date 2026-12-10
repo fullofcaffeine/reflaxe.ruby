@@ -2,7 +2,7 @@
 # Rails model output; Zeitwerk path should match the Ruby constant.
 require "active_record"
 class Billing::Invoice < ApplicationRecord
-  self.table_name = "invoices"
+  self.table_name = "billing_invoices"
   # haxe column id: Int
   # haxe column number: String
   # haxe column settled: Bool

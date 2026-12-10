@@ -399,6 +399,19 @@ Implemented:
   so the emitter prints the path relative to that module
   (`to: "posts#audit"` inside `namespace :admin`) or with a leading `/` when
   the controller is outside it (`to: "/health#show"`)
+- namespace-aware model resource names: a model resource is the model's
+  route key relative to the enclosing `namespace` or `scope as:`. Rails puts
+  those blocks' `as:` names before every route name, and ActiveModel puts a
+  namespaced model's namespace into its route key (`Billing::Invoice` has
+  `billing_invoices`). So `resources(Invoice, ...)` for
+  `@:railsModel("billing_invoices")` (the table that
+  `rails generate model billing/invoice` makes) prints `resources :invoices`
+  inside `namespace("billing", ...)` and defines `billing_invoices`, not
+  `billing_billing_invoices`. A name without the prefix, `resourceName(...)`,
+  a model without a namespace, and a resource outside the namespace print as
+  before; the route manifest records the printed name. An app that already
+  uses the doubled helpers (`billing_billing_invoices_path`) keeps them with
+  `resources(resourceName("billing_invoices"), ...)`
 - `externalTo("...")` literals print exactly as written. The string is the
   Rails-literal escape for adoption, copied from an existing
   `config/routes.rb`, so it keeps Rails' meaning: inside `namespace :admin`,
