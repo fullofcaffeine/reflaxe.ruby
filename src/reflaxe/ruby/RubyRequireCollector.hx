@@ -30,6 +30,10 @@ import reflaxe.ruby.compiler.RubyStageTimes;
 	- `Dynamic<T>` does not give `T`, except inside the first function or
 	  structure type of each printed form (see `readPastDynamicOnce`).
 
+	One type of that set is not read: the typedef that Haxe makes for a type
+	used as a value (see `isValueTypedef`). It has no metadata, so it never
+	gave a `require`.
+
 	Speed: a type is read once for each module, and its metadata once for
 	each build. Both memos use `ModuleTypeHelper.memoKey`, which is `null` for
 	a type that shares its printed path with another type. Such a type takes
@@ -212,7 +216,9 @@ class RubyRequireCollector {
 				addModuleType(TEnumDecl(enumRef));
 				addTypes(params);
 			case TType(typeRef, params):
-				addModuleType(TTypeDecl(typeRef));
+				if (!isValueTypedef(typeRef)) {
+					addModuleType(TTypeDecl(typeRef));
+				}
 				addTypes(params);
 			case TFun(args, ret):
 				if (hasPartBehindDynamic(type)) {
@@ -278,6 +284,28 @@ class RubyRequireCollector {
 				addType(underlyingType(moduleType, null));
 			case _:
 		}
+	}
+
+	/**
+		True for the typedef that Haxe makes for a type used as a value: the
+		type of `Todo` in `Todo.where(...)` or `var c = Todo` is a typedef
+		named `Class<models.Todo>` (`Enum<...>` and `Abstract<...>` for the
+		other kinds). The Haxe typer makes one for each such expression, with
+		no metadata, so reading it never adds a require. Its path is not a
+		type of the build, so `addModuleType` took the slow path and read the
+		declaration again for every static access: 1,068 of the 1,384
+		slow-path reads of a todo app compile.
+
+		The name check is safe: `<` cannot occur in the name of a declared
+		typedef. A type of the build that prints such a path anyway (an
+		unusual `@:native` name) has a memo key and keeps the normal path.
+	**/
+	static function isValueTypedef(typeRef:Ref<DefType>):Bool {
+		var path = typeRef.toString();
+		return (StringTools.startsWith(path, "Class<")
+			|| StringTools.startsWith(path, "Enum<")
+			|| StringTools.startsWith(path, "Abstract<"))
+			&& ModuleTypeHelper.memoKey(TTypeDecl(typeRef)) == null;
 	}
 
 	static function declaredRequires(data:BaseType):RequireRegistry {

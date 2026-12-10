@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
+import reflaxe.helpers.ModuleTypeHelper;
 
 /**
 	Keeps Rails-mode output from naming a Ruby constant that no file defines.
@@ -110,7 +111,10 @@ class RailsRuntimeConstants {
 					function visit(expr:TypedExpr):Void {
 						switch (expr.expr) {
 							case TTypeExpr(TClassDecl(target)):
-								var key = typeKey(target.get());
+								// The per-build memo of `getCommonData` reads each
+								// declaration once; `target.get()` encoded it again
+								// for every use.
+								var key = typeKey(ModuleTypeHelper.getCommonData(TClassDecl(target)));
 								// A class that only names itself is still unused.
 								if (key != ownerKey) {
 									found.set(key, true);
@@ -138,7 +142,7 @@ class RailsRuntimeConstants {
 		return found;
 	}
 
-	static function typeKey(type:ClassType):String {
+	static function typeKey(type:BaseType):String {
 		return type.pack.concat([type.name]).join(".");
 	}
 }

@@ -6,6 +6,7 @@ import haxe.macro.Context;
 import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
+import reflaxe.helpers.ModuleTypeHelper;
 import reflaxe.ruby.RequireRegistry;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.naming.RubyNaming;
@@ -173,6 +174,11 @@ class RubyStaticInitOrder {
 	/** Rails mode: the classes in `outputPaths` that Zeitwerk autoloads from a Rails-native path. **/
 	static var autoloaded:Map<String, Bool> = [];
 
+	/** The declarations that the dependency walk read, for the current build: see `classTypeOf`. **/
+	static var classTypes:Map<String, ClassType> = [];
+
+	static var enumTypes:Map<String, EnumType> = [];
+
 	/**
 		Starts a build with `types`, the module types that Reflaxe compiles.
 
@@ -188,6 +194,8 @@ class RubyStaticInitOrder {
 		deferredConstants = [];
 		outputPaths = [];
 		autoloaded = [];
+		classTypes = [];
+		enumTypes = [];
 	}
 
 	/**
@@ -735,10 +743,10 @@ class RubyStaticInitOrder {
 	static function analyze(node:InitNode, known:Map<String, InitNode>):Void {
 		var type = node.type;
 		if (type.superClass != null) {
-			addKnown(node.hierarchy, type.superClass.t.get(), node, known);
+			addKnown(node.hierarchy, classTypeOf(type.superClass.t), node, known);
 		}
 		for (implemented in type.interfaces) {
-			addKnown(node.hierarchy, implemented.t.get(), node, known);
+			addKnown(node.hierarchy, classTypeOf(implemented.t), node, known);
 		}
 		addMixins(node, known);
 		// Haxe walks the static fields in name order.
@@ -818,6 +826,51 @@ class RubyStaticInitOrder {
 		}
 	}
 
+	/**
+		`ref.get()` with a memo for the current build.
+
+		Why: in the macro interpreter each `Ref.get()` encodes the whole
+		declaration again: a class with its `__init__` expression, an enum
+		with every constructor and its type. The walk reads one declaration
+		for each use, and a migration's `operations` list names the
+		`MigrationOperation` enum dozens of times, so most of the plan's time
+		went to encoding the same enum again (docs/performance.md, Stage
+		Attribution).
+
+		The memo key is `ModuleTypeHelper.memoKey`, which is null for a type
+		that shares its printed path with another type and outside Reflaxe's
+		compile window. Such a type is read each time, as before. The walk
+		reads only names, constructors, superclasses and fields from these
+		snapshots, which do not change after typing. `reset` empties the memo
+		at the start of each build.
+	**/
+	static function classTypeOf(ref:Ref<ClassType>):ClassType {
+		var key = ModuleTypeHelper.memoKey(TClassDecl(ref));
+		if (key == null) {
+			return ref.get();
+		}
+		var type = classTypes.get(key);
+		if (type == null) {
+			type = ref.get();
+			classTypes.set(key, type);
+		}
+		return type;
+	}
+
+	/** `ref.get()` with a memo for the current build: see `classTypeOf`. **/
+	static function enumTypeOf(ref:Ref<EnumType>):EnumType {
+		var key = ModuleTypeHelper.memoKey(TEnumDecl(ref));
+		if (key == null) {
+			return ref.get();
+		}
+		var type = enumTypes.get(key);
+		if (type == null) {
+			type = ref.get();
+			enumTypes.set(key, type);
+		}
+		return type;
+	}
+
 	/** The dependencies of a function body, or null when `field` is not code. **/
 	static function bodyDependencies(key:String, field:ClassField):Null<Array<Dependency>> {
 		if (summaries.exists(key)) {
@@ -835,11 +888,11 @@ class RubyStaticInitOrder {
 		function visit(current:TypedExpr):Void {
 			switch (current.expr) {
 				case TTypeExpr(TClassDecl(ref)):
-					found.push(ClassUse(ref.get()));
+					found.push(ClassUse(classTypeOf(ref)));
 				case TTypeExpr(TEnumDecl(ref)):
-					found.push(EnumUse(ref.get()));
+					found.push(EnumUse(enumTypeOf(ref)));
 				case TNew(ref, _, _):
-					var created = ref.get();
+					var created = classTypeOf(ref);
 					found.push(ClassUse(created));
 					// A constructor runs the constructors of its superclasses.
 					var owner:Null<ClassType> = created;
@@ -847,17 +900,18 @@ class RubyStaticInitOrder {
 						if (owner.constructor != null) {
 							found.push(Call(owner, owner.constructor.get(), false));
 						}
-						owner = owner.superClass == null ? null : owner.superClass.t.get();
+						owner = owner.superClass == null ? null : classTypeOf(owner.superClass.t);
 					}
 				case TField(_, FStatic(ref, field)):
-					found.push(ClassUse(ref.get()));
-					found.push(Call(ref.get(), field.get(), true));
+					var owner = classTypeOf(ref);
+					found.push(ClassUse(owner));
+					found.push(Call(owner, field.get(), true));
 				case TField(_, FInstance(ref, _, field)):
-					found.push(Call(ref.get(), field.get(), false));
+					found.push(Call(classTypeOf(ref), field.get(), false));
 				case TField(_, FClosure(owner, field)) if (owner != null):
-					found.push(Call(owner.c.get(), field.get(), false));
+					found.push(Call(classTypeOf(owner.c), field.get(), false));
 				case TField(_, FEnum(ref, _)):
-					found.push(EnumUse(ref.get()));
+					found.push(EnumUse(enumTypeOf(ref)));
 				case _:
 			}
 			TypedExprTools.iter(current, visit);
