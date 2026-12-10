@@ -44,6 +44,10 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
   test "Rails derives the namespaced keys that the app uses" do
     model_name = Billing::Invoice.model_name
     invoice = Billing::Invoice.create!(number: "A-1")
+    # Rails 8 loads the route set lazily in tests: a route helper loads it, but
+    # named_routes.names does not. Call a helper first, so the result does not
+    # depend on whether an earlier test already made a request.
+    assert_equal "/billing/invoices", billing_invoices_path
     route_names = Rails.application.routes.named_routes.names.map(&:to_s)
 
     assert_includes route_names, "billing_invoices"
