@@ -53,8 +53,8 @@ DeviseHx release confidence comes from these existing gates:
   `gem "devise", ">= 4.9"` so Bundler, not RailsHx, selects the concrete
   Devise runtime version for the supported Rails/Ruby lane.
 - `npm run test:haxelib-package`, `npm run test:gem-package`, and
-  `npm run ci:release-contracts` keep package contents, version metadata, and
-  release docs synchronized.
+  `npm run ci:release-contracts` keep the DeviseHx package contents and the
+  release metadata synchronized.
 
 These gates test the RailsHx layer rather than Devise internals. Do not add a
 Devise password/session/hash matrix here unless RailsHx starts owning that

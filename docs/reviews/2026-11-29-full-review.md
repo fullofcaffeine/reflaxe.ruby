@@ -223,7 +223,7 @@ not flagged for 3.0.3 today, so the elixir fork override is not needed here.
 | PLAN-2 | P1 | Support-matrix date gates fail CI after Ruby 3.3 sunset (2027-03-31) and Node 22 end of life (2027-04-30); Rails 8.1 security support ends 2027-10-10. | `9rea.1`-`.3` |
 | PLAN-3 / PLAN-4 | P1 | Every epic was closed; open beads hung under a closed task; roadmaps described the MVP. Replaced by `docs/plan.md`. | `z3lb.2`, `z3lb.7` |
 | PLAN-5 | P2 | Docs promise follow-ups "behind tracked beads" that do not exist. | `z3lb.6`, `5ef1.6` |
-| PLAN-6 / PLAN-8 | P2 | `AGENTS.md` is 63KB (RailsHx Direction is 50KB), and CI pins its prose through 507 expectations. | `z3lb.3`, `z3lb.4` |
+| PLAN-6 / PLAN-8 | P2 | `AGENTS.md` is 63KB (RailsHx Direction is 50KB), and CI pins its prose through 507 expectations. Update (2026-12-10, PLAN-8): the release check had grown to 552 expectation call sites (770 run with loops), and 304 of those runs pinned wording in 38 docs. It now pins no `AGENTS.md`, prompt, or guide wording. It parses CI and Dependabot as YAML and compares docs that restate a version with `support_matrix.json`. It checks the shape of the release evidence record instead of 110 pinned values, and drops 36 checks that `support-matrix-check.js` or `release-workflow-check.js` already make. Sixteen prose pins remain, each with a reason: the sole distribution host, no registry publication, sidecar verification, the dependency-free gem, the vulnerability-report channel, and release authority. | `z3lb.3`, `z3lb.4` |
 | PLAN-7 | P2 | Codex conventions (`$skill`, GPT Pro passes as acceptance criteria). Translated in this change. | `z3lb.1` |
 | PLAN-9 | P3 | Prompts and review packets in the main docs tree; 18 docs not indexed; one broken anchor. | `z3lb.5` |
 
