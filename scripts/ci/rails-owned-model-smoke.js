@@ -11,7 +11,9 @@
 //   2. Validation still fails closed. An unknown column in a criteria object
 //      or a field ref is a compile error at the user's source.
 //   3. A method body, a callback, or a validation on a Rails-owned model is a
-//      compile error that names the mode, at the declaration.
+//      compile error that names the mode, at the declaration. For a namespaced
+//      model the diagnostic names the file under its namespace directory
+//      (`app/models/billing/invoice.rb`), which no snapshot shows.
 
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -22,6 +24,8 @@ const fixtureRoot = join(root, "test", "fixtures", "rails_owned_model");
 const sourceDir = join(fixtureRoot, "src_haxe");
 const workRoot = join(root, "test", ".generated", "rails_owned_model");
 const modeDiagnostic = "Post is a Rails-owned model (`extern` with @:railsModel): RailsHx emits no Ruby for it and app/models/post.rb stays the source of truth.";
+const namespacedModeDiagnostic =
+  "Invoice is a Rails-owned model (`extern` with @:railsModel): RailsHx emits no Ruby for it and app/models/billing/invoice.rb stays the source of truth.";
 
 const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
 if (!reflaxeSrc) {
@@ -93,10 +97,17 @@ const invalidCases = [
     diagnostic: `${modeDiagnostic} @:validates on titleValidation declares a validation that only an emitted model can carry. Declare it in app/models/post.rb.`,
     location: join("models", "Post.hx") + ":22:",
   },
+  {
+    // `Main` does not reach this module, so the compile names it.
+    name: "namespaced_validation",
+    modules: ["models.billing.Invoice"],
+    diagnostic: `${namespacedModeDiagnostic} @:validates on numberValidation declares a validation that only an emitted model can carry. Declare it in app/models/billing/invoice.rb.`,
+    location: join("models", "billing", "Invoice.hx") + ":17:",
+  },
 ];
 for (const testCase of invalidCases) {
   const invalidOut = join(workRoot, `invalid_${testCase.name}`);
-  const result = compile(invalidOut, [join(fixtureRoot, "invalid", testCase.name)]);
+  const result = compile(invalidOut, [join(fixtureRoot, "invalid", testCase.name)], testCase.modules ?? []);
   const output = `${result.stdout}\n${result.stderr}`;
   if (result.status === 0) {
     fail(`Invalid Rails-owned model fixture ${testCase.name} compiled successfully.`);
@@ -122,8 +133,9 @@ for (const testCase of invalidCases) {
 console.log(`[rails-owned-model] OK (${invalidCases.length} negative fixtures)`);
 
 // Later class paths win in Haxe, so an override directory replaces the
-// matching module of the base fixture.
-function compile(outputDir, overrideDirs) {
+// matching module of the base fixture. `modules` are type paths that the
+// compile adds to the modules that `Main` reaches.
+function compile(outputDir, overrideDirs, modules = []) {
   const result = spawnSync("haxe", [
     "-D",
     `ruby_output=${outputDir}`,
@@ -146,6 +158,7 @@ function compile(outputDir, overrideDirs) {
     "reflaxe.ruby.CompilerInit.Start()",
     "-main",
     "Main",
+    ...modules,
   ], { cwd: root, encoding: "utf8" });
   if (result.error) {
     fail(`haxe failed to start: ${result.error.message}`);
