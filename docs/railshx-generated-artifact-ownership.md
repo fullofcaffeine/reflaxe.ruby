@@ -56,6 +56,10 @@ Version `1` is the only ownership-manifest schema emitted across the public
 exact version and validate every output path and checksum before mutation. A
 missing, malformed, or unknown version fails closed; RailsHx will add a
 migration only when a real future schema change creates something to migrate.
+The compiler (`reflaxe.ruby.rails.RailsOwnershipManifest`) and the Ruby tasks
+and generators (`read_manifest` in `lib/hxruby/generators/common.rb`) apply the
+same rules and report the same reasons; both run the shared cases in
+`test/rails_output_ownership/manifest_contract.json`.
 
 ## Scaffolds And Generated Output
 

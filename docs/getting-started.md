@@ -213,6 +213,14 @@ source-checkout classpaths and macro wiring. See
   deletes or nullifies the child rows; see
   [SQLite table rebuilds](railshx-generator-workflows.md#sqlite-table-rebuilds-and-on-delete-actions).
   Without the define it prints a warning.
+- `reflaxe_ruby_strict_view_roots`: makes `Template.existing`,
+  `Component.existing`, or `StreamTarget.existing` a compile error (`RHX2015`)
+  when it finds its Rails ERB file only outside the project, for example in an
+  `app/views` directory above the compiler working directory. These references
+  look for `app/views` and `rails/app/views` from the source file up to the
+  working directory, in the working directory, and in the `ruby_output` Rails
+  app. Earlier releases also looked in every parent directory, so without the
+  define a file found only there still compiles with a warning.
 - `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
   app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
   table in place.

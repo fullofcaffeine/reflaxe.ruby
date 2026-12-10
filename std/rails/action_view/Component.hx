@@ -4,7 +4,6 @@ package rails.action_view;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
-import sys.FileSystem;
 #end
 
 class Component<TLocals> {
@@ -46,7 +45,8 @@ class Component<TLocals> {
 
 	/**
 		Compile-time checked reference to an existing Rails-owned component
-		partial.
+		partial. The file is found like `Template.existing` finds it
+		(`rails.macros.RailsViewRoots`).
 	**/
 	public static macro function existing<TLocals>(path:ExprOf<String>, slotName:ExprOf<String>):Expr {
 		#if macro
@@ -166,50 +166,7 @@ class Component<TLocals> {
 	}
 
 	static function validateExternalTemplateExists(path:String, pos:Position):Void {
-		for (candidate in externalTemplateCandidates(path, pos)) {
-			if (FileSystem.exists(candidate)) {
-				return;
-			}
-		}
-		Context.error("Component.existing could not find a Rails ERB template for `" + path + "` under app/views or rails/app/views.", pos);
-	}
-
-	static function externalTemplateCandidates(path:String, pos:Position):Array<String> {
-		var candidates:Array<String> = [];
-		var normalized = normalizeRenderPath(path);
-		var sourceDir = haxe.io.Path.directory(Context.getPosInfos(pos).file);
-		for (root in railsViewRoots(sourceDir)) {
-			var base = root + "/" + normalized;
-			candidates.push(base + ".html.erb");
-			candidates.push(base + ".erb");
-			var slash = normalized.lastIndexOf("/");
-			var dir = slash == -1 ? "" : normalized.substr(0, slash + 1);
-			var name = slash == -1 ? normalized : normalized.substr(slash + 1);
-			candidates.push(root + "/" + dir + "_" + name + ".html.erb");
-			candidates.push(root + "/" + dir + "_" + name + ".erb");
-		}
-		return candidates;
-	}
-
-	static function railsViewRoots(sourceDir:String):Array<String> {
-		var roots:Array<String> = [];
-		var current = normalizePathSlashes(sourceDir);
-		while (current != "" && current != ".") {
-			var appViews = current + "/app/views";
-			var railsAppViews = current + "/rails/app/views";
-			if (FileSystem.exists(appViews) && FileSystem.isDirectory(appViews)) {
-				roots.push(appViews);
-			}
-			if (FileSystem.exists(railsAppViews) && FileSystem.isDirectory(railsAppViews)) {
-				roots.push(railsAppViews);
-			}
-			var parent = haxe.io.Path.directory(current);
-			if (parent == current || parent == "") {
-				break;
-			}
-			current = parent;
-		}
-		return roots;
+		rails.macros.RailsViewRoots.requireTemplate("Component.existing", path, normalizeRenderPath(path), pos);
 	}
 
 	static function normalizePathSlashes(path:String):String {

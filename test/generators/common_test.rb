@@ -142,6 +142,28 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     assert_match(/Unsupported RailsHx manifest version nil/, error.message)
   end
 
+  # The compiler reads the same file (RailsOwnershipManifest.hx). Both readers
+  # run these cases, so a rule that only one of them checks fails a test.
+  MANIFEST_CONTRACT = File.expand_path("../rails_output_ownership/manifest_contract.json", __dir__)
+
+  def test_manifest_reader_matches_the_shared_manifest_contract
+    contract = JSON.parse(File.read(MANIFEST_CONTRACT))
+    manifest_path = File.join(@root, ".railshx", "manifest.json")
+    FileUtils.mkdir_p(File.dirname(manifest_path))
+    contract.fetch("valid").each do |item|
+      File.write(manifest_path, manifest_contract_text(item))
+      outputs = HXRuby::Generators::Common.read_manifest(@root).fetch("outputs").map { |entry| entry.fetch("output") }
+      assert_equal item.fetch("outputs"), outputs, item.fetch("name")
+    end
+    contract.fetch("invalid").each do |item|
+      File.write(manifest_path, manifest_contract_text(item))
+      error = assert_raises(HXRuby::Generators::Error, item.fetch("name")) do
+        HXRuby::Generators::Common.read_manifest(@root)
+      end
+      assert_includes error.message, item.fetch("message"), item.fetch("name")
+    end
+  end
+
   def test_rootless_writer_keeps_parent_creation_behavior
     output = File.join(@tmp, "rootless", "nested", "output.rb")
 
@@ -511,5 +533,10 @@ class HXRubyGeneratorCommonTest < Minitest::Test
       { "output" => output, "kind" => "ruby", "source" => "test", "sha256" => sha256 }
     end
     File.write(manifest_path, JSON.pretty_generate({ "version" => 1, "outputs" => entries }) + "\n")
+  end
+
+  # A contract case gives the file as raw `text` or as the JSON value `manifest`.
+  def manifest_contract_text(item)
+    item.key?("text") ? item.fetch("text") : JSON.generate(item.fetch("manifest"))
   end
 end

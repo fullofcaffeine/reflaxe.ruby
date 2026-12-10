@@ -170,6 +170,12 @@
       "summary": "A migration operation makes Rails rebuild a table on SQLite while an ON DELETE CASCADE or SET NULL foreign key points at it; inside the migration transaction the rebuild deletes or nullifies the child rows. A warning; -D reflaxe_ruby_strict_sqlite_cascade_rebuilds makes it an error."
     },
     {
+      "code": "RHX2015",
+      "name": "view-root-outside-project",
+      "origin": "compiler",
+      "summary": "Template.existing, Component.existing, or StreamTarget.existing found its Rails ERB file only outside the project: in an app/views directory that is not between the source file and the compiler working directory, in that directory, or in the ruby_output Rails app. Earlier releases searched every parent directory. A warning; -D reflaxe_ruby_strict_view_roots makes it an error."
+    },
+    {
       "code": "RHX2020",
       "name": "output-ownership-refused",
       "origin": "compiler",
