@@ -3,12 +3,8 @@
 require "active_record"
 class Profile < ApplicationRecord
   self.table_name = "profiles"
-  belongs_to :author, foreign_key: "author_id", inverse_of: :profile
+  belongs_to :author, inverse_of: :profile
   # haxe column id: Int
   # haxe column bio: String
   # haxe column author_id: Int
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
 end

@@ -16,7 +16,7 @@ Rails.application.routes.draw do
       get "numeric_posts/:id", to: "posts#show", as: :numeric_post
     end
   end
-  resources :posts, controller: "posts", except: [:destroy], param: :slug do
+  resources :posts, except: [:destroy], param: :slug do
     collection do
       get "archived", to: "posts#archive", as: :archived_collection
     end

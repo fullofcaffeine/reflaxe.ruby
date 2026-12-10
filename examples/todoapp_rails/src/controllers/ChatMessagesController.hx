@@ -48,9 +48,9 @@ class ChatMessagesController extends ApplicationController {
 	}
 
 	public function create() {
-		var currentUser = UserAuth.currentRequired(this);
+		var user = UserAuth.currentRequired(this);
 		var attrs = ParamsMacro.requirePermit(this.params(), ChatMessage.railsParamKey, [ChatMessage.f.body]);
-		attrs = ParamsMacro.mergeField(attrs, ChatMessage.f.userId, currentUser.id);
+		attrs = ParamsMacro.mergeField(attrs, ChatMessage.f.userId, user.id);
 		var message = ChatMessage.create(attrs);
 		TurboStreams.broadcastPrependTo(ChatRoomContract.streamName(), ChatRoomContract.streamTarget(), ChatRoomContract.rowTemplate(),
 			ChatRoomContract.messageLocals(message));

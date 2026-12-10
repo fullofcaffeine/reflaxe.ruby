@@ -4,8 +4,4 @@ require "active_record"
 class AuditLog < ApplicationRecord
   self.table_name = "audit_logs"
   # haxe column event_count: Int
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
 end

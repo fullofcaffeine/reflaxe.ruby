@@ -4,7 +4,7 @@ require "active_record"
 require "uri"
 class Todo < ApplicationRecord
   self.table_name = "todos"
-  belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :todos
+  belongs_to :user, optional: false, inverse_of: :todos
   scope :incomplete, -> { where(is_completed: false) }
   # haxe column id: Int
   # haxe column title: String
@@ -17,10 +17,6 @@ class Todo < ApplicationRecord
   validates :priority, numericality: {only_integer: true, greater_than_or_equal_to: 0}
   validates :user_id, numericality: {only_integer: true, greater_than: 0}
   before_validation :normalize_title
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
   def normalize_title()
     if (self.title != nil)
       self.title = self.title.strip()

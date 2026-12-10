@@ -19,8 +19,6 @@ class Main
     puts(HXRuby.stringify(add_one.call(2)))
     sum = ->(values) do
       total = 0
-      g_current = nil
-      g_array = nil
       g_current = 0
       g_array = values
       while (g_current < g_array.length)

@@ -38,7 +38,11 @@ At this slice:
   conversion leaves in the typed AST (`{ var v = value; var this1; this1 = v;
   this1; }` and its nested and cast forms) and returns the carried value, so
   `render(locals: {...})` and other abstract-typed keyword values stay Ruby
-  literals.
+  literals, and any such block in value position prints as its value
+  (`file_path("docs/readme")`, not a `begin this1 = nil ... end` block).
+- `RubyLocalDeclarations.hx` finds a local declared without a value whose
+  first later mention in the same block is a plain assignment
+  (`var a; a = x;`), so the declaration prints no `a = nil` line.
 - `RubySpecialCalls.hx` owns the dispatch of special calls (`Std.string(x)`,
   `s.substr(1)`, `relation.where({...})`, `__ruby__(...)`): a table keyed by
   the callee's owner path and field name decides which matchers a call
