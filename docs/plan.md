@@ -133,10 +133,11 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    (`xq5l.5`), two RubyHx outputs in one process (`xq5l.7`), Rails-mode output
    shape (`xq5l.9`), enum switch lowering (`xq5l.10`), reflection metadata
    only when reachable (`xq5l.3`).
-8. **CI and dependency health `haxe_ruby-99t1` (P2).** json 3 (`99t1.11`),
-   CI sharding (`99t1.8`), table-driven smokes (`99t1.9`), browser coverage
-   (`99t1.15`), release-consumer follow-ups (`99t1.19`), a lane that runs
-   generated RSpec output (`99t1.20`).
+8. **CI and dependency health `haxe_ruby-99t1` (P2).** json 3 is supported
+   (`99t1.11`, Rails 8.1.4 or later); a doctor warning for older Rails with
+   json 3 (`99t1.22`), CI sharding (`99t1.8`), table-driven smokes
+   (`99t1.9`), browser coverage (`99t1.15`), release-consumer follow-ups
+   (`99t1.19`), a lane that runs generated RSpec output (`99t1.20`).
 9. **Toolchain lifecycle 2027 `haxe_ruby-9rea` (P1, dated).** Remove Ruby 3.3
    by 2027-03-31 and move the release toolchain to Node 24 before 2027-04-30;
    schedule both no later than February 2027. Qualify the next Rails line

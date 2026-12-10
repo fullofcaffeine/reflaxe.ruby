@@ -1,8 +1,8 @@
 version: 2
 # One grouped pull request per ecosystem for minor and patch updates, so each update runs CI
-# once. Major updates need a planned change (for example json 3 breaks the example app), so
-# Dependabot does not open them. The groups apply to version updates only; security updates
-# keep their own pull requests.
+# once. Major updates need a planned change (json 3, for example, needed Rails 8.1.4 and a
+# haxe.Json parse fix), so Dependabot does not open them. The groups apply to version
+# updates only; security updates keep their own pull requests.
 #
 # Each ecosystem waits 14 days after a version is published before it proposes it. These
 # packages install toolchains and publish releases (lix, semantic-release, setup-ruby,

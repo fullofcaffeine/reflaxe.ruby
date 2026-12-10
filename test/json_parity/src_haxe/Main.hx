@@ -41,6 +41,13 @@ class Main {
 		var mixed:Array<Dynamic> = [1, 2, 3, "str"];
 		assertStableRoundTrip({array: mixed});
 
+		// Haxe's parser (and JavaScript's) keeps the last value of a duplicated key.
+		// The json gem rejects duplicates by default from json 3.0.
+		var duplicated:Dynamic = haxe.Json.parse('{"a":1,"a":2,"nested":{"b":3,"b":4}}');
+		JsonParityAssert.equal(2, Reflect.field(duplicated, "a"), "duplicated key keeps the last value");
+		JsonParityAssert.equal(4, Reflect.field(Reflect.field(duplicated, "nested"), "b"), "nested duplicated key");
+		JsonParityAssert.equal(2, Reflect.fields(duplicated).length, "duplicated key is one field");
+
 		JsonParityAssert.equal("é", haxe.Json.parse('"\\u00E9"'), "unicode escape");
 		JsonParityAssert.equal("👽", haxe.Json.parse('"\\ud83d\\udc7d"'), "surrogate pair");
 		JsonParityAssert.equal("null", haxe.Json.stringify(Math.POSITIVE_INFINITY), "positive infinity");
