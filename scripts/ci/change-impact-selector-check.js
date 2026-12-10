@@ -67,7 +67,36 @@ for (const remoteOwner of [
 const documentation = selectForPaths(manifest, ["docs/development.md"]);
 assert(!documentation.fullFallback, "ordinary documentation unexpectedly selected full");
 assert(ids(documentation).has("agent-canary") && ids(documentation).has("selector-contract"), "central sentinels were omitted");
-assert(ids(documentation).size === 2, "documentation selected unrelated behavior evidence");
+assert(ids(documentation).has("release-contracts"), "documentation omitted the release-contracts check that reads it");
+assert(ids(documentation).size === 3, "documentation selected unrelated behavior evidence");
+
+// scripts/ci/release-contracts-check.js reads current prose: the safety prose
+// pins (README.md, SECURITY.md, SUPPORT.md, files under docs/, and
+// vendor/reflaxe/PATCHES.md), the em-dash style rule (README.md, prd.md, and
+// docs/**/*.md), the Rails and Prism versions that README.md, prd.md,
+// SECURITY.md, SUPPORT.md, and docs/ state, and the workflow paths that
+// AGENTS.md and the current docs name. A change to any of these files alone
+// must select that shard. docs/ and README.md select it through the
+// documentation rule; the other files have no focused owner and select it
+// through the full backstop.
+for (const path of [
+  "README.md",
+  "docs/getting-started.md",
+  "docs/railshx-turbo-guide.md",
+  "docs/reviews/2026-11-29-full-review.md",
+  "prd.md",
+  "SECURITY.md",
+  "SUPPORT.md",
+  "AGENTS.md",
+  "vendor/reflaxe/PATCHES.md",
+]) {
+  assert(ids(selectForPaths(manifest, [path])).has("release-contracts"), `${path} can fail release contracts but did not select them`);
+}
+const beadsOnly = selectForPaths(manifest, [".beads/issues.jsonl"]);
+assert(
+  !beadsOnly.fullFallback && !ids(beadsOnly).has("release-contracts") && ids(beadsOnly).size === 2,
+  "Bead bookkeeping alone borrowed release or behavior evidence"
+);
 const unavailableDiff = selectForPaths(manifest, []);
 assert(unavailableDiff.fullFallback, "missing or unreadable Git diff did not fail safely to full");
 
@@ -145,7 +174,7 @@ try {
     reportPath,
   ], { cwd: root, encoding: "utf8" });
   assert(cli.status === 0, `explain CLI failed: ${cli.stderr}`);
-  assert(cli.stdout.includes("PATH docs/development.md: focused (documentation-only; owners=documentation-and-issue-tracking; surfaces=none)"), "explain CLI omitted the semantic-owner decision");
+  assert(cli.stdout.includes("PATH docs/development.md: focused (documentation-release-prose; owners=documentation-and-release-prose; surfaces=none)"), "explain CLI omitted the semantic-owner decision");
   assert(cli.stdout.includes("MISS rails-browser"), "explain CLI omitted the selector miss");
   const report = JSON.parse(readFileSync(reportPath, "utf8"));
   assert(report.mode === "observe-only" && report.selectorMisses.length === 1, "explain report contract drifted");
