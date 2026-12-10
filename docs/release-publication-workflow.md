@@ -116,3 +116,21 @@ fork, mismatched SHA, failed, cancelled, skipped, and missing-result cases. It
 also checks the exact needs graph, permissions, concurrency, full-SHA action
 pins, checkout ref/history, absence of cache/artifact imports, exact toolchains,
 locked install command, and disabled release comments.
+
+`ci:release-contracts` starts with `scripts/ci/release-contracts-check.js`.
+That check reads machine sources: package metadata and lockfiles, the
+semantic-release configuration, the workflows and Dependabot configuration
+parsed as YAML, npm script wiring, the reference Gemfile and lock, and the file
+lists in the release builders and package checks. Where a doc restates a
+machine fact, such as the Rails or Prism version, the check compares the doc
+with that fact. It also checks that each publication in
+[Live Release Protocol Evidence](release-live-evidence.md) keeps its tested
+SHA, both artifact digests, and its immutability state. Doc wording is pinned
+only in one short table of statements that consumers rely on: the sole
+distribution host, no registry publication, sidecar verification, the
+dependency-free gem, the vulnerability-report channel, and release authority.
+Other docs can be reworded or moved. The gate fails on them only when a doc
+states a wrong version, names a missing workflow file, gives a registry install
+command, or uses an em dash. The support-matrix
+check owns toolchain versions, and the workflow gate owns the publication
+graph, so the release-contracts check does not pin them again.
