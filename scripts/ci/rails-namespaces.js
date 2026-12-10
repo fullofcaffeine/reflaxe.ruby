@@ -20,7 +20,10 @@
 //      constant; the child checks that the namespace is still a pending
 //      Zeitwerk autoload before it names the constant;
 //   4. run the Rails tests of test/fixtures/rails_namespaces/rails/test and
-//      require a passing line for each one (lib/rails-test-evidence.js).
+//      the Haxe-authored test, and require a passing line for each one
+//      (lib/rails-test-evidence.js). The request tests post the RailsHx form
+//      of `Billing::Invoice` and a Rails scaffold request, so the param key
+//      (`billing_invoice`) must be Rails' own.
 //
 // `test:rails-integration` runs this script after the todoapp, with the same
 // Rails availability rule: REQUIRE_RAILS=1 makes it mandatory. The app reuses
@@ -58,6 +61,7 @@ stage("ruby syntax", () => {
     "app/jobs/billing/settle_invoice_job.rb",
     "config/routes.rb",
     "db/migrate/20260201000000_create_invoices.rb",
+    "test/generated/controllers/billing_invoices_haxe_request_test.rb",
   ]) {
     run("ruby", ["-c", join(appDir, file)]);
   }
@@ -98,7 +102,12 @@ stage("load each namespaced constant first", () => {
 });
 // `-v` prints one line for each test, which the evidence check requires.
 const tests = stage("rails tests", () => run("bundle", ["exec", "rails", "test", "-v"], { cwd: appDir, env: railsEnv, allowFailure: true }));
-requireRailsRanTests({ label: "rails-namespaces", appDir, output: `${tests.stdout}${tests.stderr}` });
+requireRailsRanTests({
+  label: "rails-namespaces",
+  appDir,
+  requiredFiles: ["test/generated/controllers/billing_invoices_haxe_request_test.rb"],
+  output: `${tests.stdout}${tests.stderr}`,
+});
 
 function compileFixture() {
   rmSync(outputDir, { force: true, recursive: true });

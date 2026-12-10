@@ -5,6 +5,7 @@ import jobs.billing.SettleInvoiceJob;
 import migrations.CreateInvoices;
 import models.billing.Invoice;
 import routes.AppRoutes;
+import test_haxe.BillingInvoicesHaxeRequestTest;
 import views.InvoiceIndexView;
 
 // Fixture: a Rails app whose controllers, model and job are namespaced.
@@ -18,6 +19,9 @@ import views.InvoiceIndexView;
 // The app has no `admin.rb` or `billing.rb`: Zeitwerk defines `Admin` and
 // `Billing` from the directories, which the compact `class Billing::Invoice`
 // form needs.
+// `models.billing.Invoice.railsParamKey` is `billing_invoice`, Rails'
+// `param_key` for `Billing::Invoice`, so the HHX form, `requirePermit` and the
+// Haxe-authored request test agree with Rails' own `form_with model:`.
 // Runtime evidence: `scripts/ci/rails-namespaces.js` (run by
 // `test:rails-integration`) boots this output in Rails, runs
 // `zeitwerk:check`, loads each constant first in its own process, and runs the
@@ -34,6 +38,7 @@ class Main {
 		var migration:Class<CreateInvoices> = CreateInvoices;
 		var routes:Class<AppRoutes> = null;
 		var indexView:Class<InvoiceIndexView> = InvoiceIndexView;
+		var requestTest:Class<BillingInvoicesHaxeRequestTest> = BillingInvoicesHaxeRequestTest;
 		Sys.println(applicationController == null);
 		Sys.println(reports == null);
 		Sys.println(invoices == null);
@@ -42,5 +47,6 @@ class Main {
 		Sys.println(migration != null);
 		Sys.println(routes == null);
 		Sys.println(indexView != null);
+		Sys.println(requestTest != null);
 	}
 }

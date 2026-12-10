@@ -4,7 +4,16 @@ require "action_controller/railtie"
 require_relative "../../lib/railshx/runtime/hxruby/core"
 class Billing::InvoicesController < ApplicationController
   def index()
-    self.render(template: "billing/invoices/index", locals: {invoices: Billing::Invoice.order(number: :asc).to_a()})
+    self.render(template: "billing/invoices/index", locals: {invoices: Billing::Invoice.order(number: :asc).to_a(), form_invoice: Billing::Invoice.new()})
+  end
+  def create()
+    attrs = self.params().require("billing_invoice").permit([:number])
+    invoice = Billing::Invoice.new(attrs)
+    if (!invoice.save())
+      self.head(:unprocessable_entity)
+      return
+    end
+    self.redirect_to(self.billing_invoices_path(), status: :see_other)
   end
   def settle()
     invoice = Billing::Invoice.find(self.param_id())

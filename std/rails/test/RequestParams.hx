@@ -4,7 +4,6 @@ package rails.test;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
-import reflaxe.ruby.naming.RubyNaming;
 #end
 
 /**
@@ -34,7 +33,10 @@ class RequestParams {
 		}
 		var model = resolveModel(modelName, root.pos);
 		validateRequestParamAttrs(model, attrs);
-		return macro rails.test.RequestParams.modelRoot($v{RubyNaming.toLocalName(model.name)}, $attrs);
+		// The root is the model's own `railsParamKey`, so the posted params use
+		// the key that `form_with` and `requirePermit` use (`billing_invoice` for
+		// `models.billing.Invoice`). The compiler reads its inlined String value.
+		return macro rails.test.RequestParams.modelRoot($root, $attrs);
 	}
 
 	public static function modelRoot<TAttrs>(root:String, attrs:TAttrs):RequestParamsPayload<TAttrs> {

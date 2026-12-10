@@ -442,6 +442,8 @@ const cases = [
   {
     // A Rails app whose controllers, model and job are namespaced
     // (`Admin::ReportsController`, `Billing::Invoice`, `Billing::SettleInvoiceJob`).
+    // The form, `requirePermit` and the Haxe-authored test use Rails' param key
+    // for `Billing::Invoice`, `billing_invoice`.
     // scripts/ci/rails-namespaces.js (run by test:rails-integration) boots this
     // output in Rails with Zeitwerk and runs its tests.
     name: "rails_namespaces",
@@ -455,6 +457,7 @@ const cases = [
       "app/views/billing/invoices/index.html.erb",
       "config/routes.rb",
       "db/migrate/20260201000000_create_invoices.rb",
+      "test/generated/controllers/billing_invoices_haxe_request_test.rb",
     ],
   },
   {

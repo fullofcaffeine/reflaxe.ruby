@@ -4,6 +4,7 @@ import jobs.billing.SettleInvoiceJob;
 import models.billing.Invoice;
 import rails.action_controller.Status;
 import rails.action_view.Template;
+import rails.macros.ParamsMacro;
 import rails.macros.ViewMacro;
 import routes.Routes;
 import views.InvoiceIndexView;
@@ -15,14 +16,28 @@ import views.InvoiceIndexView;
 // `index` renders `app/views/billing/invoices/index.html.erb`. `settle`
 // enqueues the namespaced job, which Rails serializes by its constant name
 // (`Billing::SettleInvoiceJob`).
+// `create` reads `params.require("billing_invoice")`: `Invoice.railsParamKey`
+// is Rails' `param_key` for `Billing::Invoice`, the key that the form of
+// `InvoiceIndexView` and Rails' own `form_with model:` post.
 @:railsController
 class InvoicesController extends controllers.ApplicationController {
 	static final lifecycle = [];
 
 	public function index():Void {
 		ViewMacro.renderTemplate(this, (Template.of(InvoiceIndexView) : Template<InvoiceIndexLocals>), {
-			invoices: Invoice.order(Invoice.f.number.asc()).toArray()
+			invoices: Invoice.order(Invoice.f.number.asc()).toArray(),
+			formInvoice: Invoice.build({})
 		});
+	}
+
+	public function create():Void {
+		var attrs = ParamsMacro.requirePermit(params(), Invoice.railsParamKey, [Invoice.f.number]);
+		var invoice = Invoice.build(attrs);
+		if (!invoice.save()) {
+			head(Status.unprocessableEntity);
+			return;
+		}
+		redirectToLocation(Routes.billingInvoicesPath(), {status: Status.seeOther});
 	}
 
 	public function settle():Void {

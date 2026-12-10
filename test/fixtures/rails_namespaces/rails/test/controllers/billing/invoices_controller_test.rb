@@ -24,4 +24,55 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
     perform_enqueued_jobs
     assert invoice.reload.settled
   end
+
+  # The compiler gives `models.billing.Invoice` the keys that ActiveModel::Name
+  # derives from `Billing::Invoice`, and AppRoutes defines the routes that
+  # Rails' polymorphic routes look up from them.
+  test "Rails derives the namespaced keys that the app uses" do
+    model_name = Billing::Invoice.model_name
+    invoice = Billing::Invoice.create!(number: "A-1")
+
+    assert_equal "billing_invoice", model_name.param_key
+    assert_equal "billing_invoices", model_name.route_key
+    assert_equal "billing_invoice", model_name.singular_route_key
+    assert_equal billing_invoices_path, polymorphic_path(Billing::Invoice.new)
+    assert_equal settle_billing_invoice_path(invoice), polymorphic_path([:settle, invoice])
+  end
+
+  test "the RailsHx form posts what Rails' own form_with model: posts" do
+    rails_form = form_fields(ApplicationController.render(inline: "<%= form_with(model: Billing::Invoice.new) { |form| form.text_field(:number) } %>"))
+
+    get billing_invoices_path
+    railshx_form = form_fields(response.body)
+
+    assert_equal ["/billing/invoices", ["billing_invoice[number]"]], railshx_form
+    assert_equal rails_form, railshx_form
+  end
+
+  test "create reads the params that the RailsHx form posts" do
+    get billing_invoices_path
+    action, names = form_fields(response.body)
+
+    assert_difference -> { Billing::Invoice.count }, 1 do
+      post action, params: names.to_h { |name| [name, "F-1"] }
+    end
+    assert_redirected_to billing_invoices_path
+    assert_equal ["F-1"], Billing::Invoice.pluck(:number)
+  end
+
+  # The request that `rails generate scaffold billing/invoice` writes.
+  test "create reads the params of a Rails scaffold request" do
+    assert_difference -> { Billing::Invoice.count }, 1 do
+      post billing_invoices_url, params: { billing_invoice: { number: "S-1" } }
+    end
+    assert_response :see_other
+  end
+
+  private
+
+  # The action and the text field names of the first form in `html`.
+  def form_fields(html)
+    form = Nokogiri::HTML::DocumentFragment.parse(html).at_css("form")
+    [form["action"], form.css("input[type=text]").map { |input| input["name"] }]
+  end
 end

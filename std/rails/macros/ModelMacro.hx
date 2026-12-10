@@ -6,6 +6,7 @@ import haxe.macro.Expr;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsArtifactNamespace;
 import sys.FileSystem;
 import sys.io.File;
 
@@ -31,7 +32,7 @@ class ModelMacro {
 			validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.name));
 		}
 		validateModelMetadata(fields);
-		addModelFieldRefs(fields, selfType, cls.name, pos);
+		addModelFieldRefs(fields, selfType, cls.pack, cls.name, pos);
 		addModelAssociationRefs(fields, selfType, pos);
 		addModelAttachmentRefs(fields, selfType, pos);
 		addCriteriaOrPredicateStub(fields, "where", criteriaType, selfType, relationComplexType(selfType, criteriaType, pos), pos);
@@ -235,8 +236,12 @@ class ModelMacro {
 		return [{name: ":rubyNoEmit", pos: pos}];
 	}
 
-	static function addModelFieldRefs(fields:Array<Field>, selfType:ComplexType, className:String, pos:Position):Void {
+	static function addModelFieldRefs(fields:Array<Field>, selfType:ComplexType, pack:Array<String>, className:String, pos:Position):Void {
 		var paramKey = "railsParamKey";
+		// The value is Rails' `param_key` (`billing_invoice` for
+		// `models.billing.Invoice`): `form_with`, `requirePermit` and
+		// `RequestParams.model` all read it from here. A model that declares its
+		// own `railsParamKey` keeps it.
 		if (!hasFieldNamed(fields, paramKey)) {
 			var paramKeyType:ComplexType = TPath({
 				pack: ["rails", "active_record"],
@@ -246,7 +251,7 @@ class ModelMacro {
 			fields.push({
 				name: paramKey,
 				access: [APublic, AStatic, AInline, AFinal],
-				kind: FVar(paramKeyType, macro rails.active_record.ModelKey.named($v{RubyNaming.toLocalName(className)})),
+				kind: FVar(paramKeyType, macro rails.active_record.ModelKey.named($v{RailsArtifactNamespace.paramKey(pack, className)})),
 				pos: pos
 			});
 		}
