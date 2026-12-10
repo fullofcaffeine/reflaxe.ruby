@@ -1,11 +1,21 @@
 #!/usr/bin/env node
 
-const { existsSync, readFileSync, rmSync } = require("node:fs");
+// Owner of test/fixtures/require_registry (formerly examples/require_metadata).
+//
+// The snapshot case `require_registry` owns the exact generated text. This
+// smoke checks what a snapshot cannot: extern classes emit no Ruby file, the
+// `require` lines come out sorted and de-duplicated in both the loader and the
+// type shell, and the program runs. The committed Ruby side (support/*.rb)
+// uses `JSON` and `Date` without requiring them, so the run fails unless the
+// generated require lines load first.
+
+const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
-const outputDir = join(root, "test", ".generated", "require_metadata");
+const fixtureDir = join(root, "test", "fixtures", "require_registry");
+const outputDir = join(root, "test", ".generated", "require_registry");
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -21,36 +31,37 @@ function run(command, args, options = {}) {
   return result;
 }
 
-rmSync(outputDir, { force: true, recursive: true });
-
-if (!compileWithFirstAvailableReflaxe()) {
-  console.error("Unable to compile require_metadata through Reflaxe.");
+function fail(message) {
+  console.error(message);
   process.exit(1);
 }
 
+rmSync(outputDir, { force: true, recursive: true });
+
+if (!compileWithFirstAvailableReflaxe()) {
+  fail("Unable to compile test/fixtures/require_registry through Reflaxe.");
+}
+
 for (const file of ["main.rb", "run.rb"]) {
-  const fullPath = join(outputDir, file);
-  if (!existsSync(fullPath)) {
-    console.error(`Expected generated Ruby file missing: ${fullPath}`);
-    process.exit(1);
+  if (!existsSync(join(outputDir, file))) {
+    fail(`Expected generated Ruby file missing: ${join(outputDir, file)}`);
   }
 }
 
-for (const file of ["native_json.rb", "native_date.rb"]) {
+for (const file of ["json_keys.rb", "calendar.rb"]) {
   if (existsSync(join(outputDir, file))) {
-    console.error(`Extern should not be emitted: ${file}`);
-    process.exit(1);
+    fail(`Extern should not be emitted: ${file}`);
   }
 }
 
-const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
-assertOrdered(runRuby, [
+const loaderRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
+assertOrdered(loaderRuby, [
   "$LOAD_PATH.unshift(__dir__)",
   'require "date"',
   'require "json"',
   'require "set"',
-  'require_relative "./support/native_date"',
-  'require_relative "./support/native_time"',
+  'require_relative "./support/calendar"',
+  'require_relative "./support/json_keys"',
   'require_relative "hxruby/core"',
   'require_relative "main"',
 ]);
@@ -60,14 +71,25 @@ assertOrdered(mainRuby, [
   'require "date"',
   'require "json"',
   'require "set"',
-  'require_relative "./support/native_date"',
-  'require_relative "./support/native_time"',
+  'require_relative "./support/calendar"',
+  'require_relative "./support/json_keys"',
 ]);
 
-if (count(runRuby, 'require "json"') !== 1) {
-  console.error("Duplicate require metadata was not deduplicated.");
+if (count(loaderRuby, 'require "json"') !== 1 || count(mainRuby, 'require "json"') !== 1) {
+  fail("Duplicate require metadata was not deduplicated.");
+}
+
+cpSync(join(fixtureDir, "support"), join(outputDir, "support"), { recursive: true });
+const actual = run("ruby", [join(outputDir, "run.rb")]).stdout;
+const expected = readFileSync(join(fixtureDir, "expected.stdout"), "utf8");
+if (actual !== expected) {
+  console.error("require_registry stdout mismatch");
+  console.error(`expected: ${JSON.stringify(expected)}`);
+  console.error(`actual:   ${JSON.stringify(actual)}`);
   process.exit(1);
 }
+
+console.log("[require-registry] OK (sorted, de-duplicated require lines; the program ran)");
 
 function compileWithFirstAvailableReflaxe() {
   for (const reflaxeSrc of reflaxeCandidates) {
@@ -82,7 +104,7 @@ function compileWithFirstAvailableReflaxe() {
       "-cp",
       join(root, "src"),
       "-cp",
-      join(root, "examples", "require_metadata"),
+      fixtureDir,
       "-cp",
       reflaxeSrc,
       "--macro",
@@ -105,12 +127,10 @@ function assertOrdered(haystack, needles) {
   for (const needle of needles) {
     const index = haystack.indexOf(needle);
     if (index === -1) {
-      console.error(`Missing expected line: ${needle}`);
-      process.exit(1);
+      fail(`Missing expected line: ${needle}`);
     }
     if (index <= lastIndex) {
-      console.error(`Require line out of order: ${needle}`);
-      process.exit(1);
+      fail(`Require line out of order: ${needle}`);
     }
     lastIndex = index;
   }

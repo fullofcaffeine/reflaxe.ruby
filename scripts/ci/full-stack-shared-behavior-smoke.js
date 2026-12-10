@@ -3,6 +3,7 @@
 const { existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { checkNegativeFixtures } = require("./lib/negative-fixtures");
 
 const root = resolve(__dirname, "..", "..");
 const exampleDir = join(root, "examples", "shared_domain");
@@ -38,51 +39,77 @@ function fail(message) {
 }
 
 function compileRuby(profile) {
-  const rubyOutputDir = rubyOutputDirFor(profile);
-  for (const reflaxeSrc of reflaxeCandidates) {
-    if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
-      continue;
-    }
-    const result = run("haxe", [
-      "-D",
-      `ruby_output=${rubyOutputDir}`,
-      "-D",
-      `reflaxe_ruby_profile=${profile}`,
-      "-D",
-      "reflaxe_runtime",
-      "-cp",
-      join(root, "src"),
-      "-cp",
-      exampleDir,
-      "-cp",
-      reflaxeSrc,
-      "--macro",
-      "reflaxe.ruby.CompilerBootstrap.Start()",
-      "--macro",
-      "reflaxe.ruby.CompilerInit.Start()",
-      "-main",
-      "Main",
-    ], { allowFailure: true });
-    if (result.status === 0) {
-      return;
-    }
+  const result = compileRubyOnce("Main", rubyOutputDirFor(profile), profile);
+  if (result.status !== 0) {
     reportHaxeFailure(result);
+    fail(`Unable to compile the Ruby vector runner through Reflaxe (${profile}).`);
   }
-  fail(`Unable to compile the Ruby vector runner through Reflaxe (${profile}).`);
+}
+
+// One Ruby compile of `mainClass`; the caller decides what a failure means.
+function compileRubyOnce(mainClass, rubyOutputDir, profile) {
+  const reflaxeSrc = reflaxeCandidates.find((candidate) => existsSync(join(candidate, "reflaxe", "ReflectCompiler.hx")));
+  if (!reflaxeSrc) {
+    fail("Unable to compile for Ruby; no Reflaxe candidate found.");
+  }
+  return run("haxe", [
+    "-D",
+    `ruby_output=${rubyOutputDir}`,
+    "-D",
+    `reflaxe_ruby_profile=${profile}`,
+    "-D",
+    "reflaxe_runtime",
+    "-cp",
+    join(root, "src"),
+    "-cp",
+    exampleDir,
+    "-cp",
+    reflaxeSrc,
+    "--macro",
+    "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro",
+    "reflaxe.ruby.CompilerInit.Start()",
+    "-main",
+    mainClass,
+  ], { allowFailure: true });
 }
 
 function compileJavaScript() {
-  run("haxe", [
+  run("haxe", javaScriptArgs("JavaScriptMain", javascriptOutput));
+}
+
+function javaScriptArgs(mainClass, output) {
+  return [
     "-cp",
     exampleDir,
     "-main",
-    "JavaScriptMain",
+    mainClass,
     "-js",
-    javascriptOutput,
+    output,
     "-D",
     "js-es=6",
     "--dce=full",
-  ]);
+  ];
+}
+
+// The README claims that a `switch` which forgets an error constructor fails
+// to compile on both targets. Each file in examples/shared_domain/negative
+// makes that mistake and must fail with the error it names, once through the
+// Ruby compiler and once through the stock JavaScript target.
+function checkNegativeFixturesOnBothTargets() {
+  const fixtureDir = join(exampleDir, "negative");
+  checkNegativeFixtures({
+    label: "shared_domain (Ruby)",
+    fixtureDir,
+    outputRoot: join(outputRoot, "negative", "ruby"),
+    compile: (mainClass, outputDir) => compileRubyOnce(mainClass, outputDir, "ruby_first"),
+  });
+  return checkNegativeFixtures({
+    label: "shared_domain (JavaScript)",
+    fixtureDir,
+    outputRoot: join(outputRoot, "negative", "javascript"),
+    compile: (mainClass, outputDir) => run("haxe", javaScriptArgs(mainClass, join(outputDir, "main.js")), { allowFailure: true }),
+  });
 }
 
 function assertPortableSource() {
@@ -150,4 +177,6 @@ if (!statuses.has("accepted") || !statuses.has("rejected")) {
   fail("Common vectors must exercise both accepted and rejected results.");
 }
 
-console.log(`[full-stack-shared-behavior] OK: ${vectors.length} common vectors matched generated Ruby and JavaScript byte-for-byte`);
+const negativeCount = checkNegativeFixturesOnBothTargets();
+
+console.log(`[full-stack-shared-behavior] OK: ${vectors.length} common vectors matched generated Ruby and JavaScript byte-for-byte; ${negativeCount} negative fixture(s) failed on both targets`);

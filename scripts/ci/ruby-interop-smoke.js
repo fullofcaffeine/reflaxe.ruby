@@ -1,11 +1,34 @@
 #!/usr/bin/env node
 
-const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+// Owner of examples/ruby_interop (it absorbed examples/native_mapping and
+// examples/ruby_call_shapes).
+//
+// The committed snapshot (test/snapshots/m1/ruby_interop) owns the exact
+// generated text. This smoke checks what a snapshot cannot:
+// - the generated Ruby runs against the committed Ruby side
+//   (examples/ruby_interop/support) and prints test/fixtures/ruby_interop/expected.stdout;
+// - the extern classes emit no Ruby file, and Haxe-only names never reach Ruby;
+// - the Ruby-native call shapes below, matched loosely so that a renamed
+//   local (`value__hx2`) does not fail them, survive an `UPDATE_SNAPSHOTS=1`
+//   run that would accept a regression;
+// - every file in examples/ruby_interop/negative fails to compile with the
+//   error that the file names;
+// - the implicit String <-> ruby.Symbol conversions (haxe_ruby-jlqg.71) reach
+//   Ruby as the declared class (test/fixtures/ruby_interop/implicit_symbol).
+
+const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { checkNegativeFixtures } = require("./lib/negative-fixtures");
 
 const root = resolve(__dirname, "..", "..");
+const exampleDir = join(root, "examples", "ruby_interop");
 const outputDir = join(root, "test", ".generated", "ruby_interop");
+const negativeOutputRoot = join(root, "test", ".generated", "ruby_interop_negative");
+// The implicit-conversion fixture lives outside the example so the example
+// stays a short teaching file.
+const implicitSymbolFixtureDir = join(root, "test", "fixtures", "ruby_interop", "implicit_symbol");
+const implicitSymbolOutputDir = join(root, "test", ".generated", "ruby_interop_implicit_symbol");
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -21,51 +44,34 @@ function run(command, args, options = {}) {
   return result;
 }
 
-rmSync(outputDir, { force: true, recursive: true });
-
-if (!compileWithFirstAvailableReflaxe()) {
-  console.error("Unable to compile ruby_interop through Reflaxe.");
+function fail(message) {
+  console.error(message);
   process.exit(1);
 }
 
-const supportDir = join(outputDir, "support");
-mkdirSync(supportDir, { recursive: true });
-writeFileSync(join(supportDir, "ruby_interop.rb"), [
-  "module RubyInterop",
-  "  def self.describe(name:, count:)",
-  "    \"#{name}:#{count}\"",
-  "  end",
-  "",
-  "  def self.each(values)",
-  "    values.each { |value| yield value }",
-  "  end",
-  "",
-  "  def self.describe_details(name:, tags:, count:)",
-  "    \"#{name}:#{count}:#{tags.join('|')}\"",
-  "  end",
-  "",
-  "  def self.with_options(values, prefix:, tags:, count:)",
-  "    values.each { |value| yield value }",
-  "  end",
-  "",
-  "  def self.accept_symbol(value)",
-  "    value.is_a?(Symbol) ? value.to_s : \"not-symbol\"",
-  "  end",
-  "end",
-  "",
-].join("\n"));
+rmSync(outputDir, { force: true, recursive: true });
+
+if (!compileWithFirstAvailableReflaxe(exampleDir, outputDir)) {
+  fail("Unable to compile ruby_interop through Reflaxe.");
+}
 
 for (const file of ["hxruby/core.rb", "main.rb", "run.rb"]) {
-  const fullPath = join(outputDir, file);
-  if (!existsSync(fullPath)) {
-    console.error(`Expected generated Ruby file missing: ${fullPath}`);
-    process.exit(1);
+  if (!existsSync(join(outputDir, file))) {
+    fail(`Expected generated Ruby file missing: ${join(outputDir, file)}`);
   }
 }
 
-const runRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
-assertOrdered(runRuby, [
+// An extern describes Ruby that already exists, so it must not emit a class.
+for (const file of ["shell_words.rb", "ruby_interop.rb", "ruby/json.rb"]) {
+  if (existsSync(join(outputDir, file))) {
+    fail(`Extern should not be emitted: ${file}`);
+  }
+}
+
+const loaderRuby = readFileSync(join(outputDir, "hx_loader.rb"), "utf8");
+assertOrdered(loaderRuby, [
   'require "json"',
+  'require "shellwords"',
   'require_relative "./support/ruby_interop"',
   'require_relative "hxruby/core"',
   'require_relative "main"',
@@ -73,25 +79,44 @@ assertOrdered(runRuby, [
 
 const mainRuby = readFileSync(join(outputDir, "main.rb"), "utf8");
 for (const expected of [
-  /JSON\.generate/,
-  /File\.basename/,
+  // Std facade and library extern: direct calls on the Ruby constants.
+  /JSON\.generate\(stats(?:__hx\d+)?\)/,
+  /Shellwords\.split\("deploy --tag 'release candidate'"\)/,
+  /Shellwords\.escape\("two words"\)/,
+  // Keyword arguments.
   /RubyInterop\.describe\(name: "interop", count: 3\)/,
+  /RubyInterop\.describe_optional\(name: "inline", count: 3\)/,
+  /RubyInterop\.describe_optional\(name: "labeled", count: 4, label_text: "typed"\)/,
+  /RubyInterop\.describe_optional\(count: stored(?:__hx\d+)?\["count"\], name: stored(?:__hx\d+)?\["name"\], \*\*\(stored(?:__hx\d+)?\.key\?\("label"\) \? \{label_text: stored(?:__hx\d+)?\["label"\]\} : \{\}\)\)/,
+  /describe_value(?:__hx\d+)? = ->\(\*haxe_args(?:__hx\d+)?\) do/,
+  /RubyInterop\.describe_optional\(count: keyword_options(?:__hx\d+)?\["count"\], name: keyword_options(?:__hx\d+)?\["name"\]/,
   /RubyInterop\.describe_details\(name: "interop", tags: \[:safe, :typed\], count: count(?:__hx\d+)?\)/,
-  /RubyInterop\.each\(\[4, 5\]\) \{ \|value(?:__hx\d+)?\| puts\(HXRuby\.stringify\(value(?:__hx\d+)?\)\) \}/,
-  /RubyInterop\.with_options\(\[6, 7\], prefix: "interop", tags: \[:block\], count: count(?:__hx\d+)?\) do \|value(?:__hx\d+)?\|/,
+  // Blocks.
+  /RubyInterop\.each\(\[1, 2\]\) \{ \|value(?:__hx\d+)?\| puts\(HXRuby\.stringify\(value(?:__hx\d+)?\)\) \}/,
+  /RubyInterop\.each\(\*haxe_args(?:__hx\d+)?, &callable_block(?:__hx\d+)?\)/,
+  /RubyInterop\.with_options\(\[4, 5\], prefix: "interop", tags: \[:block\], count: count(?:__hx\d+)?\) do \|value(?:__hx\d+)?\|/,
   /Kernel\.print\("interop="\)/,
+  // Symbols.
   /RubyInterop\.accept_symbol\(:ready\)/,
+  /RubyInterop\.accept_symbol\(:"\\#\{literal\}"\)/,
+  /dynamic_symbol_name(?:__hx\d+)? = "dynamic"/,
+  /RubyInterop\.accept_symbol\(dynamic_symbol_name(?:__hx\d+)?\.to_sym\(\)\)/,
   /Kernel\.puts\("kernel"\)/,
 ]) {
   if (!expected.test(mainRuby)) {
-    console.error(`Expected interop shape missing from main.rb: ${expected}`);
-    process.exit(1);
+    fail(`Expected interop shape missing from main.rb: ${expected}`);
+  }
+}
+// The Haxe names must stay on the Haxe side: `@:native` maps each of them.
+for (const unexpected of [/\bShellWords\b/, /\bJson\./, /acceptSymbol/, /describeDetails/, /describeOptional/, /withOptions/, /\blabel:/]) {
+  if (unexpected.test(mainRuby)) {
+    fail(`Unexpected Haxe-side name in generated Ruby: ${unexpected}`);
   }
 }
 
+cpSync(join(exampleDir, "support"), join(outputDir, "support"), { recursive: true });
 const actual = run("ruby", [join(outputDir, "run.rb")]).stdout;
 const expected = readFileSync(join(root, "test", "fixtures", "ruby_interop", "expected.stdout"), "utf8");
-
 if (actual !== expected) {
   console.error("ruby_interop stdout mismatch");
   console.error(`expected: ${JSON.stringify(expected)}`);
@@ -99,34 +124,86 @@ if (actual !== expected) {
   process.exit(1);
 }
 
-function compileWithFirstAvailableReflaxe() {
-  for (const reflaxeSrc of reflaxeCandidates) {
-    if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
-      continue;
-    }
-    const result = run("haxe", [
-      "-D",
-      `ruby_output=${outputDir}`,
-      "-D",
-      "reflaxe_runtime",
-      "-cp",
-      join(root, "src"),
-      "-cp",
-      join(root, "examples", "ruby_interop"),
-      "-cp",
-      reflaxeSrc,
-      "--macro",
-      "reflaxe.ruby.CompilerBootstrap.Start()",
-      "--macro",
-      "reflaxe.ruby.CompilerInit.Start()",
-      "-main",
-      "Main",
-    ], { allowFailure: true });
-    if (result.status === 0) {
-      return result;
-    }
-    reportHaxeFailure(result);
+const negativeCount = checkNegativeFixtures({
+  label: "ruby_interop",
+  fixtureDir: join(exampleDir, "negative"),
+  outputRoot: negativeOutputRoot,
+  compile: (mainClass, targetDir) => compileOnce(exampleDir, targetDir, mainClass),
+});
+
+checkImplicitSymbolConversions();
+
+console.log(`[ruby-interop] OK (example run, ${negativeCount} negative fixtures, implicit Symbol fixture)`);
+
+// Generated shape and runtime result must both hold: the shape shows the direct
+// Ruby lowering (no helper call), and the Ruby run shows which class arrived.
+function checkImplicitSymbolConversions() {
+  rmSync(implicitSymbolOutputDir, { force: true, recursive: true });
+  if (!compileWithFirstAvailableReflaxe(implicitSymbolFixtureDir, implicitSymbolOutputDir)) {
+    fail("Unable to compile the ruby_interop implicit_symbol fixture through Reflaxe.");
   }
+
+  const fixtureRuby = readFileSync(join(implicitSymbolOutputDir, "main.rb"), "utf8");
+  for (const expectedShape of [
+    /SymbolProbe\.kind\(:ready\)/,
+    /SymbolProbe\.kind\(:"needs quoting"\)/,
+    /SymbolProbe\.kind\(dynamic_name(?:__hx\d+)?\.to_sym\(\)\)/,
+    /stored(?:__hx\d+)? = :stored/,
+    /SymbolProbe\.kind\(stored(?:__hx\d+)?\)/,
+    /SymbolProbe\.tags\(tags: \[:fast, :typed, dynamic_name(?:__hx\d+)?\.to_sym\(\)\]\)/,
+    /SymbolProbe\.string_kind\(stored(?:__hx\d+)?\.to_s\(\)\)/,
+  ]) {
+    if (!expectedShape.test(fixtureRuby)) {
+      fail(`Expected implicit symbol shape missing from implicit_symbol main.rb: ${expectedShape}`);
+    }
+  }
+  for (const forbiddenShape of [/SymbolProbe\.kind\("/, /SymbolImpl\.to_string/]) {
+    if (forbiddenShape.test(fixtureRuby)) {
+      fail(`Unconverted Symbol shape found in implicit_symbol main.rb: ${forbiddenShape}`);
+    }
+  }
+
+  cpSync(join(implicitSymbolFixtureDir, "support"), join(implicitSymbolOutputDir, "support"), { recursive: true });
+  const fixtureActual = run("ruby", [join(implicitSymbolOutputDir, "run.rb")]).stdout;
+  const fixtureExpected = readFileSync(join(implicitSymbolFixtureDir, "expected.stdout"), "utf8");
+  if (fixtureActual !== fixtureExpected) {
+    console.error("ruby_interop implicit_symbol stdout mismatch");
+    console.error(`expected: ${JSON.stringify(fixtureExpected)}`);
+    console.error(`actual:   ${JSON.stringify(fixtureActual)}`);
+    process.exit(1);
+  }
+}
+
+function compileOnce(classPath, targetDir, mainClass) {
+  return run("haxe", [
+    "-D",
+    `ruby_output=${targetDir}`,
+    "-D",
+    "reflaxe_runtime",
+    "-cp",
+    join(root, "src"),
+    "-cp",
+    classPath,
+    "-cp",
+    reflaxeCandidates[0],
+    "--macro",
+    "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro",
+    "reflaxe.ruby.CompilerInit.Start()",
+    "-main",
+    mainClass,
+  ], { allowFailure: true });
+}
+
+function compileWithFirstAvailableReflaxe(classPath, targetDir) {
+  if (!existsSync(join(reflaxeCandidates[0], "reflaxe", "ReflectCompiler.hx"))) {
+    return null;
+  }
+  const result = compileOnce(classPath, targetDir, "Main");
+  if (result.status === 0) {
+    return result;
+  }
+  reportHaxeFailure(result);
   return null;
 }
 
@@ -135,12 +212,10 @@ function assertOrdered(haystack, needles) {
   for (const needle of needles) {
     const index = haystack.indexOf(needle);
     if (index === -1) {
-      console.error(`Missing expected line: ${needle}`);
-      process.exit(1);
+      fail(`Missing expected line: ${needle}`);
     }
     if (index <= lastIndex) {
-      console.error(`Line out of order: ${needle}`);
-      process.exit(1);
+      fail(`Line out of order: ${needle}`);
     }
     lastIndex = index;
   }

@@ -270,22 +270,6 @@
       "command": "test:lambda-values"
     },
     {
-      "id": "native_mapping",
-      "tier": "capability-showcase",
-      "surface": "ruby-native-gem-package",
-      "owner": "examples/native_mapping",
-      "profiles": [
-        "ruby_first"
-      ],
-      "claim": "Typed native mappings emit direct Ruby calls and execute under Ruby.",
-      "evidence": "snapshot+smoke",
-      "proves": [
-        "generation",
-        "real-ruby-execution"
-      ],
-      "command": "test:native-mapping"
-    },
-    {
       "id": "null_safety",
       "tier": "capability-showcase",
       "surface": "compiler-conformance",
@@ -327,8 +311,8 @@
       "profiles": [
         "ruby_first"
       ],
-      "claim": "The adoption example preserves Rails-owned files, generates typed seams, and passes Ruby syntax; the Rails runtime ring owns app consumption.",
-      "evidence": "snapshot+runtime",
+      "claim": "The adoption example preserves Rails-owned files, generates typed seams, and passes Ruby syntax; each negative fixture (badge tone typo, String price to a Ruby service, missing partial local, missing ERB file) fails to compile with the error it names; the Rails runtime ring runs the committed request tests.",
+      "evidence": "snapshot+runtime+negative",
       "proves": [
         "generation",
         "ruby-syntax",
@@ -370,21 +354,6 @@
       "command": "test:scaffold-cli"
     },
     {
-      "id": "require_metadata",
-      "tier": "capability-showcase",
-      "surface": "ruby-native-gem-package",
-      "owner": "examples/require_metadata",
-      "profiles": [
-        "ruby_first"
-      ],
-      "claim": "Typed require metadata generates deterministic Ruby dependency declarations.",
-      "evidence": "snapshot+smoke",
-      "proves": [
-        "generation"
-      ],
-      "command": "test:require-registry"
-    },
-    {
       "id": "ruby_callable_abi",
       "tier": "capability-showcase",
       "surface": "ruby-native-gem-package",
@@ -422,22 +391,6 @@
       "command": "test:rubyhx-cli"
     },
     {
-      "id": "ruby_call_shapes",
-      "tier": "capability-showcase",
-      "surface": "ruby-native-gem-package",
-      "owner": "examples/ruby_call_shapes",
-      "profiles": [
-        "ruby_first"
-      ],
-      "claim": "Ruby block, positional, and keyword call shapes compile and execute.",
-      "evidence": "snapshot+smoke",
-      "proves": [
-        "generation",
-        "real-ruby-execution"
-      ],
-      "command": "test:ruby-call-shapes"
-    },
-    {
       "id": "ruby_extensions",
       "tier": "capability-showcase",
       "surface": "ruby-native-gem-package",
@@ -461,8 +414,8 @@
       "profiles": [
         "ruby_first"
       ],
-      "claim": "Typed Haxe/Ruby interop compiles and executes across the real Ruby boundary.",
-      "evidence": "snapshot+smoke",
+      "claim": "One typed Ruby boundary (the ruby.Json std facade, a Shellwords library extern, and an app-owned extern with keyword, optional-keyword, block, symbol and method-value call shapes) emits direct Ruby calls that execute against the committed Ruby side, and each negative fixture fails to compile with the error it names.",
+      "evidence": "snapshot+smoke+negative",
       "proves": [
         "generation",
         "real-ruby-execution"
@@ -478,8 +431,8 @@
         "ruby_first",
         "portable"
       ],
-      "claim": "One typed domain contract executes against independent common vectors on Ruby and JavaScript.",
-      "evidence": "ruby+javascript+runtime+common-vectors",
+      "claim": "One typed domain contract executes against independent common vectors on Ruby and JavaScript, and a switch that omits an error constructor fails to compile on both targets.",
+      "evidence": "ruby+javascript+runtime+common-vectors+negative",
       "proves": [
         "generation",
         "real-ruby-execution",

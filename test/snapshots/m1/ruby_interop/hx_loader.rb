@@ -3,6 +3,7 @@
 # Require this file to use the output as a library.
 $LOAD_PATH.unshift(__dir__)
 require "json"
+require "shellwords"
 require_relative "./support/ruby_interop"
 require_relative "hxruby/core"
 require_relative "hxruby/data_define"

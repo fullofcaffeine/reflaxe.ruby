@@ -1,10 +1,19 @@
 {"name":"ruby","count":2}
-reflaxe.rb
+3
+release candidate
+two\ words
 interop:3
+inline:3:missing
+labeled:4:"typed"
+stored:5:nil
+captured:6:missing
 interop:3:safe|typed
-4
-5
-interop=6
-interop=7
+1
+2
+3
+interop=4
+interop=5
 ready
+#{literal}
+dynamic
 kernel

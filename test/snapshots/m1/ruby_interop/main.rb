@@ -7,6 +7,7 @@ if __FILE__ == $PROGRAM_NAME && caller.empty?
   return
 end
 require "json"
+require "shellwords"
 require_relative "./support/ruby_interop"
 require_relative "hxruby/core"
 class Main
@@ -17,17 +18,40 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
+    stats = {"name" => "ruby", "count" => 2}
+    puts(HXRuby.stringify(JSON.generate(stats)))
+    words = Shellwords.split("deploy --tag 'release candidate'")
+    puts(HXRuby.stringify(words.length))
+    puts(HXRuby.stringify(words[2]))
+    puts(HXRuby.stringify(Shellwords.escape("two words")))
     count = 3
-    puts(HXRuby.stringify(JSON.generate({"name" => "ruby", "count" => 2})))
-    puts(HXRuby.stringify(File.basename("/tmp/reflaxe.rb")))
     puts(HXRuby.stringify(RubyInterop.describe(name: "interop", count: 3)))
+    puts(HXRuby.stringify(RubyInterop.describe_optional(name: "inline", count: 3)))
+    puts(HXRuby.stringify(RubyInterop.describe_optional(name: "labeled", count: 4, label_text: "typed")))
+    stored = {"name" => "stored", "count" => 5, "label" => nil}
+    puts(HXRuby.stringify(RubyInterop.describe_optional(count: stored["count"], name: stored["name"], **(stored.key?("label") ? {label_text: stored["label"]} : {}))))
+    describe_value = ->(*haxe_args) do
+      # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
+      keyword_options = haxe_args.delete_at(0)
+      RubyInterop.describe_optional(count: keyword_options["count"], name: keyword_options["name"], **(keyword_options.key?("label") ? {label_text: keyword_options["label"]} : {}))
+    end
+    puts(HXRuby.stringify(describe_value.call({"name" => "captured", "count" => 6})))
     puts(HXRuby.stringify(RubyInterop.describe_details(name: "interop", tags: [:safe, :typed], count: count)))
-    RubyInterop.each([4, 5]) { |value| puts(HXRuby.stringify(value)) }
-    RubyInterop.with_options([6, 7], prefix: "interop", tags: [:block], count: count) do |value__hx1|
+    RubyInterop.each([1, 2]) { |value| puts(HXRuby.stringify(value)) }
+    each_value = ->(*haxe_args__hx1) do
+      # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
+      callable_block = haxe_args__hx1.pop()
+      RubyInterop.each(*haxe_args__hx1, &callable_block)
+    end
+    each_value.call([3], ->(value__hx1) { puts(HXRuby.stringify(value__hx1)) })
+    RubyInterop.with_options([4, 5], prefix: "interop", tags: [:block], count: count) do |value__hx2|
       Kernel.print("interop=")
-      puts(HXRuby.stringify(value__hx1))
+      puts(HXRuby.stringify(value__hx2))
     end
     puts(HXRuby.stringify(RubyInterop.accept_symbol(:ready)))
+    puts(HXRuby.stringify(RubyInterop.accept_symbol(:"\#{literal}")))
+    dynamic_symbol_name = "dynamic"
+    puts(HXRuby.stringify(RubyInterop.accept_symbol(dynamic_symbol_name.to_sym())))
     Kernel.puts("kernel")
   end
 end

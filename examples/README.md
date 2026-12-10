@@ -29,9 +29,11 @@ ruby out/hello_world/run.rb
 
 - Rails examples also need `-D reflaxe_ruby_rails`. Their output is a set of
   Rails files (`app/models`, `app/views`, and so on), not a program to run.
-- `ruby_interop`, `ruby_call_shapes`, `ruby_extensions` and `require_metadata`
-  call Ruby files that only their smoke test writes. Compile them with the
-  command above, but run them with their `npm run test:*` command.
+- `ruby_interop` and `ruby_extensions` call plain Ruby files that are kept in
+  their `support/` directory. The generated program loads them with
+  `require_relative`, so copy the directory next to the output before you run
+  it, for example `cp -R examples/ruby_interop/support out/ruby_interop/`.
+  Their `npm run test:*` command does the same.
 
 To compare with the Haxe interpreter, run `haxe -main Main --interp` inside the
 example directory. An example that imports `ruby.*` (`hello_world`,
@@ -44,6 +46,13 @@ no interpreter result to compare with.
 Most examples have a `Try it:` comment. It names one edit and the compile
 error that the edit causes. Each error text was copied from a real compile.
 Make the edit, run the compile command, and read the error.
+
+Some examples also keep committed negative fixtures in a `negative/`
+directory (`ruby_interop`, `rails_interop_app`, `shared_domain`). Each file
+makes one mistake that plain Ruby or Rails finds only when the code runs, or
+never, and names the compile error in an `Expected compile error:` line. The
+example's test compiles every file and fails unless the compile fails with
+that error at that file.
 
 ## Language Tour
 
@@ -69,14 +78,17 @@ and the three results must be the same text.
 | [`core_subset`](core_subset/Main.hx) | Arithmetic, `if`, `while`, array and object literals, printing. |
 | [`class_members`](class_members/Main.hx) | Static state, static initializers, rebindable `dynamic` methods. |
 | [`stdlib_mvp`](stdlib_mvp/Main.hx) | The supported part of the Haxe standard library. |
-| [`require_metadata`](require_metadata/Main.hx) | Order and de-duplication of `require` lines from `@:rubyRequire`. |
 | [`rails_autoload`](rails_autoload/Main.hx) | Rails output paths and constant names that Zeitwerk can load. |
 | [`engine_plugin`](engine_plugin/Main.hx) | Output under an engine-local root (`reflaxe_ruby_rails_output_root`). |
 
 The regression cases for catch order, native Ruby errors and rethrow are not
 an example. They are in
 [`test/fixtures/exception_flow_regressions`](../test/fixtures/exception_flow_regressions/src_haxe/Main.hx),
-and `npm run test:exception-flow` runs them.
+and `npm run test:exception-flow` runs them. The order and de-duplication of
+`require` lines from `@:rubyRequire` (formerly `examples/require_metadata`) is
+the fixture
+[`test/fixtures/require_registry`](../test/fixtures/require_registry/Main.hx),
+and `npm run test:require-registry` runs it.
 
 ## Rails Examples
 
@@ -102,7 +114,7 @@ code runs.
 | [`active_support_facades`](active_support_facades/Main.hx) | ActiveSupport receiver methods through `using`. | `squish()` on a value that is not a String. | `NoMethodError` when the line runs. |
 | [`instrumentation`](instrumentation/Main.hx) | `ActiveSupport::Notifications` with a typed payload. | A payload field of the wrong type. | A subscriber reads a wrong or missing value. |
 | [`rails_test_adapters`](rails_test_adapters/Main.hx) | Tests written in Haxe, emitted as Minitest and RSpec files. | None shown. `REQUIRE_RAILS=1 npm run test:scaffold-cli` runs the output in small Rails apps: the Minitest file with `bin/rails test`, the specs with `bundle exec rspec`. | |
-| [`rails_interop_app`](rails_interop_app/README.md) | Haxe added to an existing Rails app with ERB and Ruby services. | A wrong local for an existing ERB partial, a missing ERB file, a wrong argument to a Ruby service. | The error is raised when the page renders. |
+| [`rails_interop_app`](rails_interop_app/README.md) | Haxe added to an existing Rails app with ERB and Ruby services. | A wrong local for an existing ERB partial, a missing ERB file, a misspelled badge tone, a price passed as a String to a Ruby service that takes Integer cents (`negative/`). | A missing local or file raises when the page renders. The tone typo renders an unstyled badge, and the String price shows "$0.13", with no error. |
 
 ## Ruby Interop Examples
 
@@ -110,13 +122,11 @@ These do not use Rails.
 
 | Example | What it shows | Mistake caught at compile time |
 |---|---|---|
-| [`ruby_interop`](ruby_interop/Main.hx) | One Ruby boundary with constants, `require`, keywords, blocks and symbols. | A wrong argument type or a missing keyword in a call to Ruby. |
-| [`native_mapping`](native_mapping/Main.hx) | `@:native` names for existing Ruby constants and methods. | A call to a method that the extern does not declare. |
-| [`ruby_call_shapes`](ruby_call_shapes/Main.hx) | Keyword arguments, blocks, symbols and method values. | A misspelled keyword: `Object requires field name`. |
+| [`ruby_interop`](ruby_interop/Main.hx) | A std facade (`ruby.Json`), an extern for a Ruby library (`Shellwords`), and an extern for app-owned Ruby with keywords, optional keywords, blocks, symbols and method values. | A misspelled keyword: `Object requires field name`. A misspelled Ruby method: `Class<ShellWords> has no field splitt (Suggestion: split)` (`negative/`). |
 | [`ruby_callable_abi`](ruby_callable_abi/README.md) | Haxe functions that become Ruby `yield` and `&block`. | A block that returns the wrong type: `String should be Int`. |
 | [`ruby_extensions`](ruby_extensions/README.md) | `include`, `extend` and monkey patches as typed contracts. | A misspelled mixed-in method: `LegacyPost has no field slugg (Suggestion: slug)`. |
 | [`rubyhx_cli`](rubyhx_cli/README.md) | A library and a command-line tool with no Rails. | A wrong argument to the library API. |
-| [`shared_domain`](shared_domain/README.md) | One validation contract compiled to Ruby and JavaScript. | A `switch` that omits an error constructor: `Unmatched patterns: PriorityOutOfRange`. |
+| [`shared_domain`](shared_domain/README.md) | One validation contract compiled to Ruby and JavaScript. | A `switch` that omits an error constructor: `Unmatched patterns: PriorityOutOfRange`, on both targets (`negative/`). |
 
 ## Limits To Know
 

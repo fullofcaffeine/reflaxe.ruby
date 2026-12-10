@@ -11,26 +11,32 @@ const {
 } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { checkNegativeFixtures } = require("./lib/negative-fixtures");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const exampleDir = join(root, "examples", "rails_interop_app");
 const compiledDir = join(root, "test", ".generated", "rails_interop_compiled");
 const appDir = join(root, "test", ".generated", "rails_interop");
-const invalidSourceDir = join(root, "test", ".generated", "rails_interop_invalid_src");
-const invalidOutputDir = join(root, "test", ".generated", "rails_interop_invalid_out");
+const negativeOutputRoot = join(root, "test", ".generated", "rails_interop_negative");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 let currentStage = "startup";
 
 rmSync(compiledDir, { force: true, recursive: true });
 rmSync(appDir, { force: true, recursive: true });
-rmSync(invalidSourceDir, { force: true, recursive: true });
-rmSync(invalidOutputDir, { force: true, recursive: true });
+rmSync(negativeOutputRoot, { force: true, recursive: true });
 
 stage("compiler", () => compileWithFirstAvailableReflaxe(exampleDir, compiledDir, "Main"));
 stage("compiler artifacts", assertCompiledArtifacts);
-stage("typed external template validation", expectInvalidExternalTemplateLocalsFailure);
-stage("missing existing template validation", expectMissingExistingTemplateFailure);
+// Each file in examples/rails_interop_app/negative makes one mistake that
+// plain Rails finds only when the page renders (or never) and must fail the
+// compile with the error that the file names.
+stage("negative fixtures", () => checkNegativeFixtures({
+  label: "rails_interop_app",
+  fixtureDir: join(exampleDir, "negative"),
+  outputRoot: negativeOutputRoot,
+  compile: (mainClass, outputDir) => compileOnce(exampleDir, outputDir, mainClass),
+}));
 stage("materialization", materializeRailsApp);
 stage("ruby syntax", () => syntaxCheck([
   "app/controllers/application_controller.rb",
@@ -101,157 +107,13 @@ function assertCompiledArtifacts() {
   }
 }
 
-function expectInvalidExternalTemplateLocalsFailure() {
-  mkdirSync(join(invalidSourceDir, "views"), { recursive: true });
-  writeFileSync(join(invalidSourceDir, "InvalidInteropMain.hx"), [
-    "import views.BadLegacyPartialUse;",
-    "",
-    "class InvalidInteropMain {",
-    "\tstatic function main() {",
-    "\t\tvar view:Class<BadLegacyPartialUse> = null;",
-    "\t\tSys.println(view != null);",
-    "\t}",
-    "}",
-    "",
-  ].join("\n"));
-  writeFileSync(join(invalidSourceDir, "views", "BadLegacyPartialUse.hx"), [
-    "package views;",
-    "",
-    "import rails.action_view.H;",
-    "import rails.action_view.HtmlNode;",
-    "import rails.action_view.Template;",
-    "import views.HaxeShellView.LegacyBadgeLocals;",
-    "",
-    "@:railsTemplate(\"mixed/bad_external_partial\")",
-    "@:railsTemplateAst(\"render\")",
-    "class BadLegacyPartialUse {",
-    "\tpublic static function render():HtmlNode {",
-    "\t\treturn H.partial((Template.external(\"legacy/badge\") : Template<LegacyBadgeLocals>), {label: \"missing tone\"});",
-    "\t}",
-    "}",
-    "",
-  ].join("\n"));
-
-  for (const reflaxeSrc of reflaxeCandidates) {
-    if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
-      continue;
-    }
-    const result = run("haxe", [
-      "-D",
-      `ruby_output=${invalidOutputDir}`,
-      "-D",
-      "reflaxe_runtime",
-      "-D",
-      "reflaxe_ruby_rails",
-      "-cp",
-      join(root, "src"),
-      "-cp",
-      exampleDir,
-      "-cp",
-      invalidSourceDir,
-      "-cp",
-      reflaxeSrc,
-      "--macro",
-      "reflaxe.ruby.CompilerBootstrap.Start()",
-      "--macro",
-      "reflaxe.ruby.CompilerInit.Start()",
-      "-main",
-      "InvalidInteropMain",
-    ], { allowFailure: true });
-    if (result.status === 0) {
-      console.error("Invalid Template.external locals compiled successfully.");
-      process.exit(1);
-    }
-    const output = `${result.stdout}\n${result.stderr}`;
-    if (!output.includes("LegacyBadgeLocals") && !output.includes("tone") && !output.includes("Object requires field tone")) {
-      console.error("Invalid Template.external locals failed, but not with the expected typed locals error.");
-      process.stdout.write(result.stdout);
-      process.stderr.write(result.stderr);
-      process.exit(1);
-    }
-    return;
-  }
-  console.error("Unable to run invalid Template.external locals check; no Reflaxe candidate found.");
-  process.exit(1);
-}
-
-function expectMissingExistingTemplateFailure() {
-  mkdirSync(join(invalidSourceDir, "views"), { recursive: true });
-  writeFileSync(join(invalidSourceDir, "MissingExistingTemplateMain.hx"), [
-    "import views.MissingExistingPartialUse;",
-    "",
-    "class MissingExistingTemplateMain {",
-    "\tstatic function main() {",
-    "\t\tvar view:Class<MissingExistingPartialUse> = null;",
-    "\t\tSys.println(view != null);",
-    "\t}",
-    "}",
-    "",
-  ].join("\n"));
-  writeFileSync(join(invalidSourceDir, "views", "MissingExistingPartialUse.hx"), [
-    "package views;",
-    "",
-    "import rails.action_view.H;",
-    "import rails.action_view.HtmlNode;",
-    "import rails.action_view.Template;",
-    "import views.HaxeShellView.LegacyBadgeLocals;",
-    "",
-    "@:railsTemplate(\"mixed/missing_existing_partial\")",
-    "@:railsTemplateAst(\"render\")",
-    "class MissingExistingPartialUse {",
-    "\tpublic static function render():HtmlNode {",
-    "\t\treturn H.partial((Template.existing(\"legacy/does_not_exist\") : Template<LegacyBadgeLocals>), {label: \"Missing\", tone: \"warm\"});",
-    "\t}",
-    "}",
-    "",
-  ].join("\n"));
-
-  for (const reflaxeSrc of reflaxeCandidates) {
-    if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
-      continue;
-    }
-    const result = run("haxe", [
-      "-D",
-      `ruby_output=${invalidOutputDir}`,
-      "-D",
-      "reflaxe_runtime",
-      "-D",
-      "reflaxe_ruby_rails",
-      "-cp",
-      join(root, "src"),
-      "-cp",
-      exampleDir,
-      "-cp",
-      invalidSourceDir,
-      "-cp",
-      reflaxeSrc,
-      "--macro",
-      "reflaxe.ruby.CompilerBootstrap.Start()",
-      "--macro",
-      "reflaxe.ruby.CompilerInit.Start()",
-      "-main",
-      "MissingExistingTemplateMain",
-    ], { allowFailure: true });
-    if (result.status === 0) {
-      console.error("Missing Template.existing file compiled successfully.");
-      process.exit(1);
-    }
-    const output = `${result.stdout}\n${result.stderr}`;
-    if (!output.includes("Template.existing could not find a Rails ERB template")) {
-      console.error("Missing Template.existing file failed, but not with the expected filesystem error.");
-      process.stdout.write(result.stdout);
-      process.stderr.write(result.stderr);
-      process.exit(1);
-    }
-    return;
-  }
-  console.error("Unable to run missing Template.existing file check; no Reflaxe candidate found.");
-  process.exit(1);
-}
-
+// The Rails-owned side of the app is committed under examples/rails_interop_app/rails:
+// app code, ERB, routes and request tests. This function adds only the
+// generic host files that any small Rails app needs (Gemfile, boot and
+// application config), which release-contracts-check.js reads from here.
 function materializeRailsApp() {
   copyTree(join(compiledDir, "app"), join(appDir, "app"));
-  copyTree(join(exampleDir, "rails", "app"), join(appDir, "app"));
+  copyTree(join(exampleDir, "rails"), appDir);
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.
@@ -302,82 +164,46 @@ end
 
 Rails.application.initialize!
 `);
-
-  writeFile("config/routes.rb", `Rails.application.routes.draw do
-  root "mixed#haxe_shell"
-  get "/haxe-shell", to: "mixed#haxe_shell"
-  get "/legacy-shell", to: "legacy#home"
-end
-`);
-
-  writeFile("app/controllers/application_controller.rb", `class ApplicationController < ActionController::Base
-end
-`);
-
-  writeFile("test/test_helper.rb", `ENV["RAILS_ENV"] ||= "test"
-require_relative "../config/environment"
-require "rails/test_help"
-`);
-
-  writeFile("test/controllers/interop_test.rb", `require "test_helper"
-
-class InteropTest < ActionDispatch::IntegrationTest
-  test "haxe shell renders legacy ruby and erb boundaries" do
-    get "/haxe-shell"
-
-    assert_response :success
-    assert_includes @response.body, "Haxe shell, legacy Rails parts."
-    assert_includes @response.body, "POC priced by legacy Ruby at $12.99"
-    assert_includes @response.body, "Legacy ERB partial"
-    assert_includes @response.body, "HHX island rendered from Haxe"
-  end
-
-  test "legacy erb shell consumes generated haxe service and partial" do
-    get "/legacy-shell"
-
-    assert_response :success
-    assert_includes @response.body, "Legacy ERB, typed Haxe inside."
-    assert_includes @response.body, "HHX island rendered from ERB"
-    assert_includes @response.body, "Ruby called a generated Haxe service with no adapter."
-    assert_includes @response.body, "Typed Haxe summarized 2 Rails surfaces."
-  end
-end
-`);
 }
 
 function compileWithFirstAvailableReflaxe(sourceDir, outputDir, mainClass) {
-  for (const reflaxeSrc of reflaxeCandidates) {
-    if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
-      continue;
-    }
-    const result = run("haxe", [
-      "-D",
-      `ruby_output=${outputDir}`,
-      "-D",
-      "reflaxe_runtime",
-      "-D",
-      "reflaxe_ruby_rails",
-      "-cp",
-      join(root, "src"),
-      "-cp",
-      sourceDir,
-      "-cp",
-      reflaxeSrc,
-      "--macro",
-      "reflaxe.ruby.CompilerBootstrap.Start()",
-      "--macro",
-      "reflaxe.ruby.CompilerInit.Start()",
-      "-main",
-      mainClass,
-    ], { allowFailure: true });
-    if (result.status === 0) {
-      return result;
-    }
-    process.stdout.write(result.stdout);
-    process.stderr.write(result.stderr);
+  const result = compileOnce(sourceDir, outputDir, mainClass);
+  if (result.status === 0) {
+    return result;
   }
+  process.stdout.write(result.stdout);
+  process.stderr.write(result.stderr);
   console.error("Unable to compile rails_interop_app through Reflaxe.");
   process.exit(1);
+}
+
+// One Rails-mode compile; the caller decides what a failure means.
+function compileOnce(sourceDir, outputDir, mainClass) {
+  const reflaxeSrc = reflaxeCandidates.find((candidate) => existsSync(join(candidate, "reflaxe", "ReflectCompiler.hx")));
+  if (!reflaxeSrc) {
+    console.error("Unable to compile rails_interop_app; no Reflaxe candidate found.");
+    process.exit(1);
+  }
+  return run("haxe", [
+    "-D",
+    `ruby_output=${outputDir}`,
+    "-D",
+    "reflaxe_runtime",
+    "-D",
+    "reflaxe_ruby_rails",
+    "-cp",
+    join(root, "src"),
+    "-cp",
+    sourceDir,
+    "-cp",
+    reflaxeSrc,
+    "--macro",
+    "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro",
+    "reflaxe.ruby.CompilerInit.Start()",
+    "-main",
+    mainClass,
+  ], { allowFailure: true });
 }
 
 function syntaxCheck(relativeFiles) {
