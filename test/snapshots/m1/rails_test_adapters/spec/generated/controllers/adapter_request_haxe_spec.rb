@@ -7,4 +7,8 @@ RSpec.describe "AdapterRequestHaxeSpec", type: :request do
     expect(response).to have_http_status(:ok)
     expect(response.body).to include("ok")
   end
+  it "rspec adapter emits redirect expectations" do
+    get("/legacy")
+    expect(response).to redirect_to("/")
+  end
 end

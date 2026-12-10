@@ -8,7 +8,9 @@ RSpec.describe "AdapterModelHaxeSpec", type: :model do
   it "rspec adapter emits model expectations" do
     expect(3).to eq(3)
     expect("dynamic").not_to eq("typed")
+    expect(false).to be_falsey
     expect(["typed", "rails"]).to include("rails")
+    expect(["typed", "rails"]).not_to include("dynamic")
     expect(nil).to be_nil
     expect("value").not_to be_nil
     expect { expect(true).to be_truthy }.to change { 1 }.by(0)

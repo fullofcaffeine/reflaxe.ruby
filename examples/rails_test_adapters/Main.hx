@@ -7,12 +7,14 @@ import test_haxe.models.AdapterModelHaxeTest;
 // Demonstrates: a `@:railsTest` class emits `test/generated/**/*_test.rb` by
 // default, and `spec/generated/**/*_spec.rb` with
 // `@:railsTestAdapter("rails.rspec")`.
-// Limit: the output is compile-only. No Rails or RSpec process runs these
-// generated files. `npm run test:snapshots` compares their text with
-// `test/snapshots/m1/rails_test_adapters`. For generated tests that Rails
-// runs, see `examples/todoapp_rails`.
-// Limit: the request spec calls `get("/")` with a plain String path, not a
-// route helper.
+// Evidence: `npm run test:snapshots` compares the text with
+// `test/snapshots/m1/rails_test_adapters`. With `REQUIRE_RAILS=1`,
+// `npm run test:scaffold-cli` runs the files in small Rails apps: the
+// Minitest file with `bin/rails test`, and the two specs with
+// `bundle exec rspec` in an app with rspec-rails.
+// Limit: the request spec calls `get("/")` and `get("/legacy")` with plain
+// String paths, not route helpers. The example has no routes; the RSpec app
+// of that lane owns them.
 class Main {
 	static function main():Void {
 		// The imports compile the three test classes into Rails test files.
