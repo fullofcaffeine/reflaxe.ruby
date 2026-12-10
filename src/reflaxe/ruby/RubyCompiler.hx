@@ -471,8 +471,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		setRubyOutputPathForClass(classType);
 		RubyMemberNames.validate(classType);
-		// Framework requires below are no-ops in a booted Rails app, but they stay: `run.rb`, the runtime lanes,
-		// and scripts load a generated artifact directly, and a mailer, job, or channel names its framework base class.
+		// Framework requires stay (no-ops in a booted app): run.rb, runtime lanes and scripts load artifacts directly.
 		if (hasMeta(classType.meta, ":railsModel")) {
 			requireRegistry.addRequire("active_record");
 			moduleRequires.addRequire("active_record");
@@ -8645,15 +8644,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function railsAssociationOptions(expr:haxe.macro.Expr, ?derivedForeignKey:String):Array<String> {
-		return switch (expr.expr) {
-			case EObjectDecl(fields):
-				[
-					for (field in fields)
-						if (!RailsModelShape.isDerivedForeignKey(field.field, field.expr, derivedForeignKey)) railsAssociationOption(field.field, field.expr)
-				];
-			case _:
-				[];
-		}
+		final fields = RailsModelShape.associationOptionFields(expr, derivedForeignKey);
+		return [for (field in fields) railsAssociationOption(field.field, field.expr)];
 	}
 
 	static function railsAssociationOption(name:String, expr:haxe.macro.Expr):String {

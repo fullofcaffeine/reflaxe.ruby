@@ -105,6 +105,22 @@ class RailsModelShape {
 		`derived` (from `derivedBelongsToForeignKey`), so Rails needs no
 		`foreign_key:` for it. Only a String literal can be compared.
 	**/
+	/** The fields of an association options literal, without a `foreignKey` that Rails derives itself. **/
+	public static function associationOptionFields(expr:Expr, derived:Null<String>):Array<haxe.macro.Expr.ObjectField> {
+		return switch (expr.expr) {
+			case EObjectDecl(fields): withoutDerivedForeignKey(fields, derived);
+			case _: [];
+		}
+	}
+
+	/** The association options without a `foreignKey` that Rails derives itself (`isDerivedForeignKey`). **/
+	public static function withoutDerivedForeignKey(fields:Array<haxe.macro.Expr.ObjectField>, derived:Null<String>):Array<haxe.macro.Expr.ObjectField> {
+		return [
+			for (field in fields)
+				if (!isDerivedForeignKey(field.field, field.expr, derived)) field
+		];
+	}
+
 	public static function isDerivedForeignKey(name:String, value:Expr, derived:Null<String>):Bool {
 		if (derived == null || name != "foreignKey") {
 			return false;
