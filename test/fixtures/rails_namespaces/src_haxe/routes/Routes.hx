@@ -11,4 +11,7 @@ extern class Routes {
 
 	@:native("billing_invoices_path")
 	public static function billingInvoicesPath():String;
+
+	@:native("new_billing_invoice_path")
+	public static function newBillingInvoicePath():String;
 }

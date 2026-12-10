@@ -5,9 +5,5 @@
 					<li class="invoice"><%= invoice.number %></li>
 				<% end %>
 			</ul>
-			<%= form_with model: form_invoice, url: billing_invoices_path(), scope: :billing_invoice do |form| %>
-				<%= form.label :number, "Number" %>
-				<%= form.text_field :number %>
-				<%= form.submit "Create invoice", type: "submit" %>
-			<% end %>
+			<%= link_to "New invoice", new_billing_invoice_path(), class: "new-invoice" %>
 		</section>

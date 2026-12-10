@@ -3,7 +3,8 @@
 This directory contains a vendored copy of Reflaxe framework v4.0.0-beta. It
 retains the inherited reflaxe.elixir fixes documented below and carries the
 RubyHx-specific upstream patch whose provenance is recorded in patch 4, plus
-the local performance patch recorded in patch 5.
+the local performance patch recorded in patch 5 and the local field-cache fix
+recorded in patch 6.
 
 ## Applied Patches
 
@@ -493,9 +494,54 @@ repeated `Ref.get()` itself. Then remove the memo and both calls in
 `ReflectCompiler.useCompiler`, and confirm with `-D eval-times` that
 `getCommonData` does not return to the top of the table.
 
+### 6. Field-Data Cache Keyed By The Source Name
+
+**File Modified:**
+
+- `src/reflaxe/helpers/ClassFieldHelper.hx` (`generateId`)
+
+**Upstream provenance:**
+
+- Local RubyHx patch. It is not submitted upstream yet and has no upstream
+  commit. It applies on top of the vendored baseline and patches 4 and 5.
+
+**Bug:**
+
+`findFuncData` and `findVarData` cache one `ClassFuncData`/`ClassVarData` for
+each id, and the id was the class path plus `field.name`. After typing, Haxe
+stores a `@:native` field under its native name and keeps the source name in
+`@:realPath`. So `@:native("new") public function newAction()` (the Rails
+`new` action) is named `new`, as the constructor is. `ReflectCompiler` reads
+the constructor first, and the method then received the constructor's cached
+data: the class emitted the constructor twice and lost the method. A static
+and an instance field with one `@:native` name shared one entry in the same
+way.
+
+**Fix and boundary:**
+
+`generateId` uses `getHaxeName(field)`, the source name, in place of
+`field.name`. Source names are unique in one class (only the constructor is
+called `new`), and overloads still add their signature. A field without
+`@:native` keeps the same id. No other code reads the id.
+
+**Regression ownership:**
+
+`npm run test:differential -- --fixture native_new_method` runs a class with a
+constructor and a `@:native("new")` method, and a static and an instance
+`@:native("new")` field, on the Haxe interpreter and as Ruby. The
+`rails_routes_dsl` and `rails_namespaces` snapshots show `def new` in a
+controller, and `REQUIRE_RAILS=1 npm run test:rails-integration` requests the
+`new` action of the namespaced fixture.
+
+**Removal rule:**
+
+Keep this local patch until the pinned Reflaxe release keys its field caches
+so that a renamed field cannot collide with another field. Then remove the
+local delta and keep the regression.
+
 ---
 
-**Last Updated:** 2026-12-09
+**Last Updated:** 2026-12-10
 
 **Reflaxe Version:** 4.0.0-beta
 

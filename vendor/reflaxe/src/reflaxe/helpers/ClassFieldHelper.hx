@@ -58,12 +58,22 @@ class ClassFieldHelper {
 
 	/**
 		Generates a unique `String` id for a `ClassField`.
+
+		The id uses the name written in Haxe source (`getHaxeName`), not
+		`field.name`. After typing, Haxe stores a `@:native` field under its
+		native name and keeps the source name in `@:realPath`, so
+		`@:native("new") function newAction()` arrives named `new`, like the
+		constructor. Keyed by `field.name`, the two shared one cache entry and
+		the method received the constructor's data. Source names are unique in
+		a class (only the constructor is called `new`); overloads add their
+		signature below.
 	**/
 	static function generateId(isVar: Bool, field: ClassField, clsType: ClassType) {
+		final sourceName = getHaxeName(field);
 		return if(isVar) {
-			'${clsType.pack.join(".")} ${clsType.name} ${field.name}';
+			'${clsType.pack.join(".")} ${clsType.name} ${sourceName}';
 		} else {
-			var id = '${clsType.pack.join(".")} ${clsType.name} ${field.name}';
+			var id = '${clsType.pack.join(".")} ${clsType.name} ${sourceName}';
 			if(field.overloads.get().length != 0) {
 				id += switch(resolveLazyType(field.type)) {
 					case TFun(args, ret): 

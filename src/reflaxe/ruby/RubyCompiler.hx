@@ -53,6 +53,7 @@ import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyKernelCallLowering;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
+import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
@@ -512,7 +513,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (hasMeta(field.field.meta, ":rubyExternStub")) {
 				continue;
 			}
-			if ((isRubyModule || isRubyConcern) && !field.isStatic && field.field.name == "new") {
+			if ((isRubyModule || isRubyConcern) && RubyMethodFields.isHaxeConstructor(field)) {
 				Context.error("@:rubyModule/@:rubyConcern types cannot define constructors; Ruby modules are included or extended, not instantiated.",
 					field.field.pos);
 				continue;
@@ -962,8 +963,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileMethodAs(field:ClassFuncData, emitStatic:Bool, ?owner:ClassType):RubyStatement {
-		var effective = owner == null
-			|| field.isStatic ? null : RubyCallableHierarchy.resolveDefinition(owner, field.field, field.field.pos);
+		// A constructor keeps its own callable shape, as `TNew` call sites do. A
+		// lookup by the name `new` could find a method that `@:native` renamed.
+		var isOwnShape = owner == null || field.isStatic || RubyMethodFields.isHaxeConstructor(field);
+		var effective = isOwnShape ? null : RubyCallableHierarchy.resolveDefinition(owner, field.field, field.field.pos);
 		var contract = effective == null ? RubyCallableShape.resolve(field.field, field.field.pos) : effective.contract;
 		var callablePlan = RubyCallablePlan.resolve(field, contract);
 		var directYieldVariableId = RubyCallablePlan.directYieldVariableId(callablePlan);
@@ -995,7 +998,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 
 			var name = effective == null ? rubyFieldName(field.field.name, field.field.meta, field.classType) : effective.rubyName;
-			if (!emitStatic && field.field.name == "new") {
+			if (!emitStatic && RubyMethodFields.isHaxeConstructor(field)) {
 				name = "initialize";
 			}
 			if (emitStatic) {
@@ -1149,7 +1152,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileRailsModelMethod(field:ClassFuncData, classType:ClassType):RubyStatement {
-		if (!field.isStatic && field.field.name == "new") {
+		if (RubyMethodFields.isHaxeConstructor(field)) {
 			return RubyRawStatement("def initialize(*args, **kwargs)\n  args = args + [kwargs] unless kwargs.empty?\n  super(*args)\nend");
 		}
 		return compileMethod(field, classType);
@@ -1628,10 +1631,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
-		for (field in funcFields) {
-			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
-				continue;
-			}
+		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
 		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
@@ -1672,10 +1672,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
-		for (field in funcFields) {
-			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
-				continue;
-			}
+		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
 		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
@@ -1716,10 +1713,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
-		for (field in funcFields) {
-			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
-				continue;
-			}
+		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
 		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
@@ -1755,10 +1749,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (field in varFields) {
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
-		for (field in funcFields) {
-			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
-				continue;
-			}
+		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
 		body = body.concat(railsArtifactLateInitLines(classType, lateInits));
@@ -1798,10 +1789,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
 		}
-		for (field in funcFields) {
-			if (field.field.name == "new" || field.expr == null || hasMeta(field.field.meta, ":rubyExternStub")) {
-				continue;
-			}
+		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
 		}
 		body = body.concat(railsArtifactLateInitLines(classType, lateInits));

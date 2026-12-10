@@ -97,6 +97,30 @@ class TodosController < ActionController::Base
 end
 ```
 
+### The `new` Action
+
+Haxe reserves `new` for the constructor, so write Rails' `new` action as a
+method with another name and give it the Ruby name with `@:native("new")`.
+The route DSL names this action `newAction` and stops the compile when a route
+reaches a `newAction` method without the metadata:
+
+```haxe
+@:native("new")
+public function newAction():Void {
+	ViewMacro.renderTemplate(this, (Template.of(InvoiceNewView) : Template<InvoiceNewLocals>), {
+		formInvoice: Invoice.build({})
+	});
+}
+```
+
+The controller gets an ordinary `def new`, and
+`resources(Invoice, InvoicesController, {only: [index, newAction, create]})`
+routes `:new` to it. The compiler tells this method apart from a Haxe
+constructor by its source name (`newAction`), so a controller can have both;
+Rails creates controllers itself, so a constructor body is not emitted.
+`test/fixtures/rails_namespaces` requests such an action under
+`npm run test:rails-integration`.
+
 ### Namespaced Controllers
 
 The packages below `controllers` are the Rails namespace, as directories are
