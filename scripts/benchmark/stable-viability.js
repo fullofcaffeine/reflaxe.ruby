@@ -4,6 +4,7 @@ const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writ
 const os = require("node:os");
 const { dirname, join, relative, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { rubyCompileWorkloads, rubyCompilerArgs } = require("./compile-workloads");
 
 const root = resolve(__dirname, "..", "..");
 const generated = join(root, "test", ".generated", "stable_benchmark");
@@ -32,13 +33,13 @@ const workloads = [
     id: "rubyhx_cli_compile",
     output: cliOutput,
     command: "haxe",
-    args: compilerArgs(cliOutput, join(root, "examples", "rubyhx_cli"), false, ["--dce", "full"]),
+    args: rubyCompilerArgs(cliOutput, rubyCompileWorkloads.rubyhx_cli_compile, reflaxe),
   },
   {
     id: "railshx_server_compile",
     output: railsOutput,
     command: "haxe",
-    args: compilerArgs(railsOutput, join(todoapp, "src"), true),
+    args: rubyCompilerArgs(railsOutput, rubyCompileWorkloads.railshx_server_compile, reflaxe),
   },
   {
     id: "railshx_client_compile",
@@ -198,21 +199,6 @@ function checkLimits(results) {
     }
   }
   return violations;
-}
-
-function compilerArgs(destination, source, rails, extra = []) {
-  return [
-    "-D", `ruby_output=${destination}`,
-    "-D", "reflaxe_runtime",
-    ...(rails ? ["-D", "reflaxe_ruby_rails"] : []),
-    "-cp", join(root, "src"),
-    "-cp", source,
-    "-cp", reflaxe,
-    "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
-    "--macro", "reflaxe.ruby.CompilerInit.Start()",
-    ...extra,
-    "-main", "Main",
-  ];
 }
 
 function run(command, args, options = {}) {

@@ -75,6 +75,7 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
 import reflaxe.ruby.compiler.RubySpecialCalls;
+import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubySuperCallLowering;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
@@ -238,22 +239,28 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	public function generateOutputIterator():Iterator<DataAndFileInfo<StringOrBytes>> {
 		// Every class file is printed first, so the output boundary sees the
 		// whole write plan before Reflaxe writes anything.
+		RubyStageTimes.phase("print");
 		var printed = [for (output in new RubyOutputIterator(this)) output];
+		RubyStageTimes.phase("rails_std_support");
 		if (buildContext.railsMode) {
 			printed = finalizeRailsStdSupport(printed);
 		}
+		RubyStageTimes.phase("output_boundary");
 		applyOutputBoundary(printed);
+		RubyStageTimes.phase("write_files");
 		return printed.iterator();
 	}
 
 	// Reflaxe calls this once per build, before any type is compiled.
 	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
+		RubyStageTimes.phase("reflaxe_setup");
 		RubyStaticInitOrder.reset(moduleTypes);
 		RailsRuntimeConstants.reset(moduleTypes);
 		return moduleTypes;
 	}
 
 	override public function onCompileStart():Void {
+		RubyStageTimes.phase("compile_types");
 		buildContext = RubyBuildContextResolver.resolve();
 		activeBuildContext = buildContext;
 		emittedRubyPaths = [];
@@ -283,6 +290,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		activeRubyCallableContext = null;
 		activeRubyMethodName = null;
 		currentRailsTestAdapter = RailsMinitest;
+	}
+
+	/** Reflaxe calls this before it visits each type; `-D reflaxe_ruby_stage_times` charges that work to the type's kind. **/
+	override public function setupModule(module:Null<haxe.macro.Type.ModuleType>):Void {
+		super.setupModule(module);
+		RubyStageTimes.module(module);
 	}
 
 	// Rails mode compiles a std candidate only when the output refers to it: see `RailsStdSupport`.
@@ -338,6 +351,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	override public function onCompileEnd():Void {
+		RubyStageTimes.phase("compile_end");
 		if (!buildContext.railsMode) {
 			abstracts = RubyTypeShells.dropUnused(abstracts, [emittedRubyPaths, emittedAppRubyPaths]);
 			writeRuntimeAndRunner([]);
@@ -2231,6 +2245,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileExpr(expr:TypedExpr):RubyExpr {
+		RubyStageTimes.count(RubyStageCounter.ExpressionsLowered);
 		if (expr == null) {
 			return RubyNil;
 		}

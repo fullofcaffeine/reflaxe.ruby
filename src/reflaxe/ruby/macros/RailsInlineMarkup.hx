@@ -5,6 +5,7 @@ import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.ruby.compiler.RubyStageTimes;
 
 /**
 	Rewrites Haxe inline markup (`return <div>...</div>`) in Rails template
@@ -23,7 +24,12 @@ class RailsInlineMarkup {
 		Compiler.addGlobalMetadata("", "@:build(reflaxe.ruby.macros.RailsInlineMarkup.build())", true, true, false);
 	}
 
+	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
 	public static macro function build():Array<Field> {
+		return RubyStageTimes.measure(RubyStageSection.RailsInlineMarkupBuild, buildFields);
+	}
+
+	static function buildFields():Array<Field> {
 		var fields = Context.getBuildFields();
 		if (!shouldProcessLocalType()) {
 			return fields;

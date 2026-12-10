@@ -8,6 +8,7 @@ import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
 import reflaxe.ruby.ast.RubyAST.RubyRescueClause;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.compiler.RubyStageTimes;
 
 class RubyASTPrinter {
 	static final RUBY_BINARY_OPERATOR_METHODS = [
@@ -15,7 +16,9 @@ class RubyASTPrinter {
 	];
 
 	public static function printFile(file:RubyFile):String {
+		var validation = RubyStageTimes.enter(RubyStageSection.AstValidation);
 		RubyASTValidator.validateFile(file);
+		RubyStageTimes.leave(validation);
 		var lines = new Array<String>();
 		for (statement in file.statements) {
 			writeStatement(lines, statement, 0);
@@ -23,7 +26,10 @@ class RubyASTPrinter {
 		if (lines.length == 0 || lines[lines.length - 1] != "") {
 			lines.push("");
 		}
-		return normalizeLineEndings(lines.join("\n"));
+		var text = normalizeLineEndings(lines.join("\n"));
+		RubyStageTimes.count(RubyStageCounter.PrintFileCalls);
+		RubyStageTimes.count(RubyStageCounter.PrintedCharacters, text.length);
+		return text;
 	}
 
 	static function writeStatement(lines:Array<String>, statement:RubyStatement, indentLevel:Int):Void {
@@ -117,7 +123,9 @@ class RubyASTPrinter {
 	}
 
 	public static function printExpr(expr:RubyExpr):String {
+		var validation = RubyStageTimes.enter(RubyStageSection.AstValidation);
 		RubyASTValidator.validateExpr(expr);
+		RubyStageTimes.leave(validation);
 		return renderExpr(expr);
 	}
 

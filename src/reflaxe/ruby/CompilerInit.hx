@@ -7,6 +7,7 @@ import reflaxe.ReflectCompiler;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyCompileServerPolicy;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
+import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.macros.BoundaryEnforcer;
 import reflaxe.ruby.macros.RailsInlineMarkup;
 import reflaxe.ruby.macros.RubyExtensionMacro;
@@ -27,6 +28,7 @@ class CompilerInit {
 			return;
 		}
 		initialized = true;
+		RubyStageTimes.install();
 
 		CompilerBootstrap.Start();
 		// Custom-target builds still need a stable target define so libraries and

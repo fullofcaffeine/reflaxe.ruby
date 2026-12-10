@@ -11,6 +11,7 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
+import reflaxe.ruby.compiler.RubyStageTimes;
 
 /** The owner path and the field name of a static-function callee, as `staticCallInfo` reads them. **/
 typedef RubyStaticCallInfo = {owner:String, name:String};
@@ -328,6 +329,7 @@ class RubySpecialCalls {
 		the first one for such a call.
 	**/
 	public function lower(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
+		RubyStageTimes.count(RubyStageCounter.SpecialCallLookups);
 		var candidates = unindexed.copy();
 		var info:Null<RubyStaticCallInfo> = null;
 		switch (callee.expr) {
@@ -353,6 +355,7 @@ class RubySpecialCalls {
 		for (index in candidates) {
 			var lowered = entries[index].lower(site);
 			if (lowered != null) {
+				RubyStageTimes.count(RubyStageCounter.SpecialCallClaims);
 				return lowered;
 			}
 		}
