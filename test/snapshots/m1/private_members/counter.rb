@@ -34,8 +34,6 @@ class Counter
   protected :bump
   def sum(*values)
     total = 0
-    g_current = nil
-    g_args = nil
     g_current = 0
     g_args = values
     while (g_current < g_args.length)
