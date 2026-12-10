@@ -1462,15 +1462,6 @@
       "snippet": "return RubyRawStatement(\"class << self\\n  attr_accessor :\" + name + \"\\nend\\n\" + assignment);"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileVarField::RubyRawStatement::c8a203e164::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileVarField",
-      "token": "RubyRawStatement",
-      "occurrence": 1,
-      "category": "target-declaration-migration",
-      "snippet": "return RubyRawStatement((RubyPrivateFields.isProtected(field.classType, field.field) ? \"protected \" : \"\") + \"attr_accessor :\" + name);"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::haxeInterfaceIncludeStatements::RubyRawStatement::de5a7f6971::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "haxeInterfaceIncludeStatements",
@@ -1991,6 +1982,33 @@
       "occurrence": 1,
       "category": "ast-infrastructure",
       "snippet": "case RubyNoop | RubyComment(_) | RubyRawStatement(_):"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubyPrivateFields.hx::declareMethod::RubyRawStatement::8f77ccd467::1",
+      "file": "src/reflaxe/ruby/compiler/RubyPrivateFields.hx",
+      "function": "declareMethod",
+      "token": "RubyRawStatement",
+      "occurrence": 1,
+      "category": "target-declaration-migration",
+      "snippet": "body.push(RubyRawStatement(\"protected :\" + name));"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubyPrivateFields.hx::declareVariable::RubyRawStatement::8aa5987428::1",
+      "file": "src/reflaxe/ruby/compiler/RubyPrivateFields.hx",
+      "function": "declareVariable",
+      "token": "RubyRawStatement",
+      "occurrence": 1,
+      "category": "target-declaration-migration",
+      "snippet": "return RubyRawStatement((reader ? \"protected \" : \"\") + \"attr_accessor :\" + name);"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubyPrivateFields.hx::declareVariable::RubyRawStatement::85ff8fe0b3::1",
+      "file": "src/reflaxe/ruby/compiler/RubyPrivateFields.hx",
+      "function": "declareVariable",
+      "token": "RubyRawStatement",
+      "occurrence": 1,
+      "category": "target-declaration-migration",
+      "snippet": "return RubyRawStatement((reader ? \"protected \" : \"\") + \"attr_reader :\" + name + \"\\n\" + (writer ? \"protected \" : \"\") + \"attr_writer :\" + name);"
     },
     {
       "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileArrayCall::RubyRawExpr::9b7380eb85::1",

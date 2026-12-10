@@ -114,6 +114,20 @@ const cases = [
     files: ["account.rb", "auditor.rb", "main.rb", "savings.rb", "string_buf.rb"],
   },
   {
+    // Opt-in private members (docs/getting-started.md, "Private Methods"):
+    // `protected :name` after each private instance method, `attr_reader`
+    // plus `protected attr_writer` for a `(default, null)` variable, public
+    // accessor methods of a public property, and `__send__` for the calls
+    // Ruby would refuse (a static method, @:access, @:privateAccess, an
+    // expanded inline method, the base class on a subclass's private
+    // override). The source is the differential fixture, so the same program
+    // is also run against the Haxe interpreter, with and without the define.
+    name: "private_members",
+    sourceRoot: "test/differential/private_method_access",
+    defines: ["reflaxe_ruby_private_members"],
+    files: ["booster.rb", "counter.rb", "friend.rb", "main.rb", "string_buf.rb"],
+  },
+  {
     // Generated shape of the std classes whose behavior test:runtime-parity
     // checks: the mutable-String StringBuf, the Sys method bodies behind
     // function values, and the linear EReg.split/map scan.
