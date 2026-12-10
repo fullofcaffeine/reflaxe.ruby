@@ -354,18 +354,20 @@
     },
     {
       "id": "rails_test_adapters",
-      "tier": "compile-only-snippet",
+      "tier": "capability-showcase",
       "surface": "examples-downstream",
       "owner": "examples/rails_test_adapters",
       "profiles": [
         "ruby_first"
       ],
-      "claim": "The test-adapter authoring snippet compiles and its generated form is snapshot-reviewed.",
-      "evidence": "snapshot",
+      "claim": "Haxe-authored tests compile to Minitest and RSpec files whose text is snapshot-reviewed; the Rails runtime ring runs the Minitest file with bin/rails test and the specs with rspec-rails, and requires a passing result for every test and example.",
+      "evidence": "snapshot+runtime",
       "proves": [
-        "generation"
+        "generation",
+        "ruby-syntax",
+        "gem-framework-integration"
       ],
-      "command": "test:snapshots"
+      "command": "test:scaffold-cli"
     },
     {
       "id": "require_metadata",

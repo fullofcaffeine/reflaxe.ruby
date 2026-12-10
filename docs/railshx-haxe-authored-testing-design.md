@@ -139,6 +139,19 @@ This emits `spec/generated/models/todo_haxe_spec.rb` and lowers the assertion
 to ordinary RSpec `expect(...)` syntax. The compiler rejects adapter/path
 mismatches such as `rails.rspec` with an `_test` path.
 
+The generated spec requires `rails_helper`, so the app must already use RSpec:
+`rspec-rails` in the `:development, :test` group of the Gemfile, and the files
+of `bin/rails generate rspec:install`. RailsHx does not write them.
+
+What runs: `REQUIRE_RAILS=1 npm run test:scaffold-cli`, in the Rails runtime CI
+job, makes such an app with `rspec-rails` and `rails generate rspec:install`.
+It runs `bundle exec rspec --format documentation` on the spec of an
+`hxruby:scaffold --test-adapter rspec` model and on the two specs of
+`examples/rails_test_adapters`. Those two specs contain every RSpec expectation
+that the adapter emits, in model and request specs. The lane fails unless RSpec prints
+a passing line for each example. ActionCable channel and connection tests have
+no RSpec form: the compiler rejects them.
+
 For a browser test, write Haxe under `e2e_haxe/**` and compile through Genes:
 
 ```haxe

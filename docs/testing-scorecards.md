@@ -77,7 +77,7 @@ Passing one card never changes another card's status.
 | Surface ID / status | `examples-downstream` / **admitted slice** |
 | Owner | `test/example-contracts.json` and the example inventory gate |
 | Claim | Each maintained example compiles and may support only the generation, Ruby syntax, real runtime, package/framework, browser, production, or downstream level its contract actually executes. |
-| Tiers | One flagship application (`todoapp_rails`), 30 capability showcases, and one compile-only snippet (`rails_test_adapters`) |
+| Tiers | One flagship application (`todoapp_rails`) and 32 capability showcases |
 | Static/focused owner | `npm run test:examples-compile` validates every entrypoint, tier, surface, command, proof level, and snapshot declaration |
 | Vertical/runtime owners | Per-example commands in the manifest; Rails runtime, package consumers, shared Ruby/JS vectors, and handwritten Ruby consumers where declared |
 | System/browser owner | Todoapp Playwright and production dogfood only; other examples do not borrow those claims |
