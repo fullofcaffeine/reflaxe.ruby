@@ -291,6 +291,10 @@ source-checkout classpaths and macro wiring. See
   module of a Haxe abstract (`Int`, `Dynamic`, `haxe.ds.Map`) only when the
   generated code names it, and writes no abstract implementation class that
   has no members. See [Output Namespace](#output-namespace).
+- `reflaxe_ruby_private_field_accessors`: declares the accessor of a private
+  Haxe instance variable as `protected attr_accessor`, so Ruby code outside
+  the class cannot read or write it. Without it every instance variable has a
+  public accessor. See [Private Variables](#private-variables).
 
 See [Ruby Profiles](profiles.md) before choosing a non-default profile and
 [Compiler Metadata](compiler-metadata.md) before using target metadata.
@@ -349,6 +353,53 @@ These shapes are opt-in for all of `1.x`, because Ruby code that calls the
 generated classes names the top-level constants. The plan is to make both
 the default in the next major release, with a define that restores the
 top-level layout.
+
+## Private Variables
+
+By default the compiler declares every instance variable with a public
+`attr_accessor`, also a private one. Ruby code can then read and write state
+that the Haxe class keeps private: the Ruby `StringBuf` exposes its `buffer`.
+`-D reflaxe_ruby_private_field_accessors` declares the accessor of a private
+instance variable `protected`:
+
+```ruby
+class StringBuf
+  protected attr_accessor :buffer
+  # ...
+end
+```
+
+Haxe `private` and Ruby `protected` follow almost the same rule. The class
+and its subclasses can use the variable on any instance of the class, as in
+`other.balance` inside a `compare(other)` method, so that code does not
+change. Ruby code outside the class gets a `NoMethodError` ("protected method
+called").
+
+Haxe also allows some accesses that Ruby `protected` refuses: a static method
+of the class, a class named by `@:access` or `@:allow`, code inside
+`@:privateAccess`, and an `inline` method that Haxe expands in another class.
+The compiler writes these accesses as `account.__send__(:balance)` and
+`account.__send__(:balance=, value)`, which ignore Ruby visibility.
+
+What does not change:
+
+- Static variables keep a public accessor. An instance method reads a private
+  static through the class (`Account.serial`), and no Ruby visibility allows
+  that call but refuses it from other code.
+- Rails models, controllers, mailers, jobs, channels, and cable connections
+  keep their current shape. A model declares no accessor for its attributes,
+  and Rails calls artifact members by name. The define applies to the other
+  classes of a Rails build, such as the compiled std types.
+- `Reflect.field`, `Reflect.setField`, `Reflect.fields`, and `Dynamic` access
+  work as before. One answer changes: `Reflect.hasField` returns false for a
+  private variable that was never assigned. Haxe guarantees `hasField` only
+  for anonymous structures.
+- Private methods, and the accessor methods of a private property, stay
+  public Ruby methods.
+
+This shape is opt-in for all of `1.x`, because Ruby code can call the public
+accessors today. The plan is to make it the default in the next major
+release.
 
 ## Try Ruby Interop
 

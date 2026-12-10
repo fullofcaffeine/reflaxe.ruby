@@ -10,9 +10,15 @@ import haxe.macro.Expr.Position;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
+import reflaxe.ruby.compiler.RubyStageTimes;
 
 class RubyExtensionMacro {
+	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
 	public static function build():Array<Field> {
+		return RubyStageTimes.measure(RubyStageSection.RubyExtensionBuild, buildFields);
+	}
+
+	static function buildFields():Array<Field> {
 		var fields = Context.getBuildFields();
 		var localClass = Context.getLocalClass();
 		if (localClass == null) {

@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.TypeTools;
+import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
@@ -11,7 +12,12 @@ import sys.FileSystem;
 import sys.io.File;
 
 class ModelMacro {
+	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
 	public static function build():Array<Field> {
+		return RubyStageTimes.measure(RubyStageSection.RailsModelBuild, buildFields);
+	}
+
+	static function buildFields():Array<Field> {
 		var fields = Context.getBuildFields();
 		var cls = Context.getLocalClass().get();
 		inferUntypedColumnTypes(fields);

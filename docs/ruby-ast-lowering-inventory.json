@@ -1444,15 +1444,6 @@
       "snippet": "var assignment = \"@\" + name + \" = \" + reflaxe.ruby.ast.RubyASTPrinter.printExpr(initExpr);"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileVarField::RubyRawStatement::fdfade3fab::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileVarField",
-      "token": "RubyRawStatement",
-      "occurrence": 1,
-      "category": "target-declaration-migration",
-      "snippet": "return RubyRawStatement(\"attr_accessor :\" + name);"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileVarField::RubyRawStatement::682a270e58::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileVarField",
@@ -1469,6 +1460,15 @@
       "occurrence": 1,
       "category": "target-declaration-migration",
       "snippet": "return RubyRawStatement(\"class << self\\n  attr_accessor :\" + name + \"\\nend\\n\" + assignment);"
+    },
+    {
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileVarField::RubyRawStatement::c8a203e164::1",
+      "file": "src/reflaxe/ruby/RubyCompiler.hx",
+      "function": "compileVarField",
+      "token": "RubyRawStatement",
+      "occurrence": 1,
+      "category": "target-declaration-migration",
+      "snippet": "return RubyRawStatement((RubyPrivateFields.isProtected(field.classType, field.field) ? \"protected \" : \"\") + \"attr_accessor :\" + name);"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::haxeInterfaceIncludeStatements::RubyRawStatement::de5a7f6971::1",

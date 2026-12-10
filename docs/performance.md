@@ -217,10 +217,164 @@ Costs that remain:
   compile, and the next one is the cold compile of the new server.
 - The Genes client target still compiles directly.
 
+## Stage Attribution
+
+`npm run benchmark:stages` shows where the time of a compile goes. It
+compiles three workloads with the commands of `benchmark:stable`
+(`scripts/benchmark/compile-workloads.js`): `examples/hello_world`
+(`hello_world_compile`), `examples/rubyhx_cli` (`rubyhx_cli_compile`) and the
+todo app server source (`railshx_server_compile`). Each workload runs in four
+modes:
+
+| Mode | What it is |
+| --- | --- |
+| `cold` | A direct compile into an empty output directory. |
+| `server_first` | The first compile through a new `haxe --wait` server: the first build of a dev session. |
+| `warm` | A compile through that server with no edit. |
+| `warm_touched` | A compile through that server after the modification time of one source file changed (`Main.hx`, `TextAnalyzer.hx`, `models/Todo.hx`), so the server types that module and its dependents again. The script puts the original time back at the end. |
+
+Each mode has three samples. `--samples N`, `--only <workload>` (repeatable)
+and `--no-server` change that. The script starts the Haxe binary behind the lix
+shim when it can find it, as the managed compile server does, so the numbers
+do not include the shim's Node startup.
+
+The script prints one table for each workload and mode: the sample with the
+median wall time, its phases, its six largest sections, its counters, and its
+three largest phases by CPU time. The machine-readable report, with every
+sample, the machine, and the load average before and after the run, is
+`test/.generated/stage_benchmark/stage-benchmark.json`.
+
+### The define
+
+The script compiles with `-D reflaxe_ruby_stage_times=<file>`, which you can
+also add to any RubyHx compile. `reflaxe.ruby.compiler.RubyStageTimes` reads
+the wall clock (`Sys.time`) and the CPU clock of the Haxe process
+(`Sys.cpuTime`) at each stage boundary, and writes a JSON report to the file
+after the output is written. With no value (`-D reflaxe_ruby_stage_times`) it
+prints a one-line summary of the phases instead. A compile server keeps its
+cache only while the defines stay the same, so give every compile of one
+server the same file.
+
+Without the define each timer call in the compiler is an empty inline
+function. The compile does no extra work, and the generated files are the same
+with and without the define. With the define, one clock reading costs about
+1 microsecond on the sample machine, and a todo app compile reads the clocks
+about 2,000 times.
+
+`npm run test:stage-times`, part of `npm test`, compiles hello world once with
+the define. It checks that the instrumented compiler builds and that the
+report has the expected phases, sections and counters. It has no time limit.
+
+### Phases
+
+The phases of one compile follow each other, so they add up to its wall time.
+The script measures `haxe_startup` and `haxe_exit` from outside the process.
+
+| Phase | What runs in it |
+| --- | --- |
+| `haxe_startup` | Start of the Haxe process to the first init macro: Haxe startup, the macro interpreter, and `CompilerBootstrap`. Through a server: the client and the request. |
+| `compiler_typing` | Typing of the compiler's own macro sources: `CompilerInit`, `RubyCompiler`, the Rails modules and Reflaxe. A warm server keeps them typed. |
+| `program_typing` | Typing of the program and the Haxe std, with every build macro, up to the onAfterTyping callbacks. Through a server: also the check for changed modules. |
+| `post_typing` | onAfterTyping checks, then Haxe's filters, DCE and analyzer, up to Reflaxe. |
+| `reflaxe_setup` | Reflaxe's type filters, up to `onCompileStart`. |
+| `compile_types` | Reflaxe's class, enum, typedef and abstract callbacks: all AST lowering, the Rails artifact passes (models, controllers, templates, migrations, routes, tests) and require collection. |
+| `compile_end` | `onCompileEnd`: the end of the migration pass and the static-initializer preludes; in pure Ruby output also the runtime files, `hx_loader.rb` and `run.rb`. |
+| `print` | Printing of the class and enum files from the AST, with validation. Rails artifacts print most of their text in `compile_types`, so this phase is short in Rails mode. |
+| `rails_std_support` | Rails mode: the Haxe std types that the output needs, their initializer, the runtime files and the loader. |
+| `output_boundary` | The containment check, and in Rails mode the ownership check and `.railshx/manifest.json`. |
+| `write_files` | Reflaxe writes the files whose content changed, removes stale files and writes `_GeneratedFiles.json`. A warm compile into the same directory writes few files. |
+| `haxe_exit` | The end mark to the end of the process. |
+
+### Sections and counters
+
+A section is a named part of the compile, timed wherever it runs. Its time is
+self time: when a section starts inside another one, the outer one stops, so
+section times do not overlap. Each section is inside one or two phases.
+
+| Section | What it times | Phase |
+| --- | --- | --- |
+| `macro.ruby_extension` | `RubyExtensionMacro.build`, a build macro on every type | `program_typing` |
+| `macro.rails_inline_markup` | `RailsInlineMarkup.build`, the HHX build macro on every type | `program_typing` |
+| `macro.rails_model` | `rails.macros.ModelMacro.build`, once for each model | `program_typing` |
+| `type.<kind>` | All work on one type that Reflaxe visits, by kind: `rails.model`, `rails.controller`, `rails.template`, `rails.migration`, `rails.routes`, `rails.test`, `rails.other`, `class.app`, `class.std`, `enum.app`, `enum.std`, `typedef`, `abstract`. `std` means a source file under a `std` directory. | `compile_types`, `rails_std_support` |
+| `require_collector` | `RubyRequireCollector.collect`, once for each module that gets a file | `compile_types` |
+| `ast_validation` | `RubyASTValidator`, when the printer validates a file or an expression | `compile_types`, `print` |
+
+The counters are `expressionsLowered` (calls of the expression lowering entry),
+`specialCallLookups` and `specialCallClaims` (calls that asked the special-call
+table for a matcher, and how many a matcher claimed), `printFileCalls` and
+`printedCharacters`. The script adds the output files and bytes on disk.
+
+### How to read the numbers
+
+- Read the CPU column before the wall column. On a loaded machine the wall
+  time includes the time the process waited for a core, so it changes from
+  run to run more than the CPU time does. CPU time is not stable either: a
+  loaded Apple Silicon machine can put the process on an efficiency core.
+- For a cold compile the CPU time covers the whole process. For a server
+  compile it is the CPU time of the server during the compile, and the
+  startup and exit rows have no CPU value.
+- A section includes everything that runs inside it and is not another
+  section. A build macro that types another module gets the time of that
+  typing, and a `type.*` section includes Reflaxe's field collection for the
+  type.
+- Compare two source trees only with interleaved runs on the same machine and
+  load, as in [Profiling a Slow Compile](#profiling-a-slow-compile).
+
+What the numbers do not mean:
+
+- They are from one machine and one moment. They are not a promise for
+  another machine, and they are not a target or a regression gate. No CI job
+  checks them; the canonical evidence for releases is `benchmark:stable`.
+- They do not split the typing of the program into Haxe's own typing and the
+  build macros that this compiler does not time (`HotwireContractMacro`, the
+  controller and params macros, and others). Use `--times -D eval-times` for
+  that.
+- A phase share is a share of one sample's wall time, not of a total over
+  several runs.
+
+### Sample breakdown
+
+One local run (Apple M2 Pro, 12 cores, 2026-12-10, load average 40 to 59, so
+the wall times are three to seven times the CPU times and are not usable).
+Each value is CPU seconds of the sample with the median wall time; the warm
+columns are the CPU time of the server:
+
+| Phase | hello world, cold | RubyHx CLI, cold | todo app, cold | todo app, warm | todo app, warm, `Todo.hx` touched |
+| --- | --- | --- | --- | --- | --- |
+| `haxe_startup` | 0.20 | 0.20 | 0.22 | - | - |
+| `compiler_typing` | 0.61 | 0.65 | 0.71 | 0.01 | 0.01 |
+| `program_typing` | 0.07 | 0.19 | 1.20 | 0.01 | 0.50 |
+| `compile_types` | 0.07 | 0.05 | 0.69 | 0.71 | 0.78 |
+| `output_boundary` | 0.01 | 0.01 | 0.05 | 0.07 | 0.07 |
+| All other phases | 0.03 | 0.04 | 0.06 | 0.03 | 0.04 |
+| Total | 0.98 | 1.13 | 2.93 | 0.82 | 1.40 |
+
+What it shows:
+
+- A direct compile of a small program is mostly fixed cost: Haxe startup and
+  the typing of the compiler's own sources are 0.8 of the 1.0 to 1.1 CPU
+  seconds. The program itself is less than 0.3 s.
+- For the todo app, a direct compile spends 41 percent in `program_typing`.
+  The build macros that the compiler times are 0.32 s of its 1.20 s
+  (`macro.rails_inline_markup` 0.20 s for 200 types, `macro.rails_model`
+  0.06 s, `macro.ruby_extension` 0.05 s); the rest is Haxe's typing and the
+  other macros.
+- A warm server compile of the todo app is 86 percent `compile_types`, the
+  whole-program generation that each server compile repeats (see
+  [Development Rebuild Latency](#development-rebuild-latency)). Its largest
+  sections are `require_collector` (0.20 s for 27 modules), the three models
+  (`type.rails.model`, 0.16 s), the other application classes (0.14 s for 19
+  types), templates (0.06 s for 13) and controllers (0.06 s for 5).
+- `output_boundary`, the ownership check and the manifest checksum, is a
+  steady 0.05 to 0.07 s of each Rails compile.
+
 ## Profiling a Slow Compile
 
-The cheapest profile is Haxe's own timer table with per-function macro
-timing. Add these two flags to any RubyHx compile command:
+Start with [Stage Attribution](#stage-attribution), which gives the seconds of
+each compiler stage. For the functions inside a stage, the cheapest profile is
+Haxe's own timer table with per-function macro timing. Add these two flags to
+any RubyHx compile command:
 
 ```bash
 haxe <the usual arguments> --times -D eval-times
@@ -231,7 +385,10 @@ compiler function that runs in the macro interpreter, with its call count.
 
 Haxe 4.3.7 on Apple Silicon under-reports the `time(s)` column by a factor of
 about 41.67. A build that takes 10 seconds of wall time shows a total of about
-0.24. Do not quote these seconds. Use the table only for:
+0.24. (A check on 2026-12-10: a hello world compile showed a total of 0.082
+for 3.44 s of wall time.) 41.67 is 125/3, the ratio of nanoseconds to timer
+ticks on Apple Silicon, so the column probably counts ticks as nanoseconds.
+Do not quote these seconds. Use the table only for:
 
 - the `%` and `p%` columns, which give each row's share of the total and of
   its parent row

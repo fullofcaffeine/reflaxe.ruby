@@ -7,6 +7,7 @@ import haxe.macro.Type.ModuleType;
 import haxe.macro.TypedExprTools;
 import reflaxe.helpers.ModuleTypeHelper;
 import reflaxe.helpers.TypeHelper;
+import reflaxe.ruby.compiler.RubyStageTimes;
 
 /**
 	Finds the `@:rubyRequire` and `@:rubyRequireRelative` metadata of every
@@ -62,7 +63,9 @@ class RubyRequireCollector {
 	/** Adds the requires of every type that `moduleType` refers to. **/
 	public static function collect(target:RequireRegistry, moduleType:Null<ModuleType>):Void {
 		if (moduleType != null) {
+			var section = RubyStageTimes.enter(RubyStageSection.RequireCollection);
 			new RubyRequireCollector(target).addModule(moduleType);
+			RubyStageTimes.leave(section);
 		}
 	}
 
