@@ -26,6 +26,7 @@ class RailsDiagnosticCodes {
 	public static inline final CONTROLLER_METHOD_MISSING:String = "RHX2010";
 	public static inline final CONTROLLER_ACTION_MISSING:String = "RHX2011";
 	public static inline final JOB_QUEUE_NAME_EMPTY:String = "RHX2012";
+	public static inline final MIGRATION_TABLE_UNKNOWN:String = "RHX2013";
 	public static inline final OUTPUT_OWNERSHIP_REFUSED:String = "RHX2020";
 	public static inline final OUTPUT_OWNERSHIP_CHECK_FAILED:String = "RHX2021";
 

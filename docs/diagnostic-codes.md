@@ -160,6 +160,7 @@ Rules:
 | `RHX2010` | `controller-method-missing` | Compiler or macro | A controller lifecycle declaration names a method that the controller does not declare. |
 | `RHX2011` | `controller-action-missing` | Compiler or macro | A controller lifecycle declaration or a route names an action that the controller does not declare. |
 | `RHX2012` | `job-queue-name-empty` | Compiler or macro | queueAs needs a non-empty queue name. |
+| `RHX2013` | `migration-table-unknown` | Compiler or macro | A migration without models or knownModels names a table that no @:railsModel class, Haxe migration, or externalTables entry declares, one edit away from a known table. A warning; -D reflaxe_ruby_strict_migration_tables makes it an error. |
 | `RHX2020` | `output-ownership-refused` | Compiler or macro | The compiler refused to overwrite a Rails file that RailsHx does not own. Keep it Rails-owned, or compile once with the force define to take ownership. |
 | `RHX2021` | `output-ownership-check-failed` | Compiler or macro | The compile stopped because of one or more RHX2020 refusals. No output was written. |
 | `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
