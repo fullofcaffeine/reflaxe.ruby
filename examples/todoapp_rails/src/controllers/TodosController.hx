@@ -64,9 +64,11 @@ class TodosController extends ApplicationController {
 	// same model as the typed params root". In plain Rails a wrong permit key is
 	// a silently dropped param.
 	public function create() {
-		var currentUser = UserAuth.currentRequired(this);
+		// The signed-in user is the local `user`; Ruby reads `user = current_user()`,
+		// so the local does not shadow Devise's `current_user` helper.
+		var user = UserAuth.currentRequired(this);
 		var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.notes]);
-		attrs = ParamsMacro.mergeField(attrs, Todo.f.userId, currentUser.id);
+		attrs = ParamsMacro.mergeField(attrs, Todo.f.userId, user.id);
 		// Classic Rails create: build, `save`, and branch on the Bool result.
 		// `save():Bool` is the typed way to tell failure from success, so the
 		// result cannot be ignored by accident the way `Todo.create(attrs)` was.
@@ -76,7 +78,7 @@ class TodosController extends ApplicationController {
 			// bound to `formTodo`, so Rails refills the inputs and
 			// `<field_errors>` prints the validation messages. Turbo replaces the
 			// page from a 422 form response by itself: no client code is needed.
-			renderBoard(currentUser, todo, Status.unprocessableEntity);
+			renderBoard(user, todo, Status.unprocessableEntity);
 			return;
 		}
 		respondTo(function(format) {
@@ -87,10 +89,10 @@ class TodosController extends ApplicationController {
 				render({
 					turboStream: [
 						TurboStreams.replace(StreamTarget.named(TodoHooks.todoListId), (Template.of(TodoListView) : Template<TodoListLocals>), {
-							todos: Todo.openFor(currentUser.id).toArray()
+							todos: Todo.openFor(user.id).toArray()
 						}),
 						TurboStreams.replace(StreamTarget.named(TodoHooks.todoFormId), (Template.of(TodoFormView) : Template<TodoFormLocals>), {
-							currentUserName: currentUser.name,
+							currentUserName: user.name,
 							todo: Todo.build({})
 						})
 					]
@@ -102,20 +104,20 @@ class TodosController extends ApplicationController {
 		});
 	}
 
-	// `currentUser.todos` is the `@:hasMany` reader of `User`: a typed `Todo`
-	// relation that Rails scopes to this user. `where`, `order` and `pluck` are
-	// checked like `Todo.where(...)`, and the Ruby is the plain association
-	// call `current_user.todos.where(is_completed: true)`.
-	// Try it: `currentUser.todos.where({isDone: true})` fails the compile.
+	// `user.todos` is the `@:hasMany` reader of `User`: a typed `Todo` relation
+	// that Rails scopes to this user. `where`, `order` and `pluck` are checked
+	// like `Todo.where(...)`, and the Ruby is the plain association call
+	// `user.todos.where(is_completed: true)`.
+	// Try it: `user.todos.where({isDone: true})` fails the compile.
 	public function completed() {
-		var currentUser = UserAuth.currentRequired(this);
-		var titles = currentUser.todos.where({isCompleted: true}).order(Todo.f.title.asc()).pluck(Todo.f.title);
+		var user = UserAuth.currentRequired(this);
+		var titles = user.todos.where({isCompleted: true}).order(Todo.f.title.asc()).pluck(Todo.f.title);
 		render({plain: "Completed todos: " + titles.join(", "), status: Status.ok});
 	}
 
 	public function complete() {
-		var currentUser = UserAuth.currentRequired(this);
-		var todo = Todo.where({id: paramId(), userId: currentUser.id}).first();
+		var user = UserAuth.currentRequired(this);
+		var todo = Todo.where({id: paramId(), userId: user.id}).first();
 		if (todo == null) {
 			render({plain: "Todo not found", status: Status.notFound});
 			return;
@@ -126,10 +128,10 @@ class TodosController extends ApplicationController {
 	}
 
 	public function optionalReport() {
-		var currentUser = UserAuth.currentRequired(this);
+		var user = UserAuth.currentRequired(this);
 		var year = this.params().get("year");
 		var label = year == null ? "all years" : year;
-		var count = currentUser.todos.count();
+		var count = user.todos.count();
 		render({plain: "Todo report for " + label + ": " + Std.string(count) + " todos", status: Status.ok});
 	}
 
@@ -156,15 +158,15 @@ class TodosController extends ApplicationController {
 	// Try it: delete the `todoCount:` line below and recompile. Haxe fails with
 	// "renderTemplate locals do not match the Template<TLocals> contract".
 	// In plain Rails the view raises `undefined local variable` at request time.
-	function renderBoard(currentUser:User, formTodo:Todo, status:Status):Void {
-		var todos = Todo.openFor(currentUser.id).toArray();
+	function renderBoard(user:User, formTodo:Todo, status:Status):Void {
+		var todos = Todo.openFor(user.id).toArray();
 		var chatMessages = ChatMessage.latest().toArray();
 		ViewMacro.renderTemplateWithLayoutStatus(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), {
 			todos: todos,
 			chatMessages: chatMessages,
 			todoCount: todos.length,
 			typedColumnCount: Todo.typedColumnCount(),
-			currentUser: currentUser,
+			currentUser: user,
 			formTodo: formTodo
 		}, Template.layout(ApplicationLayoutView), status);
 	}

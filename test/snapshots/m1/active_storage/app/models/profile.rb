@@ -8,8 +8,4 @@ class Profile < ApplicationRecord
   has_many_attached :gallery
   # haxe column id: Int
   # haxe column name: String
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
 end

@@ -5,7 +5,7 @@
 Rails.application.routes.draw do
   devise_for :users, only: [:sessions]
   root "todos#index"
-  resources :todos, controller: "todos", only: [:index, :create] do
+  resources :todos, only: [:index, :create] do
     collection do
       get "completed", to: "todos#completed"
     end
@@ -13,8 +13,8 @@ Rails.application.routes.draw do
       patch "complete", to: "todos#complete"
     end
   end
-  resources :chat_messages, controller: "chat_messages", only: [:index, :create]
-  resources :users, controller: "users", only: [:index, :create, :update, :destroy]
+  resources :chat_messages, only: [:index, :create]
+  resources :users, only: [:index, :create, :update, :destroy]
   post "guest", to: "sessions#create_guest", as: :guest_sign_in
   get "reports(/:year)", to: "todos#optional_report", as: :optional_report
   get "files/*path", to: "todos#file", as: :file

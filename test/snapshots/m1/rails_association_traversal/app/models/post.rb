@@ -3,16 +3,12 @@
 require "active_record"
 class Post < ApplicationRecord
   self.table_name = "posts"
-  belongs_to :author, foreign_key: "author_id", inverse_of: :posts
-  belongs_to :reviewer, optional: true, foreign_key: "reviewer_id", class_name: "Author"
+  belongs_to :author, inverse_of: :posts
+  belongs_to :reviewer, optional: true, class_name: "Author"
   scope :published, -> { where(is_published: true) }
   # haxe column id: Int
   # haxe column title: String
   # haxe column is_published: Bool
   # haxe column author_id: Int
-  # haxe column reviewer_id: Null
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
+  # haxe column reviewer_id: Null<Int>
 end

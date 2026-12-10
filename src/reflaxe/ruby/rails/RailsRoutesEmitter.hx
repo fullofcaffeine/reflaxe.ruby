@@ -103,11 +103,21 @@ class RailsRoutesEmitter {
 		}
 	}
 
+	/**
+		Writes `resources`/`resource`. `controller:` is left out when it names the
+		controller Rails picks anyway. For `resources :todos` Rails uses the
+		resource name unchanged (`Resource#initialize`: `options[:controller] ||
+		@name`), and the enclosing module applies the same way to both forms, so
+		the option is redundant when the module-relative controller equals the
+		name. For `resource :profile` Rails pluralizes the name through the app's
+		inflections, which the compiler cannot see, so the option stays.
+	**/
 	static function renderResourceDecl(decl:RailsRouteDecl, keyword:String, module:String):Array<String> {
-		var parts = [
-			keyword + " " + rubySymbolLiteral(decl.name),
-			"controller: " + reflaxe.ruby.ast.RubyStringLiteral.quote(controllerRef(decl.controller, module))
-		];
+		var controller = controllerRef(decl.controller, module);
+		var parts = [keyword + " " + rubySymbolLiteral(decl.name)];
+		if (keyword != "resources" || controller != decl.name) {
+			parts.push("controller: " + reflaxe.ruby.ast.RubyStringLiteral.quote(controller));
+		}
 		if (decl.only.length > 0) {
 			parts.push("only: [" + [for (action in decl.only) rubySymbolLiteral(action)].join(", ") + "]");
 		}

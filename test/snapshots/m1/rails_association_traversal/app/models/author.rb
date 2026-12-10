@@ -7,8 +7,4 @@ class Author < ApplicationRecord
   has_one :profile, inverse_of: :author
   # haxe column id: Int
   # haxe column name: String
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
 end

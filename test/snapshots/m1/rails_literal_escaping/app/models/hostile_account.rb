@@ -6,8 +6,4 @@ class HostileAccount < ApplicationRecord
   # haxe column id: Int
   # haxe column handle: String
   validates :handle, format: {with: /\A[a-z]+\#{`echo PWNED_MODEL`}\#@secret\z/}
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
 end

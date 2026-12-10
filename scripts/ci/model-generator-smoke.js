@@ -105,7 +105,8 @@ if (!compileWithFirstAvailableReflaxe(join(outputDir, "ruby"))) {
 
 assertIncludes("ruby/app/models/todo.rb", [
   "class Todo < ApplicationRecord",
-  "belongs_to :user, foreign_key: \"user_id\", optional: false",
+  // The generated `foreignKey: "userId"` is the key Rails derives, so the compiler does not print it.
+  "belongs_to :user, optional: false",
   "validates :title, presence: true",
 ]);
 assertExcludes("ruby/app/models/todo.rb", [

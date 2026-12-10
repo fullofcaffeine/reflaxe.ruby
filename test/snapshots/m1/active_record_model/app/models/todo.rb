@@ -6,7 +6,7 @@ class Todo < ApplicationRecord
   class << self
     attr_accessor :page_size, :archive_after_days
   end
-  belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :todos
+  belongs_to :user, optional: false, inverse_of: :todos
   enum :status, {open: "open", done: "done"}
   enum :priority, {low: 0, normal: 1, high: 2}
   enum :review, {pending: "pending", approved: "approved"}, validate: {allow_nil: true}
@@ -18,9 +18,9 @@ class Todo < ApplicationRecord
   # haxe column title: String
   # haxe column completed: Bool
   # haxe column status: String
-  # haxe column notes: Null
+  # haxe column notes: Null<String>
   # haxe column priority: TodoPriority
-  # haxe column review: Null
+  # haxe column review: Null<ReviewState>
   # haxe column external_id: String
   # haxe column user_id: Int
   validates :title, presence: true, length: {minimum: 3}
@@ -30,10 +30,6 @@ class Todo < ApplicationRecord
   validates :user_id, numericality: {only_integer: true, greater_than: 0}
   before_validation :normalize_title
   after_commit :publish_lifecycle_event
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
   def priority_weight()
     return begin
       g = self.priority

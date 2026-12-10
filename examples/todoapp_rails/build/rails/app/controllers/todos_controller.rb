@@ -9,27 +9,27 @@ class TodosController < ApplicationController
     self.render_board(current_user(), Todo.new(), "ok")
   end
   def create()
-    current_user = current_user()
+    user = current_user()
     attrs = self.params().require("todo").permit([:title, :notes])
-    attrs = attrs.merge(user_id: current_user.id)
+    attrs = attrs.merge(user_id: user.id)
     todo = Todo.new(attrs)
     if (!todo.save())
-      self.render_board(current_user, todo, "unprocessable_entity")
+      self.render_board(user, todo, "unprocessable_entity")
       return
     end
     self.respond_to do |format|
-      format.turbo_stream { self.render(turbo_stream: [turbo_stream.replace("railshx-todo-list", partial: "todos/list", locals: {todos: Todo.open_for(current_user.id).to_a()}), turbo_stream.replace("railshx-todo-form", partial: "todos/typed_form", locals: {current_user_name: current_user.name, todo: Todo.new()})]) }
+      format.turbo_stream { self.render(turbo_stream: [turbo_stream.replace("railshx-todo-list", partial: "todos/list", locals: {todos: Todo.open_for(user.id).to_a()}), turbo_stream.replace("railshx-todo-form", partial: "todos/typed_form", locals: {current_user_name: user.name, todo: Todo.new()})]) }
       format.html { self.redirect_to(self.todos_path(), status: :see_other) }
     end
   end
   def completed()
-    current_user = current_user()
-    titles = current_user.todos.where(is_completed: true).order(title: :asc).pluck(:title)
+    user = current_user()
+    titles = user.todos.where(is_completed: true).order(title: :asc).pluck(:title)
     self.render(plain: ("Completed todos: " + titles.join(", ")), status: :ok)
   end
   def complete()
-    current_user = current_user()
-    todo = Todo.where(id: self.param_id(), user_id: current_user.id).first()
+    user = current_user()
+    todo = Todo.where(id: self.param_id(), user_id: user.id).first()
     if (todo == nil)
       self.render(plain: "Todo not found", status: :not_found)
       return
@@ -39,10 +39,10 @@ class TodosController < ApplicationController
     self.redirect_to(self.todos_path(), status: :see_other)
   end
   def optional_report()
-    current_user = current_user()
+    user = current_user()
     year = self.params()[:year]
     label = ((year == nil) ? "all years" : year)
-    count = current_user.todos.count()
+    count = user.todos.count()
     self.render(plain: (((("Todo report for " + (label || "null")) + ": ") + HXRuby.stringify(count)) + " todos"), status: :ok)
   end
   def file()
@@ -50,10 +50,10 @@ class TodosController < ApplicationController
     label = ((path == nil) ? "root" : path)
     self.send_data((("RailsHx file route: " + (label || "null")) + "\n"), filename: "todoapp-route.txt", type: "text/plain", disposition: "inline", status: :ok)
   end
-  def render_board(current_user, form_todo, status)
-    todos = Todo.open_for(current_user.id).to_a()
+  def render_board(user, form_todo, status)
+    todos = Todo.open_for(user.id).to_a()
     chat_messages = ChatMessage.latest().to_a()
-    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: current_user, form_todo: form_todo}, layout: "application", status: status.to_sym())
+    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: user, form_todo: form_todo}, layout: "application", status: status.to_sym())
   end
   def param_id()
     raw = self.params()[:id]

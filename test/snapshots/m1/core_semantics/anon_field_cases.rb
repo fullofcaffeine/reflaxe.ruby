@@ -31,7 +31,6 @@ class AnonFieldCases
     end
     now = HXRuby.set_field(point, "y", (HXRuby.reflect_field(point, "y") - 1))
     puts(HXRuby.stringify(((((((("typed structure: x=" + HXRuby.stringify(HXRuby.reflect_field(point, "x"))) + " y=") + HXRuby.stringify(HXRuby.reflect_field(point, "y"))) + " old=") + HXRuby.stringify(old)) + " now=") + HXRuby.stringify(now))))
-    inferred_count = nil
     inferred_count = 1
     inferred_count = 2
     assigned = (inferred_count = (inferred_count + 5))
@@ -44,7 +43,6 @@ class AnonFieldCases
     object = PointObject.new()
     AnonFieldCases.move(object)
     puts(HXRuby.stringify(((("through parameter: hash=" + HXRuby.stringify(HXRuby.reflect_field(point, "x"))) + " object=") + HXRuby.stringify(object.x))))
-    nested_inner_value = nil
     nested_inner_value = 1
     nested_inner_value = 7
     nested_inner_value = (nested_inner_value + 1)

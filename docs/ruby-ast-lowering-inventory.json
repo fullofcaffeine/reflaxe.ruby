@@ -1246,13 +1246,13 @@
       "snippet": "statements.push(railsArtifactStatement(classType, RubyRawStatement(lines.join(\"\\n\"))));"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsModelMethod::RubyRawStatement::ca4a403e8f::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsModelMethod::RubyRawStatement::4a8a67be8a::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileRailsModelMethod",
       "token": "RubyRawStatement",
       "occurrence": 1,
       "category": "validated-framework-artifact",
-      "snippet": "return RubyRawStatement(\"def initialize(*args, **kwargs)\\n  args = args + [kwargs] unless kwargs.empty?\\n  super(*args)\\nend\");"
+      "snippet": "return text == null ? null : RubyRawStatement(text);"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsPermitSpecNested::RubyASTPrinter.printExpr::c357435f2e::1",
