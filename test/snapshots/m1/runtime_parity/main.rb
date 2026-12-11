@@ -21,8 +21,9 @@ class Main
       g1 = 0
       g2 = n
       while (g1 < g2)
-        i = (g1).tap { g1 = g1 + 1 }
-        g.push(i).length()
+        i = g1
+        g1 = (g1 + 1)
+        g.push(i)
       end
       g
     end.length
@@ -32,8 +33,9 @@ class Main
     g = 0
     g1 = times
     while (g < g1)
-      i = (g).tap { g = g + 1 }
-      parts.push(piece).length()
+      i = g
+      g = (g + 1)
+      parts.push(piece)
     end
     return parts.join("")
   end
@@ -49,7 +51,8 @@ class Main
       g = 0
       g1 = subject.length
       while (g < g1)
-        i = (g).tap { g = g + 1 }
+        i = g
+        g = (g + 1)
         codes = (codes + HXRuby.string_char_code_at(subject, i))
         rebuilt = (rebuilt + HXRuby.string_char_at(subject, i))
         pieces = (pieces + HXRuby.string_substr(subject, i, 2).length)
@@ -74,7 +77,8 @@ class Main
     g = 0
     g1 = Main.count(3)
     while (g < g1)
-      i = (g).tap { g = g + 1 }
+      i = g
+      g = (g + 1)
       buffer.add("s")
       buffer.add(i)
       buffer.add(true)

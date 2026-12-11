@@ -71,7 +71,6 @@ class Main
           number = haxe_thrown
           return ("int:" + HXRuby.stringify(number))
         else
-          hx_tmp = haxe_thrown
           return "dynamic"
         end
       end
@@ -113,11 +112,9 @@ class Main
     rescue StandardError => haxe_exception
       haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
-        hx_tmp = haxe_thrown
         return "wrong-string-catch"
       else
         if HXRuby.is_of_type(haxe_thrown, StandardError)
-          hx_tmp__hx1 = haxe_thrown
           return "native"
         else
           raise
@@ -166,14 +163,12 @@ class Main
       begin
         Haxe::Json.parse("{")
       rescue StandardError => haxe_exception__hx1
-        haxe_thrown__hx1 = (haxe_exception__hx1.is_a?(HxValueException) ? haxe_exception__hx1.value : haxe_exception__hx1)
-        error = haxe_thrown__hx1
+        error = (haxe_exception__hx1.is_a?(HxValueException) ? haxe_exception__hx1.value : haxe_exception__hx1)
         raise HxException.wrap(error)
       end
     rescue StandardError => haxe_exception
       haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, StandardError)
-        hx_tmp = haxe_thrown
         return "native-rethrow"
       else
         raise
@@ -192,7 +187,6 @@ class Main
     rescue StandardError => haxe_exception
       haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, StandardError)
-        hx_tmp = haxe_thrown
         return "native-wildcard-rethrow"
       else
         raise

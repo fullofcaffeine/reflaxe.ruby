@@ -85,7 +85,8 @@ class Main
     g_array = [0, 127, 128, 255]
     while (g_current < g_array.length)
       g_value = g_array[g_current]
-      g_key = (g_current).tap { g_current = g_current + 1 }
+      g_key = g_current
+      g_current = (g_current + 1)
       index = g_key
       value__hx6 = g_value
       binary.set(index, value__hx6)
@@ -165,7 +166,8 @@ class Main
     g = 0
     g1 = expected.length
     while (g < g1)
-      index = (g).tap { g = g + 1 }
+      index = g
+      g = (g + 1)
       Main::FilesystemParityAssert.equal(expected.get(index), actual.get(index), (((label || "null") + " byte ") + HXRuby.stringify(index)))
     end
   end

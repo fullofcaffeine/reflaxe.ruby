@@ -21,7 +21,8 @@ module Acme
         g = 0
         g1 = source.length
         while (g < g1)
-          index = (g).tap { g = g + 1 }
+          index = g
+          g = (g + 1)
           if (HXRuby.string_char_at(source, index) == "\n")
             lines = (lines + 1)
           end
@@ -34,7 +35,8 @@ module Acme
         g = 0
         g1 = source.length
         while (g < g1)
-          index = (g).tap { g = g + 1 }
+          index = g
+          g = (g + 1)
           character = HXRuby.string_char_at(source, index)
           whitespace = ((((character == " ") || (character == "\t")) || (character == "\n")) || (character == "\r"))
           if ((!whitespace) && (!inside_word))

@@ -51,7 +51,6 @@ class Sys
         rescue StandardError => haxe_exception
           haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
           if HXRuby.is_of_type(haxe_thrown, Haxe::Io::Eof)
-            hx_tmp = haxe_thrown
             nil
           else
             raise

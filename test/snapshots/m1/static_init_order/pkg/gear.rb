@@ -21,8 +21,9 @@ module Pkg
         g1 = 0
         g2 = count
         while (g1 < g2)
-          index = (g1).tap { g1 = g1 + 1 }
-          g.push(((index == 0) ? Pkg::Gear::Tooth.sharp() : Pkg::Gear::Tooth.worn(index))).length()
+          index = g1
+          g1 = (g1 + 1)
+          g.push(((index == 0) ? Pkg::Gear::Tooth.sharp() : Pkg::Gear::Tooth.worn(index)))
         end
         g
       end
