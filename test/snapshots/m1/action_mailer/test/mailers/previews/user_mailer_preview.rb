@@ -4,6 +4,10 @@ require "action_mailer/railtie"
 
 class UserMailerPreview < ActionMailer::Preview
   def welcome()
-    return UserMailer.with(email: "preview@example.test", name: "Preview Ada", message: "Previewed through typed RailsHx params.").welcome_from_params()
+    return UserMailer.with(email: "preview@example.test", name: self.preview_name(), message: "Previewed through typed RailsHx params.").welcome_from_params()
+  end
+  private
+  def preview_name()
+    return "Preview Ada"
   end
 end

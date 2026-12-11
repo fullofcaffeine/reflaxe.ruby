@@ -27,13 +27,13 @@
     {
       "output": "app/controllers/todos_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "528c95ad330ea70995db80a3a69a718e82008d836d466295a0d18a03b8669fa8",
+      "sha256": "66922bacf4f6dd0719930f8e50b182e6837e8810c24008f4d96d64645f2feb49",
       "kind": "ruby_source"
     },
     {
       "output": "app/controllers/users_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "b5503144125955137ccee0194d7a100e054251f5295a3aa4cc5817213ef37d0c",
+      "sha256": "18673842dbedc979a5f0abe8b056b2300523cb481dc6edf2da93030ed68b9f41",
       "kind": "ruby_source"
     },
     {

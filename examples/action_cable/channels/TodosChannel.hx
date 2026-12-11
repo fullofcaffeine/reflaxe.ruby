@@ -44,7 +44,8 @@ class TodoCable {
 // `TodoCable.pingAction()` keep `subscription.perform(...)` payloads typed too.
 // Runtime seam: the `"reject"` list id demonstrates Rails-native subscription
 // rejection via the typed `reject()` helper; `unsubscribed()` demonstrates
-// stream cleanup through `stop_all_streams`.
+// stream cleanup through `stop_all_streams`. Only public methods are actions a
+// client can `perform`; the private `reply` helper is not.
 // IntelliSense: editors should complete `param`, `streamFrom`, `transmit`,
 // `stopAllStreams`, and the typed `TodoCable` refs.
 // Rails output: generated Ruby calls `stream_from`, `transmit`,
@@ -67,7 +68,16 @@ class TodosChannel extends Channel<TodoSubscriptionParams, TodoBroadcast> {
 	}
 
 	public function ping():Void {
-		transmit({title: "pong", completed: false});
+		reply({title: "pong", completed: false});
+	}
+
+	// A private helper. The compiler emits it below a Ruby `private` line, so
+	// it is not in the channel's action list: a client `perform("reply", ...)`
+	// is refused (ActionCable logs "Unable to process TodosChannel#reply") and
+	// cannot make the server transmit a payload of the client's choosing. A
+	// public method here would be an action that any subscriber can call.
+	function reply(payload:TodoBroadcast):Void {
+		transmit(payload);
 	}
 
 	public static function announce(listId:String, title:String):Void {

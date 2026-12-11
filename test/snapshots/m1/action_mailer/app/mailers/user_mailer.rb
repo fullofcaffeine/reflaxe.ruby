@@ -3,8 +3,7 @@
 require "action_mailer/railtie"
 class UserMailer < ActionMailer::Base
   def welcome(email, name, message)
-    self.attachments()["welcome.txt"] = message
-    self.attachments().inline()["welcome.csv"] = {content: ((("name,message\n" + (name || "null")) + ",") + (message || "null")), mime_type: "text/csv"}
+    self.attach_welcome_files(name, message)
     locals_product_name = nil
     locals_name = nil
     locals_message = nil
@@ -20,8 +19,7 @@ class UserMailer < ActionMailer::Base
     email = params[:email]
     name = params[:name]
     message = params[:message]
-    self.attachments()["welcome.txt"] = message
-    self.attachments().inline()["welcome.csv"] = {content: ((("name,message\n" + (name || "null")) + ",") + (message || "null")), mime_type: "text/csv"}
+    self.attach_welcome_files(name, message)
     locals_product_name = nil
     locals_name = nil
     locals_message = nil
@@ -32,5 +30,10 @@ class UserMailer < ActionMailer::Base
       format.html { self.render(template: "mailers/user_mailer/welcome", locals: {message: locals_message, name: locals_name, product_name: locals_product_name}) }
       format.text { self.render(template: "mailers/user_mailer/welcome", locals: {message: locals_message, name: locals_name, product_name: locals_product_name}) }
     end
+  end
+  private
+  def attach_welcome_files(name, message)
+    self.attachments()["welcome.txt"] = message
+    self.attachments().inline()["welcome.csv"] = {content: ((("name,message\n" + (name || "null")) + ",") + (message || "null")), mime_type: "text/csv"}
   end
 end

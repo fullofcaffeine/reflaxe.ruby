@@ -54,12 +54,17 @@ class RailsMailerPreviewArtifacts {
 		};
 	}
 
-	/** Enforces the zero-argument instance-method shape Rails preview discovery expects. **/
+	/**
+		Enforces the zero-argument instance-method shape Rails preview discovery
+		expects. Rails lists each public instance method as a preview
+		(`ActionMailer::Preview.emails`); a private Haxe method is a private Ruby
+		helper (`RailsActionVisibility`), so it may take arguments.
+	**/
 	public static function validateMethod(field:ClassFuncData):Void {
 		if (field.isStatic) {
 			Context.error("@:railsMailerPreview methods must be instance methods so Rails can expose them as previews.", field.field.pos);
 		}
-		if (field.args.length > 0) {
+		if (field.args.length > 0 && field.field.isPublic) {
 			Context.error("@:railsMailerPreview methods must not declare parameters; build preview inputs inside the method body.", field.field.pos);
 		}
 	}

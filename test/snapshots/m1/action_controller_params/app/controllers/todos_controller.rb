@@ -9,21 +9,6 @@ class TodosController < ApplicationController
   skip_before_action :load_tenant, only: [:runtime_ok]
   rescue_from ActiveRecord::RecordNotFound, with: :not_found
   rescue_from ActionController::InvalidAuthenticityToken, with: :csrf_failure
-  def authenticate_user()
-    method = self.request().request_method()
-  end
-  def audit_response()
-    status = self.response().status()
-  end
-  def load_tenant()
-    path = self.request().path()
-  end
-  def not_found(e)
-    self.render(plain: "Todo not found", status: :not_found)
-  end
-  def csrf_failure(e)
-    self.render(plain: "Invalid CSRF token", status: :forbidden)
-  end
   def create()
     attrs = self.params().require("todo").permit([:title, :is_completed, {metadata: [:source, :priority]}, {tags: []}])
     request_method = self.request().request_method()
@@ -76,12 +61,6 @@ class TodosController < ApplicationController
     status_name = "accepted"
     self.head(status_name.to_sym())
   end
-  def redirect_with_status(status)
-    self.redirect_to("/runtime", status: status.to_sym())
-  end
-  def head_with_status(status)
-    self.head(status.to_sym())
-  end
   def session_visit()
     visits = self.session()[:visit_count]
     trail = self.session()[:visit_trail]
@@ -107,5 +86,27 @@ class TodosController < ApplicationController
   end
   def index()
     nil
+  end
+  private
+  def authenticate_user()
+    method = self.request().request_method()
+  end
+  def audit_response()
+    status = self.response().status()
+  end
+  def load_tenant()
+    path = self.request().path()
+  end
+  def not_found(e)
+    self.render(plain: "Todo not found", status: :not_found)
+  end
+  def csrf_failure(e)
+    self.render(plain: "Invalid CSRF token", status: :forbidden)
+  end
+  def redirect_with_status(status)
+    self.redirect_to("/runtime", status: status.to_sym())
+  end
+  def head_with_status(status)
+    self.head(status.to_sym())
   end
 end

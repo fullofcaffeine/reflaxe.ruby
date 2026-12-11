@@ -212,6 +212,12 @@
       "summary": "A @:railsScope has a name that Active Record reserves for a class method (new, allocate, name, superclass, private, public, protected). Rails' scope raises ArgumentError for it when the model loads. Rename the scope."
     },
     {
+      "code": "RHX2024",
+      "name": "controller-action-not-public",
+      "origin": "compiler",
+      "summary": "A route or a controller lifecycle only/except list names a controller method that is private in Haxe. Rails runs only public instance methods as actions, and RailsHx emits a private Haxe method as a private Ruby method, so the route finds no action and the filter option never matches. Make the method public, or name the public action that calls it."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

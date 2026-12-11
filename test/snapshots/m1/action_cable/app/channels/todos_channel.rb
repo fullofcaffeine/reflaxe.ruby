@@ -15,9 +15,13 @@ class TodosChannel < ActionCable::Channel::Base
     self.stop_all_streams()
   end
   def ping()
-    self.transmit({"title" => "pong", "completed" => false})
+    self.reply({"title" => "pong", "completed" => false})
   end
   def self.announce(list_id, title)
     ActionCable.server.broadcast(("todos:" + (list_id || "null")), {"title" => title, "completed" => false})
+  end
+  private
+  def reply(payload)
+    self.transmit(payload)
   end
 end

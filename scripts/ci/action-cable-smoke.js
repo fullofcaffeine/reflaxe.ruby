@@ -122,7 +122,8 @@ for (const expected of [
   /def unsubscribed\(\)/,
   /self\.stop_all_streams\(\)/,
   /def ping\(\)/,
-  /self\.transmit\(\{"title" => "pong", "completed" => false\}\)/,
+  /self\.reply\(\{"title" => "pong", "completed" => false\}\)/,
+  /self\.transmit\(payload(?:__hx\d+)?\)/,
   /def self\.announce\(list_id(?:__hx\d+)?, title(?:__hx\d+)?\)/,
   /ActionCable\.server\.broadcast/,
   /\{"title" => title(?:__hx\d+)?, "completed" => false\}/,
@@ -1028,6 +1029,20 @@ class TodosChannelTest < ActionCable::Channel::TestCase
     perform :ping
 
     assert_equal({"title" => "pong", "completed" => false}, transmissions.last)
+  end
+
+  # The private Haxe helper reply is a private Ruby method, so it is not in the
+  # action list and ActionCable refuses a client perform of it ("Unable to
+  # process"). As a public method it would transmit the client's payload.
+  test "refuses a client perform of a private Haxe helper" do
+    subscribe list_id: "open"
+
+    assert_includes TodosChannel.action_methods, "ping"
+    assert_not_includes TodosChannel.action_methods, "reply"
+
+    perform :reply, title: "forged", completed: true
+
+    assert_empty transmissions
   end
 
   test "broadcasts typed payload to stream" do

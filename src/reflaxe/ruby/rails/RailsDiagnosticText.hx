@@ -98,5 +98,24 @@ class RailsDiagnosticText {
 			+ reserved.join(", ")
 			+ ". Rename the method, or give the scope another name with @:railsScope(\"...\").";
 	}
+
+	/**
+		`context` is the declaration that names the action (`to`,
+		`resources only`, `before_action only`), `controller` the Haxe class
+		name, and `method` the Haxe name of the private method.
+	**/
+	public static function controllerActionNotPublic(context:String, controller:String, method:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CONTROLLER_ACTION_NOT_PUBLIC)
+			+ context
+			+ " names "
+			+ controller
+			+ "."
+			+ method
+			+ " as a controller action, but the method is private. "
+			+ "Rails runs only public instance methods as actions, and RailsHx emits a private Haxe method as a private Ruby method, "
+			+ "so a route to it finds no action (404), and an only/except option that names it never matches "
+			+ "(Rails raises when raise_on_missing_callback_actions is on). "
+			+ "Declare the method public if it is an action, or name the public action that calls it.";
+	}
 }
 #end
