@@ -33,7 +33,7 @@
     "ci:version-sync": "node scripts/ci/version-sync-check.js",
     "ci:release-contracts": "npm run ci:support-matrix && node scripts/ci/release-contracts-check.js && node scripts/ci/semantic-release-npm-disabled-check.mjs && npm run test:release-workflow && npm run test:release-hosting && npm run test:release-artifacts && npm run test:release-consumer-install",
     "test:support-matrix": "ruby -Ilib test/support_matrix_test.rb",
-    "test:development-watcher": "ruby -Ilib test/development_watcher_test.rb",
+    "test:development-watcher": "ruby -Ilib test/development_watcher_test.rb && node scripts/ci/todoapp-watch-targets-check.js",
     "test:compile-server": "ruby -Ilib test/compile_server_test.rb",
     "test:haxe-libraries": "ruby -Ilib test/haxe_libraries_test.rb",
     "test:diagnostic-hints": "ruby -Ilib test/diagnostic_hints_test.rb",

@@ -27,6 +27,8 @@ module HXRuby
   #   compiles stay direct.
   # - A server problem never fails a rebuild. `compile` falls back to a direct
   #   compile, says why in one line, and restarts the server in the background.
+  #   After `MAX_CONSECUTIVE_FAILURES` failures in a row the session stops
+  #   starting servers, says so once, and compiles directly.
   # - One server serves one target. A server that compiled a Genes client build
   #   failed later Ruby builds (`Type not found 'genes.Register'`), so targets
   #   never share a server.
@@ -36,7 +38,9 @@ module HXRuby
   # - The ownership file `<state_dir>/compile-server-<name>.json` records pid,
   #   port and a digest of everything the server's answers depend on. A digest
   #   mismatch restarts the server. A leftover server is killed only when the
-  #   recorded pid still runs `--wait <recorded port>`.
+  #   recorded pid still runs `--wait <recorded port>`. With plain Haxe, the
+  #   classpaths of the `-lib` libraries that haxelib resolves are in the
+  #   digest too.
   # - `HXRUBY_NO_SERVER=1` keeps every compile direct.
   #
   # State lives in files, not in this object, so that the Node-owned todoapp
@@ -69,6 +73,14 @@ module HXRuby
     STOP_GRACE = 3.0
     RESTART_JOIN = 30.0
     STARTING_REASON = "the compile server is still starting"
+    NOT_RUNNING_REASON = "the compile server is not running"
+    CHANGED_REASON = "the build configuration, the Haxe toolchain or the compiler sources changed"
+    # A Haxe that can never serve (one that cannot bind a port, or that crashes
+    # on every compile) would otherwise cost a server start on every rebuild.
+    # A failure is a start that failed, or a server that stopped, hung or did
+    # not answer. A compile that a server answers resets the count. A changed
+    # configuration is not a failure: its restart is the intended behaviour.
+    MAX_CONSECUTIVE_FAILURES = 3
     IDENTITY_EXTENSIONS = %w[.hx .hhx .hxml .json].freeze
     IDENTITY_IGNORED = %w[.git node_modules].freeze
 
@@ -150,7 +162,7 @@ module HXRuby
       return false if disabled_reason
 
       with_lock do
-        next false if stopped_session? || !process_alive?(@owner_pid)
+        next false if stopped_session? || !process_alive?(@owner_pid) || gave_up?
 
         state = read_state
         next true if state && state["session"] == @session && unusable_reason(state).nil?
@@ -162,6 +174,7 @@ module HXRuby
       rescue StandardError => error
         kill_owned(read_state)
         remove_state
+        count_failure
         @err.puts("[hxruby] Compile server for the #{@name} target did not start (#{error.message}); compiles stay direct.") unless quiet
         false
       end
@@ -172,7 +185,7 @@ module HXRuby
     # inherited standard streams in both modes.
     def compile
       started = clock
-      reason = disabled_reason
+      reason = disabled_reason || gave_up_reason
       return finish(:direct, reason, run_direct, started) if reason
 
       state = read_state
@@ -182,7 +195,10 @@ module HXRuby
         # A compile error and a dead server both end with a failure status. The
         # probe tells them apart: a server that still answers reported an error
         # in the user's code, and a direct compile would only repeat it.
-        return finish(:server, nil, status, started) if status&.zero? || (status && probe(state))
+        if status&.zero? || (status && probe(state))
+          reset_failures
+          return finish(:server, nil, status, started)
+        end
 
         reason = status ? "the compile server stopped during the compile" : "the compile server did not finish in time"
       end
@@ -195,11 +211,14 @@ module HXRuby
             kill_owned(current)
             remove_state
           end
+          count_failure unless [NOT_RUNNING_REASON, CHANGED_REASON].include?(reason)
         end
       end
-      @err.puts("[hxruby] Compile server unavailable for the #{@name} target (#{reason}); compiling directly#{starting ? '' : ' and restarting it in the background'}.")
+      restart = !starting && !gave_up?
+      @err.puts("[hxruby] Compile server unavailable for the #{@name} target (#{reason}); compiling directly#{restart ? ' and restarting it in the background' : ''}.")
+      gave_up_reason unless restart || starting
       status = run_direct
-      restart_in_background unless starting
+      restart_in_background if restart
       finish(:direct, reason, status, started)
     end
 
@@ -211,6 +230,7 @@ module HXRuby
         File.write(stopped_file, @session)
         kill_owned(read_state)
         remove_state
+        FileUtils.rm_f(failures_file)
       end
       # A restart that this process started has seen the mark by now or sees
       # it when it gets the lock. Wait for it, so that nothing of this session
@@ -222,7 +242,10 @@ module HXRuby
     # The ownership record plus liveness, for diagnostics and tests.
     def status
       state = read_state
-      { "state" => state, "alive" => !state.nil? && owned?(state), "disabled" => disabled_reason }
+      {
+        "state" => state, "alive" => !state.nil? && owned?(state), "disabled" => disabled_reason,
+        "consecutive_failures" => read_failures["count"],
+      }
     end
 
     private
@@ -258,6 +281,61 @@ module HXRuby
 
     def stopped_session?
       File.file?(stopped_file) && File.read(stopped_file).strip == @session
+    end
+
+    # ---- give-up counter ---------------------------------------------------
+
+    # The count lives in a file, like the ownership record: the background
+    # restart that fails is another process.
+    def failures_file
+      File.join(@state_dir, "compile-server-#{@name}.failures")
+    end
+
+    def read_failures
+      data = JSON.parse(File.read(failures_file))
+      return data if data.is_a?(Hash) && data["session"] == @session && data["count"].is_a?(Integer)
+
+      { "session" => @session, "count" => 0, "notified" => false }
+    rescue Errno::ENOENT, JSON::ParserError
+      { "session" => @session, "count" => 0, "notified" => false }
+    end
+
+    def write_failures(data)
+      FileUtils.mkdir_p(@state_dir)
+      temporary = "#{failures_file}.#{Process.pid}.tmp"
+      File.write(temporary, JSON.generate(data), perm: 0o600)
+      File.rename(temporary, failures_file)
+    end
+
+    # Callers hold the lock. A second `with_lock` here would wait for itself.
+    def count_failure
+      data = read_failures
+      write_failures(data.merge("count" => data["count"] + 1))
+    end
+
+    def reset_failures
+      FileUtils.rm_f(failures_file) if File.exist?(failures_file)
+    end
+
+    def gave_up?
+      read_failures["count"] >= MAX_CONSECUTIVE_FAILURES
+    end
+
+    # The reason for a direct compile after the session gave up, or nil. The
+    # first call after the limit prints why, once for the session.
+    def gave_up_reason
+      data = read_failures
+      return nil if data["count"] < MAX_CONSECUTIVE_FAILURES
+
+      unless data["notified"]
+        write_failures(data.merge("notified" => true))
+        @err.puts(
+          "[hxruby] The compile server for the #{@name} target failed #{data['count']} times in a row; " \
+          "every rebuild of this watcher session compiles directly. See #{File.join(@state_dir, "compile-server-#{@name}.log")} " \
+          "and #{File.join(@state_dir, "compile-server-#{@name}.restart.log")}, then restart the watcher to try again."
+        )
+      end
+      "the compile server failed #{data['count']} times in a row"
     end
 
     def with_lock
@@ -450,8 +528,8 @@ module HXRuby
     # source root: the Ruby compiler, its standard library, Reflaxe and other
     # libraries. The server can reload changed macro code by itself, but a
     # restart is the one behaviour that is the same for every kind of change.
-    def source_identity(resolved_args)
-      roots = classpaths(resolved_args).reject { |path| inside?(path, @source_root) } + @identity_paths
+    def source_identity(resolved_args, library_classpaths = [])
+      roots = classpaths(resolved_args).reject { |path| inside?(path, @source_root) } + @identity_paths + library_classpaths
       entries = []
       roots.uniq.sort.each { |path| collect_identity(path, entries) }
       Digest::SHA256.hexdigest(entries.join("\0"))
@@ -480,15 +558,60 @@ module HXRuby
     def full_digest(config, launcher, version)
       sha([
         config, launcher.fetch("command"), launcher.fetch("command").map { |part| file_identity(part) },
-        launcher.fetch("env").sort, version, launcher.fetch("resolved_args"), source_identity(launcher.fetch("resolved_args")),
+        launcher.fetch("env").sort, version, launcher.fetch("resolved_args"),
+        source_identity(launcher.fetch("resolved_args"), launcher.fetch("library_classpaths", [])),
       ])
+    end
+
+    # The `-lib` names in the arguments and in the HXML files that they name.
+    def library_names(arguments, visited = {})
+      names = []
+      index = 0
+      while index < arguments.length
+        argument = arguments[index].to_s
+        if HaxeLibraries::LIBRARY_FLAGS.include?(argument)
+          index += 1
+          names << arguments[index].to_s
+        elsif (match = argument.match(/\A(?:-lib|-L|--library)=(.+)\z/))
+          names << match[1]
+        elsif argument.end_with?(".hxml") && !argument.start_with?("-")
+          path = File.expand_path(argument, @root)
+          if File.file?(path) && !visited[path]
+            visited[path] = true
+            names.concat(library_names(HaxeLibraries.hxml_lines(File.read(path)).flatten, visited))
+          end
+        end
+        index += 1
+      end
+      names.map { |name| name.split(":", 2).first }.reject { |name| name.empty? || name.start_with?("-") }.uniq
+    end
+
+    # With plain Haxe, a `-lib` that the arguments still name is resolved by
+    # `haxelib path` on each compile, so its classpaths are not in the
+    # arguments. They are library code like the compiler sources, so the
+    # digest watches them. They are read once, when the server starts: a
+    # `haxelib set` to another version changes the classpaths that Haxe asks
+    # haxelib for on the next compile, and the server types those as new
+    # files. Behind the lix shim the resolved arguments already name every
+    # classpath, and `haxelib` is not asked.
+    def haxelib_classpaths(launcher)
+      return [] if lix_shim?(launcher.fetch("command").first)
+
+      libraries = library_names(launcher.fetch("resolved_args"))
+      return [] if libraries.empty?
+
+      status, output = capture(["haxelib", "path", *libraries])
+      return [] unless status&.zero?
+
+      output.lines.map(&:strip).reject { |line| line.empty? || line.start_with?("-") }
+        .map { |path| File.expand_path(path, @root) }.select { |path| File.directory?(path) }.uniq
     end
 
     # ---- health -----------------------------------------------------------
 
     # Why this ownership record cannot serve a compile now, or nil.
     def unusable_reason(state)
-      return "the compile server is not running" unless state
+      return NOT_RUNNING_REASON unless state
       unless state["ready"]
         # A start that died half way must not block the server for the rest of the session.
         patience = timeout_setting("HXRUBY_SERVER_START_TIMEOUT", DEFAULT_START_TIMEOUT) + timeout_setting("HXRUBY_SERVER_PROBE_TIMEOUT", DEFAULT_PROBE_TIMEOUT) + 5
@@ -497,7 +620,7 @@ module HXRuby
 
       config = config_digest
       if state["config_digest"] != config || state["digest"] != full_digest(config, state.fetch("launcher").merge("resolved_args" => state.fetch("resolved_args")), state["haxe_version"])
-        return "the build configuration, the Haxe toolchain or the compiler sources changed"
+        return CHANGED_REASON
       end
       return "the compile server process #{state['pid']} is gone" unless owned?(state)
       return "the compile server did not answer the health probe" unless probe(state)
@@ -527,6 +650,13 @@ module HXRuby
     def launch
       config = config_digest
       launcher = resolve_launcher
+      # `haxelib path` can take a second; it runs while the server starts.
+      libraries = Thread.new do
+        haxelib_classpaths(launcher)
+      rescue StandardError
+        []
+      end
+      libraries.report_on_exception = false
       port = TCPServer.open("127.0.0.1", 0) { |probe_socket| probe_socket.addr[1] }
       FileUtils.mkdir_p(@state_dir)
       log = File.join(@state_dir, "compile-server-#{@name}.log")
@@ -554,6 +684,8 @@ module HXRuby
       raise "the new server did not answer the health probe" unless status&.zero?
 
       state["haxe_version"] = output.strip
+      launcher["library_classpaths"] = libraries.value
+      state["launcher"]["library_classpaths"] = launcher["library_classpaths"]
       state["digest"] = full_digest(config, launcher, state["haxe_version"])
       state["ready"] = true
       write_state(state)

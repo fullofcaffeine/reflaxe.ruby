@@ -116,8 +116,9 @@ The packaged RailsHx development scheduler has a deterministic no-sleep gate:
 npm run test:development-watcher
 ```
 
-It owns HXML/classpath discovery, idle polls, target selection, debounce,
-failure recovery, and duplicate-initial-build suppression. See
+It owns HXML/classpath discovery, idle polls, target selection from the Haxe
+dependency dumps, debounce, failure recovery, and duplicate-initial-build
+suppression. See
 [RailsHx Development Loop](railshx-development-loop.md).
 
 The watcher's managed Haxe compile server has its own lifecycle gate, which
