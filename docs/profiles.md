@@ -581,9 +581,11 @@ Use `portable` intentionally for shared-library and std-parity builds:
 
 `reflaxe_ruby_namespace_root=<Module>` and `reflaxe_ruby_prune_type_shells`
 change where pure Ruby output declares its constants and which empty type
-shells it writes. They apply to both profiles in the same way and do not
-change profile semantics. See
-[Output Namespace](getting-started.md#output-namespace).
+shells it writes. `reflaxe_ruby_prune_reflection_metadata` leaves out the
+class reflection metadata that no reachable code reads. They apply to both
+profiles in the same way and do not change profile semantics. See
+[Output Namespace](getting-started.md#output-namespace) and
+[Reflection Metadata](getting-started.md#reflection-metadata).
 
 ## Optimization Is Orthogonal
 
@@ -594,7 +596,6 @@ Examples of acceptable future defines:
 ```bash
 -D reflaxe_ruby_opt=yjit_friendly
 -D ruby_frozen_string_literals
--D ruby_no_reflection_metadata
 -D ruby_allocation_low
 ```
 

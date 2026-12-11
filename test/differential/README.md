@@ -22,6 +22,7 @@ npm run test:differential                               # all fixtures, 3 at a t
 npm run test:differential -- --fixture loop_do_while    # one fixture (repeatable)
 npm run test:differential -- --jobs 6 --verbose
 npm run test:differential -- -D reflaxe_ruby_namespace_root=Hx -D reflaxe_ruby_prune_type_shells
+npm run test:differential -- -D reflaxe_ruby_prune_reflection_metadata
 ```
 
 `-D NAME` or `-D NAME=VALUE` (repeatable) adds a define to the Ruby compiles

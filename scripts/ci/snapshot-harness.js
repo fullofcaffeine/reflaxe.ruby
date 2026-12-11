@@ -101,6 +101,25 @@ const cases = [
     ],
   },
   {
+    // Opt-in reflection metadata (docs/getting-started.md, "Reflection
+    // Metadata"): no code that can run reads `__hx_name` or `__hx_fields`,
+    // so no class declares them, std classes included; the enum keeps its
+    // metadata. The source is a differential fixture, so the same program is
+    // also run against the Haxe interpreter, with and without the define.
+    name: "reflection_metadata_pruned",
+    sourceRoot: "test/differential/reflection_metadata_unused",
+    defines: ["reflaxe_ruby_prune_reflection_metadata"],
+    files: ["main.rb", "point.rb", "point3.rb", "shape.rb", "std.rb", "token.rb"],
+  },
+  {
+    // The same define on a program that passes a Dynamic value to
+    // Std.string: every class keeps its metadata, as in default output.
+    name: "reflection_metadata_kept",
+    sourceRoot: "test/differential/anon_to_string",
+    defines: ["reflaxe_ruby_prune_reflection_metadata"],
+    files: ["base.rb", "main.rb", "sub.rb"],
+  },
+  {
     // Opt-in private variables (docs/getting-started.md, "Private Variables"):
     // `protected attr_accessor` for each private instance variable, the
     // unchanged `self.x`/`other.x` accesses inside instance methods of the
