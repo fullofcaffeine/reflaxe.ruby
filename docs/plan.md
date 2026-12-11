@@ -140,8 +140,10 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    by 2027-03-31 and move the release toolchain to Node 24 before 2027-04-30;
    schedule both no later than February 2027. Qualify the next Rails line
    (`9rea.3`).
-10. **Runtime and std `haxe_ruby-d4ue` (P2).** Non-ASCII indexing (`d4ue.3`),
-    hot-path scaffolding (`d4ue.4`), typed typedef reads (`d4ue.7`).
+10. **Runtime and std `haxe_ruby-d4ue` (P2).** Character loops over non-ASCII
+    text (`d4ue.3`) and hot-path scaffolding (`d4ue.4`) are done. Next: typed
+    typedef reads (`d4ue.7`), position reads outside character loops
+    (`d4ue.11`).
 11. **Migration adoption `haxe_ruby-w7fn` (P2).** `zsf.8` to `zsf.10` in
     dependency order, then `w7fn.1`.
 

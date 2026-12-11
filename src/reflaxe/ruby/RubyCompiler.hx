@@ -53,6 +53,7 @@ import reflaxe.ruby.compiler.RubyKernelCallLowering;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.compiler.RubyLoopLowering;
+import reflaxe.ruby.compiler.RubyStringLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyOperators.binopToRuby;
 import reflaxe.ruby.compiler.RubyOperators.unopToRuby;
@@ -286,6 +287,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		localNameScope = null;
 		RubyStringConcatSemantics.reset();
 		RubyDynamicValueSemantics.reset();
+		RubyStringLoopLowering.reset();
 		RubyMemberNames.reset();
 		RubyNaming.resetMemo();
 		RubyRequireCollector.reset();
@@ -2167,15 +2169,17 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyValueTailLowering.block(exprs, valueTail, compileStatementList);
 	}
 
-	/** The entry points RubyArrayLoopLowering calls back. **/
+	/** The entry points RubyArrayLoopLowering and RubyStringLoopLowering call back. **/
 	static final arrayLoops = RubyArrayLoopLowering.lowerer(isArrayExpr, localName, compileExpr, compileStatementList);
+
+	static final stringLoops = RubyStringLoopLowering.lowerer(localName, allocateSyntheticLocalName, compileStatementList);
 
 	static function compileStatementList(exprs:Array<TypedExpr>):Array<RubyStatement> {
 		var out = new Array<RubyStatement>();
 		for (index in 0...exprs.length) {
 			RubyStringConcatSemantics.declare(exprs, index);
 			RubyDynamicValueSemantics.declare(exprs[index]);
-			var loop = RubyArrayLoopLowering.statement(exprs, index, arrayLoops);
+			var loop = RubyArrayLoopLowering.statement(exprs, index, arrayLoops) ?? RubyStringLoopLowering.statement(exprs, index, stringLoops);
 			// `var a; a = x;` needs no `a = nil` line (RubyLocalDeclarations); the name is still reserved here.
 			var skipped = loop == null ? RubyLocalDeclarations.overwrittenBeforeUse(exprs, index) : null;
 			if (skipped != null) {
@@ -2192,18 +2196,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function normalizeRubyStatements(statements:Array<RubyStatement>):Array<RubyStatement> {
-		var out = [for (statement in statements) if (!isRubyNoopStatement(statement)) statement];
+		var out = [for (statement in statements) if (!statement.match(RubyNoop)) statement];
 		if (out.length == 0) {
 			out.push(RubyNilStatement());
 		}
 		return out;
-	}
-
-	static function isRubyNoopStatement(statement:RubyStatement):Bool {
-		return switch (statement) {
-			case RubyNoop: true;
-			case _: false;
-		}
 	}
 
 	static function compileStatement(expr:TypedExpr):RubyStatement {

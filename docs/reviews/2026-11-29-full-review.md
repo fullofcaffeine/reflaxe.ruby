@@ -154,7 +154,7 @@ Correction: the elixir exponential early-return-chain bug (46c495aa6) does
 | --- | --- | --- | --- | --- |
 | RT-3 / RT-4 / RT-9 / SIB-3 | P1 | `charAt`/`charCodeAt`/`substr` walk the string from the start on every call (charAt loop: 6.8s at n=1e4). StringBuf lowers to `b = b + x`. EReg `split`/`map` are superlinear. `examples/rubyhx_cli` takes 58s on a 20KB file. | Executed (coordinator read `core.rb:142-199`) | `d4ue.1` |
 | COR-12 / RT-6 / RT-2 | P0 | `split(" ")` uses Ruby's whitespace mode; `Math.pow(2,-1)` returns a Rational; values near 0/±1 are snapped; `Std.int(NaN)` raises; `Sys.*` used as a function value does nothing. | Executed | `d4ue.2` |
-| RT-3 (non-ASCII) | P2 | Multibyte strings stay quadratic because Ruby's `String#[]` is O(n) on UTF-8. | Executed | `d4ue.3` |
+| RT-3 (non-ASCII) | P2 | Multibyte strings stay quadratic because Ruby's `String#[]` is O(n) on UTF-8. Update (2026-12-11): character loops `for (i in 0...s.length)` now lower to `each_char` (100k two-byte characters 1.6 s to 10 ms); other position reads stay quadratic (`d4ue.11`). | Executed | `d4ue.3`, `d4ue.11` |
 | RT-10 / SIB-7 | P2 | Hot-path scaffolding: a block per loop iteration, `reflect_field` for typed fields, `push(...).length` in statement position. | Executed | `d4ue.4` |
 
 Linear and healthy: Array push, index write, shift and unshift, StringMap, enum
