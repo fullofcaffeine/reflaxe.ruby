@@ -36,14 +36,20 @@ bytes each time; the CPU-time ratio covers that.
 
 ## Text outside ASCII
 
-For text with non-ASCII characters, the runtime uses Ruby's `String#[]`
-instead of a walk in Ruby code. Ruby still counts
-characters from the start of a UTF-8 string, in C, so the time for these loops
-still grows with the square of the size, with a constant about 100 times
-smaller than before. The check therefore limits only the object count for the
-`wide` cases, and prints their time ratio for information.
+The `for (i in 0...text.length)` loops of the fixture compile to
+`text.each_char` (`RubyStringLoopLowering`), so they are linear for every text,
+and the check limits the time of the `wide` cases too.
+
+The `indexed` cases read by position in a loop of another shape, so each read
+calls the runtime helper. For non-ASCII text the helper uses Ruby's
+`String#[]`, not a walk in Ruby code. Ruby still counts characters from the
+start of a UTF-8 string, in C, so the time of `charCodeAt wide indexed` grows
+with the square of the size, with a constant about 100 times smaller than the
+old walk. The check limits only its object count, and prints its time ratio
+for information. `charCodeAt ascii indexed` keeps the time limit: the helper
+reads ASCII text by byte.
 
 Text with characters outside the Basic Multilingual Plane (for example emoji)
-takes the same path: every position is a code point
+takes the same paths: every position is a code point
 (`docs/string-index-units.md`), so there is no UTF-16 walk and no per-String
 cache.

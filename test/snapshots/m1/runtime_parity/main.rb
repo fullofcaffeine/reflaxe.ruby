@@ -48,13 +48,9 @@ class Main
       codes = 0
       rebuilt = ""
       pieces = 0
-      g = 0
-      g1 = subject.length
-      while (g < g1)
-        i = g
-        g = (g + 1)
-        codes = (codes + HXRuby.string_char_code_at(subject, i))
-        rebuilt = (rebuilt + HXRuby.string_char_at(subject, i))
+      subject.each_char.with_index do |char, i|
+        codes = (codes + char.ord)
+        rebuilt = (rebuilt + char)
         pieces = (pieces + HXRuby.string_substr(subject, i, 2).length)
       end
       puts(HXRuby.stringify(((((((("chars " + HXRuby.stringify(subject.length)) + " ") + HXRuby.stringify(codes)) + " ") + HXRuby.stringify((rebuilt == subject))) + " ") + HXRuby.stringify(pieces))))

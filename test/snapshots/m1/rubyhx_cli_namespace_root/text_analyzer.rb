@@ -18,12 +18,8 @@ module Acme
           return 0
         end
         lines = 1
-        g = 0
-        g1 = source.length
-        while (g < g1)
-          index = g
-          g = (g + 1)
-          if (HXRuby.string_char_at(source, index) == "\n")
+        source.each_char do |char|
+          if (char == "\n")
             lines = (lines + 1)
           end
         end
@@ -32,12 +28,7 @@ module Acme
       def self.count_words(source)
         words = 0
         inside_word = false
-        g = 0
-        g1 = source.length
-        while (g < g1)
-          index = g
-          g = (g + 1)
-          character = HXRuby.string_char_at(source, index)
+        source.each_char do |character|
           whitespace = ((((character == " ") || (character == "\t")) || (character == "\n")) || (character == "\r"))
           if ((!whitespace) && (!inside_word))
             words = (words + 1)

@@ -573,7 +573,8 @@ class RubySpecialCalls {
 			case ["StringTools", "urlDecode"]:
 				RubyStringLowering.urlDecode(host.compileParam(params, 0));
 			case ["StringTools", "fastCodeAt"]:
-				host.hxrubyCall(RubyRuntimeHelper.StringToolsFastCodeAt, [host.compileParam(params, 0), host.compileParam(params, 1)]);
+				var loopRead = RubyStringLoopLowering.read("fastCodeAt", params[0], params.slice(1));
+				loopRead ?? host.hxrubyCall(RubyRuntimeHelper.StringToolsFastCodeAt, [host.compileParam(params, 0), host.compileParam(params, 1)]);
 			case ["StringTools", "isEof"]:
 				host.hxrubyCall(RubyRuntimeHelper.StringToolsIsEof, [host.compileParam(params, 0)]);
 			case ["StringTools", "iterator"]:
@@ -766,8 +767,9 @@ class RubySpecialCalls {
 
 	function compileStringCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
+			// A character read in a loop that `RubyStringLoopLowering` lowers is its block parameter.
 			case TField(target, access) if (host.isStringExpr(target) || isStringFieldAccess(access)):
-				switch (fieldAccessRawName(access)) {
+				RubyStringLoopLowering.read(fieldAccessRawName(access), target, params) ?? switch (fieldAccessRawName(access)) {
 					case "substr" if (params.length == 1):
 						host.hxrubyCall(RubyRuntimeHelper.StringSubstr, [host.compileExpr(target), host.compileParam(params, 0)]);
 					case "substr" if (params.length == 2):

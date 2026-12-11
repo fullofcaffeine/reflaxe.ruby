@@ -31,6 +31,10 @@ At this slice:
   Array or over a `@:rubyEnumerable` extern: `array.each do |x| ... end`, and
   `array.map { |x| value }` for a loop that only collects one value for each
   element.
+- `RubyStringLoopLowering.hx` owns the Ruby block form of a Haxe loop that
+  reads a String one character at a time: `text.each_char do |char| ... end`
+  for `for (i in 0...text.length)` with `text.charAt(i)` or
+  `text.charCodeAt(i)` reads.
 - `RubyValueTailLowering.hx` owns the value of a used block, `switch` arm, or
   `try`/`catch` body that ends in a postfix `++`/`--`: it lowers that step in
   value position, so the body yields the value from before the update.
@@ -270,12 +274,43 @@ named in the message changes. The `array_loop_block_form` differential fixture
 owns the behaviour, and the `core_semantics` `LoopCaptureCases` and
 `todoapp_rails` `users_controller.rb` snapshots own the generated shape.
 
-A range loop keeps its counter, but not a block for each pass. Haxe starts the
-body of `for (i in a...b)` with `var i = g++`, and the Array key-value loop
-assigns `key = current++`. A postfix step in value position needs a block
-(`i = (g).tap { g = g + 1 }`). In statement position nothing runs between the
-copy and the step, so `RubyPostfixStepCopy` emits `i = g` and then
-`g = (g + 1)`, when the stepped value is a plain local and the target is
+A range loop over the characters of a String is the one range that becomes a
+block. `for (i in 0...text.length)` reaches the compiler as `var _g = 0; var
+_g1 = text.length; while (_g < _g1) { var i = _g++; ... }`. When `text` is a
+local and the body reads `text.charAt(i)`, `text.substr(i, 1)`,
+`text.charCodeAt(i)`, or `StringTools.fastCodeAt(text, i)`,
+`RubyStringLoopLowering` emits one pass of `each_char`, and each read becomes
+the block parameter or its `ord`:
+
+```ruby
+source.each_char do |character|
+  whitespace = ((((character == " ") || (character == "\t")) || (character == "\n")) || (character == "\r"))
+end
+subject.each_char.with_index do |char, i|
+  codes = (codes + char.ord)
+end
+```
+
+Ruby finds character `i` of non-ASCII UTF-8 text by counting from its start,
+so the counter loop took time in proportion to the square of the length; the
+block takes linear time (`docs/string-index-units.md`, "Performance"). The
+block form needs a body that assigns neither `text` nor `i`, a `text` that no
+closure captures, and no use of the counter or the length copy. `i` is then in
+range at every read, so the read equals the character that `each_char`
+yields, and `break`, `next`, `return`, and the scope of each pass follow the
+Array rules above. Any other read, such as `text.charAt(i + 1)`, keeps the
+runtime helper. `RubySpecialCalls` asks `RubyStringLoopLowering.read` for each
+String read while the loop body is lowered. The `string_char_loop_block_form`
+differential fixture owns the behaviour, the `rubyhx_cli_namespace_root`
+`text_analyzer.rb` and `runtime_parity` snapshots own the generated shape, and
+`npm run test:runtime-scaling` owns the linear growth.
+
+Every other range loop keeps its counter, but not a block for each pass.
+Haxe starts the body of `for (i in a...b)` with `var i = g++`, and the Array
+key-value loop assigns `key = current++`. A postfix step in value position
+needs a block (`i = (g).tap { g = g + 1 }`). In statement position nothing
+runs between the copy and the step, so `RubyPostfixStepCopy` emits `i = g` and
+then `g = (g + 1)`, when the stepped value is a plain local and the target is
 another local. `x = x++` keeps the block form, because it keeps the old value
 of `x`. In the same way, an `Array.push` whose value is discarded is Ruby's
 `push` alone; only a used value reads `.length`. The `range_loop_postfix_copy`

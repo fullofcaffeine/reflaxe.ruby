@@ -105,8 +105,10 @@ What the decision costs:
   each target, and it is the same difference that the interpreter and the
   Python target have. See "When a program needs UTF-16 code units".
 - Ruby finds character `i` of a non-ASCII UTF-8 String by counting from its
-  start, so a character loop over long non-ASCII text is not linear. The same
-  was true before for text without characters above U+FFFF. See "Performance".
+  start, so one read by position is not constant time. The compiler lowers the
+  usual character loop, `for (i in 0...s.length)`, to `s.each_char`, which is
+  linear; other reads by position on long non-ASCII text are not. See
+  "Performance".
 
 Bytes and grapheme clusters were not candidates. A byte position can split a
 character. A grapheme (`"🇧🇷"` is one, with two code points) has no single
@@ -153,6 +155,12 @@ positions (`"abc"[-1]` is `"c"` in Ruby and `""` for `charAt`), on an empty
 search text, and on the `split` rules, not because of the unit. A function
 value such as `var f = StringTools.fastCodeAt` calls the same helper as a
 direct call.
+
+In a loop `for (i in 0...s.length)` over a local `s`, the reads `s.charAt(i)`,
+`s.substr(i, 1)`, `s.charCodeAt(i)`, and `StringTools.fastCodeAt(s, i)` do not
+call a helper: the loop becomes `s.each_char do |char|` and each read is `char`
+or `char.ord`. `i` is always in range there, so the helper rules for other
+positions do not apply. See "Performance".
 
 ### The `utf16` define
 
@@ -251,11 +259,64 @@ to the runtime helpers in the loops
 - ASCII text is read by byte, in constant time for each call, as before.
 - Text with a character above U+FFFF was walked in Ruby code on every call. It
   now takes the same C path as other non-ASCII text.
-- Non-ASCII text is still not linear: Ruby counts characters from the start of
-  a UTF-8 String for each `s[i]`. `haxe_ruby-d4ue.3` tracks an index for long
-  non-ASCII strings. That work no longer needs a UTF-16 mapping.
+- One read by position on non-ASCII text is not constant time: Ruby counts
+  characters from the start of a UTF-8 String for each `s[i]`.
 
-`npm run test:runtime-scaling` limits the growth of the character loops.
+### Character loops
+
+A loop that reads every character by position therefore took time in
+proportion to the square of the length of non-ASCII text. The compiler now
+lowers the usual shape to one pass of `each_char`
+(`src/reflaxe/ruby/compiler/RubyStringLoopLowering.hx`):
+
+```haxe
+for (i in 0...text.length) {
+	total += text.charCodeAt(i);
+}
+```
+
+```ruby
+text.each_char do |char|
+  total = (total + char.ord)
+end
+```
+
+`s.charAt(i)` and `s.substr(i, 1)` become `char`; `s.charCodeAt(i)` and
+`StringTools.fastCodeAt(s, i)` (also `unsafeCodeAt`) become `char.ord`. A body
+that also reads `i` gets `each_char.with_index do |char, i|`, and a body that
+starts with `var c = s.charAt(i)` names the parameter `c`. The loop keeps its
+`while` form, and its reads keep the helpers, when the body assigns `s` or `i`,
+when a closure captures `s`, when the loop does not start at 0, or when the body
+has no such read. The results are the same in both forms, also for text that
+is not valid UTF-8: `each_char` yields what `s[i]` gives at each position, and
+`ord` raises at the same read. `RubyStringLoopLowering` lists the conditions.
+
+CPU time on the same machine, best of 5 runs, for
+`for (i in 0...s.length) total += s.charCodeAt(i)` (the `charAt` and
+`fastCodeAt` loops have the same curve):
+
+| Input | 10,000 characters before | now | 100,000 characters before | now |
+| --- | --- | --- | --- | --- |
+| ASCII (`ab`) | 1.35 ms | 0.90 ms | 13.4 ms | 10.4 ms |
+| Two-byte characters (`éя`) | 17.7 ms | 1.04 ms | 1631 ms | 10.6 ms |
+| Every second character is `😀` | 25.4 ms | 1.01 ms | 2274 ms | 10.3 ms |
+
+Ten times the text took 92 times as long before for non-ASCII text, and takes
+10 times as long now. The `charAt` loop on ASCII text went from 25.5 ms to
+14.7 ms for 100,000 characters, because `each_char` replaces one helper call
+for each character.
+
+Other reads by position on long non-ASCII text, such as a parser that keeps
+its own position, still count from the start of the String. The runtime has no
+index or cache for them, on purpose. A Ruby String can change in place, and
+Ruby has no cheap way to see that it changed, so a cache keyed on the String
+would bring back the rule "do not change a cached String in place" that this
+decision removed. Generated Strings are not frozen, so a cache of frozen
+Strings only would rarely apply. A shared cache would also need care with the
+threads of a Rails server and would keep the last String and its index alive.
+
+`npm run test:runtime-scaling` limits the growth of the character loops, and
+of a loop that reads by position through the helpers.
 
 ## Tests
 
@@ -268,6 +329,11 @@ to the runtime helpers in the loops
 - `test/runtime/hxruby_test.rb`: the runtime helpers against a plain code
   point walk for ASCII, Basic Multilingual Plane, and other text, at negative
   and out-of-range positions; and that all helpers agree on one position.
+- `test/differential/string_char_loop_block_form`: the character loops that
+  become `each_char`, and the nearby loops that keep the `while` form, on
+  ASCII, Basic Multilingual Plane, other, combining, and empty text.
+- `test/runtime/hxruby_test.rb`: `each_char` yields what the helpers read at
+  each position, also for binary text and text that is not valid UTF-8.
 - `test/runtime_scaling`: growth of character loops and `StringBuf` appends.
 - `examples/shared_domain`: the explicit UTF-16 count, equal on Ruby and
   JavaScript.

@@ -1008,6 +1008,31 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal text.length, HXRuby.string_split(text, "").length
   end
 
+  # The compiler lowers `for (i in 0...text.length)` with character reads to
+  # `text.each_char` (RubyStringLoopLowering). That is exact only if, at every
+  # position in range, `each_char` yields what the helpers read, also for the
+  # binary and broken text that the interpreter oracle cannot make.
+  def test_each_char_yields_what_the_helpers_read_in_range
+    subjects = string_access_subjects + ["\xC3\xA9\xFFa".b, (+"a\xFFb").force_encoding(Encoding::UTF_8)]
+    subjects.each do |subject|
+      visited = 0
+      subject.each_char.with_index do |char, index|
+        visited += 1
+        assert_equal HXRuby.string_char_at(subject, index), char
+        assert_equal HXRuby.string_substr(subject, index, 1), char
+        if char.valid_encoding?
+          assert_equal HXRuby.string_char_code_at(subject, index), char.ord
+          assert_equal HXRuby.string_tools_fast_code_at(subject, index), char.ord
+        else
+          # A broken character raises from `ord` in both forms, at the same read.
+          assert_raises(ArgumentError) { HXRuby.string_char_code_at(subject, index) }
+          assert_raises(ArgumentError) { char.ord }
+        end
+      end
+      assert_equal subject.length, visited, "each_char of #{subject[0, 12].inspect} (#{subject.bytesize} bytes)"
+    end
+  end
+
   # Binary bytes that are not valid UTF-8 are read as bytes.
   def test_string_access_reads_binary_strings_by_byte
     bytes = "\xC3\xA9\xFF".b
