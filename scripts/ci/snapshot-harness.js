@@ -23,7 +23,7 @@ const cases = [
     files: ["main.rb"],
   },
   { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "hx_loader.rb", "run.rb"] },
-  { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "main.rb", "hx_loader.rb", "run.rb"] },
+  { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "shape.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   {
     // Catch-order, native-error and rethrow shapes. These cases were in

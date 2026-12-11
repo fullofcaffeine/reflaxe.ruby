@@ -52,8 +52,7 @@ module Services
     def self.describe(found)
       return case found.__hx_index
       when 0
-        g = found.v
-        quantity = g
+        quantity = found.v
         ("large:" + HXRuby.stringify(quantity))
       when 1
         "none"

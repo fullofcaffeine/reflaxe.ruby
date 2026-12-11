@@ -13,7 +13,12 @@
 // Ruby output: Ruby `case` statements. An enum switch compares the
 // constructor's position: `case color.__hx_index` with `when 0`, `when 1`,
 // `when 2`. The position follows declaration order, so reordering the
-// constructors changes these numbers.
+// constructors changes these numbers. Ruby jumps to an integer `when` in one
+// step, and a null subject fails as it does on other Haxe targets; a `when`
+// per constructor class would test each class in turn and send null to the
+// `else` branch. The arguments of a matched constructor
+// are read straight into the pattern variables (`radius = shape.radius`); an
+// argument that no pattern of the switch uses is not read.
 // A switch on a class value compares the class itself: Ruby `when String`
 // would test instance-of, so the output is `case` / `when (type == String)`.
 enum Color {
@@ -22,12 +27,26 @@ enum Color {
 	Blue;
 }
 
+// A constructor with arguments: the pattern names each argument it uses.
+enum Shape {
+	Circle(radius:Float);
+	Rect(width:Float, height:Float);
+}
+
 class Main {
 	static function typeLabel(type:Class<Dynamic>):String {
 		return switch (type) {
 			case String: "string";
 			case Array: "array";
 			default: "other";
+		}
+	}
+
+	static function describe(shape:Shape):String {
+		return switch (shape) {
+			case Circle(radius): "circle of radius " + radius;
+			case Rect(width, height) if (width == height): "square of side " + width;
+			case Rect(width, _): "rectangle of width " + width;
 		}
 	}
 
@@ -51,6 +70,10 @@ class Main {
 			case Blue:
 				Sys.println("blue");
 		}
+
+		Sys.println(describe(Circle(2)));
+		Sys.println(describe(Rect(3, 3)));
+		Sys.println(describe(Rect(4, 1)));
 
 		Sys.println(typeLabel(String));
 		Sys.println(typeLabel(Type.getClass([1])));

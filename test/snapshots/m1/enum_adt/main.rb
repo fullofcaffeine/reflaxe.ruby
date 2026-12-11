@@ -19,12 +19,10 @@ class Main
     when 0
       "none"
     when 1
-      g = maybe.value
-      value = g
+      value = maybe.value
       ("some " + HXRuby.stringify((value + 1)))
     when 2
-      g__hx1 = maybe.value
-      value__hx1 = g__hx1
+      value__hx1 = maybe.value
       if (value__hx1 == nil)
         "optional, empty"
       else

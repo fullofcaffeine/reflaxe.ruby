@@ -47,6 +47,7 @@ import reflaxe.ruby.compiler.RubyCallablePlan;
 import reflaxe.ruby.compiler.RubyCallablePlan.RubyCallableLoweringPlan;
 import reflaxe.ruby.compiler.RubyDefaultArguments;
 import reflaxe.ruby.compiler.RubyDynamicValueSemantics;
+import reflaxe.ruby.compiler.RubyEnumParameterBindings;
 import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
@@ -2176,6 +2177,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				localName(skipped);
 				continue;
 			}
+			// An enum argument temporary takes its pattern variable's local; an unread one is left out.
+			if (loop == null && RubyEnumParameterBindings.declare(exprs, index, localName, currentLocalNames().names)) {
+				continue;
+			}
 			out.push(loop ?? compileStatement(exprs[index]));
 		}
 		return normalizeRubyStatements(out);
@@ -2222,7 +2227,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					markCapturedSelfAlias(v);
 					return RubyNoop;
 				}
-				return RubyAssign(RubyLocal(localName(v)), init == null ? RubyNil : compileExpr(init));
+				return RubyEnumParameterBindings.assign(RubyLocal(localName(v)), init == null ? RubyNil : compileExpr(init));
 			// Portable haxe.ds.Vector grows its Array-backed storage with an
 			// intentionally untyped `array.length = size`. Haxe permits that internal
 			// fallback operation, but Ruby exposes no Array#length= method. Reuse the
@@ -2365,7 +2370,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TContinue:
 				RubyNext;
 			case TEnumParameter(enumExpr, field, index):
-				var paramName = enumParameterFieldName(field, index);
+				var paramName = RubyEnumParameterBindings.fieldName(field, index);
 				paramName == null ? RubyNil : RubyMember(compileExpr(enumExpr), paramName);
 			case TEnumIndex(enumExpr):
 				RubyMember(compileExpr(enumExpr), "__hx_index");
@@ -8444,15 +8449,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return rubyNativeName(enumType.meta) ?? rubyConstantPath(enumType.pack, enumType.name);
 	}
 
-	static function enumParameterFieldName(field:haxe.macro.Type.EnumField, index:Int):Null<String> {
-		return switch (TypeTools.follow(field.type)) {
-			case TFun(args, _) if (index >= 0 && index < args.length):
-				RubyNaming.toLocalName(args[index].name);
-			case _:
-				null;
-		}
-	}
-
 	/**
 		The `app/<root>` directory that owns a Rails-native class, or null.
 		`RailsArtifactNamespace` turns the packages below it into the Rails namespace.
@@ -8943,11 +8939,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return {names: [], nextByBase: [], capturedSelfAliases: []};
 	}
 
-	static function localName(v:TVar):String {
+	/** The local name scope of the code being lowered, created on first use. **/
+	static function currentLocalNames():LocalNameScope {
 		if (localNameScope == null) {
 			localNameScope = newLocalNameScope();
 		}
-		var existing = localNameScope.names.get(v.id);
+		return localNameScope;
+	}
+
+	static function localName(v:TVar):String {
+		var existing = currentLocalNames().names.get(v.id);
 		if (existing != null) {
 			return existing;
 		}
@@ -8961,19 +8962,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	/** Reserves a Ruby-owned local such as a required keyword binding. **/
 	static function reserveLocalName(name:String):Void {
-		if (localNameScope == null) {
-			localNameScope = newLocalNameScope();
-		}
-		if (!localNameScope.nextByBase.exists(name)) {
+		if (!currentLocalNames().nextByBase.exists(name)) {
 			localNameScope.nextByBase.set(name, 1);
 		}
 	}
 
 	/** Allocates a meaningful compiler local while sharing Haxe collision rules. **/
 	static function allocateSyntheticLocalName(base:String):String {
-		if (localNameScope == null) {
-			localNameScope = newLocalNameScope();
-		}
+		currentLocalNames();
 		var normalized = RubyNaming.toLocalName(base);
 		var next = localNameScope.nextByBase.exists(normalized) ? localNameScope.nextByBase.get(normalized) : 0;
 		localNameScope.nextByBase.set(normalized, next + 1);
@@ -8981,10 +8977,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function markCapturedSelfAlias(v:TVar):Void {
-		if (localNameScope == null) {
-			localNameScope = newLocalNameScope();
-		}
-		localNameScope.capturedSelfAliases.set(v.id, true);
+		currentLocalNames().capturedSelfAliases.set(v.id, true);
 	}
 
 	static function isCapturedSelfAlias(v:TVar):Bool {

@@ -54,7 +54,17 @@ At this slice:
 - `RubySwitchLowering.hx` owns the `RubyCase` for a typed `switch`. A `switch`
   that compares class or enum type values becomes a `case` without a subject
   and with `subject == Type` conditions, because Ruby `when Type` tests
-  instance-of and not the type itself.
+  instance-of and not the type itself. An enum `switch` keeps the integer
+  dispatch `case value.__hx_index` / `when 0`: Ruby jumps to an integer `when`
+  in one step, and a null subject still fails, where a `when` per constructor
+  class would test each class in turn and send null to the `else` branch.
+- `RubyEnumParameterBindings.hx` names the locals that hold enum constructor
+  arguments. Haxe's pattern matcher reads each argument into a temporary and
+  copies it into the pattern variable (`var _g = s.radius; var radius = _g;`).
+  The temporary takes the pattern variable's Ruby local when both hold the
+  same value wherever either is read, so the arm reads `radius = s.radius`,
+  and an extraction that nothing reads is left out. Only names change; the
+  typed AST and the order of evaluation stay as Haxe typed them.
 - `RubyReferenceLowering.hx` is an 85-line, one-way service for already-resolved
   Ruby constant paths, members, method references, and the few compiler-owned
   static-value recipes that share those forms.
