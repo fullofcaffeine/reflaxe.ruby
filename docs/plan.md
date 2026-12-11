@@ -122,8 +122,9 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    done. Next: `Dynamic` in app-facing std (`fj0j.8`).
 6. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The uncoupled slices
    (`0yfx.1`) are extracted, the controller lifecycle last, and special calls
-   go through a dispatch table (`0yfx.3`). Next are declaration AST nodes
-   (`0yfx.2`) and template peepholes (`0yfx.4`).
+   go through a dispatch table (`0yfx.3`). Declaration AST nodes and
+   once-per-file validation (`0yfx.2`) are done. Next are template peepholes
+   (`0yfx.4`) and the remaining raw declaration sites (`0yfx.8`).
 7. **Generated Ruby shape `haxe_ruby-xq5l` (P1-P2).** The namespace root and
    usage-gated shells ship behind defines (`xq5l.1`, done in v1.34.0); making
    them the default needs a major release (`xq5l.17`). Opt-in protected

@@ -352,12 +352,13 @@ section times do not overlap. Each section is inside one or two phases.
 | `macro.rails_model` | `rails.macros.ModelMacro.build`, once for each model | `program_typing` |
 | `type.<kind>` | All work on one type that Reflaxe visits, by kind: `rails.model`, `rails.controller`, `rails.template`, `rails.migration`, `rails.routes`, `rails.test`, `rails.other`, `class.app`, `class.std`, `enum.app`, `enum.std`, `typedef`, `abstract`. `std` means a source file under a `std` directory. | `compile_types`, `rails_std_support` |
 | `require_collector` | `RubyRequireCollector.collect`, once for each module that gets a file | `compile_types` |
-| `ast_validation` | `RubyASTValidator`, when the printer validates a file or an expression | `compile_types`, `print` |
+| `ast_validation` | `RubyASTValidator`: one read-only pass for each printed file, which also checks the subtrees that print-reembed sites embedded since the previous file, and a last check after the final file | `compile_types`, `print`, `rails_std_support` |
 
 The counters are `expressionsLowered` (calls of the expression lowering entry),
 `specialCallLookups` and `specialCallClaims` (calls that asked the special-call
-table for a matcher, and how many a matcher claimed), `printFileCalls` and
-`printedCharacters`. The script adds the output files and bytes on disk.
+table for a matcher, and how many a matcher claimed), `printFileCalls` (files
+and embedded statement lists) and `printedCharacters`. The script adds the
+output files and bytes on disk.
 
 ### How to read the numbers
 
