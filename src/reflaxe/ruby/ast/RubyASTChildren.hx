@@ -24,6 +24,12 @@ enum RubyStatementChildRole {
 	decision here before generic validation, walking, or later analyses can
 	silently treat the new structure as a leaf. Raw Ruby nodes are intentionally
 	opaque leaves because the compiler has no authority to inspect their text.
+
+	The schema has two forms. `map*Immediate` rebuilds a node from mapped
+	children, for transforms. `walk*Immediate` visits the same children in the
+	same order with the same roles and allocates nothing, for read-only passes
+	such as `RubyASTValidator`. `RubyASTChildrenTestMain` checks, for every
+	constructor, that the two forms report the same children.
 **/
 class RubyASTChildren {
 	/** Maps each immediate statement child of a file in declaration context. **/
@@ -36,10 +42,7 @@ class RubyASTChildren {
 
 	/** Visits each immediate file statement in declaration context. **/
 	public static function walkFileImmediate(file:RubyFile, visitStatement:(RubyStatement, RubyStatementChildRole) -> Void):Void {
-		mapFileImmediate(file, (statement, role) -> {
-			visitStatement(statement, role);
-			return statement;
-		});
+		walkStatements(file.statements, DeclarationBody, visitStatement);
 	}
 
 	/**
@@ -52,7 +55,8 @@ class RubyASTChildren {
 	public static function mapStatementImmediate(statement:RubyStatement, mapExpr:RubyExpr->RubyExpr,
 			mapStatement:(RubyStatement, RubyStatementChildRole) -> RubyStatement):RubyStatement {
 		return switch (statement) {
-			case RubyNoop | RubyComment(_) | RubyRawStatement(_):
+			case RubyNoop | RubyComment(_) | RubyRawStatement(_) | RubyAttributeDecl(_, _, _) | RubyVisibilityDecl(_, _) | RubyModuleMixinDecl(_, _) |
+				RubyRequireDecl(_, _):
 				statement;
 			case RubyStatementSequence(body):
 				RubyStatementSequence(mapStatements(body, ExecutableBody, mapStatement));
@@ -62,8 +66,12 @@ class RubyASTChildren {
 				RubyClassDecl(name, mapStatements(body, DeclarationBody, mapStatement));
 			case RubyClassDeclWithSuper(name, superclass, body):
 				RubyClassDeclWithSuper(name, superclass, mapStatements(body, DeclarationBody, mapStatement));
+			case RubySingletonClassDecl(body):
+				RubySingletonClassDecl(mapStatements(body, DeclarationBody, mapStatement));
 			case RubyMethodDecl(name, args, body):
 				RubyMethodDecl(name, mapMethodParameters(args, mapExpr), mapStatements(body, ExecutableBody, mapStatement));
+			case RubySingletonMethodDecl(name, args, body):
+				RubySingletonMethodDecl(name, mapMethodParameters(args, mapExpr), mapStatements(body, ExecutableBody, mapStatement));
 			case RubyExprStatement(expr):
 				RubyExprStatement(mapExpr(expr));
 			case RubyAssign(target, value):
@@ -86,12 +94,48 @@ class RubyASTChildren {
 		}
 	}
 
+	/** Visits exactly the immediate AST children of one statement, in mapping order, without rebuilding it. **/
+	public static function walkStatementImmediate(statement:RubyStatement, visitExpr:RubyExpr->Void,
+			visitStatement:(RubyStatement, RubyStatementChildRole) -> Void):Void {
+		switch (statement) {
+			case RubyNoop | RubyComment(_) | RubyRawStatement(_) | RubyAttributeDecl(_, _, _) | RubyVisibilityDecl(_, _) | RubyModuleMixinDecl(_, _) |
+				RubyRequireDecl(_, _):
+			case RubyStatementSequence(body):
+				walkStatements(body, ExecutableBody, visitStatement);
+			case RubyModuleDecl(_, body) | RubyClassDecl(_, body) | RubyClassDeclWithSuper(_, _, body) | RubySingletonClassDecl(body):
+				walkStatements(body, DeclarationBody, visitStatement);
+			case RubyMethodDecl(_, args, body) | RubySingletonMethodDecl(_, args, body):
+				walkMethodParameters(args, visitExpr);
+				walkStatements(body, ExecutableBody, visitStatement);
+			case RubyExprStatement(expr) | RubyAssignIfNil(_, expr) | RubyBreakUnless(expr):
+				visitExpr(expr);
+			case RubyAssign(target, value):
+				visitExpr(target);
+				visitExpr(value);
+			case RubyReturn(value):
+				if (value != null) {
+					visitExpr(value);
+				}
+			case RubyIfStmt(cond, thenBody, elseBody):
+				visitExpr(cond);
+				walkStatements(thenBody, ExecutableBody, visitStatement);
+				walkStatements(elseBody, ExecutableBody, visitStatement);
+			case RubyWhileStmt(cond, body):
+				visitExpr(cond);
+				walkStatements(body, ExecutableBody, visitStatement);
+			case RubyDoWhileStmt(cond, body):
+				// The body runs before the condition, so it is visited first.
+				walkStatements(body, ExecutableBody, visitStatement);
+				visitExpr(cond);
+		}
+	}
+
 	/** Rebuilds exactly the immediate AST children of one expression. **/
 	public static function mapExprImmediate(expr:RubyExpr, mapExpr:RubyExpr->RubyExpr,
 			mapStatement:(RubyStatement, RubyStatementChildRole) -> RubyStatement):RubyExpr {
 		return switch (expr) {
-			case RubyNil | RubyBool(_) | RubyInt(_) | RubyFloat(_) | RubyString(_) | RubySymbol(_) | RubyRegexp(_) | RubyLocal(_) | RubyConstantPath(_) |
-				RubyBreak | RubyNext | RubyRawExpr(_):
+			case RubyNil | RubyBool(_) | RubyInt(_) | RubyFloat(_) | RubyString(_) | RubySymbol(_) | RubyRegexp(_) | RubyLocal(_) | RubyInstanceVariable(_) |
+				RubyConstantPath(_) | RubyBreak | RubyNext | RubyRawExpr(_):
 				expr;
 			case RubyArray(values):
 				RubyArray(mapExprs(values, mapExpr));
@@ -131,6 +175,71 @@ class RubyASTChildren {
 				RubyRuntimeCall(use, mapExprs(args, mapExpr));
 			case RubyRaise(exception):
 				RubyRaise(exception == null ? null : mapExpr(exception));
+		}
+	}
+
+	/** Visits exactly the immediate AST children of one expression, in mapping order, without rebuilding it. **/
+	public static function walkExprImmediate(expr:RubyExpr, visitExpr:RubyExpr->Void, visitStatement:(RubyStatement, RubyStatementChildRole) -> Void):Void {
+		switch (expr) {
+			case RubyNil | RubyBool(_) | RubyInt(_) | RubyFloat(_) | RubyString(_) | RubySymbol(_) | RubyRegexp(_) | RubyLocal(_) | RubyInstanceVariable(_) |
+				RubyConstantPath(_) | RubyBreak | RubyNext | RubyRawExpr(_):
+			case RubyArray(values) | RubyYield(values) | RubyRuntimeCall(_, values):
+				walkExprs(values, visitExpr);
+			case RubyHash(fields) | RubySymbolHash(fields):
+				if (fields != null) {
+					for (field in fields) {
+						visitExpr(field.value);
+					}
+				}
+			case RubyIndex(left, right) | RubyBinary(_, left, right):
+				visitExpr(left);
+				visitExpr(right);
+			case RubyMember(value, _) | RubyUnary(_, value):
+				visitExpr(value);
+			case RubyConditional(cond, thenExpr, elseExpr):
+				visitExpr(cond);
+				visitExpr(thenExpr);
+				visitExpr(elseExpr);
+			case RubyBegin(body) | RubyLambda(_, body):
+				walkStatements(body, ExecutableBody, visitStatement);
+			case RubyBeginRescue(body, rescues):
+				walkStatements(body, ExecutableBody, visitStatement);
+				if (rescues != null) {
+					for (rescue in rescues) {
+						walkStatements(rescue.body, ExecutableBody, visitStatement);
+					}
+				}
+			case RubyCallableLambda(args, body):
+				walkMethodParameters(args, visitExpr);
+				walkStatements(body, ExecutableBody, visitStatement);
+			case RubyCall(receiver, _, args):
+				if (receiver != null) {
+					visitExpr(receiver);
+				}
+				walkExprs(args, visitExpr);
+			case RubyCallableCall(receiver, _, args, block):
+				if (receiver != null) {
+					visitExpr(receiver);
+				}
+				walkCallArguments(args, visitExpr);
+				if (block != null) {
+					walkStatements(block.body, ExecutableBody, visitStatement);
+				}
+			case RubyCase(scrutinee, branches, defaultBody):
+				if (scrutinee != null) {
+					visitExpr(scrutinee);
+				}
+				if (branches != null) {
+					for (branch in branches) {
+						walkExprs(branch.values, visitExpr);
+						walkStatements(branch.body, ExecutableBody, visitStatement);
+					}
+				}
+				walkStatements(defaultBody, ExecutableBody, visitStatement);
+			case RubyRaise(exception):
+				if (exception != null) {
+					visitExpr(exception);
+				}
 		}
 	}
 
@@ -192,29 +301,6 @@ class RubyASTChildren {
 		};
 	}
 
-	/** Visits each immediate child in the same deterministic order used by mapping. **/
-	public static function walkStatementImmediate(statement:RubyStatement, visitExpr:RubyExpr->Void,
-			visitStatement:(RubyStatement, RubyStatementChildRole) -> Void):Void {
-		mapStatementImmediate(statement, expr -> {
-			visitExpr(expr);
-			return expr;
-		}, (child, role) -> {
-			visitStatement(child, role);
-			return child;
-		});
-	}
-
-	/** Visits each immediate child in the same deterministic order used by mapping. **/
-	public static function walkExprImmediate(expr:RubyExpr, visitExpr:RubyExpr->Void, visitStatement:(RubyStatement, RubyStatementChildRole) -> Void):Void {
-		mapExprImmediate(expr, child -> {
-			visitExpr(child);
-			return child;
-		}, (statement, role) -> {
-			visitStatement(statement, role);
-			return statement;
-		});
-	}
-
 	/** Walks a complete file preorder, including nested expressions and statements. **/
 	public static function walkFilePre(file:RubyFile, visitStatement:(RubyStatement, RubyStatementChildRole) -> Void, visitExpr:RubyExpr->Void):Void {
 		if (file == null || file.statements == null) {
@@ -236,6 +322,49 @@ class RubyASTChildren {
 		visitExpr(expr);
 		walkExprImmediate(expr, child -> walkExprPre(child, visitExpr, visitStatement),
 			(statement, role) -> walkStatementPre(statement, role, visitStatement, visitExpr));
+	}
+
+	static function walkExprs(values:Null<Array<RubyExpr>>, visitExpr:RubyExpr->Void):Void {
+		if (values != null) {
+			for (value in values) {
+				visitExpr(value);
+			}
+		}
+	}
+
+	static function walkStatements(statements:Null<Array<RubyStatement>>, role:RubyStatementChildRole,
+			visitStatement:(RubyStatement, RubyStatementChildRole) -> Void):Void {
+		if (statements != null) {
+			for (statement in statements) {
+				visitStatement(statement, role);
+			}
+		}
+	}
+
+	static function walkMethodParameters(parameters:Null<Array<RubyMethodParameter>>, visitExpr:RubyExpr->Void):Void {
+		if (parameters == null) {
+			return;
+		}
+		for (parameter in parameters) {
+			switch (parameter) {
+				case RubyRequiredParameter(_) | RubyRestParameter(_) | RubyRequiredKeywordParameter(_) | RubyKeywordRestParameter(_) | RubyBlockParameter(_):
+				case RubyOptionalParameter(_, defaultValue) | RubyOptionalKeywordParameter(_, defaultValue):
+					visitExpr(defaultValue);
+			}
+		}
+	}
+
+	static function walkCallArguments(arguments:Null<Array<RubyCallArgument>>, visitExpr:RubyExpr->Void):Void {
+		if (arguments == null) {
+			return;
+		}
+		for (argument in arguments) {
+			switch (argument) {
+				case RubyPositionalArgument(value) | RubySplatArgument(value) | RubyKeywordArgument(_, value) | RubyKeywordSplatArgument(value) |
+					RubyBlockPassArgument(value):
+					visitExpr(value);
+			}
+		}
 	}
 
 	static function mapExprs(values:Array<RubyExpr>, mapExpr:RubyExpr->RubyExpr):Array<RubyExpr> {

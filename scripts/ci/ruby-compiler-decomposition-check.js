@@ -29,8 +29,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 9108;
-const MAX_ROOT_FUNCTIONS = 551;
+const MAX_ROOT_LINES = 9061;
+const MAX_ROOT_FUNCTIONS = 550;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This

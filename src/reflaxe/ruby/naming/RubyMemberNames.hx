@@ -6,6 +6,9 @@ import haxe.macro.Expr.Position;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.FieldAccess;
+import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyAST.RubyHashField;
+import reflaxe.ruby.ast.RubyAST.RubyStatement;
 
 private typedef MemberNameError = {
 	var message:String;
@@ -378,32 +381,35 @@ class RubyMemberNames {
 	}
 
 	/**
-		Ruby source for `def self.__hx_ruby_names`, appended to the class's
-		reflection metadata, or "" when every member of `classType` has the name
-		the runtime conversion computes. Keys are Haxe names and values are Ruby
-		names, sorted for stable output.
+		The `def self.__hx_ruby_names` declaration that follows the class's
+		reflection metadata, or nothing when every member of `classType` has the
+		name the runtime conversion computes. Keys are Haxe names and values are
+		Ruby names, sorted for stable output.
 	**/
-	public static function reflectionMetadata(classType:ClassType, quote:String->String):String {
+	public static function reflectionMetadata(classType:ClassType):Array<RubyStatement> {
 		if (classType.isExtern) {
-			return "";
+			return [];
 		}
 		var names = namesOf(classType);
-		var instance = tableLiteral(names.reflectedInstance, quote);
-		var statics = tableLiteral(names.reflectedStatics, quote);
-		if (instance == "{}" && statics == "{}") {
-			return "";
+		var instance = table(names.reflectedInstance);
+		var statics = table(names.reflectedStatics);
+		if (instance.length == 0 && statics.length == 0) {
+			return [];
 		}
-		return "\n# Members whose Ruby name is not the default for their Haxe name; HXRuby reflection reads this.\ndef self.__hx_ruby_names()\n  {instance: "
-			+ instance
-			+ ", static: "
-			+ statics
-			+ "}\nend";
+		var tables = RubySymbolHash([
+			{key: "instance", value: RubyHash(instance)},
+			{key: "static", value: RubyHash(statics)}
+		]);
+		return [
+			RubyComment("Members whose Ruby name is not the default for their Haxe name; HXRuby reflection reads this."),
+			RubySingletonMethodDecl("__hx_ruby_names", [], [RubyExprStatement(tables)])
+		];
 	}
 
-	static function tableLiteral(table:Map<String, String>, quote:String->String):String {
-		var keys = [for (key in table.keys()) key];
+	static function table(names:Map<String, String>):Array<RubyHashField> {
+		var keys = [for (key in names.keys()) key];
 		keys.sort(Reflect.compare);
-		return "{" + [for (key in keys) quote(key) + " => " + quote(table.get(key))].join(", ") + "}";
+		return [for (key in keys) {key: key, value: RubyString(names.get(key))}];
 	}
 
 	static function namesOf(classType:ClassType):ClassMemberNames {

@@ -1,15 +1,17 @@
 package reflaxe.ruby.ast;
 
-import reflaxe.ruby.ast.RubyAST.RubyFile;
-import reflaxe.ruby.ast.RubyAST.RubyBlock;
-import reflaxe.ruby.ast.RubyAST.RubyCaseBranch;
-import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
-import reflaxe.ruby.ast.RubyAST.RubyExpr;
-import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
-import reflaxe.ruby.ast.RubyAST.RubyRescueClause;
-import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
+/**
+	The only owner of Ruby punctuation, precedence, escaping, and indentation.
+
+	`printFile` and `printExpr` validate their tree first. The compiler's
+	print-reembed sites use `printEmbeddedExpr` and `printEmbeddedStatements`
+	instead: their text goes into a raw node, so the subtree is queued and
+	`RubyASTValidator` checks it once, with the next file it validates
+	(`validateEmbedded` checks what remains after the last file).
+**/
 class RubyASTPrinter {
 	static final RUBY_BINARY_OPERATOR_METHODS = [
 		"<=>", "==", "===", "!=", "=~", "!~", "+", "-", "*", "/", "%", "**", "<<", ">>", "&", "|", "^", "<", "<=", ">", ">="
@@ -19,8 +21,39 @@ class RubyASTPrinter {
 		var validation = RubyStageTimes.enter(RubyStageSection.AstValidation);
 		RubyASTValidator.validateFile(file);
 		RubyStageTimes.leave(validation);
+		return renderFile(file.statements);
+	}
+
+	/**
+		Prints statements that the caller embeds in raw Ruby text, as the lines
+		of a file without its final empty line. A print-reembed site: the
+		statements are validated with the next file, as top-level statements.
+	**/
+	public static function printEmbeddedStatements(statements:Array<RubyStatement>):Array<String> {
+		RubyASTValidator.deferStatements(statements);
+		var lines = renderFile(statements).split("\n");
+		if (lines.length > 0 && lines[lines.length - 1] == "") {
+			lines.pop();
+		}
+		return lines;
+	}
+
+	/** Prints an expression that the caller embeds in raw Ruby text. A print-reembed site: the expression is validated with the next file. **/
+	public static function printEmbeddedExpr(expr:RubyExpr):String {
+		RubyASTValidator.deferExpr(expr);
+		return renderExpr(expr);
+	}
+
+	/** Validates the embedded subtrees that no file validation has checked yet; the compiler calls it after the last file is printed. **/
+	public static function validateEmbedded():Void {
+		var validation = RubyStageTimes.enter(RubyStageSection.AstValidation);
+		RubyASTValidator.validatePending();
+		RubyStageTimes.leave(validation);
+	}
+
+	static function renderFile(statements:Array<RubyStatement>):String {
 		var lines = new Array<String>();
-		for (statement in file.statements) {
+		for (statement in statements) {
 			writeStatement(lines, statement, 0);
 		}
 		if (lines.length == 0 || lines[lines.length - 1] != "") {
@@ -59,11 +92,36 @@ class RubyASTPrinter {
 				lines.push(indent + "class " + name + " < " + superclass);
 				writeBody(lines, body, indentLevel + 1);
 				lines.push(indent + "end");
-			case RubyMethodDecl(name, args, body):
-				var printedArgs = args == null ? "" : [for (arg in args) printMethodParameter(arg)].join(", ");
-				lines.push(indent + "def " + name + "(" + printedArgs + ")");
+			case RubySingletonClassDecl(body):
+				lines.push(indent + "class << self");
 				writeBody(lines, body, indentLevel + 1);
 				lines.push(indent + "end");
+			case RubyMethodDecl(name, args, body):
+				lines.push(indent + "def " + name + "(" + printMethodParameters(args) + ")");
+				writeBody(lines, body, indentLevel + 1);
+				lines.push(indent + "end");
+			case RubySingletonMethodDecl(name, args, body):
+				lines.push(indent + "def self." + name + "(" + printMethodParameters(args) + ")");
+				writeBody(lines, body, indentLevel + 1);
+				lines.push(indent + "end");
+			case RubyAttributeDecl(kind, name, visibility):
+				var macroName = switch (kind) {
+					case RubyAttrAccessor: "attr_accessor";
+					case RubyAttrReader: "attr_reader";
+					case RubyAttrWriter: "attr_writer";
+				}
+				lines.push(indent + (visibility == RubyProtectedMember ? "protected " : "") + macroName + " :" + name);
+			case RubyVisibilityDecl(visibility, name):
+				lines.push(indent + (visibility == RubyProtectedMember ? "protected" : "public") + " :" + name);
+			case RubyModuleMixinDecl(kind, module):
+				var keyword = switch (kind) {
+					case RubyIncludeModule: "include";
+					case RubyPrependModule: "prepend";
+					case RubyExtendModule: "extend";
+				}
+				lines.push(indent + keyword + " " + module);
+			case RubyRequireDecl(kind, path):
+				lines.push(indent + (kind == RubyRequireRelativePath ? "require_relative " : "require ") + quoteRubyString(path));
 			case RubyExprStatement(expr):
 				for (line in splitCodeLines(printStatementExpr(expr))) {
 					lines.push(indent + line);
@@ -139,6 +197,7 @@ class RubyASTPrinter {
 			case RubySymbol(value): rubySymbol(value);
 			case RubyRegexp(source): "/" + source + "/";
 			case RubyLocal(name): name;
+			case RubyInstanceVariable(name): "@" + name;
 			case RubyConstantPath(path): path;
 			case RubyArray(values): "[" + [for (value in values) renderExpr(value)].join(", ") + "]";
 			case RubyHash(fields): "{" + [
@@ -171,6 +230,8 @@ class RubyASTPrinter {
 					printBinaryOperatorCall(receiver, name, args[0]);
 				} else if (receiver != null && isRubyWriterName(name) && args != null && args.length == 1) {
 					"(" + printWriterAssignment(receiver, name, args[0]) + ")";
+				} else if (receiver != null && name == "[]=" && args != null && args.length == 2) {
+					"(" + printIndexAssignment(receiver, args[0], args[1]) + ")";
 				} else {
 					receiver == null ? name + "(" + printedArgs + ")" : renderExpr(receiver) + "." + name + "(" + printedArgs + ")";
 				}
@@ -190,6 +251,10 @@ class RubyASTPrinter {
 			case RubyNext: "(next)";
 			case RubyRawExpr(code): code;
 		}
+	}
+
+	static function printMethodParameters(parameters:Null<Array<RubyMethodParameter>>):String {
+		return parameters == null ? "" : [for (parameter in parameters) printMethodParameter(parameter)].join(", ");
 	}
 
 	static function printMethodParameter(parameter:RubyMethodParameter):String {
@@ -214,12 +279,19 @@ class RubyASTPrinter {
 				"next";
 			case RubyCall(receiver, name, args) if (receiver != null && isRubyWriterName(name) && args != null && args.length == 1):
 				printWriterAssignment(receiver, name, args[0]);
+			case RubyCall(receiver, "[]=", args) if (receiver != null && args != null && args.length == 2):
+				printIndexAssignment(receiver, args[0], args[1]);
 			case _: renderExpr(expr);
 		}
 	}
 
 	static function printWriterAssignment(receiver:RubyExpr, name:String, value:RubyExpr):String {
 		return renderExpr(receiver) + "." + name.substr(0, name.length - 1) + " = " + renderExpr(value);
+	}
+
+	/** `receiver.[]=(index, value)`, the call that Ruby's index assignment makes, in its assignment form. **/
+	static function printIndexAssignment(receiver:RubyExpr, index:RubyExpr, value:RubyExpr):String {
+		return renderExpr(receiver) + "[" + renderExpr(index) + "] = " + renderExpr(value);
 	}
 
 	static function printCallArgument(argument:RubyCallArgument):String {
@@ -307,7 +379,7 @@ class RubyASTPrinter {
 	}
 
 	static function printCallableLambda(args:Array<RubyMethodParameter>, body:Array<RubyStatement>):String {
-		var printedArgs = args == null ? "" : [for (arg in args) printMethodParameter(arg)].join(", ");
+		var printedArgs = printMethodParameters(args);
 		if (body != null && body.length == 1) {
 			switch (body[0]) {
 				case RubyExprStatement(RubyRaise(_) | RubyBreak | RubyNext):
