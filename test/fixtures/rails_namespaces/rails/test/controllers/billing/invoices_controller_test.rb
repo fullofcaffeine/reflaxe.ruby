@@ -24,6 +24,14 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_select "section.invoice-form-page form[action=?]", billing_invoices_path
   end
 
+  # `paramId` is private in Haxe, so the compiler emits it as a private Ruby
+  # method, and Rails' action list leaves it out. The `@:native("new")` method
+  # is public and stays the `new` action.
+  test "the private Haxe helper is not an action" do
+    assert_equal %w[create index new settle], Billing::InvoicesController.action_methods.to_a.sort
+    assert_includes Billing::InvoicesController.private_instance_methods(false), :param_id
+  end
+
   test "settle enqueues the namespaced job by its constant name" do
     invoice = Billing::Invoice.create!(number: "A-1")
 

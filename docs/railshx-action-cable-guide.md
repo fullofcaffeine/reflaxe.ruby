@@ -86,6 +86,43 @@ end
 The exact temporary variable names may differ, but the important contract is the
 same: Rails owns channel runtime behavior.
 
+### Actions And Private Methods
+
+A client can `perform` every public instance method of a channel: ActionCable
+runs any name in the channel's `action_methods`, and needs no route. Declare
+the actions that clients may call `public`, and declare helpers without
+`public`. The compiler emits each private Haxe instance method below one Ruby
+`private` line, so ActionCable refuses a client `perform` of it and logs
+`Unable to process TodosChannel#reply`:
+
+```ruby
+class TodosChannel < ActionCable::Channel::Base
+  def ping()
+    self.reply({"title" => "pong", "completed" => false})
+  end
+  private
+  def reply(payload)
+    self.transmit(payload)
+  end
+end
+```
+
+Earlier releases emitted every method as public, so any subscriber could call a
+helper such as `reply` and make the server transmit a payload of its choosing
+(`haxe_ruby-fj0j.41`). `npm run test:action-cable` proves in Rails that a
+`perform` of the private helper transmits nothing.
+
+`subscribed` and `unsubscribed` are actions too when they are public, as in a
+channel from the Rails generator: a client can perform `unsubscribed` to stop
+its streams, or `subscribed` to run the subscription code again. ActionCable
+calls both callbacks without a receiver, so they also work when they are
+private: declare them without `public` to keep them out of the action list.
+
+ActionCable connections are not changed. ActionCable calls `connect` and
+`disconnect` only when `respond_to?` is true, which it is not for a private
+method, so a connection keeps its methods public. No client can call a
+connection method by name.
+
 ## Type Safety
 
 `SubscriptionParam<T>` keeps channel params typed at the Haxe boundary. A

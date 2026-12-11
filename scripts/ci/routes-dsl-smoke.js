@@ -240,6 +240,57 @@ expectInvalidRouteDslFailure("missing action", [
   "",
 ], "missing controller action");
 
+// A private Haxe method is a private Ruby method, which Rails never runs as an
+// action, so a typed route to it fails at compile time (RHX2024).
+const guardedControllerFile = {
+  "controllers/GuardedController.hx": [
+    "package controllers;",
+    "",
+    "@:railsController",
+    "class GuardedController extends rails.action_controller.Base {",
+    "\tstatic final lifecycle = [];",
+    "",
+    "\tpublic function index():Void {",
+    "\t\trequireAdmin();",
+    "\t}",
+    "",
+    "\tfunction requireAdmin():Void {}",
+    "}",
+    "",
+  ],
+};
+
+expectInvalidRouteDslFailure("private action", [
+  "package routes;",
+  "",
+  "import controllers.GuardedController;",
+  "import rails.macros.RoutesDsl.*;",
+  "",
+  "@:railsRoutes",
+  "class AppRoutes {",
+  "\tstatic final routes = {",
+  "\t\tget(\"guarded\", to(GuardedController, requireAdmin));",
+  "\t};",
+  "}",
+  "",
+], "[RHX2024] to names GuardedController.requireAdmin as a controller action, but the method is private.", guardedControllerFile);
+
+expectInvalidRouteDslFailure("private only action", [
+  "package routes;",
+  "",
+  "import controllers.GuardedController;",
+  "import models.Post;",
+  "import rails.macros.RoutesDsl.*;",
+  "",
+  "@:railsRoutes",
+  "class AppRoutes {",
+  "\tstatic final routes = {",
+  "\t\tresources(Post, GuardedController, {only: [index, requireAdmin]});",
+  "\t};",
+  "}",
+  "",
+], "[RHX2024] resources only names GuardedController.requireAdmin as a controller action, but the method is private.", guardedControllerFile);
+
 expectInvalidRouteDslFailure("invalid only action", [
   "package routes;",
   "",
@@ -1255,11 +1306,14 @@ function writeCommonTypes(baseDir) {
   ].join("\n"));
 }
 
-function expectInvalidRouteDslFailure(name, appRoutesLines, expectedError) {
+function expectInvalidRouteDslFailure(name, appRoutesLines, expectedError, extraFiles = {}) {
   rmSync(invalidSourceDir, { force: true, recursive: true });
   rmSync(invalidOutputDir, { force: true, recursive: true });
   mkdirSync(join(invalidSourceDir, "routes"), { recursive: true });
   writeCommonTypes(invalidSourceDir);
+  for (const [relativePath, lines] of Object.entries(extraFiles)) {
+    writeFileSync(join(invalidSourceDir, relativePath), lines.join("\n"));
+  }
   writeFileSync(join(invalidSourceDir, "InvalidRouteDslMain.hx"), [
     "import routes.AppRoutes;",
     "",

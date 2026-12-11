@@ -147,7 +147,7 @@ const previewRuby = readFileSync(join(outputDir, "test", "mailers", "previews", 
 for (const expected of [
   /class UserMailerPreview < ActionMailer::Preview/,
   /def welcome\(\)/,
-  /UserMailer\.with\(email: "preview@example.test", name: "Preview Ada", message: "Previewed through typed RailsHx params\."\)\.welcome_from_params\(\)/,
+  /UserMailer\.with\(email: "preview@example.test", name: self\.preview_name\(\), message: "Previewed through typed RailsHx params\."\)\.welcome_from_params\(\)/,
 ]) {
   if (!expected.test(previewRuby)) {
     console.error(`ActionMailer preview output missing expected line: ${expected}`);
@@ -279,7 +279,7 @@ for (const [main, expectedError] of [
   ["InvalidPreviewStaticMain", "@:railsMailerPreview methods must be instance methods so Rails can expose them as previews."],
   ["InvalidPreviewArgsMain", "@:railsMailerPreview methods must not declare parameters; build preview inputs inside the method body."],
   ["InvalidPreviewPathMain", "@:railsMailerPreview path must be a safe Rails preview path relative to test/mailers/previews."],
-  ["EmptyPreviewMain", "@:railsMailerPreview classes must define at least one instance preview method."],
+  ["EmptyPreviewMain", "@:railsMailerPreview classes must define at least one public instance preview method."],
   ["DuplicatePreviewMain", "@:railsMailerPreview emits duplicate preview file test/mailers/previews/duplicate_preview.rb"],
 ]) {
   const invalidPreview = compileActionMailer(invalidOutputDir, {
@@ -734,6 +734,17 @@ class UserMailerTest < ActiveSupport::TestCase
     assert_equal "Welcome to typed RailsHx parameterized mail", mail.subject
     assert_equal ["preview@example.test"], mail.to
     assert_includes mail.html_part.body.decoded, "Previewed through typed RailsHx params."
+    assert_includes mail.html_part.body.decoded, "Hello Preview Ada"
+  end
+
+  # A private Haxe method is a private Ruby method. Rails sends mail through a
+  # call on the mailer class, which runs any name in the action list, and lists
+  # every public preview method as a preview page.
+  test "private Haxe helpers are neither mail actions nor previews" do
+    assert_equal %w[welcome welcome_from_params], UserMailer.action_methods.to_a.sort
+    assert_not UserMailer.respond_to?(:attach_welcome_files)
+    assert_raises(NoMethodError) { UserMailer.attach_welcome_files("Ada", "Typed") }
+    assert_equal %w[welcome], UserMailerPreview.emails
   end
 end
 `);

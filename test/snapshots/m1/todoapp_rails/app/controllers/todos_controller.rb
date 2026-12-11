@@ -50,6 +50,7 @@ class TodosController < ApplicationController
     label = ((path == nil) ? "root" : path)
     self.send_data((("RailsHx file route: " + (label || "null")) + "\n"), filename: "todoapp-route.txt", type: "text/plain", disposition: "inline", status: :ok)
   end
+  private
   def render_board(user, form_todo, status)
     todos = Todo.open_for(user.id).to_a()
     chat_messages = ChatMessage.latest().to_a()
