@@ -8,7 +8,7 @@ if defined?(Rails::Generators::Base)
     class AdoptGenerator < Rails::Generators::Base
       include GeneratorSupport
 
-      desc "Adopt Rails boundaries or review one migration through a no-write compiler dry-run"
+      desc "Adopt Rails boundaries, review one migration through a no-write compiler dry-run, or transfer a reviewed migration"
       class_option :service, type: :string, desc: "Ruby constant(s) to wrap, comma-separated"
       class_option :service_source, type: :string, desc: "Ruby source file(s) to inspect for selected service signatures, comma-separated"
       class_option :rbs, type: :string, desc: "RBS file(s) to inspect for selected service signatures, comma-separated"
@@ -23,6 +23,12 @@ if defined?(Rails::Generators::Base)
       class_option :allow_dynamic, type: :boolean, default: false, desc: "Allow review-marked Dynamic fields for unsupported DB column types"
       class_option :migrations, type: :boolean, default: false, desc: "Discover migration history or dry-run one selected migration"
       class_option :dry_run, type: :boolean, default: false, desc: "Render and compile one selected migration without application writes"
+      class_option :transfer, type: :boolean, default: false, desc: "Move one reviewed migration to RailsHx ownership; needs the four values of its dry-run report"
+      class_option :recover, type: :boolean, default: false, desc: "Complete or roll back an interrupted migration ownership transfer"
+      class_option :candidate, type: :string, desc: "Candidate identity from the reviewed migration dry-run report"
+      class_option :source_sha256, type: :string, desc: "source-sha256 from the reviewed migration dry-run report"
+      class_option :haxe_sha256, type: :string, desc: "haxe-sha256 from the reviewed migration dry-run report"
+      class_option :generated_ruby_sha256, type: :string, desc: "generated-ruby-sha256 from the reviewed migration dry-run report"
       class_option :write, type: :string, desc: "Write mode for gem adoption; currently supports contracts"
       class_option :devise_hhx_views, type: :boolean, default: false, desc: "With --gem devise --write contracts, generate Devise HHX view skeletons"
       class_option :locals, type: :string, default: "", desc: "Template locals as name:Type,name:Type"
@@ -50,6 +56,12 @@ if defined?(Rails::Generators::Base)
         args << "--allow-dynamic" if hxruby_flag?(:allow_dynamic)
         args << "--migrations" if hxruby_flag?(:migrations)
         args << "--dry-run" if hxruby_flag?(:dry_run)
+        args << "--transfer" if hxruby_flag?(:transfer)
+        args << "--recover" if hxruby_flag?(:recover)
+        args += ["--candidate", hxruby_option(:candidate)] if hxruby_option(:candidate)
+        args += ["--source-sha256", hxruby_option(:source_sha256)] if hxruby_option(:source_sha256)
+        args += ["--haxe-sha256", hxruby_option(:haxe_sha256)] if hxruby_option(:haxe_sha256)
+        args += ["--generated-ruby-sha256", hxruby_option(:generated_ruby_sha256)] if hxruby_option(:generated_ruby_sha256)
         args += ["--write", hxruby_option(:write)] if hxruby_option(:write)
         args << "--devise-hhx-views" if hxruby_flag?(:devise_hhx_views)
         args += ["--locals", hxruby_option(:locals, "")] unless hxruby_option(:locals, "").to_s.empty?

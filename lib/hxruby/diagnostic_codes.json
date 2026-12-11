@@ -191,13 +191,13 @@
       "code": "RHX2020",
       "name": "output-ownership-refused",
       "origin": "compiler",
-      "summary": "The compiler refused to overwrite a Rails file that RailsHx does not own. Keep it Rails-owned, or compile once with the force define to take ownership."
+      "summary": "The compiler refused to overwrite a Rails file that RailsHx does not own. Keep it Rails-owned, or compile once with the force define to take ownership. For a Rails-owned db/migrate file the force define is deprecated: it still replaces the file but reports this code as a warning, and -D reflaxe_ruby_strict_migration_ownership makes it an error. Move such a migration through a reviewed hxruby:adopt transfer."
     },
     {
       "code": "RHX2021",
       "name": "output-ownership-check-failed",
       "origin": "compiler",
-      "summary": "The compile stopped because of one or more RHX2020 refusals. No output was written."
+      "summary": "The compile stopped before any write, because of one or more RHX2020 refusals or because a migration ownership transfer is unfinished (run hxruby:adopt --migrations --recover)."
     },
     {
       "code": "RHX2022",

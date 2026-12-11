@@ -111,6 +111,10 @@ module HXRuby
     class MigrationAdoptionDryRun
       HAXE_PACKAGE = MigrationHaxeCompiler::HAXE_PACKAGE
       HAXE_OUTPUT_PATH = "src_haxe/#{HAXE_PACKAGE}"
+      # The first comment of the rendered Haxe. An ownership transfer writes
+      # the reviewed Haxe with this one line replaced, because the line is no
+      # longer true once RailsHx owns the migration.
+      DRY_RUN_NOTICE = "// Dry-run candidate only. Rails owns the source migration until a later reviewed transfer."
 
       def initialize(application_root, compiler: nil)
         @application_root = File.expand_path(application_root)
@@ -121,18 +125,8 @@ module HXRuby
         source = MigrationSourceReader.new(@application_root).read(relative_path)
         candidate = MigrationParser.parse(source)
         haxe_source = render_haxe(candidate)
-        compiled = @compiler.compile(
-          haxe_source: haxe_source,
-          main_source: render_main(candidate),
-          candidate: candidate
-        )
-        generated_candidate = parse_generated(compiled.validated_source)
+        compiled = compile_verified(candidate, haxe_source)
         source_operations = normalized_operations(candidate)
-        generated_operations = normalized_operations(generated_candidate)
-        unless generated_operations == source_operations
-          raise MigrationAdoptionDryRunError,
-            "Migration adoption dry-run generated Ruby operations differ from the admitted source. Review is required."
-        end
 
         generated_ruby = compiled.validated_source.source
         ruby_diff = complete_file_diff(candidate.source_path, source.source, generated_ruby)
@@ -163,21 +157,23 @@ module HXRuby
         )
       end
 
-      private
+      # Compiles `haxe_source` for `candidate` in a disposable root, reparses
+      # the generated Ruby with the closed grammar, and requires the same
+      # normalized operations. The dry-run passes the Haxe it renders; the
+      # ownership transfer passes the Haxe it is about to write.
+      def compile_verified(candidate, haxe_source)
+        compiled = @compiler.compile(
+          haxe_source: haxe_source,
+          main_source: render_main(candidate),
+          candidate: candidate
+        )
+        generated_candidate = parse_generated(compiled.validated_source)
+        unless normalized_operations(generated_candidate) == normalized_operations(candidate)
+          raise MigrationAdoptionDryRunError,
+            "Migration adoption dry-run generated Ruby operations differ from the admitted source. Review is required."
+        end
 
-      # The generated file has the same relative path as the Rails source, so the
-      # parser's own message would read as a rejection of the source. Name the
-      # generated side explicitly, as the review diff does.
-      def parse_generated(validated_source)
-        MigrationParser.parse(validated_source)
-      rescue MigrationParserError => error
-        diagnostic = error.diagnostic
-        span = diagnostic.span
-        raise MigrationAdoptionDryRunError,
-          "Migration adoption dry-run generated Ruby failed the closed migration parser at " \
-            "generated/#{diagnostic.relative_path}:#{span.start_line}:#{span.start_column} " \
-            "[#{diagnostic.code}]: #{diagnostic.message} The Rails source passed the same parser, " \
-            "so the compiler output or the migration grammar needs a fix, not the application."
+        compiled
       end
 
       def render_haxe(candidate)
@@ -190,7 +186,7 @@ module HXRuby
           "import rails.migration.MigrationOperation;",
           "import rails.migration.MigrationOperation.*;",
           "",
-          "// Dry-run candidate only. Rails owns the source migration until a later reviewed transfer.",
+          DRY_RUN_NOTICE,
           "// #{candidate.comment_omission_notice}",
           "@:railsMigration({",
           "\ttimestamp: #{Common.haxe_string(candidate.timestamp)},",
@@ -207,6 +203,23 @@ module HXRuby
         end)
         lines.concat(["\t];", "}", ""])
         lines.join("\n").freeze
+      end
+
+      private
+
+      # The generated file has the same relative path as the Rails source, so the
+      # parser's own message would read as a rejection of the source. Name the
+      # generated side explicitly, as the review diff does.
+      def parse_generated(validated_source)
+        MigrationParser.parse(validated_source)
+      rescue MigrationParserError => error
+        diagnostic = error.diagnostic
+        span = diagnostic.span
+        raise MigrationAdoptionDryRunError,
+          "Migration adoption dry-run generated Ruby failed the closed migration parser at " \
+            "generated/#{diagnostic.relative_path}:#{span.start_line}:#{span.start_column} " \
+            "[#{diagnostic.code}]: #{diagnostic.message} The Rails source passed the same parser, " \
+            "so the compiler output or the migration grammar needs a fix, not the application."
       end
 
       def render_haxe_operation(operation)

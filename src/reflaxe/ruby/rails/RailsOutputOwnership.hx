@@ -54,6 +54,17 @@ private typedef ReflaxeGeneratedFiles = {
 	write. `-D railshx_force_output_ownership` is the only bypass. It is the
 	compiler counterpart of the generators' `--force`.
 
+	For a Rails-owned file under `db/migrate/` the force define is deprecated.
+	Such a migration has already run in deployed databases, and a Boolean flag
+	does not prove which bytes a person reviewed; the reviewed path is the
+	digest-bound `hxruby:adopt --migrations --transfer`
+	(docs/railshx-migration-adoption-authority.md). The define still replaces
+	the file, as in earlier 1.x releases, but reports `RHX2020` as a warning.
+	`-D reflaxe_ruby_strict_migration_ownership` makes it the `RHX2020` error.
+	While a transfer is unfinished, `.railshx/migration-transfer/` exists and
+	every compile stops before the first write: the Haxe source, the
+	migration, and the manifest can disagree until its recovery runs.
+
 	Ownership is not containment, so `enforceContainment` runs first and the
 	force define does not bypass it. Reflaxe writes and deletes with calls that
 	follow symbolic links. A link at an emitted path, or at one of its parent
@@ -72,6 +83,14 @@ class RailsOutputOwnership {
 	public static inline final FORCE_DEFINE = "railshx_force_output_ownership";
 	public static inline final MANIFEST_PATH = ".railshx/manifest.json";
 	public static inline final REFLAXE_GENERATED_LIST = "_GeneratedFiles.json";
+
+	/** Working directory of an unfinished migration ownership transfer (`lib/hxruby/generators/common.rb`). **/
+	public static inline final MIGRATION_TRANSFER_PATH = ".railshx/migration-transfer";
+
+	static inline final MIGRATION_DIRECTORY = "db/migrate/";
+
+	/** Makes the deprecated force replacement of a Rails-owned migration an error. **/
+	public static inline final STRICT_MIGRATION_OWNERSHIP_DEFINE = "reflaxe_ruby_strict_migration_ownership";
 
 	/** Manifest `source` for compiler outputs that have no narrower Rails metadata source. **/
 	public static inline final COMPILER_SOURCE = "reflaxe.ruby:compile";
@@ -122,6 +141,7 @@ class RailsOutputOwnership {
 	public static function enforce(outputRoot:String, planned:Array<RailsPlannedOutput>, force:Bool, fallbackPos:Position):String {
 		// Before the manifest is read: the manifest is itself a written path.
 		enforceContainment(outputRoot, planned, fallbackPos, [MANIFEST_PATH]);
+		enforceNoPendingMigrationTransfer(outputRoot, fallbackPos);
 		var previous = readManifest(outputRoot, fallbackPos);
 		var manifestOwned = new Map<String, Bool>();
 		for (entry in previous) {
@@ -141,13 +161,45 @@ class RailsOutputOwnership {
 				|| hasGeneratedHeader(fullPath)) {
 				continue;
 			}
-			if (force) {
+			var migration = StringTools.startsWith(entry.output, MIGRATION_DIRECTORY);
+			if (force && !migration) {
 				Context.warning("RailsHx takes ownership of existing Rails artifact " + entry.output + " because -D " + FORCE_DEFINE
 					+ " is set; its previous content is replaced.",
 					entry.pos);
 				continue;
 			}
+			if (force && !Context.defined(STRICT_MIGRATION_OWNERSHIP_DEFINE)) {
+				// Earlier 1.x releases replaced the migration here, so a build
+				// that relies on it keeps compiling. The warning names the
+				// reviewed path and the define that makes this an error.
+				Context.warning(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_OWNERSHIP_REFUSED)
+					+ "RailsHx replaces Rails-owned migration "
+					+ entry.output
+					+ " because -D "
+					+ FORCE_DEFINE
+					+
+					" is set. This is deprecated: the migration has already run in deployed databases, and the define does not prove which bytes were reviewed. "
+					+ migrationOwnershipAdvice(entry.output)
+					+ " Define "
+					+ STRICT_MIGRATION_OWNERSHIP_DEFINE
+					+ " to make this an error.",
+					entry.pos);
+				continue;
+			}
 			refused++;
+			if (migration) {
+				Context.reportError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_OWNERSHIP_REFUSED)
+					+ "RailsHx refuses to overwrite Rails-owned migration "
+					+ entry.output
+					+ ". The file exists, is not listed in "
+					+ MANIFEST_PATH
+					+ ", and has no RailsHx generated header."
+					+ (force ? " -D " + STRICT_MIGRATION_OWNERSHIP_DEFINE + " stops -D " + FORCE_DEFINE + " from replacing it." : "")
+					+ " Rename or remove the Haxe migration that emits this path, or "
+					+ migrationOwnershipAdvice(entry.output),
+					entry.pos);
+				continue;
+			}
 			Context.reportError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_OWNERSHIP_REFUSED)
 				+ "RailsHx refuses to overwrite non-owned Rails artifact "
 				+ entry.output
@@ -168,6 +220,28 @@ class RailsOutputOwnership {
 		}
 
 		return renderManifest(previous, outputs);
+	}
+
+	static function migrationOwnershipAdvice(output:String):String {
+		return "move the Rails migration to RailsHx through a reviewed transfer: bin/rails generate hxruby:adopt --migrations --from "
+			+ output
+			+ " --dry-run, then --transfer with the values of its report (see docs/railshx-migration-adoption-authority.md).";
+	}
+
+	/**
+		Stops the compile before the first write while a migration ownership
+		transfer is unfinished. A compile in that window could record or delete
+		files from a state that the transfer recovery then cannot prove.
+	**/
+	static function enforceNoPendingMigrationTransfer(outputRoot:String, pos:Position):Void {
+		var path = Path.normalize(Path.join([outputRoot, MIGRATION_TRANSFER_PATH]));
+		if (FileSystem.exists(path)) {
+			Context.fatalError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_OWNERSHIP_CHECK_FAILED)
+				+ "A migration ownership transfer is unfinished ("
+				+ MIGRATION_TRANSFER_PATH
+				+ " exists), so no output was written. Run `bin/rails generate hxruby:adopt --migrations --recover` first.",
+				pos);
+		}
 	}
 
 	/**

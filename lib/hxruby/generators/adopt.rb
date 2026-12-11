@@ -5,6 +5,7 @@ require "ripper"
 require_relative "common"
 require_relative "migration_adoption_dry_run"
 require_relative "migration_inventory"
+require_relative "migration_ownership_transfer"
 require_relative "../rbs"
 
 module HXRuby
@@ -32,6 +33,12 @@ module HXRuby
           allow_dynamic: false,
           migrations: false,
           dry_run: false,
+          transfer: false,
+          recover: false,
+          candidate: nil,
+          source_sha256: nil,
+          haxe_sha256: nil,
+          generated_ruby_sha256: nil,
           write: nil,
           locals: "",
           devise_hhx_views: false,
@@ -55,6 +62,12 @@ module HXRuby
           parser.on("--allow-dynamic") { options[:allow_dynamic] = true }
           parser.on("--migrations") { options[:migrations] = true }
           parser.on("--dry-run") { options[:dry_run] = true }
+          parser.on("--transfer") { options[:transfer] = true }
+          parser.on("--recover") { options[:recover] = true }
+          parser.on("--candidate ID") { |value| options[:candidate] = value }
+          parser.on("--source-sha256 DIGEST") { |value| options[:source_sha256] = value }
+          parser.on("--haxe-sha256 DIGEST") { |value| options[:haxe_sha256] = value }
+          parser.on("--generated-ruby-sha256 DIGEST") { |value| options[:generated_ruby_sha256] = value }
           parser.on("--write WHAT") { |value| options[:write] = value }
           parser.on("--locals FIELDS") { |value| options[:locals] = value }
           parser.on("--devise-hhx-views") { options[:devise_hhx_views] = true }
@@ -82,14 +95,18 @@ module HXRuby
         if options[:schema] && !options[:discover] && options[:schema_models].empty?
           raise Error, "--schema requires --discover or --models ModelName[,OtherModel]."
         end
+        validate_migration_transfer_options!(options)
         if options[:dry_run] && !options[:migrations]
           raise Error, "--dry-run is supported only with --migrations."
         end
         if options[:migrations] && options[:discover] && options[:dry_run]
           raise Error, "Choose one migration mode: --discover or --dry-run."
         end
-        if options[:migrations] && !options[:discover] && !options[:dry_run]
-          raise Error, "--migrations requires --discover or --dry-run."
+        if options[:migrations] && [options[:discover], options[:dry_run], options[:transfer], options[:recover]].count(true) > 1
+          raise Error, "Choose one migration mode: --discover, --dry-run, --transfer, or --recover."
+        end
+        if options[:migrations] && !options[:discover] && !options[:dry_run] && !options[:transfer] && !options[:recover]
+          raise Error, "--migrations requires --discover or --dry-run, or --transfer or --recover after a reviewed dry-run."
         end
         if options[:migrations] && options[:dry_run] && options[:from].to_s.empty?
           raise Error, "--migrations --dry-run requires --from db/migrate/<timestamp>_<name>.rb."
@@ -112,6 +129,61 @@ module HXRuby
         options
       end
 
+      TRANSFER_DIGESTS = {
+        candidate: "--candidate",
+        source_sha256: "--source-sha256",
+        haxe_sha256: "--haxe-sha256",
+        generated_ruby_sha256: "--generated-ruby-sha256",
+      }.freeze
+      TRANSFER_OPTIONS = "--output, --migrations, --from, --transfer, --candidate, --source-sha256, --haxe-sha256, and --generated-ruby-sha256"
+
+      # Ownership transfer and recovery replace Rails-owned bytes, so their
+      # options are closed. `--force` is refused by name: a Boolean flag does
+      # not prove which bytes were reviewed, and the transfer has no overwrite
+      # policy for it to relax.
+      def self.validate_migration_transfer_options!(options)
+        transfer = options[:transfer]
+        recover = options[:recover]
+        digests_given = TRANSFER_DIGESTS.keys.select { |key| options[key] }
+        if (transfer || recover) && options[:force]
+          raise Error,
+            "Generic --force cannot bypass migration ownership transfer. A transfer needs the candidate and digests " \
+              "of a reviewed dry-run, and recovery decides from its journal alone."
+        end
+        if (transfer || recover) && !options[:migrations]
+          raise Error, "--#{transfer ? "transfer" : "recover"} is supported only with --migrations."
+        end
+        if !transfer && digests_given.any?
+          flags = digests_given.map { |key| TRANSFER_DIGESTS.fetch(key) }
+          raise Error, "#{flags.join(", ")} #{flags.length == 1 ? "is" : "are"} supported only with --migrations --transfer."
+        end
+        return unless transfer || recover
+        return if [options[:discover], options[:dry_run], transfer, recover].count(true) > 1
+
+        others = options[:schema] || options[:services].any? || options[:templates].any? ||
+          options[:service_sources].any? || options[:rbs_sources].any? || options[:yard_sources].any? ||
+          options[:extension_sources].any? || options[:extension_modules].any? || options[:gems].any? ||
+          options[:schema_models].any? || options[:allow_dynamic] || options[:write] ||
+          !options[:locals].empty? || options[:devise_hhx_views] || options[:package] != "interop"
+        if recover
+          raise Error, "Migration --recover accepts only --output, --migrations, and --recover." if others || options[:from]
+          return
+        end
+
+        raise Error, "Migration --transfer accepts only #{TRANSFER_OPTIONS}." if others
+        if options[:from].to_s.empty?
+          raise Error, "--migrations --transfer requires --from db/migrate/<timestamp>_<name>.rb from the reviewed dry-run."
+        end
+        TRANSFER_DIGESTS.each do |key, flag|
+          value = options[key].to_s
+          next if value.match?(/\A[0-9a-f]{64}\z/)
+
+          label = key == :candidate ? "candidate" : flag.delete_prefix("--")
+          raise Error,
+            "--migrations --transfer requires #{flag} with the 64-character lowercase #{label} value from the reviewed dry-run report."
+        end
+      end
+
       def initialize(options)
         @output_dir = File.expand_path(options.fetch(:output))
         @package_name = checked_package_name(options.fetch(:package))
@@ -130,6 +202,14 @@ module HXRuby
         @migrations = options.fetch(:migrations)
         @migration_from = options.fetch(:from)
         @dry_run = options.fetch(:dry_run)
+        @transfer = options.fetch(:transfer)
+        @recover = options.fetch(:recover)
+        @transfer_review = {
+          candidate_id: options.fetch(:candidate),
+          source_sha256: options.fetch(:source_sha256),
+          haxe_sha256: options.fetch(:haxe_sha256),
+          generated_ruby_sha256: options.fetch(:generated_ruby_sha256),
+        }
         @write_mode = options.fetch(:write)
         @locals = parse_locals(options.fetch(:locals))
         @devise_hhx_views = options.fetch(:devise_hhx_views)
@@ -143,6 +223,8 @@ module HXRuby
         discover_schema if @discover && @schema
         discover_migrations if @discover && @migrations
         dry_run_migration if @dry_run && @migrations
+        transfer_migration if @transfer && @migrations
+        recover_migration_transfer if @recover && @migrations
         write_gem_contracts if @write_mode == "contracts"
         write_schema_models if @schema && @schema_models.any?
         @services.each { |service| write_service(service) }
@@ -260,6 +342,14 @@ module HXRuby
       def dry_run_migration
         result = MigrationAdoptionDryRun.new(@output_dir).run(@migration_from)
         puts result.report
+      end
+
+      def transfer_migration
+        puts MigrationOwnershipTransfer.new(@output_dir).run(@migration_from, **@transfer_review)
+      end
+
+      def recover_migration_transfer
+        puts MigrationTransferRecovery.new(@output_dir).run
       end
 
       def parse_locals(raw)

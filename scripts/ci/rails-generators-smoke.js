@@ -215,6 +215,27 @@ begin
   assert(forwarded.include?("--migrations"), "adopt generator did not forward migration mode")
   assert(forwarded.include?("--dry-run"), "adopt generator did not forward dry-run mode")
   assert(forwarded.include?("db/migrate/20260824000000_add_status_to_widgets.rb"), "adopt generator did not forward selected migration")
+
+  transfer = Hxruby::AdoptGenerator.new([], {
+    "migrations" => true,
+    "from" => "db/migrate/20260824000000_add_status_to_widgets.rb",
+    "transfer" => true,
+    "candidate" => "a" * 64,
+    "source_sha256" => "b" * 64,
+    "haxe_sha256" => "c" * 64,
+    "generated_ruby_sha256" => "d" * 64
+  })
+  transfer.destination_root = adopt_root
+  transfer.adopt_boundaries
+  assert(forwarded.include?("--transfer"), "adopt generator did not forward transfer mode")
+  [["--candidate", "a"], ["--source-sha256", "b"], ["--haxe-sha256", "c"], ["--generated-ruby-sha256", "d"]].each do |flag, digit|
+    assert(forwarded.each_cons(2).include?([flag, digit * 64]), "adopt generator did not forward #{flag}")
+  end
+
+  recover = Hxruby::AdoptGenerator.new([], {"migrations" => true, "recover" => true})
+  recover.destination_root = adopt_root
+  recover.adopt_boundaries
+  assert(forwarded.include?("--recover"), "adopt generator did not forward recover mode")
 ensure
   FileUtils.remove_entry(temp) if temp && File.exist?(temp)
 end

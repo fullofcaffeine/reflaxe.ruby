@@ -489,6 +489,8 @@ bin/rails generate hxruby:adopt --schema --discover
 bin/rails generate hxruby:adopt --schema --models Todo,User
 bin/rails generate hxruby:adopt --migrations --discover
 bin/rails generate hxruby:adopt --migrations --from db/migrate/20260824000000_add_status_to_widgets.rb --dry-run
+bin/rails generate hxruby:adopt --migrations --from db/migrate/20260824000000_add_status_to_widgets.rb --transfer --candidate ... --source-sha256 ... --haxe-sha256 ... --generated-ruby-sha256 ...
+bin/rails generate hxruby:adopt --migrations --recover
 bin/rails generate hxruby:adopt --template legacy/badge --locals label:String,tone:String
 bin/rails generate hxruby:adopt --service LegacyPriceFormatter --rbs sig/legacy_price_formatter.rbs
 ```
@@ -514,8 +516,13 @@ executes migration source or changes application files. New
 `hxruby:migration --timestamp ...` runs must refuse timestamps and classes
 already present under `db/migrate`.
 
-Broad schema-history inference, ownership transfer, and public migration DSL
-semantic expansion remain outside this bounded dry-run.
+A reviewed migration moves to RailsHx ownership only through `--transfer`
+with the four identity values of its dry-run report. The transfer is a
+journaled, recoverable operation that refuses `--force`; see
+[`railshx-migration-adoption-authority.md`](railshx-migration-adoption-authority.md#ownership-transfer).
+
+Broad schema-history inference and public migration DSL semantic expansion
+remain outside this bounded adoption path.
 
 ## PhoenixHx Comparison
 

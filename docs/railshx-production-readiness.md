@@ -278,7 +278,13 @@ It skips when the reference bundle is absent and is mandatory in every Rails
 runtime matrix lane. It qualifies only the `add_column :string` and named
 `add_index` catalog on SQLite; see
 [`railshx-migration-adoption-authority.md`](railshx-migration-adoption-authority.md)
-for what it does not prove.
+for what it does not prove. `npm run test:migration-ownership-transfer` owns
+the digest-bound ownership transfer: it kills the transfer at each step and
+proves that recovery leaves exactly the Rails-owned before-state or the
+completed after-state. It needs no Rails. The transfer writes the exact
+generated-Ruby bytes whose digest the dry-run reports, which are the bytes
+the parity gate runs. The compiler drift stop for a transferred migration is
+an open production gate, `haxe_ruby-w7fn.2`.
 
 Snapshot tests are the primary RailsHx compiler-output contract. A production
 surface should have committed snapshots for the generated Ruby/Rails artifacts
