@@ -18,6 +18,11 @@ const outputDir = join(root, "test", ".generated", "action_controller_params");
 const runtimeAppDir = join(root, "test", ".generated", "action_controller_params_rails");
 const invalidSourceDir = join(root, "test", ".generated", "action_controller_params_invalid_src");
 const invalidOutputDir = join(root, "test", ".generated", "action_controller_params_invalid_out");
+// test/fixtures/rails_private_actions: a controller whose private Haxe methods
+// are reached from receivers other than `self` (haxe_ruby-fj0j.41). The
+// snapshots pin its Ruby; the runtime app below runs it in Rails.
+const privateActionsSourceDir = join(root, "test", "fixtures", "rails_private_actions", "src_haxe");
+const privateActionsOutputDir = join(root, "test", ".generated", "action_controller_params_private_actions");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 
 function run(command, args, options = {}) {
@@ -373,6 +378,28 @@ if (!/missing controller action/.test(invalidLifecycleAction.stderr + invalidLif
   process.exit(1);
 }
 
+// Rails runs only public instance methods as actions, and the compiler emits a
+// private Haxe method as a private Ruby method, so an only/except option that
+// names one never matches a request (RHX2024).
+const invalidLifecyclePrivateAction = compileWithFirstAvailableReflaxe({
+  outputDir: invalidOutputDir,
+  classPath: invalidSourceDir,
+  main: "InvalidLifecyclePrivateActionMain",
+  allowFailure: true,
+});
+if (invalidLifecyclePrivateAction == null || invalidLifecyclePrivateAction.status === 0) {
+  console.error("Expected an ActionController lifecycle option naming a private method to fail.");
+  process.exit(1);
+}
+if (!/\[RHX2024\] before_action only names PrivateLifecycleActionController\.loadTenant as a controller action, but the method is private\./.test(
+  invalidLifecyclePrivateAction.stderr + invalidLifecyclePrivateAction.stdout,
+)) {
+  process.stdout.write(invalidLifecyclePrivateAction.stdout);
+  process.stderr.write(invalidLifecyclePrivateAction.stderr);
+  console.error("ActionController lifecycle option naming a private method failed for an unexpected reason.");
+  process.exit(1);
+}
+
 const invalidSkipLifecycleHandler = compileWithFirstAvailableReflaxe({
   outputDir: invalidOutputDir,
   classPath: invalidSourceDir,
@@ -450,6 +477,7 @@ if (!/RequestVariantToken|String|Cannot unify/.test(invalidRequestSetVariant.std
 checkTypedRenderOptions();
 checkTypedSessionKeys();
 
+compilePrivateActionsFixture();
 materializeRuntimeRailsApp();
 syntaxCheckRuntimeRailsApp();
 const bundleProbe = run("bundle", ["check"], { cwd: runtimeAppDir, allowFailure: true });
@@ -781,6 +809,29 @@ function compileWithFirstAvailableReflaxe(options = {}) {
   return null;
 }
 
+// The same compile as the `rails_private_actions` snapshot case, whose `Main`
+// would clash with the example's `Main` on the class path of the helper above.
+function compilePrivateActionsFixture() {
+  rmSync(privateActionsOutputDir, { force: true, recursive: true });
+  const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
+  const result = run("haxe", [
+    "-D", `ruby_output=${privateActionsOutputDir}`,
+    "-D", "reflaxe_runtime",
+    "-D", "reflaxe_ruby_strict_examples",
+    "-D", "reflaxe_ruby_rails",
+    "-cp", join(root, "src"),
+    "-cp", privateActionsSourceDir,
+    "-cp", reflaxeSrc,
+    "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro", "reflaxe.ruby.CompilerInit.Start()",
+    "-main", "Main",
+  ], { allowFailure: true });
+  if (result.status !== 0) {
+    reportHaxeFailure(result);
+    fail("The rails_private_actions fixture did not compile.");
+  }
+}
+
 function writeInvalidFixtures() {
   mkdirSync(invalidSourceDir, { recursive: true });
   writeFileSync(join(invalidSourceDir, "InvalidRenderMain.hx"), [
@@ -914,6 +965,16 @@ function writeInvalidFixtures() {
     "}",
     "",
   ].join("\n"));
+  writeFileSync(join(invalidSourceDir, "InvalidLifecyclePrivateActionMain.hx"), [
+    "import invalid_controllers.PrivateLifecycleActionController;",
+    "class InvalidLifecyclePrivateActionMain {",
+    "\tstatic function main():Void {",
+    "\t\tvar controller:PrivateLifecycleActionController = null;",
+    "\t\tSys.println(controller == null);",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
   writeFileSync(join(invalidSourceDir, "InvalidSkipLifecycleHandlerMain.hx"), [
     "import invalid_controllers.BadSkipLifecycleHandlerController;",
     "class InvalidSkipLifecycleHandlerMain {",
@@ -985,6 +1046,23 @@ function writeInvalidFixtures() {
     "}",
     "",
   ].join("\n"));
+  writeFileSync(join(invalidSourceDir, "invalid_controllers", "PrivateLifecycleActionController.hx"), [
+    "package invalid_controllers;",
+    "",
+    "import rails.macros.ControllerDsl.*;",
+    "",
+    "@:railsController",
+    "class PrivateLifecycleActionController extends rails.action_controller.Base {",
+    "\tstatic final lifecycle = {",
+    "\t\tbeforeAction(authenticateUser, {only: [index, loadTenant]});",
+    "\t}",
+    "",
+    "\tfunction authenticateUser() {}",
+    "\tfunction loadTenant() {}",
+    "\tpublic function index() {}",
+    "}",
+    "",
+  ].join("\n"));
   writeFileSync(join(invalidSourceDir, "invalid_controllers", "BadSkipLifecycleHandlerController.hx"), [
     "package invalid_controllers;",
     "",
@@ -1037,6 +1115,11 @@ function materializeRuntimeRailsApp() {
   // The Haxe-authored request tests. `rails test` runs every test/**/*_test.rb,
   // and the evidence check below requires a passing line for each of them.
   copyTree(join(outputDir, "test"), join(runtimeAppDir, "test"));
+  // The private-actions fixture: its controller joins the app, and the support
+  // class, which no autoloader owns here, is loaded by the test that uses it.
+  copyFileSync(join(privateActionsOutputDir, "app", "controllers", "reports_controller.rb"), join(runtimeAppDir, "app", "controllers", "reports_controller.rb"));
+  mkdirSync(join(runtimeAppDir, "test", "support"), { recursive: true });
+  copyFileSync(join(privateActionsOutputDir, "app", "lib", "railshx", "generated", "support", "report_labels.rb"), join(runtimeAppDir, "test", "support", "report_labels.rb"));
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.
@@ -1078,6 +1161,10 @@ Rails.application.initialize!
   post "/dynamic-permit", to: "todos#dynamic_permit"
   get "/session-visit", to: "todos#session_visit"
   get "/session-forget", to: "todos#session_forget"
+  # Routes that name private Haxe methods, as a Rails-owned routes.rb could.
+  get "/todos/load-tenant", to: "todos#load_tenant"
+  get "/reports", to: "reports#index"
+  get "/reports/summary", to: "reports#summary"
 end
 `);
 
@@ -1188,6 +1275,46 @@ class ActionControllerParamsRuntimeTest < ActionDispatch::IntegrationTest
   end
 end
 `);
+
+  writeFile("test/controllers/private_actions_runtime_test.rb", `require "test_helper"
+
+# A private Haxe method of a controller is a private Ruby method
+# (haxe_ruby-fj0j.41). Rails runs only public instance methods as actions, and
+# still calls a private method as a filter or a rescue handler.
+class PrivateActionsRuntimeTest < ActionDispatch::IntegrationTest
+  test "private filters and rescue handlers of the example are not actions" do
+    %w[authenticate_user audit_response load_tenant not_found csrf_failure].each do |name|
+      assert_not_includes TodosController.action_methods, name
+      assert_includes TodosController.private_instance_methods(false), name.to_sym
+    end
+    assert_includes TodosController.action_methods, "create"
+
+    get "/todos/load-tenant"
+    assert_response :not_found
+  end
+
+  test "a route to a private helper finds no action" do
+    assert_equal ["index"], ReportsController.action_methods.to_a
+
+    get "/reports/summary"
+    assert_response :not_found
+
+    # The action calls the private getter and helper on self.
+    get "/reports"
+    assert_response :success
+    assert_equal "Reports: ok", response.body
+  end
+
+  test "other receivers reach the private methods through __send__" do
+    load Rails.root.join("test/support/report_labels.rb").to_s
+    controller = ReportsController.new
+
+    assert_equal "ok", ReportsController.summary_of(controller)
+    assert_equal "Reports / ok", Support::ReportLabels.heading(controller)
+    assert_raises(NoMethodError) { controller.summary }
+  end
+end
+`);
 }
 
 function syntaxCheckRuntimeRailsApp() {
@@ -1198,6 +1325,9 @@ function syntaxCheckRuntimeRailsApp() {
     "config/environment.rb",
     "config/routes.rb",
     "test/controllers/action_controller_params_runtime_test.rb",
+    "test/controllers/private_actions_runtime_test.rb",
+    "app/controllers/reports_controller.rb",
+    "test/support/report_labels.rb",
     "test/generated/controllers/status_assertion_haxe_test.rb",
   ]) {
     run("ruby", ["-c", join(runtimeAppDir, file)]);

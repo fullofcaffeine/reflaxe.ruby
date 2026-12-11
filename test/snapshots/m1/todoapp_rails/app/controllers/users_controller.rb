@@ -40,6 +40,7 @@ class UsersController < ApplicationController
     end
     self.redirect_to(self.users_path(), status: :see_other)
   end
+  private
   def render_index(current_user, form_user, rejected_user, status)
     self.render(template: "users/index", locals: {users: self.users_for_index(rejected_user), current_user: current_user, form_user: form_user}, layout: "application", status: status.to_sym())
   end

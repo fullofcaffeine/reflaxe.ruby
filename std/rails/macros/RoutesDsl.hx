@@ -8,6 +8,7 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
+import reflaxe.ruby.rails.RailsDiagnosticText;
 import rails.macros.RailsDiagnosticCodes;
 
 typedef ResourceOptions = {
@@ -830,6 +831,11 @@ class RoutesDsl {
 			case FMethod(_):
 			case _:
 				Context.error(context + ' reference "$name" is not a controller method.', pos);
+		}
+		// Rails dispatches public instance methods only, and the compiler emits
+		// a private Haxe method as a private Ruby method (RailsActionVisibility).
+		if (!field.isPublic) {
+			Context.error(RailsDiagnosticText.controllerActionNotPublic(context, classType.name, name), pos);
 		}
 		if (name == "newAction" && railsActionName(classType, name) != "new") {
 			Context.error(context + ' references "newAction", which must be annotated with @:native("new") so it lowers to the Rails :new action.', pos);

@@ -47,8 +47,7 @@ class UserMailer extends rails.action_mailer.Base {
 	// - `p.email` / `p.name` / `p.message`, typed param tokens that lower to
 	//   `params[:email]`, etc. inside the generated Ruby mailer.
 	public function welcome(email:String, name:String, message:String):Void {
-		attachments().add("welcome.txt", message);
-		attachments().inlineAttachments().add("welcome.csv", AttachmentValue.content("name,message\n" + name + "," + message, {mimeType: "text/csv"}));
+		attachWelcomeFiles(name, message);
 		var locals:WelcomeEmailLocals = {
 			name: name,
 			message: message,
@@ -70,8 +69,7 @@ class UserMailer extends rails.action_mailer.Base {
 		var email = param(UserMailer.p.email);
 		var name = param(UserMailer.p.name);
 		var message = param(UserMailer.p.message);
-		attachments().add("welcome.txt", message);
-		attachments().inlineAttachments().add("welcome.csv", AttachmentValue.content("name,message\n" + name + "," + message, {mimeType: "text/csv"}));
+		attachWelcomeFiles(name, message);
 		var locals:WelcomeEmailLocals = {
 			name: name,
 			message: message,
@@ -87,5 +85,14 @@ class UserMailer extends rails.action_mailer.Base {
 		},
 			(Template.of(WelcomeEmailHtmlView) : Template<WelcomeEmailLocals>), locals, (Template.of(WelcomeEmailTextView) : Template<WelcomeEmailLocals>),
 			locals);
+	}
+
+	// A private helper shared by both actions. The compiler emits it below a
+	// Ruby `private` line, so it is not a mail action: Rails' action list
+	// leaves it out, and `UserMailer.attach_welcome_files(...)` raises
+	// NoMethodError instead of building a message from it.
+	function attachWelcomeFiles(name:String, message:String):Void {
+		attachments().add("welcome.txt", message);
+		attachments().inlineAttachments().add("welcome.csv", AttachmentValue.content("name,message\n" + name + "," + message, {mimeType: "text/csv"}));
 	}
 }

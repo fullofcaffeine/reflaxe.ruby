@@ -67,6 +67,35 @@ Ruby method that creates the mailer, so it never reaches an action named
 [`RHX2022`](diagnostic-codes.md); rename the action, and pass
 `templateName: "new"` to `mail(...)` if the template must keep that name.
 
+### Mail Actions And Private Methods
+
+Every public instance method of a mailer is a mail action: ActionMailer's
+class-level `method_missing` turns `UserMailer.name(...)` into a delivery of
+any name in the mailer's `action_methods`. Declare helpers without `public`. The
+compiler emits each private Haxe instance method below one Ruby `private`
+line, so it is not an action, and `UserMailer.attach_welcome_files(...)` raises
+`NoMethodError` instead of building a message from the helper:
+
+```ruby
+class UserMailer < ActionMailer::Base
+  def welcome(email, name, message)
+    self.attach_welcome_files(name, message)
+    ...
+  end
+  private
+  def attach_welcome_files(name, message)
+    self.attachments()["welcome.txt"] = message
+    ...
+  end
+end
+```
+
+A `@:railsMailerPreview` class follows the same rule: Rails lists each public
+instance method as a preview (`ActionMailer::Preview.emails`), and a private
+helper, which may take arguments, is not one. Earlier releases emitted every
+method as public (`haxe_ruby-fj0j.41`). `npm run test:action-mailer` checks the
+mailer's action list and the preview list in Rails.
+
 ## Typed Templates
 
 Mailer templates use the same Rails HHX path as ActionView:

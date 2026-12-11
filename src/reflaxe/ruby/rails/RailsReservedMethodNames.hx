@@ -50,8 +50,10 @@ class RailsReservedMethodNames {
 
 		Before the `@:native("new")` fix of haxe_ruby-jlqg.80 the compiler did
 		not emit such a method at all, so every call failed. Every public
-		instance method of a mailer is an action in Rails, and the compiler
-		emits every method as public, so each instance method is checked.
+		instance method of a mailer is an action in Rails. A private Haxe
+		method is a private Ruby method and no action
+		(`RailsActionVisibility`); the check still covers it, so a method does
+		not start to fail when it becomes public.
 	**/
 	public static function mailerMethods(classType:ClassType, funcFields:Array<ClassFuncData>):Array<ClassFuncData> {
 		var methods = RubyMethodFields.railsArtifactMethods(funcFields);

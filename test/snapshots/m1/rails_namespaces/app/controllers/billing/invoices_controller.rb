@@ -23,6 +23,7 @@ class Billing::InvoicesController < ApplicationController
     Billing::SettleInvoiceJob.perform_later(invoice.id)
     self.redirect_to(self.billing_invoices_path(), status: :see_other)
   end
+  private
   def param_id()
     raw = self.params()[:id]
     parsed = ((raw == nil) ? nil : HXRuby.parse_int(raw))

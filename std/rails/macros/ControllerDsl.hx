@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsDiagnosticText;
 import rails.macros.RailsDiagnosticCodes;
 #else
 import haxe.macro.Expr;
@@ -235,7 +236,8 @@ class ControllerDsl {
 
 	static function actionReference(expr:Expr, context:String):String {
 		var name = identifier(expr, context + " expects action method references, e.g. {only: [create]}.");
-		if (findInstanceMethod(name) == null) {
+		var field = findInstanceMethod(name);
+		if (field == null) {
 			Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CONTROLLER_ACTION_MISSING)
 				+ context
 				+ " references missing controller action \""
@@ -244,6 +246,10 @@ class ControllerDsl {
 				+ name
 				+ " on this controller, or correct the name.",
 				expr.pos);
+		} else if (!field.isPublic) {
+			// A private Haxe method is a private Ruby method, so it is never an
+			// action that the only/except option could match.
+			Context.error(RailsDiagnosticText.controllerActionNotPublic(context, Context.getLocalClass().get().name, name), expr.pos);
 		}
 		return name;
 	}

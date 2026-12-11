@@ -121,6 +121,60 @@ Rails creates controllers itself, so a constructor body is not emitted.
 `test/fixtures/rails_namespaces` requests such an action under
 `npm run test:rails-integration`.
 
+### Actions And Private Methods
+
+Rails runs every public instance method of a controller as an action. A route
+can name it, and so can a dynamic `:action` segment in a Rails-owned
+`config/routes.rb`. So declare the actions `public`, and declare helpers and
+filters without `public`: a Haxe method without an access modifier is private.
+The compiler emits each private Haxe instance method below one Ruby `private`
+line, as a Rails author would write it:
+
+```ruby
+class UsersController < ApplicationController
+  before_action :require_admin
+  def index()
+    self.render_index(current_user(), User.new(role: "member"), nil, "ok")
+  end
+  private
+  def render_index(current_user, form_user, rejected_user, status)
+    self.render(template: "users/index", locals: {...}, layout: "application", status: status.to_sym())
+  end
+  def require_admin()
+    ...
+  end
+end
+```
+
+Rails still calls a private method as a filter (`before_action`,
+`after_action`, `around_action`, `skip_before_action`), as a `rescue_from`
+handler, and through `helper_method`. The `self.render_index(...)` call works
+because Ruby allows a call of a private method on `self`. A request through a
+route that names a private method finds no action, and Rails answers 404.
+Static methods are not actions in either case.
+
+The route DSL rejects a private method as a route target at compile time, and
+so does an `only:`/`except:` list of the lifecycle DSL (`RHX2024`): Rails never
+matches such a name, and raises `AbstractController::ActionNotFound` for it
+when `config.action_controller.raise_on_missing_callback_actions` is on.
+`externalTo("legacy/posts#show")` names a Rails-owned controller, which the
+compiler cannot read, so it is not checked.
+
+Haxe also lets other receivers call a private method: a static method of the
+class, a public property whose getter is private, and `@:privateAccess`. The
+compiler writes those calls as `receiver.__send__(:name, ...)`. Reflection
+(`Reflect.field`, `Reflect.getProperty`) finds public Ruby methods only, so it
+does not see the private methods of a controller.
+
+Earlier releases emitted every Haxe method as a public Ruby method. A helper
+such as `requireAdmin` was then an action, and a route to it skipped the
+filters that `only:` scopes to the real actions (`haxe_ruby-fj0j.41`). Ruby code
+that called such a helper from outside the controller now gets
+`NoMethodError`: make the Haxe method public if it is part of the controller's
+Ruby interface. The todoapp test
+`examples/todoapp_rails/src/rails/test/controllers/controller_actions_test.rb`
+and `npm run test:action-controller-params` check this in Rails.
+
 ### Namespaced Controllers
 
 The packages below `controllers` are the Rails namespace, as directories are

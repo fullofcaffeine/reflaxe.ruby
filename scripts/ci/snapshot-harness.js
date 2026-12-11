@@ -506,6 +506,16 @@ const cases = [
     ],
   },
   {
+    // A controller whose private Haxe methods are reached from receivers that
+    // are not `self` (haxe_ruby-fj0j.41): the `private` section, and the
+    // `__send__` calls of a static method, a public property with a private
+    // getter, and `@:privateAccess`. test:action-controller-params runs it in Rails.
+    name: "rails_private_actions",
+    sourceRoot: "test/fixtures/rails_private_actions/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/controllers/reports_controller.rb", "app/lib/railshx/generated/support/report_labels.rb"],
+  },
+  {
     name: "todoapp_rails",
     // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
     defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters"],
