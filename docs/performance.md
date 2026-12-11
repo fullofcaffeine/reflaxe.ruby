@@ -186,6 +186,7 @@ What changed in the edit loop:
 | Haxe launcher for each compile | lix shim, about 0.25 s of Node startup | the Haxe binary behind the shim; the health probe takes about 40 ms |
 | Ruby target compile | direct: types the compiler and the app again | compile server: types only what changed, generates the whole program |
 | Todoapp client compile | after the Ruby compile | beside the Ruby compile |
+| Targets compiled for one edit | the server and the client | only the targets that read the edited file (see [Target-aware rebuilds](#target-aware-rebuilds)) |
 
 One local sample of the repository todoapp watcher
 (`node scripts/rails/todoapp.js watch`, Apple Silicon, 12 cores, 2026-12-03).
@@ -216,6 +217,59 @@ Costs that remain:
   version, an edit to the compiler sources in this repository) is a direct
   compile, and the next one is the cold compile of the new server.
 - The Genes client target still compiles directly.
+
+### Target-aware rebuilds
+
+Until 2026-12-10 every todoapp watcher rebuild compiled both the Ruby server
+target and the Genes client target, and the packaged `hxruby:watch:all` did
+the same for every edit under the `src` classpath that a generated app's two
+builds share. Now each watch compile adds `-D dump-dependencies`, and an edit
+rebuilds only the targets whose compiles read the edited file. The rule, and
+its safe defaults for added files, non-module files and failed compiles, is in
+[RailsHx Development Loop](railshx-development-loop.md#which-targets-an-edit-rebuilds).
+
+In the todoapp the server build reads 38 of the app's 41 `.hx` files and the
+client build reads 2 (`client/TodoClient.hx` and `shared/TodoHooks.hx`), plus
+the Turbo and Hotwire modules of `std/`. So:
+
+| Edit | Before | Now |
+| --- | --- | --- |
+| A controller, model, view, route or migration | server and client | server |
+| `src/client/**` | server and client | client, and only its modules are copied |
+| A module that both builds import (`src/shared/TodoHooks.hx`) | server and client | server and client |
+| `src/rails/**` (Rails tests, the Rails-owned route) or `src/assets/**` | server and client | no compile; the Rails app is refreshed |
+| A module that no watched build reads (`src/e2e_haxe/**`, `src/tools/**`) | server and client | nothing |
+
+CPU of one compile on the sample machine (Apple M2 Pro, load average 30 to
+41): the warm server compile of the todoapp is about 0.8 s (median of ten
+server compiles), and the direct Genes client compile is 1.2 s (five compiles,
+1.18 to 1.21 s, including the lix shim). A server-only edit now costs about
+0.8 s of CPU instead of 2.0 s, and a client-only edit 1.2 s instead of 2.0 s.
+
+One local A/B sample of the wall time of a rebuild (`[todoapp] rebuilt ...`),
+2026-12-10, same machine, load average 30 to 41. The two watchers ran one
+after the other, three sessions each, and each session touched each file four
+times; the first round of each session is left out, so each cell is the median
+of nine rebuilds, with the range:
+
+| Touched file | Before | Now |
+| --- | --- | --- |
+| `controllers/TodosController.hx` | 4.07 s (2.36 to 6.76) | 2.81 s (1.39 to 4.35) |
+| `views/TodoCardView.hx` | 3.15 s (2.34 to 8.87) | 2.96 s (1.15 to 4.73) |
+| `client/TodoClient.hx` | 3.67 s (1.95 to 6.56) | 3.06 s (1.52 to 5.85) |
+| `shared/TodoHooks.hx` (both targets, as before) | 3.27 s (2.00 to 5.80) | 3.61 s (2.57 to 5.77) |
+| `rails/test/models/todo_test.rb` | a full rebuild | 0.27 s (one sample) |
+
+The two compiles already ran side by side, so on an idle machine with free
+cores the wall time of a server-only edit changes less than its CPU: the client
+compile was the shorter one. The saving shows where cores are busy, as in the
+sample, and in the edits that need no compile at all. The shared row does the
+same work before and after; its difference is the noise of this machine.
+
+The dump costs nothing that the sample machine can measure: ten interleaved
+warm server compiles took a median of 0.84 s of server CPU without the define
+and 0.77 s with it. A todoapp server dump has about 4,300 lines (1,550 for
+the target, 2,700 for the macro context) and a client dump about 4,600.
 
 ## Stage Attribution
 

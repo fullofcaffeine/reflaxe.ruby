@@ -283,9 +283,17 @@ checks, with rebuild-line counts and output-tree comparisons and no timing:
   back and stops, and a background restart does not start a server after
   `stop`
 - a `haxe` that cannot serve still compiles directly, with one message
+- after three failed starts a session stops starting servers, says so once,
+  and a new session tries again
+- with plain Haxe, an edit in a library classpath that `haxelib path` gives
+  changes the digest
 
 `npm run test:development-watcher` sets `HXRUBY_NO_SERVER=1`, because its fake
-`haxe` records invocations and cannot be a server.
+`haxe` records invocations and cannot be a server. It also owns the target
+rule (which targets an edit rebuilds, from the Haxe dependency dumps): the
+Ruby test drives the packaged watcher with compile callbacks that write the
+dumps, and `scripts/ci/todoapp-watch-targets-check.js` checks the same rule in
+the Node todoapp watcher.
 
 ## Current-State Gap Matrix
 

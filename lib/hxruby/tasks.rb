@@ -350,9 +350,11 @@ module HXRuby
     # The compiler's error stream is copied to this process's error stream as
     # it arrives, and kept, so that a failed build can get Rails-level hints:
     # see HXRuby::DiagnosticHints. Standard output stays inherited.
-    def compile_haxe(hxml)
+    # `extra_arguments` follow the build file; the watcher passes the define
+    # that writes the dependency dump.
+    def compile_haxe(hxml, extra_arguments = [])
       env = { "HXRUBY_GEM_ROOT" => gem_root }
-      arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env))
+      arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env)) + extra_arguments
       command = env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", *arguments].map(&:shellescape)).join(" ")
       Rake.rake_output_message(command) if verbose == true
       status, errors = run_with_error_copy(env, ["haxe", *arguments])
@@ -426,13 +428,38 @@ module HXRuby
       HXRuby::CompileServer.new(
         name: "server",
         root: Dir.pwd,
-        args: [hxml],
+        args: [hxml, *HXRuby::DevelopmentWatcher.dependency_dump_args(dependency_dump_dir(:server))],
         env: { "HXRUBY_GEM_ROOT" => gem_root },
         # Classpaths outside the app are found from the resolved arguments.
         # These two also cover a `-lib` that only haxelib can resolve.
         identity_paths: %w[src std].map { |directory| File.join(gem_root, directory) }.select { |path| File.directory?(path) },
-        session: ENV[HXRuby::CompileServer::SESSION_ENV]
+        session: development_session
       )
+    end
+
+    # One id for a dev session. `hxruby:dev` sets it before its initial build,
+    # and its child watcher inherits it, so both use one compile server and one
+    # set of dependency dumps.
+    def development_session
+      ENV[HXRuby::CompileServer::SESSION_ENV] ||= HXRuby::CompileServer.new_session
+    end
+
+    # Where the watch and dev commands make Haxe write the dependency dump of
+    # one target (see HXRuby::DevelopmentWatcher). The session id keeps a dump
+    # of an earlier session from being read.
+    def dependency_dump_dir(name)
+      File.join(Dir.pwd, "tmp", "hxruby", "deps", development_session.gsub(/[^A-Za-z0-9_-]/, "_"), name.to_s)
+    end
+
+    # A watcher killed with SIGKILL leaves the dumps of its session. One
+    # watcher runs for an app, so the dumps of every other session can go.
+    def prune_dependency_dumps
+      own = File.dirname(dependency_dump_dir(:server))
+      Dir.glob(File.join(Dir.pwd, "tmp", "hxruby", "deps", "*")).each { |entry| FileUtils.rm_rf(entry) unless entry == own }
+    end
+
+    def remove_dependency_dumps
+      FileUtils.rm_rf(File.dirname(dependency_dump_dir(:server)))
     end
 
     def compile_haxe_through(server, hxml)
@@ -559,8 +586,8 @@ module HXRuby
       HXRuby::Generators::Common.record_manifest_entry(root, path, content, kind: "route_extern", source: "hxruby:routes")
     end
 
-    def compile_client_haxe(hxml)
-      compile_haxe(hxml)
+    def compile_client_haxe(hxml, extra_arguments = [])
+      compile_haxe(hxml, extra_arguments)
       rewrite_importmap_module_imports(
         ENV.fetch("HXRUBY_CLIENT_MODULE_ROOT", "app/javascript/railshx"),
         ENV.fetch("HXRUBY_CLIENT_IMPORT_ROOT", "railshx")
@@ -685,13 +712,20 @@ module HXRuby
       # The initial server build goes through the compile server, so the first
       # edit already gets a warm rebuild. The child watcher adopts this server
       # through the session id and both processes stop it on exit.
-      ENV[HXRuby::CompileServer::SESSION_ENV] ||= HXRuby::CompileServer.new_session
+      development_session
+      prune_dependency_dumps
       hxml = ENV.fetch("HXRUBY_HXML", "build.hxml")
       server = managed_compile_server(hxml)
       server.start
+      # The child watcher reads the dependency dumps of these two builds.
+      HXRuby::DevelopmentWatcher.reset_dependency_dump(dependency_dump_dir(:server))
       initial = compile_haxe_through(server, hxml)
       puts "[hxruby] built the server target in #{initial.elapsed_ms} ms (#{initial.label})"
-      compile_client_haxe(ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml"))
+      HXRuby::DevelopmentWatcher.reset_dependency_dump(dependency_dump_dir(:client))
+      compile_client_haxe(
+        ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml"),
+        HXRuby::DevelopmentWatcher.dependency_dump_args(dependency_dump_dir(:client))
+      )
       puts "[hxruby] Starting Rails and the change-aware RailsHx watcher. Press Ctrl-C to stop both."
       pids = [
         spawn_shell([rails_command, "server"].map(&:shellescape).join(" ")),
@@ -703,6 +737,7 @@ module HXRuby
       pids&.each { |pid| stop_process_group(pid) }
     ensure
       server&.stop
+      remove_dependency_dumps
       Signal.trap("TERM", previous_term_handler) if previous_term_handler
     end
 
@@ -713,6 +748,8 @@ module HXRuby
       # Rebuild lines must appear when they happen, also in a pipe or a log file.
       $stdout.sync = true
       previous_handlers = (%w[TERM HUP] & Signal.list.keys).to_h { |signal| [signal, Signal.trap(signal) { raise Interrupt }] }
+      development_session
+      prune_dependency_dumps
       server = names.include?(:server) ? managed_compile_server(ENV.fetch("HXRUBY_HXML", "build.hxml")) : nil
       targets = names.map { |name| development_watch_target(name, server) }
       watcher = HXRuby::DevelopmentWatcher.new(
@@ -728,19 +765,27 @@ module HXRuby
       nil
     ensure
       server&.stop
+      remove_dependency_dumps
       previous_handlers&.each { |signal, handler| Signal.trap(signal, handler) }
     end
 
+    # Each target writes its dependency dump, so an edit rebuilds only the
+    # targets that read the edited file. The server target is served: its dump
+    # decides only for files inside the app (see HXRuby::DevelopmentWatcher).
     def development_watch_target(name, server = nil)
+      dump = dependency_dump_dir(name)
+      trusted_root = nil
       case name
       when :server
         hxml = ENV.fetch("HXRUBY_HXML", "build.hxml")
-        compile = server ? -> { compile_haxe_through(server, hxml) } : -> { compile_haxe(hxml) }
+        # The server's arguments already carry the dump define.
+        compile = server ? -> { compile_haxe_through(server, hxml) } : -> { compile_haxe(hxml, HXRuby::DevelopmentWatcher.dependency_dump_args(dump)) }
+        trusted_root = Dir.pwd if server
       when :client
         hxml = ENV.fetch("HXRUBY_CLIENT_HXML", "build-client.hxml")
         # The Genes client target is not served: see docs/railshx-development-loop.md.
         compile = lambda do
-          compile_client_haxe(hxml)
+          compile_client_haxe(hxml, HXRuby::DevelopmentWatcher.dependency_dump_args(dump))
           HXRuby::CompileServer.direct_result("the client target always compiles directly")
         end
       else
@@ -753,7 +798,9 @@ module HXRuby
         compile: compile,
         root: Dir.pwd,
         extra_paths: development_watch_paths(name),
-        environment: ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root)
+        environment: ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root),
+        dependency_dump: dump,
+        trusted_root: trusted_root
       )
     end
 

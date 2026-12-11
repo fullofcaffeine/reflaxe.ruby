@@ -243,6 +243,91 @@ class CompileServerTest < Minitest::Test
     server&.stop
   end
 
+  # A Haxe whose `--wait` always fails must not cost a server start on every
+  # rebuild: after MAX_CONSECUTIVE_FAILURES failed starts the session says so
+  # once and stays direct.
+  def test_a_session_gives_up_after_repeated_failed_starts_and_says_so_once
+    fake_bin = File.join(@app, "fake-bin")
+    log = File.join(@app, "fake-haxe.log")
+    write("fake-bin/haxe", <<~RUBY)
+      #!/usr/bin/env ruby
+      File.open(#{log.inspect}, "a") { |file| file.puts(ARGV.join(" ")) }
+      exit(ARGV.first == "--wait" ? 3 : 0)
+    RUBY
+    FileUtils.chmod(0o755, File.join(fake_bin, "haxe"))
+    err = StringIO.new
+    environment = ENV.to_h.merge("PATH" => [fake_bin, ENV.fetch("PATH")].join(File::PATH_SEPARATOR))
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: err, environment: environment)
+    starts = -> { File.file?(log) ? File.readlines(log, chomp: true).count { |line| line.start_with?("--wait") } : 0 }
+    limit = HXRuby::CompileServer::MAX_CONSECUTIVE_FAILURES
+
+    refute(server.start)
+    (limit - 1).times do |attempt|
+      assert_equal(:direct, server.compile.mode)
+      # Each fallback restarts the server in a background process; wait for it.
+      wait_until("background start #{attempt + 2}") { server.status["consecutive_failures"] == attempt + 2 }
+    end
+    assert_equal(limit, starts.call)
+
+    results = Array.new(3) { server.compile }
+    assert(results.all? { |result| result.mode == :direct && result.success? })
+    assert_equal(["the compile server failed #{limit} times in a row"], results.map(&:reason).uniq)
+    sleep(1)
+    assert_equal(limit, starts.call, "a session that gave up must not start another server")
+    assert_equal(1, err.string.scan("failed #{limit} times in a row; every rebuild").length, "the give-up line is printed once")
+    refute(server.start, "start refuses after the session gave up")
+
+    # A new session (the next watcher run) tries again.
+    other = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], session: "next", out: StringIO.new, err: StringIO.new, environment: environment)
+    refute(other.start)
+    assert_equal(limit + 1, starts.call)
+    other.stop
+  ensure
+    server&.stop
+  end
+
+  # With plain Haxe, haxelib resolves a `-lib` on each compile, so the library
+  # classpaths are not in the arguments. The digest must still see an edit in
+  # a library, as it sees one in the compiler sources.
+  def test_haxelib_library_classpaths_are_in_the_digest_with_plain_haxe
+    fake_bin = File.join(@app, "fake-bin")
+    library = File.join(@app, "haxelib-repo", "mylib", "src")
+    write("haxelib-repo/mylib/src/MyLib.hx", "class MyLib {}\n")
+    write("build-lib.hxml", "-lib mylib:1.0.0\n-cp src\n-main Main\n")
+    write("fake-bin/haxelib", <<~RUBY)
+      #!/usr/bin/env ruby
+      exit 1 unless ARGV == ["path", "mylib"]
+      puts #{library.inspect}
+      puts "-D mylib=1.0.0"
+    RUBY
+    # Serves like `haxe --wait`: listens on the port and answers the probe.
+    write("fake-bin/haxe", <<~RUBY)
+      #!/usr/bin/env ruby
+      require "socket"
+      if ARGV.first == "--wait"
+        server = TCPServer.new("127.0.0.1", Integer(ARGV[1]))
+        loop { server.accept.close }
+      end
+      puts "4.3.7" if ARGV.include?("-version")
+    RUBY
+    %w[haxe haxelib].each { |command| FileUtils.chmod(0o755, File.join(fake_bin, command)) }
+    environment = ENV.to_h.merge("PATH" => [fake_bin, ENV.fetch("PATH")].join(File::PATH_SEPARATOR))
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build-lib.hxml"], out: StringIO.new, err: StringIO.new, environment: environment)
+
+    assert(server.start)
+    state = ownership
+    assert_equal("haxe on PATH", state["launcher"]["kind"])
+    assert_equal([library], state["launcher"]["library_classpaths"])
+    assert_equal(:server, server.compile.mode)
+
+    edit("haxelib-repo/mylib/src/MyLib.hx", "class MyLib {}", "class MyLib { static var changed = true; }")
+    changed = server.compile
+    assert_equal(:direct, changed.mode)
+    assert_equal(HXRuby::CompileServer::CHANGED_REASON, changed.reason)
+  ensure
+    server&.stop
+  end
+
   private
 
   def hxml(output)

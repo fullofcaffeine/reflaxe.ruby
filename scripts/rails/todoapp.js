@@ -15,6 +15,7 @@ const { dirname, join, relative, resolve } = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("../ci/lib/tracked-schema-guard");
 const { sourceMapProblems } = require("../ci/lib/source-map-evidence");
+const { dependencyDumpArgs, diffSnapshots, inside, readDependencyDump, rebuildReason } = require("./lib/watch-targets");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -33,6 +34,9 @@ let compileServerStarted = false;
 let compileServerStopped = false;
 let lastServerCompile = null;
 let clientCompileProcess = null;
+// Watcher and dev-session compiles write Haxe's dependency dump here, one
+// directory for each session and target (see scripts/rails/lib/watch-targets.js).
+const dependencyDumpRoot = join(tmpDir, "hxruby", "deps");
 const appDir = join(buildDir, "rails");
 const releaseArchive = join(buildDir, "release", "todoapp_rails_release.tgz");
 const port = process.env.PORT ?? "3000";
@@ -43,6 +47,27 @@ const reflaxeCandidates = [
   resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
   resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
 ];
+
+// The files that each target can read, for the watcher's target rule (see
+// scripts/rails/lib/watch-targets.js). They follow the classpaths of the two
+// builds: the server reads the compiler (`src/`, its `std/`, Reflaxe and the
+// runtime files that the compiler copies) and the app; the client reads the
+// app, `std/` (the `railshx.client` library), Genes and its own HXML.
+// `trustedRoot` marks the served target: its dump decides only for app files.
+const watchTargets = [
+  {
+    name: "server",
+    roots: [join(root, "src"), join(root, "std"), join(root, "runtime"), join(root, "vendor", "reflaxe", "src"), sourceDir],
+    trustedRoot: sourceDir,
+  },
+  {
+    name: "client",
+    roots: [sourceDir, join(root, "std"), join(root, "vendor", "genes", "src"), join(root, "haxe_libraries"), join(exampleDir, "build-client.hxml")],
+    trustedRoot: null,
+  },
+].map((target) => ({ ...target, known: null, unknown: true }));
+// The materializer copies these files into the Rails app; no compile reads them.
+const materializerInputs = [join(sourceDir, "rails"), join(sourceDir, "assets")];
 
 const command = process.argv[2] ?? "help";
 
@@ -123,6 +148,8 @@ function serverHaxeArgs(reflaxeSrc) {
     "reflaxe.ruby.CompilerInit.Start()",
     "-main",
     "Main",
+    // The define changes no output; the watcher reads which files the compile used.
+    ...(usesCompileServer() ? dependencyDumpArgs(dependencyDumpDir("server")) : []),
   ];
 }
 
@@ -135,13 +162,32 @@ function usesCompileServer() {
   return command === "watch" || Boolean(process.env[compileServerSessionEnv]);
 }
 
+// One id for the dev session: the watcher, and the `prepare` of `rake todoapp:dev`
+// that runs before it, share the compile server and the dependency dumps.
+function compileServerSession() {
+  process.env[compileServerSessionEnv] ??= `${process.pid}-${Date.now()}`;
+  return process.env[compileServerSessionEnv];
+}
+
+function dependencyDumpDir(target) {
+  return join(dependencyDumpRoot, compileServerSession().replace(/[^A-Za-z0-9_-]/g, "_"), target);
+}
+
+// Empties the dump directory of `target` before its compile, so a failed
+// compile leaves no dump. Haxe creates only the last directory of `dump_path`
+// and fails the compile when it cannot, so the directory must exist.
+function resetDependencyDump(target) {
+  const dir = dependencyDumpDir(target);
+  rmSync(dir, { force: true, recursive: true });
+  mkdirSync(dir, { recursive: true });
+}
+
 function compileServerConfig() {
   const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
   if (!reflaxeSrc) {
     console.error("Unable to find a Reflaxe source tree for todoapp_rails.");
     process.exit(1);
   }
-  process.env[compileServerSessionEnv] ??= `${process.pid}-${Date.now()}`;
   return JSON.stringify({
     name: "server",
     root,
@@ -151,7 +197,7 @@ function compileServerConfig() {
     // whose change must restart the server are named here.
     source_root: root,
     identity_paths: [join(root, "src"), join(root, "std"), reflaxeSrc],
-    session: process.env[compileServerSessionEnv],
+    session: compileServerSession(),
     owner_pid: process.pid,
   });
 }
@@ -173,6 +219,7 @@ function compileHaxeThroughServer() {
     compileServerStarted = true;
     compileServer("start");
   }
+  resetDependencyDump("server");
   const resultPath = join(tmpDir, "hxruby", `compile-result-${process.pid}.json`);
   const result = compileServer("compile", ["--result", resultPath]);
   lastServerCompile = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, "utf8")) : null;
@@ -214,10 +261,20 @@ function compileHaxe() {
   process.exit(1);
 }
 
+// The client arguments. In a dev session the compile also writes its
+// dependency dump, as the server compile does.
+function clientHaxeArgs() {
+  if (!usesCompileServer()) {
+    return [join(exampleDir, "build-client.hxml")];
+  }
+  resetDependencyDump("client");
+  return [join(exampleDir, "build-client.hxml"), ...dependencyDumpArgs(dependencyDumpDir("client"))];
+}
+
 function compileClientHaxe() {
   rmSync(compiledClientDir, { force: true, recursive: true });
   mkdirSync(compiledClientDir, { recursive: true });
-  run("haxe", [join(exampleDir, "build-client.hxml")]);
+  run("haxe", clientHaxeArgs());
   console.log("[todoapp] Haxe client JS compiled.");
 }
 
@@ -228,7 +285,7 @@ function startClientCompile() {
   rmSync(compiledClientDir, { force: true, recursive: true });
   mkdirSync(compiledClientDir, { recursive: true });
   return new Promise((resolvePromise) => {
-    const child = spawn("haxe", [join(exampleDir, "build-client.hxml")], { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("haxe", clientHaxeArgs(), { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     clientCompileProcess = child;
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
@@ -597,9 +654,21 @@ async function watch() {
       process.exit(signal === "SIGINT" ? 130 : 143);
     });
   }
-  process.on("exit", stopCompileServer);
+  process.on("exit", () => {
+    stopCompileServer();
+    rmSync(dirname(dependencyDumpDir("server")), { force: true, recursive: true });
+  });
+  pruneOtherDependencyDumps();
+  // The baseline comes before the initial build, so that an edit saved while
+  // that build runs differs from it and gets its own rebuild.
+  let lastSnapshot = snapshot();
   if (process.env.HXRUBY_WATCH_SKIP_INITIAL !== "1") {
-    await rebuild();
+    await rebuild({ targets: watchTargets.map((target) => target.name), materialize: true });
+  } else {
+    // `rake todoapp:dev` built both targets in its `prepare`, in this session.
+    for (const target of watchTargets) {
+      recordCompile(target.name, true);
+    }
   }
   // One poll is a `stat` walk of the watched roots. A rebuild starts on the
   // first poll after the debounce that sees no new change, so a single save
@@ -609,26 +678,36 @@ async function watch() {
   const debounceMs = watchMilliseconds("HXRUBY_WATCH_DEBOUNCE_MS", 50, true);
   console.log(`[todoapp] Watching Haxe/RailsHx sources every ${intervalMs}ms with ${debounceMs}ms debounce. Use \`rake todoapp:dev\` to run Rails and this watcher together.`);
 
-  let lastSnapshot = snapshot();
+  let pending = null;
   let compiling = false;
-  let pending = false;
   let deadline = 0;
   setInterval(async () => {
     const nextSnapshot = snapshot();
-    if (nextSnapshot !== lastSnapshot) {
+    const changes = diffSnapshots(lastSnapshot, nextSnapshot);
+    if (changes.added.length + changes.changed.length + changes.removed.length > 0) {
       lastSnapshot = nextSnapshot;
-      pending = true;
+      pending = mergeChanges(pending, changes);
       deadline = Date.now() + debounceMs;
       console.log("[todoapp] Change detected; waiting for the edit burst to settle.");
     }
     if (!pending || compiling || Date.now() < deadline) {
       return;
     }
-    pending = false;
+    const plan = planRebuild(pending);
+    pending = null;
+    if (plan.targets.length === 0 && !plan.materialize) {
+      console.log("[todoapp] No target reads the changed files; nothing to rebuild.");
+      return;
+    }
     compiling = true;
-    console.log("[todoapp] Recompiling Haxe and refreshing generated Rails files.");
+    const skipped = watchTargets.map((target) => target.name).filter((name) => !plan.targets.includes(name));
+    if (plan.targets.length === 0) {
+      console.log("[todoapp] Refreshing generated Rails files; no compile reads the change.");
+    } else {
+      console.log(`[todoapp] Recompiling ${plan.targets.join(", ")} and refreshing generated Rails files${skipped.length > 0 ? ` (${skipped.join(", ")} does not read the change)` : ""}.`);
+    }
     try {
-      await rebuild();
+      await rebuild(plan);
     } catch (error) {
       console.error(error.stack ?? error.message ?? String(error));
     } finally {
@@ -637,30 +716,107 @@ async function watch() {
   }, intervalMs);
 }
 
-// One watcher rebuild. The client compile runs beside the Ruby compile, so
-// the wall time is the longer of the two plus the copy into the Rails app. It
-// prints one line with the total time and how the Ruby target compiled.
-async function rebuild() {
-  const started = Date.now();
-  const client = startClientCompile();
-  let serverFailure = null;
-  try {
-    compileHaxe();
-  } catch (error) {
-    serverFailure = error;
+// Joins two `{ added, changed, removed }` lists of one edit burst.
+function mergeChanges(pending, changes) {
+  if (!pending) {
+    return changes;
   }
-  const clientResult = await client;
+  return {
+    added: [...new Set([...pending.added, ...changes.added])],
+    changed: [...new Set([...pending.changed, ...changes.changed])],
+    removed: [...new Set([...pending.removed, ...changes.removed])],
+  };
+}
+
+// Which targets an edit burst rebuilds, and whether the Rails app must be
+// refreshed for a file that only the materializer reads.
+function planRebuild(changes) {
+  const copiedOnly = (path) => materializerInputs.some((directory) => inside(path, directory));
+  const compiled = {
+    added: changes.added.filter((path) => !copiedOnly(path)),
+    changed: changes.changed.filter((path) => !copiedOnly(path)),
+    removed: changes.removed.filter((path) => !copiedOnly(path)),
+  };
+  const targets = watchTargets
+    .filter((target) => rebuildReason(compiled, { ...target, dependencies: target.unknown ? null : target.known }) !== null)
+    .map((target) => target.name);
+  const materialize = [...changes.added, ...changes.changed, ...changes.removed].some(copiedOnly);
+  return { targets, materialize };
+}
+
+// After a compile of `name`: a success adds the files of its dump to the
+// target's dependency set; a failure, or a success without a dump, makes the
+// target rebuild for every change until a later compile succeeds.
+function recordCompile(name, succeeded) {
+  const target = watchTargets.find((candidate) => candidate.name === name);
+  const dump = succeeded ? readDependencyDump(dependencyDumpDir(name), root) : null;
+  if (!dump) {
+    target.unknown = true;
+    return;
+  }
+  target.known = target.known ? new Set([...target.known, ...dump]) : dump;
+  target.unknown = false;
+}
+
+// A watcher killed with SIGKILL leaves its session's dumps. Only one watcher
+// runs for the todoapp, so the dumps of every other session can go.
+function pruneOtherDependencyDumps() {
+  if (!existsSync(dependencyDumpRoot)) {
+    return;
+  }
+  const own = dirname(dependencyDumpDir("server"));
+  for (const entry of readdirSync(dependencyDumpRoot)) {
+    if (join(dependencyDumpRoot, entry) !== own) {
+      rmSync(join(dependencyDumpRoot, entry), { force: true, recursive: true });
+    }
+  }
+}
+
+// One watcher rebuild of the targets in `plan.targets`. The client compile runs
+// beside the Ruby compile, so the wall time is the longer of the two plus the
+// copy into the Rails app. A client-only rebuild copies only the client
+// modules, so Rails does not reload its Ruby code. It prints one line with the
+// targets, the total time and how the Ruby target compiled.
+async function rebuild(plan) {
+  const started = Date.now();
+  const buildServer = plan.targets.includes("server");
+  const buildClient = plan.targets.includes("client");
+  const client = buildClient ? startClientCompile() : null;
+  let serverFailure = null;
+  if (buildServer) {
+    try {
+      compileHaxe();
+    } catch (error) {
+      serverFailure = error;
+    }
+    recordCompile("server", serverFailure === null);
+  }
+  const clientResult = client ? await client : null;
+  if (clientResult) {
+    recordCompile("client", clientResult.status === 0);
+  }
   if (serverFailure) {
     throw serverFailure;
   }
-  if (clientResult.status !== 0) {
+  if (clientResult && clientResult.status !== 0) {
     process.stderr.write(clientResult.output);
     throw new Error(`haxe build-client.hxml failed with status ${clientResult.status}`);
   }
-  console.log("[todoapp] Haxe client JS compiled.");
-  materializeRailsApp();
+  if (buildClient) {
+    console.log("[todoapp] Haxe client JS compiled.");
+  }
+  if (buildServer || plan.materialize) {
+    materializeRailsApp();
+  } else {
+    copyClientModuleGraph();
+  }
   console.log(`[todoapp] Rails app materialized at ${relative(root, appDir)}`);
-  console.log(`[todoapp] rebuilt in ${Date.now() - started} ms (${lastServerCompile?.label ?? "direct"})`);
+  const elapsed = Date.now() - started;
+  if (plan.targets.length === 0) {
+    console.log(`[todoapp] refreshed the Rails app in ${elapsed} ms (no compile)`);
+  } else {
+    console.log(`[todoapp] rebuilt ${plan.targets.join(", ")} in ${elapsed} ms (${buildServer ? lastServerCompile?.label ?? "direct" : "direct"})`);
+  }
 }
 
 function watchMilliseconds(name, fallback, allowZero) {
@@ -671,20 +827,14 @@ function watchMilliseconds(name, fallback, allowZero) {
   return value;
 }
 
+// A Map of every watched file to its modification time and size.
 function snapshot() {
-  const roots = [
-    join(root, "src"),
-    join(root, "std"),
-    sourceDir,
-    join(exampleDir, "build-client.hxml"),
-    join(exampleDir, "build-e2e.hxml"),
-    join(exampleDir, "README.md"),
-  ];
-  const entries = [];
+  const entries = new Map();
+  const roots = new Set(watchTargets.flatMap((target) => target.roots));
   for (const sourceRoot of roots) {
     collectSnapshot(sourceRoot, entries);
   }
-  return entries.sort().join("\n");
+  return entries;
 }
 
 function collectSnapshot(path, entries) {
@@ -701,10 +851,10 @@ function collectSnapshot(path, entries) {
     }
     return;
   }
-  if (!/\.(css|hx|hxml|rb|json|md)$/.test(path)) {
+  if (!/\.(css|hx|hxml|rb|json)$/.test(path)) {
     return;
   }
-  entries.push(`${relative(root, path)}:${stat.mtimeMs}:${stat.size}`);
+  entries.set(path, `${stat.mtimeMs}:${stat.size}`);
 }
 
 function ensureSupportedRuby() {

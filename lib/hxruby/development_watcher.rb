@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
-require "digest"
+require "fileutils"
 require "pathname"
+require "set"
 require "shellwords"
 
 module HXRuby
@@ -15,10 +16,29 @@ module HXRuby
   # server target through `HXRuby::CompileServer` and the client target
   # directly. A compile callback may return an object with `label` (for example
   # `server` or `direct: <reason>`), which the rebuild line then shows.
+  #
+  # Which targets an edit affects. A generated app's server and client builds
+  # share the `src` classpath, so classpaths alone would rebuild both for every
+  # edit. A target with a `dependency_dump` directory compiles with
+  # `dependency_dump_args`, so Haxe writes the files that the compile read
+  # (`-D dump-dependencies`), and the watcher rebuilds it only when:
+  # - an added file is under its paths (a new module can be found by
+  #   `--macro include(...)`, or can hide another one);
+  # - a changed or removed file is not a `.hx` module (a macro can read an
+  #   `.hxml`, `.json` or template file without Haxe recording it);
+  # - a changed or removed `.hx` file is in its dependency set;
+  # - it has no dependency set yet, or its last compile failed;
+  # - it has a `trusted_root` (a target compiled through a compile server) and
+  #   a changed `.hx` file is outside that root. A warm server compile lists
+  #   only the macro modules that it ran, so its dump can miss a macro module
+  #   of the compiler or of a library; the server restarts for those anyway.
+  # The dependency set is the union of the dumps of the target's compiles in
+  # one session, so a warm dump never makes it smaller. The Node todoapp
+  # watcher (`scripts/rails/lib/watch-targets.js`) uses the same rule.
   class DevelopmentWatcher
     class Error < StandardError; end
 
-    Target = Struct.new(:name, :hxml, :paths, :compile, keyword_init: true)
+    Target = Struct.new(:name, :hxml, :paths, :compile, :dependency_dump, :trusted_root, keyword_init: true)
 
     WATCHED_EXTENSIONS = %w[.hx .hhx .hxml .json].freeze
     IGNORED_DIRECTORIES = %w[.git .generated build log node_modules tmp].freeze
@@ -33,7 +53,10 @@ module HXRuby
 
     class << self
       # Builds one validated watch target from its real Haxe build contract.
-      def target(name:, hxml:, compile:, root: Dir.pwd, extra_paths: [], environment: ENV.to_h)
+      # `dependency_dump` is the directory that the target's compile callback
+      # passes to `dependency_dump_args`; without it every change under the
+      # target's paths rebuilds it. `trusted_root` marks a served target.
+      def target(name:, hxml:, compile:, root: Dir.pwd, extra_paths: [], environment: ENV.to_h, dependency_dump: nil, trusted_root: nil)
         project_root = File.expand_path(root)
         build_file = File.expand_path(hxml, project_root)
         raise Error, "Haxe build file does not exist: #{relative_label(build_file, project_root)}" unless File.file?(build_file)
@@ -41,7 +64,43 @@ module HXRuby
 
         paths = discover_build_inputs(build_file, root: project_root, environment: environment)
         paths.concat(Array(extra_paths).map { |path| File.expand_path(path, project_root) })
-        Target.new(name: name.to_sym, hxml: build_file, paths: paths.uniq.sort.freeze, compile: compile).freeze
+        Target.new(
+          name: name.to_sym, hxml: build_file, paths: paths.uniq.sort.freeze, compile: compile,
+          dependency_dump: dependency_dump && File.expand_path(dependency_dump, project_root),
+          trusted_root: trusted_root && File.expand_path(trusted_root, project_root)
+        ).freeze
+      end
+
+      # The Haxe arguments that make a compile write the files it read into
+      # `<dir>/<context>/dependencies.dump`, one file for the target platform
+      # and one for the macro context. The define changes no output.
+      def dependency_dump_args(dir)
+        ["-D", "dump-dependencies", "-D", "dump_path=#{dir}"]
+      end
+
+      # Empties `dir` before a compile, so that a failed compile leaves no
+      # dump. Haxe creates only the last directory of `dump_path`, and fails
+      # the compile when it cannot, so the directory must exist.
+      def reset_dependency_dump(dir)
+        FileUtils.rm_rf(dir)
+        FileUtils.mkdir_p(dir)
+      end
+
+      # The files named in the dumps under `dir`: each module line is
+      # `<file>:` and each dependency line is a tab and `<file>`. Returns a Set
+      # of absolute paths, or nil when `dir` holds no dump.
+      def read_dependency_dump(dir, root: Dir.pwd)
+        dumps = Dir.glob(File.join(dir, "*", "dependencies.dump"))
+        return nil if dumps.empty?
+
+        dumps.each_with_object(Set.new) do |dump, files|
+          File.foreach(dump, chomp: true) do |line|
+            file = line.start_with?("\t") ? line[1..] : line.delete_suffix(":")
+            files << File.expand_path(file, root) unless file.strip.empty?
+          end
+        end
+      rescue SystemCallError
+        nil
       end
 
       # Returns HXML files, classpaths, and local Haxe resolver configuration.
@@ -154,6 +213,8 @@ module HXRuby
       @sleeper = sleeper
       @snapshots = {}
       @pending = {}
+      @dependencies = {}
+      @unknown = {}
       @deadline = nil
       @primed = false
     end
@@ -180,7 +241,12 @@ module HXRuby
     # compilation.
     def prime!(initial_compile: true)
       @targets.each { |target| @snapshots[target.name] = snapshot(target.paths) }
-      compile_targets(@targets, fail_fast: true) if initial_compile
+      if initial_compile
+        compile_targets(@targets, fail_fast: true)
+      else
+        # The owning runner built the targets in this session; read its dumps.
+        @targets.each { |target| record_dependencies(target, true) }
+      end
       @primed = true
       self
     end
@@ -193,10 +259,11 @@ module HXRuby
       changed = []
       @targets.each do |target|
         current = snapshot(target.paths)
-        next if current == @snapshots[target.name]
+        previous = @snapshots[target.name]
+        next if current == previous
 
         @snapshots[target.name] = current
-        @pending[target.name] = target
+        merge_changes(target.name, previous, current)
         changed << target.name
       end
       unless changed.empty?
@@ -206,11 +273,32 @@ module HXRuby
 
       return [] if @pending.empty? || now < @deadline
 
-      targets = @targets.select { |target| @pending.key?(target.name) }
+      candidates = @targets.select { |target| @pending.key?(target.name) }
+      targets = candidates.select { |target| rebuild_reason(target, @pending[target.name]) }
       @pending.clear
       @deadline = nil
+      skipped = candidates - targets
+      unless skipped.empty?
+        @out.puts("[hxruby:watch] #{skipped.map(&:name).join(', ')} #{skipped.length == 1 ? 'does' : 'do'} not read the changed files; not rebuilt.")
+      end
       compile_targets(targets, fail_fast: false)
       targets.map(&:name)
+    end
+
+    # Why `target` must rebuild for `changes` (`{ added:, changed:, removed: }`,
+    # each a Set of paths under the target's paths), or nil. See the class
+    # comment for the rule.
+    def rebuild_reason(target, changes)
+      return "#{changes[:added].first} was added" unless changes[:added].empty?
+
+      dependencies = @unknown.fetch(target.name, true) ? nil : @dependencies[target.name]
+      (changes[:changed] | changes[:removed]).each do |path|
+        return "#{path} is not a Haxe module" unless path.end_with?(".hx")
+        return "the #{target.name} target has no dependency list" if dependencies.nil?
+        return "the #{target.name} target read #{path}" if dependencies.include?(path)
+        return "#{path} is outside the app sources" if target.trusted_root && !inside?(path, target.trusted_root)
+      end
+      nil
     end
 
     private
@@ -230,21 +318,53 @@ module HXRuby
       targets.each do |target|
         @out.puts("[hxruby:watch] Building #{target.name} (#{display_path(target.hxml)})...")
         started = @clock.call
+        self.class.reset_dependency_dump(target.dependency_dump) if target.dependency_dump
+        succeeded = false
         result = target.compile.call
+        succeeded = true
         label = result.respond_to?(:label) ? result.label : "direct"
         @out.puts("[hxruby] rebuilt the #{target.name} target in #{((@clock.call - started) * 1000).round} ms (#{label})")
       rescue StandardError => error
         raise if fail_fast
 
         @err.puts("[hxruby:watch] #{target.name} rebuild failed: #{error.message}")
+      ensure
+        record_dependencies(target, succeeded)
       end
     end
 
+    # A successful compile adds the files of its dump to the target's set. A
+    # failure, or a compile without a dump, marks the set unknown, so every
+    # change rebuilds the target until a later compile succeeds. The set itself
+    # stays: the next dump can be a warm one that lists fewer macro modules.
+    def record_dependencies(target, succeeded)
+      dump = succeeded && target.dependency_dump ? self.class.read_dependency_dump(target.dependency_dump) : nil
+      @unknown[target.name] = dump.nil?
+      @dependencies[target.name] = (@dependencies[target.name] || Set.new) | dump if dump
+    end
+
+    def merge_changes(name, previous, current)
+      changes = (@pending[name] ||= { added: Set.new, changed: Set.new, removed: Set.new })
+      current.each do |path, signature|
+        if !previous.key?(path)
+          changes[:added] << path
+        elsif previous[path] != signature
+          changes[:changed] << path
+        end
+      end
+      previous.each_key { |path| changes[:removed] << path unless current.key?(path) }
+    end
+
+    def inside?(path, directory)
+      path == directory || path.start_with?(directory.end_with?(File::SEPARATOR) ? directory : directory + File::SEPARATOR)
+    end
+
+    # Every watched file with its size, modification time and inode.
     def snapshot(paths)
-      entries = []
+      entries = {}
       seen_directories = {}
       paths.each { |path| collect_snapshot(path, entries, seen_directories, explicit: true) }
-      Digest::SHA256.hexdigest(entries.sort.join("\0"))
+      entries
     end
 
     def collect_snapshot(path, entries, seen_directories, explicit:)
@@ -260,12 +380,12 @@ module HXRuby
           collect_snapshot(File.join(path, entry), entries, seen_directories, explicit: false)
         end
       elsif explicit || WATCHED_EXTENSIONS.include?(File.extname(path))
-        entries << [path, stat.size, stat.mtime.to_i, stat.mtime.nsec, stat.ino].join(":")
+        entries[path] = [stat.size, stat.mtime.to_i, stat.mtime.nsec, stat.ino].join(":")
       end
     rescue Errno::ENOENT, Errno::ENOTDIR
-      entries << "missing:#{path}" if explicit
+      entries[path] = "missing" if explicit
     rescue Errno::EACCES => error
-      entries << "unreadable:#{path}:#{error.class}"
+      entries[path] = "unreadable:#{error.class}"
     end
 
     def target_names

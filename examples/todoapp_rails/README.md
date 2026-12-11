@@ -180,10 +180,17 @@ The standalone watcher builds once by default. Set
 (default 50) to tune its source scan and edit-burst windows.
 
 The watcher compiles the Ruby target through a managed Haxe compile server
-and prints `[todoapp] rebuilt in <ms> ms (server)` for each rebuild. If the
-server has a problem, that rebuild runs as a direct compile and the line ends
-with `(direct: <reason>)`. `HXRUBY_NO_SERVER=1` keeps every rebuild direct.
+and prints `[todoapp] rebuilt <targets> in <ms> ms (server)` for each rebuild.
+If the server has a problem, that rebuild runs as a direct compile and the line
+ends with `(direct: <reason>)`. `HXRUBY_NO_SERVER=1` keeps every rebuild direct.
 See [RailsHx Development Loop](../../docs/railshx-development-loop.md#managed-compile-server).
+
+An edit rebuilds only the targets that read the edited file: a controller,
+model or view rebuilds the Ruby target, `src/client/**` rebuilds the Genes
+client, and a module that both import (`src/shared/**`) rebuilds both. Each
+compile asks Haxe which files it read (`-D dump-dependencies`). Edits under
+`src/rails/**` and `src/assets/**` are only copied into the Rails app. See
+[Which Targets an Edit Rebuilds](../../docs/railshx-development-loop.md#which-targets-an-edit-rebuilds).
 
 ```bash
 rake todoapp:test

@@ -166,6 +166,94 @@ class DevelopmentWatcherTest < Minitest::Test
     assert_empty(@events)
   end
 
+  # Both builds read the `app` classpath, as a generated app's server and
+  # client builds share `src`. The Haxe dependency dump decides which target an
+  # edit affects. The compile callbacks stand in for Haxe and write the dump.
+  def test_dependency_dumps_rebuild_only_the_targets_that_read_the_edited_file
+    write_shared_app
+    deps = { server: %w[app/server/Server.hx app/shared/Hooks.hx], client: %w[app/client/Client.hx app/shared/Hooks.hx] }
+    watcher = watcher_for([dumping_target(:server, "build-app.hxml", deps), dumping_target(:client, "build-app-client.hxml", deps)])
+    watcher.prime!
+    assert_equal(%i[server client], @events)
+
+    assert_equal([:server], edit_and_poll(watcher, "app/server/Server.hx", 10.0))
+    assert_includes(@out.string, "client does not read the changed files; not rebuilt.")
+    assert_equal([:client], edit_and_poll(watcher, "app/client/Client.hx", 11.0))
+    assert_equal(%i[server client], edit_and_poll(watcher, "app/shared/Hooks.hx", 12.0))
+    # A module that neither build reads (a tool, a browser spec) rebuilds nothing.
+    assert_empty(edit_and_poll(watcher, "app/tools/Tool.hx", 13.0))
+    # A new module can be found by `--macro include`, and a data file can be
+    # read by a macro without Haxe recording it: both rebuild every target.
+    assert_equal(%i[server client], edit_and_poll(watcher, "app/added/Added.hx", 14.0))
+    assert_equal(%i[server client], edit_and_poll(watcher, "app/schema.json", 15.0))
+    FileUtils.rm_f(File.join(@root, "app", "client", "Client.hx"))
+    watcher.poll_once(now: 16.0)
+    assert_equal([:client], watcher.poll_once(now: 16.11), "a removed module rebuilds the targets that read it")
+  end
+
+  def test_a_failed_compile_rebuilds_its_target_for_every_change_until_it_succeeds
+    write_shared_app
+    deps = { server: %w[app/server/Server.hx], client: %w[app/client/Client.hx] }
+    fail_server = false
+    server = dumping_target(:server, "build-app.hxml", deps) { raise "typed server compile failed" if fail_server }
+    watcher = watcher_for([server, dumping_target(:client, "build-app-client.hxml", deps)])
+    watcher.prime!
+
+    fail_server = true
+    assert_equal([:server], edit_and_poll(watcher, "app/server/Server.hx", 20.0))
+    assert_includes(@err.string, "server rebuild failed")
+    # The fix can be in a file that the failed compile never got to read.
+    fail_server = false
+    assert_equal([:server], edit_and_poll(watcher, "app/tools/Tool.hx", 21.0))
+    assert_empty(edit_and_poll(watcher, "app/tools/Tool.hx", 22.0), "a successful compile restores its dependency set")
+  end
+
+  # A warm server compile lists only the macro modules that it ran. The set is
+  # the union of the session's dumps, and a served target rebuilds for every
+  # module outside the app, where the compiler and the libraries live.
+  def test_a_served_target_keeps_its_set_and_trusts_its_dump_only_inside_the_app
+    write_shared_app
+    write("lib_src/LibMacro.hx", "class LibMacro {}\n")
+    write("lib_src/Other.hx", "class Other {}\n")
+    write("build-app.hxml", "-cp app\n-cp lib_src\n-main server.Server\n")
+    deps = { server: %w[app/server/Server.hx app/shared/Hooks.hx lib_src/LibMacro.hx] }
+    served = watcher_for([dumping_target(:server, "build-app.hxml", deps, trusted_root: File.join(@root, "app"))])
+    served.prime!
+    deps[:server] = %w[app/server/Server.hx]
+
+    assert_equal([:server], edit_and_poll(served, "app/shared/Hooks.hx", 30.0), "a smaller warm dump must not shrink the set")
+    assert_equal([:server], edit_and_poll(served, "lib_src/Other.hx", 31.0), "a module outside the trusted root rebuilds a served target")
+    assert_empty(edit_and_poll(served, "app/tools/Tool.hx", 32.0), "inside the trusted root the dump decides")
+
+    direct = watcher_for([dumping_target(:server, "build-app.hxml", deps)])
+    direct.prime!
+    assert_empty(edit_and_poll(direct, "lib_src/Other.hx", 33.0), "a direct compile's dump decides everywhere")
+  end
+
+  def test_a_child_watcher_reads_the_dumps_of_the_runner_that_built_its_targets
+    write_shared_app
+    deps = { server: %w[app/server/Server.hx], client: %w[app/client/Client.hx] }
+    server = dumping_target(:server, "build-app.hxml", deps)
+    client = dumping_target(:client, "build-app-client.hxml", deps)
+    watcher_for([server, client]).prime!
+    @events.clear
+
+    child = watcher_for([server, client])
+    child.prime!(initial_compile: false)
+    assert_empty(@events)
+    assert_equal([:client], edit_and_poll(child, "app/client/Client.hx", 40.0))
+  end
+
+  def test_dependency_dump_reader_reads_module_and_dependency_lines_of_every_context
+    dir = File.join(@root, "dump")
+    assert_nil(HXRuby::DevelopmentWatcher.read_dependency_dump(dir))
+    write("dump/cross/dependencies.dump", "/abs/Main.hx:\n\t/abs/Dep.hx\nrel/Other.hx:\n")
+    write("dump/macro/dependencies.dump", "/abs/Macro.hx:\n")
+    files = HXRuby::DevelopmentWatcher.read_dependency_dump(dir, root: @root)
+    assert_equal(["/abs/Dep.hx", "/abs/Macro.hx", "/abs/Main.hx", File.join(@root, "rel", "Other.hx")], files.to_a.sort)
+    assert_equal(["-D", "dump-dependencies", "-D", "dump_path=#{dir}"], HXRuby::DevelopmentWatcher.dependency_dump_args(dir))
+  end
+
   def test_missing_build_and_invalid_timing_fail_closed
     error = assert_raises(HXRuby::DevelopmentWatcher::Error) do
       build_target(:missing, "missing.hxml")
@@ -209,18 +297,22 @@ class DevelopmentWatcherTest < Minitest::Test
     pid = Process.spawn(environment, RbConfig.ruby, rake, "hxruby:watch:all", chdir: @root, out: process_log, err: process_log)
 
     wait_until("initial server/client watcher builds") { log_lines(task_log).length >= 2 }
-    assert_equal(["build.hxml", "build-client.hxml"], log_lines(task_log))
+    assert_equal(["build.hxml", "build-client.hxml"], build_files(task_log))
+    # Each watcher compile asks Haxe for its dependency dump, in a directory of
+    # its own session and target.
+    assert_match(%r{\Abuild\.hxml -D dump-dependencies -D dump_path=\S+/tmp/hxruby/deps/\w+/server\z}, log_lines(task_log)[0])
+    assert_match(%r{\Abuild-client\.hxml -D dump-dependencies -D dump_path=\S+/deps/\w+/client\z}, log_lines(task_log)[1])
     sleep 0.2
     assert_equal(2, log_lines(task_log).length, "unchanged polling unexpectedly recompiled")
 
     write("server_src/ServerMain.hx", "class ServerMain { static var taskRevision = 1; }\n")
     wait_until("server-only watcher rebuild") { log_lines(task_log).length >= 3 }
-    assert_equal("build.hxml", log_lines(task_log)[2])
+    assert_equal("build.hxml", build_files(task_log)[2])
 
     write("fail-client", "1\n")
     write("client_src/ClientMain.hx", "class ClientMain { static var taskRevision = 1; }\n")
     wait_until("client-only watcher rebuild") { log_lines(task_log).length >= 4 }
-    assert_equal("build-client.hxml", log_lines(task_log)[3])
+    assert_equal("build-client.hxml", build_files(task_log)[3])
     wait_until("recoverable task failure output") do
       File.file?(process_log) && File.read(process_log).include?("client rebuild failed")
     end
@@ -229,7 +321,7 @@ class DevelopmentWatcherTest < Minitest::Test
     FileUtils.rm_f(File.join(@root, "fail-client"))
     write("client_src/ClientMain.hx", "class ClientMain { static var taskRevision = 22; }\n")
     wait_until("client watcher recovery") { log_lines(task_log).length >= 5 }
-    assert_equal("build-client.hxml", log_lines(task_log)[4])
+    assert_equal("build-client.hxml", build_files(task_log)[4])
   ensure
     if pid
       begin
@@ -271,7 +363,8 @@ class DevelopmentWatcherTest < Minitest::Test
 
     stdout, stderr, status = Open3.capture3(environment, RbConfig.ruby, rake, "hxruby:dev", chdir: @root)
     assert(status.success?, "hxruby:dev failed:\n#{stdout}\n#{stderr}")
-    assert_equal(["build.hxml", "build-client.hxml"], log_lines(task_log))
+    assert_equal(["build.hxml", "build-client.hxml"], build_files(task_log))
+    assert(log_lines(task_log).all? { |line| line.include?("-D dump-dependencies") }, "the initial builds must write the dumps that the child watcher reads")
     assert_includes(stdout, "HXRUBY_WATCH_SKIP_INITIAL=1")
     assert_includes(stdout, "hxruby:watch:all")
   end
@@ -299,6 +392,47 @@ class DevelopmentWatcherTest < Minitest::Test
       environment: @environment,
       compile: callback
     )
+  end
+
+  # A tree with one classpath that two builds share, plus a module that
+  # neither reads.
+  def write_shared_app
+    write("app/server/Server.hx", "class Server {}\n")
+    write("app/client/Client.hx", "class Client {}\n")
+    write("app/shared/Hooks.hx", "class Hooks {}\n")
+    write("app/tools/Tool.hx", "class Tool {}\n")
+    write("build-app.hxml", "-cp app\n-main server.Server\n")
+    write("build-app-client.hxml", "-cp app\n-main client.Client\n")
+  end
+
+  # A target whose compile writes a dependency dump of `deps[name]`, as Haxe
+  # does for `-D dump-dependencies`. `deps` is read at each compile.
+  def dumping_target(name, hxml, deps, trusted_root: nil, &before_compile)
+    dump = File.join(@root, "tmp", "deps", name.to_s)
+    compile = lambda do
+      @events << name
+      before_compile&.call
+      lines = deps.fetch(name).map { |path| "#{File.join(@root, path)}:" }
+      write("tmp/deps/#{name}/cross/dependencies.dump", "#{lines.join("\n")}\n")
+    end
+    HXRuby::DevelopmentWatcher.target(
+      name: name, hxml: hxml, root: @root, environment: @environment, compile: compile,
+      dependency_dump: dump, trusted_root: trusted_root
+    )
+  end
+
+  # Gives the file a new modification time (and creates it when missing),
+  # then runs the poll that sees it and the poll after the debounce.
+  def edit_and_poll(watcher, relative_path, now)
+    path = File.join(@root, relative_path)
+    write(relative_path, "#{File.file?(path) ? File.read(path) : ''}// #{now}\n")
+    File.utime(now.to_i + 1000, now.to_i + 1000, path)
+    assert_empty(watcher.poll_once(now: now))
+    watcher.poll_once(now: now + 0.11)
+  end
+
+  def build_files(path)
+    log_lines(path).map { |line| line.split.first }
   end
 
   def write(relative_path, content)
