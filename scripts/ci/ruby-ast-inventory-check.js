@@ -110,6 +110,8 @@ const declarationFunctions = new Set([
   "compileEnumBody",
   "compileMathConstantField",
   "compileVarField",
+  "declareMethod",
+  "declareVariable",
   "haxeInterfaceIncludeStatements",
   "lateStatements",
   "requirePreludeStatements",

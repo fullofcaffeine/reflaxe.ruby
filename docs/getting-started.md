@@ -295,6 +295,12 @@ source-checkout classpaths and macro wiring. See
   Haxe instance variable as `protected attr_accessor`, so Ruby code outside
   the class cannot read or write it. Without it every instance variable has a
   public accessor. See [Private Variables](#private-variables).
+- `reflaxe_ruby_private_members`: everything that
+  `reflaxe_ruby_private_field_accessors` does, and also declares private
+  instance methods, the accessor methods of private properties, and the
+  writer of a read-only public variable (`public var x(default, null)`) as
+  `protected`. Without it these are public Ruby methods. See
+  [Private Methods](#private-methods).
 
 See [Ruby Profiles](profiles.md) before choosing a non-default profile and
 [Compiler Metadata](compiler-metadata.md) before using target metadata.
@@ -395,11 +401,84 @@ What does not change:
   private variable that was never assigned. Haxe guarantees `hasField` only
   for anonymous structures.
 - Private methods, and the accessor methods of a private property, stay
-  public Ruby methods.
+  public Ruby methods. `-D reflaxe_ruby_private_members` changes that too;
+  see [Private Methods](#private-methods).
 
 This shape is opt-in for all of `1.x`, because Ruby code can call the public
 accessors today. The plan is to make it the default in the next major
 release.
+
+## Private Methods
+
+`-D reflaxe_ruby_private_members` applies the rule of the previous section to
+everything a Haxe class keeps private. It includes
+`reflaxe_ruby_private_field_accessors`, which stays a separate define because
+it shipped first and its output does not change.
+
+```haxe
+class Counter {
+	public var count(default, null):Int = 0;
+	@:isVar public var limit(get, set):Int = 10;
+
+	function bump(by:Int):Int
+		return count += by;
+
+	function get_limit():Int
+		return limit;
+
+	function set_limit(value:Int):Int
+		return limit = value < 0 ? 0 : value;
+}
+```
+
+```ruby
+class Counter
+  attr_reader :count
+  protected attr_writer :count
+  protected attr_accessor :limit
+  def bump(by)
+    # ...
+  end
+  protected :bump
+  def get_limit()
+    # ...
+  end
+  # ...
+end
+```
+
+- A private instance method is `protected`. Calls on `self` and on another
+  instance of the class or a subclass do not change.
+- A public variable that only the class may write (`(default, null)`,
+  `(default, never)`, or `final`) gets a public `attr_reader` and a protected
+  `attr_writer`. The storage of a `get`/`set` property is protected, so Ruby
+  code cannot skip the accessor.
+- The accessor methods of a private property are protected. The accessor
+  methods of a public property stay public, because Haxe calls them for
+  every read or write of that property, also from outside the class:
+  `counter.limit = 5` is `counter.set_limit(5)`.
+- The same accesses as for variables use `__send__`: a static method of the
+  class, `@:access`, `@:allow`, `@:privateAccess`, and an expanded `inline`
+  method, for example `counter.__send__(:bump, 1)`. A call on another
+  instance also uses `__send__` when a subclass overrides the method with a
+  private method: Ruby checks the caller against the class of the method it
+  finds, so the base class could not call the override.
+- `Reflect.field`, `Reflect.callMethod`, `Reflect.getProperty`,
+  `Reflect.setProperty`, and calls through `Dynamic` find protected methods.
+
+What stays public:
+
+- Static methods, for the reason given for static variables.
+- Constructors, `dynamic` methods, and the members of Rails models,
+  controllers, mailers, jobs, channels, and cable connections.
+- `toString` and `iterator`, which the runtime calls for `Std.string` and
+  `for` loops, and methods with a Ruby keyword or block signature
+  (`@:rubyKwargs`, `@:rubyBlockArg`), which exist for Ruby callers.
+
+Ruby code, and any Ruby library, can no longer call a private Haxe method.
+Make a method `public` when Ruby code calls it by name. Like the previous
+section, this shape is opt-in for all of `1.x` and planned as the default of
+the next major release.
 
 ## Try Ruby Interop
 

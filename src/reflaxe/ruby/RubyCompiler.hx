@@ -260,6 +260,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyStageTimes.phase("reflaxe_setup");
 		RubyStaticInitOrder.reset(moduleTypes);
 		RailsRuntimeConstants.reset(moduleTypes);
+		RubyPrivateFields.useTypes(moduleTypes);
 		return moduleTypes;
 	}
 
@@ -557,7 +558,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					concernClassMethods.push(compileDynamicMethodSetter(field, false));
 				}
 			} else {
-				classBody.push(compileMethod(field, classType));
+				RubyPrivateFields.declareMethod(classBody, classType, field, compileMethod(field, classType));
 				if (isDynamicMethod(field)) {
 					classBody.push(compileDynamicMethodSetter(field, field.isStatic));
 				}
@@ -1277,7 +1278,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return withLocalNameScope([], () -> {
 			var name = RubyMemberNames.lookup(field.classType, field.field.name) ?? RubyNaming.toLocalName(field.field.name);
 			if (!field.isStatic) {
-				return RubyRawStatement((RubyPrivateFields.isProtected(field.classType, field.field) ? "protected " : "") + "attr_accessor :" + name);
+				return RubyPrivateFields.declareVariable(field.classType, field.field, name);
 			}
 			// Static fields can retain their typed initializer directly on the class
 			// field (notably enum-abstract constants such as XmlType.Element). Prefer
@@ -2385,8 +2386,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCall(callee = {expr: TField(target, access)}, params):
 				// `compileSpecialExpr` at the top of this function has already offered this call to the special-call table.
 				RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,
-					params) : RailsActionVisibility.reach(access,
-						RubyCall(compileExpr(target), fieldAccessName(access), [for (param in params) compileExpr(param)]));
+					params) : RubyPrivateFields.dispatch(access,
+						RailsActionVisibility.reach(access,
+							RubyCall(compileExpr(target), fieldAccessName(access), [for (param in params) compileExpr(param)])));
 			case TCall({expr: TConst(TSuper)}, params):
 				RubyCall(null, "super", [for (param in params) compileExpr(param)]);
 			case TCall(callee, params):
@@ -2429,7 +2431,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				hxrubyCall(RubyRuntimeHelper.ReflectField, [compileExpr(target), RubyString(fieldAccessRawName(access))]);
 			case TField(target, FAnon(fieldRef)):
 				hxrubyCall(RubyRuntimeHelper.ReflectField, [compileExpr(target), RubyString(fieldRef.get().name)]);
-			case TField(target, access) if (RubyPrivateFields.needsSend(access)):
+			case TField(target, access) if (RubyPrivateFields.readNeedsSend(access)):
 				RubyPlaceLowering.read(SendPlace(compileExpr(target), fieldAccessName(access)), hxrubyCall);
 			case TField(target, access):
 				RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access));
@@ -2485,7 +2487,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// they are read: through the hxruby field helpers, never `target.name = v`.
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				ReflectivePlace(compileExpr(target), fieldAccessRawName(access));
-			case TField(target, access) if (RubyPrivateFields.needsSend(access)): SendPlace(compileExpr(target), fieldAccessName(access));
+			case TField(target, access) if (RubyPrivateFields.writeNeedsSend(access)): SendPlace(compileExpr(target), fieldAccessName(access));
 			case TField(target, access): NativePlace(RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access)));
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compilePlace(inner);
 			case _:
@@ -4552,15 +4554,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// overload families may share metadata while only one typed branch owns
 			// kwargs; replacing this field with a hierarchy lookup loses that choice.
 			var contract = RubyCallableShape.resolve(declared, declared.pos, [for (param in params) param.t]);
-			return compileRubyReceiverCall(target, RubyMemberNames.forAccess(access) ?? RubyCallableShape.rubyMethodName(declared, declared.pos), params,
-				contract);
+			return RubyPrivateFields.dispatch(access,
+				compileRubyReceiverCall(target, RubyMemberNames.forAccess(access) ?? RubyCallableShape.rubyMethodName(declared, declared.pos), params,
+					contract));
 		}
 		var effective = RubyCallableHierarchy.resolveAccess(access, target.pos, [for (param in params) param.t]);
 		if (effective == null) {
 			Context.error("Ruby callable metadata requires a statically resolved method declaration.", target.pos);
 			return RubyNil;
 		}
-		return compileRubyReceiverCall(target, effective.rubyName, params, effective.contract);
+		return RubyPrivateFields.dispatch(access, compileRubyReceiverCall(target, effective.rubyName, params, effective.contract));
 	}
 
 	/** Lowers `super.method(...)`: Ruby `super(...)` for the running method, RubySuperCallLowering for any other. **/
