@@ -47,6 +47,23 @@ class Main {
 		return total;
 	}
 
+	/**
+		Reads by position without the `for (i in 0...text.length)` shape, so each
+		read calls the runtime helper and does not become `each_char`.
+	**/
+	static function charCodeAtIndexed(text:String):Int {
+		var hits = 0;
+		var length = text.length;
+		var position = 0;
+		while (position < length) {
+			if (text.charCodeAt(position) > 0) {
+				hits++;
+			}
+			position += 1;
+		}
+		return hits;
+	}
+
 	static function stringBufAdd(n:Int):Int {
 		var buffer = new StringBuf();
 		for (i in 0...n) {
@@ -99,6 +116,8 @@ class Main {
 			case "charAt wide": charAtLoop(wide);
 			case "charCodeAt wide": charCodeAtLoop(wide);
 			case "substr wide": substrLoop(wide);
+			case "charCodeAt ascii indexed": charCodeAtIndexed(ascii);
+			case "charCodeAt wide indexed": charCodeAtIndexed(wide);
 			case "StringBuf.add": stringBufAdd(n);
 			case "StringBuf.addChar": stringBufAddChar(n);
 			case "StringBuf.addSub": stringBufAddSub(n);

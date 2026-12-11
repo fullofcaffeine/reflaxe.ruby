@@ -31,19 +31,23 @@ TIME_RUNS = 5
 # minutes. Normal runs take well under a second per case.
 CASE_TIMEOUT_SECONDS = 60
 
-# `time: false` marks text outside ASCII. Ruby finds character i of such a
-# string by counting from its start in C, so the time still grows with the
-# square of the size (with a constant about 100 times smaller than before).
-# For these cases the object count is the contract: it proves that the runtime
-# no longer walks the string in Ruby code. They use smaller sizes because the
-# large size would take several seconds.
+# The `for (i in 0...text.length)` loops compile to `text.each_char`
+# (RubyStringLoopLowering), which is linear for every text. The `indexed` cases
+# read by position in another loop shape, so each read calls the runtime
+# helper. `time: false` marks the helper on text outside ASCII: Ruby finds
+# character i of such a string by counting from its start in C, so the time
+# grows with the square of the size. For that case the object count is the
+# contract: it proves that the helper does not walk the string in Ruby code. It
+# uses a smaller size because the large size would take several seconds.
 CASES = [
   { name: "charAt ascii", small: 10_000, time: true },
   { name: "charCodeAt ascii", small: 10_000, time: true },
   { name: "substr ascii", small: 10_000, time: true },
-  { name: "charAt wide", small: 2_000, time: false },
-  { name: "charCodeAt wide", small: 2_000, time: false },
-  { name: "substr wide", small: 2_000, time: false },
+  { name: "charAt wide", small: 10_000, time: true },
+  { name: "charCodeAt wide", small: 10_000, time: true },
+  { name: "substr wide", small: 10_000, time: true },
+  { name: "charCodeAt ascii indexed", small: 10_000, time: true },
+  { name: "charCodeAt wide indexed", small: 2_000, time: false },
   { name: "StringBuf.add", small: 10_000, time: true },
   { name: "StringBuf.addChar", small: 10_000, time: true },
   { name: "StringBuf.addSub", small: 10_000, time: true },
@@ -87,7 +91,7 @@ CASES.each do |entry|
   object_ratio = large[:objects].to_f / [small[:objects], 1].max
   time_ratio = large[:elapsed] / [small[:elapsed], 1.0e-6].max
   time_note = entry[:time] ? format("x%.1f (limit %.0f)", time_ratio, TIME_RATIO_LIMIT) : format("x%.1f (not limited)", time_ratio)
-  puts format("%-18s n=%d->%d  objects x%.1f (limit %.0f)  cpu time %s  [%.1f ms -> %.1f ms]",
+  puts format("%-24s n=%d->%d  objects x%.1f (limit %.0f)  cpu time %s  [%.1f ms -> %.1f ms]",
     name, entry[:small], entry[:small] * 10, object_ratio, OBJECT_RATIO_LIMIT, time_note,
     small[:elapsed] * 1000, large[:elapsed] * 1000)
 
