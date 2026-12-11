@@ -75,7 +75,11 @@ tests with Rails loaded on Ruby 3.3, 3.4, and 4.0. The general full suite also
 runs `npm run test:migration-parser` for fast diagnostics and rejection proof.
 It runs `npm run test:migration-adoption-dry-run` to prove that the closed
 candidate compiles through the installed Ruby target and reparses to the same
-operations without an application write. This static tracer does not replace
+operations without an application write. It runs
+`npm run test:migration-ownership-transfer` to prove that a reviewed
+migration moves to RailsHx ownership only with the digests of its review, and
+that recovery after a crash at each transfer step leaves no mixed ownership
+state. This static tracer does not replace
 Rails database migration evidence. `npm run test:migration-adoption-parity`
 is that evidence for SQLite: Rails runs the original migrations and the
 compiler output on separate databases, and the gate compares them after each

@@ -206,6 +206,14 @@ source-checkout classpaths and macro wiring. See
   entries, and reports a name that is one edit away from one of them, such as
   `"userz"` for `"users"`. Without the define it prints a warning, because a
   Rails-owned table can have such a name; list it in `externalTables`.
+- `reflaxe_ruby_strict_migration_ownership`: in Rails mode, stops
+  `-D railshx_force_output_ownership` from replacing a Rails-owned
+  `db/migrate/` file (error `RHX2020`). Without it the force define still
+  replaces the file, as in earlier releases, and prints `RHX2020` as a
+  deprecation warning. A Rails-owned migration has already run in deployed
+  databases; move it with the reviewed, digest-bound
+  `bin/rails generate hxruby:adopt --migrations --transfer` (see
+  [Ownership transfer](railshx-migration-adoption-authority.md#ownership-transfer)).
 - `reflaxe_ruby_strict_sqlite_cascade_rebuilds`: in Rails mode, makes a
   migration operation that rebuilds a table on SQLite while an
   `onDelete: Cascade` or `onDelete: Nullify` foreign key points at it a

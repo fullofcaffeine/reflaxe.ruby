@@ -187,6 +187,19 @@ To correct the collision, do one of these:
   compiler counterpart of the generators' `--force`. Do not keep it in an
   `.hxml` file or a build script.
 
+For a Rails-owned file under `db/migrate/` the force define is deprecated. A
+migration has already run in deployed databases, and the define does not prove
+which bytes a person reviewed. The define still replaces the file, as in
+earlier 1.x releases, but the compiler reports `RHX2020` as a warning.
+`-D reflaxe_ruby_strict_migration_ownership` makes it the `RHX2020` error. Keep
+the migration Rails-owned, or move it through the reviewed, digest-bound
+`hxruby:adopt --migrations --transfer` (see
+[`railshx-migration-adoption-authority.md`](railshx-migration-adoption-authority.md#ownership-transfer)).
+While a transfer is unfinished, `.railshx/migration-transfer/` exists and every
+compile stops before its first write with `RHX2021`; the generators and
+`hxruby:clean` stop too. Run `bin/rails generate hxruby:adopt --migrations --recover`
+first.
+
 The compiler also checks path containment, before the ownership check and
 before the first write. The force define does not bypass it. The compile stops
 when a path that it writes or deletes is not a relative path inside the output

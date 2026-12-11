@@ -356,8 +356,17 @@ The dry-run follows the
 It does not execute source Ruby. It renders Haxe, compiles it in a temporary
 directory, reparses the generated Ruby with the same closed grammar, and shows
 the verified Ruby diff. The application stays unchanged. The selected Ruby
-migration remains authoritative until a future recoverable, digest-bound
-ownership transfer succeeds.
+migration remains authoritative until a reviewed ownership transfer succeeds.
+
+After review, `--transfer` with the `candidate`, `source-sha256`,
+`haxe-sha256`, and `generated-ruby-sha256` values of the report moves that one
+migration to RailsHx ownership. It writes the Haxe source, the generated Ruby
+migration, and the manifest as one journaled operation, and it stops before
+any write when a file differs from the review. `--force` is refused. After a
+crash, `bin/rails generate hxruby:adopt --migrations --recover` restores the
+Rails-owned files or finishes the transfer; until then, compiles and
+generators stop. See
+[Ownership transfer](railshx-migration-adoption-authority.md#ownership-transfer).
 
 ## Install Into An Existing App
 

@@ -129,6 +129,14 @@ assert(
   "migration dry-run lost its static or SQLite parity owner, or borrowed example evidence"
 );
 
+// The ownership transfer is generator code with its own crash and recovery
+// tests; it does not change what the SQLite parity gate runs.
+const migrationTransfer = selectForPaths(manifest, ["lib/hxruby/generators/migration_ownership_transfer.rb"]);
+assert(
+  !migrationTransfer.fullFallback && ids(migrationTransfer).has("rails-generators") && !ids(migrationTransfer).has("examples"),
+  "migration ownership transfer lost its generator owner, or borrowed example evidence"
+);
+
 const migrationParity = selectForPaths(manifest, [
   "scripts/ci/migration-adoption-sqlite-parity.rb",
   "test/fixtures/migration_adoption_sqlite_parity/migrations/adopted/20260824000000_add_status_to_widgets.rb",

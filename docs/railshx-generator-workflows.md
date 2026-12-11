@@ -568,6 +568,32 @@ parity. It prints the Haxe source, byte identities, omissions, and Ruby diff.
 It does not run either migration, modify the application, or transfer ownership.
 Rails files remain authoritative.
 
+The reviewed migration can then move to RailsHx ownership. The transfer needs
+the four identity values of the report and refuses `--force`:
+
+```bash
+bin/rails generate hxruby:adopt \
+  --migrations \
+  --from db/migrate/20260824000000_add_status_to_widgets.rb \
+  --transfer \
+  --candidate <candidate> \
+  --source-sha256 <source-sha256> \
+  --haxe-sha256 <haxe-sha256> \
+  --generated-ruby-sha256 <generated-ruby-sha256>
+
+bin/rails generate hxruby:adopt --migrations --recover
+```
+
+The transfer derives each value again and stops before any write when one
+differs. It then writes `src_haxe/migrations/<Class>.hx`, replaces the Rails
+migration with the reviewed generated Ruby, and records both in
+`.railshx/manifest.json` as one journaled operation. `--recover` completes or
+rolls back a transfer that a crash interrupted. Add the printed
+`import migrations.<Class>;` to the main class so each compile emits the same
+migration bytes. The
+[`ownership transfer contract`](railshx-migration-adoption-authority.md#ownership-transfer)
+lists every check, the journal, and the recovery rules.
+
 Ruby/ERB seams:
 
 ```bash

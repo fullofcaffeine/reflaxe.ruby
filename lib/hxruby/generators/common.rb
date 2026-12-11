@@ -27,6 +27,7 @@ module HXRuby
         absolute_root = root ? File.expand_path(root) : nil
         manifest = nil
         if absolute_root
+          assert_no_pending_migration_transfer!(absolute_root)
           manifest = read_manifest(absolute_root)
           prepare_output_path!(absolute_path, absolute_root)
         else
@@ -73,6 +74,27 @@ module HXRuby
         File.join(root, ".railshx", "manifest.json")
       end
 
+      # The working directory of a migration ownership transfer. While it
+      # exists, a transfer is running or was interrupted, and the Haxe source,
+      # the migration file, and the manifest can disagree about ownership.
+      MIGRATION_TRANSFER_DIRECTORY = ".railshx/migration-transfer"
+
+      def migration_transfer_path(root)
+        File.join(root, MIGRATION_TRANSFER_DIRECTORY)
+      end
+
+      # Stops a manifest or output write while a migration ownership transfer
+      # is unfinished. A write in that window could record ownership from a
+      # mixed state that recovery then cannot prove. The compiler has the same
+      # check in `RailsOutputOwnership`.
+      def assert_no_pending_migration_transfer!(root)
+        path = migration_transfer_path(File.expand_path(root))
+        return unless File.exist?(path) || File.symlink?(path)
+
+        raise Error, "A migration ownership transfer is unfinished (#{MIGRATION_TRANSFER_DIRECTORY} exists), so RailsHx " \
+          "writes no output or manifest. Run `bin/rails generate hxruby:adopt --migrations --recover` first."
+      end
+
       # Reads the sole v1 ownership schema so every mutating caller fails before
       # it can guess how a missing, malformed, or future manifest should behave.
       def read_manifest(root)
@@ -80,7 +102,14 @@ module HXRuby
         assert_canonical_inside_root!(path, root, reject_leaf_symlink: true) if File.exist?(root) || File.symlink?(root)
         return { "version" => MANIFEST_VERSION, "outputs" => [] } unless File.file?(path) || File.symlink?(path)
 
-        parsed = JSON.parse(File.read(path))
+        parse_manifest_text(File.read(path), path)
+      end
+
+      # Applies the v1 ownership schema to manifest text that the caller has
+      # already read. The migration ownership transfer hashes the exact bytes
+      # it validates, so it cannot let a second read pick up other content.
+      def parse_manifest_text(text, path)
+        parsed = JSON.parse(text)
         unless parsed.is_a?(Hash)
           raise Error, "Invalid RailsHx manifest #{path}: root must be an object"
         end
@@ -172,6 +201,7 @@ module HXRuby
       end
 
       def record_manifest_entry(root, path, content, kind:, source:)
+        assert_no_pending_migration_transfer!(root)
         assert_canonical_inside_root!(path, root, reject_leaf_symlink: true)
         relative = relative_path(root, path)
         manifest = read_manifest(root)
@@ -200,6 +230,7 @@ module HXRuby
       # `dry_run: true` nothing is deleted or written.
       def clean_owned_outputs(root, dry_run: false)
         absolute_root = File.expand_path(root)
+        assert_no_pending_migration_transfer!(absolute_root)
         manifest = read_manifest(absolute_root)
         kept_entries = []
         removable = []
