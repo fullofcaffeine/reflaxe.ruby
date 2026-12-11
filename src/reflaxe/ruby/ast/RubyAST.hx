@@ -16,7 +16,46 @@ enum RubyStatement {
 	RubyModuleDecl(name:String, body:Array<RubyStatement>);
 	RubyClassDecl(name:String, body:Array<RubyStatement>);
 	RubyClassDeclWithSuper(name:String, superclass:String, body:Array<RubyStatement>);
+
+	/**
+		The singleton class of the enclosing class, printed as `class << self`
+		and `end`. Its declaration body holds class-level members, such as the
+		accessor of a static variable.
+	**/
+	RubySingletonClassDecl(body:Array<RubyStatement>);
+
 	RubyMethodDecl(name:String, args:Array<RubyMethodParameter>, body:Array<RubyStatement>);
+
+	/**
+		A method of the enclosing class or module object, printed as
+		`def self.name(args)`. `name` is the plain method name: the `self.`
+		receiver is syntax, so the printer writes it and the validator rejects
+		a dotted name.
+	**/
+	RubySingletonMethodDecl(name:String, args:Array<RubyMethodParameter>, body:Array<RubyStatement>);
+
+	/**
+		An attribute macro, printed as `attr_accessor :name`, `attr_reader :name`,
+		or `attr_writer :name`, with a `protected ` prefix for protected methods.
+	**/
+	RubyAttributeDecl(kind:RubyAttributeKind, name:String, visibility:RubyMemberVisibility);
+
+	/** Sets the visibility of a method defined above it, printed as `protected :name`. **/
+	RubyVisibilityDecl(visibility:RubyMemberVisibility, name:String);
+
+	/**
+		Mixes a module into the enclosing class or module, printed as
+		`include Comparable`, `prepend Audited`, or `extend ActiveSupport::Concern`.
+		`module` is the Ruby module expression the compiler resolved.
+	**/
+	RubyModuleMixinDecl(kind:RubyMixinKind, module:String);
+
+	/**
+		Loads a library or a file, printed as `require "json"` or
+		`require_relative "../haxe/ds/string_map"`. The printer quotes `path`.
+	**/
+	RubyRequireDecl(kind:RubyRequireKind, path:String);
+
 	RubyExprStatement(expr:RubyExpr);
 	RubyAssign(target:RubyExpr, value:RubyExpr);
 
@@ -72,6 +111,13 @@ enum RubyExpr {
 	RubyRegexp(source:String);
 
 	RubyLocal(name:String);
+
+	/**
+		An instance variable of `self`, printed as `@name`. In a class body,
+		`self` is the class, so it is the class-level variable behind the
+		accessor of a static variable.
+	**/
+	RubyInstanceVariable(name:String);
 
 	/**
 		A validated Ruby constant such as `Main::Worker` or `::Math::PI`.
@@ -131,6 +177,35 @@ enum RubyMethodParameter {
 	RubyOptionalKeywordParameter(name:String, defaultValue:RubyExpr);
 	RubyKeywordRestParameter(name:String);
 	RubyBlockParameter(name:String);
+}
+
+/** The methods that an attribute macro defines. **/
+enum RubyAttributeKind {
+	RubyAttrAccessor;
+	RubyAttrReader;
+	RubyAttrWriter;
+}
+
+/**
+	The Ruby visibility of a member that the compiler declares. Public is the
+	default, so an attribute macro prints no prefix for it.
+**/
+enum RubyMemberVisibility {
+	RubyPublicMember;
+	RubyProtectedMember;
+}
+
+/** How a module joins the ancestors of the enclosing class or module. **/
+enum RubyMixinKind {
+	RubyIncludeModule;
+	RubyPrependModule;
+	RubyExtendModule;
+}
+
+/** `require` resolves a path through the load path; `require_relative` resolves it from the current file. **/
+enum RubyRequireKind {
+	RubyRequirePath;
+	RubyRequireRelativePath;
 }
 
 /** Structured argument kinds for calls whose Ruby ABI is not purely positional. **/

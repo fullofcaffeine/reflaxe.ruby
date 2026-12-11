@@ -23,7 +23,7 @@ enum abstract RubyStageSection(String) to String {
 	/** `RubyRequireCollector.collect`, once for each module that gets a file. **/
 	var RequireCollection = "require_collector";
 
-	/** `RubyASTValidator`, called by the printer for each file and printed expression. **/
+	/** `RubyASTValidator`: one read-only pass for each printed file, which also checks the subtrees embedded since the previous file. **/
 	var AstValidation = "ast_validation";
 }
 
@@ -38,7 +38,7 @@ enum abstract RubyStageCounter(Int) to Int {
 	/** Lookups that a matcher claimed. **/
 	var SpecialCallClaims = 2;
 
-	/** `RubyASTPrinter.printFile` calls: each class and enum file, and each statement list that a Rails artifact prints. **/
+	/** `RubyASTPrinter.printFile` and `printEmbeddedStatements` calls: each class and enum file, and each statement list that a Rails artifact prints. **/
 	var PrintFileCalls = 3;
 
 	/** Characters that those calls returned. **/

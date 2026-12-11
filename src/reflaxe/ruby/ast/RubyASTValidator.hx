@@ -14,15 +14,33 @@ import reflaxe.ruby.ast.RubyASTChildren.RubyStatementChildRole;
 	cross-node rules such as keeping declarations out of executable expression
 	bodies and ensuring each runtime helper use still agrees with its selected
 	semantic intent.
+
+	The pass is read-only: it walks the tree with `RubyASTChildren.walk*`,
+	which visits children without rebuilding nodes. It runs once for each
+	printed file. A subtree that the compiler prints into raw Ruby text (a
+	print-reembed site, `RubyASTPrinter.printEmbedded*`) is opaque to that file
+	pass, so the printer queues it with `defer*`, and the next file validation
+	checks every queued subtree once, with the same rules and messages.
+	`validatePending` checks what is still queued when the last file has
+	been printed. Each node is therefore validated exactly once, and no file
+	text is returned before everything in it has been validated.
 **/
 class RubyASTValidator {
+	/** Subtrees printed into raw Ruby text since the last validation: expressions, then statement lists. **/
+	static var pendingExprs:Array<RubyExpr> = [];
+
+	static var pendingStatements:Array<Array<RubyStatement>> = [];
+
+	/** Validates one file and every subtree queued since the last validation. **/
 	public static function validateFile(file:RubyFile):Void {
 		if (file == null || file.statements == null) {
 			fail("a Ruby file must have a statement list");
 		}
-		RubyASTChildren.walkFileImmediate(file, (statement, role) -> validateStatement(statement, role));
+		RubyASTChildren.walkFileImmediate(file, validateStatement);
+		validatePending();
 	}
 
+	/** Validates a standalone expression at once (tests and standalone printing). **/
 	public static function validateExpr(expr:RubyExpr):Void {
 		if (expr == null) {
 			fail("an expression cannot be null");
@@ -39,6 +57,8 @@ class RubyASTValidator {
 				// New constant-path producers must use RubyConstantPath so their syntax
 				// receives the stronger validation below.
 				requireName(name, "local or legacy identifier");
+			case RubyInstanceVariable(name):
+				requireIdentifier(name, "instance variable");
 			case RubyConstantPath(path):
 				requireConstantPath(path, "expression");
 			case RubyArray(values):
@@ -52,9 +72,7 @@ class RubyASTValidator {
 				}
 			case RubyIndex(_, _):
 			case RubyMember(_, name):
-				if (name == null || !~/^[A-Za-z_][A-Za-z0-9_]*[!?=]?$/.match(name)) {
-					fail("invalid Ruby member name " + Std.string(name));
-				}
+				requireMemberName(name, "Ruby member");
 			case RubyBinary(_, _, _) | RubyUnary(_, _) | RubyConditional(_, _, _) | RubyBegin(_) | RubyRaise(_):
 			case RubyBeginRescue(body, rescues):
 				requireList(body, "a Ruby begin/rescue expression");
@@ -106,7 +124,37 @@ class RubyASTValidator {
 			case RubyRuntimeCall(use, _):
 				RubyRuntimePlan.validate(use);
 		}
-		RubyASTChildren.walkExprImmediate(expr, validateExpr, (statement, role) -> validateStatement(statement, role));
+		RubyASTChildren.walkExprImmediate(expr, validateExpr, validateStatement);
+	}
+
+	/** Queues an expression that the printer embeds in raw Ruby text; the next validation checks it. **/
+	public static function deferExpr(expr:RubyExpr):Void {
+		pendingExprs.push(expr);
+	}
+
+	/** Queues a statement list that the printer embeds in raw Ruby text, as top-level statements of a file. **/
+	public static function deferStatements(statements:Array<RubyStatement>):Void {
+		pendingStatements.push(statements);
+	}
+
+	/**
+		Validates every queued subtree once, and empties the queue first so a
+		failure is reported once.
+	**/
+	public static function validatePending():Void {
+		if (pendingExprs.length == 0 && pendingStatements.length == 0) {
+			return;
+		}
+		var exprs = pendingExprs;
+		var statementLists = pendingStatements;
+		pendingExprs = [];
+		pendingStatements = [];
+		for (expr in exprs) {
+			validateExpr(expr);
+		}
+		for (statements in statementLists) {
+			validateFile({modulePath: [], statements: statements});
+		}
 	}
 
 	static function validateStatement(statement:RubyStatement, context:RubyStatementChildRole):Void {
@@ -124,16 +172,39 @@ class RubyASTValidator {
 				requireDeclarationContext(context);
 				requireName(name, "declaration");
 				requireName(superclass, "superclass");
+			case RubySingletonClassDecl(_):
+				requireDeclarationContext(context);
 			case RubyMethodDecl(name, args, _):
 				requireDeclarationContext(context);
 				requireName(name, "method");
 				validateMethodParameterShapes(args);
+			case RubySingletonMethodDecl(name, args, _):
+				requireDeclarationContext(context);
+				requireName(name, "singleton method");
+				// The printer writes the `self.` receiver; a dotted name would print it twice.
+				if (name.indexOf(".") != -1) {
+					fail("a singleton method name cannot contain a receiver: " + name);
+				}
+				validateMethodParameterShapes(args);
+			case RubyAttributeDecl(_, name, _):
+				requireDeclarationContext(context);
+				// Ruby accepts only an identifier as an attribute name.
+				requireIdentifier(name, "attribute");
+			case RubyVisibilityDecl(_, name):
+				requireDeclarationContext(context);
+				requireMemberName(name, "visibility target");
+			case RubyModuleMixinDecl(_, module):
+				requireDeclarationContext(context);
+				requireName(module, "mixin module");
+			case RubyRequireDecl(_, path):
+				// Ruby allows `require` in any body; the path is quoted by the printer.
+				requireName(path, "require path");
 			case RubyAssignIfNil(name, _):
 				requireLocalName(name, "default assignment");
 			case RubyExprStatement(_) | RubyAssign(_, _) | RubyReturn(_) | RubyIfStmt(_, _, _) | RubyWhileStmt(_, _) | RubyDoWhileStmt(_, _) |
 				RubyBreakUnless(_):
 		}
-		RubyASTChildren.walkStatementImmediate(statement, validateExpr, (child, role) -> validateStatement(child, role));
+		RubyASTChildren.walkStatementImmediate(statement, validateExpr, validateStatement);
 	}
 
 	static function validateMethodParameterShapes(parameters:Array<RubyMethodParameter>):Void {
@@ -194,6 +265,18 @@ class RubyASTValidator {
 	static function requireName(name:String, kind:String):Void {
 		if (name == null || StringTools.trim(name) == "") {
 			fail(kind + " name cannot be empty");
+		}
+	}
+
+	static function requireMemberName(name:String, kind:String):Void {
+		if (name == null || !~/^[A-Za-z_][A-Za-z0-9_]*[!?=]?$/.match(name)) {
+			fail("invalid " + kind + " name " + Std.string(name));
+		}
+	}
+
+	static function requireIdentifier(name:String, kind:String):Void {
+		if (name == null || !~/^[A-Za-z_][A-Za-z0-9_]*$/.match(name)) {
+			fail("invalid " + kind + " name " + Std.string(name));
 		}
 	}
 

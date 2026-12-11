@@ -71,19 +71,23 @@ At this slice:
 - `RailsStaticReferenceLowering.hx` separately owns the Rails MIME and request
   variant token mappings as structural RubyAST.
 - `RubyASTChildren` exhaustively owns every immediate structural child and the
-  declaration-versus-executable role of every statement body.
-- `RubyASTValidator` checks cross-node invariants before either a file or a
-  standalone expression is printed.
+  declaration-versus-executable role of every statement body, in a rebuilding
+  form for transforms and a read-only form for walks.
+- `RubyASTValidator` checks cross-node invariants in one read-only pass for
+  each printed file, before the file's text exists (see
+  [Validation Once Per File](#validation-once-per-file)).
 - `RubyCallablePlan` records definition-side block and keyword decisions once
   per method.
 - `RailsCallArgumentPlan` records the narrow status/locals source facts shared
   by structural callable calls and remaining validated Rails text boundaries.
 - `RubyRuntimePlan` closes the 50 compiler-selected hxruby helpers and gives
   each emitted use a semantic intent.
-- The checked inventory currently classifies 270 raw or print-reembed source
-  sites: 2 core-lowering, 101 validated-framework, and 118 print-reembed
-  sites, with the remaining categories recorded in the inventory. The count is
-  planning evidence, not a product-quality score.
+- The checked inventory currently classifies 208 raw or print-reembed source
+  sites: 85 print-reembed, 87 validated-framework, 14 compatibility-boundary,
+  10 AST-infrastructure, 5 explicit raw, 3 target-declaration, 3
+  core-lowering, and the one final output boundary. It held 265 before the
+  declaration nodes of `haxe_ruby-0yfx.2`. The count is planning evidence,
+  not a product-quality score.
 
 The root compiler ceiling moved down with the extraction. The narrow Rails
 call-argument plan follows the same one-way service boundary; broader
@@ -133,6 +137,23 @@ Ordinary migrated syntax is structural:
 - `haxe.Int32` casts, arithmetic result clamps, and signed/unsigned shifts use
   nested `RubyBinary`/`RubyCall` expressions rather than rendered fragments;
   and
+- class-level declarations use declaration nodes, and the printer owns their
+  punctuation: `RubySingletonClassDecl` (`class << self`),
+  `RubySingletonMethodDecl` (`def self.name(args)`, also every static method,
+  the enum constructor factories, and the `__hx_name`, `__hx_fields`,
+  `__hx_ruby_names`, and `__hx_constructs` reflection methods),
+  `RubyAttributeDecl` (`attr_accessor :name`, `attr_reader`, `attr_writer`,
+  with a `protected ` prefix), `RubyVisibilityDecl` (`protected :name`),
+  `RubyModuleMixinDecl` (`include`, `prepend`, `extend`), and
+  `RubyRequireDecl` (`require "x"`, `require_relative "x"`); a static
+  variable is a `RubyInstanceVariable` (`@name`) assigned in the class body
+  or in the deferred initializer;
+- ActiveStorage attachables (`{"io" => ..., "filename" => ...}`, arrays of
+  attachables) and ActionMailer attachment values (`{content: ..., mime_type:
+  ...}`) are ordinary `RubyHash`, `RubySymbolHash`, and `RubyArray` nodes, and
+  the attachment writer is a `[]=` `RubyCall`, printed as
+  `attachments["name"] = value` in statement position and in parentheses as a
+  value, like a `name=` writer call;
 - `ruby.Symbol.of` (also the implicit String to Symbol conversion, which is the
   same `@:from` call), `ruby.Symbol.toString` (`RubyCall` to `to_s`, also the
   implicit Symbol to String conversion), canonical Rails `PermitSpec.field`, and literal-key
@@ -390,15 +411,45 @@ children, bindings, or control flow from their target text.
 The schema also assigns every nested statement body one of two structural
 roles:
 
-- declaration bodies may contain modules, classes, and methods; and
+- declaration bodies (a file, a module, a class, and a `class << self` body)
+  may contain modules, classes, methods, singleton methods, attribute,
+  visibility, and mixin declarations; and
 - executable bodies reject declarations before Ruby punctuation is emitted.
+  `require` is the exception among the declaration nodes: Ruby allows it in
+  any body.
 
-Deterministic preorder walking is derived from the immediate mapping rather
-than maintained through another recursive switch. `RubyASTValidator` owns only
-node-local and cross-node invariants, then delegates child recursion and role
-propagation to this schema. Adding or changing an AST constructor therefore
-requires an explicit child/scope decision plus identity, sentinel-child, and
-scope-order evidence in `npm run test:ruby-ast`.
+The schema has two forms with the same exhaustive switches: `map*Immediate`
+rebuilds a node from mapped children, and `walk*Immediate` visits the same
+children in the same order with the same roles without allocating.
+Deterministic preorder walking and validation use the read-only form. The
+child tests check, for every constructor, that both forms report the same
+interleaved sequence of expression and statement children. `RubyASTValidator`
+owns only node-local and cross-node invariants, then delegates child recursion
+and role propagation to this schema. Adding or changing an AST constructor
+therefore requires an explicit child/scope decision in both forms plus
+identity, sentinel-child, walk-and-map agreement, and scope-order evidence in
+`npm run test:ruby-ast`.
+
+## Validation Once Per File
+
+`RubyASTPrinter.printFile` validates its file before it prints, in one
+read-only pass (`ast_validation` in the stage times). The validator does not
+rebuild nodes.
+
+A print-reembed site prints a subtree into a raw node, so the file pass cannot
+see inside that text. Those sites call `printEmbeddedExpr` or
+`printEmbeddedStatements`: the printer queues the subtree, and the next file
+validation checks every queued subtree once, with the same rules and
+messages. After the last file is printed, the compiler checks what is still
+queued (`validateEmbedded`), before any output is written. Every node is
+therefore validated exactly once, and no file is written from an unvalidated
+tree. `printExpr` stays the immediate, standalone form for tests.
+
+A malformed embedded subtree now fails at the next file validation rather
+than at its print site, with the same message. The one exception is a subtree
+that cannot be printed at all, such as a `null` child list: printing it fails
+first. Both are internal compiler errors, not user diagnostics. The queue
+empties as the print-reembed sites become structural.
 
 ## When A Semantic Plan Earns Its Cost
 
@@ -463,6 +514,7 @@ selected.
 [ruby-ast-lowering-inventory.json](ruby-ast-lowering-inventory.json) is
 generated from every `RubyRawExpr`, `RubyRawStatement`,
 `RubyASTPrinter.printExpr`, `RubyASTPrinter.printFile`,
+`RubyASTPrinter.printEmbeddedExpr`, `RubyASTPrinter.printEmbeddedStatements`,
 `printInlineExpr`, and legacy inline-statement-renderer source site below
 `src/reflaxe/ruby`.
 
@@ -522,8 +574,8 @@ When adding lowering:
 
 ## Remaining Incremental Debt
 
-The inventory intentionally keeps future work visible. More declarations
-(`haxe_ruby-0yfx.2`), Rails artifact IRs, and remaining framework/template
+The inventory intentionally keeps future work visible. Rails artifact IRs,
+the remaining declarations listed below, and remaining framework/template
 adapters should move in independently tested slices under the compiler
 decomposition epic `haxe_ruby-0yfx`. Ruby
 `ensure` should be admitted only when an actual source or framework producer
@@ -534,6 +586,28 @@ owns its semantics. This work does not require:
 - a ban on checked native/raw boundaries;
 - a rewrite of `RubyCompiler`; or
 - coupling the core AST to Rails-specific domain concepts.
+
+The declaration sites that still print raw text, after `haxe_ruby-0yfx.2`:
+
+- `compileClassImpl`: the `class_methods do ... end` block of a
+  `@:rubyConcern`. Its body declares methods, so it needs a block body with
+  the declaration role; a `RubyBlock` body is executable.
+- `compileDynamicMethodSetter`: the reader and writer of a `dynamic` method.
+  The reader uses the modifier form
+  `return @x if instance_variable_defined?(:@x)`, which has no node.
+- `compileMathConstantField`: only the value of a Math constant
+  (`-Float::INFINITY`), because `RubyUnary` prints in parentheses. Its accessor
+  and assignment are structural.
+
+The three `core-lowering-migration` sites are entry-file scaffolding in
+`RubyStaticInitOrder`: the loader line
+`require_relative ... unless caller_locations.any? { ... }` and the two
+`if __FILE__ == $PROGRAM_NAME` guards. They need a modifier `unless` and
+global variables. `compileIncrementExpr` (`(x).tap { x = x + 1 }`) stays a
+print-reembed site: its current output needs an assignment and a sum without
+parentheses, which RubyAST does not print. The Rails artifact bodies (models,
+controllers, mailers, jobs, channels) remain Ruby text built from lines, and
+print their compiled members with `printEmbeddedStatements`.
 
 The final two `core-lowering-migration` entries belonged to ActiveRecord
 projection and grouped-count result shaping. That Rails-owned slice now builds

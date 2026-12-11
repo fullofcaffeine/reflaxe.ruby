@@ -8,8 +8,10 @@ import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.ModuleType;
 import haxe.macro.Type.VarAccess;
 import reflaxe.data.ClassFuncData;
+import reflaxe.ruby.ast.RubyAST.RubyAttributeKind;
 import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyAST.RubyMemberVisibility;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 
 using reflaxe.helpers.ClassFieldHelper;
@@ -137,16 +139,23 @@ class RubyPrivateFields {
 
 	/**
 		Declares the Ruby accessor of the instance variable `field` of `owner`;
-		`name` is its Ruby name. The reader and the writer get separate lines
-		only when one of them is protected and the other is not.
+		`name` is its Ruby name. The reader and the writer get separate
+		declarations only when one of them is protected and the other is not.
 	**/
-	public static function declareVariable(owner:ClassType, field:ClassField, name:String):RubyStatement {
-		var reader = readerProtected(owner, field);
-		var writer = writerProtected(owner, field);
+	public static function declareVariable(owner:ClassType, field:ClassField, name:String):Array<RubyStatement> {
+		var reader = visibility(readerProtected(owner, field));
+		var writer = visibility(writerProtected(owner, field));
 		if (reader == writer) {
-			return RubyRawStatement((reader ? "protected " : "") + "attr_accessor :" + name);
+			return [RubyAttributeDecl(RubyAttrAccessor, name, reader)];
 		}
-		return RubyRawStatement((reader ? "protected " : "") + "attr_reader :" + name + "\n" + (writer ? "protected " : "") + "attr_writer :" + name);
+		return [
+			RubyAttributeDecl(RubyAttrReader, name, reader),
+			RubyAttributeDecl(RubyAttrWriter, name, writer)
+		];
+	}
+
+	static function visibility(isProtected:Bool):RubyMemberVisibility {
+		return isProtected ? RubyProtectedMember : RubyPublicMember;
 	}
 
 	/** Adds the compiled method `field` of `owner` to `body`, followed by `protected :name` when the method is protected. **/
@@ -156,7 +165,7 @@ class RubyPrivateFields {
 			case RubyMethodDecl(name, _, _) if (!field.isStatic
 				&& !RubyMethodFields.isHaxeConstructor(field)
 				&& isProtectedMethod(owner, field.field)):
-				body.push(RubyRawStatement("protected :" + name));
+				body.push(RubyVisibilityDecl(RubyProtectedMember, name));
 			case _:
 		}
 	}
