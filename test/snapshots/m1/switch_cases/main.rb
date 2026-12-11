@@ -12,7 +12,7 @@ class Main
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["main", "typeLabel"]}
+    {instance: [], static: ["describe", "main", "typeLabel"]}
   end
   def self.type_label(type)
     return case
@@ -22,6 +22,21 @@ class Main
       "string"
     else
       "other"
+    end
+  end
+  def self.describe(shape)
+    return case shape.__hx_index
+    when 0
+      radius = shape.radius
+      ("circle of radius " + HXRuby.stringify(radius))
+    when 1
+      width = shape.width
+      height = shape.height
+      if (width == height)
+        ("square of side " + HXRuby.stringify(width))
+      else
+        ("rectangle of width " + HXRuby.stringify(width))
+      end
     end
   end
   def self.main()
@@ -43,6 +58,9 @@ class Main
     when 2
       puts(HXRuby.stringify("blue"))
     end
+    puts(HXRuby.stringify(Main.describe(Shape.circle(2))))
+    puts(HXRuby.stringify(Main.describe(Shape.rect(3, 3))))
+    puts(HXRuby.stringify(Main.describe(Shape.rect(4, 1))))
     puts(HXRuby.stringify(Main.type_label(String)))
     puts(HXRuby.stringify(Main.type_label(Type.get_class([1]))))
     puts(HXRuby.stringify(Main.type_label(Main)))
