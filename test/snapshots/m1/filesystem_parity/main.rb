@@ -45,17 +45,6 @@ class Main
     text_path = (nested + "/note.txt")
     (::File.write(text_path, "first\nsecond\n"); nil)
     Main::FilesystemParityAssert.equal("first\nsecond\n", ::File.read(text_path), "text newline round trip")
-    text_stat_uid = nil
-    text_stat_size = nil
-    text_stat_rdev = nil
-    text_stat_nlink = nil
-    text_stat_mtime = nil
-    text_stat_mode = nil
-    text_stat_ino = nil
-    text_stat_gid = nil
-    text_stat_dev = nil
-    text_stat_ctime = nil
-    text_stat_atime = nil
     stat__hx1 = ::File.stat(text_path)
     text_stat_gid = stat__hx1.gid
     text_stat_uid = stat__hx1.uid
@@ -92,13 +81,9 @@ class Main
     Main::FilesystemParityAssert.is_true((::File.exist?(renamed_path) || ::File.symlink?(renamed_path)), "rename destination exists")
     Main::FilesystemParityAssert.is_false((::File.exist?(copy_path) || ::File.symlink?(copy_path)), "rename source removed")
     binary = Haxe::Io::Bytes.alloc(4)
-    g_current = nil
-    g_array = nil
     g_current = 0
     g_array = [0, 127, 128, 255]
     while (g_current < g_array.length)
-      g_value = nil
-      g_key = nil
       g_value = g_array[g_current]
       g_key = (g_current).tap { g_current = g_current + 1 }
       index = g_key
@@ -147,17 +132,6 @@ class Main
     Main::FilesystemParityAssert.raises(->() { ::File.read(((Main.root || "null") + "/missing")) }, "getContent missing file raises")
     Main::FilesystemParityAssert.raises(->() do
       stat__hx2 = ::File.stat(((Main.root || "null") + "/missing"))
-      inlobj_uid = nil
-      inlobj_size = nil
-      inlobj_rdev = nil
-      inlobj_nlink = nil
-      inlobj_mtime = nil
-      inlobj_mode = nil
-      inlobj_ino = nil
-      inlobj_gid = nil
-      inlobj_dev = nil
-      inlobj_ctime = nil
-      inlobj_atime = nil
       inlobj_gid = stat__hx2.gid
       inlobj_uid = stat__hx2.uid
       inlobj_atime = begin

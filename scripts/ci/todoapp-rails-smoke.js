@@ -616,7 +616,7 @@ for (const expected of [
   'require "active_record"',
   "class Todo < ApplicationRecord",
   'self.table_name = "todos"',
-  'belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :todos',
+  'belongs_to :user, optional: false, inverse_of: :todos',
   "# haxe column id: Int",
   "# haxe column title: String",
   "# haxe column notes: String",
@@ -673,7 +673,7 @@ for (const expected of [
   'require "active_record"',
   "class ChatMessage < ApplicationRecord",
   'self.table_name = "chat_messages"',
-  'belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :chat_messages',
+  'belongs_to :user, optional: false, inverse_of: :chat_messages',
   "# haxe column body: String",
   "# haxe column user_id: Int",
   "validates :body, presence: true",
@@ -733,7 +733,8 @@ for (const expected of [
   "assert_redirected_to(self.todos_path())",
   'assert_equal(["from haxe request"], Todo.where(user_id:',
   'assert_equal("Completed todos: haxe completed route", response.body)',
-  'get(self.file_path(begin',
+  // The RouteParam carrier from `Routes.filePath("docs/readme")` prints as its value.
+  'get(self.file_path("docs/readme"))',
   'assert_equal("text/plain", response.media_type)',
   'assert_equal("RailsHx file route: docs/readme\\n", response.body)',
   'assert_broadcasts("todoapp:chat", 1) { post(self.chat_messages_path(), params: {"chat_message" => {body: "typed broadcast"}}, headers: {"Accept" => "text/vnd.turbo-stream.html"}) }',
@@ -765,11 +766,11 @@ for (const expected of [
   "Rails.application.routes.draw do",
   "devise_for :users, only: [:sessions]",
   'root "todos#index"',
-  'resources :todos, controller: "todos", only: [:index, :create]',
-  'resources :chat_messages, controller: "chat_messages", only: [:index, :create]',
+  'resources :todos, only: [:index, :create]',
+  'resources :chat_messages, only: [:index, :create]',
   'get "completed", to: "todos#completed"',
   'patch "complete", to: "todos#complete"',
-  'resources :users, controller: "users", only: [:index, :create, :update, :destroy]',
+  'resources :users, only: [:index, :create, :update, :destroy]',
   'post "guest", to: "sessions#create_guest", as: :guest_sign_in',
   'get "reports(/:year)", to: "todos#optional_report", as: :optional_report',
   'get "files/*path", to: "todos#file", as: :file',
@@ -848,28 +849,28 @@ const controllerRuby = readFileSync(join(outputDir, "app", "controllers", "todos
 for (const expected of [
   /require "action_controller\/railtie"/,
   /class TodosController < ApplicationController/,
-  /todos(?:__hx\d+)? = Todo\.open_for\(current_user(?:__hx\d+)?\.id\)\.to_a\(\)/,
+  /todos(?:__hx\d+)? = Todo\.open_for\(user(?:__hx\d+)?\.id\)\.to_a\(\)/,
   /chat_messages(?:__hx\d+)? = ChatMessage\.latest\(\)\.to_a\(\)/,
   /before_action :authenticate_user!/,
-  /current_user(?:__hx\d+)? = current_user\(\)/,
-  /self\.render\(template: "todos\/index", locals: \{todos: todos(?:__hx\d+)?, chat_messages: chat_messages(?:__hx\d+)?, todo_count: todos(?:__hx\d+)?\.length, typed_column_count: 6, current_user: current_user(?:__hx\d+)?, form_todo: form_todo(?:__hx\d+)?\}, layout: "application", status: status(?:__hx\d+)?\.to_sym\(\)\)/,
+  /\buser(?:__hx\d+)? = current_user\(\)/,
+  /self\.render\(template: "todos\/index", locals: \{todos: todos(?:__hx\d+)?, chat_messages: chat_messages(?:__hx\d+)?, todo_count: todos(?:__hx\d+)?\.length, typed_column_count: 6, current_user: user(?:__hx\d+)?, form_todo: form_todo(?:__hx\d+)?\}, layout: "application", status: status(?:__hx\d+)?\.to_sym\(\)\)/,
   // One board render takes the status as a typed value. It must reach Rails
   // as a Symbol: a String status answers with the HTTP status 0.
-  /def render_board\(current_user(?:__hx\d+)?, form_todo(?:__hx\d+)?, status(?:__hx\d+)?\)/,
+  /def render_board\(user(?:__hx\d+)?, form_todo(?:__hx\d+)?, status(?:__hx\d+)?\)/,
   /self\.render_board\(current_user\(\), Todo\.new\(\), "ok"\)/,
   // A failed create re-renders the same board with 422 and the rejected record.
-  /if \(!todo(?:__hx\d+)?\.save\(\)\)\n\s+self\.render_board\(current_user(?:__hx\d+)?, todo(?:__hx\d+)?, "unprocessable_entity"\)\n\s+return/,
+  /if \(!todo(?:__hx\d+)?\.save\(\)\)\n\s+self\.render_board\(user(?:__hx\d+)?, todo(?:__hx\d+)?, "unprocessable_entity"\)\n\s+return/,
   /attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[:title, :notes\]\)/,
-  /attrs(?:__hx\d+)? = attrs(?:__hx\d+)?\.merge\(user_id: current_user(?:__hx\d+)?\.id\)/,
+  /attrs(?:__hx\d+)? = attrs(?:__hx\d+)?\.merge\(user_id: user(?:__hx\d+)?\.id\)/,
   // `Todo.build(attrs)` with non-literal attributes must emit `Todo.new`, not
   // `Todo.build`, which is not an ActiveRecord class method.
   /todo(?:__hx\d+)? = Todo\.new\(attrs(?:__hx\d+)?\)/,
   /self\.respond_to do \|format(?:__hx\d+)?\|/,
-  /format(?:__hx\d+)?\.turbo_stream \{ self\.render\(turbo_stream: \[turbo_stream\.replace\("railshx-todo-list", partial: "todos\/list", locals: \{todos: Todo\.open_for\(current_user(?:__hx\d+)?\.id\)\.to_a\(\)\}\), turbo_stream\.replace\("railshx-todo-form", partial: "todos\/typed_form", locals: \{current_user_name: current_user(?:__hx\d+)?\.name, todo: Todo\.new\(\)\}\)\]\) \}/,
+  /format(?:__hx\d+)?\.turbo_stream \{ self\.render\(turbo_stream: \[turbo_stream\.replace\("railshx-todo-list", partial: "todos\/list", locals: \{todos: Todo\.open_for\(user(?:__hx\d+)?\.id\)\.to_a\(\)\}\), turbo_stream\.replace\("railshx-todo-form", partial: "todos\/typed_form", locals: \{current_user_name: user(?:__hx\d+)?\.name, todo: Todo\.new\(\)\}\)\]\) \}/,
   /format(?:__hx\d+)?\.html \{ self\.redirect_to\(self\.todos_path\(\), status: :see_other\) \}/,
-  /titles(?:__hx\d+)? = current_user(?:__hx\d+)?\.todos\.where\(is_completed: true\)\.order\(title: :asc\)\.pluck\(:title\)/,
+  /titles(?:__hx\d+)? = user(?:__hx\d+)?\.todos\.where\(is_completed: true\)\.order\(title: :asc\)\.pluck\(:title\)/,
   /self\.render\(plain: \("Completed todos: " \+ titles(?:__hx\d+)?\.join\(", "\)\), status: :ok\)/,
-  /todo(?:__hx\d+)? = Todo\.where\(id: self\.param_id\(\), user_id: current_user(?:__hx\d+)?\.id\)\.first\(\)/,
+  /todo(?:__hx\d+)? = Todo\.where\(id: self\.param_id\(\), user_id: user(?:__hx\d+)?\.id\)\.first\(\)/,
   /todo(?:__hx\d+)?\.update\(is_completed: true\)/,
   /self\.flash\(\)\[:notice\] = "Todo completed"/,
   /"Todo report for " \+ (?:HXRuby\.stringify\(label(?:__hx\d+)?\)|\(label(?:__hx\d+)? \|\| "null"\)).*(?:HXRuby\.stringify\(count(?:__hx\d+)?\)|count(?:__hx\d+)?\.to_s\(\)).*" todos"/,
@@ -880,6 +881,13 @@ for (const expected of [
     console.error(`todoapp_rails controller output missing expected line: ${expected}`);
     process.exit(1);
   }
+}
+
+// The signed-in user is the local `user`, so no local shadows Devise's
+// `current_user` helper (`current_user = current_user()`).
+if (/\bcurrent_user(?:__hx\d+)? = /.test(controllerRuby)) {
+  console.error("todoapp_rails TodosController should not assign a local named current_user over the Devise helper");
+  process.exit(1);
 }
 
 if (/gthis(?:__hx\d+)?/.test(controllerRuby)) {
@@ -893,7 +901,7 @@ for (const expected of [
   /before_action :authenticate_user!/,
   /def index\(\)/,
   /attrs(?:__hx\d+)? = self\.params\(\)\.require\("chat_message"\)\.permit\(\[:body\]\)/,
-  /attrs(?:__hx\d+)? = attrs(?:__hx\d+)?\.merge\(user_id: current_user(?:__hx\d+)?\.id\)/,
+  /attrs(?:__hx\d+)? = attrs(?:__hx\d+)?\.merge\(user_id: user(?:__hx\d+)?\.id\)/,
   /message(?:__hx\d+)? = ChatMessage\.create\(attrs(?:__hx\d+)?\)/,
   /Turbo::StreamsChannel\.broadcast_prepend_to\("todoapp:chat", target: "railshx-chat-list", partial: "todos\/chat_message", locals: \{message: message(?:__hx\d+)?\}\)/,
   /format(?:__hx\d+)?\.turbo_stream \{ self\.head\(:no_content\) \}/,

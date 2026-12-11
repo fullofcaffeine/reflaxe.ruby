@@ -360,14 +360,16 @@ var attrs = ParamsMacro.requirePermit(
   Todo.railsParamKey,
   [Todo.f.title, Todo.f.notes]
 );
-attrs = ParamsMacro.mergeField(attrs, Todo.f.userId, currentUser.id);
+attrs = ParamsMacro.mergeField(attrs, Todo.f.userId, user.id);
 ```
 
-The generated Ruby is ordinary Rails:
+`user` is the signed-in user from `UserAuth.currentRequired(this)`. The
+generated Ruby is ordinary Rails:
 
 ```ruby
+user = current_user()
 attrs = params.require("todo").permit([:title, :notes])
-attrs = attrs.merge(user_id: current_user.id)
+attrs = attrs.merge(user_id: user.id)
 ```
 
 This is the RailsHx pattern: keep Rails output idiomatic, but use Haxe refs so

@@ -15,7 +15,7 @@
     {
       "output": "app/controllers/chat_messages_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "3c6764d044c6fa7bc0bc9666b1f5c8cc1faea7401bed865296235ed87da86f08",
+      "sha256": "47e02711e861c1cf1427f22d58b329c9db04e7bf8491052ce2b0530e94208ba1",
       "kind": "ruby_source"
     },
     {
@@ -27,7 +27,7 @@
     {
       "output": "app/controllers/todos_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "66922bacf4f6dd0719930f8e50b182e6837e8810c24008f4d96d64645f2feb49",
+      "sha256": "5999e155ce6039e6670dc377f6430e0c930149700caa7e9da072cbbf12129a91",
       "kind": "ruby_source"
     },
     {
@@ -45,19 +45,19 @@
     {
       "output": "app/models/chat_message.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "5ca33074ad8bbe93dd62a84ed8eadf5f53f54dd6b4952d38e0868131fea23d88",
+      "sha256": "3086aadf4c56c7c36aef056429c6b05b1a553e3fa2499718e8f76e96b2225407",
       "kind": "ruby_source"
     },
     {
       "output": "app/models/todo.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "abcacebc749e0146eed6bc3fae758f90617e1e569a4da4851fb63858ae462888",
+      "sha256": "19528dcc8406440a05e12b8462475d8cf854b1308b673d2c252f754eb0ebf838",
       "kind": "ruby_source"
     },
     {
       "output": "app/models/user.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "fd06479271c6e24df995e5eea8a5f210329f80d9e39d7f3049b33fc796520a3d",
+      "sha256": "418ad45a07d1feb71775f49b58d33959e82ce0035c63814bc8e21350e488d27c",
       "kind": "ruby_source"
     },
     {
@@ -141,7 +141,7 @@
     {
       "output": "config/routes.rb",
       "source": "@:railsRoutes routes.AppRoutes",
-      "sha256": "268a5c5654115f1d4809c420cd1531a974253037ad73ed377121c347eda124b6",
+      "sha256": "104e92676201c4501dbaf40a8f837d4dce89227397527abe34c2b2184d8bc703",
       "kind": "rails_config"
     },
     {
@@ -183,7 +183,7 @@
     {
       "output": "test/generated/controllers/todos_haxe_request_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "3a37e24b3373f99f5ddc9fe075b0a8dbb7500ae329a5f496d81be87fa972b778",
+      "sha256": "02e0fbb676e4ea634f6aa42ee51fd492f29cf2e64d920012aed0e3f12ca63405",
       "kind": "rails_test"
     },
     {

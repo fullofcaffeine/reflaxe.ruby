@@ -5,7 +5,7 @@ class TodosChannel < ActionCable::Channel::Base
   def subscribed()
     user = current_user
     list_id = params["list_id"]
-    if (list_id == "reject")
+    if ((user == nil) || (list_id == "reject"))
       self.reject()
       return
     end

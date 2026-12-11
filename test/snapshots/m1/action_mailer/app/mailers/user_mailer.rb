@@ -4,9 +4,6 @@ require "action_mailer/railtie"
 class UserMailer < ActionMailer::Base
   def welcome(email, name, message)
     self.attach_welcome_files(name, message)
-    locals_product_name = nil
-    locals_name = nil
-    locals_message = nil
     locals_name = name
     locals_message = message
     locals_product_name = "RailsHx"
@@ -20,9 +17,6 @@ class UserMailer < ActionMailer::Base
     name = params[:name]
     message = params[:message]
     self.attach_welcome_files(name, message)
-    locals_product_name = nil
-    locals_name = nil
-    locals_message = nil
     locals_name = name
     locals_message = message
     locals_product_name = "RailsHx"

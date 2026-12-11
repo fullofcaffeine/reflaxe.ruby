@@ -4,16 +4,12 @@ require "active_record"
 require "uri"
 class ChatMessage < ApplicationRecord
   self.table_name = "chat_messages"
-  belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :chat_messages
+  belongs_to :user, optional: false, inverse_of: :chat_messages
   # haxe column id: Int
   # haxe column body: String
   # haxe column user_id: Int
   validates :body, presence: true
   before_validation :normalize_body
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
   def normalize_body()
     if (self.body != nil)
       self.body = self.body.strip()

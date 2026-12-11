@@ -54,9 +54,12 @@ class TodoCable {
 @:railsChannel
 class TodosChannel extends Channel<TodoSubscriptionParams, TodoBroadcast> {
 	public function subscribed():Void {
+		// `connection(...)` reads the typed connection identifier, so `user` is a
+		// `CurrentCableUser`; it lowers to the Rails identifier reader
+		// `current_user`. A subscription without a user is rejected.
 		var user = connection(ApplicationCableConnection.currentUser);
 		var listId = param(TodoCable.listId());
-		if (listId == "reject") {
+		if (user == null || listId == "reject") {
 			reject();
 			return;
 		}

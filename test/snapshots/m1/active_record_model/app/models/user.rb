@@ -8,8 +8,4 @@ class User < ApplicationRecord
   # haxe column id: Int
   # haxe column name: String
   validates :name, exclusion: {within: ["admin", "root", "system"]}
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
 end

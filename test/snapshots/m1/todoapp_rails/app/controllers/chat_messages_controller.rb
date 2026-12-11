@@ -11,9 +11,9 @@ class ChatMessagesController < ApplicationController
     end
   end
   def create()
-    current_user = current_user()
+    user = current_user()
     attrs = self.params().require("chat_message").permit([:body])
-    attrs = attrs.merge(user_id: current_user.id)
+    attrs = attrs.merge(user_id: user.id)
     message = ChatMessage.create(attrs)
     Turbo::StreamsChannel.broadcast_prepend_to("todoapp:chat", target: "railshx-chat-list", partial: "todos/chat_message", locals: {message: message})
     self.respond_to do |format|

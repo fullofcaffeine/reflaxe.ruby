@@ -17,10 +17,6 @@ class User < ApplicationRecord
   validates :name, presence: true, length: {minimum: 2}
   validates :name, exclusion: {within: ["admin", "root", "system"]}
   validates :email, presence: true, uniqueness: true, format: {with: /\A[^@]+@[^@]+\z/}
-  def initialize(*args, **kwargs)
-    args = args + [kwargs] unless kwargs.empty?
-    super(*args)
-  end
   def role_label()
     return begin
       g = self.role

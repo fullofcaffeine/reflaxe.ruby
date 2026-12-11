@@ -413,13 +413,14 @@ for (const expected of [
   'require "active_record"',
   "class Todo < ApplicationRecord",
   'self.table_name = "todos"',
-  'belongs_to :user, optional: false, foreign_key: "user_id", inverse_of: :todos',
+  // `foreignKey: "userId"` equals the key Rails derives (`user_id`), so it is not printed.
+  'belongs_to :user, optional: false, inverse_of: :todos',
   'enum :status, {open: "open", done: "done"}',
   "# haxe column id: Int",
   "# haxe column title: String",
   "# haxe column completed: Bool",
   "# haxe column status: String",
-  "# haxe column notes: Null",
+  "# haxe column notes: Null<String>",
   "# haxe column external_id: String",
   "# haxe column user_id: Int",
   "scope :incomplete, -> { where(completed: false) }",
@@ -3202,12 +3203,28 @@ function expectExternAssociationTargetAccepted() {
   const rubyOutputDir = join(positionedDiagnosticsRoot, "extern_target_out");
   mkdirSync(join(sourceDir, "adopted"), { recursive: true });
   writeFileSync(join(sourceDir, "Main.hx"), [
+    "import adopted.GuardedNote;",
     "import adopted.Note;",
     "",
     "class Main {",
     "\tstatic function main() {",
     "\t\tSys.println(Note == null);",
+    "\t\tSys.println(GuardedNote == null);",
     "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  // After `query_constraints`, Rails derives a composite foreign key, so a
+  // model that names it keeps every explicit `foreign_key:`.
+  writeFileSync(join(sourceDir, "adopted", "GuardedNote.hx"), [
+    "package adopted;",
+    "",
+    "@:railsModel(\"guarded_notes\")",
+    "@:railsClassMacro(\"query_constraints\", [\"tenant_id\", \"id\"])",
+    "class GuardedNote extends rails.active_record.Base<GuardedNote> {",
+    "\t@:railsColumn public var legacyAccountId:Int;",
+    "\t@:belongsTo({foreignKey: \"legacyAccountId\"})",
+    "\tpublic var legacyAccount:rails.ActiveRecord.BelongsTo<LegacyAccount>;",
     "}",
     "",
   ].join("\n"));
@@ -3229,6 +3246,9 @@ function expectExternAssociationTargetAccepted() {
     "\tpublic var legacyAccount:rails.ActiveRecord.BelongsTo<LegacyAccount>;",
     "\t@:hasMany({foreignKey: \"noteId\", inverseOf: \"note\"})",
     "\tpublic var accounts:rails.ActiveRecord.HasMany<LegacyAccount>;",
+    "\t@:railsColumn public var ownerAccountId:Int;",
+    "\t@:belongsTo({foreignKey: \"ownerAccountId\", className: \"LegacyAccount\"})",
+    "\tpublic var owner:rails.ActiveRecord.BelongsTo<LegacyAccount>;",
     "}",
     "",
   ].join("\n"));
@@ -3266,13 +3286,21 @@ function expectExternAssociationTargetAccepted() {
   }
   const note = readFileSync(join(rubyOutputDir, "app", "models", "note.rb"), "utf8");
   for (const expected of [
-    'belongs_to :legacy_account, foreign_key: "legacy_account_id", inverse_of: :notes',
+    // Rails derives `legacy_account_id` for `belongs_to :legacy_account`, so
+    // the equal option is not printed; a key Rails would not derive stays.
+    'belongs_to :legacy_account, inverse_of: :notes',
+    'belongs_to :owner, foreign_key: "owner_account_id", class_name: "LegacyAccount"',
     'has_many :accounts, foreign_key: "note_id", inverse_of: :note',
   ]) {
     if (!note.includes(expected)) {
       console.error(`Extern association target output is missing: ${expected}`);
       process.exit(1);
     }
+  }
+  const guardedNote = readFileSync(join(rubyOutputDir, "app", "models", "guarded_note.rb"), "utf8");
+  if (!guardedNote.includes('belongs_to :legacy_account, foreign_key: "legacy_account_id"')) {
+    console.error(`A model with query_constraints must keep its explicit foreign_key:\n${guardedNote}`);
+    process.exit(1);
   }
 }
 

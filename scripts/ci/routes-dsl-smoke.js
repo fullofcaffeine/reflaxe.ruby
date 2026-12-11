@@ -125,7 +125,9 @@ for (const expected of [
   'defaults format: "json" do',
   '  constraints id: /[0-9]+/ do',
   '    get "numeric_posts/:id", to: "posts#show", as: :numeric_post',
-  'resources :posts, controller: "posts", except: [:destroy], param: :slug do',
+  // `controller:` is printed only when it differs from the resource name,
+  // which is the controller Rails picks for `resources` by default.
+  'resources :posts, except: [:destroy], param: :slug do',
   "  collection do",
   '    get "archived", to: "posts#archive", as: :archived_collection',
   "  member do",
@@ -166,7 +168,7 @@ for (const expected of [
 for (const expected of [
   [
     "  namespace :billing do",
-    '    resources :invoices, controller: "invoices", only: [:index]',
+    '    resources :invoices, only: [:index]',
     '    resources :payments, controller: "invoices", only: [:index]',
     '    resources :billing_reports, controller: "invoices", only: [:index]',
     "  end",
