@@ -7,6 +7,7 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TVar;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
+import haxe.macro.TypedExprTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyRescueClause;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
@@ -55,30 +56,32 @@ class RubyExceptionLowering {
 			nativeCount++;
 		}
 		var dispatched = catches.slice(nativeCount);
-		var exceptionName = dispatched.length == 0 ? null : allocateLocal("haxe_exception");
-		// Only an untyped catch or a catch of a type that is not an exception reads
-		// the value carried by a ValueException.
-		var thrownName = Lambda.exists(dispatched, current -> !isHaxeExceptionType(current.v.t)) ? allocateLocal("haxe_thrown") : null;
+		var reads = valueReads(dispatched);
+		var exceptionName = reads.exception > 0 ? allocateLocal("haxe_exception") : null;
+		// The value carried by a ValueException gets a local when a type test or
+		// more than one binding reads it; a single binding takes the expression.
+		var thrownName = reads.thrown > 1 || reads.thrownTests > 0 ? allocateLocal("haxe_thrown") : null;
 		var body = compileBody(tryExpr);
 		var rescues:Array<RubyRescueClause> = [];
 		for (current in catches.slice(0, nativeCount)) {
 			rescues.push({
 				exceptionClasses: [catchTypeName(current, rubyTypeName)],
-				binding: localName(current.v),
+				binding: isRead(current) ? localName(current.v) : null,
 				body: compileBody(current.expr)
 			});
 		}
-		if (exceptionName == null) {
+		if (dispatched.length == 0) {
 			return {expr: RubyBeginRescue(body, rescues), coreRuntimeUseCount: 0};
 		}
 
-		var exceptionValue = RubyLocal(exceptionName);
-		var thrownValue = thrownName == null ? exceptionValue : RubyLocal(thrownName);
+		// With no reads `exceptionName` is null and nothing prints this local.
+		var exceptionValue = RubyLocal(exceptionName ?? "haxe_exception");
+		var carried = RubyConditional(RubyCall(exceptionValue, "is_a?", [RubyLocal("HxValueException")]), RubyMember(exceptionValue, "value"), exceptionValue);
+		var thrownValue = thrownName == null ? carried : RubyLocal(thrownName);
 		var dispatch = compileCatchDispatch(dispatched, 0, exceptionValue, thrownValue, compileBody, localName, rubyTypeName);
 		var rescueBody:Array<RubyStatement> = [];
 		if (thrownName != null) {
-			rescueBody.push(RubyAssign(thrownValue,
-				RubyConditional(RubyCall(exceptionValue, "is_a?", [RubyLocal("HxValueException")]), RubyMember(exceptionValue, "value"), exceptionValue)));
+			rescueBody.push(RubyAssign(thrownValue, carried));
 		}
 		rescues.push({
 			exceptionClasses: ["StandardError"],
@@ -89,6 +92,61 @@ class RubyExceptionLowering {
 			expr: RubyBeginRescue(body, rescues),
 			coreRuntimeUseCount: dispatch.coreRuntimeUseCount
 		};
+	}
+
+	/**
+		Counts how often the general rescue clause reads the raised object and the
+		value that a ValueException carries, over the catches that it can reach.
+		A catch of a type that is not an exception tests the carried value; a
+		catch of a `haxe.Exception` subclass tests the raised object. A binding
+		reads one of them only when the catch body reads the variable, so
+		an unread catch-all arm and an unread `catch (e:String)` assign nothing.
+		Reading the carried value reads the raised object once.
+	**/
+	static function valueReads(dispatched:Array<{v:TVar, expr:TypedExpr}>):{exception:Int, thrown:Int, thrownTests:Int} {
+		var exception = 0;
+		var thrown = 0;
+		var thrownTests = 0;
+		for (current in dispatched) {
+			var subclass = isHaxeExceptionSubclassType(current.v.t);
+			var exact = isExactHaxeExceptionType(current.v.t);
+			var anything = exact || isDynamicType(current.v.t);
+			if (subclass) {
+				exception++;
+			} else if (!anything) {
+				thrown++;
+				thrownTests++;
+			}
+			if (isRead(current)) {
+				if (subclass || exact) {
+					exception++;
+				} else {
+					thrown++;
+				}
+			}
+			if (anything) {
+				break;
+			}
+		}
+		return {exception: exception + (thrown > 0 ? 1 : 0), thrown: thrown, thrownTests: thrownTests};
+	}
+
+	/** True when the catch body reads its variable, in a nested function too. **/
+	static function isRead(current:{v:TVar, expr:TypedExpr}):Bool {
+		var found = false;
+		function visit(expr:TypedExpr):Void {
+			if (found) {
+				return;
+			}
+			switch (expr.expr) {
+				case TLocal(read) if (read.id == current.v.id):
+					found = true;
+				case _:
+					TypedExprTools.iter(expr, visit);
+			}
+		}
+		visit(current.expr);
+		return found;
 	}
 
 	/**
@@ -174,7 +232,7 @@ class RubyExceptionLowering {
 		// so `catch (e:haxe.ValueException)` receives the carrier, not its value.
 		var bindingValue = catchesHaxeException ? runtimeCall(RubyRuntimeHelper.ExceptionCaught,
 			[exceptionValue]) : (catchesExceptionSubclass ? exceptionValue : thrownValue);
-		var body:Array<RubyStatement> = [RubyAssign(RubyLocal(localName(current.v)), bindingValue)];
+		var body:Array<RubyStatement> = isRead(current) ? [RubyAssign(RubyLocal(localName(current.v)), bindingValue)] : [];
 		body = body.concat(compileBody(current.expr));
 		if (catchesAnything) {
 			return {body: body, coreRuntimeUseCount: 0};

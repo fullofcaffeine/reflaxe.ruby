@@ -202,7 +202,7 @@ changes only those loops to a block:
   break unless (index < values.length)
   value = values[index]
   index = (index + 1)
-  makers.push(->() { value }).length()
+  makers.push(->() { value })
 end
 ```
 
@@ -260,6 +260,17 @@ named in the message changes. The `array_loop_block_form` differential fixture
 owns the behaviour, and the `core_semantics` `LoopCaptureCases` and
 `todoapp_rails` `users_controller.rb` snapshots own the generated shape.
 
+A range loop keeps its counter, but not a block for each pass. Haxe starts the
+body of `for (i in a...b)` with `var i = g++`, and the Array key-value loop
+assigns `key = current++`. A postfix step in value position needs a block
+(`i = (g).tap { g = g + 1 }`). In statement position nothing runs between the
+copy and the step, so `RubyPostfixStepCopy` emits `i = g` and then
+`g = (g + 1)`, when the stepped value is a plain local and the target is
+another local. `x = x++` keeps the block form, because it keeps the old value
+of `x`. In the same way, an `Array.push` whose value is discarded is Ruby's
+`push` alone; only a used value reads `.length`. The `range_loop_postfix_copy`
+and `array_push_statement` differential fixtures own this behaviour.
+
 A loop over any other value with `iterator()` reaches the compiler as `var it
 = value.iterator(); while (it.hasNext()) { var x = it.next(); ... }`, which
 lowers to `it = HXRuby.iterator(value)` and a `while` over `has_next`. When the
@@ -271,7 +282,7 @@ author.posts.order(id: :asc).each do |post|
   if (!post.is_published)
     break
   end
-  titles.push(post.title).length()
+  titles.push(post.title)
 end
 ```
 

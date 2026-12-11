@@ -138,7 +138,9 @@ for (const source of [mainRuby, coreRuby]) {
     process.exit(1);
   }
 }
-for (const expectedShape of ["0x100000000", "<< (32.to_i() & 31)", ">> (1.to_i() & 31)"]) {
+// A literal shift count is masked to five bits at compile time (`<< 32` becomes
+// `<< 0`), and the left-shift result keeps its signed 32-bit wrap.
+for (const expectedShape of ["0x100000000", "to_i() << 0) + 0x80000000)", "- 0x80000000) >> 1)"]) {
   if (!mainRuby.includes(expectedShape)) {
     console.error(`Expected direct Int32 wrap/shift lowering missing: ${expectedShape}`);
     process.exit(1);

@@ -28,7 +28,7 @@ class Counter
   end
   def bump(by)
     self.count = (self.count + by)
-    self.log.push(("bump " + HXRuby.stringify(by))).length()
+    self.log.push(("bump " + HXRuby.stringify(by)))
     return self.count
   end
   protected :bump
@@ -39,7 +39,8 @@ class Counter
     while (g_current < g_args.length)
       value = begin
         this1 = g_args
-        index = (g_current).tap { g_current = g_current + 1 }
+        index = g_current
+        g_current = (g_current + 1)
         this1[index]
       end
       total = (total + value)
@@ -107,7 +108,7 @@ class Counter
     entry = HXRuby.iterator(self)
     while entry.has_next()
       entry__hx1 = entry.next_()
-      parts.push(entry__hx1).length()
+      parts.push(entry__hx1)
     end
     return parts.join(",")
   end
@@ -129,7 +130,7 @@ class Counter
     counter.__send__(:count=, (counter.count + 1))
     counter.__send__(:set_secret, start)
     counter.set_limit((counter.__send__(:get_secret) + counter.__send__(:sum, start, start)))
-    counter.__send__(:log).push(((("made " + HXRuby.stringify(counter.__send__(:scaled, start, 2))) + " hook ") + HXRuby.stringify(counter.hook(start)))).length()
+    counter.__send__(:log).push(((("made " + HXRuby.stringify(counter.__send__(:scaled, start, 2))) + " hook ") + HXRuby.stringify(counter.hook(start))))
     return counter
   end
   def self.grabber(counter)

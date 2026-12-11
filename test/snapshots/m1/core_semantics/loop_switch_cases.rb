@@ -20,9 +20,9 @@ class LoopSwitchCases
       when 3
         break
       else
-        seen.push(value).length()
+        seen.push(value)
       end
-      seen.push(-1).length()
+      seen.push(-1)
     end
     return seen
   end
@@ -30,7 +30,8 @@ class LoopSwitchCases
     g = 0
     g1 = limit
     while (g < g1)
-      index = (g).tap { g = g + 1 }
+      index = g
+      g = (g + 1)
       if (index == 2)
         return "two"
       else

@@ -90,7 +90,8 @@ class IncrementCases
       (fh__hx4.count).tap { fh__hx4.count = fh__hx4.count - 1 }
     end
     ratio = 1.5
-    before = (ratio).tap { ratio = ratio + 1 }
+    before = ratio
+    ratio = (ratio + 1)
     puts(HXRuby.stringify(((((((((((("direct forms: mixed=" + HXRuby.stringify(mixed)) + " local=") + HXRuby.stringify(local)) + " old=") + HXRuby.stringify(old)) + " count=") + HXRuby.stringify(IncrementCases.holder.count)) + " before=") + HXRuby.stringify(before)) + " ratio=") + HXRuby.stringify(ratio))))
   end
 end

@@ -20,7 +20,7 @@ class AuthorReportsController < ApplicationController
       if (other.id == post.id)
         next
       end
-      titles.push(other.title).length()
+      titles.push(other.title)
     end
     is_first = post.author.posts.empty?()
     self.render(plain: (is_first ? author_name : ([author_name, reviewer_name, bio] + titles).join(" / ")))

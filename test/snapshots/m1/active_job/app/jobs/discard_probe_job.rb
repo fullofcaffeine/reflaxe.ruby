@@ -15,8 +15,7 @@ class DiscardProbeJob < ActiveJob::Base
     end
     begin
       self.load_record(record_id)
-    rescue StandardError => haxe_exception
-      error = HxException.caught(haxe_exception)
+    rescue StandardError
       raise ActiveJob::DeserializationError
     end
   end

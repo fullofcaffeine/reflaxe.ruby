@@ -48,7 +48,8 @@ class IndexAndCastCases
     g = 0
     g1 = values.length
     while (g < g1)
-      index = (g).tap { g = g + 1 }
+      index = g
+      g = (g + 1)
       total = (total + values[index])
     end
     position = 0
