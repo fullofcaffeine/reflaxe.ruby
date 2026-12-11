@@ -504,7 +504,7 @@ run("ruby", [
   `require 'fileutils'; FileUtils.mkdir_p(${JSON.stringify(join(compilerCollisionOutput, "db", "migrate"))}); File.write(${JSON.stringify(join(compilerCollisionOutput, "db", "migrate", "20260101000000_create_todos.rb"))}, "# hand-written migration\\n")`,
 ]);
 const compilerCollision = compileWithFirstAvailableReflaxe(compilerCollisionOutput, { allowFailure: true });
-if (!compilerCollision || compilerCollision.status === 0 || !compilerCollision.stderr.includes("RailsHx refuses to overwrite non-owned Rails artifact db/migrate/20260101000000_create_todos.rb")) {
+if (!compilerCollision || compilerCollision.status === 0 || !compilerCollision.stderr.includes("RailsHx refuses to overwrite Rails-owned migration db/migrate/20260101000000_create_todos.rb")) {
   if (compilerCollision) {
     process.stdout.write(compilerCollision.stdout);
     process.stderr.write(compilerCollision.stderr);
