@@ -295,6 +295,20 @@ variable, from the same places, from a closure, from the base class on a
 subclass's private override, and through reflection:
 `npm run test:differential -- -D reflaxe_ruby_private_members`.
 
+The opt-in reflection metadata pruning
+([Reflection Metadata](getting-started.md#reflection-metadata)) has the
+differential fixture `reflection_metadata_unused` and two snapshot cases:
+`reflection_metadata_pruned` compiles that fixture, which needs no metadata,
+and shows every class without `__hx_name` and `__hx_fields`;
+`reflection_metadata_kept` compiles `anon_to_string`, which passes a
+`Dynamic` value to `Std.string`, and shows the metadata kept. The analysis
+(`RubyReflectionReach`) judges the typed tree, so `npm run
+test:runtime-usage` checks its two assumptions about the runtime: each
+helper that it lets raw Ruby code name never reads the metadata in
+`runtime/hxruby/core.rb`, and the compiler emits the helpers that do read it
+only in the places that the analysis knows. Run the lane with the define:
+`npm run test:differential -- -D reflaxe_ruby_prune_reflection_metadata`.
+
 ## Executable Gate
 
 Run:

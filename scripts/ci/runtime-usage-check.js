@@ -116,7 +116,99 @@ const removedHelpers = new Set([
 ]);
 
 checkRuntimeAllowlist();
+checkReflectionMetadataFreeHelpers();
 checkNoRuntimeFixture();
+
+// `-D reflaxe_ruby_prune_reflection_metadata` drops the class metadata when
+// reachable raw Ruby code names only the hxruby helpers in
+// RubyReflectionReach.METADATA_FREE_HELPERS. Each of them must never read
+// `__hx_name`, `__hx_fields` or `__hx_ruby_names`, directly or through
+// another helper of runtime/hxruby/core.rb.
+function checkReflectionMetadataFreeHelpers() {
+  const reachSource = readFileSync(join(root, "src", "reflaxe", "ruby", "compiler", "RubyReflectionReach.hx"), "utf8");
+  const listMatch = /METADATA_FREE_HELPERS = \[([^\]]*)\]/.exec(reachSource);
+  if (listMatch === null) {
+    console.error("[runtime-usage] RubyReflectionReach.METADATA_FREE_HELPERS not found.");
+    process.exit(1);
+  }
+  const allowed = [...listMatch[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  const bodies = new Map();
+  let current = null;
+  for (const line of readFileSync(join(root, "runtime", "hxruby", "core.rb"), "utf8").split("\n")) {
+    const definition = /^  def (?:self\.)?([a-z_][a-z0-9_]*[?!]?)/.exec(line);
+    if (definition !== null) {
+      current = definition[1];
+      bodies.set(current, "");
+    } else if (current !== null) {
+      bodies.set(current, bodies.get(current) + line + "\n");
+    }
+  }
+  const mentions = (body, name) => new RegExp(`(?<![A-Za-z0-9_])${name.replace(/[?!]/g, "\\$&")}(?![A-Za-z0-9_?!])`).test(body);
+  const readers = new Set([...bodies].filter(([, body]) => /__hx_(name|fields|ruby_names)/.test(body)).map(([name]) => name));
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [name, body] of bodies) {
+      if (!readers.has(name) && [...readers].some((reader) => mentions(body, reader))) {
+        readers.add(name);
+        grew = true;
+      }
+    }
+  }
+  const unknown = allowed.filter((name) => !bodies.has(name));
+  const reading = allowed.filter((name) => readers.has(name));
+  if (unknown.length > 0 || reading.length > 0) {
+    for (const name of unknown) console.error(`[runtime-usage] METADATA_FREE_HELPERS names ${name}, which core.rb does not define.`);
+    for (const name of reading) console.error(`[runtime-usage] METADATA_FREE_HELPERS names ${name}, which reads the class metadata in core.rb.`);
+    process.exit(1);
+  }
+  checkMetadataHelperEmissions(readers);
+}
+
+// RubyReflectionReach decides from the typed tree, so it mirrors each place
+// where the compiler emits a helper that reads the class metadata (and
+// `HxException.wrap`, whose HxValueException message is `stringify`). A new
+// or moved emission must first be judged by that analysis; then update these
+// counts of `RubyRuntimeHelper.<Name>` references.
+function checkMetadataHelperEmissions(readers) {
+  const expected = {
+    "src/reflaxe/ruby/RubyCompiler.hx": { DynamicAdd: 1, ReflectField: 2, Stringify: 1 },
+    "src/reflaxe/ruby/compiler/RubyExceptionLowering.hx": { ExceptionWrap: 1 },
+    "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": { ReflectField: 2, SetField: 1 },
+    "src/reflaxe/ruby/compiler/RubySpecialCalls.hx": {
+      ArrayJoin: 1,
+      ReflectCopy: 1,
+      ReflectDeleteField: 1,
+      ReflectField: 1,
+      ReflectFields: 1,
+      ReflectGetProperty: 1,
+      ReflectHasField: 1,
+      ReflectSetField: 1,
+      ReflectSetProperty: 1,
+      Stringify: 1,
+    },
+  };
+  const planPath = join("src", "reflaxe", "ruby", "ast", "RubyRuntimePlan.hx");
+  const helpers = [...readFileSync(join(root, planPath), "utf8").matchAll(/var ([A-Za-z]+) = "([^"]+)";/g)]
+    .filter((match) => readers.has(match[2]) || match[1] === "ExceptionWrap")
+    .map((match) => match[1]);
+  const actual = {};
+  for (const relativeFile of listFiles(join(root, "src"))) {
+    if (!relativeFile.endsWith(".hx") || relativeFile === planPath) continue;
+    const source = readFileSync(join(root, relativeFile), "utf8");
+    for (const helper of helpers) {
+      const count = (source.match(new RegExp(`RubyRuntimeHelper\\.${helper}\\b`, "g")) ?? []).length;
+      if (count > 0) (actual[relativeFile] ??= {})[helper] = count;
+    }
+  }
+  const normalize = (table) => JSON.stringify(Object.keys(table).sort().map((file) => [file, Object.keys(table[file]).sort().map((helper) => [helper, table[file][helper]])]));
+  if (normalize(actual) !== normalize(expected)) {
+    console.error("[runtime-usage] The compiler emits a metadata-reading hxruby helper in a new place.");
+    console.error(`expected: ${JSON.stringify(expected)}`);
+    console.error(`actual:   ${JSON.stringify(actual)}`);
+    console.error("Teach src/reflaxe/ruby/compiler/RubyReflectionReach.hx the typed pattern that leads there, then update the counts.");
+    process.exit(1);
+  }
+}
 
 function checkRuntimeAllowlist() {
   const findings = [];

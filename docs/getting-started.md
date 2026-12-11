@@ -291,6 +291,9 @@ source-checkout classpaths and macro wiring. See
   module of a Haxe abstract (`Int`, `Dynamic`, `haxe.ds.Map`) only when the
   generated code names it, and writes no abstract implementation class that
   has no members. See [Output Namespace](#output-namespace).
+- `reflaxe_ruby_prune_reflection_metadata`: in pure Ruby output, leaves out
+  the `__hx_name` and `__hx_fields` methods of every class when no code that
+  can run reads them. See [Reflection Metadata](#reflection-metadata).
 - `reflaxe_ruby_private_field_accessors`: declares the accessor of a private
   Haxe instance variable as `protected attr_accessor`, so Ruby code outside
   the class cannot read or write it. Without it every instance variable has a
@@ -359,6 +362,57 @@ These shapes are opt-in for all of `1.x`, because Ruby code that calls the
 generated classes names the top-level constants. The plan is to make both
 the default in the next major release, with a define that restores the
 top-level layout.
+
+## Reflection Metadata
+
+Each class in pure Ruby output starts with two methods that only the
+`hxruby` runtime reads:
+
+```ruby
+class Main
+  def self.__hx_name()
+    "Main"
+  end
+  def self.__hx_fields()
+    {instance: [], static: ["main"]}
+  end
+  # ...
+end
+```
+
+The runtime uses them to print the Haxe class name of an object that has no
+`toString` (`Std.string`, `trace`, String `+`), for `Type` and `Reflect`,
+for a field read of a `Dynamic` value or of a structure, and for
+`haxe.Json.stringify`. Most programs never do that with an object.
+
+`-D reflaxe_ruby_prune_reflection_metadata` leaves the two methods out of
+every class when the compiler proves that no code that can run needs them.
+It checks the whole program before it writes any file. Code that can run is
+every function of your own types (Ruby code may call any of them), the
+static initializers, and every library function that this code calls. The
+metadata stays when that code:
+
+- converts a value that can be an object to text. A `String`, number,
+  `Bool`, function, or an array, enum or literal structure of those cannot
+  be one; a value of a class type, an interface, a type parameter, a
+  structure type or `Dynamic` can;
+- throws such a value when it is not a `haxe.Exception`;
+- calls `Type` or `Reflect` functions that read the metadata
+  (`Type.getClassName`, `Reflect.field`) or that can create any object
+  (`Type.createInstance`), or `haxe.Json.stringify`;
+- reads a field of a `Dynamic` value, or a field of a structure type whose
+  fields an object of the program also has.
+
+When the metadata stays, the output is the same as without the define. With
+it left out, "hello world" is 154 lines shorter (788 instead of 942 lines,
+without the runtime) and `examples/rubyhx_cli` is 279 lines shorter (1,666
+instead of 1,945). Enums keep their metadata.
+
+Like the shapes above, this is opt-in for `1.x`: Ruby code that asks a
+generated class for `__hx_name` or `__hx_fields`, or that calls the runtime
+reflection (`HXRuby.stringify`, `Std.string`) on a generated object, gets a
+different answer when the methods are not written. Rails output always keeps
+the metadata.
 
 ## Private Variables
 

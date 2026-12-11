@@ -266,6 +266,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyStaticInitOrder.reset(moduleTypes);
 		RailsRuntimeConstants.reset(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
+		reflaxe.ruby.compiler.RubyReflectionReach.analyze(moduleTypes, buildContext.railsMode);
 		return moduleTypes;
 	}
 
@@ -534,8 +535,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var lateInits:Null<Array<String>> = staticInit == Inline ? null : [];
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var classBody:Array<RubyStatement> = [];
-		classBody.push(typeNameMetadata(fullTypeName(classType.pack, classType.name)));
-		classBody.push(typeFieldsMetadata(classType, haxeClassFieldNames(varFields, funcFields, false), haxeClassFieldNames(varFields, funcFields, true)));
+		if (reflaxe.ruby.compiler.RubyReflectionReach.keepsClassMetadata()) {
+			classBody.push(typeNameMetadata(fullTypeName(classType.pack, classType.name)));
+			classBody.push(typeFieldsMetadata(classType, haxeClassFieldNames(varFields, funcFields, false), haxeClassFieldNames(varFields, funcFields, true)));
+		}
 		if (isRubyConcern) {
 			classBody.push(RubyRawStatement("extend ActiveSupport::Concern"));
 		}
@@ -8324,15 +8327,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function findLibraryRoot():String {
 		var compilerPath = Context.resolvePath("reflaxe/ruby/RubyCompiler.hx");
 		return Path.normalize(Path.join([Path.directory(compilerPath), "..", "..", ".."]));
-	}
-
-	static function isSysPrintCall(callee:TypedExpr):Bool {
-		return switch (callee.expr) {
-			case TField(_, FStatic(_, field)) | TField(_, FInstance(_, _, field)): var name = field.get().name; name == "print" || name == "println";
-			case TField(_, FAnon(fieldRef)) | TField(_, FClosure(_, fieldRef)): var field = fieldRef.get(); field.name == "print" || field.name == "println";
-			case _:
-				false;
-		}
 	}
 
 	static function fieldAccessName(access:haxe.macro.Type.FieldAccess):String {
