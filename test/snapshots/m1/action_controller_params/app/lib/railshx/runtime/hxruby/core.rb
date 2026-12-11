@@ -813,7 +813,7 @@ module HXRuby
     return false if object.nil?
 
     name = reflect_member_name(object, source_name)
-    object.respond_to?(name) || object.respond_to?(:"#{name}=") || object.instance_variable_defined?(:"@#{name}")
+    reflect_method?(object, name) || object.respond_to?(:"#{name}=") || object.instance_variable_defined?(:"@#{name}")
   end
 
   def reflect_field(object, field)
@@ -826,11 +826,24 @@ module HXRuby
     name = reflect_member_name(object, source_name)
     ivar = :"@#{name}"
     return object.instance_variable_get(ivar) if object.instance_variable_defined?(ivar)
-    return object.method(name) if object.respond_to?(name)
+    return object.method(name) if reflect_method?(object, name)
 
     nil
   rescue NameError
     nil
+  end
+
+  # A method that Haxe reflection finds: a public one, or a protected method
+  # of a compiled Haxe object. `-D reflaxe_ruby_private_members` declares a
+  # private Haxe method protected, and Haxe reflection ignores `private`. A
+  # protected variable accessor has a writer and is not a method here, so an
+  # unassigned private variable still reads as null. Ruby's own private
+  # methods (`Kernel#system`) are never found.
+  def reflect_method?(object, name)
+    return true if object.respond_to?(name)
+
+    type = object.class
+    haxe_reflection_receiver?(object) && type.protected_method_defined?(name) && !type.method_defined?(:"#{name}=")
   end
 
   # The Haxe member of an Array that is read as a field of a value without a
@@ -908,15 +921,15 @@ module HXRuby
 
   def reflect_get_property(object, field)
     getter = reflect_accessor_name(object, "get_", field)
-    return object.public_send(getter) if !object.is_a?(Hash) && object&.respond_to?(getter)
+    return object.__send__(getter) if !object.is_a?(Hash) && !object.nil? && reflect_method?(object, getter)
 
     reflect_field(object, field)
   end
 
   def reflect_set_property(object, field, value)
     setter = reflect_accessor_name(object, "set_", field)
-    if !object.is_a?(Hash) && object&.respond_to?(setter)
-      object.public_send(setter, value)
+    if !object.is_a?(Hash) && !object.nil? && reflect_method?(object, setter)
+      object.__send__(setter, value)
     else
       reflect_set_field(object, field, value)
     end

@@ -287,6 +287,13 @@ instance, a subclass, a static method, `@:access`, `@:privateAccess`, an
 expanded `inline` method, a closure, and reflection. Run the lane with and
 without the define:
 `npm run test:differential -- -D reflaxe_ruby_private_field_accessors`.
+The opt-in protected methods
+([Private Methods](getting-started.md#private-methods)) have the fixture
+`private_method_access` and the snapshot case `private_members`. That program
+calls private methods and property accessors, and writes a `(default, null)`
+variable, from the same places, from a closure, from the base class on a
+subclass's private override, and through reflection:
+`npm run test:differential -- -D reflaxe_ruby_private_members`.
 
 ## Executable Gate
 
