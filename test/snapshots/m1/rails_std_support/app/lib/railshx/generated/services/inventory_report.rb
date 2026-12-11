@@ -34,7 +34,7 @@ module Services
         key__hx1 = stock.keys()
         while key__hx1.has_next()
           key__hx2 = key__hx1.next_()
-          g.push(key__hx2).length()
+          g.push(key__hx2)
         end
         g
       end

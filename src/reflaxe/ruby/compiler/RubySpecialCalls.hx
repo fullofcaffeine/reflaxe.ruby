@@ -362,6 +362,24 @@ class RubySpecialCalls {
 		return null;
 	}
 
+	/**
+		The lowered call `lowered` of `callee` when its value is discarded. Haxe
+		`Array.push` returns the new length, so its value form is
+		`array.push(x).length`. A statement drops that read and keeps Ruby's own
+		`array.push(x)`. The static type of the receiver must be the Haxe `Array`,
+		so an extern `push` keeps its call. Every other call is returned as it is.
+	**/
+	public static function discardValue(callee:TypedExpr, lowered:RubyExpr, isArrayReceiver:(TypedExpr, FieldAccess) -> Bool):RubyExpr {
+		return switch [callee.expr, lowered] {
+			case [
+				TField(target, access),
+				RubyCall(pushed = RubyCall(_, "push", [_]), "length", [])
+			] if (fieldAccessRawName(access) == "push" && isArrayReceiver(target, access)):
+				pushed;
+			case _: lowered;
+		}
+	}
+
 	/** The rows, in the order of the old matcher chain. **/
 	function table(m:RubySpecialCallMatchers):Array<RubySpecialCallEntry> {
 		return [
@@ -572,7 +590,19 @@ class RubySpecialCalls {
 			host.allocateSyntheticLocalName);
 	}
 
+	/**
+		`StringTools.replace(subject, needle, by)`. The general form is a lambda
+		that tests for an empty needle at run time. With a non-empty literal
+		needle and a literal replacement, the test is decided here and the call
+		is a plain `subject.to_s.gsub(needle, by)` (see `RubyStringLowering`).
+	**/
 	function rubyStringToolsReplace(params:Array<TypedExpr>):RubyExpr {
+		var needle = RubyMetadataLiterals.typedStringLiteral(params[1]);
+		var by = RubyMetadataLiterals.typedStringLiteral(params[2]);
+		if (needle != null && needle != "" && by != null) {
+			var subject = host.compileParam(params, 0);
+			return RubyStringLowering.replaceLiteral(subject.match(RubyString(_)) ? subject : RubyMember(subject, "to_s"), needle, by);
+		}
 		return
 			RubyRawExpr("(->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call("
 			+ host.printParam(params, 0)

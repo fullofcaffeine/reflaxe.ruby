@@ -43,10 +43,10 @@ module Hxruby
           version = Hxruby::Generators::Routes::ParityCore.hash_value(manifest, "version")
           version_text = ((version == nil) ? "" : HXRuby.stringify(version))
           if ((version_text != "1") && (version_text != "2"))
-            errors.push(("unsupported Haxe-owned route manifest version " + ((version_text == "") ? "(missing)" : version_text))).length()
+            errors.push(("unsupported Haxe-owned route manifest version " + ((version_text == "") ? "(missing)" : version_text)))
           end
           if (!Ruby::NativeHash.exists(manifest, "declarations"))
-            errors.push("Haxe-owned route manifest is missing declarations").length()
+            errors.push("Haxe-owned route manifest is missing declarations")
           end
           return (errors + Hxruby::Generators::Routes::ParityCore.validate_declarations(Hxruby::Generators::Routes::ParityCore.hash_array(manifest, "declarations")))
         end
@@ -55,7 +55,7 @@ module Hxruby
           declarations.each do |decl|
             kind = Hxruby::Generators::Routes::ParityCore.hash_string(decl, "kind")
             if (!Hxruby::Generators::Routes::ParityCore.supported_declaration_kind(kind))
-              errors.push(("unknown Haxe-owned route manifest declaration kind " + (((kind == nil) ? "(missing)" : kind) || "null"))).length()
+              errors.push(("unknown Haxe-owned route manifest declaration kind " + (((kind == nil) ? "(missing)" : kind) || "null")))
             else
               errors = (errors + Hxruby::Generators::Routes::ParityCore.validate_declarations(Hxruby::Generators::Routes::ParityCore.children_of(decl)))
             end
@@ -86,7 +86,7 @@ module Hxruby
             scope = Hxruby::Generators::Routes::ParityCore.hash_string(expected, "name")
             mapping = (((mappings == nil) || (scope == nil)) ? nil : Ruby::NativeHash.get(mappings, scope))
             if (mapping == nil)
-              errors.push(((("missing Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(((scope == nil) ? "" : scope)) || "null")) + " for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null"))).length()
+              errors.push(((("missing Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(((scope == nil) ? "" : scope)) || "null")) + " for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null")))
             else
               errors = (errors + Hxruby::Generators::Routes::ParityCore.compare_devise_mapping(scope, expected, mapping, declaration))
             end
@@ -97,7 +97,7 @@ module Hxruby
           out = []
           declarations.each do |declaration|
             if (Hxruby::Generators::Routes::ParityCore.hash_string(declaration, "kind") == "deviseFor")
-              out.push(declaration).length()
+              out.push(declaration)
             end
             out = (out + Hxruby::Generators::Routes::ParityCore.devise_declarations(Hxruby::Generators::Routes::ParityCore.children_of(declaration)))
           end
@@ -111,11 +111,11 @@ module Hxruby
           expected_values.each do |field|
             actual_value = Hxruby::Generators::Routes::ParityCore.hash_string(mapping, field.name)
             if (actual_value != field.value)
-              errors.push(((((((((("wrong Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(scope) || "null")) + " ") + (field.name || "null")) + " for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null")) + ": expected ") + (Hxruby::Generators::Routes::ParityCore.quote(field.value) || "null")) + ", saw ") + (Hxruby::Generators::Routes::ParityCore.quote(((actual_value == nil) ? "" : actual_value)) || "null"))).length()
+              errors.push(((((((((("wrong Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(scope) || "null")) + " ") + (field.name || "null")) + " for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null")) + ": expected ") + (Hxruby::Generators::Routes::ParityCore.quote(field.value) || "null")) + ", saw ") + (Hxruby::Generators::Routes::ParityCore.quote(((actual_value == nil) ? "" : actual_value)) || "null")))
             end
           end
           if (Hxruby::Generators::Routes::ParityCore.hash_value(mapping, "modelHasDevise") != true)
-            errors.push(((("Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(scope) || "null")) + " does not point at a model with Devise modules for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null"))).length()
+            errors.push(((("Devise mapping " + (Hxruby::Generators::Routes::ParityCore.quote(scope) || "null")) + " does not point at a model with Devise modules for ") + (Hxruby::Generators::Routes::ParityCore.declaration_position(declaration) || "null")))
           end
           return errors
         end
@@ -132,7 +132,7 @@ module Hxruby
               if (route.prefix != "")
                 previous_prefix = route.prefix
               end
-              routes.push(route).length()
+              routes.push(route)
             end
           end
           return routes
@@ -170,7 +170,7 @@ module Hxruby
           out = []
           HXRuby.string_split(line, " ").each do |token|
             if (token != "")
-              out.push(token).length()
+              out.push(token)
             end
           end
           return out
@@ -203,7 +203,7 @@ module Hxruby
           end
         end
         def self.normalize_rails_uri(uri)
-          return (->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call(uri.to_s, "(.:format)".to_s, "".to_s)
+          return uri.to_s.gsub("(.:format)", "")
         end
         def self.flatten_manifest(declarations, prefix)
           out = []
@@ -263,7 +263,7 @@ module Hxruby
           end
           piece = Hxruby::Generators::Routes::ParityCore.trim_slashes(value)
           if (piece != "")
-            out.push(piece).length()
+            out.push(piece)
           end
         end
         def self.trim_slashes(value)
@@ -289,29 +289,29 @@ module Hxruby
               g = []
               routes.each do |v|
                 if (v.prefix == expected.name)
-                  g.push(v).length()
+                  g.push(v)
                 end
               end
               g
             end
             if ((named.length > 0) && (!Hxruby::Generators::Routes::ParityCore.any(named, ->(route__hx1) { (route__hx1.verb == expected.verb) })))
-              diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_verb(expected, named)).length()
+              diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_verb(expected, named))
             end
             if (((named.length > 0) && Hxruby::Generators::Routes::ParityCore.any(named, ->(route__hx2) { (route__hx2.verb == expected.verb) })) && (!Hxruby::Generators::Routes::ParityCore.any(named, ->(route__hx3) { (route__hx3.path == expected.path) })))
-              diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_path(expected, named)).length()
+              diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_path(expected, named))
             end
           end
           same_path_verb = begin
             g__hx1 = []
             routes.each do |v__hx1|
               if ((v__hx1.path == expected.path) && (v__hx1.verb == expected.verb))
-                g__hx1.push(v__hx1).length()
+                g__hx1.push(v__hx1)
               end
             end
             g__hx1
           end
           if (((expected.target != nil) && (same_path_verb.length > 0)) && (!Hxruby::Generators::Routes::ParityCore.any(same_path_verb, ->(route__hx4) { (route__hx4.target == expected.target) })))
-            diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_target(expected, same_path_verb)).length()
+            diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_target(expected, same_path_verb))
           end
           if (diagnostics.length > 0)
             return diagnostics
@@ -336,7 +336,7 @@ module Hxruby
             g = []
             this.each do |v|
               if ((v != nil) && (v != ""))
-                g.push(v).length()
+                g.push(v)
               end
             end
             g
@@ -369,7 +369,7 @@ module Hxruby
           out = []
           values.each do |value|
             if (HXRuby.array_index_of(out, value, nil) < 0)
-              out.push(value).length()
+              out.push(value)
             end
           end
           return out

@@ -21,7 +21,7 @@ class Auditor
   def adjust(account)
     account.__send__(:balance=, (account.__send__(:balance) * 2))
     account.__send__(:next_=, (account.__send__(:next_) + 1))
-    account.__send__(:history).push("adjusted").length()
+    account.__send__(:history).push("adjusted")
   end
   def call_audit(account)
     return account.__send__(:audit).call(7)

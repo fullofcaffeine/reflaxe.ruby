@@ -12,7 +12,7 @@ class Lambda
     item = HXRuby.iterator(it)
     while item.has_next()
       item__hx1 = item.next_()
-      out.push(item__hx1).length()
+      out.push(item__hx1)
     end
     return out
   end
@@ -30,7 +30,7 @@ class Lambda
     item = HXRuby.iterator(it)
     while item.has_next()
       item__hx1 = item.next_()
-      out.push(f.call(item__hx1)).length()
+      out.push(f.call(item__hx1))
     end
     return out
   end
@@ -40,7 +40,7 @@ class Lambda
     item = HXRuby.iterator(it)
     while item.has_next()
       item__hx1 = item.next_()
-      out.push(f.call(index, item__hx1)).length()
+      out.push(f.call(index, item__hx1))
       index = (index + 1)
     end
     return out
@@ -53,7 +53,7 @@ class Lambda
       item = HXRuby.iterator(inner__hx1)
       while item.has_next()
         item__hx1 = item.next_()
-        out.push(item__hx1).length()
+        out.push(item__hx1)
       end
     end
     return out
@@ -66,7 +66,7 @@ class Lambda
       mapped = HXRuby.iterator(f.call(item__hx1))
       while mapped.has_next()
         mapped__hx1 = mapped.next_()
-        out.push(mapped__hx1).length()
+        out.push(mapped__hx1)
       end
     end
     return out
@@ -114,7 +114,7 @@ class Lambda
     while item.has_next()
       item__hx1 = item.next_()
       if f.call(item__hx1)
-        out.push(item__hx1).length()
+        out.push(item__hx1)
       end
     end
     return out
@@ -192,12 +192,12 @@ class Lambda
     item = HXRuby.iterator(a)
     while item.has_next()
       item__hx1 = item.next_()
-      out.push(item__hx1).length()
+      out.push(item__hx1)
     end
     item__hx2 = HXRuby.iterator(b)
     while item__hx2.has_next()
       item__hx3 = item__hx2.next_()
-      out.push(item__hx3).length()
+      out.push(item__hx3)
     end
     return out
   end

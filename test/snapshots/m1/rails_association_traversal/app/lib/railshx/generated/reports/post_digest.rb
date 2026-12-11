@@ -14,7 +14,7 @@ module Reports
         if (post.id == skipped.id)
           next
         end
-        titles.push(post.title).length()
+        titles.push(post.title)
       end
       return titles
     end
@@ -24,7 +24,7 @@ module Reports
         if (!post.is_published)
           break
         end
-        titles.push(post.title).length()
+        titles.push(post.title)
       end
       return titles
     end
@@ -43,7 +43,7 @@ module Reports
       readers = []
       author.posts.order(id: :asc).each do |post|
         prefix = (post.is_published ? "" : "draft: ")
-        readers.push(->() { (prefix + (post.title || "null")) }).length()
+        readers.push(->() { (prefix + (post.title || "null")) })
       end
       return readers
     end

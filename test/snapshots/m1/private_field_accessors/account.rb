@@ -38,14 +38,14 @@ class Account
   end
   def deposit(amount)
     self.balance = (self.balance + amount)
-    self.history.push(("deposit " + HXRuby.stringify(amount))).length()
+    self.history.push(("deposit " + HXRuby.stringify(amount)))
     self.next_ = (self.next_ + 1)
     return self.balance
   end
   def transfer_to(other, amount)
     self.balance = (self.balance - amount)
     other.balance = (other.balance + amount)
-    other.history.push(("from peer " + HXRuby.stringify(amount))).length()
+    other.history.push(("from peer " + HXRuby.stringify(amount)))
     other.next_ = (other.next_ + 1)
   end
   def compare(other)

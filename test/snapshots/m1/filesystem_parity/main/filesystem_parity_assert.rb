@@ -26,9 +26,7 @@ class Main
       raised = false
       begin
         action.call()
-      rescue StandardError => haxe_exception
-        haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
-        hx_tmp = haxe_thrown
+      rescue StandardError
         raised = true
       end
       Main::FilesystemParityAssert.is_true(raised, label)

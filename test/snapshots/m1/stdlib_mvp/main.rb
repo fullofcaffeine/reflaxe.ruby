@@ -24,8 +24,8 @@ class Main
     puts(HXRuby.stringify("reflaxe.ruby".start_with?("reflaxe")))
     puts(HXRuby.stringify("reflaxe.ruby".end_with?("ruby")))
     puts(HXRuby.stringify("haxe to ruby".include?("ruby")))
-    puts(HXRuby.stringify((->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call("typed rails".to_s, "rails".to_s, "ruby".to_s)))
-    puts(HXRuby.stringify((->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call("a".to_s, "a".to_s, "\\1".to_s)))
+    puts(HXRuby.stringify("typed rails".gsub("rails", "ruby")))
+    puts(HXRuby.stringify("a".gsub("a") { "\\1" }))
     puts(HXRuby.stringify((->(value, digits) { out = (value.to_i & 0xffffffff).to_s(16).upcase; digits.nil? ? out : out.rjust(digits.to_i, '0') }).call(255, 4)))
     puts(HXRuby.stringify(URI.decode_www_form_component("typed+ruby".to_s.gsub(/%(?!\h\h)/, ""))))
     puts(HXRuby.stringify(URI.encode_www_form_component("typed ruby*".to_s).gsub("+", "%20").gsub("*", "%2A")))
@@ -142,7 +142,7 @@ class Main
     puts(HXRuby.stringify(HXRuby.array_index_of(numbers, -1, -99)))
     puts(HXRuby.stringify(HXRuby.array_last_index_of(numbers, 4, 99)))
     copied_numbers = numbers.dup()
-    copied_numbers.push(9).length()
+    copied_numbers.push(9)
     puts(HXRuby.stringify(HXRuby.stringify(numbers)))
     puts(HXRuby.stringify(HXRuby.stringify(copied_numbers)))
     puts(HXRuby.stringify(HXRuby.stringify(numbers.map { |v| (v * 2) })))
@@ -150,7 +150,7 @@ class Main
       g = []
       numbers.each do |v__hx1|
         if (v__hx1 > 0)
-          g.push(v__hx1).length()
+          g.push(v__hx1)
         end
       end
       g

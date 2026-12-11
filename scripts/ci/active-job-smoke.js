@@ -142,8 +142,10 @@ for (const expected of [
 	// Rails' constructor has no parameter and wraps the rescued exception
 	// (haxe_ruby-5ef1.35): the message is raised first, as the cause.
 	/begin\n\s+raise \("discard:" \+ HXRuby\.stringify\(record_id(?:__hx\d+)?\)\)\n\s+rescue StandardError\n\s+raise ActiveJob::DeserializationError\n\s+end/,
-	// The form without an argument, in the `rescue` of the Haxe `catch`.
-	/rescue StandardError => \w+\n(?:.*\n)*?\s+raise ActiveJob::DeserializationError\n/,
+	// The form without an argument, in the `rescue` of the Haxe `catch`. The
+	// catch never reads its variable, so the rescue binds no name; Rails reads
+	// the cause from the exception Ruby is rescuing.
+	/self\.load_record\(record_id(?:__hx\d+)?\)\n\s+rescue StandardError(?: => \w+)?\n(?:.*\n)*?\s+raise ActiveJob::DeserializationError\n/,
 ]) {
   if (!expected.test(discardJobRuby)) {
     console.error(`ActiveJob discard output missing expected line: ${expected}`);

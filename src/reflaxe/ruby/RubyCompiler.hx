@@ -58,6 +58,9 @@ import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
+import reflaxe.ruby.compiler.RubyOperators.binopToRuby;
+import reflaxe.ruby.compiler.RubyOperators.unopToRuby;
+import reflaxe.ruby.compiler.RubyPostfixStepCopy;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyModuleNesting;
 import reflaxe.ruby.compiler.RubyNamespaceRoot;
@@ -2211,6 +2214,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// `break`/`continue`. A wrapper must not move a statement to value lowering.
 			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null):
 				return compileStatement(inner);
+			// `var i = g++` heads each `for (i in a...b)` pass: copy, then step, with no `tap` block per pass.
+			case TVar(_, _) | TBinop(OpAssign, _, _) if (RubyPostfixStepCopy.step(expr) != null):
+				return RubyStatementSequence([
+					compileStatement(RubyPostfixStepCopy.copy(expr)),
+					compileStatement(RubyPostfixStepCopy.step(expr))
+				]);
 			case TVar(v, init):
 				if (isCapturedSelfAliasDeclaration(v, init)) {
 					markCapturedSelfAlias(v);
@@ -2843,7 +2852,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (expr.expr) {
 			case TCall(callee, params):
 				var special = compileSpecialCall(callee, params);
-				special == null ? null : RubyExprStatement(special);
+				special == null ? null : RubyExprStatement(RubySpecialCalls.discardValue(callee, special, isArrayReceiverFieldAccess));
 			case _:
 				null;
 		}
@@ -9089,42 +9098,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function allocateLoopIteratorName(variableName:String, iterable:TypedExpr):String {
 		var pos = Context.getPosInfos(iterable.pos);
 		return allocateSyntheticLocalName("hx_iter_" + variableName + "_" + pos.min);
-	}
-
-	static function binopToRuby(op:haxe.macro.Expr.Binop):String {
-		return switch (op) {
-			case OpAdd: "+";
-			case OpSub: "-";
-			case OpMult: "*";
-			case OpDiv: "/";
-			case OpMod: "%";
-			case OpEq: "==";
-			case OpNotEq: "!=";
-			case OpGt: ">";
-			case OpGte: ">=";
-			case OpLt: "<";
-			case OpLte: "<=";
-			case OpBoolAnd: "&&";
-			case OpBoolOr: "||";
-			case OpAnd: "&";
-			case OpOr: "|";
-			case OpXor: "^";
-			case OpShl: "<<";
-			case OpShr | OpUShr: ">>";
-			case OpAssign: "=";
-			case OpAssignOp(inner): binopToRuby(inner);
-			case _: "+";
-		}
-	}
-
-	static function unopToRuby(op:haxe.macro.Expr.Unop):String {
-		return switch (op) {
-			case OpNot: "!";
-			case OpNeg: "-";
-			case OpNegBits: "~";
-			case OpIncrement | OpDecrement: "";
-			case _: "";
-		}
 	}
 
 	static function printInlineExpr(expr:TypedExpr):String {

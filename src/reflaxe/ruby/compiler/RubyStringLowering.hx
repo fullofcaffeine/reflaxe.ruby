@@ -1,6 +1,8 @@
 package reflaxe.ruby.compiler;
 
+import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyAST.RubyStatement;
 
 /**
 	Owns structural Ruby shapes for Haxe String operations that have no single
@@ -86,6 +88,20 @@ class RubyStringLowering {
 	public static function urlDecode(value:RubyExpr):RubyExpr {
 		var wellFormed = RubyCall(RubyMember(value, "to_s"), "gsub", [RubyRegexp("%(?!\\h\\h)"), RubyString("")]);
 		return RubyCall(RubyConstantPath("URI"), "decode_www_form_component", [wellFormed]);
+	}
+
+	/**
+		Replaces every occurrence of a non-empty literal `needle` with the literal
+		`by`, as Haxe `StringTools.replace` does. A String pattern makes `gsub`
+		match the text literally. A replacement String would read `\1`, `\0`,
+		`\&` and `\\` as match references, so a `by` that holds a backslash is
+		given as the value of a block, which Ruby inserts as it is.
+	**/
+	public static function replaceLiteral(value:RubyExpr, needle:String, by:String):RubyExpr {
+		if (by.indexOf("\\") == -1) {
+			return RubyCall(value, "gsub", [RubyString(needle), RubyString(by)]);
+		}
+		return RubyCallableCall(value, "gsub", [RubyPositionalArgument(RubyString(needle))], {args: [], body: [RubyExprStatement(RubyString(by))]});
 	}
 
 	static function escapeQuotes(value:RubyExpr):RubyExpr {
