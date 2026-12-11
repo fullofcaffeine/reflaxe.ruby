@@ -3,6 +3,8 @@ package reflaxe.ruby.rails;
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
 import reflaxe.data.ClassVarData;
+import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.compiler.RubyStaticInitOrder.RubyStaticInitPlacement;
@@ -10,12 +12,13 @@ import reflaxe.ruby.compiler.RubyStaticInitOrder.RubyStaticInitPlacement;
 /**
 	One static variable of a model, as `RubyCompiler.compileVarField` compiled it.
 
-	`name` is the Ruby accessor name and `assignment` is the `@name = value`
-	statement. `initialized` is false when the Haxe field has no initializer.
+	`name` is the Ruby accessor name and `assignment` is the structural
+	`@name = value` statement. `initialized` is false when the Haxe field has
+	no initializer.
 **/
 typedef RailsModelStaticPart = {
 	final name:String;
-	final assignment:String;
+	final assignment:RubyStatement;
 	final initialized:Bool;
 }
 
@@ -146,7 +149,8 @@ class RailsModelStatics {
 		}
 		for (part in parts) {
 			var target = comment != null && part.initialized ? afterMethods : beforeMethods;
-			for (line in part.assignment.split("\n")) {
+			// The model body is still Rails text, so the assignment is printed into it (a print-reembed site).
+			for (line in RubyASTPrinter.printEmbeddedStatements([part.assignment])) {
 				target.push(line);
 			}
 		}

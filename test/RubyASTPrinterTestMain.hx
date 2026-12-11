@@ -1,8 +1,4 @@
-import reflaxe.ruby.ast.RubyAST.RubyBlock;
-import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
-import reflaxe.ruby.ast.RubyAST.RubyExpr;
-import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
-import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
@@ -234,6 +230,10 @@ class RubyASTPrinterTestMain {
 		eq("writer statement", printStatement(RubyExprStatement(RubyCall(RubyLocal("target"), "value=", [RubyInt("1")]))), "target.value = 1\n");
 		eq("writer expression precedence", RubyASTPrinter.printExpr(RubyBinary("+", RubyCall(RubyLocal("target"), "value=", [RubyInt("1")]), RubyInt("2"))),
 			"((target.value = 1) + 2)");
+		var indexWrite = RubyCall(RubyCall(null, "attachments", []), "[]=", [RubyString("a.txt"), RubyLocal("body")]);
+		eq("index writer expression", RubyASTPrinter.printExpr(indexWrite), '(attachments()["a.txt"] = body)');
+		eq("index writer statement", printStatement(RubyExprStatement(indexWrite)), 'attachments()["a.txt"] = body\n');
+		testDeclarations();
 		eq("native binary operator", RubyASTPrinter.printExpr(RubyCall(RubyLocal("instant"), "+", [RubyFloat("60.0")])), "(instant + 60.0)");
 		eq("structured native binary operator",
 			RubyASTPrinter.printExpr(RubyCallableCall(RubyLocal("instant"), "-", [RubyPositionalArgument(RubyLocal("earlier"))])), "(instant - earlier)");
@@ -335,8 +335,48 @@ class RubyASTPrinterTestMain {
 			'begin\n  step_previous = HXRuby.reflect_field(options, "limit")\n  HXRuby.set_field(options, "limit", (step_previous + 1))\n  step_previous\nend');
 	}
 
+	/** The printer owns the punctuation of class-level declarations: `self.`, `:name`, `class << self`, and quoted require paths. **/
+	static function testDeclarations():Void {
+		eq("singleton class", printStatement(RubySingletonClassDecl([RubyAttributeDecl(RubyAttrAccessor, "count", RubyPublicMember)])),
+			"class << self\n  attr_accessor :count\nend\n");
+		eq("singleton method", printStatement(RubySingletonMethodDecl("build", [RubyRequiredParameter("value"), RubyOptionalParameter("limit", RubyNil)], [
+			RubyExprStatement(RubyCall(RubyConstantPath("Box"), "new", [RubyLocal("value"), RubyString("Box"), RubyInt("0")]))
+		])), 'def self.build(value, limit = nil)\n  Box.new(value, "Box", 0)\nend\n');
+		eq("attributes and visibility", printStatements([
+			RubyAttributeDecl(RubyAttrAccessor, "name", RubyPublicMember),
+			RubyAttributeDecl(RubyAttrReader, "count", RubyPublicMember),
+			RubyAttributeDecl(RubyAttrWriter, "count", RubyProtectedMember),
+			RubyAttributeDecl(RubyAttrAccessor, "secret", RubyProtectedMember),
+			RubyVisibilityDecl(RubyProtectedMember, "bump"),
+			RubyVisibilityDecl(RubyPublicMember, "ready?")
+		]),
+			"attr_accessor :name\nattr_reader :count\nprotected attr_writer :count\nprotected attr_accessor :secret\nprotected :bump\npublic :ready?\n");
+		eq("module mixins", printStatements([
+			RubyModuleMixinDecl(RubyIncludeModule, "Comparable"),
+			RubyModuleMixinDecl(RubyPrependModule, "Audited"),
+			RubyModuleMixinDecl(RubyExtendModule, "ActiveSupport::Concern")
+		]), "include Comparable\nprepend Audited\nextend ActiveSupport::Concern\n");
+		eq("requires", printStatements([
+			RubyRequireDecl(RubyRequirePath, "json"),
+			RubyRequireDecl(RubyRequireRelativePath, "../haxe/ds/string_map"),
+			RubyRequireDecl(RubyRequirePath, "quoted \"#{name}\"")
+		]),
+			'require "json"\nrequire_relative "../haxe/ds/string_map"\nrequire "quoted \\"\\#{name}\\""\n');
+		eq("instance variable", RubyASTPrinter.printExpr(RubyInstanceVariable("count")), "@count");
+		eq("instance variable assignment", printStatement(RubyAssign(RubyInstanceVariable("count"), RubyCall(null, "build", []))), "@count = build()\n");
+		eq("nested declarations", printStatement(RubyClassDecl("Counter", [
+			RubySingletonClassDecl([RubyAttributeDecl(RubyAttrReader, "pi", RubyPublicMember)]),
+			RubyAssign(RubyInstanceVariable("pi"), RubyConstantPath("::Math::PI"))
+		])),
+			"class Counter\n  class << self\n    attr_reader :pi\n  end\n  @pi = ::Math::PI\nend\n");
+	}
+
 	static function printStatement(statement:RubyStatement):String {
 		return RubyASTPrinter.printFile({modulePath: [], statements: [statement]});
+	}
+
+	static function printStatements(statements:Array<RubyStatement>):String {
+		return RubyASTPrinter.printFile({modulePath: [], statements: statements});
 	}
 
 	static function eq(label:String, actual:String, expected:String):Void {

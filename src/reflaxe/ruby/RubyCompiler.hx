@@ -24,12 +24,7 @@ import reflaxe.data.EnumOptionData;
 import reflaxe.output.DataAndFileInfo;
 import reflaxe.output.OutputPath;
 import reflaxe.output.StringOrBytes;
-import reflaxe.ruby.ast.RubyAST.RubyExpr;
-import reflaxe.ruby.ast.RubyAST.RubyFile;
-import reflaxe.ruby.ast.RubyAST.RubyBlock;
-import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
-import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
-import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
@@ -254,6 +249,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (buildContext.railsMode) {
 			printed = finalizeRailsStdSupport(printed);
 		}
+		RubyASTPrinter.validateEmbedded();
 		RubyStageTimes.phase("output_boundary");
 		applyOutputBoundary(printed);
 		RubyStageTimes.phase("write_files");
@@ -532,21 +528,23 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		addStaticVarInitializerRequires(moduleRequires, classType, varFields, typedRequires);
 		var staticInit = RubyStaticInitOrder.placement(classType, !buildContext.railsMode);
-		var lateInits:Null<Array<String>> = staticInit == Inline ? null : [];
+		var lateInits:Null<Array<RubyStatement>> = staticInit == Inline ? null : [];
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var classBody:Array<RubyStatement> = [];
 		if (reflaxe.ruby.compiler.RubyReflectionReach.keepsClassMetadata()) {
 			classBody.push(typeNameMetadata(fullTypeName(classType.pack, classType.name)));
-			classBody.push(typeFieldsMetadata(classType, haxeClassFieldNames(varFields, funcFields, false), haxeClassFieldNames(varFields, funcFields, true)));
+			classBody = classBody.concat(typeFieldsMetadata(classType, haxeClassFieldNames(varFields, funcFields, false),
+				haxeClassFieldNames(varFields, funcFields, true)));
 		}
 		if (isRubyConcern) {
-			classBody.push(RubyRawStatement("extend ActiveSupport::Concern"));
+			classBody.push(RubyModuleMixinDecl(RubyExtendModule, "ActiveSupport::Concern"));
 		}
 		classBody = classBody.concat(haxeInterfaceIncludeStatements(classType));
 		classBody = classBody.concat(rubyExtensionStatements(classType.meta, classType));
 		for (field in varFields) {
 			var mathConstant = RubyReferenceLowering.mathConstant(fullTypeName(classType.pack, classType.name), field.field.name);
-			classBody.push(mathConstant == null ? compileVarField(field, lateInits) : compileMathConstantField(field.field.name, mathConstant.declarationCode));
+			var math = mathConstant == null ? null : compileMathConstantField(field.field.name, mathConstant.declarationCode);
+			classBody = classBody.concat(math ?? compileVarField(field, lateInits));
 		}
 		var concernClassMethods:Array<RubyStatement> = [];
 		for (field in funcFields) {
@@ -705,7 +703,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return [
 			for (implemented in classType.interfaces) {
 				var interfaceType = implemented.t.get();
-				RubyRawStatement("include " + rubyClassConstantPath(interfaceType));
+				RubyModuleMixinDecl(RubyIncludeModule, rubyClassConstantPath(interfaceType));
 			}
 		];
 	}
@@ -886,27 +884,28 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		var out:Array<RubyStatement> = [];
 		for (value in registry.requireValues()) {
-			out.push(RubyRawStatement("require " + quoteRubyStringForCode(value)));
+			out.push(RubyRequireDecl(RubyRequirePath, value));
 		}
 		for (value in registry.requireRelativeValues()) {
-			out.push(RubyRawStatement("require_relative " + quoteRubyStringForCode(value)));
+			out.push(RubyRequireDecl(RubyRequireRelativePath, value));
 		}
 		return out;
 	}
 
 	static function rubyExtensionStatements(meta:Null<haxe.macro.Type.MetaAccess>, ?owner:ClassType):Array<RubyStatement> {
-		return [for (line in rubyExtensionLines(meta, owner)) RubyRawStatement(line)];
+		var statements:Array<RubyStatement> = [];
+		appendRubyExtensions(statements, meta, ":rubyInclude", RubyIncludeModule, owner);
+		appendRubyExtensions(statements, meta, ":rubyPrepend", RubyPrependModule, owner);
+		appendRubyExtensions(statements, meta, ":rubyExtend", RubyExtendModule, owner);
+		return statements;
 	}
 
+	/** The mixin lines of a Rails artifact, whose class body is still Ruby text. **/
 	static function rubyExtensionLines(meta:Null<haxe.macro.Type.MetaAccess>, ?owner:ClassType):Array<String> {
-		var lines:Array<String> = [];
-		appendRubyExtensionLines(lines, meta, ":rubyInclude", "include", owner);
-		appendRubyExtensionLines(lines, meta, ":rubyPrepend", "prepend", owner);
-		appendRubyExtensionLines(lines, meta, ":rubyExtend", "extend", owner);
-		return lines;
+		return renderStatements(rubyExtensionStatements(meta, owner));
 	}
 
-	static function appendRubyExtensionLines(lines:Array<String>, meta:Null<haxe.macro.Type.MetaAccess>, metaName:String, rubyKeyword:String,
+	static function appendRubyExtensions(statements:Array<RubyStatement>, meta:Null<haxe.macro.Type.MetaAccess>, metaName:String, kind:RubyMixinKind,
 			?owner:ClassType):Void {
 		if (meta == null || meta.extract == null) {
 			return;
@@ -917,7 +916,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			var moduleName = rubyExtensionModuleName(entry.params[0], owner);
 			if (moduleName != null && moduleName != "") {
-				lines.push(rubyKeyword + " " + moduleName);
+				statements.push(RubyModuleMixinDecl(kind, moduleName));
 			}
 		}
 	}
@@ -1045,9 +1044,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (!emitStatic && RubyMethodFields.isHaxeConstructor(field)) {
 				name = "initialize";
 			}
-			if (emitStatic) {
-				name = "self." + name;
-			}
+			// Diagnostics name a singleton method `self.name`, as Ruby does.
+			var label = emitStatic ? "self." + name : name;
 			var args:Array<RubyMethodParameter> = [];
 			var capturedBlockName:Null<String> = null;
 			var optionalKeywordFields = [for (keyword in contract.keywordFields) if (keyword.optional) keyword];
@@ -1093,17 +1091,18 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			var body = withActiveRubyMethodName(field.field.name, () -> withActiveRubyCallableContext(callableContext, () -> compileFunctionBody(field.expr)));
 			var entry:Array<RubyStatement> = [];
 			if (keywordBinding != null) {
-				entry = compileOwnedKeywordEntry(name, keywordBinding, optionalKeywordFields);
+				entry = compileOwnedKeywordEntry(label, keywordBinding, optionalKeywordFields);
 			}
 			if (capturedBlockName != null && !contract.blockOptional) {
 				// Ruby permits an omitted `&block`, but the Haxe parameter is required.
 				// Fail at the public Ruby boundary before nil can be stored/returned or
 				// forwarded somewhere that obscures the declaration responsible.
 				entry.push(RubyIfStmt(RubyBinary("==", RubyLocal(capturedBlockName), RubyNil), [
-					RubyKernelCallLowering.raiseArgumentError(RubyString("required block missing for " + name), shadowedKernelNames)
+					RubyKernelCallLowering.raiseArgumentError(RubyString("required block missing for " + label), shadowedKernelNames)
 				], null));
 			}
-			return RubyMethodDecl(name, args, entry.concat(RubyDefaultArguments.nilGuards(args)).concat(body));
+			var methodBody = entry.concat(RubyDefaultArguments.nilGuards(args)).concat(body);
+			return emitStatic ? RubySingletonMethodDecl(name, args, methodBody) : RubyMethodDecl(name, args, methodBody);
 		}));
 	}
 
@@ -1282,8 +1281,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return StringTools.startsWith(line, prefix) ? line.substr(prefix.length) : line;
 	}
 
-	static function compileVarField(field:ClassVarData, ?lateInits:Array<String>,
-			?modelParts:Array<reflaxe.ruby.rails.RailsModelStatics.RailsModelStaticPart>):RubyStatement {
+	static function compileVarField(field:ClassVarData, ?lateInits:Array<RubyStatement>,
+			?modelParts:Array<reflaxe.ruby.rails.RailsModelStatics.RailsModelStaticPart>):Array<RubyStatement> {
 		return withLocalNameScope([], () -> {
 			var name = RubyMemberNames.lookup(field.classType, field.field.name) ?? RubyNaming.toLocalName(field.field.name);
 			if (!field.isStatic) {
@@ -1295,38 +1294,41 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// constructor assignment or the untyped `@:value` metadata.
 			var init = field.field.expr() ?? field.findDefaultExpr();
 			var initExpr = init == null ? compileUntypedDefaultExpr(field.classType, field.field.type, field.getDefaultUntypedExpr()) : compileExpr(init);
-			var assignment = "@" + name + " = " + reflaxe.ruby.ast.RubyASTPrinter.printExpr(initExpr);
+			var assignment = RubyAssign(RubyInstanceVariable(name), initExpr);
 			modelParts?.push({name: name, assignment: assignment, initialized: init != null});
+			var accessor = RubySingletonClassDecl([RubyAttributeDecl(RubyAttrAccessor, name, RubyPublicMember)]);
 			if (lateInits == null || init == null) {
-				return RubyRawStatement("class << self\n  attr_accessor :" + name + "\nend\n" + assignment);
+				return [accessor, assignment];
 			}
 			// RubyStaticInitOrder places the assignment; only the accessor stays
 			// here. A field without an initializer keeps its inline `nil`, which
 			// must not overwrite a value that another class stored earlier.
 			lateInits.push(assignment);
-			return RubyRawStatement("class << self\n  attr_accessor :" + name + "\nend");
+			return [accessor];
 		});
 	}
 
-	static function compileMathConstantField(name:String, value:String):RubyStatement {
+	static function compileMathConstantField(name:String, value:String):Array<RubyStatement> {
 		// A reader over a class-level variable, like any static var: `HXRuby.reflect_field` reads the variable, where a method would come back as a Method.
 		var reader = RubyNaming.toMethodName(name);
-		return RubyRawStatement("class << self\n  attr_reader :" + reader + "\nend\n@" + reader + " = " + value);
+		// `value` is the fixed declaration text of the constant: RubyAST would print `-Float::INFINITY` in parentheses.
+		return [
+			RubySingletonClassDecl([RubyAttributeDecl(RubyAttrReader, reader, RubyPublicMember)]),
+			RubyAssign(RubyInstanceVariable(reader), RubyRawExpr(value))
+		];
 	}
 
 	static function typeNameMetadata(name:String):RubyStatement {
-		return RubyRawStatement("def self.__hx_name()\n  " + quoteRubyStringForCode(name) + "\nend");
+		return RubySingletonMethodDecl("__hx_name", [], [RubyExprStatement(RubyString(name))]);
 	}
 
-	static function typeFieldsMetadata(classType:ClassType, instanceNames:Array<String>, staticNames:Array<String>):RubyStatement {
-		var instanceFields = [for (name in instanceNames) quoteRubyStringForCode(name)].join(", ");
-		var staticFields = [for (name in staticNames) quoteRubyStringForCode(name)].join(", ");
-		return RubyRawStatement("def self.__hx_fields()\n  {instance: ["
-			+ instanceFields
-			+ "], static: ["
-			+ staticFields
-			+ "]}\nend"
-			+ RubyMemberNames.reflectionMetadata(classType, quoteRubyStringForCode));
+	static function typeFieldsMetadata(classType:ClassType, instanceNames:Array<String>, staticNames:Array<String>):Array<RubyStatement> {
+		var names = (list:Array<String>) -> RubyArray([for (name in list) RubyString(name)]);
+		var fields = RubySymbolHash([
+			{key: "instance", value: names(instanceNames)},
+			{key: "static", value: names(staticNames)}
+		]);
+		return [RubySingletonMethodDecl("__hx_fields", [], [RubyExprStatement(fields)])].concat(RubyMemberNames.reflectionMetadata(classType));
 	}
 
 	static function haxeClassFieldNames(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>, isStatic:Bool):Array<String> {
@@ -1355,27 +1357,30 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileEnumBody(enumType:EnumType, options:Array<EnumOptionData>):Array<RubyStatement> {
 		var out:Array<RubyStatement> = [typeNameMetadata(fullTypeName(enumType.pack, enumType.name))];
 		var index = 0;
-		var metadata:Array<String> = [];
+		var metadata:Array<RubyExpr> = [];
 		for (option in options) {
 			var ctorName = RubyNaming.toConstantName(option.name);
 			var methodName = RubyNaming.toMethodName(option.name);
 			var argNames = [for (arg in option.args) RubyNaming.toLocalName(arg.name)];
 			// Haxe optional enum payloads may be omitted; Ruby defaults preserve that
 			// call shape while the generated Data record still stores the resulting nil.
-			var argSignatures = [
+			var parameters = [
 				for (index => arg in option.args)
-					arg.opt ? argNames[index] + " = nil" : argNames[index]
+					arg.opt ? RubyOptionalParameter(argNames[index], RubyNil) : RubyRequiredParameter(argNames[index])
 			];
-			metadata.push("{name: " + quoteRubyStringForCode(option.name) + ", index: " + Std.string(index) + ", method: " + rubySymbolLiteral(methodName)
-				+ ", arity: " + Std.string(argNames.length) + "}");
+			metadata.push(RubySymbolHash([
+				{key: "name", value: RubyString(option.name)},
+				{key: "index", value: RubyInt(Std.string(index))},
+				{key: "method", value: RubySymbol(methodName)},
+				{key: "arity", value: RubyInt(Std.string(argNames.length))}
+			]));
 			var dataFields = argNames.concat(["__hx_tag", "__hx_index"]);
-			out.push(RubyRawStatement(ctorName + " = Data.define(" + [for (name in dataFields) ":" + name].join(", ") + ")"));
-			var ctorArgs = argNames.concat([quoteRubyStringForCode(option.name), Std.string(index)]);
-			out.push(RubyRawStatement("def self." + methodName + "(" + argSignatures.join(", ") + ")\n  " + ctorName + ".new(" + ctorArgs.join(", ") +
-				")\nend"));
+			out.push(RubyAssign(RubyConstantPath(ctorName), RubyCall(RubyConstantPath("Data"), "define", [for (name in dataFields) RubySymbol(name)])));
+			var ctorArgs = [for (name in argNames) RubyLocal(name)].concat([RubyString(option.name), RubyInt(Std.string(index))]);
+			out.push(RubySingletonMethodDecl(methodName, parameters, [RubyExprStatement(RubyCall(RubyConstantPath(ctorName), "new", ctorArgs))]));
 			index++;
 		}
-		out.insert(1, RubyRawStatement("def self.__hx_constructs()\n  [" + metadata.join(", ") + "]\nend"));
+		out.insert(1, RubySingletonMethodDecl("__hx_constructs", [], [RubyExprStatement(RubyArray(metadata))]));
 		if (out.length == 0) {
 			out.push(RubyComment("empty enum"));
 		}
@@ -1545,11 +1550,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		null when they stay inline. An initializer that calls a method of its
 		own class runs below the methods (`RubyStaticInitOrder.placement`).
 	**/
-	static function railsArtifactLateInits(classType:ClassType):Null<Array<String>> {
+	static function railsArtifactLateInits(classType:ClassType):Null<Array<RubyStatement>> {
 		return RubyStaticInitOrder.placement(classType, false) == Inline ? null : [];
 	}
 
-	static function railsArtifactLateInitLines(classType:ClassType, lateInits:Null<Array<String>>):Array<String> {
+	static function railsArtifactLateInitLines(classType:ClassType, lateInits:Null<Array<RubyStatement>>):Array<String> {
 		return lateInits == null ? [] : renderStatements(RubyStaticInitOrder.lateStatements(classType, rubyClassConstantPath(classType),
 			RubyStaticInitOrder.placement(classType, false), lateInits));
 	}
@@ -1673,7 +1678,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (RailsControllerLifecycle.isLifecycleField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
+			body = body.concat(renderStatements(compileVarField(field, lateInits)));
 		}
 		body = body.concat(RailsActionVisibility.methodLines(RubyMethodFields.railsArtifactMethods(funcFields),
 			field -> renderStatements([compileMethod(field, classType)]), () -> railsArtifactLateInitLines(classType, lateInits)));
@@ -1712,7 +1717,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (hasMeta(field.field.meta, ":rubyExternStub")) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
+			body = body.concat(renderStatements(compileVarField(field, lateInits)));
 		}
 		body = body.concat(RailsActionVisibility.methodLines(RailsReservedMethodNames.mailerMethods(classType, funcFields),
 			field -> renderStatements([compileMethod(field, classType)]), () -> railsArtifactLateInitLines(classType, lateInits)));
@@ -1751,7 +1756,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (RailsJobLifecycle.isLifecycleField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
+			body = body.concat(renderStatements(compileVarField(field, lateInits)));
 		}
 		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
@@ -1787,7 +1792,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
-			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
+			body = body.concat(renderStatements(compileVarField(field, lateInits)));
 		}
 		body = body.concat(RailsActionVisibility.methodLines(RubyMethodFields.railsArtifactMethods(funcFields),
 			field -> renderStatements([compileMethod(field, classType)]), () -> railsArtifactLateInitLines(classType, lateInits)));
@@ -1825,7 +1830,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (railsCableConnectionIdentifiers.isInternalField(field)) {
 				continue;
 			}
-			body = body.concat(renderStatements([compileVarField(field, lateInits)]));
+			body = body.concat(renderStatements(compileVarField(field, lateInits)));
 		}
 		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
 			body = body.concat(renderStatements([compileMethod(field, classType)]));
@@ -2605,11 +2610,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return stepped;
 		}
 		// A target that is safe to repeat keeps the direct one-line form.
-		var target = reflaxe.ruby.ast.RubyASTPrinter.printExpr(RubyPlaceLowering.read(place, hxrubyCall));
+		var target = RubyASTPrinter.printEmbeddedExpr(RubyPlaceLowering.read(place, hxrubyCall));
 		var op = delta > 0 ? "+" : "-";
 		var amount = Std.string(delta > 0 ? delta : -delta);
 		var updated = RubyRawExpr(target + " " + op + " " + amount);
-		var assignment = target + " = " + RubyASTPrinter.printExpr(clampInt32Result(inner.t, updated));
+		var assignment = target + " = " + RubyASTPrinter.printEmbeddedExpr(clampInt32Result(inner.t, updated));
 		return postFix ? RubyRawExpr("(" + target + ").tap { " + assignment + " }") : RubyRawExpr("(" + assignment + ")");
 	}
 
@@ -3297,17 +3302,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		var receiver = RubyCall(compileExpr(record), RubyNaming.toMethodName(attachment), []);
 		return attach ? RubyCall(receiver, "attach",
-			[RubyRawExpr(printActiveStorageAttachableValue(attachable))]) : RubyCall(receiver, name == "attached" ? "attached?" : "purge", []);
+			[compileActiveStorageAttachableValue(attachable)]) : RubyCall(receiver, name == "attached" ? "attached?" : "purge", []);
 	}
 
+	/** An `Attachable` value is the Ruby value Rails attaches: a signed id, a blob, a path, or an `io:`/`filename:` hash. **/
 	static function compileActiveStorageAttachableStaticCall(name:String, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch name {
-			case "signedId" | "typedSignedId" | "blob" if (params.length == 1):
-				RubyRawExpr(printInlineExpr(params[0]));
+			case "signedId" | "typedSignedId" | "blob" | "unchecked" if (params.length == 1):
+				compileExpr(params[0]);
 			case "io" if (params.length == 2 || params.length == 3):
-				RubyRawExpr(printActiveStorageAttachableHash(params[0], params[1], params.length == 3 ? params[2] : null));
-			case "unchecked" if (params.length == 1):
-				RubyRawExpr(printInlineExpr(params[0]));
+				compileActiveStorageAttachableHash(params[0], params[1], params.length == 3 ? params[2] : null);
 			case _:
 				null;
 		}
@@ -3315,12 +3319,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileActiveStorageAttachablesStaticCall(name:String, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch name {
-			case "signedIds" | "typedSignedIds" if (params.length == 1):
-				RubyRawExpr(printInlineExpr(params[0]));
+			case "signedIds" | "typedSignedIds" | "unchecked" if (params.length == 1):
+				compileExpr(params[0]);
 			case "of" if (params.length == 1):
-				RubyRawExpr(printActiveStorageAttachablesArray(params[0]));
-			case "unchecked" if (params.length == 1):
-				RubyRawExpr(printInlineExpr(params[0]));
+				switch (unwrapTypedExpr(params[0]).expr) {
+					case TArrayDecl(items): RubyArray([for (item in items) compileActiveStorageAttachableValue(item)]);
+					case _: Context.error("Attachables.of(...) expects an array literal so RailsHx can emit deterministic Rails attachables.", params[0].pos);
+				}
 			case _:
 				null;
 		}
@@ -3334,67 +3339,36 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RailsActiveJobErrorLowering.raiseDeserializationError(hasMessage ? compileExpr(params[0]) : null);
 	}
 
-	static function printActiveStorageAttachableValue(value:TypedExpr):String {
-		return switch (unwrapTypedExpr(value).expr) {
+	/** The value of `attach`: an `Attachable`/`Attachables` factory lowers as above, any other value as itself. **/
+	static function compileActiveStorageAttachableValue(value:TypedExpr):RubyExpr {
+		var lowered = switch (unwrapTypedExpr(value).expr) {
 			case TCall(callee, params):
 				var info = staticCallInfo(callee);
 				if (info != null && isActiveStorageAttachableOwner(info.owner)) {
-					switch (info.name) {
-						case "signedId" | "typedSignedId" | "blob" if (params.length == 1):
-							printInlineExpr(params[0]);
-						case "io" if (params.length == 2 || params.length == 3):
-							printActiveStorageAttachableHash(params[0], params[1], params.length == 3 ? params[2] : null);
-						case "unchecked" if (params.length == 1):
-							printInlineExpr(params[0]);
-						case _:
-							printInlineExpr(value);
-					}
+					compileActiveStorageAttachableStaticCall(info.name, params);
 				} else if (info != null && isActiveStorageAttachablesOwner(info.owner)) {
-					switch (info.name) {
-						case "signedIds" | "typedSignedIds" if (params.length == 1):
-							printInlineExpr(params[0]);
-						case "of" if (params.length == 1):
-							printActiveStorageAttachablesArray(params[0]);
-						case "unchecked" if (params.length == 1):
-							printInlineExpr(params[0]);
-						case _:
-							printInlineExpr(value);
-					}
+					compileActiveStorageAttachablesStaticCall(info.name, params);
 				} else {
-					printInlineExpr(value);
+					null;
 				}
-			case TArrayDecl(_):
-				printInlineExpr(value);
 			case _:
-				printInlineExpr(value);
+				null;
 		}
+		return lowered ?? compileExpr(value);
 	}
 
-	static function printActiveStorageAttachablesArray(values:TypedExpr):String {
-		return switch (unwrapTypedExpr(values).expr) {
-			case TArrayDecl(items):
-				"[" + [for (item in items) printActiveStorageAttachableValue(item)].join(", ") + "]";
-			case _:
-				Context.error("Attachables.of(...) expects an array literal so RailsHx can emit deterministic Rails attachables.", values.pos);
-		}
-	}
-
-	static function printActiveStorageAttachableHash(io:TypedExpr, filename:TypedExpr, options:Null<TypedExpr>):String {
-		var fields = [
-			quoteRubyStringForCode("io") + " => " + printInlineExpr(io),
-			quoteRubyStringForCode("filename") + " => " + printInlineExpr(filename)
+	static function compileActiveStorageAttachableHash(io:TypedExpr, filename:TypedExpr, options:Null<TypedExpr>):RubyExpr {
+		var fields:Array<RubyHashField> = [
+			{key: "io", value: compileExpr(io)},
+			{key: "filename", value: compileExpr(filename)}
 		];
-		if (options != null) {
-			for (field in activeStorageAttachableOptionFields(options)) {
-				switch field.name {
-					case "contentType":
-						fields.push(quoteRubyStringForCode("content_type") + " => " + printInlineExpr(field.expr));
-					case _:
-						Context.error("Attachable.io options support only contentType.", field.expr.pos);
-				}
+		for (field in (options == null ? [] : activeStorageAttachableOptionFields(options))) {
+			if (field.name != "contentType") {
+				Context.error("Attachable.io options support only contentType.", field.expr.pos);
 			}
+			fields.push({key: "content_type", value: compileExpr(field.expr)});
 		}
-		return "{" + fields.join(", ") + "}";
+		return RubyHash(fields);
 	}
 
 	static function activeStorageAttachableOptionFields(options:TypedExpr):Array<{name:String, expr:TypedExpr}> {
@@ -3532,80 +3506,67 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch [info.owner, info.name] {
 			case [owner, "add" | "addUnchecked"] if (params.length == 3 && isActionMailerAttachmentsOwner(owner)):
 				compileActionMailerAttachmentAssign(params[0], params[1], params[2]);
-			case [owner, "ofString"] if (params.length == 1 && isActionMailerAttachmentValueOwner(owner)):
-				RubyRawExpr(printInlineExpr(params[0]));
-			case [owner, "content"] if ((params.length == 1 || params.length == 2) && isActionMailerAttachmentValueOwner(owner)):
-				RubyRawExpr(printActionMailerAttachmentHash(params[0], params.length == 2 ? params[1] : null));
-			case [owner, "unchecked"] if (params.length == 1 && isActionMailerAttachmentValueOwner(owner)):
-				RubyRawExpr(printInlineExpr(params[0]));
+			case [owner, name] if (isActionMailerAttachmentValueOwner(owner)):
+				compileActionMailerAttachmentValueCall(name, params);
 			case _:
 				null;
 		}
 	}
 
+	/** `AttachmentValue.ofString`/`unchecked` are the value itself; `content` is Rails' `content:` hash. **/
+	static function compileActionMailerAttachmentValueCall(name:String, params:Array<TypedExpr>):Null<RubyExpr> {
+		return switch (name) {
+			case "ofString" | "unchecked" if (params.length == 1):
+				compileExpr(params[0]);
+			case "content" if (params.length == 1 || params.length == 2):
+				compileActionMailerAttachmentHash(params[0], params.length == 2 ? params[1] : null);
+			case _:
+				null;
+		}
+	}
+
+	/** `attachments[name] = value`, or `attachments.inline[name] = value`: the Rails index writer, a structural `[]=` call. **/
 	static function compileActionMailerAttachmentAssign(target:TypedExpr, name:TypedExpr, value:TypedExpr):RubyExpr {
-		return RubyRawExpr(printActionMailerAttachmentTarget(target)
-			+ "["
-			+ printInlineExpr(name)
-			+ "] = "
-			+ printActionMailerAttachmentValue(value));
+		var call = switch (unwrapTypedExpr(target).expr) {
+			case TCall(callee, params) if (params.length == 1): {info: staticCallInfo(callee), owner: params[0]};
+			case _: null;
+		}
+		var isInline = call != null
+			&& call.info != null
+			&& (call.info.name == "inlineAttachments" || call.info.name == "inline")
+			&& isActionMailerAttachmentsOwner(call.info.owner);
+		var attachments = isInline ? RubyCall(compileExpr(call.owner), "inline", []) : compileExpr(target);
+		var nameExpr = compileExpr(name);
+		return RubyCall(attachments, "[]=", [nameExpr, compileActionMailerAttachmentValue(value)]);
 	}
 
-	static function printActionMailerAttachmentTarget(target:TypedExpr):String {
-		return switch (unwrapTypedExpr(target).expr) {
+	/** The assigned value: an `AttachmentValue` factory lowers as above, any other value as itself. **/
+	static function compileActionMailerAttachmentValue(value:TypedExpr):RubyExpr {
+		var lowered:Null<RubyExpr> = null;
+		switch (unwrapTypedExpr(value).expr) {
 			case TCall(callee, params):
 				var info = staticCallInfo(callee);
-				if (info != null
-					&& (info.name == "inlineAttachments" || info.name == "inline")
-					&& params.length == 1
-					&& isActionMailerAttachmentsOwner(info.owner)) {
-					printInlineExpr(params[0]) + ".inline()";
-				} else {
-					printInlineExpr(target);
+				if (info != null && isActionMailerAttachmentValueOwner(info.owner)) {
+					lowered = compileActionMailerAttachmentValueCall(info.name, params);
 				}
 			case _:
-				printInlineExpr(target);
 		}
+		return lowered ?? compileExpr(value);
 	}
 
-	static function printActionMailerAttachmentValue(value:TypedExpr):String {
-		return switch (unwrapTypedExpr(value).expr) {
-			case TCall(callee, params):
-				var info = staticCallInfo(callee);
-				if (info == null || !isActionMailerAttachmentValueOwner(info.owner)) {
-					printInlineExpr(value);
-				} else {
-					switch (info.name) {
-						case "ofString" if (params.length == 1):
-							printInlineExpr(params[0]);
-						case "content" if (params.length == 1 || params.length == 2):
-							printActionMailerAttachmentHash(params[0], params.length == 2 ? params[1] : null);
-						case "unchecked" if (params.length == 1):
-							printInlineExpr(params[0]);
-						case _:
-							printInlineExpr(value);
-					}
-				}
-			case _:
-				printInlineExpr(value);
-		}
-	}
-
-	static function printActionMailerAttachmentHash(content:TypedExpr, options:Null<TypedExpr>):String {
-		var fields = ["content: " + printInlineExpr(content)];
-		if (options != null) {
-			for (field in actionMailerAttachmentOptionFields(options)) {
-				switch (field.name) {
-					case "mimeType":
-						fields.push("mime_type: " + printInlineExpr(field.expr));
-					case "encoding":
-						fields.push("encoding: " + printInlineExpr(field.expr));
-					case _:
-						Context.error("AttachmentValue.content options support only mimeType and encoding.", field.expr.pos);
-				}
+	static function compileActionMailerAttachmentHash(content:TypedExpr, options:Null<TypedExpr>):RubyExpr {
+		var fields:Array<RubyHashField> = [{key: "content", value: compileExpr(content)}];
+		for (field in (options == null ? [] : actionMailerAttachmentOptionFields(options))) {
+			switch (field.name) {
+				case "mimeType":
+					fields.push({key: "mime_type", value: compileExpr(field.expr)});
+				case "encoding":
+					fields.push({key: "encoding", value: compileExpr(field.expr)});
+				case _:
+					Context.error("AttachmentValue.content options support only mimeType and encoding.", field.expr.pos);
 			}
 		}
-		return "{" + fields.join(", ") + "}";
+		return RubySymbolHash(fields);
 	}
 
 	static function actionMailerAttachmentOptionFields(options:TypedExpr):Array<{name:String, expr:TypedExpr}> {
@@ -4108,7 +4069,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function railsStatusArg(expr:TypedExpr):Null<String> {
 		// `Status.named(runtime)` is inline: only the written argument keeps the `Status` type.
 		var status = compileRailsStatusArg(unwrapRubyCarrier(expr), expr);
-		return status == null ? null : RubyASTPrinter.printExpr(status);
+		return status == null ? null : RubyASTPrinter.printEmbeddedExpr(status);
 	}
 
 	static function compileRailsStatusArg(expr:TypedExpr, ?typed:TypedExpr):Null<RubyExpr> {
@@ -4849,7 +4810,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				// observable, monkey-patchable dispatch unlike a literal, so keep this
 				// non-canonical expression-key path as one inventoried raw/print fallback.
 				var key = RubyCall(compileExpr(params[0]), "to_sym", []);
-				RubyRawExpr("{" + RubyASTPrinter.printExpr(key) + " => " + RubyASTPrinter.printExpr(children) + "}");
+				RubyRawExpr("{" + RubyASTPrinter.printEmbeddedExpr(key) + " => " + RubyASTPrinter.printEmbeddedExpr(children) + "}");
 		}
 	}
 
@@ -4962,7 +4923,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TObjectDecl(fields):
 				[
 					for (field in fields)
-						RubyNaming.toMethodName(field.name) + ": " + RubyASTPrinter.printExpr(compileRubyKeywordArgValue(field.name, field.expr))
+						RubyNaming.toMethodName(field.name) + ": " + RubyASTPrinter.printEmbeddedExpr(compileRubyKeywordArgValue(field.name, field.expr))
 				];
 			case _:
 				[printInlineExpr(expr)];
@@ -5325,7 +5286,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function printParam(params:Array<TypedExpr>, index:Int):String {
-		return reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileParam(params, index));
+		return RubyASTPrinter.printEmbeddedExpr(compileParam(params, index));
 	}
 
 	static function compileSwitch(switchExpr:TypedExpr, cases:Array<RubyValueTailCase>, edef:Null<TypedExpr>, compileBody:RubyValueTailBody):RubyExpr {
@@ -5342,15 +5303,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function renderStatements(statements:Array<RubyStatement>):Array<String> {
-		var file = {
-			modulePath: [],
-			statements: statements
-		};
-		var printed = reflaxe.ruby.ast.RubyASTPrinter.printFile(file).split("\n");
-		if (printed.length > 0 && printed[printed.length - 1] == "") {
-			printed.pop();
-		}
-		return printed;
+		return RubyASTPrinter.printEmbeddedStatements(statements);
 	}
 
 	static function appendIndentedLines(target:Array<String>, lines:Array<String>, indentLevel:Int):Void {
@@ -8075,7 +8028,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function printTemplateRubyExpr(expr:TypedExpr, scope:RailsTemplateScope):String {
 		var names = reflaxe.ruby.rails.RailsTemplateRubyScope.names(expr, scope.localNames, scope.substitutedLocals, scope.localObjectNames,
 			scope.localObjectFields, scope.formBuilderName);
-		return withLocalNameScope([], () -> reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(expr)), {
+		return withLocalNameScope([], () -> RubyASTPrinter.printEmbeddedExpr(compileExpr(expr)), {
 			names: names.bound,
 			nextByBase: [for (name in names.reserved) name => 1],
 			capturedSelfAliases: [],
@@ -9080,7 +9033,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function printInlineExpr(expr:TypedExpr):String {
-		return reflaxe.ruby.ast.RubyASTPrinter.printExpr(compileExpr(expr));
+		return RubyASTPrinter.printEmbeddedExpr(compileExpr(expr));
 	}
 
 	static function templateConditionalExpr(cond:String, thenExpr:String, elseExpr:String):String {

@@ -27,6 +27,8 @@ const tokens = [
   "RubyRawStatement(",
   "RubyASTPrinter.printExpr(",
   "RubyASTPrinter.printFile(",
+  "RubyASTPrinter.printEmbeddedExpr(",
+  "RubyASTPrinter.printEmbeddedStatements(",
   "printInlineExpr(",
   "statementToInlineRuby(",
 ];
@@ -161,6 +163,8 @@ function categoryFor(file, token, functionName) {
   if (
     token === "RubyASTPrinter.printExpr(" ||
     token === "RubyASTPrinter.printFile(" ||
+    token === "RubyASTPrinter.printEmbeddedExpr(" ||
+    token === "RubyASTPrinter.printEmbeddedStatements(" ||
     token === "printInlineExpr(" ||
     token === "statementToInlineRuby("
   ) {
@@ -387,6 +391,9 @@ const referenceLowering = readFileSync(join(sourceRoot, "compiler", "RubyReferen
 const switchLowering = readFileSync(join(sourceRoot, "compiler", "RubySwitchLowering.hx"), "utf8");
 const railsCallArgumentPlan = readFileSync(join(sourceRoot, "rails", "RailsCallArgumentPlan.hx"), "utf8");
 const railsStaticReferenceLowering = readFileSync(join(sourceRoot, "rails", "RailsStaticReferenceLowering.hx"), "utf8");
+const privateFields = readFileSync(join(sourceRoot, "compiler", "RubyPrivateFields.hx"), "utf8");
+const memberNames = readFileSync(join(sourceRoot, "naming", "RubyMemberNames.hx"), "utf8");
+const staticInitOrder = readFileSync(join(sourceRoot, "compiler", "RubyStaticInitOrder.hx"), "utf8");
 
 for (const expected of [
 	"case TArray(target, index): reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index, compileExpr, hxrubyCall);",
@@ -486,6 +493,20 @@ for (const forbidden of [
 	"case _: RubyRawExpr(printInlineExpr(expr))",
 	"actionControllerStaticToken(",
 	"staticRuntimeMethodValue(",
+	// Class-level declarations are structural RubyAST nodes (haxe_ruby-0yfx.2).
+	'RubyRawStatement("include "',
+	'RubyRawStatement("extend ActiveSupport::Concern")',
+	'RubyRawStatement("require "',
+	'RubyRawStatement("require_relative "',
+	'RubyRawStatement("def self.__hx_name()',
+	'RubyRawStatement("def self.__hx_fields()',
+	'RubyRawStatement("def self.__hx_constructs()',
+	"attr_accessor :\" + name",
+	'name = "self." + name;',
+	"printActiveStorageAttachableValue(",
+	"printActiveStorageAttachableHash(",
+	"printActionMailerAttachmentValue(",
+	"printActionMailerAttachmentHash(",
 	// Template Ruby is named in its own local-name scope and identity blocks
 	// are recognized on the typed AST (RailsTemplateRubyScope,
 	// RubyIdentityCarrier); printed text is never rewritten.
@@ -523,6 +544,8 @@ for (const expected of [
 }
 requireIncludes(castLowering, "return raisingRuntime(RubyRuntimeHelper.CheckedCast, [value, typeReference()]);", "RubyCastLowering");
 for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter."]) {
+	forbidIncludes(privateFields, forbidden, "RubyPrivateFields");
+	forbidIncludes(memberNames, forbidden, "RubyMemberNames");
 	forbidIncludes(exceptionLowering, forbidden, "RubyExceptionLowering");
 	forbidIncludes(arrayIndexLowering, forbidden, "RubyArrayIndexLowering");
 	forbidIncludes(castLowering, forbidden, "RubyCastLowering");
@@ -563,9 +586,24 @@ for (const expected of [
 	"RubyRuntimeCall(use:RubyRuntimeUse",
 	"RubySymbol(value:String);",
 	"RubySymbolHash(fields:Array<RubyHashField>);",
+	"RubySingletonClassDecl(body:Array<RubyStatement>);",
+	"RubySingletonMethodDecl(name:String, args:Array<RubyMethodParameter>, body:Array<RubyStatement>);",
+	"RubyAttributeDecl(kind:RubyAttributeKind, name:String, visibility:RubyMemberVisibility);",
+	"RubyVisibilityDecl(visibility:RubyMemberVisibility, name:String);",
+	"RubyModuleMixinDecl(kind:RubyMixinKind, module:String);",
+	"RubyRequireDecl(kind:RubyRequireKind, path:String);",
+	"RubyInstanceVariable(name:String);",
 ]) {
 	requireIncludes(ast, expected, "RubyAST");
 }
+for (const expected of [
+	"RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments)",
+	"RubyRequireDecl(RubyRequireRelativePath, line)",
+]) {
+	requireIncludes(staticInitOrder, expected, "RubyStaticInitOrder");
+}
+forbidIncludes(staticInitOrder, 'RubyMethodDecl("self."', "RubyStaticInitOrder");
+forbidIncludes(staticInitOrder, 'RubyRawStatement("require_relative \\"" + line', "RubyStaticInitOrder");
 for (const expected of [
 	"RubyASTValidator.validateFile(file);",
 	"RubyASTValidator.validateExpr(expr);",

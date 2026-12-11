@@ -122,15 +122,16 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    done. Next: `Dynamic` in app-facing std (`fj0j.8`).
 6. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The uncoupled slices
    (`0yfx.1`) are extracted, the controller lifecycle last, and special calls
-   go through a dispatch table (`0yfx.3`). Next are declaration AST nodes
-   (`0yfx.2`) and template peepholes (`0yfx.4`).
+   go through a dispatch table (`0yfx.3`). Declaration AST nodes and
+   once-per-file validation (`0yfx.2`) are done. Next are template peepholes
+   (`0yfx.4`) and the remaining raw declaration sites (`0yfx.8`).
 7. **Generated Ruby shape `haxe_ruby-xq5l` (P1-P2).** The namespace root and
    usage-gated shells ship behind defines (`xq5l.1`, done in v1.34.0); making
    them the default needs a major release (`xq5l.17`). Opt-in protected
-   private members (`xq5l.5`, `xq5l.18`), Rails-mode output shape (`xq5l.9`)
-   and enum switch bindings (`xq5l.10`) are done. Next: two RubyHx outputs in
-   one process (`xq5l.7`, opt-in today), reflection metadata only when
-   reachable (`xq5l.3`).
+   private members (`xq5l.5`, `xq5l.18`), Rails-mode output shape (`xq5l.9`),
+   enum switch bindings (`xq5l.10`) and opt-in pruning of unused reflection
+   metadata (`xq5l.3`) are done. Next: two RubyHx outputs in one process
+   (`xq5l.7`, opt-in today).
 8. **CI and dependency health `haxe_ruby-99t1` (P2).** json 3 is supported
    (`99t1.11`, Rails 8.1.4 or later); a doctor warning for older Rails with
    json 3 (`99t1.22`), CI sharding (`99t1.8`), table-driven smokes

@@ -8,6 +8,7 @@ import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
 import reflaxe.helpers.ModuleTypeHelper;
 import reflaxe.ruby.RequireRegistry;
+import reflaxe.ruby.ast.RubyAST.RubyRequireKind;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.naming.RubyNaming;
 
@@ -311,19 +312,19 @@ class RubyStaticInitOrder {
 		`constantPath` is the Ruby constant of the class; a deferred class is
 		recorded under it so that the loader calls the method.
 	**/
-	public static function lateStatements(type:ClassType, constantPath:String, where:RubyStaticInitPlacement, assignments:Array<String>):Array<RubyStatement> {
+	public static function lateStatements(type:ClassType, constantPath:String, where:RubyStaticInitPlacement,
+			assignments:Array<RubyStatement>):Array<RubyStatement> {
 		if (assignments.length == 0) {
 			return [];
 		}
-		var body = [for (assignment in assignments) RubyRawStatement(assignment)];
 		return switch (where) {
 			case Inline:
-				body;
+				assignments;
 			case AfterMethods(comment):
-				comment.map(line -> RubyComment(line)).concat(body);
+				comment.map(line -> RubyComment(line)).concat(assignments);
 			case Deferred(comment):
 				deferredConstants.set(typeKey(type.pack, type.name), constantPath);
-				comment.map(line -> RubyComment(line)).concat([RubyMethodDecl("self." + DEFERRED_METHOD, [], body)]);
+				comment.map(line -> RubyComment(line)).concat([RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments)]);
 		}
 	}
 
@@ -389,7 +390,7 @@ class RubyStaticInitOrder {
 				var nested = [
 					for (used in node.enums)
 						if (emittedPaths.indexOf(rubyPath(used.pack, used.name)) != -1
-							&& isNested(used)) RubyRawStatement("require_relative \"" + relativePath(node.type.pack, used.pack, used.name) + "\"")
+							&& isNested(used)) RubyRequireDecl(RubyRequireRelativePath, relativePath(node.type.pack, used.pack, used.name))
 				];
 				if (nested.length > 0) {
 					nested.unshift(RubyComment("Required here, not above: that file reopens this class, so the class line must run first."));
@@ -467,7 +468,7 @@ class RubyStaticInitOrder {
 			}
 			var line = rails.relative(ownPath, target);
 			if (ownerPath(target, path -> emittedPaths.indexOf(path) != -1) == ownPath) {
-				nested.push(RubyRawStatement("require_relative \"" + line + "\""));
+				nested.push(RubyRequireDecl(RubyRequireRelativePath, line));
 			} else {
 				entry.requires.addRequireRelative(line);
 			}

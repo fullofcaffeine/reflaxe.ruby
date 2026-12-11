@@ -1,22 +1,26 @@
-import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
-import reflaxe.ruby.ast.RubyAST.RubyExpr;
-import reflaxe.ruby.ast.RubyAST.RubyFile;
-import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
-import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyASTChildren;
 import reflaxe.ruby.ast.RubyASTChildren.RubyStatementChildRole;
 import reflaxe.ruby.ast.RubyASTPrinter;
+import reflaxe.ruby.ast.RubyASTValidator;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 
-/** Proves every RubyAST child carrier participates in one exhaustive schema. **/
+/**
+	Proves every RubyAST child carrier participates in one exhaustive schema,
+	that the read-only walk and the rebuilding map report the same children,
+	and that validation of embedded subtrees runs once, with the next file.
+**/
 class RubyASTChildrenTestMain {
 	static function main():Void {
 		testExpressionChildren();
 		testStatementChildren();
 		testDeterministicPreorderAndRoles();
+		testDeclarationPreorderAndRoles();
 		testIdentityMapping();
 		testMalformedRequiredCollections();
+		testDeclarationValidation();
+		testDeferredEmbeddedValidation();
 	}
 
 	static function testExpressionChildren():Void {
@@ -29,6 +33,7 @@ class RubyASTChildrenTestMain {
 			RubySymbol("symbol"),
 			RubyRegexp("a+"),
 			RubyLocal("leaf"),
+			RubyInstanceVariable("count"),
 			RubyConstantPath("Demo::Worker"),
 			RubyBreak,
 			RubyNext,
@@ -114,7 +119,15 @@ class RubyASTChildrenTestMain {
 	}
 
 	static function testStatementChildren():Void {
-		var leaves:Array<RubyStatement> = [RubyNoop, RubyComment("leaf"), RubyRawStatement("native_statement")];
+		var leaves:Array<RubyStatement> = [
+			RubyNoop,
+			RubyComment("leaf"),
+			RubyRawStatement("native_statement"),
+			RubyAttributeDecl(RubyAttrAccessor, "count", RubyPublicMember),
+			RubyVisibilityDecl(RubyProtectedMember, "bump"),
+			RubyModuleMixinDecl(RubyIncludeModule, "Comparable"),
+			RubyRequireDecl(RubyRequireRelativePath, "base")
+		];
 		for (index in 0...leaves.length) {
 			assertStatementImmediate('statement leaf $index', leaves[index], [], []);
 		}
@@ -124,6 +137,13 @@ class RubyASTChildrenTestMain {
 		assertStatementImmediate("class", RubyClassDecl("Demo", [RubyComment("class_body")]), [], ["comment:class_body@declaration"]);
 		assertStatementImmediate("class with super", RubyClassDeclWithSuper("Demo", "Base", [RubyComment("super_body")]), [],
 			["comment:super_body@declaration"]);
+		assertStatementImmediate("singleton class", RubySingletonClassDecl([RubyComment("singleton_body")]), [], ["comment:singleton_body@declaration"]);
+		assertStatementImmediate("singleton method", RubySingletonMethodDecl("build", [
+			RubyOptionalParameter("optional", local("singleton_default")),
+			RubyOptionalKeywordParameter("keyword", local("singleton_keyword_default"))
+		],
+			[RubyComment("singleton_method_body")]),
+			["local:singleton_default", "local:singleton_keyword_default"], ["comment:singleton_method_body@executable"]);
 		assertStatementImmediate("method", RubyMethodDecl("visit", [
 			RubyOptionalParameter("optional", local("method_default")),
 			RubyOptionalKeywordParameter("keyword", local("method_keyword_default"))
@@ -178,6 +198,48 @@ class RubyASTChildrenTestMain {
 		]);
 	}
 
+	/** Class-level declarations keep a declaration role; only method bodies are executable. **/
+	static function testDeclarationPreorderAndRoles():Void {
+		var file:RubyFile = {
+			modulePath: ["Demo"],
+			statements: [
+				RubyRequireDecl(RubyRequirePath, "json"),
+				RubyClassDecl("Counter", [
+					RubyModuleMixinDecl(RubyIncludeModule, "Comparable"),
+					RubySingletonClassDecl([RubyAttributeDecl(RubyAttrAccessor, "count", RubyPublicMember)]),
+					RubyAssign(RubyInstanceVariable("count"), RubyInt("0")),
+					RubySingletonMethodDecl("reset", [], [RubyAssign(RubyInstanceVariable("count"), local("zero"))]),
+					RubyMethodDecl("bump", [], [RubyReturn(local("bumped"))]),
+					RubyVisibilityDecl(RubyProtectedMember, "bump")
+				])
+			]
+		};
+		var events = new Array<String>();
+		RubyASTChildren.walkFilePre(file, (statement, role) -> events.push("S:" + statementToken(statement) + "@" + roleToken(role)),
+			expr -> events.push("E:" + exprToken(expr)));
+		eqArray("declaration preorder", events, [
+			"S:require:json@declaration",
+			"S:class:Counter@declaration",
+			"S:mixin:Comparable@declaration",
+			"S:singleton-class@declaration",
+			"S:attribute:count@declaration",
+			"S:assign@declaration",
+			"E:ivar:count",
+			"E:int",
+			"S:singleton-method:reset@declaration",
+			"S:assign@executable",
+			"E:ivar:count",
+			"E:local:zero",
+			"S:method:bump@declaration",
+			"S:return@executable",
+			"E:local:bumped",
+			"S:visibility:bump@declaration"
+		]);
+		eq("declaration file prints", RubyASTPrinter.printFile(file),
+			'require "json"\nclass Counter\n  include Comparable\n  class << self\n    attr_accessor :count\n  end\n  @count = 0\n' +
+			'  def self.reset()\n    @count = zero\n  end\n  def bump()\n    return bumped\n  end\n  protected :bump\nend\n');
+	}
+
 	static function testIdentityMapping():Void {
 		var expr = RubyCase(local("identity_scrutinee"), [
 			{
@@ -205,6 +267,16 @@ class RubyASTChildrenTestMain {
 		var file:RubyFile = {modulePath: ["Identity"], statements: [RubyClassDecl("Identity", [statement])]};
 		var mappedFile = RubyASTChildren.mapFileImmediate(file, (child, _) -> child);
 		eq("file identity mapping", RubyASTPrinter.printFile(mappedFile), RubyASTPrinter.printFile(file));
+
+		var declarations:Array<RubyStatement> = [
+			RubySingletonClassDecl([RubyAttributeDecl(RubyAttrReader, "limit", RubyPublicMember)]),
+			RubySingletonMethodDecl("limit_for", [RubyOptionalParameter("scale", RubyInt("1"))], [RubyReturn(RubyInstanceVariable("limit"))]),
+			RubyAttributeDecl(RubyAttrWriter, "limit", RubyProtectedMember)
+		];
+		for (index => declaration in declarations) {
+			var mapped = RubyASTChildren.mapStatementImmediate(declaration, child -> child, (child, _) -> child);
+			eq('declaration identity mapping $index', printStatement(mapped), printStatement(declaration));
+		}
 	}
 
 	static function testMalformedRequiredCollections():Void {
@@ -231,6 +303,54 @@ class RubyASTChildrenTestMain {
 		fails("invalid constant path", () -> RubyASTPrinter.printExpr(RubyConstantPath("Demo.bad")), "invalid expression constant");
 	}
 
+	static function testDeclarationValidation():Void {
+		var declarations:Array<RubyStatement> = [
+			RubySingletonClassDecl([]),
+			RubySingletonMethodDecl("nested", [], []),
+			RubyAttributeDecl(RubyAttrAccessor, "nested", RubyPublicMember),
+			RubyVisibilityDecl(RubyProtectedMember, "nested"),
+			RubyModuleMixinDecl(RubyExtendModule, "Nested")
+		];
+		for (declaration in declarations) {
+			fails("declaration in executable body: " + statementToken(declaration), () -> RubyASTPrinter.printExpr(RubyBegin([declaration])),
+				"declaration reached an executable");
+		}
+		// Ruby allows `require` in any body, so it is not a class-body declaration.
+		eq("require in executable body", RubyASTPrinter.printExpr(RubyBegin([RubyRequireDecl(RubyRequirePath, "json")])), 'begin\n  require "json"\nend');
+		fails("singleton method receiver", () -> printStatement(RubySingletonMethodDecl("self.build", [], [])), "cannot contain a receiver");
+		fails("singleton method parameter", () -> printStatement(RubySingletonMethodDecl("build", [null], [])), "a Ruby method parameter cannot be null");
+		fails("attribute name", () -> printStatement(RubyAttributeDecl(RubyAttrReader, "ready?", RubyPublicMember)), "invalid attribute name ready?");
+		fails("visibility target", () -> printStatement(RubyVisibilityDecl(RubyProtectedMember, "two words")), "invalid visibility target name");
+		fails("mixin module", () -> printStatement(RubyModuleMixinDecl(RubyIncludeModule, " ")), "mixin module name cannot be empty");
+		fails("require path", () -> printStatement(RubyRequireDecl(RubyRequirePath, "")), "require path name cannot be empty");
+		fails("instance variable", () -> RubyASTPrinter.printExpr(RubyInstanceVariable("@count")), "invalid instance variable name @count");
+	}
+
+	/**
+		An embedded subtree is printed at once and validated with the next file,
+		once: the queue is emptied before it is checked, so a later file does not
+		report the same failure again.
+	**/
+	static function testDeferredEmbeddedValidation():Void {
+		eq("embedded expression prints before validation", RubyASTPrinter.printEmbeddedExpr(RubyConstantPath("Demo.bad")), "Demo.bad");
+		fails("embedded expression is validated with the next file", () -> printStatement(RubyNoop), "invalid expression constant Demo.bad");
+		eq("embedded failure is reported once", printStatement(RubyNoop), "");
+
+		var lines = RubyASTPrinter.printEmbeddedStatements([
+			RubySingletonMethodDecl("reset", [], [RubyAssign(RubyInstanceVariable("count"), RubyInt("0"))])
+		]);
+		eq("embedded statements print as file lines", lines.join("|"), "def self.reset()|  @count = 0|end");
+		RubyASTValidator.validatePending();
+		RubyASTPrinter.printEmbeddedStatements([RubyExprStatement(RubyBegin([RubyMethodDecl("nested", [], [])]))]);
+		fails("embedded statements are validated by the final check", () -> {
+			RubyASTPrinter.validateEmbedded();
+			return "";
+		}, "declaration reached an executable");
+		// Embedded statements keep the top-level declaration role of a file.
+		RubyASTPrinter.printEmbeddedStatements([RubyAttributeDecl(RubyAttrAccessor, "count", RubyPublicMember)]);
+		RubyASTPrinter.validateEmbedded();
+	}
+
 	static function assertExprImmediate(label:String, expr:RubyExpr, expectedExprs:Array<String>, expectedStatements:Array<String>):Void {
 		var exprs = new Array<String>();
 		var statements = new Array<String>();
@@ -238,6 +358,18 @@ class RubyASTChildrenTestMain {
 			(statement, role) -> statements.push(statementToken(statement) + "@" + roleToken(role)));
 		eqArray(label + " expression children", exprs, expectedExprs);
 		eqArray(label + " statement children", statements, expectedStatements);
+		// The rebuilding form must report the same children, interleaved in the same order.
+		var walked = new Array<String>();
+		var mapped = new Array<String>();
+		RubyASTChildren.walkExprImmediate(expr, child -> walked.push(exprEvent(child)), (child, role) -> walked.push(statementEvent(child, role)));
+		RubyASTChildren.mapExprImmediate(expr, child -> {
+			mapped.push(exprEvent(child));
+			return child;
+		}, (child, role) -> {
+			mapped.push(statementEvent(child, role));
+			return child;
+		});
+		eqArray(label + " walk and map agree", walked, mapped);
 	}
 
 	static function assertStatementImmediate(label:String, statement:RubyStatement, expectedExprs:Array<String>, expectedStatements:Array<String>):Void {
@@ -247,6 +379,25 @@ class RubyASTChildrenTestMain {
 			(child, role) -> statements.push(statementToken(child) + "@" + roleToken(role)));
 		eqArray(label + " expression children", exprs, expectedExprs);
 		eqArray(label + " statement children", statements, expectedStatements);
+		var walked = new Array<String>();
+		var mapped = new Array<String>();
+		RubyASTChildren.walkStatementImmediate(statement, child -> walked.push(exprEvent(child)), (child, role) -> walked.push(statementEvent(child, role)));
+		RubyASTChildren.mapStatementImmediate(statement, child -> {
+			mapped.push(exprEvent(child));
+			return child;
+		}, (child, role) -> {
+			mapped.push(statementEvent(child, role));
+			return child;
+		});
+		eqArray(label + " walk and map agree", walked, mapped);
+	}
+
+	static function exprEvent(expr:RubyExpr):String {
+		return "E:" + exprToken(expr);
+	}
+
+	static function statementEvent(statement:RubyStatement, role:RubyStatementChildRole):String {
+		return "S:" + statementToken(statement) + "@" + roleToken(role);
 	}
 
 	static function local(name:String):RubyExpr {
@@ -269,7 +420,13 @@ class RubyASTChildrenTestMain {
 			case RubyModuleDecl(name, _): "module:" + name;
 			case RubyClassDecl(name, _): "class:" + name;
 			case RubyClassDeclWithSuper(name, _, _): "class-super:" + name;
+			case RubySingletonClassDecl(_): "singleton-class";
 			case RubyMethodDecl(name, _, _): "method:" + name;
+			case RubySingletonMethodDecl(name, _, _): "singleton-method:" + name;
+			case RubyAttributeDecl(_, name, _): "attribute:" + name;
+			case RubyVisibilityDecl(_, name): "visibility:" + name;
+			case RubyModuleMixinDecl(_, module): "mixin:" + module;
+			case RubyRequireDecl(_, path): "require:" + path;
 			case RubyExprStatement(_): "expression";
 			case RubyAssign(_, _): "assign";
 			case RubyAssignIfNil(name, _): "assign-if-nil:" + name;
@@ -291,6 +448,7 @@ class RubyASTChildrenTestMain {
 			case RubySymbol(_): "symbol";
 			case RubyRegexp(_): "regexp";
 			case RubyLocal(name): "local:" + name;
+			case RubyInstanceVariable(name): "ivar:" + name;
 			case RubyConstantPath(path): "constant:" + path;
 			case RubyArray(_): "array";
 			case RubyHash(_): "hash";
