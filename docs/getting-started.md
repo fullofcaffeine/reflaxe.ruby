@@ -299,9 +299,10 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_ruby_namespace_root=<Module>`: in pure Ruby output, declares every
   generated type, package module, and the `hxruby` runtime below one Ruby
   module, for example `MyLib::Main`, `MyLib::Std`, `MyLib::Haxe::Ds::StringMap`
-  and `MyLib::HXRuby`. Without it they are top-level constants (`::Std`,
-  `::Type`, `::Haxe`, `::Ruby`, `::HXRuby`). Rails output rejects the define.
-  See [Output Namespace](#output-namespace).
+  and `MyLib::HXRuby`, and leaves `$LOAD_PATH` unchanged. Without it they are
+  top-level constants (`::Std`, `::Type`, `::Haxe`, `::Ruby`, `::HXRuby`).
+  Rails output rejects the define. See [Output Namespace](#output-namespace)
+  and [Two Outputs In One Process](#two-outputs-in-one-process).
 - `reflaxe_ruby_prune_type_shells`: in pure Ruby output, writes the empty
   module of a Haxe abstract (`Int`, `Dynamic`, `haxe.ds.Map`) only when the
   generated code names it, and writes no abstract implementation class that
@@ -352,6 +353,13 @@ With `reflaxe_ruby_namespace_root=MyLib`:
 - The `hxruby` runtime is nested too (`MyLib::HXRuby`, `MyLib::HxException`),
   so two libraries with different roots do not share one runtime copy.
 - File names and directories do not change. `run.rb` calls `MyLib::Main.main`.
+- The loader `hx_loader.rb` does not add the output directory to
+  `$LOAD_PATH`. The generated files load each other with `require_relative`.
+  A Ruby caller requires the loader by its path
+  (`require_relative "vendor/my_lib/hx_loader"`), or adds the directory to
+  the load path itself. Without the define, the loader puts the directory
+  first on `$LOAD_PATH`, so a generated `std.rb` or `report.rb` answers
+  `require "std"` or `require "report"` of the host.
 - Haxe names do not change. `Type.getClassName` still answers `"app.Report"`,
   and `Type.resolveClass("app.Report")` finds `MyLib::App::Report`.
   Ruby's own reflection shows the Ruby name: `Module#name` answers
@@ -377,6 +385,66 @@ These shapes are opt-in for all of `1.x`, because Ruby code that calls the
 generated classes names the top-level constants. The plan is to make both
 the default in the next major release, with a define that restores the
 top-level layout.
+
+## Two Outputs In One Process
+
+One Ruby process can load more than one compiled output: two libraries, a
+library and a program, or a Rails app that also requires the `hxruby` gem.
+Each output writes its own copy of the `hxruby` runtime (`hxruby/core.rb`,
+and `hxruby/hx_exception.rb` when the program uses exceptions).
+
+To ship a library that can meet another RubyHx output in one process, give
+each library its own namespace root:
+
+```hxml
+# billing.hxml
+-D reflaxe_ruby_namespace_root=Billing
+# reports.hxml
+-D reflaxe_ruby_namespace_root=Reports
+```
+
+```ruby
+require_relative "vendor/billing/hx_loader"
+require_relative "vendor/reports/hx_loader"
+Billing::Invoice.new
+```
+
+Two outputs with different roots share nothing: each has its own runtime,
+its own Haxe std classes and its own types, and neither changes
+`$LOAD_PATH`. Outputs of different compiler versions load side by side, and
+Ruby prints no warning, also with `-w`.
+
+Without the define, both outputs declare the same top-level constants:
+
+- The runtime loads once when the two copies have the same text. That is
+  the case for two outputs of one compiler version, and for a Rails app and
+  the `hxruby` gem of the same version. The second copy stops at its first
+  statement, so Ruby does not define the methods again.
+- When the text differs, because another compiler version wrote it, the
+  second copy prints one warning that names both files, and then replaces
+  the first, as earlier `1.x` releases did. Code compiled with one version
+  then runs on the runtime of the other.
+
+  ```text
+  hxruby: this process loads two different hxruby runtimes:
+    /app/vendor/billing/hxruby/core.rb
+    /app/vendor/reports/hxruby/core.rb
+  The second replaces the first, so code compiled with one runs on the other. Give each library
+  its own -D reflaxe_ruby_namespace_root=<Module> (docs/getting-started.md, "Two Outputs In One Process").
+  ```
+
+- The Haxe std classes of the second output (`Std`, `Type`, `ValueType`,
+  `Haxe::StackItem`) reopen those of the first. Ruby warns about each enum
+  constructor that is set again (`already initialized constant
+  ValueType::TNull`), and with `-w` about each method defined again. A std
+  enum value made before the second output loaded is an instance of the
+  replaced Ruby class, so `Type.enumEq` no longer finds it equal to the same
+  value made after.
+- Two of your own types with the same Haxe name are one Ruby class.
+- Both loaders put their directory first on `$LOAD_PATH`.
+
+Two outputs with the same root are one namespace, as two outputs without a
+root are. The runtime check above then works the same way, below the root.
 
 ## Reflection Metadata
 

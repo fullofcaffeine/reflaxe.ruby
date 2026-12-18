@@ -1,5 +1,20 @@
 # frozen_string_literal: true
 
+# Each compiled output writes its own copy of this file, so one Ruby process
+# can load two copies: two libraries, or a Rails app and the hxruby gem. When
+# the runtime in use came from a file with the same text, this copy stops
+# here and Ruby does not define every method again. When the text differs
+# (another compiler version), it warns once and then replaces the runtime in
+# use, as earlier 1.x releases did. See "Two Outputs In One Process" in
+# docs/getting-started.md.
+if defined?(::HXRuby.stringify) && (loaded = ::HXRuby.method(:stringify).source_location&.first) && loaded != __FILE__
+  return if (File.binread(loaded) rescue nil) == File.binread(__FILE__)
+
+  warn("hxruby: this process loads two different hxruby runtimes:\n  #{loaded}\n  #{__FILE__}\n" \
+       "The second replaces the first, so code compiled with one runs on the other. Give each library\n" \
+       "its own -D reflaxe_ruby_namespace_root=<Module> (docs/getting-started.md, \"Two Outputs In One Process\").")
+end
+
 module HXRuby
   class NativeIterator
     def initialize(values)

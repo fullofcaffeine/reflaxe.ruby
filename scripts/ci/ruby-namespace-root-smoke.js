@@ -24,7 +24,13 @@
  *   reserved);
  * - handwritten Ruby reaches the generated classes below the root;
  * - two outputs with different roots load into one process without sharing
- *   or redefining a runtime;
+ *   or redefining a runtime, also when one runtime has other text (another
+ *   compiler version), and a default output loads beside a rooted one;
+ * - a rooted loader leaves `$LOAD_PATH` alone, so a generated `std.rb` does
+ *   not answer the host's `require "std"`;
+ * - two outputs with the same root share one namespace: a runtime with other
+ *   text prints the load check warning of hxruby/core.rb once, which shows
+ *   that the check sits outside the root and looks below it;
  * - pruning keeps the shell of an abstract that the program names
  *   (`Std.isOfType(value, Int)`) and writes neither an unused shell nor an
  *   abstract implementation class without members; the default writes all;
@@ -37,7 +43,7 @@
  * `npm run test:differential -- -D reflaxe_ruby_namespace_root=Hx -D reflaxe_ruby_prune_type_shells`.
  */
 
-const { existsSync, mkdirSync, rmSync, writeFileSync } = require("node:fs");
+const { appendFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
@@ -242,7 +248,53 @@ if (builds[1].ok && builds[3].ok) {
   expectRuby("two roots, other order", ["-e", `require ${JSON.stringify(second)}; require ${JSON.stringify(first)}; ${report}`], "42\nfalse\nfalse\n");
 }
 
-// 4. Bad values stop the compile.
+// 4. Shared process state beyond constants. A rooted loader does not touch
+// `$LOAD_PATH` (the default loader puts its directory first), so a host file
+// on the load path keeps its feature name.
+if (builds[1].ok) {
+  const loader = join(builds[1].out, "hx_loader");
+  const host = join(generatedRoot, "host");
+  mkdirSync(host, { recursive: true });
+  writeFileSync(join(host, "std.rb"), "HOST_STD = \"host std.rb\"\n");
+  expectRuby("root: load path", ["-I", host, "-e", `before = $LOAD_PATH.dup; require ${JSON.stringify(loader)}; puts ($LOAD_PATH - before).grep(/ruby_namespace_root/).inspect; require "std"; puts HOST_STD`], "[]\nhost std.rb\n");
+}
+
+// 5. Outputs of different compiler versions: copy a build and give its
+// runtime other text. With different roots nothing is shared, so Ruby prints
+// no warning. With the same root the load check of core.rb warns once.
+function changedCopy(build, name) {
+  const out = join(generatedRoot, name, "out");
+  rmSync(dirname(out), { force: true, recursive: true });
+  cpSync(build.out, out, { recursive: true });
+  for (const file of ["core.rb", "hx_exception.rb"]) {
+    appendFileSync(join(out, "hxruby", file), "# Written by another compiler version.\n");
+  }
+  return out;
+}
+if (builds[1].ok && builds[3].ok) {
+  const first = join(builds[1].out, "hx_loader");
+  const changed = changedCopy(builds[3], "root_and_prune_changed");
+  const report = "puts Hx::App::Report.count + Acme::Reports::App::Report.count; puts Hx::HXRuby.equal?(Acme::Reports::HXRuby); puts Hx::App::Report.equal?(Acme::Reports::App::Report)";
+  expectRuby("two roots, two runtime versions", ["-e", `require ${JSON.stringify(first)}; require ${JSON.stringify(join(changed, "hx_loader"))}; ${report}`], "42\nfalse\nfalse\n");
+}
+if (builds[0].ok && builds[1].ok) {
+  // A library with a root inside a program that has none.
+  const both = `require ${JSON.stringify(join(builds[0].out, "hx_loader"))}; require ${JSON.stringify(join(builds[1].out, "hx_loader"))}; puts Hx::App::Report.count; puts HXRuby.equal?(Hx::HXRuby)`;
+  expectRuby("default output and a root", ["-e", both], "21\nfalse\n", /::Ruby is reserved/);
+  const changed = changedCopy(builds[1], "root_changed");
+  const coreFiles = [join(builds[1].out, "hxruby", "core.rb"), join(changed, "hxruby", "core.rb")];
+  const result = spawnSync("ruby", ["-e", `require ${JSON.stringify(join(builds[1].out, "hx_loader"))}; require ${JSON.stringify(join(changed, "hx_loader"))}; puts Hx::HXRuby.method(:stringify).source_location.first`], { cwd: root, encoding: "utf8" });
+  const warnings = result.stderr.split("hxruby: this process loads two different hxruby runtimes:").length - 1;
+  if (result.status !== 0) {
+    fail("same root, two runtime versions", "Ruby failed.", result);
+  } else if (result.stdout !== `${coreFiles[1]}\n`) {
+    fail("same root, two runtime versions", `the second runtime must replace the first; got ${JSON.stringify(result.stdout)}.`);
+  } else if (warnings !== 1 || !coreFiles.every((file) => result.stderr.includes(`  ${file}\n`))) {
+    fail("same root, two runtime versions", `expected one warning that names both files, got:\n${result.stderr}`);
+  }
+}
+
+// 6. Bad values stop the compile.
 const negativeCases = [
   { name: "lower_case_root", defines: [`${rootDefine}=mylib`], expected: ["Invalid `-D reflaxe_ruby_namespace_root` value \"mylib\"", "MyCompany::MyLib"] },
   { name: "empty_segment_root", defines: [`${rootDefine}=My::`], expected: ["Invalid `-D reflaxe_ruby_namespace_root` value \"My::\""] },

@@ -417,7 +417,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		// Std files load before the app files; RubyStaticInitOrder orders the app files below.
 		paths = paths.concat(railsStdPaths);
-		var lines = RubyOutputLayout.runnerPrelude(requireRegistry.requireValues(), quoteRubyStringForCode);
+		var lines = RubyOutputLayout.runnerPrelude(requireRegistry.requireValues(), quoteRubyStringForCode, !RubyNamespaceRoot.active());
 		for (value in requireRegistry.requireRelativeValues().concat([for (path in paths) path.substr(0, path.length - 3)])) {
 			lines.push("require_relative " + quoteRubyStringForCode(value));
 		}
