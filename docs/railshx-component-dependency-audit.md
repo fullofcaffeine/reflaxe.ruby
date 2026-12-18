@@ -77,9 +77,10 @@ It runs `npm run test:migration-adoption-dry-run` to prove that the closed
 candidate compiles through the installed Ruby target and reparses to the same
 operations without an application write. It runs
 `npm run test:migration-ownership-transfer` to prove that a reviewed
-migration moves to RailsHx ownership only with the digests of its review, and
+migration moves to RailsHx ownership only with the digests of its review,
 that recovery after a crash at each transfer step leaves no mixed ownership
-state. This static tracer does not replace
+state, and that a later compile cannot change or drop the transferred
+migration without a digest-bound acceptance. This static tracer does not replace
 Rails database migration evidence. `npm run test:migration-adoption-parity`
 is that evidence for SQLite: Rails runs the original migrations and the
 compiler output on separate databases, and the gate compares them after each

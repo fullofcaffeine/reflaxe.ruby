@@ -65,6 +65,16 @@ private typedef ReflaxeGeneratedFiles = {
 	every compile stops before the first write: the Haxe source, the
 	migration, and the manifest can disagree until its recovery runs.
 
+	After a transfer, the migration is RailsHx output, but it is history that
+	databases have already run. `enforceTransferredMigrations` writes it only
+	with the bytes whose SHA-256 the manifest records, and stops the compile
+	(`RHX2025`) when the generated Ruby or the file differs, or when the
+	compile no longer emits it (Reflaxe would delete it as stale output). The
+	repair is digest-bound, like the transfer itself:
+	`-D railshx_rewrite_transferred_migration=<sha256>` accepts the one new
+	digest that the diagnostic reports. Haxe-authored migrations that were
+	never transferred keep the ordinary rewrite rule.
+
 	Ownership is not containment, so `enforceContainment` runs first and the
 	force define does not bypass it. Reflaxe writes and deletes with calls that
 	follow symbolic links. A link at an emitted path, or at one of its parent
@@ -87,10 +97,20 @@ class RailsOutputOwnership {
 	/** Working directory of an unfinished migration ownership transfer (`lib/hxruby/generators/common.rb`). **/
 	public static inline final MIGRATION_TRANSFER_PATH = ".railshx/migration-transfer";
 
-	static inline final MIGRATION_DIRECTORY = "db/migrate/";
+	static inline final MIGRATION_DIRECTORY = RailsOwnershipManifest.MIGRATION_DIRECTORY;
 
 	/** Makes the deprecated force replacement of a Rails-owned migration an error. **/
 	public static inline final STRICT_MIGRATION_OWNERSHIP_DEFINE = "reflaxe_ruby_strict_migration_ownership";
+
+	/**
+		Accepts reviewed new bytes for a transferred migration. The value is the
+		SHA-256 of the new generated Ruby (several are separated by commas), so
+		the acceptance covers only the bytes that the `RHX2025` error reported.
+	**/
+	public static inline final REWRITE_TRANSFERRED_MIGRATION_DEFINE = "railshx_rewrite_transferred_migration";
+
+	static inline final AUTHORITY_DOC = "docs/railshx-migration-adoption-authority.md#compiler-drift";
+	static final SHA256 = ~/^[0-9a-f]{64}$/;
 
 	/** Manifest `source` for compiler outputs that have no narrower Rails metadata source. **/
 	public static inline final COMPILER_SOURCE = "reflaxe.ruby:compile";
@@ -211,6 +231,11 @@ class RailsOutputOwnership {
 				+ " (see docs/railshx-generated-artifact-ownership.md).",
 				entry.pos);
 		}
+		var transferred = new Map<String, RailsOwnershipManifestOutput>();
+		for (entry in RailsOwnershipManifest.transferredMigrations(previous)) {
+			transferred.set(entry.output, entry);
+		}
+		refused += enforceTransferredMigrations(outputRoot, outputs, transferred, fallbackPos);
 		if (refused > 0) {
 			Context.fatalError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_OWNERSHIP_CHECK_FAILED)
 				+ "RailsHx output ownership check failed for "
@@ -219,7 +244,196 @@ class RailsOutputOwnership {
 				fallbackPos);
 		}
 
-		return renderManifest(previous, outputs);
+		return renderManifest(previous, outputs, transferred);
+	}
+
+	/**
+		Stops a compile that would change or delete a transferred migration,
+		and returns the number of refused paths. Nothing has been written yet.
+
+		A transfer moved the reviewed bytes of a Rails migration that databases
+		have already run, and the manifest records their SHA-256. RailsHx must
+		never change that history silently
+		(docs/railshx-migration-adoption-authority.md), so the compile writes a
+		transferred migration only when the generated Ruby has the recorded
+		digest and the file still has it, or is missing and gets it back.
+
+		It refuses (`RHX2025`):
+
+		- generated Ruby with another digest, because the Haxe source changed
+		  or because only the compiler did;
+		- a file that no longer has the recorded digest: it was edited after
+		  the transfer, and the compile would replace the edit;
+		- a transferred migration that this compile does not emit: Reflaxe
+		  deletes a stale file that its previous `_GeneratedFiles.json` lists,
+		  and the manifest entry would be dropped.
+
+		The force define does not reach this check. The only bypass is
+		`-D railshx_rewrite_transferred_migration=<sha256>`: it accepts the
+		write of generated Ruby with exactly that digest, which the manifest
+		then records. A digest that no transferred migration needs gets a
+		warning, so the define does not stay in a build file unnoticed.
+	**/
+	static function enforceTransferredMigrations(outputRoot:String, outputs:Array<RailsPlannedOutput>, transferred:Map<String, RailsOwnershipManifestOutput>,
+			fallbackPos:Position):Int {
+		var accepted = acceptedMigrationRewrites(fallbackPos);
+		var used = new Map<String, Bool>();
+		var emitted = new Map<String, Bool>();
+		var refused = 0;
+		for (entry in outputs) {
+			var record = transferred.get(entry.output);
+			if (record == null) {
+				continue;
+			}
+			emitted.set(entry.output, true);
+			var generated = Sha256Hex.sha256Hex(haxe.io.Bytes.ofString(entry.content));
+			var fullPath = Path.normalize(Path.join([outputRoot, entry.output]));
+			var onDiskBytes = FileSystem.exists(fullPath) ? File.getBytes(fullPath) : null;
+			var onDisk:Null<String> = onDiskBytes == null ? null : onDiskBytes.toString();
+			var onDiskSha256:Null<String> = onDiskBytes == null ? null : Sha256Hex.sha256Hex(onDiskBytes);
+			if (generated == record.sha256 && (onDiskSha256 == null || onDiskSha256 == record.sha256)) {
+				continue;
+			}
+			if (accepted.exists(generated)) {
+				used.set(generated, true);
+				Context.warning(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TRANSFERRED_MIGRATION_DRIFT)
+					+ "RailsHx rewrites transferred migration "
+					+ entry.output
+					+ " with generated Ruby sha256 "
+					+ generated
+					+ ", because -D "
+					+ REWRITE_TRANSFERRED_MIGRATION_DEFINE
+					+ " accepts that digest; "
+					+ MANIFEST_PATH
+					+ " records it from now on. Review the change of the file before you commit it, then remove the define.",
+					entry.pos);
+				continue;
+			}
+			refused++;
+			var causes:Array<String> = [];
+			if (generated != record.sha256) {
+				causes.push("This compile generates Ruby with sha256 " + generated + ".");
+			}
+			if (onDiskSha256 != null && onDiskSha256 != record.sha256) {
+				causes.push("The file has sha256 " + onDiskSha256 + ": it was edited after RailsHx recorded it.");
+			}
+			var difference = onDisk == null ? null : firstDifference(onDisk, entry.content);
+			Context.reportError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TRANSFERRED_MIGRATION_DRIFT)
+				+ "RailsHx refuses to change transferred migration "
+				+ entry.output
+				+ ". "
+				+ MANIFEST_PATH
+				+ " records its Ruby with sha256 "
+				+ record.sha256
+				+ ", and databases may already have run that migration. "
+				+ causes.join(" ")
+				+ (difference == null ? "" : " " + difference)
+				+ " Restore the Haxe source and the file to the recorded bytes, and put a schema change in a new migration."
+				+ " To write the generated bytes after you review them, compile once with -D "
+				+ REWRITE_TRANSFERRED_MIGRATION_DEFINE
+				+ "="
+				+ generated
+				+ " (see "
+				+ AUTHORITY_DOC
+				+ ").",
+				entry.pos);
+		}
+		var dropped = [for (output in transferred.keys()) if (!emitted.exists(output)) output];
+		dropped.sort(compareStrings);
+		var previouslyGenerated = dropped.length == 0 ? new Map<String, Bool>() : readReflaxeGeneratedFiles(outputRoot);
+		for (output in dropped) {
+			refused++;
+			// The recorded source is `@:railsMigration migrations.<Class>`.
+			var haxeClass = transferred.get(output).source.substr("@:railsMigration ".length);
+			Context.reportError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TRANSFERRED_MIGRATION_DRIFT)
+				+ "This compile does not emit transferred migration "
+				+ output
+				+ ": its Haxe class "
+				+ haxeClass
+				+ " is not part of the build, so the compile would drop the migration from "
+				+ MANIFEST_PATH
+				+ (previouslyGenerated.exists(output) ? ", and Reflaxe would delete the file as stale output" : "")
+				+ ". Add `import "
+				+ haxeClass
+				+ ";` to the main class. To retire the migration on purpose, remove its two "
+				+ MANIFEST_PATH
+				+ " entries in a reviewed change (see "
+				+ AUTHORITY_DOC
+				+ ").",
+				fallbackPos);
+		}
+		var unused = [for (digest in accepted.keys()) if (!used.exists(digest)) digest];
+		unused.sort(compareStrings);
+		for (digest in unused) {
+			Context.warning(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TRANSFERRED_MIGRATION_DRIFT)
+				+ "-D "
+				+ REWRITE_TRANSFERRED_MIGRATION_DEFINE
+				+ " lists sha256 "
+				+ digest
+				+ ", but no transferred migration of this compile needs it. Remove it from the build.",
+				fallbackPos);
+		}
+		return refused;
+	}
+
+	/**
+		The digests that `-D railshx_rewrite_transferred_migration` accepts.
+		A value that is not a list of SHA-256 digests stops the compile: a
+		Boolean define would accept bytes that nobody reviewed.
+	**/
+	static function acceptedMigrationRewrites(pos:Position):Map<String, Bool> {
+		var accepted = new Map<String, Bool>();
+		if (!Context.defined(REWRITE_TRANSFERRED_MIGRATION_DEFINE)) {
+			return accepted;
+		}
+		var value = Context.definedValue(REWRITE_TRANSFERRED_MIGRATION_DEFINE);
+		for (part in (value == null ? "" : value).split(",")) {
+			var digest = StringTools.trim(part);
+			if (!SHA256.match(digest)) {
+				Context.fatalError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TRANSFERRED_MIGRATION_DRIFT)
+					+ "-D "
+					+ REWRITE_TRANSFERRED_MIGRATION_DEFINE
+					+
+					" needs the sha256 of the new generated Ruby that the RHX2025 error reports (64 lowercase hex digits; separate several with commas), not `"
+					+ value
+					+ "`. No output was written.",
+					pos);
+			}
+			accepted.set(digest, true);
+		}
+		return accepted;
+	}
+
+	/**
+		Names the first line where `next` differs from `current`, so the
+		diagnostic shows what the compile would change. Null when equal.
+	**/
+	static function firstDifference(current:String, next:String):Null<String> {
+		var currentLines = current.split("\n");
+		var nextLines = next.split("\n");
+		var count = currentLines.length > nextLines.length ? currentLines.length : nextLines.length;
+		for (index in 0...count) {
+			var before = index < currentLines.length ? currentLines[index] : null;
+			var after = index < nextLines.length ? nextLines[index] : null;
+			if (before != after) {
+				return "First difference, line "
+					+ (index + 1)
+					+ ": the file has "
+					+ quoteLine(before)
+					+ ", this compile writes "
+					+ quoteLine(after)
+					+ ".";
+			}
+		}
+		return null;
+	}
+
+	static function quoteLine(line:Null<String>):String {
+		if (line == null) {
+			return "no line";
+		}
+		var text = StringTools.trim(line);
+		return "`" + (text.length > 120 ? text.substr(0, 117) + "..." : text) + "`";
 	}
 
 	static function migrationOwnershipAdvice(output:String):String {
@@ -391,7 +605,8 @@ class RailsOutputOwnership {
 		return false;
 	}
 
-	static function renderManifest(previous:Array<RailsOwnershipManifestOutput>, outputs:Array<RailsPlannedOutput>):String {
+	static function renderManifest(previous:Array<RailsOwnershipManifestOutput>, outputs:Array<RailsPlannedOutput>,
+			transferred:Map<String, RailsOwnershipManifestOutput>):String {
 		var emitted = new Map<String, Bool>();
 		for (entry in outputs) {
 			emitted.set(entry.output, true);
@@ -403,10 +618,13 @@ class RailsOutputOwnership {
 				if (!emitted.exists(entry.output) && !isCompilerSource(entry.source)) entry
 		];
 		for (entry in outputs) {
+			// A transferred migration keeps its recorded kind and source, so
+			// the transfer pair stays recognizable when its Haxe class moves.
+			var record = transferred.get(entry.output);
 			next.push({
 				output: entry.output,
-				kind: entry.kind,
-				source: entry.source,
+				kind: record == null ? entry.kind : record.kind,
+				source: record == null ? entry.source : record.source,
 				// Hash the UTF-8 bytes that reach the disk. `Sha256.encode` hashes
 				// character codes, so one non-ASCII character in a view gave a
 				// checksum that `hxruby:check` could not match.

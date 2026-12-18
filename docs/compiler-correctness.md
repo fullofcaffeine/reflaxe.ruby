@@ -142,8 +142,10 @@ that package (for example `URI.encode_www_form_component` for
 
 A root type whose file would have the name of a standard library feature gets
 an `hx_` prefix on the file (`Set` is written to `hx_set.rb`), because the
-output directory is first on `$LOAD_PATH` and `require "set"` would load the
-generated file.
+loader of default output puts the output directory first on `$LOAD_PATH` and
+`require "set"` would load the generated file. A rooted output
+(`-D reflaxe_ruby_namespace_root`) leaves the load path alone and keeps the
+same file names.
 
 ## Static Initialization Order
 
@@ -199,8 +201,10 @@ Entry files of pure Ruby output:
   the call stack. The loader skips the file of a deferred class when Ruby is
   requiring that file at that moment (the loader keeps those paths in the
   local variable `loading`). No global variable or constant is involved, so
-  two compiled outputs in one Ruby process do not affect each other. A
-  program without deferred initializers has none of these lines.
+  two compiled outputs in one Ruby process do not change each other's load
+  order. What two outputs share is in
+  [Two Outputs In One Process](getting-started.md#two-outputs-in-one-process).
+  A program without deferred initializers has none of these lines.
 - **Reserved names.** A Haxe type cannot compile to `hx_loader.rb`, or to
   `run.rb` in a build with `Main.main`. The compile stops and names the type
   (for example a root class `HxLoader` or `Run`). Rename the type or use

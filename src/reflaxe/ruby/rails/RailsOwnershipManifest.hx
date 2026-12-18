@@ -47,7 +47,23 @@ enum RailsOwnershipManifestRead {
 class RailsOwnershipManifest {
 	public static inline final VERSION = 1;
 
+	/**
+		The two entries that a migration ownership transfer
+		(`hxruby:adopt --migrations --transfer`) records. The reviewed Haxe
+		source is `src_haxe/migrations/<Class>.hx` with this kind and source;
+		the migration has the `source` that the compiler records for the class
+		`migrations.<Class>`. The values must stay equal to the `TRANSFER_*`
+		constants of `lib/hxruby/generators/common.rb`.
+	**/
+	public static inline final TRANSFER_HAXE_DIRECTORY = "src_haxe/migrations/";
+
+	public static inline final TRANSFER_HAXE_KIND = "haxe_migration_source";
+	public static inline final TRANSFER_HAXE_SOURCE = "hxruby:adopt";
+	public static inline final TRANSFER_MIGRATION_SOURCE_PREFIX = "@:railsMigration migrations.";
+	public static inline final MIGRATION_DIRECTORY = "db/migrate/";
+
 	static final SHA256 = ~/^[0-9a-f]{64}$/;
+	static final TRANSFER_CLASS = ~/^[A-Z][A-Za-z0-9]*$/;
 
 	/** Validates the manifest `text`. `path` only names the file in messages. **/
 	public static function parse(text:String, path:String):RailsOwnershipManifestRead {
@@ -107,6 +123,48 @@ class RailsOwnershipManifest {
 			});
 		}
 		return Valid(result);
+	}
+
+	/**
+		The migration entries of `outputs` that a migration ownership transfer
+		moved to RailsHx, in manifest order.
+
+		A transfer records no marker of its own: it records the migration with
+		the entry that the compiler records for its class, so that an ordinary
+		compile accepts the file as its own output. The transfer is the pair: a
+		`db/migrate/` entry whose `source` is `@:railsMigration migrations.<Class>`,
+		and a `src_haxe/migrations/<Class>.hx` entry with kind
+		`haxe_migration_source` and source `hxruby:adopt`. Only the transfer
+		writes that Haxe entry (the migration generator records
+		`hxruby:migration`), so manifests from the first release of the transfer
+		are recognized without a migration. The compiler keeps the `kind` and
+		`source` of a transferred migration entry, so the pair stays intact
+		when the Haxe class moves.
+
+		`RailsOutputOwnership` stops a compile that would change or drop such a
+		migration, and `hxruby:clean` keeps it (`transferred_migration_outputs`
+		in `common.rb` applies the same rule).
+	**/
+	public static function transferredMigrations(outputs:Array<RailsOwnershipManifestOutput>):Array<RailsOwnershipManifestOutput> {
+		var transferredClasses = new Map<String, Bool>();
+		for (entry in outputs) {
+			if (entry.kind != TRANSFER_HAXE_KIND
+				|| entry.source != TRANSFER_HAXE_SOURCE
+				|| !StringTools.startsWith(entry.output, TRANSFER_HAXE_DIRECTORY)
+				|| !StringTools.endsWith(entry.output, ".hx")) {
+				continue;
+			}
+			var className = entry.output.substring(TRANSFER_HAXE_DIRECTORY.length, entry.output.length - ".hx".length);
+			if (TRANSFER_CLASS.match(className)) {
+				transferredClasses.set(className, true);
+			}
+		}
+		return [
+			for (entry in outputs)
+				if (StringTools.startsWith(entry.output, MIGRATION_DIRECTORY)
+					&& StringTools.startsWith(entry.source, TRANSFER_MIGRATION_SOURCE_PREFIX)
+					&& transferredClasses.exists(entry.source.substr(TRANSFER_MIGRATION_SOURCE_PREFIX.length))) entry
+		];
 	}
 
 	/**

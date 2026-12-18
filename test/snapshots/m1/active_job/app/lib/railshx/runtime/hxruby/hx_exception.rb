@@ -1,5 +1,17 @@
 # frozen_string_literal: true
 
+# One Ruby process can load two copies of this file, as of hxruby/core.rb:
+# the copy stops here when the class in use came from a file with the same
+# text, and warns once and replaces it when the text differs. See "Two
+# Outputs In One Process" in docs/getting-started.md.
+if defined?(::HxException.caught) && (loaded = ::HxException.method(:caught).source_location&.first) && loaded != __FILE__
+  return if (File.binread(loaded) rescue nil) == File.binread(__FILE__)
+
+  warn("hxruby: this process loads two different hxruby exception classes:\n  #{loaded}\n  #{__FILE__}\n" \
+       "The second replaces the first, so code compiled with one runs on the other. Give each library\n" \
+       "its own -D reflaxe_ruby_namespace_root=<Module> (docs/getting-started.md, \"Two Outputs In One Process\").")
+end
+
 # Ruby class behind Haxe's `haxe.Exception` (std/ruby/_std/haxe/Exception.hx).
 # It is an ordinary StandardError, so `raise`, `rescue`, `retry_on`, and Ruby
 # callers treat Haxe exceptions and their subclasses like any other error.

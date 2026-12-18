@@ -21,6 +21,14 @@ module HXRuby
       # run, so the file is not a user-owned starting point.
       REGENERATED_SOURCES = ["hxruby:routes"].freeze
       GENERATOR_SOURCE_PREFIX = "hxruby:"
+      # The two entries that a migration ownership transfer records (see
+      # `transferred_migration_outputs`). They must stay equal to the
+      # `TRANSFER_*` constants of `src/reflaxe/ruby/rails/RailsOwnershipManifest.hx`.
+      TRANSFER_HAXE_DIRECTORY = "src_haxe/migrations"
+      TRANSFER_HAXE_KIND = "haxe_migration_source"
+      TRANSFER_HAXE_SOURCE = "hxruby:adopt"
+      TRANSFER_MIGRATION_SOURCE_PREFIX = "@:railsMigration migrations."
+      TRANSFER_HAXE_PATTERN = %r{\A#{Regexp.escape(TRANSFER_HAXE_DIRECTORY)}/([A-Z][A-Za-z0-9]*)[.]hx\z}
 
       def write_file(path, content, force: false, executable: false, root: nil, kind: "file", source: nil, header: false)
         absolute_path = File.expand_path(path)
@@ -200,6 +208,33 @@ module HXRuby
         :generated_source
       end
 
+      # The `db/migrate` outputs that a migration ownership transfer moved to
+      # RailsHx, in manifest order. The transfer records the migration with
+      # the entry that the compiler records for its class, plus the reviewed
+      # Haxe source `src_haxe/migrations/<Class>.hx` with source
+      # `hxruby:adopt`; the pair identifies the transfer, also in manifests
+      # from its first release. `RailsOwnershipManifest.transferredMigrations`
+      # in the compiler applies the same rule, and both run the shared cases
+      # in `test/rails_output_ownership/manifest_contract.json`.
+      #
+      # Databases may already have run such a migration, so the compiler
+      # refuses to change or drop it (RHX2025) and `hxruby:clean` keeps it.
+      def transferred_migration_outputs(manifest)
+        outputs = manifest.fetch("outputs")
+        classes = outputs.filter_map do |entry|
+          next unless entry["kind"] == TRANSFER_HAXE_KIND && entry["source"] == TRANSFER_HAXE_SOURCE
+
+          entry["output"].to_s[TRANSFER_HAXE_PATTERN, 1]
+        end
+        outputs.filter_map do |entry|
+          output = entry["output"].to_s
+          source = entry["source"].to_s
+          next unless output.start_with?("db/migrate/") && source.start_with?(TRANSFER_MIGRATION_SOURCE_PREFIX)
+
+          output if classes.include?(source.delete_prefix(TRANSFER_MIGRATION_SOURCE_PREFIX))
+        end
+      end
+
       def record_manifest_entry(root, path, content, kind:, source:)
         assert_no_pending_migration_transfer!(root)
         assert_canonical_inside_root!(path, root, reject_leaf_symlink: true)
@@ -220,7 +255,10 @@ module HXRuby
 
       # Removes compiler output only (`manifest_role` is `:output`). Scaffolds
       # and generated sources stay on disk and in the manifest, so the app
-      # still compiles and generators still protect edited files.
+      # still compiles and generators still protect edited files. A
+      # transferred migration (`transferred_migration_outputs`) is compiler
+      # output too, but it is migration history that databases may already
+      # have run, so it stays with its manifest entry.
       #
       # Every manifest path is checked for containment before the first
       # deletion. An edited output stops the whole cleanup; an edited scaffold
@@ -232,6 +270,7 @@ module HXRuby
         absolute_root = File.expand_path(root)
         assert_no_pending_migration_transfer!(absolute_root)
         manifest = read_manifest(absolute_root)
+        transferred = transferred_migration_outputs(manifest)
         kept_entries = []
         removable = []
         manifest.fetch("outputs").each do |entry|
@@ -241,7 +280,7 @@ module HXRuby
           path = File.expand_path(output, absolute_root)
           assert_inside_root!(path, absolute_root)
           assert_canonical_inside_root!(path, absolute_root, reject_leaf_symlink: true)
-          if manifest_role(entry) == :output
+          if manifest_role(entry) == :output && !transferred.include?(output)
             removable << [path, entry]
           else
             kept_entries << entry

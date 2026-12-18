@@ -129,9 +129,9 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    usage-gated shells ship behind defines (`xq5l.1`, done in v1.34.0); making
    them the default needs a major release (`xq5l.17`). Opt-in protected
    private members (`xq5l.5`, `xq5l.18`), Rails-mode output shape (`xq5l.9`),
-   enum switch bindings (`xq5l.10`) and opt-in pruning of unused reflection
-   metadata (`xq5l.3`) are done. Next: two RubyHx outputs in one process
-   (`xq5l.7`, opt-in today).
+   enum switch bindings (`xq5l.10`), opt-in pruning of unused reflection
+   metadata (`xq5l.3`) and one shared runtime for two outputs in one process
+   (`xq5l.7`) are done. What remains needs the major release (`xq5l.17`).
 8. **CI and dependency health `haxe_ruby-99t1` (P2).** json 3 is supported
    (`99t1.11`, Rails 8.1.4 or later); a doctor warning for older Rails with
    json 3 (`99t1.22`), CI sharding (`99t1.8`), table-driven smokes
@@ -146,9 +146,10 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
     literal-only structure fields (`d4ue.7`) are done. Next: position reads
     outside character loops (`d4ue.11`).
 11. **Migration adoption `haxe_ruby-w7fn` (P2).** Digest-bound ownership
-    transfer with journal recovery (`zsf.8`) is done. Next: stop drift, clean
-    and stale deletion of transferred migrations (`w7fn.2`), then `zsf.9` and
-    `zsf.10` in dependency order, then `w7fn.1`.
+    transfer with journal recovery (`zsf.8`) and the compiler drift, clean,
+    and stale-deletion stop for transferred migrations (`w7fn.2`) are done.
+    Next: `zsf.9` and `zsf.10` in dependency order, then `w7fn.1`; a verified
+    rewrite review for transferred migrations is `w7fn.3`.
 
 ## Decisions For The Owner
 

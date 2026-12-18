@@ -30,6 +30,16 @@ import reflaxe.ruby.naming.RubyNaming;
 	to start at the root. Each of the three rewrites names the exact source
 	line and stops the build when `runtime/hxruby/core.rb` no longer contains
 	it, so a runtime edit cannot silently leave a lookup at the top level.
+	The load guard above the first declaration of `core.rb` and
+	`hx_exception.rb` stays outside the root modules: it ends the file with a
+	top-level `return` when the same text is already loaded, and Ruby rejects
+	`return` in a `module` body. Its constant names get the root, so it sees
+	only an output with the same root.
+
+	The loader of a rooted output does not add its directory to `$LOAD_PATH`
+	(`RubyOutputLayout.runnerPrelude`). Generated files load each other with
+	`require_relative`; on the load path, `std.rb` or `report.rb` would answer
+	`require "std"` of the host or of another output.
 	`npm run test:ruby-namespace-root` runs these paths.
 
 	The default (no define) leaves every statement and runtime file unchanged.
@@ -142,6 +152,12 @@ class RubyNamespaceRoot {
 			head = magic;
 			body = body.substr(magic.length);
 		}
+		// The load guard before the first declaration stops the file with a
+		// top-level `return`, which Ruby rejects inside a `module` body, so it
+		// stays outside the root. It defines no constant.
+		var declaration = firstDeclaration(name, body);
+		var guard = body.substr(0, declaration);
+		body = body.substr(declaration);
 		var opening = [for (part in parts) "module " + part].join("; ");
 		var closing = [for (_ in parts) "end"].join("; ");
 		return head
@@ -154,12 +170,27 @@ class RubyNamespaceRoot {
 			+ ",\n# so this output defines no other top-level constant. The body is runtime/hxruby/"
 			+ name
 			+ ".\n"
+			+ guard
 			+ opening
 			+ "\n"
 			+ body
 			+ (StringTools.endsWith(body, "\n") ? "" : "\n")
 			+ closing
 			+ "\n";
+	}
+
+	/** Offset of the first top-level `module` or `class` line of a runtime file; the build stops without one. **/
+	static function firstDeclaration(name:String, body:String):Int {
+		var pattern = ~/^(module|class) /m;
+		if (!pattern.match(body)) {
+			Context.fatalError("`-D "
+				+ DEFINE
+				+ "` cannot nest runtime/hxruby/"
+				+ name
+				+ ": it has no top-level `module` or `class` line. Update RubyNamespaceRoot together with the runtime.",
+				Context.currentPos());
+		}
+		return pattern.matchedPos().pos;
 	}
 
 	static function replaceOnce(content:String, from:String, to:String):String {

@@ -420,8 +420,11 @@ module HXRuby
     class MigrationOwnershipTransfer
       TRANSFER_NOTICE = "// Adopted from Rails by a reviewed hxruby:adopt transfer. Databases already ran this " \
         "migration: do not edit it; add a new migration instead."
-      HAXE_KIND = "haxe_migration_source"
-      HAXE_SOURCE = "hxruby:adopt"
+      # The Haxe entry and the Ruby entry together identify the transfer
+      # (`Common.transferred_migration_outputs`): the compiler then refuses to
+      # change or drop the migration, and `hxruby:clean` keeps it.
+      HAXE_KIND = Common::TRANSFER_HAXE_KIND
+      HAXE_SOURCE = Common::TRANSFER_HAXE_SOURCE
       RUBY_KIND = "rails_migration"
       # The manifest `source` that the compiler records for this migration
       # (`"@:railsMigration " + fullTypeName` in `RubyCompiler`). Recording the
@@ -794,7 +797,7 @@ module HXRuby
           "manifest: #{MigrationTransferStore::MANIFEST_PATH} sha256=#{sha(plan.manifest_bytes)}",
           "owner: railshx",
           "next: add `import #{MigrationAdoptionDryRun::HAXE_PACKAGE}.#{candidate.class_name};` to the main class of build.hxml, " \
-            "so each compile emits #{candidate.source_path} with the same bytes.",
+            "so each compile emits #{candidate.source_path} with the same bytes. A compile that would change or drop it stops with RHX2025.",
           "next: bundle exec rake hxruby:compile, then bundle exec rake hxruby:check.",
         ].join("\n")
       end

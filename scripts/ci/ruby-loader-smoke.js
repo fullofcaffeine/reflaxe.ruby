@@ -23,6 +23,13 @@
  * - Ruby prints no warning for any of these under `-w`;
  * - two separately compiled outputs with a cycle each load into one Ruby
  *   process in both orders, through the loaders or through one class file;
+ * - their two copies of hxruby/core.rb have the same text, so the second
+ *   stops at its load check: Ruby defines no runtime method twice, and the
+ *   runtime in use is the first copy; the same holds for the hxruby gem and
+ *   an output, and for two copies of hxruby/hx_exception.rb;
+ * - a copy with other text (as another compiler version writes it) prints
+ *   one warning that names both files and the namespace root define, and
+ *   then replaces the runtime in use, as before;
  * - a Main with deferred initializers still runs through run.rb and main.rb;
  * - a Haxe type whose file would be hx_loader.rb, or run.rb in a build with
  *   Main.main, stops the compile.
@@ -32,7 +39,7 @@
  * static_init_order.
  */
 
-const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
@@ -210,10 +217,13 @@ if (other.status !== 0) {
   const second = join(generatedRoot, "other_library", "out");
   const both = `${printReport}; puts Other::Right.report`;
   const expected = libraryExpected + otherExpected;
-  // Each output carries its own copy of hxruby/core.rb and of the Haxe std
-  // classes, so the second copy redefines the first. Ruby reports that under
-  // -w. It is not about load order, and this smoke does not own it.
-  const sharedRuntime = /::Ruby is reserved|method redefined|previous definition|already initialized constant/;
+  // Both outputs declare the Haxe std classes at the top level, so the second
+  // copy reopens the first and Ruby reports that under -w (default output;
+  // -D reflaxe_ruby_namespace_root separates them, see
+  // scripts/ci/ruby-namespace-root-smoke.js). The runtime is not among them:
+  // its second copy has the same text and stops at its load check, so a
+  // warning that names a file under hxruby/ fails this smoke.
+  const sharedRuntime = /::Ruby is reserved|^(?!.*\/hxruby\/).*(method redefined|previous definition|already initialized constant)/;
   const entries = [
     ["loader and loader", join(first, "hx_loader"), join(second, "hx_loader")],
     ["loader and deferred file", join(first, "hx_loader"), join(second, "other", "right")],
@@ -223,6 +233,69 @@ if (other.status !== 0) {
   for (const [label, firstEntry, secondEntry] of entries) {
     expectRuby(`two outputs: ${label}`, ["-e", `require ${JSON.stringify(firstEntry)}; require ${JSON.stringify(secondEntry)}; ${both}`], expected, root, sharedRuntime);
     expectRuby(`two outputs, other order: ${label}`, ["-e", `require ${JSON.stringify(secondEntry)}; require ${JSON.stringify(firstEntry)}; ${both}`], expected, root, sharedRuntime);
+  }
+  checkRuntimeCopies(first, second, both, expected, sharedRuntime);
+}
+
+// The load check at the top of hxruby/core.rb and hxruby/hx_exception.rb.
+// `runtimeFile` prints the file that defined the runtime in use.
+function checkRuntimeCopies(first, second, both, expected, sharedRuntime) {
+  const firstCore = join(first, "hxruby", "core.rb");
+  const secondCore = join(second, "hxruby", "core.rb");
+  if (readFileSync(firstCore, "utf8") !== readFileSync(secondCore, "utf8")) {
+    fail("runtime copies", "two outputs of one compiler must carry the same hxruby/core.rb.");
+    return;
+  }
+  const runtimeFile = 'puts HXRuby.method(:stringify).source_location.first';
+  const load = (...entries) => entries.map((entry) => `require ${JSON.stringify(entry)}`).join("; ");
+  expectRuby("same runtime: the first copy stays", ["-e", `${load(join(first, "hx_loader"), join(second, "hx_loader"))}; ${both}; ${runtimeFile}`], `${expected}${firstCore}\n`, root, sharedRuntime);
+  // The hxruby gem loads runtime/hxruby/core.rb and hx_exception.rb; an output
+  // of the same compiler carries the same text. Neither has std classes, so
+  // Ruby must print no warning at all.
+  const gemCore = join(root, "runtime", "hxruby", "core.rb");
+  expectRuby("the hxruby gem and an output", ["-I", join(root, "lib"), "-e", `require "hxruby"; ${load(join(second, "hx_loader"))}; puts Other::Right.report; ${runtimeFile}`], `${otherExpected}${gemCore}\n`);
+
+  // Two copies of hx_exception.rb with the same text, and one with other text.
+  const exceptionRoot = join(generatedRoot, "exception_copies");
+  const exceptionFile = join(root, "runtime", "hxruby", "hx_exception.rb");
+  const exceptionCopy = join(exceptionRoot, "same", "hx_exception.rb");
+  const exceptionChanged = join(exceptionRoot, "changed", "hx_exception.rb");
+  mkdirSync(dirname(exceptionCopy), { recursive: true });
+  mkdirSync(dirname(exceptionChanged), { recursive: true });
+  cpSync(exceptionFile, exceptionCopy);
+  cpSync(exceptionFile, exceptionChanged);
+  appendFileSync(exceptionChanged, "# Written by another compiler version.\n");
+  const exceptionInUse = 'puts HxException.method(:caught).source_location.first; puts HxException.caught("thrown").unwrap';
+  expectRuby("same exception class: the first copy stays", ["-e", `${load(exceptionFile, exceptionCopy)}; ${exceptionInUse}`], `${exceptionFile}\nthrown\n`);
+  expectWarning("other exception class", ["-e", `${load(exceptionFile, exceptionChanged)}; ${exceptionInUse}`], `${exceptionChanged}\nthrown\n`, "two different hxruby exception classes", [exceptionFile, exceptionChanged]);
+
+  // A runtime with other text, as another compiler version writes it: copy the
+  // second output and change its core.rb.
+  const changed = join(generatedRoot, "changed_runtime", "out");
+  rmSync(dirname(changed), { force: true, recursive: true });
+  cpSync(second, changed, { recursive: true });
+  const changedCore = join(changed, "hxruby", "core.rb");
+  appendFileSync(changedCore, "# Written by another compiler version.\n");
+  const changedBoth = `${printReport}; puts Other::Right.report`;
+  expectWarning("other runtime", ["-e", `${load(join(first, "hx_loader"), join(changed, "hx_loader"))}; ${changedBoth}; ${runtimeFile}`], `${expected}${changedCore}\n`, "two different hxruby runtimes", [firstCore, changedCore]);
+}
+
+// Runs Ruby without -w, as an application runs. The output must equal
+// `expected`, and stderr must hold the load check warning exactly once, with
+// each of `files` and the define that separates two outputs.
+function expectWarning(label, args, expected, message, files) {
+  const result = spawnSync("ruby", args, { cwd: root, encoding: "utf8" });
+  const count = result.stderr.split(`hxruby: this process loads ${message}:`).length - 1;
+  if (result.status !== 0) {
+    fail(label, "Ruby failed.", result);
+  } else if (result.stdout !== expected) {
+    fail(label, `expected ${JSON.stringify(expected)}, got ${JSON.stringify(result.stdout)}.`);
+  } else if (count !== 1) {
+    fail(label, `expected one warning about ${message}, got ${count}:\n${result.stderr}`);
+  } else {
+    for (const snippet of [...files.map((file) => `  ${file}\n`), "-D reflaxe_ruby_namespace_root=<Module>"]) {
+      if (!result.stderr.includes(snippet)) fail(label, `the warning lacks ${JSON.stringify(snippet)}:\n${result.stderr}`);
+    }
   }
 }
 
