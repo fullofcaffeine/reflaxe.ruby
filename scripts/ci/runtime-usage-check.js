@@ -171,7 +171,9 @@ function checkReflectionMetadataFreeHelpers() {
 // counts of `RubyRuntimeHelper.<Name>` references.
 function checkMetadataHelperEmissions(readers) {
   const expected = {
-    "src/reflaxe/ruby/RubyCompiler.hx": { DynamicAdd: 1, ReflectField: 2, Stringify: 1 },
+    // Field reads of a structure or a Dynamic value use the same place as
+    // writes (RubyPlaceLowering), so RubyCompiler names no ReflectField.
+    "src/reflaxe/ruby/RubyCompiler.hx": { DynamicAdd: 1, Stringify: 1 },
     "src/reflaxe/ruby/compiler/RubyExceptionLowering.hx": { ExceptionWrap: 1 },
     "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": { ReflectField: 2, SetField: 1 },
     "src/reflaxe/ruby/compiler/RubySpecialCalls.hx": {

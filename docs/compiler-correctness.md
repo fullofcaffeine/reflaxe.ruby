@@ -309,6 +309,18 @@ helper that it lets raw Ruby code name never reads the metadata in
 only in the places that the analysis knows. Run the lane with the define:
 `npm run test:differential -- -D reflaxe_ruby_prune_reflection_metadata`.
 
+The opt-in String-key structure fields
+([Fields Of A Structure](profiles.md#fields-of-a-structure)) have the
+differential fixture `typedef_field_reads`, which matches the interpreter
+with and without the define, and two snapshot cases of it:
+`typedef_field_reads` shows every structure field through the hxruby helpers,
+and `typedef_field_reads_string_keys` shows the Hash index for the structures
+that only an object literal can make. `npm run test:ruby-interop` runs
+`test/fixtures/ruby_interop/structure_keys` in both modes: a Ruby caller's
+Symbol-key Hash reads by default and reads as absent with the define. Run the
+lane with the define:
+`npm run test:differential -- -D reflaxe_ruby_string_key_structures`.
+
 ## Executable Gate
 
 Run:

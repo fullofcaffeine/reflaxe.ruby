@@ -10,8 +10,11 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 	`NativePlace` is a Ruby assignment target: a local, `receiver.name`, or
 	`receiver[index]`. `ReflectivePlace` is a field of a value whose Ruby class is
 	not known at compile time. An anonymous structure is a Ruby Hash, but the same
-	static type also accepts a class instance, so both its reads and its writes
-	must go through the hxruby field helpers and can never be `receiver.name = v`.
+	static type can also accept a class instance, so both its reads and its writes
+	go through the hxruby field helpers and can never be `receiver.name = v`.
+	`HashPlace` is a field of a structure that only an object literal can make
+	(RubyStructureFieldAccess decides): the String key of a Ruby Hash, read with
+	`receiver["key"]` and written with `receiver["key"] = v`.
 	`SendPlace` is an instance variable whose Ruby accessor is protected, reached
 	where Ruby would refuse `receiver.name` (see RubyPrivateFields): it is read
 	with `receiver.__send__(:name)` and written with
@@ -21,6 +24,7 @@ enum RubyPlace {
 	NativePlace(target:RubyExpr);
 	ReflectivePlace(receiver:RubyExpr, field:String);
 	SendPlace(receiver:RubyExpr, rubyName:String);
+	HashPlace(receiver:RubyExpr, key:String);
 }
 
 /** Builds a compiler-selected hxruby call and records its runtime use. **/
@@ -49,6 +53,7 @@ class RubyPlaceLowering {
 			case NativePlace(target): target;
 			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.ReflectField, [receiver, RubyString(field)]);
 			case SendPlace(receiver, rubyName): RubyCall(receiver, "__send__", [RubySymbol(rubyName)]);
+			case HashPlace(receiver, key): RubyIndex(receiver, RubyString(key));
 		}
 	}
 
@@ -56,6 +61,7 @@ class RubyPlaceLowering {
 	public static function assign(place:RubyPlace, value:RubyExpr, runtime:RubyPlaceRuntime):RubyStatement {
 		return switch (place) {
 			case NativePlace(target): RubyAssign(target, value);
+			case HashPlace(receiver, key): RubyAssign(RubyIndex(receiver, RubyString(key)), value);
 			case ReflectivePlace(_, _) | SendPlace(_, _): RubyExprStatement(assignedValue(place, value, runtime));
 		}
 	}
@@ -67,6 +73,8 @@ class RubyPlaceLowering {
 			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.SetField, [receiver, RubyString(field), value]);
 			// The writer of `attr_accessor` returns the stored value.
 			case SendPlace(receiver, rubyName): RubyCall(receiver, "__send__", [RubySymbol(rubyName + "="), value]);
+			// A Ruby index assignment yields the assigned value and evaluates the receiver once.
+			case HashPlace(receiver, key): RubyBinary("=", RubyIndex(receiver, RubyString(key)), value);
 		}
 	}
 
@@ -101,7 +109,7 @@ class RubyPlaceLowering {
 		var stable = stabilize(place, body, allocate);
 		var isNative = switch (stable) {
 			case NativePlace(_): true;
-			case ReflectivePlace(_, _) | SendPlace(_, _): false;
+			case ReflectivePlace(_, _) | SendPlace(_, _) | HashPlace(_, _): false;
 		}
 		if (isNative && body.length == 0) {
 			return null;
@@ -112,6 +120,7 @@ class RubyPlaceLowering {
 			body.push(assign(stable, stepped(read(stable, runtime), delta, normalize), runtime));
 			return switch (body) {
 				case [RubyExprStatement(stored)]: stored;
+				case [RubyAssign(target, value)]: RubyBinary("=", target, value);
 				case _: RubyBegin(body);
 			}
 		}
@@ -174,6 +183,8 @@ class RubyPlaceLowering {
 				ReflectivePlace(bind(receiver, "step_receiver"), field);
 			case SendPlace(receiver, rubyName):
 				SendPlace(bind(receiver, "step_receiver"), rubyName);
+			case HashPlace(receiver, key):
+				HashPlace(bind(receiver, "step_receiver"), key);
 		}
 	}
 
