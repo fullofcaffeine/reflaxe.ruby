@@ -6,10 +6,12 @@ private typedef ManifestCase = {
 	final text:String;
 	final message:Null<String>;
 	final outputs:Null<Array<String>>;
+	final transferred:Null<Array<String>>;
 }
 
 /**
-	Runs the shared manifest cases against the compiler reader.
+	Runs the shared manifest cases against the compiler reader, and the
+	transferred-migration cases against `transferredMigrations`.
 
 	`test/rails_output_ownership/manifest_contract.json` is the one contract of
 	`.railshx/manifest.json`. `test/generators/common_test.rb` runs the same
@@ -45,11 +47,29 @@ class RailsOwnershipManifestTestMain {
 					}
 			}
 		}
+		var transfers = cases("transferredMigrations");
+		for (item in transfers) {
+			switch (RailsOwnershipManifest.parse(item.text, CASES)) {
+				case Valid(outputs):
+					var actual = [
+						for (entry in RailsOwnershipManifest.transferredMigrations(outputs))
+							entry.output
+					].join(",");
+					var expected = item.transferred == null ? "" : item.transferred.join(",");
+					if (actual != expected) {
+						throw item.name + ": expected transferred migrations [" + expected + "], got [" + actual + "]";
+					}
+				case Invalid(message):
+					throw item.name + ": a transfer case was rejected: " + message;
+			}
+		}
 		Sys.println("[rails-ownership-manifest] "
 			+ valid.length
-			+ " valid and "
+			+ " valid, "
 			+ invalid.length
-			+ " invalid manifest cases match the shared contract");
+			+ " invalid, and "
+			+ transfers.length
+			+ " transferred-migration manifest cases match the shared contract");
 	}
 
 	/**
@@ -64,11 +84,13 @@ class RailsOwnershipManifestTestMain {
 				var text:Dynamic = Reflect.field(item, "text");
 				var outputs:Dynamic = Reflect.field(item, "outputs");
 				var message:Dynamic = Reflect.field(item, "message");
+				var transferred:Dynamic = Reflect.field(item, "transferred");
 				{
 					name: Std.string(Reflect.field(item, "name")),
 					text: Std.isOfType(text, String) ? text : haxe.Json.stringify(Reflect.field(item, "manifest")),
 					message: Std.isOfType(message, String) ? message : null,
-					outputs: Std.isOfType(outputs, Array) ? [for (output in (outputs : Array<Dynamic>)) Std.string(output)] : null
+					outputs: Std.isOfType(outputs, Array) ? [for (output in (outputs : Array<Dynamic>)) Std.string(output)] : null,
+					transferred: Std.isOfType(transferred, Array) ? [for (output in (transferred : Array<Dynamic>)) Std.string(output)] : null
 				};
 			}
 		];

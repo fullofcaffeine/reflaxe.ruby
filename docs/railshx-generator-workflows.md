@@ -590,7 +590,10 @@ migration with the reviewed generated Ruby, and records both in
 `.railshx/manifest.json` as one journaled operation. `--recover` completes or
 rolls back a transfer that a crash interrupted. Add the printed
 `import migrations.<Class>;` to the main class so each compile emits the same
-migration bytes. The
+migration bytes. From then on, a compile that would change those bytes or no
+longer emit the migration stops with `RHX2025`, and `hxruby:clean` keeps the
+migration; see [Compiler drift](railshx-migration-adoption-authority.md#compiler-drift).
+The
 [`ownership transfer contract`](railshx-migration-adoption-authority.md#ownership-transfer)
 lists every check, the journal, and the recovery rules.
 

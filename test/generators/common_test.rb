@@ -162,6 +162,11 @@ class HXRubyGeneratorCommonTest < Minitest::Test
       end
       assert_includes error.message, item.fetch("message"), item.fetch("name")
     end
+    contract.fetch("transferredMigrations").each do |item|
+      File.write(manifest_path, manifest_contract_text(item))
+      manifest = HXRuby::Generators::Common.read_manifest(@root)
+      assert_equal item.fetch("transferred"), HXRuby::Generators::Common.transferred_migration_outputs(manifest), item.fetch("name")
+    end
   end
 
   def test_rootless_writer_keeps_parent_creation_behavior
@@ -409,6 +414,36 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     assert_equal kept.sort, HXRuby::Generators::Common.read_manifest(@root).fetch("outputs").map { |entry| entry.fetch("output") }
   end
 
+  # A transferred migration is compiler output, but databases may already
+  # have run it: clean keeps the file and its manifest entry, and removes an
+  # ordinary Haxe-authored migration as before (haxe_ruby-w7fn.2).
+  def test_clean_keeps_a_transferred_migration
+    transferred = "db/migrate/20260824000000_add_status_to_widgets.rb"
+    ordinary = "db/migrate/20260101000000_create_todos.rb"
+    files = old_format_app(
+      transferred => ["rails_migration", "@:railsMigration migrations.AddStatusToWidgets"],
+      "src_haxe/migrations/AddStatusToWidgets.hx" => ["haxe_migration_source", "hxruby:adopt"],
+      ordinary => ["rails_migration", "@:railsMigration migrations.CreateTodos"],
+      "src_haxe/migrations/CreateTodos.hx" => ["haxe_migration_source", "hxruby:migration"]
+    )
+    File.write(File.join(@root, "_GeneratedFiles.json"), JSON.generate("filesGenerated" => [transferred, ordinary]))
+    transferred_bytes = File.binread(File.join(@root, transferred))
+
+    planned = HXRuby::Generators::Common.clean_owned_outputs(@root, dry_run: true)
+    removed = HXRuby::Generators::Common.clean_owned_outputs(@root)
+
+    assert_equal planned, removed
+    assert_includes removed, ordinary
+    refute_includes removed, transferred
+    refute_path_exists File.join(@root, ordinary)
+    assert_equal transferred_bytes, File.binread(File.join(@root, transferred))
+    outputs = HXRuby::Generators::Common.read_manifest(@root).fetch("outputs").map { |entry| entry.fetch("output") }
+    assert_includes outputs, transferred
+    refute_includes outputs, ordinary
+    assert_equal [transferred], JSON.parse(File.read(File.join(@root, "_GeneratedFiles.json"))).fetch("filesGenerated")
+    assert_equal files.length - removed.length, outputs.length
+  end
+
   def test_edited_scaffold_still_needs_force_after_clean
     old_format_app
     build = File.join(@root, "build.hxml")
@@ -474,7 +509,7 @@ class HXRubyGeneratorCommonTest < Minitest::Test
 
   # A manifest in the exact shape that earlier releases wrote: generator,
   # route-task and compiler entries with `output`, `kind`, `source`, `sha256`.
-  def old_format_app
+  def old_format_app(extra = {})
     files = {
       "build.hxml" => ["app_scaffold", "hxruby:install"],
       ".haxerc" => ["haxe_config", "hxruby:install"],
@@ -488,7 +523,7 @@ class HXRubyGeneratorCommonTest < Minitest::Test
       "src_haxe/routes/Routes.hx" => ["route_extern", "hxruby:routes"],
       "app/controllers/home_controller.rb" => ["ruby_source", "reflaxe.ruby:compile"],
       "app/views/home/index.html.erb" => ["rails_template", "@:railsTemplate views.HomeIndexView"],
-    }
+    }.merge(extra)
     entries = files.map do |relative, (kind, source)|
       path = File.join(@root, relative)
       FileUtils.mkdir_p(File.dirname(path))

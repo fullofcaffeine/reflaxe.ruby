@@ -197,7 +197,7 @@
       "code": "RHX2021",
       "name": "output-ownership-check-failed",
       "origin": "compiler",
-      "summary": "The compile stopped before any write, because of one or more RHX2020 refusals or because a migration ownership transfer is unfinished (run hxruby:adopt --migrations --recover)."
+      "summary": "The compile stopped before any write, because of one or more RHX2020 or RHX2025 refusals, or because a migration ownership transfer is unfinished (run hxruby:adopt --migrations --recover)."
     },
     {
       "code": "RHX2022",
@@ -216,6 +216,12 @@
       "name": "controller-action-not-public",
       "origin": "compiler",
       "summary": "A route or a controller lifecycle only/except list names a controller method that is private in Haxe. Rails runs only public instance methods as actions, and RailsHx emits a private Haxe method as a private Ruby method, so the route finds no action and the filter option never matches. Make the method public, or name the public action that calls it."
+    },
+    {
+      "code": "RHX2025",
+      "name": "transferred-migration-drift",
+      "origin": "compiler",
+      "summary": "A compile would change or delete a db/migrate file that a reviewed hxruby:adopt transfer moved to RailsHx: its generated Ruby or the file no longer has the SHA-256 that .railshx/manifest.json records, or the build no longer compiles its Haxe class. Databases may already have run the migration, so the compile stops before any write. Restore the recorded bytes or the import, and put a schema change in a new migration. To write reviewed new bytes, compile once with -D railshx_rewrite_transferred_migration=<sha256>. The same code warns when that define rewrites a migration or lists a digest that no migration needs."
     },
     {
       "code": "RHX3001",

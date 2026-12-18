@@ -82,6 +82,12 @@ so a hand edit there is lost, and the check reports it.
 An entry with any other `source` gets the generated-source rules, which are the
 careful ones: drift is reported, and the file is never deleted.
 
+A migration that a reviewed `hxruby:adopt --migrations --transfer` moved to
+RailsHx is generated output with one exception: `hxruby:clean` keeps it and
+its manifest entry, because databases may already have run it. The manifest
+marks it with two entries, the migration and its `hxruby:adopt` Haxe source
+(see [Compiler drift](railshx-migration-adoption-authority.md#compiler-drift)).
+
 The role is not stored in the manifest. It is derived when the manifest is
 read (`HXRuby::Generators::Common.manifest_role`), so a manifest from an
 earlier release needs no migration and no regeneration: its entries already
@@ -200,6 +206,14 @@ compile stops before its first write with `RHX2021`; the generators and
 `hxruby:clean` stop too. Run `bin/rails generate hxruby:adopt --migrations --recover`
 first.
 
+After a transfer, the migration is RailsHx output that the compiler protects
+as history. A compile that would change its bytes, replace a hand edit, or
+no longer emit it stops before its first write with `RHX2025`. The force
+define does not bypass this. Only
+`-D railshx_rewrite_transferred_migration=<sha256>`, with the digest of the
+new generated Ruby that the error reports, writes reviewed new bytes; see
+[Compiler drift](railshx-migration-adoption-authority.md#compiler-drift).
+
 The compiler also checks path containment, before the ownership check and
 before the first write. The force define does not bypass it. The compile stops
 when a path that it writes or deletes is not a relative path inside the output
@@ -220,7 +234,9 @@ creates between the check and the write, and it cannot see hard links.
 
 The compiler does not use the checksum rule that the generators use (rule 5 in
 [Write Policy](#write-policy)). Compiled Ruby and ERB are disposable output of
-Haxe/HHX source, so a RailsHx-owned file is always rewritten. To make an
+Haxe/HHX source, so a RailsHx-owned file is always rewritten. The exception is
+a transferred migration, which the compiler writes only with its recorded
+bytes (see above). To make an
 edited generated file Rails-owned, remove its Haxe source, its manifest entry,
 and its generated header in the same reviewed change.
 
@@ -234,7 +250,10 @@ example `@:railsTemplate views.TodoIndexView`), and `reflaxe.ruby:compile` for
 all other compiler output.
 
 Entries from the generator lanes (`hxruby:*` sources) are kept as they are. A
-compiler entry whose path the current compile does not emit is dropped. When a
+compiler entry whose path the current compile does not emit is dropped; for a
+transferred migration the compile stops with `RHX2025` instead. A transferred
+migration also keeps the `kind` and `source` of its entry when the compiler
+records it again. When a
 Haxe class is removed, Reflaxe deletes its stale output file and the manifest
 entry goes away in the same compile, so nothing is left that could block a
 later compile or look Rails-owned.
@@ -277,7 +296,8 @@ Generator smoke tests should cover:
 - An edited or deleted scaffold passes `hxruby:check`; an edited generated
   Ruby file fails it.
 - `hxruby:clean` removes compiler output and keeps scaffolds, generated
-  sources, their manifest entries, and files that are not in the manifest.
+  sources, transferred migrations, their manifest entries, and files that are
+  not in the manifest.
 - A manifest in the shape of earlier releases gets the same roles.
 - `--force` behavior only where the public generator exposes it.
 
