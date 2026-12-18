@@ -146,9 +146,10 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
     typedef reads (`d4ue.7`), position reads outside character loops
     (`d4ue.11`).
 11. **Migration adoption `haxe_ruby-w7fn` (P2).** Digest-bound ownership
-    transfer with journal recovery (`zsf.8`) is done. Next: stop drift, clean
-    and stale deletion of transferred migrations (`w7fn.2`), then `zsf.9` and
-    `zsf.10` in dependency order, then `w7fn.1`.
+    transfer with journal recovery (`zsf.8`) and the compiler drift, clean,
+    and stale-deletion stop for transferred migrations (`w7fn.2`) are done.
+    Next: `zsf.9` and `zsf.10` in dependency order, then `w7fn.1`; a verified
+    rewrite review for transferred migrations is `w7fn.3`.
 
 ## Decisions For The Owner
 

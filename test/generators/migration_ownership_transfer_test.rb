@@ -146,6 +146,94 @@ class HXRubyMigrationOwnershipTransferTest < Minitest::Test
     outputs.each { |entry| assert_includes compiled_outputs, entry }
   end
 
+  # haxe_ruby-w7fn.2: after a transfer the migration is history that
+  # databases may already have run. A compile that would change it, or that
+  # no longer emits it (Reflaxe would delete it as stale output), stops with
+  # RHX2025 before any write. Only the digest-bound define writes reviewed
+  # new bytes, and hxruby:clean keeps the migration.
+  def test_compiler_refuses_to_change_or_drop_a_transferred_migration
+    transfer_with_real_compiler(@root)
+    compile_app(@root)
+    migration = File.join(@root, SOURCE_PATH)
+    recorded = Digest::SHA256.hexdigest(GENERATED_RUBY)
+    assert_equal GENERATED_RUBY, File.binread(migration)
+    assert_equal recorded, manifest_entry(@root, SOURCE_PATH).fetch("sha256")
+
+    # (a) The Haxe source changes the generated Ruby: refused, nothing written.
+    haxe = File.join(@root, HAXE_PATH)
+    File.write(haxe, File.read(haxe).sub('"pending"', '"queued"'))
+    changed_ruby = GENERATED_RUBY.sub('"pending"', '"queued"')
+    changed = Digest::SHA256.hexdigest(changed_ruby)
+    before = tree_snapshot(@root)
+
+    refused = compile_app(@root, expect_success: false)
+
+    assert_includes refused, "[RHX2025] RailsHx refuses to change transferred migration #{SOURCE_PATH}. .railshx/manifest.json records its Ruby with sha256 #{recorded}"
+    assert_includes refused, "This compile generates Ruby with sha256 #{changed}."
+    assert_includes refused, "First difference, line 4: the file has `add_column :widgets, :status, :string, default: \"pending\", null: false`"
+    assert_includes refused, "compile once with -D railshx_rewrite_transferred_migration=#{changed}"
+    assert_includes refused, "[RHX2021] RailsHx output ownership check failed for 1 file(s); no output was written."
+    assert_equal before, tree_snapshot(@root)
+
+    # The force define, a Boolean define, and another digest do not pass.
+    forced = compile_app(@root, extra: ["-D", "railshx_force_output_ownership"], expect_success: false)
+    assert_includes forced, "[RHX2025] RailsHx refuses to change transferred migration #{SOURCE_PATH}"
+    boolean = compile_app(@root, extra: ["-D", "railshx_rewrite_transferred_migration"], expect_success: false)
+    assert_includes boolean, "-D railshx_rewrite_transferred_migration needs the sha256 of the new generated Ruby"
+    other = compile_app(@root, extra: ["-D", "railshx_rewrite_transferred_migration=#{"0" * 64}"], expect_success: false)
+    assert_includes other, "[RHX2025] RailsHx refuses to change transferred migration #{SOURCE_PATH}"
+    assert_includes other, "lists sha256 #{"0" * 64}, but no transferred migration of this compile needs it"
+    assert_equal before, tree_snapshot(@root)
+
+    # (b) The reviewed digest writes the new bytes, and the manifest records
+    # them with the transfer's kind and source.
+    accepted = compile_app(@root, extra: ["-D", "railshx_rewrite_transferred_migration=#{changed}"])
+
+    assert_includes accepted, "[RHX2025] RailsHx rewrites transferred migration #{SOURCE_PATH} with generated Ruby sha256 #{changed}"
+    assert_equal changed_ruby, File.binread(migration)
+    assert_equal(
+      { "output" => SOURCE_PATH, "kind" => "rails_migration", "source" => "@:railsMigration migrations.AddStatusToWidgets", "sha256" => changed },
+      manifest_entry(@root, SOURCE_PATH)
+    )
+    assert_equal "hxruby:adopt", manifest_entry(@root, HAXE_PATH).fetch("source")
+    compile_app(@root)
+    assert_equal changed_ruby, File.binread(migration)
+    leftover = compile_app(@root, extra: ["-D", "railshx_rewrite_transferred_migration=#{changed}"])
+    assert_includes leftover, "lists sha256 #{changed}, but no transferred migration of this compile needs it. Remove it from the build."
+    assert_equal changed_ruby, File.binread(migration)
+
+    # A hand edit of the file after the record is refused too.
+    edited_ruby = "#{changed_ruby}# edited by hand\n"
+    File.binwrite(migration, edited_ruby)
+    before = tree_snapshot(@root)
+    edited = compile_app(@root, expect_success: false)
+    assert_includes edited, "The file has sha256 #{Digest::SHA256.hexdigest(edited_ruby)}: it was edited after RailsHx recorded it."
+    assert_includes edited, "First difference, line 8: the file has `# edited by hand`, this compile writes ``."
+    assert_equal before, tree_snapshot(@root)
+    File.binwrite(migration, changed_ruby)
+
+    # (c) hxruby:clean removes other compiler output and keeps the migration.
+    removed = HXRuby::Generators::Common.clean_owned_outputs(@root)
+    refute_empty removed
+    refute_includes removed, SOURCE_PATH
+    assert_equal changed_ruby, File.binread(migration)
+    assert_equal changed, manifest_entry(@root, SOURCE_PATH).fetch("sha256")
+    compile_app(@root)
+    assert_equal changed_ruby, File.binread(migration)
+
+    # (d) A build that no longer compiles the class: Reflaxe lists the file
+    # from the previous compile and would delete it. Refused, nothing changes.
+    assert_includes JSON.parse(File.read(File.join(@root, "_GeneratedFiles.json"))).fetch("filesGenerated"), SOURCE_PATH
+    File.write(File.join(@root, "src_haxe", "Main.hx"), "class Main {\n\tstatic function main():Void {}\n}\n")
+    before = tree_snapshot(@root)
+
+    dropped = compile_app(@root, expect_success: false)
+
+    assert_includes dropped, "[RHX2025] This compile does not emit transferred migration #{SOURCE_PATH}: its Haxe class migrations.AddStatusToWidgets is not part of the build"
+    assert_includes dropped, "and Reflaxe would delete the file as stale output. Add `import migrations.AddStatusToWidgets;` to the main class."
+    assert_equal before, tree_snapshot(@root)
+  end
+
   # Earlier 1.x releases let the force define replace a Rails-owned
   # migration, so that still compiles, with a deprecation warning. The strict
   # define makes it the RHX2020 error.
@@ -478,6 +566,21 @@ class HXRubyMigrationOwnershipTransferTest < Minitest::Test
       "--haxe-sha256", review.fetch("haxe-sha256"),
       "--generated-ruby-sha256", review.fetch("generated-ruby-sha256"),
     ]
+  end
+
+  # The reviewed dry-run and transfer with the real compiler, then the main
+  # class that imports the transferred migration, as the report asks.
+  def transfer_with_real_compiler(root)
+    prepare_local_haxelib(root)
+    stdout, = capture_io do
+      HXRuby::Generators::Adopt.run(["--output", root, "--migrations", "--from", SOURCE_PATH, "--dry-run"])
+    end
+    capture_io { HXRuby::Generators::Adopt.run(transfer_arguments(report_values(stdout))) }
+    File.write(File.join(root, "src_haxe", "Main.hx"), "import migrations.AddStatusToWidgets;\n\nclass Main {\n\tstatic function main():Void {}\n}\n")
+  end
+
+  def manifest_entry(root, output)
+    JSON.parse(File.read(File.join(root, MANIFEST_PATH))).fetch("outputs").find { |entry| entry["output"] == output }
   end
 
   def report_values(report)

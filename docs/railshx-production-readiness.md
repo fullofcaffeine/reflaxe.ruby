@@ -283,8 +283,13 @@ the digest-bound ownership transfer: it kills the transfer at each step and
 proves that recovery leaves exactly the Rails-owned before-state or the
 completed after-state. It needs no Rails. The transfer writes the exact
 generated-Ruby bytes whose digest the dry-run reports, which are the bytes
-the parity gate runs. The compiler drift stop for a transferred migration is
-an open production gate, `haxe_ruby-w7fn.2`.
+the parity gate runs. The same command owns the compiler drift stop
+(`haxe_ruby-w7fn.2`): after a real transfer, a compile that would change the
+migration, replace a hand edit, or no longer emit it stops before any write
+with `RHX2025`; only the digest-bound
+`-D railshx_rewrite_transferred_migration=<sha256>` writes reviewed new
+bytes, and `hxruby:clean` keeps the migration. No tool yet proves that an
+accepted rewrite performs the same operations; the reviewer checks that.
 
 Snapshot tests are the primary RailsHx compiler-output contract. A production
 surface should have committed snapshots for the generated Ruby/Rails artifacts
