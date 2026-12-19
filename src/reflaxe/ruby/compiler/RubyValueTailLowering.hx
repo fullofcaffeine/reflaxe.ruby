@@ -54,7 +54,10 @@ typedef RubyValueTailLowerer = {
 
 	This service finds the expressions that give the body its value (the tails)
 	through blocks, `if`/`else`, `switch` arms, `try`/`catch`, parentheses,
-	metadata, and unchecked casts. Two tails need care:
+	metadata, and unchecked casts. The tail of a block is the tail of the
+	statements that are lowered: `RubyIdentityCarrier.statements` leaves out
+	the box of an inline abstract constructor, so `{ var this1; this1 = z++;
+	this1; }` ends in `z++`. Two tails need care:
 
 	- The statement form of a postfix step is `z = (z + 1)`, which yields the
 	  new value, while Haxe's `z++` yields the value from before the update.
@@ -95,7 +98,10 @@ class RubyValueTailLowering {
 	}
 
 	/** Lowers the statements of a used block. `ordinary` lowers a block that needs no change. **/
-	public static function block(exprs:Array<TypedExpr>, lower:RubyValueTailLowerer, ordinary:Array<TypedExpr>->Array<RubyStatement>):Array<RubyStatement> {
+	public static function block(statements:Array<TypedExpr>, lower:RubyValueTailLowerer,
+			ordinary:Array<TypedExpr>->Array<RubyStatement>):Array<RubyStatement> {
+		// The statements without an inline abstract's box, as the caller lowers them (RubyIdentityCarrier).
+		var exprs = RubyIdentityCarrier.statements(statements);
 		if (exprs.length == 0) {
 			return ordinary(exprs);
 		}
@@ -157,7 +163,8 @@ class RubyValueTailLowering {
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null):
 				tails(inner, out);
 			case TBlock(exprs) if (exprs.length > 0):
-				tails(exprs[exprs.length - 1], out);
+				var lowered = RubyIdentityCarrier.statements(exprs);
+				tails(lowered[lowered.length - 1], out);
 			case TBlock(_) | TIf(_, _, null):
 			case TIf(_, eThen, eElse):
 				tails(eThen, out);

@@ -1,6 +1,7 @@
 package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Type.ClassField;
 import haxe.macro.Type.EnumField;
 import haxe.macro.Type.TVar;
 import haxe.macro.Type.TypedExpr;
@@ -11,20 +12,26 @@ import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.naming.RubyNaming;
 
 /**
-	Names the locals that hold enum constructor arguments in a lowered `switch`.
+	Names the locals that hold the parts a lowered `switch` matches: enum
+	constructor arguments, array elements, and structure fields.
 
-	Haxe's pattern matcher reads each constructor argument into a temporary and
-	then copies the temporary into the pattern variable:
+	Haxe's pattern matcher reads each part into a temporary and then copies the
+	temporary into the pattern variable:
 
 	```haxe
 	switch (shape) { case Rect(width, _): width; ... }
 	// typed AST: var _g = shape.width; var _g1 = shape.height; var width = _g; width
+	switch (pair) { case [a, b]: a + b; ... }
+	// typed AST: var _g = pair[0]; var _g1 = pair[1]; var a = _g; var b = _g1; a + b
+	switch (point) { case {x: a}: a; }
+	// typed AST: var _g = point.x; var _g1 = point.y; var a = _g; a
 	```
 
 	Lowered one statement at a time, that gives Ruby a pair of locals for every
-	argument (`g = shape.width` then `width = g`) and a read of every argument the
+	part (`g = shape.width` then `width = g`) and a read of every part the
 	pattern ignores. This service removes both when that keeps every value the
-	same, so the arm reads `width = shape.width`.
+	same, so the arm reads `width = shape.width`, `a = pair[0]`, or
+	`a = point.x`.
 
 	The change is only in naming. The typed AST is not rewritten: the temporary
 	keeps its place, and its Ruby local takes the name of the pattern variable.
@@ -44,49 +51,55 @@ import reflaxe.ruby.naming.RubyNaming;
 	statements after the temporary in the same block hold every reader. The
 	shared local is assigned at the temporary's place, before every one of them.
 
+	An enum argument can only come from the matcher. An array element or a
+	structure field read can also be user code (`var first = list[0]`), so it
+	counts only when the local has the matcher's name (`_g`, `_g1`, ...): a
+	user's own local keeps its name.
+
 	When the matcher matches the temporary further (a nested constructor, array,
 	or structure pattern), the name of a pattern variable can describe a
-	different argument on another path, as in `Node(Empty, x) | Node(x, Empty)`.
+	different part on another path, as in `Node(Empty, x) | Node(x, Empty)`.
 	There the temporary takes a pattern variable's name only when it is the
-	constructor parameter's own name. Otherwise the matcher's name stays.
+	part's own name: the constructor parameter or the structure field. An array
+	element has no name of its own, so the matcher's name stays.
 
-	An extraction that nothing reads is left out. It reads a field of an enum
-	value that the switch has already matched, which has no effect.
+	A read that nothing uses is left out when it has no effect:
+
+	- an enum argument of a local: the switch has already matched the value;
+	- an element of a local Array: the matcher has already read the array's
+	  length, so the array is not null, and reading an element of a Ruby Array
+	  has no effect;
+	- a field of a local whose previous statement reads another field of the
+	  same local: a null value has already failed there, or read as null, so
+	  the second read adds nothing. The first field read stays.
 
 	The service is pure and has no dependency on `RubyCompiler`: the caller
 	passes the current method's Ruby local names.
 **/
-class RubyEnumParameterBindings {
+class RubyPatternBindings {
 	/**
-		Prepares `statements[index]` when it reads an enum argument into a
-		temporary: gives the temporary and the pattern variables it is copied into
-		one Ruby local in `names`. Returns true when nothing reads the temporary,
-		so the caller leaves the statement out.
+		Prepares `statements[index]` when it reads a matched part into a
+		temporary: gives the temporary and the pattern variables it is copied
+		into one Ruby local in `names`. Returns true when nothing reads the
+		temporary and the read has no effect, so the caller leaves the statement
+		out.
 	**/
 	public static function declare(statements:Array<TypedExpr>, index:Int, localName:TVar->String, names:Map<Int, String>):Bool {
-		var temp:TVar = null;
-		var extraction:TypedExpr = null;
-		switch (statements[index].expr) {
-			case TVar(variable, init = {expr: TEnumParameter(_, _, _)}):
-				temp = variable;
-				extraction = init;
-			case _:
-				return false;
-		}
-		if (names.exists(temp.id)) {
+		var part = matchedPart(statements, index);
+		if (part == null || names.exists(part.temp.id)) {
 			return false;
 		}
+		var temp = part.temp;
 		var readers = new TempReaders(temp);
 		for (later in index + 1...statements.length) {
 			readers.scan(statements[later], true);
 		}
 		if (readers.count == 0) {
-			return readsLocalSubject(extraction);
+			return part.unreadIsInert;
 		}
 		if (readers.assigned.exists(temp.id)) {
 			return false;
 		}
-		var parameter = parameterName(extraction);
 		var shared:Null<String> = null;
 		var sharedName:Null<String> = null;
 		for (alias in readers.aliases) {
@@ -95,7 +108,7 @@ class RubyEnumParameterBindings {
 				continue;
 			}
 			if (shared == null) {
-				if (readers.matchedFurther && alias.name != parameter) {
+				if (readers.matchedFurther && alias.name != part.name) {
 					continue;
 				}
 				shared = names.exists(alias.id) ? names.get(alias.id) : localName(alias);
@@ -122,33 +135,75 @@ class RubyEnumParameterBindings {
 
 	/** The Ruby field that holds argument `index` of an enum constructor, or null. **/
 	public static function fieldName(field:EnumField, index:Int):Null<String> {
-		return switch (TypeTools.follow(field.type)) {
-			case TFun(args, _) if (index >= 0 && index < args.length):
-				RubyNaming.toLocalName(args[index].name);
+		var name = parameterName(field, index);
+		return name == null ? null : RubyNaming.toLocalName(name);
+	}
+
+	/** The matched part that `statements[index]` reads into a temporary, or null. **/
+	static function matchedPart(statements:Array<TypedExpr>, index:Int):Null<MatchedPart> {
+		return switch (statements[index].expr) {
+			case TVar(temp, {expr: TEnumParameter(subject, field, argument)}):
+				{temp: temp, name: parameterName(field, argument), unreadIsInert: isLocal(subject)};
+			case TVar(temp, {expr: TArray(subject = {expr: TLocal(_)}, {expr: TConst(TInt(_))})}) if (isMatcherTemp(temp)):
+				{temp: temp, name: null, unreadIsInert: isArray(subject)};
+			case TVar(temp, {expr: TField({expr: TLocal(owner)}, FAnon(_.get() => field) | FInstance(_, _, _.get() => field))}) if (isMatcherTemp(temp)):
+				{
+					temp: temp,
+					name: field.name,
+					unreadIsInert: isPlainRead(field) && index > 0 && readsFieldOf(statements[index - 1], owner)
+				};
 			case _:
 				null;
 		}
 	}
 
-	/** The Haxe name of the constructor parameter that `extraction` reads. **/
-	static function parameterName(extraction:TypedExpr):Null<String> {
-		return switch (extraction.expr) {
-			case TEnumParameter(_, field, index):
-				switch (TypeTools.follow(field.type)) {
-					case TFun(args, _) if (index >= 0 && index < args.length): args[index].name;
-					case _: null;
-				}
+	/** The Haxe name of parameter `index` of an enum constructor, or null. **/
+	static function parameterName(field:EnumField, index:Int):Null<String> {
+		return switch (TypeTools.follow(field.type)) {
+			case TFun(args, _) if (index >= 0 && index < args.length): args[index].name;
 			case _: null;
 		}
 	}
 
-	/** Whether the extraction reads a field of a local, which has no effect to keep. **/
-	static function readsLocalSubject(extraction:TypedExpr):Bool {
-		return switch (extraction.expr) {
-			case TEnumParameter({expr: TLocal(_)}, _, _): true;
+	/** Whether `variable` has a name of the matcher's temporaries (`_g`, `_g1`, ...). **/
+	static function isMatcherTemp(variable:TVar):Bool {
+		return ~/^_g[0-9]*$/.match(variable.name);
+	}
+
+	static function isLocal(expr:TypedExpr):Bool {
+		return expr.expr.match(TLocal(_));
+	}
+
+	static function isArray(expr:TypedExpr):Bool {
+		return switch (TypeTools.follow(expr.t)) {
+			case TInst(_.get() => {pack: [], name: "Array"}, _): true;
 			case _: false;
 		}
 	}
+
+	/** Whether reading `field` reads a stored value, with no getter to call. **/
+	static function isPlainRead(field:ClassField):Bool {
+		return field.kind.match(FVar(AccNormal | AccNo, _));
+	}
+
+	/** Whether `statement` reads a field of `owner` into a matcher temporary. **/
+	static function readsFieldOf(statement:TypedExpr, owner:TVar):Bool {
+		return switch (statement.expr) {
+			case TVar(temp, {expr: TField({expr: TLocal(read)}, FAnon(_) | FInstance(_, _, _))}): read.id == owner.id && isMatcherTemp(temp);
+			case _: false;
+		}
+	}
+}
+
+/** A temporary that holds one matched part. **/
+private typedef MatchedPart = {
+	var temp:TVar;
+
+	/** The part's own Haxe name: the constructor parameter or structure field; null for an array element. **/
+	var name:Null<String>;
+
+	/** Whether the read can be left out when nothing reads the temporary. **/
+	var unreadIsInert:Bool;
 }
 
 /** The readers of one temporary in the statements after its declaration. **/

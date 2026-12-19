@@ -42,6 +42,26 @@ const cases = [
     sourceRoot: "test/differential/block_parameter_names",
     files: ["main.rb"],
   },
+  {
+    // Array and structure switch patterns read each matched element or field
+    // straight into its pattern variable, with no `g = pair[0]; a = g` pair,
+    // and leave out a read that nothing uses (RubyPatternBindings). The source
+    // is a differential fixture, so the same program is also run against the
+    // Haxe interpreter.
+    name: "array_struct_pattern_bindings",
+    sourceRoot: "test/differential/array_struct_pattern_bindings",
+    files: ["main.rb"],
+  },
+  {
+    // Inline abstract constructors lower to the value they carry, with no
+    // `this1` box: in initializers, expressions, statements, switch arms, and
+    // at the end of a constructor that computes its value (RubyIdentityCarrier).
+    // The source is a differential fixture, so the same program is also run
+    // against the Haxe interpreter.
+    name: "abstract_constructor_carriers",
+    sourceRoot: "test/differential/abstract_constructor_carriers",
+    files: ["main.rb"],
+  },
   { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "shape.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "hx_loader.rb", "run.rb"] },
