@@ -1,0 +1,126 @@
+package reflaxe.ruby.compiler;
+
+#if (macro || reflaxe_runtime)
+import haxe.macro.Type.TVar;
+import reflaxe.ruby.naming.RubyNaming;
+
+/** The Ruby local names of one method, function value, or template subtree. **/
+typedef LocalNameScope = {
+	/** The Ruby name of each Haxe local, by variable id. **/
+	names:Map<Int, String>,
+
+	/** How many names each base has had; the next name of a base is `base__hx<count>`. **/
+	nextByBase:Map<String, Int>,
+
+	/** Haxe's `_gthis` copies of `this` for closures, which lower to `self`, by variable id. **/
+	capturedSelfAliases:Map<Int, Bool>,
+
+	// Typed template `locals` objects while a template subtree is lowered; see
+	// `RailsTemplateRubyScope`.
+	?templateObjects:Map<Int, Bool>,
+
+	/** Plain names that only a block parameter of an ended block had; see `RubyLocalNames.blockParameter`. **/
+	?endedBlockNames:Map<String, Bool>
+}
+
+/**
+	Owns the Ruby name of each local in a method.
+
+	Ruby gives a method one scope for its locals, while Haxe gives every block
+	its own. Two Haxe locals with the same name in one method therefore get
+	different Ruby names: the first keeps the plain name and each later one adds
+	`__hx<N>`, so one Ruby local never stands for two Haxe locals.
+
+	A Ruby block parameter is the exception. It is a new variable of its block,
+	and Ruby forgets it when the block ends. `blockParameter` therefore lets
+	the parameter of a loop block take a plain name again after the block that
+	had it has ended. It never lets a parameter shadow a local that the code
+	can still see (RuboCop's `Lint/ShadowingOuterLocalVariable`).
+**/
+class RubyLocalNames {
+	/** A new scope with no names. **/
+	public static function scope():LocalNameScope {
+		return {names: [], nextByBase: [], capturedSelfAliases: []};
+	}
+
+	/** The Ruby name of the Haxe local `v`, given on first use. **/
+	public static function local(scope:LocalNameScope, v:TVar):String {
+		var existing = scope.names.get(v.id);
+		if (existing != null) {
+			return existing;
+		}
+		var name = allocate(scope, RubyNaming.toLocalName(v.name));
+		scope.names.set(v.id, name);
+		return name;
+	}
+
+	/** A new name for a compiler local, such as a loop counter, under the same rules. **/
+	public static function synthetic(scope:LocalNameScope, base:String):String {
+		return allocate(scope, RubyNaming.toLocalName(base));
+	}
+
+	/** Reserves a Ruby-owned local such as a required keyword binding. **/
+	public static function reserve(scope:LocalNameScope, name:String):Void {
+		if (!scope.nextByBase.exists(name)) {
+			scope.nextByBase.set(name, 1);
+		}
+		scope.endedBlockNames?.remove(name);
+	}
+
+	/**
+		Names `v`, the parameter of a Ruby block, while `build` lowers the block,
+		and returns what `build` returns.
+
+		The parameter takes the plain name of `v` when no local of the method
+		has that name, or when only the parameter of a block that has already
+		ended had it. A local declared before the block, a parameter of an
+		enclosing block, and a reserved name all keep the name taken, so the
+		parameter gets the usual `__hx<N>` name instead and shadows nothing.
+		The block can therefore read and write every outer local it names, and
+		every outer local keeps its value after the block.
+
+		The count of the base grows as for any other name, so every other local
+		of the method keeps the name it would have had. A local declared after
+		the block can never take the plain name: it gets `__hx<N>`, and the
+		parameter is invisible outside its block in any case.
+	**/
+	public static function blockParameter<T>(scope:LocalNameScope, v:TVar, build:String->T):T {
+		var existing = scope.names.get(v.id);
+		return existing != null ? build(existing) : blockName(scope, v, RubyNaming.toLocalName(v.name), build);
+	}
+
+	/** Names a compiler-made block parameter, such as the character of `each_char`, by the rules of `blockParameter`. **/
+	public static function syntheticBlockParameter<T>(scope:LocalNameScope, base:String, build:String->T):T {
+		return blockName(scope, null, RubyNaming.toLocalName(base), build);
+	}
+
+	static function blockName<T>(scope:LocalNameScope, v:Null<TVar>, base:String, build:String->T):T {
+		var ended = scope.endedBlockNames;
+		var plain = base != "self" && (!scope.nextByBase.exists(base) || (ended != null && ended.exists(base)));
+		var name = base;
+		if (plain) {
+			ended?.remove(base);
+			scope.nextByBase.set(base, (scope.nextByBase.get(base) ?? 0) + 1);
+		} else {
+			name = allocate(scope, base);
+		}
+		if (v != null) {
+			scope.names.set(v.id, name);
+		}
+		var result = build(name);
+		if (plain) {
+			if (scope.endedBlockNames == null) {
+				scope.endedBlockNames = [];
+			}
+			scope.endedBlockNames.set(base, true);
+		}
+		return result;
+	}
+
+	static function allocate(scope:LocalNameScope, base:String):String {
+		var next = scope.nextByBase.exists(base) ? scope.nextByBase.get(base) : 0;
+		scope.nextByBase.set(base, next + 1);
+		return next == 0 && base != "self" ? base : base + "__hx" + Std.string(next);
+	}
+}
+#end

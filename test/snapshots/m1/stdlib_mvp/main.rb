@@ -148,9 +148,9 @@ class Main
     puts(HXRuby.stringify(HXRuby.stringify(numbers.map { |v| (v * 2) })))
     puts(HXRuby.stringify(HXRuby.stringify(begin
       g = []
-      numbers.each do |v__hx1|
-        if (v__hx1 > 0)
-          g.push(v__hx1)
+      numbers.each do |v|
+        if (v > 0)
+          g.push(v)
         end
       end
       g

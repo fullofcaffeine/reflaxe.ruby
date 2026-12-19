@@ -286,6 +286,19 @@ The block form is used only when it runs the same steps as the counter loop:
 - A block parameter and a local first assigned in the block are new in every
   pass, so a closure in the body needs no `0.step` scaffolding.
 
+Every other local of a method has a name that no other Haxe local of the
+method shares, because Ruby gives the method one scope. A block parameter
+is a new variable of its block, so `RubyLocalNames.blockParameter` lets it
+take the plain Haxe name again once an earlier block that had the name has
+ended: two sibling `for (x in ...)` loops both print `|x|`. A plain name that
+a local of the method or an enclosing block parameter still has keeps the
+parameter on its `__hx<N>` name, so a parameter never shadows a local that the
+block can read or write (RuboCop's `Lint/ShadowingOuterLocalVariable`). The
+count of each base grows as before, so every other local keeps its name. The
+`block_parameter_names` differential fixture owns the behaviour, including
+Haxe names such as `myValue` and `my_value` that share one Ruby name, and the
+`block_parameter_names` snapshot owns the names.
+
 Loops outside this rule keep the `while` form: a loop with a key
 (`for (i => x in array)`), a range (`for (i in 0...n)`), and the filter shape
 `if (cond) result.push(x)`. `Array#select` reads the element again after the
@@ -334,8 +347,13 @@ runs between the copy and the step, so `RubyPostfixStepCopy` emits `i = g` and
 then `g = (g + 1)`, when the stepped value is a plain local and the target is
 another local. `x = x++` keeps the block form, because it keeps the old value
 of `x`. In the same way, an `Array.push` whose value is discarded is Ruby's
-`push` alone; only a used value reads `.length`. The `range_loop_postfix_copy`
-and `array_push_statement` differential fixtures own this behaviour.
+`push` alone; only a used value reads `.length`. A Ruby body yields its last
+statement, so a push that gives a used block, `if`, `switch`, or `try` its
+value keeps `.length` although it is lowered as a statement:
+`RubyValueTailLowering` finds those tails, and the statement lowering asks it
+before it drops the read. The `range_loop_postfix_copy`,
+`array_push_statement`, and `array_push_value_tail` differential fixtures own
+this behaviour, and the `array_push_value_tail` snapshot owns the shape.
 
 A loop over any other value with `iterator()` reaches the compiler as `var it
 = value.iterator(); while (it.hasNext()) { var x = it.next(); ... }`, which

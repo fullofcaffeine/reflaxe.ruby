@@ -61,7 +61,7 @@ class Main
     puts(HXRuby.stringify((((("substr(1) <" + HXRuby.string_substr(subject__hx1, 1)) + "> substr(-2) <") + HXRuby.string_substr(subject__hx1, -2)) + ">")))
     puts(HXRuby.stringify(((("fast " + HXRuby.stringify(HXRuby.string_tools_fast_code_at(subject__hx1, 1))) + " ") + HXRuby.stringify(HXRuby.string_tools_is_space((subject__hx1 + " "), subject__hx1.length)))))
     subject__hx2 = "héllo wörld"
-    [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]].each { |range__hx1| puts(HXRuby.stringify((((((("substr(" + HXRuby.stringify(range__hx1[0])) + ",") + HXRuby.stringify(range__hx1[1])) + ") <") + HXRuby.string_substr(subject__hx2, range__hx1[0], range__hx1[1])) + ">"))) }
+    [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]].each { |range| puts(HXRuby.stringify((((((("substr(" + HXRuby.stringify(range[0])) + ",") + HXRuby.stringify(range[1])) + ") <") + HXRuby.string_substr(subject__hx2, range[0], range[1])) + ">"))) }
     puts(HXRuby.stringify((((("substr(1) <" + HXRuby.string_substr(subject__hx2, 1)) + "> substr(-2) <") + HXRuby.string_substr(subject__hx2, -2)) + ">")))
     puts(HXRuby.stringify(((("fast " + HXRuby.stringify(HXRuby.string_tools_fast_code_at(subject__hx2, 1))) + " ") + HXRuby.stringify(HXRuby.string_tools_is_space((subject__hx2 + " "), subject__hx2.length)))))
   end
@@ -112,12 +112,12 @@ class Main
         puts(HXRuby.stringify((((("map " + id__hx1) + " <") + (EReg.new(pattern, options__hx1).map(subject, Main.method(:describe_match)) || "null")) + ">")))
       end
     end
-    ["", "a*", "x*", "$", "^", "\\b", "(?=n)"].each do |pattern__hx1|
-      ascii.each do |subject__hx1|
+    ["", "a*", "x*", "$", "^", "\\b", "(?=n)"].each do |pattern|
+      ascii.each do |subject|
         options__hx2 = "g"
-        puts(HXRuby.stringify((((((((("map /" + (pattern__hx1 || "null")) + "/") + options__hx2) + " <") + (subject__hx1 || "null")) + "> <") + (EReg.new(pattern__hx1, options__hx2).map(subject__hx1, Main.method(:describe_match)) || "null")) + ">")))
+        puts(HXRuby.stringify((((((((("map /" + (pattern || "null")) + "/") + options__hx2) + " <") + (subject || "null")) + "> <") + (EReg.new(pattern, options__hx2).map(subject, Main.method(:describe_match)) || "null")) + ">")))
         options__hx3 = ""
-        puts(HXRuby.stringify((((((((("map /" + (pattern__hx1 || "null")) + "/") + options__hx3) + " <") + (subject__hx1 || "null")) + "> <") + (EReg.new(pattern__hx1, options__hx3).map(subject__hx1, Main.method(:describe_match)) || "null")) + ">")))
+        puts(HXRuby.stringify((((((((("map /" + (pattern || "null")) + "/") + options__hx3) + " <") + (subject || "null")) + "> <") + (EReg.new(pattern, options__hx3).map(subject, Main.method(:describe_match)) || "null")) + ">")))
       end
     end
     Main.show("split /a*/g <banana>", EReg.new("a*", "g").split("banana"))

@@ -48,6 +48,8 @@ import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
 import reflaxe.ruby.compiler.RubyIdentityCarrier;
 import reflaxe.ruby.compiler.RubyLocalDeclarations;
+import reflaxe.ruby.compiler.RubyLocalNames;
+import reflaxe.ruby.compiler.RubyLocalNames.LocalNameScope;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyKernelCallLowering;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
@@ -166,15 +168,6 @@ typedef RailsComponentRef = {
 	slotName:String
 }
 
-typedef LocalNameScope = {
-	names:Map<Int, String>,
-	nextByBase:Map<String, Int>,
-	capturedSelfAliases:Map<Int, Bool>,
-	// Typed template `locals` objects while a template subtree is lowered; see
-	// `RailsTemplateRubyScope`.
-	?templateObjects:Map<Int, Bool>
-}
-
 /**
 	Definition-side binding for one erased `@:rubyKwargs` carrier.
 
@@ -289,6 +282,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyStringConcatSemantics.reset();
 		RubyDynamicValueSemantics.reset();
 		RubyStringLoopLowering.reset();
+		RubyValueTailLowering.reset();
 		RubyMemberNames.reset();
 		RubyNaming.resetMemo();
 		RubyRequireCollector.reset();
@@ -2173,9 +2167,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	/** The entry points RubyArrayLoopLowering and RubyStringLoopLowering call back. **/
-	static final arrayLoops = RubyArrayLoopLowering.lowerer(isArrayExpr, localName, compileExpr, compileStatementList);
+	static final arrayLoops = RubyArrayLoopLowering.lowerer(isArrayExpr, localName, currentLocalNames, compileExpr, compileStatementList);
 
-	static final stringLoops = RubyStringLoopLowering.lowerer(localName, allocateSyntheticLocalName, compileStatementList);
+	static final stringLoops = RubyStringLoopLowering.lowerer(localName, currentLocalNames, compileStatementList);
 
 	static function compileStatementList(exprs:Array<TypedExpr>):Array<RubyStatement> {
 		var out = new Array<RubyStatement>();
@@ -2860,7 +2854,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (expr.expr) {
 			case TCall(callee, params):
 				var special = compileSpecialCall(callee, params);
-				special == null ? null : RubyExprStatement(RubySpecialCalls.discardValue(callee, special, isArrayReceiverFieldAccess));
+				// A call that gives a used block its value keeps its value form (RubyValueTailLowering).
+				special == null ? null : RubyExprStatement(RubyValueTailLowering.yieldsValue(expr) ? special : RubySpecialCalls.discardValue(callee, special,
+					isArrayReceiverFieldAccess));
 			case _:
 				null;
 		}
@@ -8837,7 +8833,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function withLocalNameScope<T>(args:Array<TVar>, build:Void->T, ?scope:LocalNameScope):T {
 		var previous = localNameScope;
-		localNameScope = scope ?? newLocalNameScope();
+		localNameScope = scope ?? RubyLocalNames.scope();
 		for (arg in args) {
 			localName(arg);
 		}
@@ -8879,45 +8875,26 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return result;
 	}
 
-	static function newLocalNameScope():LocalNameScope {
-		return {names: [], nextByBase: [], capturedSelfAliases: []};
-	}
-
-	/** The local name scope of the code being lowered, created on first use. **/
+	/** The local name scope of the code being lowered, created on first use; `RubyLocalNames` owns the naming rules. **/
 	static function currentLocalNames():LocalNameScope {
 		if (localNameScope == null) {
-			localNameScope = newLocalNameScope();
+			localNameScope = RubyLocalNames.scope();
 		}
 		return localNameScope;
 	}
 
 	static function localName(v:TVar):String {
-		var existing = currentLocalNames().names.get(v.id);
-		if (existing != null) {
-			return existing;
-		}
-		var base = RubyNaming.toLocalName(v.name);
-		var next = localNameScope.nextByBase.exists(base) ? localNameScope.nextByBase.get(base) : 0;
-		localNameScope.nextByBase.set(base, next + 1);
-		var name = next == 0 && base != "self" ? base : base + "__hx" + Std.string(next);
-		localNameScope.names.set(v.id, name);
-		return name;
+		return RubyLocalNames.local(currentLocalNames(), v);
 	}
 
 	/** Reserves a Ruby-owned local such as a required keyword binding. **/
 	static function reserveLocalName(name:String):Void {
-		if (!currentLocalNames().nextByBase.exists(name)) {
-			localNameScope.nextByBase.set(name, 1);
-		}
+		RubyLocalNames.reserve(currentLocalNames(), name);
 	}
 
 	/** Allocates a meaningful compiler local while sharing Haxe collision rules. **/
 	static function allocateSyntheticLocalName(base:String):String {
-		currentLocalNames();
-		var normalized = RubyNaming.toLocalName(base);
-		var next = localNameScope.nextByBase.exists(normalized) ? localNameScope.nextByBase.get(normalized) : 0;
-		localNameScope.nextByBase.set(normalized, next + 1);
-		return next == 0 && normalized != "self" ? normalized : normalized + "__hx" + Std.string(next);
+		return RubyLocalNames.synthetic(currentLocalNames(), base);
 	}
 
 	static function markCapturedSelfAlias(v:TVar):Void {

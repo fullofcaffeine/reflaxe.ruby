@@ -22,6 +22,25 @@ const cases = [
     sourceRoot: "test/differential/lambda_explicit_iterator",
     files: ["main.rb"],
   },
+  {
+    // Array.push whose value a used block, `if`, `switch`, or `try` yields
+    // keeps `.length()`; every push whose value nothing reads is Ruby's plain
+    // `push` (RubyValueTailLowering). The source is a differential fixture, so
+    // the same program is also run against the Haxe interpreter.
+    name: "array_push_value_tail",
+    sourceRoot: "test/differential/array_push_value_tail",
+    files: ["main.rb"],
+  },
+  {
+    // The block parameters of loop blocks take the plain Haxe name again after
+    // an earlier block that had it has ended, and keep `__hx<N>` where a plain
+    // name would shadow a visible local (RubyLocalNames). The source is a
+    // differential fixture, so the same program is also run against the Haxe
+    // interpreter.
+    name: "block_parameter_names",
+    sourceRoot: "test/differential/block_parameter_names",
+    files: ["main.rb"],
+  },
   { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "switch_cases", files: ["hxruby/core.rb", "hxruby/data_define.rb", "color.rb", "shape.rb", "main.rb", "hx_loader.rb", "run.rb"] },
   { name: "exception_flow", files: ["flow_error.rb", "hxruby/core.rb", "hxruby/hx_exception.rb", "main.rb", "hx_loader.rb", "run.rb"] },
