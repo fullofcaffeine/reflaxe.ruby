@@ -294,7 +294,14 @@ ended: two sibling `for (x in ...)` loops both print `|x|`. A plain name that
 a local of the method or an enclosing block parameter still has keeps the
 parameter on its `__hx<N>` name, so a parameter never shadows a local that the
 block can read or write (RuboCop's `Lint/ShadowingOuterLocalVariable`). The
-count of each base grows as before, so every other local keeps its name. The
+count of each base grows as before, so every other local keeps its name.
+A Ruby lambda is a block, so `RubyLocalNames.blockParameters` applies the
+same rule to the parameters of a lambda (`->(x) { ... }`), of a block that a
+Ruby method takes (`@:rubyBlockArg`), and of the blocks and lambdas that the
+compiler makes, such as `*haxe_args` of a method-value adapter: two sibling
+lambdas both print `->(x)`. A lambda nested in one with the same name, or a
+lambda that reads an outer local with its parameter's Ruby name, keeps the
+`__hx<N>` name. Ruby keywords stay renamed (`end_`). The
 `block_parameter_names` differential fixture owns the behaviour, including
 Haxe names such as `myValue` and `my_value` that share one Ruby name, and the
 `block_parameter_names` snapshot owns the names.

@@ -44,7 +44,7 @@ class Main
     puts(HXRuby.stringify(((HXRuby.stringify(tokens[1]) + " index ") + HXRuby.stringify(Type.enum_index(tokens[1])))))
     puts(HXRuby.stringify(("box " + HXRuby.stringify(Main.box({"w" => 3, "h" => 4})))))
     puts(HXRuby.stringify([1.5, 2.0, -0.25]))
-    puts(HXRuby.stringify(Lambda.count(points, ->(point__hx1) { (point__hx1.x > 1) })))
+    puts(HXRuby.stringify(Lambda.count(points, ->(point) { (point.x > 1) })))
     begin
       raise InputError.new("bad input")
     rescue InputError => error

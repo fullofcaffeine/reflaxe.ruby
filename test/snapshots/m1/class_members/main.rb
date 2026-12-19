@@ -28,7 +28,7 @@ class Main
     puts(HXRuby.stringify(Counter.decorate("restored")))
     counter = Counter.new()
     puts(HXRuby.stringify(counter.bump(2)))
-    counter.bump = ->(value__hx1) { (value__hx1 + 10) }
+    counter.bump = ->(value) { (value + 10) }
     puts(HXRuby.stringify(counter.bump(2)))
     puts(HXRuby.stringify(Counter.new().bump(2)))
   end

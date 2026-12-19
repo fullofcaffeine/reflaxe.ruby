@@ -26,18 +26,18 @@ class Main
       file.path()
     end
     puts(HXRuby.stringify((!File.exist?(scoped_path))))
-    default_size = Tempfile.create do |file__hx1|
-      file__hx1.write("default")
-      file__hx1.size()
+    default_size = Tempfile.create do |file|
+      file.write("default")
+      file.size()
     end
     puts(HXRuby.stringify(default_size))
-    named_callback = ->(file__hx2) do
-      file__hx2.write("named")
-      file__hx2.size()
+    named_callback = ->(file) do
+      file.write("named")
+      file.size()
     end
     puts(HXRuby.stringify(Tempfile.create("hxruby-named-", &named_callback)))
     runtime_directory = "test/.generated/tempfile_facade/runtime"
-    created_in_path = Tempfile.create("hxruby-in-", runtime_directory) { |file__hx3| file__hx3.path() }
+    created_in_path = Tempfile.create("hxruby-in-", runtime_directory) { |file| file.path() }
     puts(HXRuby.stringify((!File.exist?(created_in_path))))
     explicit = Tempfile.new("hxruby-explicit-", runtime_directory)
     explicit_path = explicit.path()

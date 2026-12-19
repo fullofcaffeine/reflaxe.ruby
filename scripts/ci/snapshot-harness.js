@@ -32,8 +32,9 @@ const cases = [
     files: ["main.rb"],
   },
   {
-    // The block parameters of loop blocks take the plain Haxe name again after
-    // an earlier block that had it has ended, and keep `__hx<N>` where a plain
+    // The parameters of loop blocks, lambdas, and Ruby-owned blocks take the
+    // plain Haxe name again after an earlier block or lambda that had it has
+    // ended, and keep `__hx<N>` where a plain
     // name would shadow a visible local (RubyLocalNames). The source is a
     // differential fixture, so the same program is also run against the Haxe
     // interpreter.

@@ -14,7 +14,7 @@ module Services
     def self.summarize(quantities)
       list = Haxe::Ds::List.new()
       quantities.each { |quantity| list.add(quantity) }
-      total = Lambda.fold(list, ->(quantity__hx1, sum) { (sum + quantity__hx1) }, 0)
+      total = Lambda.fold(list, ->(quantity, sum) { (sum + quantity) }, 0)
       summary = {"count" => Lambda.count(list), "total" => total}
       return Haxe::Json.stringify(summary)
     end
