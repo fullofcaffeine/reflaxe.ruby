@@ -58,7 +58,8 @@ private typedef MemberCandidate = {
 
 	1. `@:native("name")` is used as written. It is the documented way out of
 	   every rule below, with one limit: a static member cannot take the Ruby
-	   name `new` on a class that has a constructor (see `validate`).
+	   name `new` on a class that has a constructor, or as a static method of
+	   a `@:rubyConcern` (see `validate`).
 	2. A member that implements an interface member, or overrides a member of
 	   an extern (Ruby) parent, takes the name the interface or the parent uses,
 	   so a call through that type reaches it.
@@ -246,7 +247,8 @@ class RubyMemberNames {
 
 	/**
 		Reports the first collision in `classType`, then a static member named
-		`new` that would replace construction; call once for each emitted class.
+		`new` that would replace construction (also through a concern); call
+		once for each emitted class.
 	**/
 	public static function validate(classType:ClassType):Void {
 		if (classType.isExtern) {
@@ -282,16 +284,39 @@ class RubyMemberNames {
 		runs it. `Type.createInstance` calls `new` too, so it runs the factory
 		for such a class.
 
+		A `@:rubyConcern` emits its static methods in `class_methods`, and
+		ActiveSupport::Concern adds them as class methods to each class that
+		includes the concern. A static method named `new` there replaces `new`
+		on every one of those classes, whose constructors then never run, and
+		a concern is made to be included in classes that Ruby or Rails create
+		with `new` (models, controllers). So a static method of a concern
+		cannot have the Ruby name `new` (haxe_ruby-jlqg.84). A static variable
+		of a concern is a variable of the module itself, which has no `new`,
+		so it is allowed.
+
 		Not checked: members that Ruby does not define as a class method. An
 		`@:rubyExternStub` declaration names a `new` that Ruby already has, an
 		extern class is not emitted, and a model scope becomes a Rails `scope`,
-		whose name `@:railsScope` checks. A `@:rubyConcern` emits its static
-		members in `class_methods`, so a static `new` there replaces `new` on
-		each class that includes the concern; that case is not checked.
+		whose name `@:railsScope` checks.
 	**/
 	static function validateClassMethodNew(classType:ClassType):Void {
 		var label = classType.pack.concat([classType.name]).join(".");
 		var own = classMethodNew(classType);
+		if (own != null && classType.meta.has(":rubyConcern") && own.kind.match(FMethod(_))) {
+			Context.error("Static method "
+				+ label
+				+ "."
+				+ sourceNameOf(own)
+				+ " of the @:rubyConcern "
+				+ classType.name
+				+ " cannot have the Ruby name `new`: the concern defines it in `class_methods`, so it would replace "
+				+ "the class method `new` of each class that includes "
+				+ classType.name
+				+ ", and the constructors of those classes would never run. "
+				+ "Give the method another Ruby name with @:native(\"...\").",
+				own.pos);
+			return;
+		}
 		if (own != null) {
 			if (hasConstructor(classType)) {
 				Context.error("Static member "

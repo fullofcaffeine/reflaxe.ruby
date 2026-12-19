@@ -106,7 +106,15 @@ has a constructor (at the member), or when a subclass declares one (at that
 constructor): `new K(1)` would run the static member, and the constructor
 would never run. A class without a constructor in its chain keeps `self.new`
 as a factory. An `@:rubyExternStub` declaration names Ruby's own `new` and is
-not affected. `npm run test:ruby-name-collisions` checks these cases.
+not affected.
+
+A static method of a `@:rubyConcern` cannot have the Ruby name `new` either.
+The concern emits its static methods in `class_methods`, and
+ActiveSupport::Concern makes them class methods of each class that includes
+the concern, so the method would replace `new` on all of those classes and
+their constructors would never run. A static variable of a concern is a
+variable of the module and may keep the name. `npm run test:ruby-name-collisions`
+checks these cases.
 
 `Reflect` and `Dynamic` access convert a Haxe name to a Ruby name at run time.
 A class with a member whose Ruby name is not that default lists it in

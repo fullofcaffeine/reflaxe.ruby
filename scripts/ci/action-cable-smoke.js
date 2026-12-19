@@ -29,6 +29,11 @@ const invalidPerformOutputDir = join(root, "test", ".generated", "action_cable_i
 const invalidClientContractSourceDir = join(root, "test", ".generated", "action_cable_invalid_client_contract_src");
 const invalidChannelTestSourceDir = join(root, "test", ".generated", "action_cable_invalid_channel_test_src");
 const invalidChannelTestOutputDir = join(root, "test", ".generated", "action_cable_invalid_channel_test_out");
+// test/fixtures/rails_channel_callbacks: a channel whose lifecycle callbacks
+// are public in Haxe and private in Ruby (haxe_ruby-fj0j.42). Its own `Main`
+// would clash with the example's on one class path, so it compiles alone.
+const callbacksSourceDir = join(root, "test", "fixtures", "rails_channel_callbacks", "src_haxe");
+const callbacksOutputDir = join(root, "test", ".generated", "action_cable_callbacks");
 const jsWorkDir = mkdtempSync(join(tmpdir(), "railshx-action-cable."));
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 let currentStage = "startup";
@@ -46,6 +51,7 @@ rmSync(invalidPerformOutputDir, { force: true, recursive: true });
 rmSync(invalidClientContractSourceDir, { force: true, recursive: true });
 rmSync(invalidChannelTestSourceDir, { force: true, recursive: true });
 rmSync(invalidChannelTestOutputDir, { force: true, recursive: true });
+rmSync(callbacksOutputDir, { force: true, recursive: true });
 
 const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
 if (!reflaxeSrc) {
@@ -136,6 +142,21 @@ for (const forbidden of [/ChannelRef/, /def self\.client/, /def client/]) {
   if (forbidden.test(channelRuby)) {
     fail(`ActionCable channel output leaked the browser-only typed client reference: ${forbidden}`);
   }
+}
+// The public Haxe lifecycle callbacks are below the Ruby `private` line, so
+// ActionCable's `action_methods` does not list them (haxe_ruby-fj0j.42).
+assertLifecycleCallbacksPrivate("TodosChannel", channelRuby);
+
+compileChannelCallbacksFixture();
+const callbacksRuby = readFileSync(join(callbacksOutputDir, "app", "channels", "presence_channel.rb"), "utf8");
+assertLifecycleCallbacksPrivate("PresenceChannel", callbacksRuby);
+// A call of the private callback on another receiver must use `__send__`;
+// `channel.subscribed` would raise NoMethodError.
+if (!/def self\.replay\(channel\)\n\s*channel\.__send__\(:subscribed\)/.test(callbacksRuby)) {
+  fail("PresenceChannel.replay does not call the private subscribed through __send__.");
+}
+if (!/\n  def appear\(\)[\s\S]*\n  private\n/.test(callbacksRuby)) {
+  fail("PresenceChannel lost its public action appear.");
 }
 
 assertNamespacedChannelNameParity();
@@ -377,6 +398,8 @@ if (!/TodoBroadcast|Int|Cannot unify|received/.test(invalidClientPayload.stderr 
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
   "app/channels/todos_channel.rb",
+  "app/channels/presence_channel.rb",
+  "test/channels/presence_channel_test.rb",
   "app/channels/application_cable/connection.rb",
   "config/application.rb",
   "config/environment.rb",
@@ -514,6 +537,39 @@ function compileActionCable(targetDir, options = {}) {
     options.main ?? "Main",
   ];
   return run("haxe", args, { allowFailure: options.allowFailure });
+}
+
+// The same compile as the `rails_channel_callbacks` snapshot case.
+function compileChannelCallbacksFixture() {
+  const result = run("haxe", [
+    "-D", `ruby_output=${callbacksOutputDir}`,
+    "-D", "reflaxe_runtime",
+    "-D", "reflaxe_ruby_strict_examples",
+    "-D", "reflaxe_ruby_rails",
+    "-cp", join(root, "src"),
+    "-cp", callbacksSourceDir,
+    "-cp", reflaxeSrc,
+    "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro", "reflaxe.ruby.CompilerInit.Start()",
+    "-main", "Main",
+  ], { allowFailure: true });
+  if (result.status !== 0) {
+    process.stdout.write(result.stdout);
+    process.stderr.write(result.stderr);
+    fail("The rails_channel_callbacks fixture did not compile.");
+  }
+}
+
+// `subscribed` and `unsubscribed` must be defined after the class's single
+// `private` line, whatever their Haxe visibility.
+function assertLifecycleCallbacksPrivate(label, ruby) {
+  const privateAt = ruby.indexOf("\n  private\n");
+  for (const callback of ["subscribed", "unsubscribed"]) {
+    const definedAt = ruby.indexOf(`\n  def ${callback}()`);
+    if (definedAt < 0 || privateAt < 0 || definedAt < privateAt) {
+      fail(`${label} must define ${callback} below its Ruby private line, so that a client cannot perform it.`);
+    }
+  }
 }
 
 function compileClient(options = {}) {
@@ -938,6 +994,7 @@ function writeInvalidChannelTestFixtures() {
 function materializeRuntimeRailsApp() {
   mkdirSync(runtimeAppDir, { recursive: true });
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
+  copyTree(join(callbacksOutputDir, "app"), join(runtimeAppDir, "app"));
   copyTree(join(outputDir, "test", "generated"), join(runtimeAppDir, "test", "generated"));
 
   writeFile("Gemfile", `source "https://rubygems.org"
@@ -1045,10 +1102,74 @@ class TodosChannelTest < ActionCable::Channel::TestCase
     assert_empty transmissions
   end
 
+  # ActionCable calls subscribed and unsubscribed without a receiver. They are
+  # public in Haxe and private in Ruby (haxe_ruby-fj0j.42), so they are not in
+  # the action list. As public methods a client could perform unsubscribed to
+  # stop its streams while it stays subscribed, or subscribed to run the
+  # subscription code again. ActionCable instruments only the actions it runs.
+  test "refuses a client perform of the lifecycle callbacks" do
+    subscribe list_id: "open"
+
+    assert_equal ["ping"], TodosChannel.action_methods.to_a
+
+    performed = []
+    record = ->(*, payload) { performed << payload[:action].to_s }
+    ActiveSupport::Notifications.subscribed(record, "perform_action.action_cable") do
+      perform :unsubscribed
+      perform :subscribed
+      perform :ping
+    end
+
+    assert_equal ["ping"], performed
+    assert subscription.confirmed?
+    assert_has_stream "todos:open"
+    assert_equal 1, subscription.streams.size
+  end
+
   test "broadcasts typed payload to stream" do
     assert_broadcast_on("todos:open", {"title" => "Typed cable payload", "completed" => false}) do
       TodosChannel.announce("open", "Typed cable payload")
     end
+  end
+end
+`);
+
+  // The rails_channel_callbacks fixture: the lifecycle callbacks still run
+  // when Rails subscribes and unsubscribes, a client cannot perform them, and
+  // the Haxe call on another receiver reaches the private method.
+  writeFile("test/channels/presence_channel_test.rb", `require "test_helper"
+require Rails.root.join("app/channels/presence_channel")
+
+class PresenceChannelTest < ActionCable::Channel::TestCase
+  tests PresenceChannel
+
+  test "runs the private lifecycle callbacks for Rails only" do
+    subscribe
+
+    assert subscription.confirmed?
+    assert_has_stream "presence"
+    assert_equal [{"event" => "joined"}], transmissions
+    assert_equal ["appear"], PresenceChannel.action_methods.to_a
+
+    perform :subscribed
+    perform :unsubscribed
+    perform :appear
+
+    assert_equal [{"event" => "joined"}, {"event" => "appeared"}], transmissions
+    assert_has_stream "presence"
+
+    unsubscribe
+
+    assert_no_streams
+  end
+
+  test "a Haxe call on another receiver reaches the private subscribed" do
+    subscribe
+
+    PresenceChannel.replay(subscription)
+
+    assert_equal [{"event" => "joined"}, {"event" => "joined"}], transmissions
+    assert_raises(NoMethodError) { subscription.subscribed }
   end
 end
 `);
