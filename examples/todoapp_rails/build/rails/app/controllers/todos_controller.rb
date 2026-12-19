@@ -43,7 +43,7 @@ class TodosController < ApplicationController
     year = self.params()[:year]
     label = ((year == nil) ? "all years" : year)
     count = user.todos.count()
-    self.render(plain: (((("Todo report for " + (label || "null")) + ": ") + HXRuby.stringify(count)) + " todos"), status: :ok)
+    self.render(plain: (((("Todo report for " + (label || "null")) + ": ") + count.to_s) + " todos"), status: :ok)
   end
   def file()
     path = self.params()[:path]

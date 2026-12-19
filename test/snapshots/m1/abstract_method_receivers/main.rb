@@ -179,10 +179,10 @@ class Main
       if (i__hx1 > 1)
         break
       end
-      total = (total + Main.logs(("range " + HXRuby.stringify(i__hx1))).push("r").length())
+      total = (total + Main.logs(("range " + i__hx1.to_s)).push("r").length())
     end
     pass = 0
-    while ((Main.logs(("cond " + HXRuby.stringify(pass))).length > 0) && (pass < 2))
+    while ((Main.logs(("cond " + pass.to_s)).length > 0) && (pass < 2))
       pass = (pass + 1)
     end
     closure = ->() { Main.logs("closure").push("c").length() }

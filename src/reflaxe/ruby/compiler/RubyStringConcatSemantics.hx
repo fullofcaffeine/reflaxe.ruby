@@ -19,7 +19,9 @@ import reflaxe.ruby.ast.RubyAST.RubyExpr;
 	- a String that is known to hold a value is used directly;
 	- any other String is printed as `(operand || "null")`, which is plain Ruby
 	  and needs no runtime helper; and
-	- a value of another type goes through the caller's stringify lowering.
+	- a value of another type gets its Haxe text from `stringify`: Ruby `to_s`
+	  for an `Int` that `RubyIntegerProof` proves to hold an Integer, and the
+	  `HXRuby.stringify` helper otherwise.
 
 	"Known to hold a value" is a structural proof only: a literal, the result of
 	a concatenation, a core String-producing call, or a local that is declared
@@ -30,9 +32,14 @@ class RubyStringConcatSemantics {
 	/** Locals proven to hold a String value, by the id of their typed variable. **/
 	static var presentLocals:Map<Int, Bool> = [];
 
-	/** Clears request-local proofs; variable ids are only unique in one compilation. **/
-	public static function reset():Void {
+	/**
+		Clears request-local proofs; variable ids are only unique in one
+		compilation. `portable` selects the profile rule for the result of an
+		extern call (`RubyIntegerProof`).
+	**/
+	public static function reset(portable:Bool):Void {
 		presentLocals = [];
+		RubyIntegerProof.reset(!portable);
 	}
 
 	/** Reports whether `lhs + rhs` is a String concatenation. **/
@@ -49,14 +56,35 @@ class RubyStringConcatSemantics {
 	}
 
 	/**
+		Lowers the Haxe text of `value`, for `Std.string`, an operand of a String
+		concatenation that is not a String, and `Sys.print`/`Sys.println`.
+
+		`helper` builds the `HXRuby.stringify` call, which gives the text of any
+		value. The text of `null` and of an integer literal is known here. An
+		`Int` that `RubyIntegerProof` proves to hold an Integer is `value.to_s`,
+		because Ruby `Integer#to_s` is its Haxe text. Every other value keeps the
+		helper.
+	**/
+	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, helper:RubyExpr->RubyExpr):RubyExpr {
+		return switch (value.expr) {
+			case TConst(TNull): RubyString("null");
+			case TConst(TInt(literal)): RubyString(Std.string(literal));
+			case _ if (RubyIntegerProof.holdsInteger(value)): RubyMember(compile(value), "to_s");
+			case _: helper(compile(value));
+		}
+	}
+
+	/**
 		Records whether the local declared by `statements[index]` always holds a
 		String value.
 
 		A block-scoped local can only be written by the statements that follow its
 		declaration in the same block, closures included. The proof holds when the
-		initial value and every later assigned value are themselves proven.
+		initial value and every later assigned value are themselves proven. An
+		`Int` local gets its proof from `RubyIntegerProof` here too.
 	**/
 	public static function declare(statements:Array<TypedExpr>, index:Int):Void {
+		RubyIntegerProof.declare(statements, index);
 		switch (statements[index].expr) {
 			case TVar(variable, init) if (init != null && isStringType(variable.t) && isPresent(init)):
 				presentLocals.set(variable.id, true);

@@ -53,7 +53,7 @@ class LoopSwitchCases
       else
         nil
       end
-      trail = (trail + HXRuby.stringify(index))
+      trail = (trail + index.to_s)
     end
     return trail
   end

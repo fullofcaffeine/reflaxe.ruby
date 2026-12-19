@@ -499,9 +499,37 @@ Ruby keeps its own text where Ruby owns the value or the call:
   this rule.
 
 The generated Ruby calls `HXRuby.stringify` for each operand that is not a
-`String` (an `Int` can hold `null` in Haxe, so `to_s` is not a safe
-replacement). One conversion is different between the profiles:
+`String`. The one exception is an `Int` that the compiler proves to hold a
+Ruby `Integer`: Ruby `to_s` gives the same text, so the Ruby is `count.to_s`.
+The type `Int` alone is not a proof. An `Int` can hold `null` (Haxe text
+`null`, Ruby `to_s` empty text), and an `Int` that gets a `Dynamic` value can
+hold a `Float` (see [Null And Basic Types](#null-and-basic-types)). Both
+profiles prove these `Int` values:
 
+- An integer literal. The Ruby has its text: `Std.string(42)` is `"42"`.
+- `+`, `-`, `*`, `%`, `&`, `|`, `^`, `<<`, `>>`, `>>>`, unary `-` and `~`,
+  `++`, `--`, and `cond ? a : b`, when each operand is proven. This is also
+  true for `haxe.Int32`. `/` gives a `Float`.
+- `.length` of a `String` or an `Array`.
+- `Std.int`, `Math.floor`, `Math.ceil`, and `Math.round`.
+- A local whose initial value and each later write are proven, also a write
+  in a closure. The counter of `for (i in 0...n)` is such a local when the
+  start of the range is proven.
+
+Parameters (an optional one too), fields, array elements, results of Haxe
+functions, and values that come from `Null<Int>` or `Dynamic` are not proven.
+They keep `HXRuby.stringify`.
+
+Two conversions are different between the profiles:
+
+- The result of an extern method whose declared return type is `Int` (not
+  `Null<Int>` and not a type parameter), such as `Relation.count()`. The
+  extern states the Ruby contract. `ruby_first` trusts it and emits
+  `count.to_s`, as Ruby code does: a Ruby method that returns `nil` gives
+  empty text. `portable` keeps `HXRuby.stringify(count)`, which gives `null`
+  for `nil`, as Haxe does. Only a method result is trusted: a variable of an
+  extern class is not, because a Ruby attribute is often `nil` until it is
+  set.
 - `Array.join` on an `Array<String>`, `Array<Int>`, or `Array<Bool>`: Ruby
   `Array#join` gives the Haxe text for each element that holds a value, so
   `ruby_first` emits `array.join(separator)`. A null element is the one
@@ -515,8 +543,10 @@ replacement). One conversion is different between the profiles:
 The differential fixtures `float_to_string`, `area_num_gaps`,
 `anon_to_string`, `area_map_gaps`, `std_string_values`, and
 `std_string_class_instances` check the Haxe text against the interpreter in
-both profiles. `array_join_null_profile` checks the
-`Array.join` difference.
+both profiles. `int_text_proof` checks the text of proven and unproven
+`Int` values in both profiles. `array_join_null_profile` checks the
+`Array.join` difference, and `int_text_extern_profile` checks the extern
+difference.
 
 ## Why There Is No `metal` Profile
 

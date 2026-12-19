@@ -168,7 +168,7 @@ class Main
     while (g < g1)
       index = g
       g = (g + 1)
-      Main::FilesystemParityAssert.equal(expected.get(index), actual.get(index), (((label || "null") + " byte ") + HXRuby.stringify(index)))
+      Main::FilesystemParityAssert.equal(expected.get(index), actual.get(index), (((label || "null") + " byte ") + index.to_s))
     end
   end
   def self.remove_tree(path)

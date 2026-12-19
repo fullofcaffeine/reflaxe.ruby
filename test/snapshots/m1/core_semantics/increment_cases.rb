@@ -51,14 +51,14 @@ class IncrementCases
       values[step_index__hx3] = (step_previous__hx1 + 1)
       step_previous__hx1
     end
-    puts(HXRuby.stringify(((((("postfix index step: old=" + HXRuby.stringify(old)) + " cursor=") + HXRuby.stringify(cursor)) + " values=") + HXRuby.stringify(values))))
+    puts(HXRuby.stringify(((((("postfix index step: old=" + HXRuby.stringify(old)) + " cursor=") + cursor.to_s) + " values=") + HXRuby.stringify(values))))
     step_index__hx4 = (cursor).tap { cursor = cursor + 1 }
     values[step_index__hx4] = (values[step_index__hx4] - 1)
     now = begin
       step_index__hx5 = (cursor).tap { cursor = cursor + 1 }
       values[step_index__hx5] = (values[step_index__hx5] - 1)
     end
-    puts(HXRuby.stringify(((((("index steps: now=" + HXRuby.stringify(now)) + " cursor=") + HXRuby.stringify(cursor)) + " values=") + HXRuby.stringify(values))))
+    puts(HXRuby.stringify(((((("index steps: now=" + HXRuby.stringify(now)) + " cursor=") + cursor.to_s) + " values=") + HXRuby.stringify(values))))
     IncrementCases.calls = 0
     fh = IncrementCases.box()
     fh.count = (fh.count + 1)
@@ -92,6 +92,6 @@ class IncrementCases
     ratio = 1.5
     before = ratio
     ratio = (ratio + 1)
-    puts(HXRuby.stringify(((((((((((("direct forms: mixed=" + HXRuby.stringify(mixed)) + " local=") + HXRuby.stringify(local)) + " old=") + HXRuby.stringify(old)) + " count=") + HXRuby.stringify(IncrementCases.holder.count)) + " before=") + HXRuby.stringify(before)) + " ratio=") + HXRuby.stringify(ratio))))
+    puts(HXRuby.stringify(((((((((((("direct forms: mixed=" + mixed.to_s) + " local=") + local.to_s) + " old=") + HXRuby.stringify(old)) + " count=") + HXRuby.stringify(IncrementCases.holder.count)) + " before=") + HXRuby.stringify(before)) + " ratio=") + HXRuby.stringify(ratio))))
   end
 end

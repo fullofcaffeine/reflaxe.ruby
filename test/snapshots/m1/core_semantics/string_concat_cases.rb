@@ -34,7 +34,7 @@ class StringConcatCases
     puts(HXRuby.stringify(((((((("other types: " + ("i=" + HXRuby.stringify(count))) + " ") + ("l=" + HXRuby.stringify(list))) + " ") + (StringConcatCases.wrap(nil) || "null")) + " ") + (StringConcatCases.join("a", "b") || "null"))))
     first = "Ruby"
     second = "Hx"
-    puts(HXRuby.stringify(((("present: " + (first + second)) + " ") + ((((((first + " ") + HXRuby.stringify(3)) + " ") + HXRuby.stringify(1.5)) + " ") + "true"))))
+    puts(HXRuby.stringify(((("present: " + (first + second)) + " ") + ((((((first + " ") + "3") + " ") + HXRuby.stringify(1.5)) + " ") + "true"))))
     loose_text = "s"
     loose_one = 1
     loose_two = 2

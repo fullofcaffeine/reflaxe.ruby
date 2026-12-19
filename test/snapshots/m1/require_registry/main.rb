@@ -20,7 +20,7 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
-    puts(HXRuby.stringify(JsonKeys.count("{\"name\":\"ruby\",\"count\":2}")))
+    puts(JsonKeys.count("{\"name\":\"ruby\",\"count\":2}").to_s)
     puts(HXRuby.stringify(Calendar.iso_date(2026, 12, 3)))
   end
 end
