@@ -1075,15 +1075,6 @@
       "snippet": "return withRailsTestAdapter(adapter, () -> RubyRawStatement(renderRailsTestBlock(decl.kind, decl.description, decl.body, adapter)));"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestMethod::RubyRawStatement::2523be7eb4::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileRailsTestMethod",
-      "token": "RubyRawStatement",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "return withRailsTestAdapter(adapter, () -> RubyRawStatement(renderRailsTestBlock(\"test\", railsTestDescription(field), field.expr, adapter)));"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestRequestCall::RubyRawExpr::f9d339effd::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileRailsTestRequestCall",

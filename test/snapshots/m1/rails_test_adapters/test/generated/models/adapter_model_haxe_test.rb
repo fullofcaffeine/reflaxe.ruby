@@ -6,4 +6,11 @@ class AdapterModelHaxeTest < ActiveSupport::TestCase
     assert_equal("typed", "typed")
     assert(true)
   end
+  test "test methods call instance helpers" do
+    assert_equal(4, self.test_twice(2))
+  end
+  private
+  def test_twice(value)
+    return (value * 2)
+  end
 end

@@ -248,6 +248,7 @@ try {
     "}",
     "",
   ].join("\n"), "@:railsTest emits duplicate test/spec file test/generated/models/duplicate_haxe_test.rb");
+  expectTestHelperRules();
 } finally {
   rmSync(outputDir, { force: true, recursive: true });
 }
@@ -296,7 +297,97 @@ function compileGeneratedSources() {
   run("haxe", ["build.hxml"], { cwd: outputDir });
 }
 
-function compileNegative(className, source, expectedError) {
+// The functions of a @:railsTest class that its tests reach become private
+// methods of the Rails test class (RailsTestHelpers, haxe_ruby-5ef1.40).
+// `npm run test:snapshots` owns the emitted text and the Rails lanes run it.
+// This checks the rules around it: a reached use of a variable of the class,
+// or of another test class's helper, is an error at that use (the old output
+// raised NameError or NoMethodError there), and a function that no test
+// reaches is still not emitted, so a class whose unused helper touches a
+// variable compiles as before.
+function expectTestHelperRules() {
+  const header = ["import rails.test.Assert.*;", "import rails.test.Dsl.*;", "import rails.test.ModelTestCase;", ""];
+  compileNegative("StaticVariableInRailsTest", [
+    ...header,
+    '@:railsTest("models/static_variable_haxe_test")',
+    "class StaticVariableInRailsTest extends ModelTestCase {",
+    "\tstatic var calls:Int = 0;",
+    "\tstatic function bump():Int {",
+    "\t\treturn ++calls;",
+    "\t}",
+    "\t@:railsTests",
+    "\tstatic function define():Void {",
+    '\t\ttest("counts calls", () -> equal(1, bump()));',
+    "\t}",
+    "\tstatic function main():Void {}",
+    "}",
+    "",
+  ].join("\n"), ["StaticVariableInRailsTest.hx:9:", "[RHX2026] Static variable StaticVariableInRailsTest.calls has no storage in the generated Rails test."]);
+  compileNegative("InstanceVariableInRailsTest", [
+    ...header,
+    '@:railsTest("models/instance_variable_haxe_test")',
+    "class InstanceVariableInRailsTest extends ModelTestCase {",
+    "\tvar seen:Int;",
+    '\t@:test("stores a value")',
+    "\tpublic function storesValue():Void {",
+    "\t\tseen = 1;",
+    "\t\tequal(1, seen);",
+    "\t}",
+    "\tstatic function main():Void {}",
+    "}",
+    "",
+  ].join("\n"), ["InstanceVariableInRailsTest.hx:10:", "[RHX2026] Instance variable InstanceVariableInRailsTest.seen has no storage"]);
+  compileNegative("HelperOfOtherRailsTest", [
+    ...header,
+    '@:railsTest("models/shared_haxe_test")',
+    "class SharedRailsTest extends ModelTestCase {",
+    "\tpublic static function answer():Int {",
+    "\t\treturn 42;",
+    "\t}",
+    "\t@:railsTests",
+    "\tstatic function define():Void {",
+    '\t\ttest("answers", () -> equal(42, answer()));',
+    "\t}",
+    "}",
+    "",
+    '@:railsTest("models/helper_of_other_haxe_test")',
+    "class HelperOfOtherRailsTest extends ModelTestCase {",
+    "\t@:railsTests",
+    "\tstatic function define():Void {",
+    '\t\ttest("borrows a helper", () -> equal(42, SharedRailsTest.answer()));',
+    "\t}",
+    "\tstatic function main():Void {}",
+    "}",
+    "",
+  ].join("\n"), ["HelperOfOtherRailsTest.hx:20:", "[RHX2027] SharedRailsTest.answer belongs to another @:railsTest class, so HelperOfOtherRailsTest cannot use it."]);
+
+  const accepted = compileFixture("UnusedHelperRailsTest", [
+    ...header,
+    '@:railsTest("models/unused_helper_haxe_test")',
+    "class UnusedHelperRailsTest extends ModelTestCase {",
+    "\tstatic var calls:Int = 0;",
+    "\tstatic function bump():Int {",
+    "\t\treturn ++calls;",
+    "\t}",
+    "\t@:railsTests",
+    "\tstatic function define():Void {",
+    '\t\ttest("needs no helper", () -> truthy(true));',
+    "\t}",
+    "\tstatic function main():Void {}",
+    "}",
+    "",
+  ].join("\n"));
+  if (accepted.result.status !== 0) {
+    process.stdout.write(accepted.output);
+    fail("a @:railsTest class whose unused helper uses a static variable must keep compiling");
+  }
+  const acceptedRuby = readFileSync(join(accepted.rubyOutput, "test", "generated", "models", "unused_helper_haxe_test.rb"), "utf8");
+  if (acceptedRuby.includes("private") || acceptedRuby.includes("def bump")) {
+    fail(`a helper that no test reaches must not be emitted:\n${acceptedRuby}`);
+  }
+}
+
+function compileFixture(className, source) {
   const dir = join(outputDir, "negative", className);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${className}.hx`), source);
@@ -315,9 +406,16 @@ function compileNegative(className, source, expectedError) {
   ].join("\n");
   writeFileSync(join(dir, "build.hxml"), content);
   const result = run("haxe", ["build.hxml"], { cwd: dir, allowFailure: true });
-  const output = `${result.stdout}\n${result.stderr}`;
-  if (result.status === 0 || !output.includes(expectedError)) {
-    fail(`negative compile ${className} did not report ${expectedError}`);
+  return { result, output: `${result.stdout}\n${result.stderr}`, rubyOutput: `${outputDir}/negative-ruby/${className}` };
+}
+
+// `expectedError` is one text, or a list of texts (such as the position and the message) that must all appear.
+function compileNegative(className, source, expectedError) {
+  const { result, output } = compileFixture(className, source);
+  const expected = Array.isArray(expectedError) ? expectedError : [expectedError];
+  if (result.status === 0 || !expected.every((text) => output.includes(text))) {
+    process.stdout.write(output);
+    fail(`negative compile ${className} did not report ${expected.join(" / ")}`);
   }
 }
 

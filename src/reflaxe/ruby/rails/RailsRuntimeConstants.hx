@@ -20,6 +20,9 @@ import reflaxe.helpers.ModuleTypeHelper;
 	   `NameError`, so `requireConstant` reports the use at its Haxe position.
 	   Compile-time APIs such as `Template.of(ViewClass)` are macros: they
 	   consume the class before typing, and no use reaches this check.
+	   Inside its own test file a `@:railsTest` class is the test object,
+	   whose helpers are methods (`RailsTestHelpers`), so that use is not
+	   reported.
 	   The report is a warning in major 1: apps from earlier generators hold
 	   such a use in a `Main` that never runs, and they must keep compiling.
 	   `-D reflaxe_ruby_strict_erased_values` makes it an error.
@@ -62,7 +65,8 @@ class RailsRuntimeConstants {
 		switch (moduleType) {
 			case TClassDecl(ref):
 				var type = ref.get();
-				if (type.isExtern) {
+				// In its own Rails test file a test class is `self` (RailsTestHelpers).
+				if (type.isExtern || RailsTestHelpers.selfOwner(type) != null) {
 					return;
 				}
 				for (artifact in ERASED_ARTIFACTS) {

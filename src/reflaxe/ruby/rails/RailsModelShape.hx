@@ -1,9 +1,11 @@
 package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import reflaxe.data.ClassFuncData;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.naming.RubyNaming;
 
@@ -19,8 +21,9 @@ import reflaxe.ruby.naming.RubyNaming;
 	Rule: text is left out only when Rails behaves the same without it in every
 	app, whatever its configuration. A value that depends on app settings or
 	inflections (`self.table_name`, `optional: false` under
-	`belongs_to_required_by_default`) is kept. The module is pure: it reads
-	typed metadata and returns text, and `RubyCompiler` places that text.
+	`belongs_to_required_by_default`) is kept. The module reads typed
+	metadata and returns text, and `RubyCompiler` places that text. Code
+	that Rails would never run is an error instead (`constructor`).
 **/
 class RailsModelShape {
 	/**
@@ -29,19 +32,53 @@ class RailsModelShape {
 		ActiveRecord owns construction: `Todo.new(title: "x")`, `Todo.new(attrs)`,
 		and a block all reach `ActiveRecord::Core#initialize(attributes = nil)`,
 		and Ruby passes keywords to a method without keyword parameters as one
-		positional Hash. The constructor that Haxe adds (it only calls `super`)
-		therefore needs no Ruby method. Any other constructor body is not
-		emitted either, because ActiveRecord also builds loaded rows without
-		calling `initialize`. That case keeps the forwarding method, and its
-		comment says why the body is missing.
+		positional Hash. The constructor that Haxe adds, or one that only calls
+		`super` with its own arguments, therefore needs no Ruby method.
+
+		Code written in the constructor is an error (RHX2028,
+		haxe_ruby-xq5l.20). ActiveRecord builds a loaded row without calling
+		`initialize`, so no Ruby method could run it for every record. Earlier
+		releases emitted a forwarding `initialize` without the code, which
+		never ran. The error points at the first such statement.
+
+		Haxe also puts the initial value of an instance variable into the
+		constructor (`isInitialValue`). That value is not code that the author
+		wrote there: a literal initial value of a `@:railsColumn` is how its
+		type can be inferred (`ModelMacro.inferUntypedColumnTypes`), and such
+		models compiled before. A constructor with only initial values keeps
+		its old output: the forwarding method, whose comment says that the
+		constructor body is not emitted.
 	**/
 	public static function constructor(field:ClassFuncData):Null<String> {
 		if (RubyMethodFields.onlyForwardsToSuper(field)) {
 			return null;
 		}
+		var statements = switch (unwrapTypedExpr(field.expr).expr) {
+			case TBlock(exprs): exprs;
+			case _: [field.expr];
+		}
+		for (statement in statements) {
+			if (!unwrapTypedExpr(statement).expr.match(TCall({expr: TConst(TSuper)}, _)) && !isInitialValue(statement)) {
+				Context.error(RailsDiagnosticText.modelConstructorBody(field.classType.name), statement.pos);
+			}
+		}
 		return "# ActiveRecord builds model instances itself (loaded rows skip initialize), so the Haxe\n"
 			+ "# constructor body is not emitted; this method only passes the arguments to ActiveRecord.\n"
 			+ "def initialize(*args, **kwargs)\n  args = args + [kwargs] unless kwargs.empty?\n  super(*args)\nend";
+	}
+
+	/**
+		True for the assignment that Haxe adds to a constructor for the
+		initial value of an instance variable: its target has the position of
+		the variable declaration, not of code in the constructor.
+	**/
+	static function isInitialValue(statement:TypedExpr):Bool {
+		return switch (unwrapTypedExpr(statement).expr) {
+			case TBinop(OpAssign, target = {expr: TField({expr: TConst(TThis)}, FInstance(_, _, fieldRef))}, _): var declared = Context.getPosInfos(fieldRef.get()
+					.pos); var assigned = Context.getPosInfos(target.pos); declared.file == assigned.file && declared.min == assigned.min && declared.max == assigned.max;
+			case _:
+				false;
+		}
 	}
 
 	/**

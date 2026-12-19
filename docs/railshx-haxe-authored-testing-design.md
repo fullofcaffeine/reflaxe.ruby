@@ -295,7 +295,34 @@ class TodoTest extends ModelTestCase {
 ```
 
 Helper methods in `@:railsTest` classes are not tests unless explicitly marked
-with `@:test`; this keeps ordinary helper extraction safe.
+with `@:test`; this keeps ordinary helper extraction safe. A test may call a
+function of its class, static from a `@:railsTests` block or also instance
+from a `@:test` method. RailsHx emits each function that a test reaches as a
+private method below the tests, the place where a hand-written Rails test
+keeps its helpers, and calls it as `self.create_user(...)`:
+
+```ruby
+class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
+  test "signed-in users can view their board" do
+    user = self.create_user("Haxe Request User", "request-viewer@example.test", "member")
+    # ...
+  end
+  private
+  def create_user(name, email, role)
+    return User.create(name: name, email: email, role: role, password: "password123", password_confirmation: "password123")
+  end
+end
+```
+
+Minitest runs only public `test_*` methods, so a helper is never a test,
+whatever its name. In an RSpec file the helper is a method of the `describe`
+block. A helper uses the adapter of its file, so an assertion in it emits
+`assert_*` or `expect(...)`. Limits, each a compile error at the use: the
+generated class has no variables, so a test cannot use a variable of its class
+(RHX2026: use a local, a `static inline final` constant, or a function), and a
+helper of another `@:railsTest` class is a private method of that class
+(RHX2027). Earlier releases emitted no helper, so such a call raised
+NameError when the test ran (`haxe_ruby-5ef1.40`).
 
 The Haxe API should prefer Rails-shaped concepts but typed RailsHx refs:
 

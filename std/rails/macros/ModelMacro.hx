@@ -859,6 +859,10 @@ class ModelMacro {
 		}
 	}
 
+	// `after_initialize` runs for a new record and for a loaded row, so it is
+	// where code from a model constructor belongs: RailsHx refuses a
+	// constructor body (RHX2028). It has no shorthand metadata; write
+	// @:railsCallback("after_initialize").
 	static final callbackRubyNames = [
 		"before_validation",
 		"after_validation",
@@ -871,7 +875,8 @@ class ModelMacro {
 		"before_destroy",
 		"after_destroy",
 		"after_commit",
-		"after_rollback"
+		"after_rollback",
+		"after_initialize"
 	];
 
 	static function callbackRubyName(meta:MetadataEntry):String {

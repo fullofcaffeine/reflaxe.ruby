@@ -53,7 +53,9 @@ snapshot-backed steps.
 | `@:railsRoutes` marker walk, route file text, route manifest, and the duplicate route-file check | Existing `rails.RailsRoutesCompiler`, which calls `RailsRoutesExtractor`, `RailsRoutesEmitter`, and `RailsRouteManifest`; `RubyCompiler` calls `reset` and `prepare` and keeps the owned-file writes | `test:routes-dsl`, `test:routes-generator`, the `rails_routes_dsl` snapshot, `test:todoapp-rails`, route parity dogfood |
 | Migration options, typed operations, table and column checks, Ruby lines, and cross-migration order checks | Existing `rails.RailsMigrationsCompiler`; `RubyCompiler` calls `reset` and `prepare` and keeps the owned-file write | `test:migration-generator`, `test:migration-parser`, generated migration snapshots, `test:todoapp-rails`, and real Rails rollback |
 | Migration rollback policy | Existing `rails.RailsMigrationSafety`, called by `RailsMigrationsCompiler` | `test:migration-rollback-safety`, `test:migration-generator`, generated migration snapshots, and real Rails rollback |
-| Rails tests DSL lowering | `rails.RailsTestsCompiler` | `test:template-test-generator`, generated Rails test snapshots, negative DSL diagnostics |
+| Rails tests DSL: the `@:railsTests` host, `@:test` methods, and their checks | Existing `rails.RailsTestDeclarations`; `RubyCompiler` lowers the bodies it returns | `test:template-test-generator`, generated Rails test snapshots, negative DSL diagnostics |
+| Rails test helpers: the functions that the tests reach, the class as `self` in its own file, and the variable and other-class checks | Existing `rails.RailsTestHelpers`; `RubyCompiler` compiles the helpers it returns as private instance methods and asks it for the constant of the test class | `test:template-test-generator` (RHX2026, RHX2027, an unreached helper), the `todoapp_rails` and `rails_test_adapters` snapshots, `test:rails-integration` and `test:scaffold-cli` with `REQUIRE_RAILS=1` |
+| Rails test body lowering | `rails.RailsTestsCompiler` | Generated Rails test snapshots and the Rails test lanes |
 | DeviseHx companion behavior | Generic companion/metadata registry consumed by Rails modules | DeviseHx core/controller tests, todoapp auth browser tests, strict current-required diagnostics |
 
 ## Extraction Order
@@ -186,6 +188,16 @@ and the generated routes, manifest, and diagnostics are byte-identical.
 - The root no longer imports `RailsRouteDecl`, `RailsRouteTarget`,
   `RailsRouteManifest`, `RailsRoutesExtractor`, or `RailsRoutesEmitter`. The
   guard rejects their return.
+
+The Rails test slice moves the reading of `@:railsTest` declarations into
+`RailsTestDeclarations`: the `@:railsTests` host, the `@:test` methods, and
+the description checks. The function text and the diagnostics are unchanged,
+and the root lowers the bodies that the service returns. The same slice adds
+`RailsTestHelpers` (haxe_ruby-5ef1.40): the functions that the tests reach
+become private methods of the generated test class, and the root asks the
+service for the constant of the test class, which is `self` in its own file.
+Eight functions and the `RailsTestDecl` typedef left the root, and the
+ceilings moved down.
 
 The shared-helper slice removes the private copies that the routes slice
 would otherwise have added again. `compiler.RubyMetadataLiterals` holds
@@ -322,8 +334,8 @@ Run `npm run test:ruby-compiler-decomposition` to enforce the extraction
 boundary. The guard requires the documented service modules and typed root
 delegation, rejects any Rails service dependency back on `RubyCompiler`, blocks
 reintroduction of moved helpers, and caps both root lines and root function
-count at the post-extraction values. The current exact ceilings are 8,984
-lines and 543 functions. The same guard enforces the one-way, no-raw/no-printer
+count at the post-extraction values. The current exact ceilings are 8,816
+lines and 535 functions. The same guard enforces the one-way, no-raw/no-printer
 contracts for target-neutral `RubyReferenceLowering` and Rails-owned
 `RailsActiveRecordResultLowering`. Those ceilings should
 move downward as later slices land; raising them requires an explicit reviewed
@@ -364,6 +376,7 @@ contract of each new module and blocks every moved function from the root.
 | Block text printing moved to `RubyASTPrinter` | 9,008 | 546 |
 | Concern class methods and dynamic-method accessors (`RubyDynamicMethods`) | 8,988 | 543 |
 | Int text proof (`RubyIntegerProof`) | 8,984 | 543 |
+| Test declarations and helpers (`RailsTestDeclarations`, `RailsTestHelpers`) with the Int text proof | 8,816 | 535 |
 
 The guard also rejects a private copy of a shared helper in any Rails
 service, and it requires the shared helpers to stay pure: no diagnostics, no

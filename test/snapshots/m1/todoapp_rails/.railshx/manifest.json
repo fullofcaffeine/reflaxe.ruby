@@ -183,7 +183,7 @@
     {
       "output": "test/generated/controllers/todos_haxe_request_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "02e0fbb676e4ea634f6aa42ee51fd492f29cf2e64d920012aed0e3f12ca63405",
+      "sha256": "b08b893d53bb531c4516494c12611edf31d72fb428375fda3870a99ac2cb5805",
       "kind": "rails_test"
     },
     {
