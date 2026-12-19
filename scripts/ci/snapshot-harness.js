@@ -576,6 +576,16 @@ const cases = [
     files: ["app/controllers/reports_controller.rb", "app/lib/railshx/generated/support/report_labels.rb"],
   },
   {
+    // A channel whose public Haxe lifecycle callbacks `subscribed` and
+    // `unsubscribed` (also one named with `@:native`) are below the Ruby
+    // `private` line, so a client cannot perform them (haxe_ruby-fj0j.42),
+    // and the `__send__` call of a static method. test:action-cable runs it in Rails.
+    name: "rails_channel_callbacks",
+    sourceRoot: "test/fixtures/rails_channel_callbacks/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/channels/presence_channel.rb"],
+  },
+  {
     name: "todoapp_rails",
     // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
     defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters"],
