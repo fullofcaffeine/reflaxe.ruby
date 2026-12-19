@@ -430,9 +430,9 @@ class Main
       end
       i = (i + 1)
     end
-    puts(HXRuby.stringify(seen.join(";")))
+    puts(seen.join(";"))
     later.each { |g__hx5| puts(HXRuby.stringify(g__hx5.call())) }
-    puts(HXRuby.stringify(("value " + HXRuby.stringify(begin
+    puts(("value " + HXRuby.stringify(begin
       g__hx6 = Main.make_array(3)
       if (g__hx6.length == 3)
         y__hx3 = g__hx6[1]
@@ -440,7 +440,7 @@ class Main
       else
         -1
       end
-    end))))
+    end)))
     sum = (begin
       g__hx7 = Main.make_point(4)
       a__hx17 = HXRuby.reflect_field(g__hx7, "x")
@@ -466,13 +466,13 @@ class Main
     g__hx9 = Main.make_array(1)
     if (g__hx9.length == 1)
       x__hx6 = g__hx9[0]
-      puts(HXRuby.stringify(("inner x " + HXRuby.stringify(x__hx6))))
+      puts(("inner x " + HXRuby.stringify(x__hx6)))
     else
       nil
     end
     g__hx10 = Main.make_point(7)
     x__hx7 = HXRuby.reflect_field(g__hx10, "x")
-    puts(HXRuby.stringify(("inner field x " + HXRuby.stringify(x__hx7))))
-    puts(HXRuby.stringify(("outer x " + x__hx5.to_s)))
+    puts(("inner field x " + HXRuby.stringify(x__hx7)))
+    puts(("outer x " + x__hx5.to_s))
   end
 end

@@ -234,6 +234,25 @@ const cases = [
     files: ["main.rb"],
   },
   {
+    // The text of a String in Sys.println, Sys.print, trace, and Std.string
+    // (docs/profiles.md, "Text Of Values"): a String that
+    // RubyStringConcatSemantics proves to hold a value prints as it is, also
+    // in the trace shell (haxe/log.rb); a String that can be null and a
+    // Dynamic value keep HXRuby.stringify. ruby_first prints with `puts`, and
+    // portable with `print(text, "\n")` unless the text cannot end in a
+    // newline. The source is the differential fixture, so the interpreter
+    // checks the same program in both profiles.
+    name: "println_string_text_ruby_first",
+    sourceRoot: "test/differential/println_string_text",
+    files: ["main.rb", "haxe/log.rb"],
+  },
+  {
+    name: "println_string_text_portable",
+    sourceRoot: "test/differential/println_string_text",
+    defines: ["reflaxe_ruby_profile=portable"],
+    files: ["main.rb", "haxe/log.rb"],
+  },
+  {
     // Generated shape of the std classes whose behavior test:runtime-parity
     // checks: the mutable-String StringBuf, the Sys method bodies behind
     // function values, and the linear EReg.split/map scan.
@@ -518,7 +537,6 @@ const cases = [
 	    defines: ["reflaxe_ruby_rails"],
 	    files: [
 	      "app/lib/railshx/generated/main.rb",
-	      "app/lib/railshx/runtime/hxruby/core.rb",
 	      "app/views/components/_card.html.erb",
 	      "app/views/components/show.html.erb",
 	      "run.rb",

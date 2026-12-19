@@ -17,17 +17,17 @@ class Main
   def self.main()
     total = 7
     if (total > 5)
-      puts(HXRuby.stringify("big"))
+      puts("big")
     else
-      puts(HXRuby.stringify("small"))
+      puts("small")
     end
     i = 0
     while (i < 2)
-      puts(HXRuby.stringify("loop"))
+      puts("loop")
       i = (i + 1)
     end
     puts(HXRuby.stringify([1, 2, 3]))
     puts(HXRuby.stringify({"name" => "ruby", "count" => 3}))
-    puts(HXRuby.stringify("done"))
+    puts("done")
   end
 end

@@ -15,7 +15,7 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
-    puts(HXRuby.stringify(((("sqrt=" + HXRuby.stringify(Integer.sqrt(16))) + " ") + HXRuby.stringify(Integer.sqrt(10)))))
-    puts(HXRuby.stringify(("missing=" + HXRuby.stringify(Integer.try_convert("seven")))))
+    puts(((("sqrt=" + HXRuby.stringify(Integer.sqrt(16))) + " ") + HXRuby.stringify(Integer.sqrt(10))))
+    puts(("missing=" + HXRuby.stringify(Integer.try_convert("seven"))))
   end
 end

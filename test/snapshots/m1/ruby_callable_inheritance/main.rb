@@ -47,10 +47,10 @@ class Main
       positional = 15
       positional
     end) { |value| ("positional:" + HXRuby.stringify(value)) }))
-    puts(HXRuby.stringify(("positional-evaluations:" + HXRuby.stringify(WorkerFactory.positional_evaluations))))
+    puts(("positional-evaluations:" + HXRuby.stringify(WorkerFactory.positional_evaluations)))
     effectful_plain = WorkerFactory.make().method(:plain)
     puts(HXRuby.stringify(effectful_plain.call(8)))
-    puts(HXRuby.stringify(("plain-factory-count:" + HXRuby.stringify(WorkerFactory.created))))
+    puts(("plain-factory-count:" + HXRuby.stringify(WorkerFactory.created)))
     effectful_block = begin
       # Evaluate the method-value receiver once at capture, matching Haxe expression semantics.
       callable_receiver = WorkerFactory.make()
@@ -61,7 +61,7 @@ class Main
       end
     end
     puts(HXRuby.stringify(effectful_block.call(8, ->(value) { ("effectful:" + HXRuby.stringify(value)) })))
-    puts(HXRuby.stringify(("factory-count:" + HXRuby.stringify(WorkerFactory.created))))
+    puts(("factory-count:" + HXRuby.stringify(WorkerFactory.created)))
     native_child = NativeBlockChild.new()
     puts(HXRuby.stringify(native_child.transform!(9) { |value| ("direct-native:" + HXRuby.stringify(value)) }))
     native_value = ->(*haxe_args) do
@@ -75,7 +75,7 @@ class Main
       keyword_options = haxe_args.delete_at(0)
       StaticCallables.label(prefix: keyword_options["prefix"], **(keyword_options.key?("suffix") ? {suffix: keyword_options["suffix"]} : {}))
     end
-    puts(HXRuby.stringify(("static-keyword:" + (static_keyword.call({"prefix" => "one"}) || "null"))))
+    puts(("static-keyword:" + (static_keyword.call({"prefix" => "one"}) || "null")))
     optional_block = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
       callable_block = ((haxe_args.length() > 1) ? haxe_args.pop() : nil)

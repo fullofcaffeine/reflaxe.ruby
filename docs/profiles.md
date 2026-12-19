@@ -520,6 +520,30 @@ Parameters (an optional one too), fields, array elements, results of Haxe
 functions, and values that come from `Null<Int>` or `Dynamic` are not proven.
 They keep `HXRuby.stringify`.
 
+A `String` that the compiler proves to hold a value is its own text.
+`Std.string`, `Sys.print`, `Sys.println`, and `trace` use it as it is:
+`Sys.println("Hi")` is `puts("Hi")`, and `Sys.println(name + "!")` is
+`puts((name + "!"))`. `HXRuby.stringify` returns a Ruby String unchanged, so
+the output is the same. Both profiles prove these `String` values:
+
+- A literal, also an empty or a multi-line one.
+- A concatenation (`+` and `+=`).
+- The result of a `String` method, `StringTools`, `Array.join`, `Std.string`,
+  `String.fromCharCode`, and `haxe.Log.formatOutput` (the text that `trace`
+  prints).
+- `cond ? a : b`, when each branch is proven.
+- An unchecked `cast` of a proven value to `String` or `Dynamic`, such as the
+  argument of the inline `ruby.Prelude.puts`.
+- A local whose initial value and each later write are proven, also a write
+  in a closure.
+
+A `String` that can be null (a parameter, a field, `Null<String>`, an array or
+map read, the result of a Haxe function) keeps `HXRuby.stringify`, so null
+prints `null`. `Std.string` never gives null: a `toString` that returns null
+gives the text `null`, as on the interpreter. The newline rule of
+`Sys.println` does not change (see
+[Text Output And Trimming](#text-output-and-trimming)).
+
 Two conversions are different between the profiles:
 
 - The result of an extern method whose declared return type is `Int` (not
@@ -544,7 +568,8 @@ The differential fixtures `float_to_string`, `area_num_gaps`,
 `anon_to_string`, `area_map_gaps`, `std_string_values`, and
 `std_string_class_instances` check the Haxe text against the interpreter in
 both profiles. `int_text_proof` checks the text of proven and unproven
-`Int` values in both profiles. `array_join_null_profile` checks the
+`Int` values in both profiles, and `println_string_text` does the same for
+`String` values. `array_join_null_profile` checks the
 `Array.join` difference, and `int_text_extern_profile` checks the extern
 difference.
 

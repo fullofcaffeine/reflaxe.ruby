@@ -6,7 +6,6 @@ if __FILE__ == $PROGRAM_NAME && caller.empty?
   require_relative "run"
   return
 end
-require_relative "hxruby/core"
 class Main
   def self.__hx_name()
     "Main"
@@ -15,7 +14,7 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
-    puts(HXRuby.stringify(((("sqrt=" + Integer.sqrt(16).to_s) + " ") + Integer.sqrt(10).to_s)))
-    puts(HXRuby.stringify(("missing=" + Integer.try_convert("seven").to_s)))
+    puts(((("sqrt=" + Integer.sqrt(16).to_s) + " ") + Integer.sqrt(10).to_s))
+    puts(("missing=" + Integer.try_convert("seven").to_s))
   end
 end

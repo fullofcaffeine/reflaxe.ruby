@@ -25,7 +25,7 @@ class HygieneCases
       escaped_html__hx2 = "<'>".to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;")
       ((!with_quotes) ? escaped_html__hx2.gsub("\"", "&quot;").gsub("'", "&#039;") : escaped_html__hx2)
     end)
-    puts(HXRuby.stringify(((((((((("html escape: out=" + out) + " escapedHtml=") + escaped_html) + " escaped=") + escaped) + " plain=") + plain) + " chosen=") + chosen)))
-    puts(HXRuby.stringify(((("leading-dot float: " + HXRuby.stringify(HygieneCases.half(3))) + " ") + HXRuby.stringify((HygieneCases.half(1) + 5.0)))))
+    puts(((((((((("html escape: out=" + out) + " escapedHtml=") + escaped_html) + " escaped=") + escaped) + " plain=") + plain) + " chosen=") + chosen))
+    puts(((("leading-dot float: " + HXRuby.stringify(HygieneCases.half(3))) + " ") + HXRuby.stringify((HygieneCases.half(1) + 5.0))))
   end
 end

@@ -23,7 +23,7 @@ module Haxe
     end
     def self.trace(v, infos = nil)
       str = Haxe::Log.format_output(v, infos)
-      puts(HXRuby.stringify(str))
+      puts(str)
     end
     def self.__hx_dynamic_trace_value()
       return @__hx_dynamic_trace if instance_variable_defined?(:@__hx_dynamic_trace)

@@ -248,6 +248,8 @@ for (const expected of [
   "public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr):RubyExpr",
   "public static function declare(statements:Array<TypedExpr>, index:Int):Void",
   'RubyBinary("||", compile(expr), RubyString("null"))',
+  // A String that holds a value is its own text: no HXRuby.stringify call.
+  "case _ if (isPresent(value)): compile(value);",
 ]) {
   if (!stringConcatSemantics.includes(expected)) fail(`RubyStringConcatSemantics is missing owned concatenation contract: ${expected}`);
 }

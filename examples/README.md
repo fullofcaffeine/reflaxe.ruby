@@ -132,5 +132,7 @@ These do not use Rails.
 
 - A small program still emits the `hxruby` runtime and Haxe standard-library
   files. `hello_world` is one `puts` and emits about 50 Ruby files.
-- Printing goes through `HXRuby.stringify`, so the output is
-  `puts(HXRuby.stringify("..."))`, not a bare `puts "..."`.
+- Printing a value that can be null, or that is not a `String`, goes through
+  `HXRuby.stringify` to give the Haxe text (`null`, `1.5`, `[1,2]`). A
+  `String` that the compiler proves to hold a value prints as it is:
+  `puts("...")`.

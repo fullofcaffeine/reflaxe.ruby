@@ -1,5 +1,7 @@
 // Sys.println of text that ends in a newline, and StringTools.trim/ltrim/rtrim next to NUL (bead haxe_ruby-d4ue.5). The portable profile matches the interpreter. ruby_first keeps Ruby
 // puts and strip/lstrip/rstrip, which differ in these cases: an intentional difference, see docs/profiles.md "Text Output And Trimming".
+// The proven Strings (bead haxe_ruby-xq5l.25: a literal, a local, a concatenation, Std.string) print without HXRuby.stringify and keep the
+// same newline rule.
 class Main {
 	static function t(name:String, f:Void->Void) {
 		try {
@@ -33,6 +35,17 @@ class Main {
 			Sys.println(null);
 			Sys.print("no newline");
 			Sys.print("\n");
+		});
+		t("proven", () -> {
+			var local = "local\n";
+			Sys.println(local);
+			Sys.println("multi\nline\n");
+			Sys.println(local + "tail\n");
+			Sys.println(Std.string("std\n"));
+			Sys.println(StringTools.trim(" x ") + "\n");
+			Sys.println(local.length > 0 ? "yes\n" : "no");
+			Sys.println("ünï\n");
+			Sys.println("last");
 		});
 		t("trim", () -> {
 			p(codes(StringTools.trim(s("x\x00"))));
