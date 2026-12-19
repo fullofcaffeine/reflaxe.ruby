@@ -529,9 +529,10 @@ class RubyReflectionReach {
 
 	/**
 		The required fields of a structure type, or null when the type is not a
-		plain structure. A field read of a structure is `HXRuby.reflect_field`,
-		which needs the metadata when the value is an object; it can be one
-		only if a created class has every required field.
+		plain structure. A field read of a structure is `HXRuby.reflect_field`
+		(or a Hash index, see RubyStructureFieldAccess), which needs the
+		metadata when the value is an object; it can be one only if a created
+		class has every required field.
 	**/
 	static function requiredFields(type:Type):Null<Array<String>> {
 		return switch (TypeTools.follow(type)) {

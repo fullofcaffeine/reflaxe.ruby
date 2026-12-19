@@ -67,6 +67,7 @@ import reflaxe.ruby.compiler.RubyOutputLayout;
 import reflaxe.ruby.compiler.RubyTypeShells;
 import reflaxe.ruby.compiler.RubyPrivateFields;
 import reflaxe.ruby.compiler.RubyStaticInitOrder;
+import reflaxe.ruby.compiler.RubyStructureFieldAccess;
 import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
@@ -255,6 +256,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyStaticInitOrder.reset(moduleTypes);
 		RailsRuntimeConstants.reset(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
+		RubyStructureFieldAccess.useTypes(moduleTypes);
 		reflaxe.ruby.compiler.RubyReflectionReach.analyze(moduleTypes, buildContext.railsMode);
 		return moduleTypes;
 	}
@@ -2440,10 +2442,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyCall(compileExpr(target), dynamicMethodFieldValueName(access), []);
 			case TField(target, access) if (methodFieldValueName(access) != null):
 				compileRubyInstanceMethodValue(target, access, expr.t, expr.pos);
-			case TField(target, access) if (isReflectiveFieldAccess(target, access)):
-				hxrubyCall(RubyRuntimeHelper.ReflectField, [compileExpr(target), RubyString(fieldAccessRawName(access))]);
-			case TField(target, FAnon(fieldRef)):
-				hxrubyCall(RubyRuntimeHelper.ReflectField, [compileExpr(target), RubyString(fieldRef.get().name)]);
+			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
+				RubyPlaceLowering.read(compilePlace(expr), hxrubyCall);
 			case TField(target, access) if (RubyPrivateFields.readNeedsSend(access)):
 				RubyPlaceLowering.read(SendPlace(compileExpr(target), fieldAccessName(access)), hxrubyCall);
 			case TField(target, access):
@@ -2496,10 +2496,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (expr.expr) {
 			case TLocal(v): NativePlace(RubyLocal(isCapturedSelfAlias(v) ? "self" : localName(v)));
 			case TArray(target, index): NativePlace(reflaxe.ruby.compiler.RubyArrayIndexLowering.write(target, index, compileExpr, hxrubyRaisingCall));
-			// An anonymous structure is a Ruby Hash, so its fields are written the way
-			// they are read: through the hxruby field helpers, never `target.name = v`.
+			// Reads and writes of a structure or Dynamic field share this place: a Hash index or the hxruby field
+			// helpers (RubyStructureFieldAccess), never `target.name = v`.
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
-				ReflectivePlace(compileExpr(target), fieldAccessRawName(access));
+				RubyStructureFieldAccess.place(target, access, compileExpr(target));
 			case TField(target, access) if (RubyPrivateFields.writeNeedsSend(access)): SendPlace(compileExpr(target), fieldAccessName(access));
 			case TField(target, access): NativePlace(RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access)));
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compilePlace(inner);

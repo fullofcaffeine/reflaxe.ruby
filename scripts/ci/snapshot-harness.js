@@ -217,6 +217,27 @@ const cases = [
     ],
   },
   {
+    // Structure field reads and writes (RubyStructureFieldAccess, docs/profiles.md
+    // "Fields Of A Structure"). By default every structure field is
+    // `HXRuby.reflect_field`/`HXRuby.set_field`, which also find the Symbol
+    // keys of a Hash from Ruby code. The source is the differential fixture,
+    // so the same program is also run against the Haxe interpreter.
+    name: "typedef_field_reads",
+    sourceRoot: "test/differential/typedef_field_reads",
+    files: ["main.rb"],
+  },
+  {
+    // The same program with the opt-in define: a structure that only an object
+    // literal can make is a String-key Hash index (`draft["title"]`, also after
+    // an enum pattern binds it); a structure that a class instance, a class
+    // value, a runtime key-value entry, or a Dynamic value can be keeps the
+    // helpers. The differential lane runs the fixture with the define too.
+    name: "typedef_field_reads_string_keys",
+    sourceRoot: "test/differential/typedef_field_reads",
+    defines: ["reflaxe_ruby_string_key_structures"],
+    files: ["main.rb"],
+  },
+  {
     // Static initialization order (RubyStaticInitOrder). The source is the
     // differential fixture, so the same program is also run against the Haxe
     // interpreter. Pinned shapes: a typed require, initializers moved below

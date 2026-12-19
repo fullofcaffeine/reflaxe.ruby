@@ -14,7 +14,11 @@
 // - every file in examples/ruby_interop/negative fails to compile with the
 //   error that the file names;
 // - the implicit String <-> ruby.Symbol conversions (haxe_ruby-jlqg.71) reach
-//   Ruby as the declared class (test/fixtures/ruby_interop/implicit_symbol).
+//   Ruby as the declared class (test/fixtures/ruby_interop/implicit_symbol);
+// - a Ruby caller that passes a Symbol-key Hash to a generated method that
+//   takes a structure reads its fields by default, and reads them as absent
+//   under -D reflaxe_ruby_string_key_structures (haxe_ruby-d4ue.7,
+//   test/fixtures/ruby_interop/structure_keys).
 
 const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -29,6 +33,8 @@ const negativeOutputRoot = join(root, "test", ".generated", "ruby_interop_negati
 // stays a short teaching file.
 const implicitSymbolFixtureDir = join(root, "test", "fixtures", "ruby_interop", "implicit_symbol");
 const implicitSymbolOutputDir = join(root, "test", ".generated", "ruby_interop_implicit_symbol");
+const structureKeysFixtureDir = join(root, "test", "fixtures", "ruby_interop", "structure_keys");
+const structureKeysDefine = "reflaxe_ruby_string_key_structures";
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {
@@ -132,8 +138,9 @@ const negativeCount = checkNegativeFixtures({
 });
 
 checkImplicitSymbolConversions();
+checkStructureKeys();
 
-console.log(`[ruby-interop] OK (example run, ${negativeCount} negative fixtures, implicit Symbol fixture)`);
+console.log(`[ruby-interop] OK (example run, ${negativeCount} negative fixtures, implicit Symbol fixture, structure key fixture in both modes)`);
 
 // Generated shape and runtime result must both hold: the shape shows the direct
 // Ruby lowering (no helper call), and the Ruby run shows which class arrived.
@@ -174,12 +181,62 @@ function checkImplicitSymbolConversions() {
   }
 }
 
-function compileOnce(classPath, targetDir, mainClass) {
+// The default contract of a structure that Ruby code passes in: the field
+// helpers also find Symbol keys, and a field of nil reads as null. The define
+// trades that for direct String-key indexing. Each mode is checked by its
+// generated shape (so the fixture keeps a structure that the define indexes)
+// and by a Ruby run against its own expected stdout.
+function checkStructureKeys() {
+  const modes = [
+    {
+      label: "default",
+      defines: [],
+      expectedFile: "expected.stdout",
+      shapes: [/HXRuby\.reflect_field\(draft, "title"\)/, /HXRuby\.set_field\(draft, "priority", /],
+      forbidden: [/draft\["/],
+    },
+    {
+      label: structureKeysDefine,
+      defines: [structureKeysDefine],
+      expectedFile: "expected_string_keys.stdout",
+      shapes: [/draft\["title"\]/, /draft\["priority"\] = \(draft\["priority"\] \+ 1\)/],
+      forbidden: [/HXRuby\.reflect_field\(draft/, /HXRuby\.set_field\(draft/],
+    },
+  ];
+  for (const mode of modes) {
+    const outputDir = join(root, "test", ".generated", `ruby_interop_structure_keys_${mode.defines.length === 0 ? "default" : "string_keys"}`);
+    rmSync(outputDir, { force: true, recursive: true });
+    const result = compileOnce(structureKeysFixtureDir, outputDir, "Main", mode.defines);
+    if (result.status !== 0) {
+      reportHaxeFailure(result);
+      fail(`Unable to compile the ruby_interop structure_keys fixture (${mode.label}).`);
+    }
+    const fixtureRuby = readFileSync(join(outputDir, "structure_keys.rb"), "utf8");
+    for (const shape of mode.shapes) {
+      if (!shape.test(fixtureRuby)) fail(`Expected structure field shape missing (${mode.label}): ${shape}`);
+    }
+    for (const shape of mode.forbidden) {
+      if (shape.test(fixtureRuby)) fail(`Unexpected structure field shape (${mode.label}): ${shape}`);
+    }
+    cpSync(join(structureKeysFixtureDir, "support"), join(outputDir, "support"), { recursive: true });
+    const actual = run("ruby", [join(outputDir, "run.rb")]).stdout;
+    const expected = readFileSync(join(structureKeysFixtureDir, mode.expectedFile), "utf8");
+    if (actual !== expected) {
+      console.error(`ruby_interop structure_keys stdout mismatch (${mode.label})`);
+      console.error(`expected: ${JSON.stringify(expected)}`);
+      console.error(`actual:   ${JSON.stringify(actual)}`);
+      process.exit(1);
+    }
+  }
+}
+
+function compileOnce(classPath, targetDir, mainClass, defines = []) {
   return run("haxe", [
     "-D",
     `ruby_output=${targetDir}`,
     "-D",
     "reflaxe_runtime",
+    ...defines.flatMap((define) => ["-D", define]),
     "-cp",
     join(root, "src"),
     "-cp",

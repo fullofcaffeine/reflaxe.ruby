@@ -142,9 +142,9 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    schedule both no later than February 2027. Qualify the next Rails line
    (`9rea.3`).
 10. **Runtime and std `haxe_ruby-d4ue` (P2).** Character loops over non-ASCII
-    text (`d4ue.3`) and hot-path scaffolding (`d4ue.4`) are done. Next: typed
-    typedef reads (`d4ue.7`), position reads outside character loops
-    (`d4ue.11`).
+    text (`d4ue.3`), hot-path scaffolding (`d4ue.4`) and opt-in direct reads of
+    literal-only structure fields (`d4ue.7`) are done. Next: position reads
+    outside character loops (`d4ue.11`).
 11. **Migration adoption `haxe_ruby-w7fn` (P2).** Digest-bound ownership
     transfer with journal recovery (`zsf.8`) and the compiler drift, clean,
     and stale-deletion stop for transferred migrations (`w7fn.2`) are done.
