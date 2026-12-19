@@ -8,6 +8,7 @@ import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypedExprTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.compiler.RubyLocalNames.LocalNameScope;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 
 /**
@@ -15,12 +16,13 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 	dependency stays one-way.
 
 	- `localName` names a Haxe local in the method being lowered.
-	- `allocate` names a new local in the method being lowered.
+	- `names` is the local name scope of that method; the block parameters
+	  are named in it by the rules of `RubyLocalNames.blockParameter`.
 	- `statements` lowers a statement list.
 **/
 typedef RubyStringLoopLowerer = {
 	var localName:TVar->String;
-	var allocate:String->String;
+	var names:Void->LocalNameScope;
 	var statements:Array<TypedExpr>->Array<RubyStatement>;
 }
 
@@ -98,8 +100,9 @@ private typedef CharacterRead = {
 	- The body must not name the counter or the length copy. Haxe makes both,
 	  so a body cannot name them; the check keeps a hand-written loop of the
 	  same shape correct.
-	- `break`, `next`, `return`, and the scope of a block parameter or a local
-	  follow the Array rules of `RubyArrayLoopLowering`.
+	- `break`, `next`, `return`, the scope of a block parameter or a local,
+	  and the names of the block parameters follow the Array rules of
+	  `RubyArrayLoopLowering`.
 	- A `null` text raises `NoMethodError` in both forms; only the method
 	  named in the message changes (`each_char` in place of `length`).
 
@@ -118,8 +121,9 @@ class RubyStringLoopLowering {
 	}
 
 	/** Bundles the compiler entry points; see `RubyStringLoopLowerer`. **/
-	public static function lowerer(localName:TVar->String, allocate:String->String, statements:Array<TypedExpr>->Array<RubyStatement>):RubyStringLoopLowerer {
-		return {localName: localName, allocate: allocate, statements: statements};
+	public static function lowerer(localName:TVar->String, names:Void->LocalNameScope,
+			statements:Array<TypedExpr>->Array<RubyStatement>):RubyStringLoopLowerer {
+		return {localName: localName, names: names, statements: statements};
 	}
 
 	/**
@@ -137,22 +141,25 @@ class RubyStringLoopLowering {
 		}
 		var text = RubyLocal(lowerer.localName(loop.text));
 		var body = loop.rest;
-		var name:String;
-		if (loop.character != null) {
-			// The declaration is not lowered, so record the facts that statement lowering records for it.
-			RubyStringConcatSemantics.declare(body, 0);
-			RubyDynamicValueSemantics.declare(body[0]);
-			name = lowerer.localName(loop.character);
-			body = body.slice(1);
-		} else {
-			name = lowerer.allocate("char");
+		var names = lowerer.names();
+		function each(name:String, args:Array<String>):RubyStatement {
+			active.set(loop.index.id, {text: loop.text.id, name: name});
+			var lowered = lowerer.statements(body);
+			active.remove(loop.index.id);
+			var receiver = loop.readsIndex ? RubyMember(text, "each_char") : text;
+			return RubyExprStatement(RubyCallableCall(receiver, loop.readsIndex ? "with_index" : "each_char", [], {args: args, body: lowered}));
 		}
-		var args = loop.readsIndex ? [name, lowerer.localName(loop.index)] : [name];
-		active.set(loop.index.id, {text: loop.text.id, name: name});
-		var lowered = lowerer.statements(body);
-		active.remove(loop.index.id);
-		var receiver = loop.readsIndex ? RubyMember(text, "each_char") : text;
-		return RubyExprStatement(RubyCallableCall(receiver, loop.readsIndex ? "with_index" : "each_char", [], {args: args, body: lowered}));
+		function withCharacter(name:String):RubyStatement {
+			return loop.readsIndex ? RubyLocalNames.blockParameter(names, loop.index, position -> each(name, [name, position])) : each(name, [name]);
+		}
+		if (loop.character == null) {
+			return RubyLocalNames.syntheticBlockParameter(names, "char", withCharacter);
+		}
+		// The declaration is not lowered, so record the facts that statement lowering records for it.
+		RubyStringConcatSemantics.declare(body, 0);
+		RubyDynamicValueSemantics.declare(body[0]);
+		body = body.slice(1);
+		return RubyLocalNames.blockParameter(names, loop.character, withCharacter);
 	}
 
 	/**

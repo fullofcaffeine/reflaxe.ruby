@@ -40,26 +40,48 @@ typedef RubyValueTailLowerer = {
 }
 
 /**
-	Owns the value of a statement body that ends in `place++` or `place--`.
+	Owns the value of a statement body whose last statement has a statement
+	form that yields another value.
 
-	A Ruby body yields its last statement. The statement form of a postfix step
-	is `z = (z + 1)`, which yields the new value, while Haxe's `z++` yields the
-	value from before the update. A used block, a `switch` arm, a `try` or
-	`catch` body, or a branch of a statement-shaped `if` inside a used block is
-	such a body:
+	A Ruby body yields its last statement. A used block, a `switch` arm, a
+	`try` or `catch` body, or a branch of a statement-shaped `if` inside a used
+	block is such a body:
 
 	```haxe
 	var s = switch (limit) { case 3: z++; default: z--; };
+	var n = { log.push("a"); log.push("b"); };
 	```
 
-	This service finds the expression that gives the body its value (the tail)
-	through blocks, `if`/`else`, `switch` arms, `try`/`catch`, parentheses, and
-	metadata. When the tail is a postfix step it lowers that step in value
-	position. A body whose tail is anything else goes back to the caller's
-	ordinary statement lowering unchanged, so only the affected shape gets the
-	longer form.
+	This service finds the expressions that give the body its value (the tails)
+	through blocks, `if`/`else`, `switch` arms, `try`/`catch`, parentheses,
+	metadata, and unchecked casts. Two tails need care:
+
+	- The statement form of a postfix step is `z = (z + 1)`, which yields the
+	  new value, while Haxe's `z++` yields the value from before the update.
+	  A body that ends in one is lowered here, with the step in value position.
+	- The statement form of a special call drops a value that nothing reads:
+	  `RubySpecialCalls.discardValue` turns `array.push(x).length` into
+	  `array.push(x)`, which yields the Array, not the new length. While a body
+	  is lowered, `yieldsValue` reports its tail calls, so they keep their value
+	  form; every other statement of the body still drops it.
+
+	A body without such a tail goes back to the caller's ordinary statement
+	lowering unchanged, so only the affected shape gets the longer form.
 **/
 class RubyValueTailLowering {
+	/** The tail calls of the bodies being lowered, innermost last; see `yieldsValue`. **/
+	static var yieldingCalls:Array<TypedExpr> = [];
+
+	/** Clears request-local state after a compilation that stopped on an error. **/
+	public static function reset():Void {
+		yieldingCalls = [];
+	}
+
+	/** True when the call `expr` gives the body being lowered its value, so its statement form must keep the value form. **/
+	public static function yieldsValue(expr:TypedExpr):Bool {
+		return yieldingCalls.indexOf(expr) != -1;
+	}
+
 	/** Names the compiler entry points once, so call sites pass one value. **/
 	public static function lowerer(expr:TypedExpr->RubyExpr, statement:TypedExpr->RubyStatement, body:RubyValueTailBody, switchValue:RubyValueTailSwitch,
 			tryValue:RubyValueTailTry):RubyValueTailLowerer {
@@ -74,8 +96,11 @@ class RubyValueTailLowering {
 
 	/** Lowers the statements of a used block. `ordinary` lowers a block that needs no change. **/
 	public static function block(exprs:Array<TypedExpr>, lower:RubyValueTailLowerer, ordinary:Array<TypedExpr>->Array<RubyStatement>):Array<RubyStatement> {
-		if (exprs.length == 0 || !endsInPostfixStep(exprs[exprs.length - 1])) {
+		if (exprs.length == 0) {
 			return ordinary(exprs);
+		}
+		if (!endsInPostfixStep(exprs[exprs.length - 1])) {
+			return keepingValue(exprs[exprs.length - 1], () -> ordinary(exprs));
 		}
 		// The ordinary path also proves String locals from the statements that
 		// follow their declaration. The tail is lowered apart from them here, so
@@ -86,7 +111,7 @@ class RubyValueTailLowering {
 
 	/** Lowers one body, such as a `switch` arm, whose value is used. **/
 	public static function body(expr:TypedExpr, lower:RubyValueTailLowerer):Array<RubyStatement> {
-		return endsInPostfixStep(expr) ? tail(expr, lower) : lower.body(expr);
+		return endsInPostfixStep(expr) ? tail(expr, lower) : keepingValue(expr, () -> lower.body(expr));
 	}
 
 	/** Lowers a `switch` whose value is used. **/
@@ -99,34 +124,67 @@ class RubyValueTailLowering {
 		return lower.tryValue(tryExpr, catches, body.bind(_, lower));
 	}
 
+	/** Lowers `build` while the tail calls of `expr` report `yieldsValue`. **/
+	static function keepingValue<T>(expr:TypedExpr, build:Void->T):T {
+		var depth = yieldingCalls.length;
+		for (tail in tails(expr, [])) {
+			if (tail.expr.match(TCall(_, _))) {
+				yieldingCalls.push(tail);
+			}
+		}
+		var result = build();
+		yieldingCalls.splice(depth, yieldingCalls.length - depth);
+		return result;
+	}
+
 	/** Reports whether a postfix step gives `expr` its value on some path. **/
 	static function endsInPostfixStep(expr:TypedExpr):Bool {
-		return switch (expr.expr) {
-			case TUnop(OpIncrement | OpDecrement, true, _): true;
-			case TParenthesis(inner) | TMeta(_, inner): endsInPostfixStep(inner);
-			case TBlock(exprs): exprs.length > 0 && endsInPostfixStep(exprs[exprs.length - 1]);
-			case TIf(_, eThen, eElse): eElse != null && (endsInPostfixStep(eThen) || endsInPostfixStep(eElse));
-			case TSwitch(_, cases, edef):
-				var found = edef != null && endsInPostfixStep(edef);
-				for (branch in cases) {
-					found = found || endsInPostfixStep(branch.expr);
-				}
-				found;
-			case TTry(tryExpr, catches):
-				var found = endsInPostfixStep(tryExpr);
-				for (arm in catches) {
-					found = found || endsInPostfixStep(arm.expr);
-				}
-				found;
-			case _: false;
+		for (tail in tails(expr, [])) {
+			if (tail.expr.match(TUnop(OpIncrement | OpDecrement, true, _))) {
+				return true;
+			}
 		}
+		return false;
+	}
+
+	/**
+		Adds to `out` each expression that gives `expr` its value on some path,
+		and returns `out`. An `if` without `else` has no value, and neither has an
+		empty block.
+	**/
+	static function tails(expr:TypedExpr, out:Array<TypedExpr>):Array<TypedExpr> {
+		switch (expr.expr) {
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null):
+				tails(inner, out);
+			case TBlock(exprs) if (exprs.length > 0):
+				tails(exprs[exprs.length - 1], out);
+			case TBlock(_) | TIf(_, _, null):
+			case TIf(_, eThen, eElse):
+				tails(eThen, out);
+				tails(eElse, out);
+			case TSwitch(_, cases, edef):
+				for (branch in cases) {
+					tails(branch.expr, out);
+				}
+				if (edef != null) {
+					tails(edef, out);
+				}
+			case TTry(tryExpr, catches):
+				tails(tryExpr, out);
+				for (arm in catches) {
+					tails(arm.expr, out);
+				}
+			case _:
+				out.push(expr);
+		}
+		return out;
 	}
 
 	static function tail(expr:TypedExpr, lower:RubyValueTailLowerer):Array<RubyStatement> {
 		return switch (expr.expr) {
 			case TUnop(OpIncrement | OpDecrement, true, _):
 				RubyPlaceLowering.blockValue([], lower.expr(expr));
-			case TParenthesis(inner) | TMeta(_, inner):
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null):
 				body(inner, lower);
 			case TBlock(exprs):
 				block(exprs, lower, _ -> lower.body(expr));

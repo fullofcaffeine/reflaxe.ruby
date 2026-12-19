@@ -77,14 +77,14 @@ class LoopCaptureCases
       break unless (g__hx1 < g1__hx1)
       row = g__hx1
       g__hx1 = (g__hx1 + 1)
-      LoopCaptureCases.values().each do |value__hx1|
-        if (value__hx1 == 6)
+      LoopCaptureCases.values().each do |value|
+        if (value == 6)
           next
         end
         if (row == 2)
           break
         end
-        makers.push(->() { ((row * 100) + value__hx1) })
+        makers.push(->() { ((row * 100) + value) })
       end
     end
     puts(HXRuby.stringify(("capture nested: " + (LoopCaptureCases.calls(makers) || "null"))))

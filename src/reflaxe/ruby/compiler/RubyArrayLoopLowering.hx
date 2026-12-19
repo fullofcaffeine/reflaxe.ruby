@@ -10,6 +10,7 @@ import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.compiler.RubyLocalNames.LocalNameScope;
 
 /**
 	The `RubyCompiler` entry points this service needs. They are passed in, so the
@@ -17,12 +18,15 @@ import reflaxe.ruby.ast.RubyAST.RubyStatement;
 
 	- `isArray` reports an expression whose static type is the Haxe `Array`.
 	- `localName` names a Haxe local in the method being lowered.
+	- `names` is the local name scope of that method; a block parameter is
+	  named in it with `RubyLocalNames.blockParameter`.
 	- `expr` lowers an expression in value position.
 	- `statements` lowers a statement list.
 **/
 typedef RubyArrayLoopLowerer = {
 	var isArray:TypedExpr->Bool;
 	var localName:TVar->String;
+	var names:Void->LocalNameScope;
 	var expr:TypedExpr->RubyExpr;
 	var statements:Array<TypedExpr>->Array<RubyStatement>;
 }
@@ -97,6 +101,9 @@ private typedef ArrayCollect = {
 	- A block parameter and a local first assigned in a block are new in every
 	  pass, which is the Haxe scope of a loop body. A closure in the body
 	  therefore needs no extra scaffolding (compare `RubyLoopLowering`).
+	- The block parameter takes the plain Haxe name again after an earlier
+	  block that had it has ended, but never shadows a local that the block
+	  can see (`RubyLocalNames.blockParameter`).
 	- A `null` array raises `NoMethodError` in both forms; only the method named
 	  in the message changes (`each` in place of `length`).
 
@@ -141,11 +148,12 @@ private typedef ArrayCollect = {
 **/
 class RubyArrayLoopLowering {
 	/** Bundles the compiler entry points; see `RubyArrayLoopLowerer`. **/
-	public static function lowerer(isArray:TypedExpr->Bool, localName:TVar->String, expr:TypedExpr->RubyExpr,
+	public static function lowerer(isArray:TypedExpr->Bool, localName:TVar->String, names:Void->LocalNameScope, expr:TypedExpr->RubyExpr,
 			statements:Array<TypedExpr>->Array<RubyStatement>):RubyArrayLoopLowerer {
 		return {
 			isArray: isArray,
 			localName: localName,
+			names: names,
 			expr: expr,
 			statements: statements
 		};
@@ -170,11 +178,10 @@ class RubyArrayLoopLowering {
 				return RubyNoop;
 			}
 			var receiver = lowerer.expr(loop.source);
-			var parameter = declareVariable(loop, lowerer);
-			return RubyExprStatement(RubyCallableCall(receiver, "each", [], {
+			return RubyExprStatement(block(loop, lowerer, parameter -> RubyCallableCall(receiver, "each", [], {
 				args: [parameter],
 				body: lowerer.statements(loop.rest)
-			}));
+			})));
 		}
 		if (index > 0 && collectAt(statements, index - 1, lowerer.isArray) != null) {
 			return RubyNoop;
@@ -202,13 +209,14 @@ class RubyArrayLoopLowering {
 
 	static function mapCall(collect:ArrayCollect, lowerer:RubyArrayLoopLowerer):RubyExpr {
 		var receiver = lowerer.expr(collect.loop.source);
-		var parameter = declareVariable(collect.loop, lowerer);
-		var body:Array<RubyStatement> = switch (lowerer.expr(collect.value)) {
-			// A block yields its last statement, so `begin`/`end` adds nothing.
-			case RubyBegin(inner): inner;
-			case single: [RubyExprStatement(single)];
-		}
-		return RubyCallableCall(receiver, "map", [], {args: [parameter], body: body});
+		return block(collect.loop, lowerer, parameter -> {
+			var body:Array<RubyStatement> = switch (lowerer.expr(collect.value)) {
+				// A block yields its last statement, so `begin`/`end` adds nothing.
+				case RubyBegin(inner): inner;
+				case single: [RubyExprStatement(single)];
+			}
+			RubyCallableCall(receiver, "map", [], {args: [parameter], body: body});
+		});
 	}
 
 	/**
@@ -246,14 +254,15 @@ class RubyArrayLoopLowering {
 	}
 
 	/**
-		Names the block parameter. The element read `var x = array[index]` is not
-		lowered, so the facts that statement lowering records for a declaration
-		are recorded here.
+		Lowers the block of `loop` with `build`, which gets the name of the block
+		parameter. The receiver is lowered before this, outside the block. The
+		element read `var x = array[index]` is not lowered, so the facts that
+		statement lowering records for a declaration are recorded here.
 	**/
-	static function declareVariable(loop:ArrayLoop, lowerer:RubyArrayLoopLowerer):String {
+	static function block(loop:ArrayLoop, lowerer:RubyArrayLoopLowerer, build:String->RubyExpr):RubyExpr {
 		RubyStringConcatSemantics.declare(loop.body, 0);
 		RubyDynamicValueSemantics.declare(loop.body[0]);
-		return lowerer.localName(loop.variable);
+		return RubyLocalNames.blockParameter(lowerer.names(), loop.variable, build);
 	}
 
 	static function recognise(statements:Array<TypedExpr>, isArray:TypedExpr->Bool):Null<ArrayLoop> {
