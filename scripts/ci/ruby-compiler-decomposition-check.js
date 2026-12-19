@@ -10,6 +10,7 @@ const exceptionLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "
 const int32LoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyInt32Lowering.hx");
 const loopLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyLoopLowering.hx");
 const placeLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyPlaceLowering.hx");
+const dynamicMethodsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyDynamicMethods.hx");
 const metadataLiteralsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyMetadataLiterals.hx");
 const symbolLiteralPath = join(root, "src", "reflaxe", "ruby", "ast", "RubySymbolLiteral.hx");
 const referenceLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReferenceLowering.hx");
@@ -29,8 +30,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 9008;
-const MAX_ROOT_FUNCTIONS = 546;
+const MAX_ROOT_LINES = 8988;
+const MAX_ROOT_FUNCTIONS = 543;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This
@@ -64,11 +65,13 @@ const requiredServices = [
 const forbiddenMovedFunctions = [
   "appendRailsCreateTableMigration",
   "compileArrayCall",
+  "compileDynamicMethodSetter",
   "compileNativeArrayTransform",
   "compileReflectCall",
   "compileRubyStringify",
   "compileStringCall",
   "compileStringStaticCall",
+  "dynamicMethodValueName",
   "fieldAccessRawName",
   "fullTypeName",
   "hasMeta",
@@ -329,6 +332,10 @@ if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(loopLowering) || loopLowe
 if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(placeLowering) || placeLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyPlaceLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
 }
+const dynamicMethods = readFileSync(dynamicMethodsPath, "utf8");
+if (dynamicMethods.includes("reflaxe.ruby.RubyCompiler") || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(dynamicMethods)) {
+  fail("RubyDynamicMethods depends back on RubyCompiler or uses a raw/print boundary");
+}
 if (/^\s*import\s+reflaxe\.ruby\.RubyCompiler\b/m.test(referenceLowering) || referenceLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyReferenceLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
 }
@@ -364,6 +371,8 @@ for (const expected of [
   "RubyPlaceLowering.stepValue(place, delta,",
   "RubyValueTailLowering.block(exprs, valueTail, compileStatementList)",
   "import reflaxe.ruby.compiler.RubyReferenceLowering;",
+  "import reflaxe.ruby.compiler.RubyDynamicMethods;",
+  "import reflaxe.ruby.compiler.RubyDynamicMethods.dynamicMethodValueName;",
   "RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
   "RubyReferenceLowering.iteratorFactory(iteratorExpr)",
   "RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access))",

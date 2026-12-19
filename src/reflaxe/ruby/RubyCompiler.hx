@@ -41,6 +41,8 @@ import reflaxe.ruby.compiler.RubyCallableHierarchy;
 import reflaxe.ruby.compiler.RubyCallablePlan;
 import reflaxe.ruby.compiler.RubyCallablePlan.RubyCallableLoweringPlan;
 import reflaxe.ruby.compiler.RubyDefaultArguments;
+import reflaxe.ruby.compiler.RubyDynamicMethods;
+import reflaxe.ruby.compiler.RubyDynamicMethods.dynamicMethodValueName;
 import reflaxe.ruby.compiler.RubyDynamicValueSemantics;
 import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
@@ -555,20 +557,22 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					field.field.pos);
 				continue;
 			}
-			if (isRubyConcern && field.isStatic) {
+			// A static method of a concern is an instance method of its `class_methods` module.
+			var inClassMethods = isRubyConcern && field.isStatic;
+			if (inClassMethods) {
 				concernClassMethods.push(compileMethodAs(field, false, classType));
-				if (isDynamicMethod(field)) {
-					concernClassMethods.push(compileDynamicMethodSetter(field, false));
-				}
 			} else {
 				RubyPrivateFields.declareMethod(classBody, classType, field, compileMethod(field, classType));
-				if (isDynamicMethod(field)) {
-					classBody.push(compileDynamicMethodSetter(field, field.isStatic));
+			}
+			if (isDynamicMethod(field)) {
+				var members = inClassMethods ? concernClassMethods : classBody;
+				for (accessor in RubyDynamicMethods.accessors(rubyFieldName(field.field.name, null, field.classType), field.isStatic && !inClassMethods)) {
+					members.push(accessor);
 				}
 			}
 		}
 		if (concernClassMethods.length > 0) {
-			classBody.push(RubyRawStatement("class_methods do\n" + indentLines(renderStatements(concernClassMethods), 1).join("\n") + "\nend"));
+			classBody.push(RubyDeclarationBlock("class_methods", concernClassMethods));
 		}
 		if (lateInits != null) {
 			classBody = classBody.concat(RubyStaticInitOrder.lateStatements(classType, rubyClassConstantPath(classType), staticInit, lateInits));
@@ -1102,29 +1106,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}));
 	}
 
-	/**
-		Haxe `dynamic function` fields remain assignable after declaration. Ruby
-		methods are not fields, so expose receiver-local callback storage plus a
-		writer that installs a dispatch wrapper while retaining the default method.
-	**/
-	static function compileDynamicMethodSetter(field:ClassFuncData, emitStatic:Bool):RubyStatement {
-		var name = rubyFieldName(field.field.name, null, field.classType);
-		var storageName = "@__hx_dynamic_" + name;
-		var valueMethodName = (emitStatic ? "self." : "") + dynamicMethodValueName(name);
-		var methodName = (emitStatic ? "self." : "") + name + "=";
-		return
-			RubyRawStatement('def $valueMethodName()\n  return $storageName if instance_variable_defined?(:$storageName)\n  method(:$name)\nend\ndef $methodName(callable)\n  $storageName = callable\n  define_singleton_method(:$name) do |*args|\n    callable.call(*args)\n  end\nend');
-	}
-
 	static function isDynamicMethod(field:ClassFuncData):Bool {
 		return switch (field.kind) {
 			case MethDynamic: true;
 			case _: false;
 		}
-	}
-
-	static function dynamicMethodValueName(methodName:String):String {
-		return "__hx_dynamic_" + methodName + "_value";
 	}
 
 	static function methodArgParameter(arg:ClassFuncArg):RubyMethodParameter {
@@ -5286,12 +5272,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (line in lines) {
 			target.push(indent + line);
 		}
-	}
-
-	static function indentLines(lines:Array<String>, indentLevel:Int):Array<String> {
-		var out:Array<String> = [];
-		appendIndentedLines(out, lines, indentLevel);
-		return out;
 	}
 
 	function setRuntimeExtraFile(name:String):Void {

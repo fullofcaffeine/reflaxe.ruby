@@ -56,6 +56,29 @@ enum RubyStatement {
 	**/
 	RubyRequireDecl(kind:RubyRequireKind, path:String);
 
+	/**
+		A call in a class or module body whose block declares members, printed as
+		`class_methods do`, the body, and `end`. `method` is the plain name of the
+		called method: the block has no parameters and the call no arguments.
+
+		The block body has the declaration role, so the methods in it are checked
+		like the members of a class body. A `@:rubyConcern` writes its static
+		methods in `class_methods do`, which `ActiveSupport::Concern` evaluates
+		as the body of the `ClassMethods` module.
+	**/
+	RubyDeclarationBlock(method:String, body:Array<RubyStatement>);
+
+	/**
+		Defines a method on the singleton class of `self` while the program runs,
+		printed as `define_singleton_method(:name) do |args|`, the body, and `end`.
+
+		The block is the body of a method, so its parameters are method
+		parameters (`*args`), which a `RubyBlock` cannot express, and it prints in
+		`do ... end` form even when the body is one line. It is an executable
+		statement, not a declaration: it runs each time the enclosing code runs.
+	**/
+	RubyDefineSingletonMethod(name:String, args:Array<RubyMethodParameter>, body:Array<RubyStatement>);
+
 	RubyExprStatement(expr:RubyExpr);
 	RubyAssign(target:RubyExpr, value:RubyExpr);
 
@@ -70,6 +93,10 @@ enum RubyStatement {
 	RubyAssignIfNil(name:String, value:RubyExpr);
 
 	RubyReturn(?value:RubyExpr);
+
+	/** Returns `value` when `cond` holds, printed as `return value if cond`. Ruby evaluates `cond` first. **/
+	RubyReturnIf(value:RubyExpr, cond:RubyExpr);
+
 	RubyIfStmt(cond:RubyExpr, thenBody:Array<RubyStatement>, ?elseBody:Array<RubyStatement>);
 	RubyWhileStmt(cond:RubyExpr, body:Array<RubyStatement>);
 

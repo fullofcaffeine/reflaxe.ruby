@@ -1,11 +1,13 @@
 import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyStringLiteral;
+import reflaxe.ruby.ast.RubySymbolLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeIntent;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeUse;
 import reflaxe.ruby.compiler.RubyDefaultArguments;
+import reflaxe.ruby.compiler.RubyDynamicMethods;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
@@ -38,6 +40,15 @@ class RubyASTPrinterTestMain {
 		eq("predicate symbol", RubyASTPrinter.printExpr(RubySymbol("ready?")), ":ready?");
 		eq("writer symbol", RubyASTPrinter.printExpr(RubySymbol("name=")), ":name=");
 		eq("quoted symbol", RubyASTPrinter.printExpr(RubySymbol("two words")), ":\"two words\"");
+		// The name of an instance or class variable is a bare symbol; it takes no `?`, `!`, or `=` suffix.
+		eq("instance-variable symbol", RubyASTPrinter.printExpr(RubySymbol("@count")), ":@count");
+		eq("class-variable symbol", RubyASTPrinter.printExpr(RubySymbol("@@count")), ":@@count");
+		eq("quoted instance-variable predicate symbol", RubyASTPrinter.printExpr(RubySymbol("@ready?")), ":\"@ready?\"");
+		eq("quoted instance-variable digit symbol", RubyASTPrinter.printExpr(RubySymbol("@1st")), ":\"@1st\"");
+		eq("quoted bare sigil symbol", RubyASTPrinter.printExpr(RubySymbol("@")), ":\"@\"");
+		eq("quoted triple sigil symbol", RubyASTPrinter.printExpr(RubySymbol("@@@count")), ":\"@@@count\"");
+		eq("text symbol literal matches the printer", RubySymbolLiteral.rubySymbolLiteral("@count") + " " + RubySymbolLiteral.rubySymbolLiteral("@ready?"),
+			":@count :\"@ready?\"");
 		eq("escaped symbol", RubyASTPrinter.printExpr(RubySymbol("line\n\"quoted\"")), ":\"line\\n\\\"quoted\\\"\"");
 		eq("terminal newline symbol", RubyASTPrinter.printExpr(RubySymbol("ready\n")), ":\"ready\\n\"");
 		eq("terminal carriage-return symbol", RubyASTPrinter.printExpr(RubySymbol("ready\r")), ":\"ready\\r\"");
@@ -388,6 +399,25 @@ class RubyASTPrinterTestMain {
 			RubyAssign(RubyInstanceVariable("pi"), RubyConstantPath("::Math::PI"))
 		])),
 			"class Counter\n  class << self\n    attr_reader :pi\n  end\n  @pi = ::Math::PI\nend\n");
+		eq("return if", printStatement(RubyReturnIf(RubyInstanceVariable("cached"), RubyCall(null, "ready?", []))), "return @cached if ready?()\n");
+		eq("declaration block", printStatement(RubyDeclarationBlock("class_methods", [
+			RubyMethodDecl("build", [], [RubyExprStatement(RubyCall(RubyLocal("self"), "new", []))])
+		])), "class_methods do\n  def build()\n    self.new()\n  end\nend\n");
+		// A method body keeps the `do ... end` form even when it is one line, and takes method parameter kinds.
+		eq("define singleton method",
+			printStatement(RubyDefineSingletonMethod("run", [RubyRequiredParameter("value"), RubyRestParameter("rest")],
+				[RubyExprStatement(RubyLocal("value"))])),
+			"define_singleton_method(:run) do |value, *rest|\n  value\nend\n");
+		eq("define singleton method without parameters", printStatement(RubyDefineSingletonMethod("ready?", [], [RubyExprStatement(RubyBool(true))])),
+			"define_singleton_method(:ready?) do\n  true\nend\n");
+		// The reader and writer of a Haxe `dynamic function`, as the class-members snapshot shows them.
+		eq("dynamic method accessors", printStatements(RubyDynamicMethods.accessors("bump", false)),
+			"def __hx_dynamic_bump_value()\n  return @__hx_dynamic_bump if instance_variable_defined?(:@__hx_dynamic_bump)\n  method(:bump)\nend\n" +
+			"def bump=(callable)\n  @__hx_dynamic_bump = callable\n  define_singleton_method(:bump) do |*args|\n    callable.call(*args)\n  end\nend\n");
+		eq("static dynamic method accessors", printStatements(RubyDynamicMethods.accessors("decorate", true)),
+			"def self.__hx_dynamic_decorate_value()\n  return @__hx_dynamic_decorate if instance_variable_defined?(:@__hx_dynamic_decorate)\n" +
+			"  method(:decorate)\nend\ndef self.decorate=(callable)\n  @__hx_dynamic_decorate = callable\n" +
+			"  define_singleton_method(:decorate) do |*args|\n    callable.call(*args)\n  end\nend\n");
 	}
 
 	static function printStatement(statement:RubyStatement):String {

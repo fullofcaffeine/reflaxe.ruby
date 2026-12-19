@@ -4,9 +4,10 @@ package reflaxe.ruby.ast;
 	The Ruby symbol-literal writer for code that the compiler emits as text.
 
 	A name that Ruby accepts as a bare symbol, such as `title`, `save!`,
-	`admin?`, or `name=`, becomes `:title`. Every other value becomes a quoted
-	symbol such as `:"data-id"`, and `RubyStringLiteral.quote` writes the quoted
-	part so the symbol cannot interpolate.
+	`admin?`, `name=`, or the instance variable name `@count`, becomes `:title`.
+	Every other value becomes a quoted symbol such as `:"data-id"`, and
+	`RubyStringLiteral.quote` writes the quoted part so the symbol cannot
+	interpolate. The AST printer applies the same rule to `RubySymbol`.
 
 	The compiler root and the Rails declaration modules share this one rule.
 	Callers import the function by name
@@ -24,6 +25,9 @@ class RubySymbolLiteral {
 			return false;
 		}
 		var first = value.charCodeAt(0);
+		if (first == "@".code) {
+			return isRubyVariableSymbol(value);
+		}
 		if (!isRubyIdentStart(first)) {
 			return false;
 		}
@@ -33,6 +37,20 @@ class RubySymbolLiteral {
 			limit--;
 		}
 		for (i in 1...limit) {
+			if (!isRubyIdentPart(value.charCodeAt(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** True for `@name` or `@@name`, an instance or class variable name; such a symbol takes no suffix. **/
+	static function isRubyVariableSymbol(value:String):Bool {
+		var start = StringTools.startsWith(value, "@@") ? 2 : 1;
+		if (start >= value.length || !isRubyIdentStart(value.charCodeAt(start))) {
+			return false;
+		}
+		for (i in start + 1...value.length) {
 			if (!isRubyIdentPart(value.charCodeAt(i))) {
 				return false;
 			}
