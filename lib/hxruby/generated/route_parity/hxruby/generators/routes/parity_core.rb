@@ -303,9 +303,9 @@ module Hxruby
           end
           same_path_verb = begin
             g__hx1 = []
-            routes.each do |v__hx1|
-              if ((v__hx1.path == expected.path) && (v__hx1.verb == expected.verb))
-                g__hx1.push(v__hx1)
+            routes.each do |v|
+              if ((v.path == expected.path) && (v.verb == expected.verb))
+                g__hx1.push(v)
               end
             end
             g__hx1
