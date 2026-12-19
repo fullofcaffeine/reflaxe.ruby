@@ -16,12 +16,12 @@ class DoWhileCases
       index = (index + 1)
       passes = (passes + 1)
     end while (index < 5)
-    puts(HXRuby.stringify(((("do-while false first: index=" + HXRuby.stringify(index)) + " passes=") + passes.to_s)))
+    puts(((("do-while false first: index=" + HXRuby.stringify(index)) + " passes=") + passes.to_s))
     log = ""
     begin
       log = (log + "body")
     end while (0 > 0)
-    puts(HXRuby.stringify(("do-while empty queue: " + log)))
+    puts(("do-while empty queue: " + log))
     step = 0
     begin
       step = (step + 1)
@@ -32,13 +32,13 @@ class DoWhileCases
         break
       end
     end while (step < start)
-    puts(HXRuby.stringify(("do-while break: step=" + step.to_s)))
+    puts(("do-while break: step=" + step.to_s))
     checks = 0
     bodies = 0
     begin
       bodies = (bodies + 1)
       next
     end while ((checks).tap { checks = checks + 1 } < 2)
-    puts(HXRuby.stringify(((("do-while continue: bodies=" + bodies.to_s) + " checks=") + checks.to_s)))
+    puts(((("do-while continue: bodies=" + bodies.to_s) + " checks=") + checks.to_s))
   end
 end

@@ -31,12 +31,12 @@ class IndexAndCastCases
   end
   def self.attempt(label, action)
     begin
-      puts(HXRuby.stringify(((("" + (label || "null")) + ": ") + (action.call() || "null"))))
+      puts(((("" + (label || "null")) + ": ") + (action.call() || "null")))
     rescue StandardError => haxe_exception
       haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         error = haxe_thrown
-        puts(HXRuby.stringify(((("" + (label || "null")) + " threw: ") + (error || "null"))))
+        puts(((("" + (label || "null")) + " threw: ") + (error || "null")))
       else
         raise
       end
@@ -57,11 +57,11 @@ class IndexAndCastCases
       total = (total + values[position])
       position = (position + 2)
     end
-    puts(HXRuby.stringify(((((("index proved: total=" + HXRuby.stringify(total)) + " first=") + HXRuby.stringify(values[0])) + " past=") + HXRuby.stringify(values[values.length]))))
+    puts(((((("index proved: total=" + HXRuby.stringify(total)) + " first=") + HXRuby.stringify(values[0])) + " past=") + HXRuby.stringify(values[values.length])))
     negative = IndexAndCastCases.offset()
-    puts(HXRuby.stringify(((((("index read: local=" + HXRuby.stringify(((negative < 0) ? nil : values[negative]))) + " call=") + HXRuby.stringify(HXRuby.array_get(values, IndexAndCastCases.offset()))) + " literal=") + HXRuby.stringify(HXRuby.array_get(values, -2)))))
+    puts(((((("index read: local=" + HXRuby.stringify(((negative < 0) ? nil : values[negative]))) + " call=") + HXRuby.stringify(HXRuby.array_get(values, IndexAndCastCases.offset()))) + " literal=") + HXRuby.stringify(HXRuby.array_get(values, -2))))
     holder = IndexAndCastCases.new()
-    puts(HXRuby.stringify(((((("index field: at=" + (holder.at(negative) || "null")) + " at1=") + (holder.at(1) || "null")) + " last=") + (holder.last() || "null"))))
+    puts(((((("index field: at=" + (holder.at(negative) || "null")) + " at1=") + (holder.at(1) || "null")) + " last=") + (holder.last() || "null")))
     IndexAndCastCases.attempt("index write", ->() { begin
       values[HXRuby.array_write_index(negative)] = 1
       "stored"
@@ -90,7 +90,7 @@ class IndexAndCastCases
     holder.put(1, "z")
     index__hx1 = (negative + 2)
     values[HXRuby.array_write_index(index__hx1)] = (values[index__hx1] + 5)
-    puts(HXRuby.stringify(((("index kept: " + values.join(",")) + " ") + holder.items.join(","))))
+    puts(((("index kept: " + values.join(",")) + " ") + holder.items.join(",")))
     text = "text"
     number = 7
     same = holder

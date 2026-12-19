@@ -64,7 +64,7 @@ class Main
     end
   end
   def self.flush(label)
-    puts(HXRuby.stringify((((label || "null") + ": ") + Main.log.join(","))))
+    puts((((label || "null") + ": ") + Main.log.join(",")))
     Main.log = []
   end
   def self.sum(*values)
@@ -86,7 +86,7 @@ class Main
     added = Main.logs("added").push("x").length()
     found = Main.names().get("b")
     first = Main.logs("first")[0]
-    puts(HXRuby.stringify((([size, added, found].join(" ") + " ") + (first || "null"))))
+    puts((([size, added, found].join(" ") + " ") + (first || "null")))
     Main.flush("first step")
     plus = (Main.meters("plus receiver") + Main.count())
     sum_op = (Main.meters("left") + Main.meters("right"))
@@ -95,7 +95,7 @@ class Main
       (product + product)
     end
     at = HXRuby.array_get(Main.logs("at receiver"), (Main.count() - 3))
-    puts(HXRuby.stringify((([plus, sum_op, scaled].join(" ") + " ") + (at || "null"))))
+    puts((([plus, sum_op, scaled].join(" ") + " ") + (at || "null")))
     Main.flush("arguments")
     twice = begin
       this1 = Main.meters("twice")
@@ -121,14 +121,14 @@ class Main
       ->() { this1__hx4.length }
     end
     Main.record("before later")
-    puts(HXRuby.stringify((([twice, plus_first, logged, later.call()].join(" ") + " ") + (joined || "null"))))
+    puts((([twice, plus_first, logged, later.call()].join(" ") + " ") + (joined || "null")))
     Main.flush("kept")
     positive = ((Main.meters("positive receiver") > 0) && Main.flag("positive"))
     puts(HXRuby.stringify(positive))
     Main.flush("short circuit")
     Main.holder.meters = 10
     field_plus = (Main.holder.meters + Main.bump_holder())
-    puts(HXRuby.stringify(((HXRuby.stringify(field_plus) + " ") + HXRuby.stringify(Main.holder.meters))))
+    puts(((HXRuby.stringify(field_plus) + " ") + HXRuby.stringify(Main.holder.meters)))
     Main.flush("field receiver")
     local = 5
     reassigned = (local + (local = 7))
@@ -141,12 +141,12 @@ class Main
       n__hx1 = set_captured.call()
       (captured + n__hx1)
     end
-    puts(HXRuby.stringify([reassigned, local, captured_plus, captured].join(" ")))
+    puts([reassigned, local, captured_plus, captured].join(" "))
     Main.flush("local receivers")
     nested = (Main.meters("outer") + (Main.meters("inner") + Main.count()))
     chained = Main.logs("chain").length
     nested_log = Main.logs("outer log").push(Main.logs("inner log")[0]).length()
-    puts(HXRuby.stringify([nested, chained, nested_log].join(" ")))
+    puts([nested, chained, nested_log].join(" "))
     Main.flush("nested")
     tail = begin
       Main.record("tail block")
@@ -161,7 +161,7 @@ class Main
         Main.logs("odd").push("o").length()
       end
     end
-    puts(HXRuby.stringify([tail, branch, arm].join(" ")))
+    puts([tail, branch, arm].join(" "))
     Main.flush("value tails")
     Main.logs("statement").push("s")
     Main.names().get("a")
@@ -186,7 +186,7 @@ class Main
       pass = (pass + 1)
     end
     closure = ->() { Main.logs("closure").push("c").length() }
-    puts(HXRuby.stringify([total, pass, closure.call(), closure.call()].join(" ")))
+    puts([total, pass, closure.call(), closure.call()].join(" "))
     Main.flush("loops and closures")
     puts(HXRuby.stringify(Main.sum(1, 2, 3)))
   end

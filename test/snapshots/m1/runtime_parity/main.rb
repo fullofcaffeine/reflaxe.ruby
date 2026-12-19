@@ -40,7 +40,7 @@ class Main
     return parts.join("")
   end
   def self.show(label, parts)
-    puts(HXRuby.stringify(((((((label || "null") + " ") + parts.length.to_s) + " <") + parts.join("|")) + ">")))
+    puts(((((((label || "null") + " ") + parts.length.to_s) + " <") + parts.join("|")) + ">"))
   end
   def self.character_access()
     subjects = ["", "abc", "héllo wörld", "яблоко", Main.repeat("ab", Main.count(200)), Main.repeat("éя", Main.count(200))]
@@ -53,21 +53,21 @@ class Main
         rebuilt = (rebuilt + char)
         pieces = (pieces + HXRuby.string_substr(subject, i, 2).length)
       end
-      puts(HXRuby.stringify(((((((("chars " + subject.length.to_s) + " ") + HXRuby.stringify(codes)) + " ") + HXRuby.stringify((rebuilt == subject))) + " ") + pieces.to_s)))
-      puts(HXRuby.stringify(((((((("edge <" + HXRuby.string_char_at(subject, -1)) + "> <") + HXRuby.string_char_at(subject, subject.length)) + "> ") + HXRuby.stringify(HXRuby.string_char_code_at(subject, -1))) + " ") + HXRuby.stringify(HXRuby.string_char_code_at(subject, subject.length)))))
+      puts(((((((("chars " + subject.length.to_s) + " ") + HXRuby.stringify(codes)) + " ") + HXRuby.stringify((rebuilt == subject))) + " ") + pieces.to_s))
+      puts(((((((("edge <" + HXRuby.string_char_at(subject, -1)) + "> <") + HXRuby.string_char_at(subject, subject.length)) + "> ") + HXRuby.stringify(HXRuby.string_char_code_at(subject, -1))) + " ") + HXRuby.stringify(HXRuby.string_char_code_at(subject, subject.length))))
     end
     subject__hx1 = "hello"
-    [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]].each { |range| puts(HXRuby.stringify((((((("substr(" + HXRuby.stringify(range[0])) + ",") + HXRuby.stringify(range[1])) + ") <") + HXRuby.string_substr(subject__hx1, range[0], range[1])) + ">"))) }
-    puts(HXRuby.stringify((((("substr(1) <" + HXRuby.string_substr(subject__hx1, 1)) + "> substr(-2) <") + HXRuby.string_substr(subject__hx1, -2)) + ">")))
-    puts(HXRuby.stringify(((("fast " + HXRuby.stringify(HXRuby.string_tools_fast_code_at(subject__hx1, 1))) + " ") + HXRuby.stringify(HXRuby.string_tools_is_space((subject__hx1 + " "), subject__hx1.length)))))
+    [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]].each { |range| puts((((((("substr(" + HXRuby.stringify(range[0])) + ",") + HXRuby.stringify(range[1])) + ") <") + HXRuby.string_substr(subject__hx1, range[0], range[1])) + ">")) }
+    puts((((("substr(1) <" + HXRuby.string_substr(subject__hx1, 1)) + "> substr(-2) <") + HXRuby.string_substr(subject__hx1, -2)) + ">"))
+    puts(((("fast " + HXRuby.stringify(HXRuby.string_tools_fast_code_at(subject__hx1, 1))) + " ") + HXRuby.stringify(HXRuby.string_tools_is_space((subject__hx1 + " "), subject__hx1.length))))
     subject__hx2 = "héllo wörld"
-    [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]].each { |range| puts(HXRuby.stringify((((((("substr(" + HXRuby.stringify(range[0])) + ",") + HXRuby.stringify(range[1])) + ") <") + HXRuby.string_substr(subject__hx2, range[0], range[1])) + ">"))) }
-    puts(HXRuby.stringify((((("substr(1) <" + HXRuby.string_substr(subject__hx2, 1)) + "> substr(-2) <") + HXRuby.string_substr(subject__hx2, -2)) + ">")))
-    puts(HXRuby.stringify(((("fast " + HXRuby.stringify(HXRuby.string_tools_fast_code_at(subject__hx2, 1))) + " ") + HXRuby.stringify(HXRuby.string_tools_is_space((subject__hx2 + " "), subject__hx2.length)))))
+    [[0, 2], [1, 100], [-3, 2], [-100, 2], [2, 0], [2, -1], [0, -100], [5, 1], [100, 1]].each { |range| puts((((((("substr(" + HXRuby.stringify(range[0])) + ",") + HXRuby.stringify(range[1])) + ") <") + HXRuby.string_substr(subject__hx2, range[0], range[1])) + ">")) }
+    puts((((("substr(1) <" + HXRuby.string_substr(subject__hx2, 1)) + "> substr(-2) <") + HXRuby.string_substr(subject__hx2, -2)) + ">"))
+    puts(((("fast " + HXRuby.stringify(HXRuby.string_tools_fast_code_at(subject__hx2, 1))) + " ") + HXRuby.stringify(HXRuby.string_tools_is_space((subject__hx2 + " "), subject__hx2.length))))
   end
   def self.string_buffer()
     empty = StringBuf.new()
-    puts(HXRuby.stringify((((("empty " + HXRuby.stringify(empty.get_length())) + " <") + (empty.to_string() || "null")) + ">")))
+    puts((((("empty " + HXRuby.stringify(empty.get_length())) + " <") + (empty.to_string() || "null")) + ">"))
     buffer = StringBuf.new()
     missing = nil
     g = 0
@@ -88,10 +88,10 @@ class Main
       buffer.add("|")
     end
     before = buffer.to_string()
-    puts(HXRuby.stringify((((((("buffer " + HXRuby.stringify(buffer.get_length())) + " ") + HXRuby.stringify((buffer.get_length() == before.length))) + " <") + (before || "null")) + ">")))
+    puts((((((("buffer " + HXRuby.stringify(buffer.get_length())) + " ") + HXRuby.stringify((buffer.get_length() == before.length))) + " <") + (before || "null")) + ">"))
     buffer.add("tail")
-    puts(HXRuby.stringify(((((("after append " + before.length.to_s) + " ") + buffer.to_string().length.to_s) + " ") + HXRuby.stringify(buffer.to_string().end_with?("tail")))))
-    puts(HXRuby.stringify((("interpolated <" + HXRuby.stringify(buffer)) + ">")))
+    puts(((((("after append " + before.length.to_s) + " ") + buffer.to_string().length.to_s) + " ") + HXRuby.stringify(buffer.to_string().end_with?("tail"))))
+    puts((("interpolated <" + HXRuby.stringify(buffer)) + ">"))
   end
   def self.describe_match(r)
     pos = r.matched_pos()
@@ -105,19 +105,19 @@ class Main
         options = "g"
         id = (((((("/" + (pattern || "null")) + "/") + options) + " <") + (subject || "null")) + ">")
         Main.show(("split " + id), EReg.new(pattern, options).split(subject))
-        puts(HXRuby.stringify((((("map " + id) + " <") + (EReg.new(pattern, options).map(subject, Main.method(:describe_match)) || "null")) + ">")))
+        puts((((("map " + id) + " <") + (EReg.new(pattern, options).map(subject, Main.method(:describe_match)) || "null")) + ">"))
         options__hx1 = ""
         id__hx1 = (((((("/" + (pattern || "null")) + "/") + options__hx1) + " <") + (subject || "null")) + ">")
         Main.show(("split " + id__hx1), EReg.new(pattern, options__hx1).split(subject))
-        puts(HXRuby.stringify((((("map " + id__hx1) + " <") + (EReg.new(pattern, options__hx1).map(subject, Main.method(:describe_match)) || "null")) + ">")))
+        puts((((("map " + id__hx1) + " <") + (EReg.new(pattern, options__hx1).map(subject, Main.method(:describe_match)) || "null")) + ">"))
       end
     end
     ["", "a*", "x*", "$", "^", "\\b", "(?=n)"].each do |pattern|
       ascii.each do |subject|
         options__hx2 = "g"
-        puts(HXRuby.stringify((((((((("map /" + (pattern || "null")) + "/") + options__hx2) + " <") + (subject || "null")) + "> <") + (EReg.new(pattern, options__hx2).map(subject, Main.method(:describe_match)) || "null")) + ">")))
+        puts((((((((("map /" + (pattern || "null")) + "/") + options__hx2) + " <") + (subject || "null")) + "> <") + (EReg.new(pattern, options__hx2).map(subject, Main.method(:describe_match)) || "null")) + ">"))
         options__hx3 = ""
-        puts(HXRuby.stringify((((((((("map /" + (pattern || "null")) + "/") + options__hx3) + " <") + (subject || "null")) + "> <") + (EReg.new(pattern, options__hx3).map(subject, Main.method(:describe_match)) || "null")) + ">")))
+        puts((((((((("map /" + (pattern || "null")) + "/") + options__hx3) + " <") + (subject || "null")) + "> <") + (EReg.new(pattern, options__hx3).map(subject, Main.method(:describe_match)) || "null")) + ">"))
       end
     end
     Main.show("split /a*/g <banana>", EReg.new("a*", "g").split("banana"))
@@ -127,7 +127,7 @@ class Main
     Main.show("split //g <>", EReg.new("", "g").split(""))
     Main.show("split /x*/ <>", EReg.new("x*", "").split(""))
     upper = EReg.new("(n)", "g")
-    puts(HXRuby.stringify(("map state " + (upper.map("banana", ->(e) { e.matched(1).upcase() }) || "null"))))
+    puts(("map state " + (upper.map("banana", ->(e) { e.matched(1).upcase() }) || "null")))
   end
   def self.string_split()
     Main.show("space", HXRuby.string_split("a b  c", " "))
@@ -143,20 +143,20 @@ class Main
   def self.numbers()
     two = (2 + Main.count(0))
     minus_one = (-1 - Main.count(0))
-    puts(HXRuby.stringify(("pow(2,-1)==0.5 " + HXRuby.stringify((HxMath.pow(two, minus_one) == 0.5)))))
-    puts(HXRuby.stringify(("pow(2,-1)*4 " + Std.int((HxMath.pow(two, minus_one) * 4)).to_s)))
-    puts(HXRuby.stringify(("pow(0,-1) infinite " + HXRuby.stringify((HxMath.pow(Main.count(0), minus_one) == Float::INFINITY)))))
-    puts(HXRuby.stringify(("pow(2,10) " + Std.int(HxMath.pow(two, 10)).to_s)))
-    puts(HXRuby.stringify(("pow(10,400) infinite " + HXRuby.stringify((!HxMath.is_finite(HxMath.pow(10, (400 + Main.count(0)))))))))
-    puts(HXRuby.stringify(("pow(-8,1/3) nan " + HXRuby.stringify(HxMath.is_na_n(HxMath.pow(-8, HXRuby.math_divide(1, (3 + Main.count(0)))))))))
+    puts(("pow(2,-1)==0.5 " + HXRuby.stringify((HxMath.pow(two, minus_one) == 0.5))))
+    puts(("pow(2,-1)*4 " + Std.int((HxMath.pow(two, minus_one) * 4)).to_s))
+    puts(("pow(0,-1) infinite " + HXRuby.stringify((HxMath.pow(Main.count(0), minus_one) == Float::INFINITY))))
+    puts(("pow(2,10) " + Std.int(HxMath.pow(two, 10)).to_s))
+    puts(("pow(10,400) infinite " + HXRuby.stringify((!HxMath.is_finite(HxMath.pow(10, (400 + Main.count(0))))))))
+    puts(("pow(-8,1/3) nan " + HXRuby.stringify(HxMath.is_na_n(HxMath.pow(-8, HXRuby.math_divide(1, (3 + Main.count(0))))))))
     tiny = (1e-13 * (1 + Main.count(0)))
-    puts(HXRuby.stringify(("sin(1e-13) nonzero " + HXRuby.stringify((HxMath.sin(tiny) != 0)))))
-    puts(HXRuby.stringify(("sin(1e-13) equals input " + HXRuby.stringify((HxMath.sin(tiny) == tiny)))))
-    puts(HXRuby.stringify(("cos(1e-7) below one " + HXRuby.stringify((HxMath.cos((1e-7 * (1 + Main.count(0)))) < 1)))))
-    puts(HXRuby.stringify(("sin(pi) nonzero " + HXRuby.stringify((HxMath.sin((::Math::PI * (1 + Main.count(0)))) != 0)))))
-    puts(HXRuby.stringify(("int(-1.9) " + Std.int((-1.9 - Main.count(0))).to_s)))
-    puts(HXRuby.stringify(("int(nan) " + Std.int(Float::NAN).to_s)))
-    puts(HXRuby.stringify(("int(-inf) " + Std.int((-Float::INFINITY)).to_s)))
+    puts(("sin(1e-13) nonzero " + HXRuby.stringify((HxMath.sin(tiny) != 0))))
+    puts(("sin(1e-13) equals input " + HXRuby.stringify((HxMath.sin(tiny) == tiny))))
+    puts(("cos(1e-7) below one " + HXRuby.stringify((HxMath.cos((1e-7 * (1 + Main.count(0)))) < 1))))
+    puts(("sin(pi) nonzero " + HXRuby.stringify((HxMath.sin((::Math::PI * (1 + Main.count(0)))) != 0))))
+    puts(("int(-1.9) " + Std.int((-1.9 - Main.count(0))).to_s))
+    puts(("int(nan) " + Std.int(Float::NAN).to_s))
+    puts(("int(-inf) " + Std.int((-Float::INFINITY)).to_s))
   end
   def self.sys_function_values()
     Lambda.iter(["iter one", "iter two"], Sys.method(:println))
@@ -164,29 +164,29 @@ class Main
     print.call("printed ")
     print.call(12)
     print.call(nil)
-    puts(HXRuby.stringify(""))
+    puts("")
     clock = Sys.method(:time)
-    puts(HXRuby.stringify(("time value " + HXRuby.stringify((clock.call() > 1000000000.0)))))
+    puts(("time value " + HXRuby.stringify((clock.call() > 1000000000.0))))
     cpu = Sys.method(:cpu_time)
-    puts(HXRuby.stringify(("cpu time value " + HXRuby.stringify((cpu.call() >= 0)))))
+    puts(("cpu time value " + HXRuby.stringify((cpu.call() >= 0))))
     put_env = Sys.method(:put_env)
     get_env = Sys.method(:get_env)
     put_env.call("HXRUBY_RUNTIME_PARITY", "set")
-    puts(HXRuby.stringify(((((("env " + (get_env.call("HXRUBY_RUNTIME_PARITY") || "null")) + " ") + (ENV["HXRUBY_RUNTIME_PARITY"] || "null")) + " ") + (Sys.environment().get("HXRUBY_RUNTIME_PARITY") || "null"))))
-    puts(HXRuby.stringify(("env missing " + HXRuby.stringify((get_env.call("HXRUBY_RUNTIME_PARITY_MISSING") == nil)))))
+    puts(((((("env " + (get_env.call("HXRUBY_RUNTIME_PARITY") || "null")) + " ") + (ENV["HXRUBY_RUNTIME_PARITY"] || "null")) + " ") + (Sys.environment().get("HXRUBY_RUNTIME_PARITY") || "null")))
+    puts(("env missing " + HXRuby.stringify((get_env.call("HXRUBY_RUNTIME_PARITY_MISSING") == nil))))
     cwd = Sys.method(:get_cwd)
-    puts(HXRuby.stringify(((("cwd " + HXRuby.stringify((cwd.call() == Dir.pwd))) + " ") + HXRuby.stringify((cwd.call().length > 0)))))
+    puts(((("cwd " + HXRuby.stringify((cwd.call() == Dir.pwd))) + " ") + HXRuby.stringify((cwd.call().length > 0))))
     args = Sys.method(:args)
-    puts(HXRuby.stringify(("args " + HXRuby.stringify((args.call().length == ARGV.length)))))
+    puts(("args " + HXRuby.stringify((args.call().length == ARGV.length))))
     command = Sys.method(:command)
-    puts(HXRuby.stringify(((((("command " + HXRuby.stringify(command.call("exit 3"))) + " ") + HXRuby.stringify(Sys.command("exit 0"))) + " ") + HXRuby.stringify(command.call("sh", ["-c", "exit 4"])))))
+    puts(((((("command " + HXRuby.stringify(command.call("exit 3"))) + " ") + HXRuby.stringify(Sys.command("exit 0"))) + " ") + HXRuby.stringify(command.call("sh", ["-c", "exit 4"]))))
     sleep = Sys.method(:sleep)
     started = Time.now.to_f
     sleep.call(0.05)
-    puts(HXRuby.stringify(("sleep " + HXRuby.stringify(((Time.now.to_f - started) >= 0.04)))))
+    puts(("sleep " + HXRuby.stringify(((Time.now.to_f - started) >= 0.04))))
     exit = Sys.method(:exit)
     exit.call(0)
-    puts(HXRuby.stringify("not reached: Sys.exit as a value must end the program"))
+    puts("not reached: Sys.exit as a value must end the program")
   end
   def self.main()
     Main.character_access()

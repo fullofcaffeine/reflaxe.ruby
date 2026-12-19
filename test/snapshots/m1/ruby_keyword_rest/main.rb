@@ -39,23 +39,23 @@ class Main
       end
       projected_keywords
     end)))
-    puts(HXRuby.stringify(("factory-calls:" + HXRuby.stringify(Main.factory_calls))))
+    puts(("factory-calls:" + HXRuby.stringify(Main.factory_calls)))
     explicit_null = KeywordShapes.passthrough(required_label: "echo", retry_count: 6, note_text: nil)
     absent = KeywordShapes.passthrough(required_label: "echo", retry_count: 7)
-    puts(HXRuby.stringify(((("echo-null:" + HXRuby.stringify(HXRuby.reflect_has_field(explicit_null, "note"))) + ":") + HXRuby.stringify(HXRuby.reflect_field(explicit_null, "note")))))
-    puts(HXRuby.stringify(("echo-absent:" + HXRuby.stringify(HXRuby.reflect_has_field(absent, "note")))))
+    puts(((("echo-null:" + HXRuby.stringify(HXRuby.reflect_has_field(explicit_null, "note"))) + ":") + HXRuby.stringify(HXRuby.reflect_field(explicit_null, "note"))))
+    puts(("echo-absent:" + HXRuby.stringify(HXRuby.reflect_has_field(absent, "note"))))
     puts(HXRuby.stringify(KeywordShapes.mutate(required_label: "mutated", retry_count: 8)))
     puts(HXRuby.stringify(KeywordShapes.transform(required_label: "block", retry_count: 8) { |value| value.upcase() }))
     puts(HXRuby.stringify(KeywordConstructed.new(required_label: "ctor", retry_count: 9).rendered))
-    puts(HXRuby.stringify(("predicate:" + HXRuby.stringify(KeywordShapes.ready?()))))
+    puts(("predicate:" + HXRuby.stringify(KeywordShapes.ready?())))
     puts(HXRuby.stringify(KeywordShapes.save!("record")))
     KeywordShapes.value = 10
-    puts(HXRuby.stringify(("assigned:" + HXRuby.stringify(KeywordShapes.assigned()))))
+    puts(("assigned:" + HXRuby.stringify(KeywordShapes.assigned())))
     puts(HXRuby.stringify(RestShapes.join("inline", 1, 2)))
     stored__hx1 = [3, 4]
     puts(HXRuby.stringify(RestShapes.join("stored", *stored__hx1)))
     puts(HXRuby.stringify(RestShapes.forward("forward", 5, 6)))
-    puts(HXRuby.stringify(RestShapes.new(7, 8).values.join(",")))
+    puts(RestShapes.new(7, 8).values.join(","))
     puts(HXRuby.stringify(RestShapes.new().join_instance("instance-rest", 9, 10)))
   end
   def self.make_options()

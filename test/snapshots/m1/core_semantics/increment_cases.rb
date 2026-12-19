@@ -33,17 +33,17 @@ class IncrementCases
       values[step_index] = (step_previous + 1)
       step_previous
     end
-    puts(HXRuby.stringify(((((("postfix index call: old=" + HXRuby.stringify(old)) + " values=") + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
+    puts(((((("postfix index call: old=" + HXRuby.stringify(old)) + " values=") + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls)))
     IncrementCases.calls = 0
     now = begin
       step_index__hx1 = HXRuby.array_write_index(IncrementCases.next_index())
       values[step_index__hx1] = (values[step_index__hx1] + 1)
     end
-    puts(HXRuby.stringify(((((("prefix index call: now=" + HXRuby.stringify(now)) + " values=") + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
+    puts(((((("prefix index call: now=" + HXRuby.stringify(now)) + " values=") + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls)))
     IncrementCases.calls = 0
     step_index__hx2 = HXRuby.array_write_index(IncrementCases.next_index())
     values[step_index__hx2] = (values[step_index__hx2] - 1)
-    puts(HXRuby.stringify(((("statement index call: values=" + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
+    puts(((("statement index call: values=" + HXRuby.stringify(values)) + " calls=") + HXRuby.stringify(IncrementCases.calls)))
     cursor = 0
     old = begin
       step_index__hx3 = (cursor).tap { cursor = cursor + 1 }
@@ -51,18 +51,18 @@ class IncrementCases
       values[step_index__hx3] = (step_previous__hx1 + 1)
       step_previous__hx1
     end
-    puts(HXRuby.stringify(((((("postfix index step: old=" + HXRuby.stringify(old)) + " cursor=") + cursor.to_s) + " values=") + HXRuby.stringify(values))))
+    puts(((((("postfix index step: old=" + HXRuby.stringify(old)) + " cursor=") + cursor.to_s) + " values=") + HXRuby.stringify(values)))
     step_index__hx4 = (cursor).tap { cursor = cursor + 1 }
     values[step_index__hx4] = (values[step_index__hx4] - 1)
     now = begin
       step_index__hx5 = (cursor).tap { cursor = cursor + 1 }
       values[step_index__hx5] = (values[step_index__hx5] - 1)
     end
-    puts(HXRuby.stringify(((((("index steps: now=" + HXRuby.stringify(now)) + " cursor=") + cursor.to_s) + " values=") + HXRuby.stringify(values))))
+    puts(((((("index steps: now=" + HXRuby.stringify(now)) + " cursor=") + cursor.to_s) + " values=") + HXRuby.stringify(values)))
     IncrementCases.calls = 0
     fh = IncrementCases.box()
     fh.count = (fh.count + 1)
-    puts(HXRuby.stringify(((("statement field call: count=" + HXRuby.stringify(IncrementCases.holder.count)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
+    puts(((("statement field call: count=" + HXRuby.stringify(IncrementCases.holder.count)) + " calls=") + HXRuby.stringify(IncrementCases.calls)))
     old = begin
       fh__hx1 = IncrementCases.box()
       (fh__hx1.count).tap { fh__hx1.count = fh__hx1.count + 1 }
@@ -71,7 +71,7 @@ class IncrementCases
       fh__hx2 = IncrementCases.box()
       fh__hx2.count = (fh__hx2.count - 1)
     end
-    puts(HXRuby.stringify(((((((("value field call: old=" + HXRuby.stringify(old)) + " now=") + HXRuby.stringify(now)) + " count=") + HXRuby.stringify(IncrementCases.holder.count)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
+    puts(((((((("value field call: old=" + HXRuby.stringify(old)) + " now=") + HXRuby.stringify(now)) + " count=") + HXRuby.stringify(IncrementCases.holder.count)) + " calls=") + HXRuby.stringify(IncrementCases.calls)))
     IncrementCases.calls = 0
     old = begin
       step_receiver = IncrementCases.box().items
@@ -80,7 +80,7 @@ class IncrementCases
       step_receiver[step_index__hx6] = (step_previous__hx2 + 1)
       step_previous__hx2
     end
-    puts(HXRuby.stringify(((((("postfix nested call: old=" + HXRuby.stringify(old)) + " items=") + HXRuby.stringify(IncrementCases.holder.items)) + " calls=") + HXRuby.stringify(IncrementCases.calls))))
+    puts(((((("postfix nested call: old=" + HXRuby.stringify(old)) + " items=") + HXRuby.stringify(IncrementCases.holder.items)) + " calls=") + HXRuby.stringify(IncrementCases.calls)))
     local = 5
     mixed = (((local).tap { local = local + 1 } * 2) + local)
     fh__hx3 = IncrementCases.holder
@@ -92,6 +92,6 @@ class IncrementCases
     ratio = 1.5
     before = ratio
     ratio = (ratio + 1)
-    puts(HXRuby.stringify(((((((((((("direct forms: mixed=" + mixed.to_s) + " local=") + local.to_s) + " old=") + HXRuby.stringify(old)) + " count=") + HXRuby.stringify(IncrementCases.holder.count)) + " before=") + HXRuby.stringify(before)) + " ratio=") + HXRuby.stringify(ratio))))
+    puts(((((((((((("direct forms: mixed=" + mixed.to_s) + " local=") + local.to_s) + " old=") + HXRuby.stringify(old)) + " count=") + HXRuby.stringify(IncrementCases.holder.count)) + " before=") + HXRuby.stringify(before)) + " ratio=") + HXRuby.stringify(ratio)))
   end
 end

@@ -102,6 +102,9 @@ module HXRuby
   # `Sys.println`. Both profiles use it, and it is the text that the Haxe
   # interpreter prints (docs/profiles.md, "Text Of Values"). Ruby `to_s` and
   # `inspect` stay the text of Ruby-owned objects and of direct Ruby calls.
+  # The result is always a String, never nil: a `toString` that returns null
+  # gives `null`, as on the interpreter. The compiler relies on this when it
+  # uses the result of `Std.string` without a second conversion.
   def stringify(value)
     case value
     when String then value
@@ -116,7 +119,7 @@ module HXRuby
     when Module then type_string(value)
     else
       return enum_string(value) if value.respond_to?(:__hx_tag)
-      return value.to_string if value.respond_to?(:to_string)
+      return stringify(value.to_string) if value.respond_to?(:to_string)
 
       type = value.class
       if type.respond_to?(:__hx_name)

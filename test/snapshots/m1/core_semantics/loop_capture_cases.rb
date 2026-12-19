@@ -34,7 +34,7 @@ class LoopCaptureCases
   def self.run()
     count = LoopCaptureCases.values().length
     makers = LoopCaptureCases.values().map { |value| ->() { value } }
-    puts(HXRuby.stringify(("capture for-in: " + (LoopCaptureCases.calls(makers) || "null"))))
+    puts(("capture for-in: " + (LoopCaptureCases.calls(makers) || "null")))
     makers = []
     g = 0
     g1 = count
@@ -45,7 +45,7 @@ class LoopCaptureCases
       g = (g + 1)
       makers.push(->() { (index * 10) })
     end
-    puts(HXRuby.stringify(("capture range: " + (LoopCaptureCases.calls(makers) || "null"))))
+    puts(("capture range: " + (LoopCaptureCases.calls(makers) || "null")))
     makers = []
     step = 0
     # Block loop, not `while`: a closure captures `square`, so each pass needs its own.
@@ -55,7 +55,7 @@ class LoopCaptureCases
       makers.push(->() { square })
       step = (step + 1)
     end
-    puts(HXRuby.stringify(("capture while: " + (LoopCaptureCases.calls(makers) || "null"))))
+    puts(("capture while: " + (LoopCaptureCases.calls(makers) || "null")))
     makers = []
     turn = 0
     # Block loop, not `while`: a closure captures `seen`, so each pass needs its own.
@@ -68,7 +68,7 @@ class LoopCaptureCases
       end
       makers.push(->() { seen })
     end
-    puts(HXRuby.stringify(((("capture do-while: " + (LoopCaptureCases.calls(makers) || "null")) + " turn=") + turn.to_s)))
+    puts(((("capture do-while: " + (LoopCaptureCases.calls(makers) || "null")) + " turn=") + turn.to_s))
     makers = []
     g__hx1 = 0
     g1__hx1 = count
@@ -87,7 +87,7 @@ class LoopCaptureCases
         makers.push(->() { ((row * 100) + value) })
       end
     end
-    puts(HXRuby.stringify(("capture nested: " + (LoopCaptureCases.calls(makers) || "null"))))
+    puts(("capture nested: " + (LoopCaptureCases.calls(makers) || "null")))
     counters = []
     g__hx2 = 0
     g1__hx2 = count
@@ -102,9 +102,9 @@ class LoopCaptureCases
         return total
       end })
     end
-    puts(HXRuby.stringify(("capture mutate: " + counters.map { |counter| (counter.call() + counter.call()) }.join(","))))
+    puts(("capture mutate: " + counters.map { |counter| (counter.call() + counter.call()) }.join(",")))
     makers = []
-    puts(HXRuby.stringify(((("capture return: " + HXRuby.stringify(LoopCaptureCases.first_over(5, makers))) + " ") + (LoopCaptureCases.calls(makers) || "null"))))
-    puts(HXRuby.stringify(("no capture: " + HXRuby.stringify(LoopCaptureCases.plain_loop()))))
+    puts(((("capture return: " + HXRuby.stringify(LoopCaptureCases.first_over(5, makers))) + " ") + (LoopCaptureCases.calls(makers) || "null")))
+    puts(("no capture: " + HXRuby.stringify(LoopCaptureCases.plain_loop())))
   end
 end

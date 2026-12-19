@@ -9,8 +9,9 @@
 // IntelliSense: editors should complete `puts` after the static import, while
 // `ruby.Kernel.puts` remains available separately for exact Ruby interop.
 // Ruby output: a normal `Main.main` method that prints with
-// `puts(HXRuby.stringify(...))`. The build also emits the `hxruby` runtime and
-// the Haxe standard-library files, about 50 Ruby files in total.
+// `puts("Hello from reflaxe.ruby")`: a String literal is its own Haxe text, so it
+// needs no `HXRuby.stringify`. The build also emits the `hxruby` runtime and the
+// Haxe standard-library files, about 50 Ruby files in total.
 import ruby.Prelude.puts;
 
 class Main {

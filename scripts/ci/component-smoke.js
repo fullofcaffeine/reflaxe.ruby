@@ -27,13 +27,17 @@ for (const file of [
   "app/views/components/_card.html.erb",
   "app/views/components/show.html.erb",
   "app/lib/railshx/generated/main.rb",
-  "app/lib/railshx/runtime/hxruby/core.rb",
   "run.rb",
 ]) {
   const fullPath = join(outputDir, file);
   if (!existsSync(fullPath)) {
     fail(`Expected component output file missing: ${fullPath}`);
   }
+}
+// The components print only proven Strings, so they need no HXRuby helper and
+// the compiler copies no runtime into the app.
+if (existsSync(join(outputDir, "app", "lib", "railshx", "runtime", "hxruby", "core.rb"))) {
+  fail("Component output should not copy the HXRuby runtime: no generated code calls a helper.");
 }
 
 for (const file of ["app/lib/railshx/generated/main.rb", "run.rb"]) {

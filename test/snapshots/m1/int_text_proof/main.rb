@@ -40,34 +40,34 @@ class Main
     Main.unproven()
   end
   def self.literals()
-    puts(HXRuby.stringify((((((("42" + " ") + "-5") + " ") + "31") + " ") + ("zero=" + "0"))))
+    puts((((((("42" + " ") + "-5") + " ") + "31") + " ") + ("zero=" + "0")))
     puts("7")
     print("-8")
-    puts(HXRuby.stringify(""))
+    puts("")
   end
   def self.arithmetic()
     a = 9
     b = -4
-    puts(HXRuby.stringify(((((((((("sum=" + (a + b).to_s) + " diff=") + (b - a).to_s) + " product=") + (a * b).to_s) + " neg=") + (-a).to_s) + " not=") + (~b).to_s)))
-    puts(HXRuby.stringify(((((((("mod=" + (a % 4).to_s) + " and=") + (a & 3).to_s) + " or=") + (b | 6).to_s) + " xor=") + (a ^ 5).to_s)))
+    puts(((((((((("sum=" + (a + b).to_s) + " diff=") + (b - a).to_s) + " product=") + (a * b).to_s) + " neg=") + (-a).to_s) + " not=") + (~b).to_s))
+    puts(((((((("mod=" + (a % 4).to_s) + " and=") + (a & 3).to_s) + " or=") + (b | 6).to_s) + " xor=") + (a ^ 5).to_s))
     one = 1
-    puts(HXRuby.stringify(((((((((("shl=" + ((((a.to_i() << 2) + 0x80000000) % 0x100000000) - 0x80000000).to_s) + " shl31=") + ((((one.to_i() << 31) + 0x80000000) % 0x100000000) - 0x80000000).to_s) + " shl33=") + ((((a.to_i() << 1) + 0x80000000) % 0x100000000) - 0x80000000).to_s) + " shr=") + ((((b + 0x80000000) % 0x100000000) - 0x80000000) >> 1).to_s) + " ushr=") + ((a.to_i() & 0xffffffff) >> 1).to_s)))
-    puts(HXRuby.stringify(((("pick=" + ((a > 5) ? (a * 2) : b).to_s) + " ") + ((a < 5) ? a : (b - 1)).to_s)))
+    puts(((((((((("shl=" + ((((a.to_i() << 2) + 0x80000000) % 0x100000000) - 0x80000000).to_s) + " shl31=") + ((((one.to_i() << 31) + 0x80000000) % 0x100000000) - 0x80000000).to_s) + " shl33=") + ((((a.to_i() << 1) + 0x80000000) % 0x100000000) - 0x80000000).to_s) + " shr=") + ((((b + 0x80000000) % 0x100000000) - 0x80000000) >> 1).to_s) + " ushr=") + ((a.to_i() & 0xffffffff) >> 1).to_s))
+    puts(((("pick=" + ((a > 5) ? (a * 2) : b).to_s) + " ") + ((a < 5) ? a : (b - 1)).to_s))
     puts((a + b).to_s)
   end
   def self.wrapped()
     big = 2147483647
     wrapped_sum = ((((big + 1) + 0x80000000) % 0x100000000) - 0x80000000)
     wrapped_product = ((((big * 2) + 0x80000000) % 0x100000000) - 0x80000000)
-    puts(HXRuby.stringify(((((("int32 " + wrapped_sum.to_s) + " ") + wrapped_product.to_s) + " ") + ((((wrapped_sum - 1) + 0x80000000) % 0x100000000) - 0x80000000).to_s)))
+    puts(((((("int32 " + wrapped_sum.to_s) + " ") + wrapped_product.to_s) + " ") + ((((wrapped_sum - 1) + 0x80000000) % 0x100000000) - 0x80000000).to_s))
   end
   def self.lengths_and_calls()
     text = "héllo"
     items = [1, 2]
-    puts(HXRuby.stringify(((((("length " + text.length.to_s) + " ") + items.length.to_s) + " ") + "".length.to_s)))
-    puts(HXRuby.stringify(((((("int " + Std.int(Main.float(2.7)).to_s) + " ") + Std.int(Main.float(-2.7)).to_s) + " ") + Std.int(Main.float(1e9)).to_s)))
-    puts(HXRuby.stringify(((((((("math " + HxMath.floor(Main.float(-2.5)).to_s) + " ") + HxMath.ceil(Main.float(-2.5)).to_s) + " ") + HxMath.round(Main.float(-2.5)).to_s) + " ") + HxMath.round(Main.float(2.5)).to_s)))
-    puts(HXRuby.stringify(((((((((("extern " + HXRuby.string_index_of(text, "l").to_s) + " ") + HXRuby.string_index_of(text, "z").to_s) + " ") + items.push(3).length().to_s) + " ") + HXRuby.array_index_of(items, 2, nil).to_s) + " ") + HXRuby.array_last_index_of(items, 9, nil).to_s)))
+    puts(((((("length " + text.length.to_s) + " ") + items.length.to_s) + " ") + "".length.to_s))
+    puts(((((("int " + Std.int(Main.float(2.7)).to_s) + " ") + Std.int(Main.float(-2.7)).to_s) + " ") + Std.int(Main.float(1e9)).to_s))
+    puts(((((((("math " + HxMath.floor(Main.float(-2.5)).to_s) + " ") + HxMath.ceil(Main.float(-2.5)).to_s) + " ") + HxMath.round(Main.float(-2.5)).to_s) + " ") + HxMath.round(Main.float(2.5)).to_s))
+    puts(((((((((("extern " + HXRuby.string_index_of(text, "l").to_s) + " ") + HXRuby.string_index_of(text, "z").to_s) + " ") + items.push(3).length().to_s) + " ") + HXRuby.array_index_of(items, 2, nil).to_s) + " ") + HXRuby.array_last_index_of(items, 9, nil).to_s))
   end
   def self.loops()
     three = Main.int(3)
@@ -86,7 +86,7 @@ class Main
         pairs = (pairs + (((("(" + i.to_s) + ",") + j.to_s) + ")"))
       end
     end
-    puts(HXRuby.stringify(pairs))
+    puts(pairs)
     sum = 0
     last = -1
     g__hx2 = 0
@@ -97,7 +97,7 @@ class Main
       sum = (sum + (i__hx1 * i__hx1))
       last = i__hx1
     end
-    puts(HXRuby.stringify(((("sum=" + sum.to_s) + " last=") + last.to_s)))
+    puts(((("sum=" + sum.to_s) + " last=") + last.to_s))
     negative = ""
     g__hx3 = minus
     g1__hx3 = (minus + 2)
@@ -106,12 +106,12 @@ class Main
       g__hx3 = (g__hx3 + 1)
       negative = (negative + (HXRuby.stringify(k) + " "))
     end
-    puts(HXRuby.stringify(negative))
+    puts(negative)
     passes = 0
     begin
       passes = (passes + 1)
     end while (passes < three)
-    puts(HXRuby.stringify(("passes=" + passes.to_s)))
+    puts(("passes=" + passes.to_s))
   end
   def self.locals()
     x = 5
@@ -121,7 +121,7 @@ class Main
     x = (x % 9)
     x = (x + 1)
     x = (x - 1)
-    puts(HXRuby.stringify(("x=" + x.to_s)))
+    puts(("x=" + x.to_s))
     counter = 0
     bump = ->() { begin
       counter = (counter + 2)
@@ -129,27 +129,27 @@ class Main
     end }
     bump.call()
     bump.call()
-    puts(HXRuby.stringify(((((((("counter=" + counter.to_s) + " post=") + (counter).tap { counter = counter + 1 }.to_s) + " pre=") + (counter = counter + 1).to_s) + " now=") + counter.to_s)))
+    puts(((((((("counter=" + counter.to_s) + " post=") + (counter).tap { counter = counter + 1 }.to_s) + " pre=") + (counter = counter + 1).to_s) + " now=") + counter.to_s))
   end
   def self.unproven()
     maybe = Main.nothing()
     held = maybe
-    puts(HXRuby.stringify(((("held=" + HXRuby.stringify(held)) + " ") + HXRuby.stringify(held))))
+    puts(((("held=" + HXRuby.stringify(held)) + " ") + HXRuby.stringify(held)))
     reassigned = 1
     reassigned = Main.nothing()
-    puts(HXRuby.stringify(("reassigned=" + HXRuby.stringify(reassigned))))
+    puts(("reassigned=" + HXRuby.stringify(reassigned)))
     via_closure = 2
     set = ->(value) { (via_closure = value) }
     set.call(nil)
-    puts(HXRuby.stringify(("viaClosure=" + HXRuby.stringify(via_closure))))
+    puts(("viaClosure=" + HXRuby.stringify(via_closure)))
     loose = Main.float(2.0)
     from_dynamic = loose
-    puts(HXRuby.stringify(((((("dynamic=" + HXRuby.stringify(from_dynamic)) + " ") + HXRuby.stringify(from_dynamic)) + " ") + HXRuby.stringify(HXRuby.dynamic_add(from_dynamic, 1)))))
+    puts(((((("dynamic=" + HXRuby.stringify(from_dynamic)) + " ") + HXRuby.stringify(from_dynamic)) + " ") + HXRuby.stringify(HXRuby.dynamic_add(from_dynamic, 1))))
     puts(HXRuby.stringify(Main.optional()))
     puts(HXRuby.stringify(Main.optional(5)))
-    puts(HXRuby.stringify(((("unset=" + HXRuby.stringify(Main.unset)) + " ") + HXRuby.stringify(Main.unset))))
+    puts(((("unset=" + HXRuby.stringify(Main.unset)) + " ") + HXRuby.stringify(Main.unset)))
     items = [1, 2]
-    puts(HXRuby.stringify(("past end=" + HXRuby.stringify(items[5]))))
+    puts(("past end=" + HXRuby.stringify(items[5])))
     chosen = begin
       g = Main.int(3)
       if (g == 3)
@@ -158,6 +158,6 @@ class Main
         0
       end
     end
-    puts(HXRuby.stringify(((("chosen=" + HXRuby.stringify(chosen)) + " field=") + HXRuby.stringify(2))))
+    puts(((("chosen=" + HXRuby.stringify(chosen)) + " field=") + HXRuby.stringify(2)))
   end
 end
