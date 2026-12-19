@@ -2,6 +2,13 @@
 # Rails ActionCable channel output; Zeitwerk path should match the Ruby constant.
 require "action_cable/engine"
 class TodosChannel < ActionCable::Channel::Base
+  def ping()
+    self.reply({"title" => "pong", "completed" => false})
+  end
+  def self.announce(list_id, title)
+    ActionCable.server.broadcast(("todos:" + (list_id || "null")), {"title" => title, "completed" => false})
+  end
+  private
   def subscribed()
     user = current_user
     list_id = params["list_id"]
@@ -14,13 +21,6 @@ class TodosChannel < ActionCable::Channel::Base
   def unsubscribed()
     self.stop_all_streams()
   end
-  def ping()
-    self.reply({"title" => "pong", "completed" => false})
-  end
-  def self.announce(list_id, title)
-    ActionCable.server.broadcast(("todos:" + (list_id || "null")), {"title" => title, "completed" => false})
-  end
-  private
   def reply(payload)
     self.transmit(payload)
   end

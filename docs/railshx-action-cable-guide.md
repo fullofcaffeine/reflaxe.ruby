@@ -68,6 +68,12 @@ Generated Ruby stays Rails-native:
 
 ```ruby
 class TodosChannel < ActionCable::Channel::Base
+  def self.announce(list_id, title)
+    ActionCable.server.broadcast "todos:#{list_id}", { title: title, completed: false }
+  end
+
+  private
+
   def subscribed
     list_id = params["list_id"]
     stream_from "todos:#{list_id}"
@@ -76,15 +82,12 @@ class TodosChannel < ActionCable::Channel::Base
   def unsubscribed
     stop_all_streams
   end
-
-  def self.announce(list_id, title)
-    ActionCable.server.broadcast "todos:#{list_id}", { title: title, completed: false }
-  end
 end
 ```
 
 The exact temporary variable names may differ, but the important contract is the
-same: Rails owns channel runtime behavior.
+same: Rails owns channel runtime behavior. `subscribed` and `unsubscribed` are
+below `private`, as in `ActionCable::Channel::Base`; the next section says why.
 
 ### Actions And Private Methods
 
@@ -112,11 +115,25 @@ helper such as `reply` and make the server transmit a payload of its choosing
 (`haxe_ruby-fj0j.41`). `npm run test:action-cable` proves in Rails that a
 `perform` of the private helper transmits nothing.
 
-`subscribed` and `unsubscribed` are actions too when they are public, as in a
-channel from the Rails generator: a client can perform `unsubscribed` to stop
-its streams, or `subscribed` to run the subscription code again. ActionCable
-calls both callbacks without a receiver, so they also work when they are
-private: declare them without `public` to keep them out of the action list.
+The lifecycle callbacks `subscribed` and `unsubscribed` are private Ruby
+methods too, also when they are `public` in Haxe, as the `@:railsChannel`
+check asks. ActionCable declares both private in `ActionCable::Channel::Base`,
+but its `action_methods` lists each public method that a channel defines, so a
+public `def subscribed` (as in a channel from the Rails generator) is an
+action: a client could perform `unsubscribed` to stop its streams and run the
+cleanup code while it stays subscribed, or `subscribed` to run the
+subscription code again without the `before_subscribe` callbacks. ActionCable
+calls both callbacks without a receiver, so they run as private methods. The
+Ruby name decides: a method with `@:native("unsubscribed")` is the callback.
+A Haxe call of a public callback on another channel object, for example in a
+static method, compiles to `channel.__send__(:subscribed)`. `receive` stays
+public, because it is the action that ActionCable runs for a client message
+without an action name.
+
+Earlier releases emitted public callbacks as public Ruby methods
+(`haxe_ruby-fj0j.42`). `npm run test:action-cable` proves in Rails that
+ActionCable runs neither callback for a client `perform`, and the
+`rails_channel_callbacks` snapshot pins the emitted channel.
 
 ActionCable connections are not changed. ActionCable calls `connect` and
 `disconnect` only when `respond_to?` is true, which it is not for a private

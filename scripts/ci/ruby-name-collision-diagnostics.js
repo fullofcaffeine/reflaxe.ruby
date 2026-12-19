@@ -20,7 +20,9 @@
  * `@:native("new")` on a static member is the one limit of `@:native`: on a
  * class that has a constructor, or under a parent that has one, the member
  * would become `def self.new` and replace construction, so the compile
- * stops. A class without a constructor keeps it as a factory.
+ * stops. A class without a constructor keeps it as a factory. A static
+ * method of a `@:rubyConcern` is a class method of each including class, so
+ * it cannot be named `new` either; a static variable of a concern can.
  *
  * The values these programs compute are checked by the differential lane
  * (test/differential/names_* and area_names_members), not here.
@@ -121,6 +123,21 @@ const negativeCases = [
     name: "static_native_new_inherited_by_constructor",
     files: { "Main.hx": mainWith('class F {\n  @:native("new") public static function make():String return "made";\n}\nclass K extends F {\n  public function new() {}\n}') },
     expected: ["The constructor of K would never run: `new K(...)` compiles to K.new, and Ruby finds the class method `new` that F.make defines", "Main.hx:5:"],
+  },
+  {
+    // ActiveSupport::Concern adds `class_methods` to each including class, so
+    // the method would replace Person.new (`new Person("ann")` raised
+    // ArgumentError) (haxe_ruby-jlqg.84).
+    name: "concern_static_native_new",
+    files: {
+      "Main.hx": mainWith('@:rubyConcern\nclass Greeting {\n  @:native("new") public static function make():String return "made";\n}\n@:rubyInclude(Greeting)\nclass Person {\n  public function new(name:String) {}\n}')
+        .replace("static function main():Void {}", 'static function main():Void {\n    new Person("ann");\n  }'),
+    },
+    expected: [
+      "Static method Greeting.make of the @:rubyConcern Greeting cannot have the Ruby name `new`: the concern defines it in `class_methods`",
+      "the constructors of those classes would never run",
+      "Main.hx:3:",
+    ],
   },
   {
     name: "types_one_file",
@@ -306,6 +323,21 @@ const positiveCases = [
     file: "f.rb",
     expected: ["def self.new()"],
     alsoFiles: [{ path: "point.rb", expected: ["def initialize(x)"], forbidden: ["def self.new"] }],
+  },
+  {
+    // A static variable of a concern belongs to the module, which has no
+    // `new` to replace, so its Ruby name may be `new`; the static methods of
+    // the concern keep their own names in `class_methods`. The program needs
+    // ActiveSupport, which this lane does not install, so it is not run.
+    name: "concern_static_var_native_new",
+    skipRun: true,
+    files: {
+      "Main.hx": mainWith('@:rubyConcern\nclass Greeting {\n  @:native("new") public static var fresh:Int = 1;\n  public static function make():String return "made";\n}\n@:rubyInclude(Greeting)\nclass Person {\n  public function new() {}\n}')
+        .replace("static function main():Void {}", "static function main():Void {\n    new Person();\n    Sys.println(Greeting.fresh);\n  }"),
+    },
+    file: "greeting.rb",
+    expected: ["attr_accessor :new", "class_methods do", "def make()"],
+    forbidden: ["def new("],
   },
   {
     name: "core_constant_types",

@@ -45,7 +45,10 @@ class TodoCable {
 // Runtime seam: the `"reject"` list id demonstrates Rails-native subscription
 // rejection via the typed `reject()` helper; `unsubscribed()` demonstrates
 // stream cleanup through `stop_all_streams`. Only public methods are actions a
-// client can `perform`; the private `reply` helper is not.
+// client can `perform`; the private `reply` helper is not, and neither are the
+// lifecycle callbacks `subscribed` and `unsubscribed`: ActionCable calls them
+// without a receiver, so the compiler emits them below the Ruby `private` line
+// although they are public here.
 // IntelliSense: editors should complete `param`, `streamFrom`, `transmit`,
 // `stopAllStreams`, and the typed `TodoCable` refs.
 // Rails output: generated Ruby calls `stream_from`, `transmit`,
