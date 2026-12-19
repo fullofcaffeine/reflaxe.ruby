@@ -50,7 +50,7 @@ class Main
     a.each do |hit_count__hx1|
       seen = (seen + hit_count__hx1)
     end
-    return ((("hit_count" + HXRuby.stringify(hit_count)) + " seen") + HXRuby.stringify(seen))
+    return ((("hit_count" + hit_count.to_s) + " seen") + HXRuby.stringify(seen))
   end
   def self.nested_reads_outer(a, b)
     out = []
@@ -63,7 +63,7 @@ class Main
     out = a.map { |item| ("first" + HXRuby.stringify(item)) }
     a.each { |item| out.push(("second" + HXRuby.stringify(item))) }
     item__hx2 = 7
-    out.push(("local" + HXRuby.stringify(item__hx2)))
+    out.push(("local" + item__hx2.to_s))
     return out.join(",")
   end
   def self.closures(a, b)
@@ -96,7 +96,7 @@ class Main
       end
     end
     c__hx2 = "z"
-    return (HXRuby.stringify(count) + c__hx2)
+    return (count.to_s + c__hx2)
   end
   def self.twice(value)
     return yield(yield(value))
@@ -146,7 +146,7 @@ class Main
       return (hit_count__hx1 * 2)
     end }
     result = bump.call(3)
-    return ((("hit_count" + HXRuby.stringify(hit_count)) + " result") + HXRuby.stringify(result))
+    return ((("hit_count" + hit_count.to_s) + " result") + HXRuby.stringify(result))
   end
   def self.stored_and_called_later()
     base = 1
@@ -154,7 +154,7 @@ class Main
     calls = [later, ->(count) { (count * 10) }]
     count__hx2 = 50
     base = 2
-    return ((calls.map { |call| call.call(count__hx2) }.join(",") + " count") + HXRuby.stringify(count__hx2))
+    return ((calls.map { |call| call.call(count__hx2) }.join(",") + " count") + count__hx2.to_s)
   end
   def self.lambda_closures(a)
     make_a = ->(v) { ->() { v } }

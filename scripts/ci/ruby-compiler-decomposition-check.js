@@ -17,6 +17,7 @@ const referenceLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "
 const staticInitOrderPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStaticInitOrder.hx");
 const stringLoweringPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringLowering.hx");
 const stringConcatSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyStringConcatSemantics.hx");
+const integerProofPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyIntegerProof.hx");
 const reflectiveFieldSemanticsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubyReflectiveFieldSemantics.hx");
 const specialCallsPath = join(root, "src", "reflaxe", "ruby", "compiler", "RubySpecialCalls.hx");
 const railsCallArgumentPlanPath = join(root, "src", "reflaxe", "ruby", "rails", "RailsCallArgumentPlan.hx");
@@ -253,6 +254,31 @@ for (const expected of [
 if (/\b(?:Dynamic|Any|Reflect|cast)\b/.test(stringConcatSemantics) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(stringConcatSemantics)) {
   fail("RubyStringConcatSemantics introduced an unsafe broad type or raw/print boundary");
 }
+// The Int text proof decides on typed Haxe trees only: it builds no Ruby and
+// must stay independent of the compiler that consumes it.
+if (!existsSync(integerProofPath)) {
+  fail("required Int text proof service is missing: " + relative(root, integerProofPath));
+}
+const integerProof = readFileSync(integerProofPath, "utf8");
+if (integerProof.includes("reflaxe.ruby.RubyCompiler") || /RubyRaw(?:Expr|Statement)|RubyASTPrinter|reflaxe\.ruby\.ast\./.test(integerProof)) {
+  fail("RubyIntegerProof depends back on RubyCompiler or builds Ruby; it must only prove typed Haxe expressions");
+}
+for (const expected of [
+  "class RubyIntegerProof",
+  "public static function reset(trustExterns:Bool):Void",
+  "public static function holdsInteger(expr:TypedExpr):Bool",
+  "public static function declare(statements:Array<TypedExpr>, index:Int):Void",
+  "trustExternReturns && owner.isExtern && declaresInt(field.type)",
+]) {
+  if (!integerProof.includes(expected)) fail(`RubyIntegerProof is missing owned Int text proof contract: ${expected}`);
+}
+for (const expected of [
+  "RubyIntegerProof.reset(!portable);",
+  "RubyIntegerProof.declare(statements, index);",
+  'case _ if (RubyIntegerProof.holdsInteger(value)): RubyMember(compile(value), "to_s");',
+]) {
+  if (!stringConcatSemantics.includes(expected)) fail(`RubyStringConcatSemantics is missing its Int text proof delegation: ${expected}`);
+}
 const stringLowering = readFileSync(stringLoweringPath, "utf8");
 if (stringLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyStringLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
@@ -381,7 +407,7 @@ for (const expected of [
   "import reflaxe.ruby.compiler.RubyStringConcatSemantics;",
   "RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam)",
   "RubyStringConcatSemantics.declare(exprs, index);",
-  "RubyStringConcatSemantics.reset();",
+  "RubyStringConcatSemantics.reset(buildContext.isPortable());",
   "import reflaxe.ruby.compiler.RubySpecialCalls;",
   "static final specialCalls = new RubySpecialCalls({",
   "return specialCalls.lower(callee, params);",

@@ -35,7 +35,7 @@ class Main
         ("three middle " + HXRuby.stringify(y__hx1))
       end
     else
-      ("other " + HXRuby.stringify(a.length))
+      ("other " + a.length.to_s)
     end
   end
   def self.nested(a)
@@ -45,7 +45,7 @@ class Main
       case g.length
       when 0
         rest = g1
-        ("empty head, rest " + HXRuby.stringify(rest.length))
+        ("empty head, rest " + rest.length.to_s)
       when 1
         p = g[0]
         if (g1.length == 2)
@@ -55,11 +55,11 @@ class Main
             (("twin head " + HXRuby.stringify(p)) + HXRuby.stringify(r))
           else
             first = g
-            ("first " + HXRuby.stringify(first.length))
+            ("first " + first.length.to_s)
           end
         else
           first__hx1 = g
-          ("first " + HXRuby.stringify(first__hx1.length))
+          ("first " + first__hx1.length.to_s)
         end
       when 2
         p__hx1 = g[0]
@@ -69,11 +69,11 @@ class Main
           ((("nested " + HXRuby.stringify(p__hx1)) + HXRuby.stringify(q__hx1)) + HXRuby.stringify(r__hx1))
         else
           first__hx2 = g
-          ("first " + HXRuby.stringify(first__hx2.length))
+          ("first " + first__hx2.length.to_s)
         end
       else
         first__hx3 = g
-        ("first " + HXRuby.stringify(first__hx3.length))
+        ("first " + first__hx3.length.to_s)
       end
     end : "no")
   end
@@ -109,7 +109,7 @@ class Main
           end
         end
       end
-    end : ("len " + HXRuby.stringify(a.length)))
+    end : ("len " + a.length.to_s))
   end
   def self.point(p)
     return begin
@@ -418,7 +418,7 @@ class Main
         seen.push((("pair " + HXRuby.stringify(x__hx4)) + HXRuby.stringify(y__hx2)))
         later.push(->() { (("later pair " + HXRuby.stringify(x__hx4)) + HXRuby.stringify(y__hx2)) })
       else
-        seen.push(("len " + HXRuby.stringify(i)))
+        seen.push(("len " + i.to_s))
       end
       g__hx4 = Main.make_point(i)
       a__hx16 = HXRuby.reflect_field(g__hx4, "x")
@@ -473,6 +473,6 @@ class Main
     g__hx10 = Main.make_point(7)
     x__hx7 = HXRuby.reflect_field(g__hx10, "x")
     puts(HXRuby.stringify(("inner field x " + HXRuby.stringify(x__hx7))))
-    puts(HXRuby.stringify(("outer x " + HXRuby.stringify(x__hx5))))
+    puts(HXRuby.stringify(("outer x " + x__hx5.to_s)))
   end
 end
