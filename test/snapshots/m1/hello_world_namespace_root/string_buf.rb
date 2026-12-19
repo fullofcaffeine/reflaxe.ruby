@@ -7,7 +7,7 @@ module Hx
       "StringBuf"
     end
     def self.__hx_fields()
-      {instance: ["add", "addChar", "addSub", "buffer", "toString"], static: []}
+      {instance: ["add", "addChar", "addSub", "buffer", "get_length", "toString"], static: []}
     end
     attr_accessor :buffer
     def initialize()

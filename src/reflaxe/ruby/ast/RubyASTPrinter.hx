@@ -44,6 +44,33 @@ class RubyASTPrinter {
 		return renderExpr(expr);
 	}
 
+	/**
+		Joins block parameters and printed body lines (from `printEmbeddedStatements`)
+		into the text of a block for raw call text: `{ |x| body }` or `do |x| ... end`.
+		With `lambda` it is a stabby lambda: `-> { body }`, `->(x) { body }`, or
+		`->(x) do ... end`. A lambda declares its parameters in parentheses, because
+		`-> { |x| ... }` is not valid Ruby (haxe_ruby-jlqg.88).
+	**/
+	public static function printBlockText(args:Array<String>, lines:Array<String>, lambda:Bool):String {
+		var names = args.join(", ");
+		var opener = !lambda ? "" : names == "" ? "-> " : "->(" + names + ") ";
+		var blockParams = lambda || names == "" ? "" : "|" + names + "|";
+		if (isInlineBlockBody(lines)) {
+			return opener + "{ " + (blockParams == "" ? "" : blockParams + " ") + lines[0] + " }";
+		}
+		var out = [opener + (blockParams == "" ? "do" : "do " + blockParams)];
+		for (line in lines) {
+			out.push(indentation(1) + line);
+		}
+		out.push("end");
+		return out.join("\n");
+	}
+
+	/** True when printed body lines fit a one-line block `{ ... }`: one line that is not a `return`. **/
+	public static function isInlineBlockBody(lines:Array<String>):Bool {
+		return lines.length == 1 && lines[0].indexOf("\n") == -1 && !StringTools.startsWith(StringTools.trim(lines[0]), "return");
+	}
+
 	/** Validates the embedded subtrees that no file validation has checked yet; the compiler calls it after the last file is printed. **/
 	public static function validateEmbedded():Void {
 		var validation = RubyStageTimes.enter(RubyStageSection.AstValidation);

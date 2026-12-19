@@ -1261,7 +1261,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				for (line in renderStatements(compileRubyBlockBody(field.expr)))
 					normalizeRailsScopeBody(line, classType)
 			];
-			if (canRenderInlineBlock(body)) {
+			if (RubyASTPrinter.isInlineBlockBody(body)) {
 				var prefix = args.length == 0 ? " " : "(" + args.join(", ") + ") ";
 				return "->" + prefix + "{ " + body[0] + " }";
 			}
@@ -1327,6 +1327,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return [RubySingletonMethodDecl("__hx_fields", [], [RubyExprStatement(fields)])].concat(RubyMemberNames.reflectionMetadata(classType));
 	}
 
+	/**
+		The names that `Type.getInstanceFields` or `Type.getClassFields` lists:
+		variables with storage and methods. A property accessor (`get_x`) is a
+		method and is listed, as on every Haxe target (haxe_ruby-jlqg.85).
+	**/
 	static function haxeClassFieldNames(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>, isStatic:Bool):Array<String> {
 		var names:Array<String> = [];
 		for (field in varFields) {
@@ -1336,7 +1341,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		for (field in funcFields) {
 			var name = field.field.getHaxeName();
-			if (field.isStatic == isStatic && name != "new" && name != "__init__" && field.property == null) {
+			if (field.isStatic == isStatic && name != "new" && name != "__init__") {
 				addHaxeClassFieldName(names, name);
 			}
 		}
@@ -5097,7 +5102,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	/**
 		The text of a Ruby block (`{ |x| ... }` or `do |x| ... end`) for raw call
-		text, or with `lambda` of a stabby lambda (`-> { ... }`).
+		text, or with `lambda` of a stabby lambda (`-> { ... }`, `->(x) { ... }`).
 		`compileRubyBlockNode` lowers an inline Haxe function. Any other function
 		value is called from a block, or, for a lambda, used as it is.
 	**/
@@ -5106,16 +5111,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return lambda ? printInlineExpr(expr) : "{ |value| " + printInlineExpr(expr) + ".call(value) }";
 		}
 		var block = compileRubyBlockNode(expr);
-		var opener = lambda ? "-> " : "";
-		var args = block.args.join(", ");
-		var body = renderStatements(block.body);
-		if (canRenderInlineBlock(body)) {
-			return opener + "{ " + (args == "" ? "" : "|" + args + "| ") + body[0] + " }";
-		}
-		var lines = [opener + (args == "" ? "do" : "do |" + args + "|")];
-		appendIndentedLines(lines, body, 1);
-		lines.push("end");
-		return lines.join("\n");
+		return RubyASTPrinter.printBlockText(block.args, renderStatements(block.body), lambda);
 	}
 
 	/** The block of an inline Haxe function; its parameters are named by `RubyLocalNames.blockParameters`. **/
@@ -5143,14 +5139,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case _:
 				body;
 		}
-	}
-
-	static function canRenderInlineBlock(body:Array<String>):Bool {
-		if (body.length != 1) {
-			return false;
-		}
-		var line = body[0];
-		return line.indexOf("\n") == -1 && !StringTools.startsWith(StringTools.trim(line), "return");
 	}
 
 	static function isRubyInteropCall(access:haxe.macro.Type.FieldAccess, pos:haxe.macro.Expr.Position):Bool {

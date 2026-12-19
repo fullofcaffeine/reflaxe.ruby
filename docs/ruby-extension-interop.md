@@ -228,6 +228,8 @@ class Account {
 var account = Account.findByToken("abc");
 ```
 
+Because `extend` makes the module's instance members class methods, a module member with the Ruby name `new` (`@:native("new")`) would replace `Account.new`, and the constructor would never run. The compile stops at the `@:rubyExtend` entry of a class that has a constructor; `@:rubyInclude` of the same module is fine (see [Compiler correctness](compiler-correctness.md)).
+
 For Rails/ActiveSupport-style modules, use `@:rubyConcern`:
 
 ```haxe
