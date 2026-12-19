@@ -52,7 +52,9 @@ function committedStdRuntimeFiles() {
   }
   return out
     .map((path) => relative(root, path).split("\\").join("/"))
-    .filter((path) => !path.endsWith("README.md"));
+    // README.md and AGENTS.md files are documentation and agent guidance,
+    // not std or runtime modules, so they have no inventory entry.
+    .filter((path) => !path.endsWith("README.md") && !path.endsWith("AGENTS.md"));
 }
 
 function walk(dir, out) {
