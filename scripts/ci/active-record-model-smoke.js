@@ -601,18 +601,18 @@ for (const expected of [
       projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
       {"id" => projection_values[0], "title" => projection_values[1]}
     end`,
-  `Models::Todo.pluck(:id, :external_id).map do |projection_row__hx1|
-      projection_values__hx1 = (projection_row__hx1.is_a?(Array) ? projection_row__hx1 : [projection_row__hx1])
+  `Models::Todo.pluck(:id, :external_id).map do |projection_row|
+      projection_values__hx1 = (projection_row.is_a?(Array) ? projection_row : [projection_row])
       {"id" => projection_values__hx1[0], "externalId" => projection_values__hx1[1]}
     end`,
-  `Models::Todo.where(status: "open").group(:status).pluck(:status, Models::Todo.arel_table[:id].count, Models::Todo.arel_table[:user_id].sum, Models::Todo.arel_table[:user_id].average, Models::Todo.arel_table[:id].minimum, Models::Todo.arel_table[:title].maximum).map do |projection_row__hx2|
-      projection_values__hx2 = (projection_row__hx2.is_a?(Array) ? projection_row__hx2 : [projection_row__hx2])
+  `Models::Todo.where(status: "open").group(:status).pluck(:status, Models::Todo.arel_table[:id].count, Models::Todo.arel_table[:user_id].sum, Models::Todo.arel_table[:user_id].average, Models::Todo.arel_table[:id].minimum, Models::Todo.arel_table[:title].maximum).map do |projection_row|
+      projection_values__hx2 = (projection_row.is_a?(Array) ? projection_row : [projection_row])
       {"status" => projection_values__hx2[0], "todoCount" => projection_values__hx2[1], "userIdSum" => projection_values__hx2[2], "averageUserId" => projection_values__hx2[3], "minId" => projection_values__hx2[4], "maxTitle" => projection_values__hx2[5]}
     end`,
   "Models::Todo.where(status: \"open\").group(:status).count().each_with_object(Haxe::Ds::StringMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_s(), grouped_count_entry[1].to_i()) }",
-  "Models::Todo.where(status: \"open\").group(:status).having(Models::Todo.arel_table[:id].count.gt(1)).count().each_with_object(Haxe::Ds::StringMap.new()) { |grouped_count_entry__hx1, grouped_count_map__hx1| grouped_count_map__hx1.set(grouped_count_entry__hx1[0].to_s(), grouped_count_entry__hx1[1].to_i()) }",
-  "Models::Todo.group(:user_id).count().each_with_object(Haxe::Ds::IntMap.new()) { |grouped_count_entry__hx2, grouped_count_map__hx2| grouped_count_map__hx2.set(grouped_count_entry__hx2[0].to_i(), grouped_count_entry__hx2[1].to_i()) }",
-  "Models::AuditLog.where(event_count: 1).group(:event_count).count().each_with_object(Haxe::Ds::IntMap.new()) { |grouped_count_entry__hx3, grouped_count_map__hx3| grouped_count_map__hx3.set(grouped_count_entry__hx3[0].to_i(), grouped_count_entry__hx3[1].to_i()) }",
+  "Models::Todo.where(status: \"open\").group(:status).having(Models::Todo.arel_table[:id].count.gt(1)).count().each_with_object(Haxe::Ds::StringMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_s(), grouped_count_entry[1].to_i()) }",
+  "Models::Todo.group(:user_id).count().each_with_object(Haxe::Ds::IntMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_i(), grouped_count_entry[1].to_i()) }",
+  "Models::AuditLog.where(event_count: 1).group(:event_count).count().each_with_object(Haxe::Ds::IntMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_i(), grouped_count_entry[1].to_i()) }",
   "Models::Todo.minimum(:id)",
   "Models::Todo.maximum(:title)",
   "assigned",
