@@ -113,8 +113,19 @@ The concern emits its static methods in `class_methods`, and
 ActiveSupport::Concern makes them class methods of each class that includes
 the concern, so the method would replace `new` on all of those classes and
 their constructors would never run. A static variable of a concern is a
-variable of the module and may keep the name. `npm run test:ruby-name-collisions`
-checks these cases.
+variable of the module and may keep the name.
+
+`@:rubyExtend(M)` emits `extend M`, which makes each instance member of the
+module a class method of the class. So an instance method (or the reader of
+an instance variable) of a compiled `@:rubyModule` or `@:rubyConcern` that has
+the Ruby name `new` would replace `new` on the extending class too, also when
+it comes from a module that `M` includes. The compiler stops at the
+`@:rubyExtend` entry when the class or a parent has a constructor, or at the
+constructor of the first subclass that declares one. The same module stays
+valid with `@:rubyInclude`, where the member is an instance method, and with
+`@:rubyExtend` on a class without a constructor, as a factory. An extern
+module is Ruby's own module and is not checked: its `new` can call `super`.
+`npm run test:ruby-name-collisions` checks these cases.
 
 `Reflect` and `Dynamic` access convert a Haxe name to a Ruby name at run time.
 A class with a member whose Ruby name is not that default lists it in

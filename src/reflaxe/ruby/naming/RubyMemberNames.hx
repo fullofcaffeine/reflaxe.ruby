@@ -2,7 +2,9 @@ package reflaxe.ruby.naming;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
+import haxe.macro.Expr.MetadataEntry;
 import haxe.macro.Expr.Position;
+import haxe.macro.ExprTools;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.FieldAccess;
@@ -38,6 +40,20 @@ private typedef ClassMemberNames = {
 	var errors:Array<MemberNameError>;
 }
 
+/** A member of a compiled module that `@:rubyExtend` makes the class method `new` of a class. **/
+private typedef ExtendedNew = {
+	/** The module that the `@:rubyExtend` entry names. **/
+	var extended:ClassType;
+
+	/** The module that declares `field`: `extended`, or a module it includes. **/
+	var module:ClassType;
+
+	var field:ClassField;
+
+	/** The `@:rubyExtend` entry on the class. **/
+	var pos:Position;
+}
+
 private typedef MemberCandidate = {
 	var haxeName:String;
 	var base:String;
@@ -59,7 +75,8 @@ private typedef MemberCandidate = {
 	1. `@:native("name")` is used as written. It is the documented way out of
 	   every rule below, with one limit: a static member cannot take the Ruby
 	   name `new` on a class that has a constructor, or as a static method of
-	   a `@:rubyConcern` (see `validate`).
+	   a `@:rubyConcern`, and neither can an instance member of a module that
+	   `@:rubyExtend` adds to such a class (see `validate`).
 	2. A member that implements an interface member, or overrides a member of
 	   an extern (Ruby) parent, takes the name the interface or the parent uses,
 	   so a call through that type reaches it.
@@ -246,9 +263,10 @@ class RubyMemberNames {
 	}
 
 	/**
-		Reports the first collision in `classType`, then a static member named
-		`new` that would replace construction (also through a concern); call
-		once for each emitted class.
+		Reports the first collision in `classType`, then a member named `new`
+		that would replace construction (a static member, also through a
+		concern, or a module member through `@:rubyExtend`); call once for each
+		emitted class.
 	**/
 	public static function validate(classType:ClassType):Void {
 		if (classType.isExtern) {
@@ -294,6 +312,19 @@ class RubyMemberNames {
 		of a concern is a variable of the module itself, which has no `new`,
 		so it is allowed.
 
+		Ruby `extend` makes each instance method of a module a class method of
+		the class, so a member of a compiled `@:rubyModule` or `@:rubyConcern`
+		with the Ruby name `new` (a method, or the reader of a variable) that
+		`@:rubyExtend` adds to a class replaces `new` in the same way
+		(haxe_ruby-jlqg.87). Haxe code cannot reach the built-in `new` from it
+		either: a module method has no `super`. The same rule applies, with the
+		error at the `@:rubyExtend` entry, or at the constructor of the first
+		subclass. The module itself stays valid: `@:rubyInclude` adds the member
+		as an instance method, which does not replace anything. A module that
+		the extended module includes counts too, because Ruby adds it to the
+		class methods as well. An extern module is not checked: it is Ruby's own
+		module, whose `new` can call `super` to create the object.
+
 		Not checked: members that Ruby does not define as a class method. An
 		`@:rubyExternStub` declaration names a `new` that Ruby already has, an
 		extern class is not emitted, and a model scope becomes a Rails `scope`,
@@ -334,6 +365,33 @@ class RubyMemberNames {
 			}
 			return;
 		}
+		var extended = extendedMethodNew(classType);
+		if (extended != null) {
+			if (hasConstructor(classType)) {
+				var member = extendedMemberLabel(extended);
+				var included = extended.module == extended.extended ? "" : ", which " + extended.extended.name + " includes,";
+				Context.error("@:rubyExtend("
+					+ extended.extended.name
+					+ ") would replace "
+					+ label
+					+ ".new, the class method that creates the object: `extend` makes each instance member of "
+					+ extended.extended.name
+					+ " a class method of "
+					+ classType.name
+					+ ", and "
+					+ member
+					+ included
+					+ " has the Ruby name `new`, so `new "
+					+ classType.name
+					+ "(...)` would call it and the constructor would never run. "
+					+ "Give "
+					+ member
+					+ " another Ruby name with @:native(\"...\"). "
+					+ "A module with a member named `new` can be included with @:rubyInclude, or extended into a class without a constructor.",
+					extended.pos);
+			}
+			return;
+		}
 		if (classType.constructor == null) {
 			return;
 		}
@@ -343,8 +401,14 @@ class RubyMemberNames {
 		while (parent != null) {
 			var ancestor = parent.t.get();
 			var inherited = ancestor.isExtern ? null : classMethodNew(ancestor);
-			if (inherited != null && !hasConstructor(ancestor)) {
+			var inheritedExtend = ancestor.isExtern || inherited != null ? null : extendedMethodNew(ancestor);
+			if ((inherited != null || inheritedExtend != null) && !hasConstructor(ancestor)) {
 				var owner = ancestor.pack.concat([ancestor.name]).join(".");
+				var source = owner + "." + (inherited == null ? "" : sourceNameOf(inherited)) + " defines with @:native(\"new\")";
+				if (inheritedExtend != null) {
+					var member = extendedMemberLabel(inheritedExtend);
+					source = owner + " gets from " + member + " through @:rubyExtend(" + inheritedExtend.extended.name + ")";
+				}
 				Context.error("The constructor of "
 					+ label
 					+ " would never run: `new "
@@ -352,21 +416,106 @@ class RubyMemberNames {
 					+ "(...)` compiles to "
 					+ label
 					+ ".new, and Ruby finds the class method `new` that "
-					+ owner
-					+ "."
-					+ sourceNameOf(inherited)
-					+ " defines with @:native(\"new\"), because a class inherits the class methods of its parent. "
+					+ source
+					+ ", because a class inherits the class methods of its parent. "
 					+ "Give that member another Ruby name, or remove the constructor of "
 					+ label
 					+ ".",
 					classType.constructor.get().pos);
 				return;
 			}
-			if (inherited != null || ancestor.constructor != null) {
+			if (inherited != null || inheritedExtend != null || ancestor.constructor != null) {
 				return;
 			}
 			parent = ancestor.superClass;
 		}
+	}
+
+	/**
+		The member of a compiled module that a `@:rubyExtend` entry of
+		`classType` adds as the class method `new`, or null. The module is
+		resolved from the entry as `RubyCompiler` resolves it for `extend`.
+	**/
+	static function extendedMethodNew(classType:ClassType):Null<ExtendedNew> {
+		for (entry in classType.meta.extract(":rubyExtend")) {
+			var module = mixinContract(entry, classType);
+			var found = module == null ? null : moduleMemberNew(module, module, entry.pos, []);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
+	}
+
+	/**
+		The instance member that compiled module `module` defines, or gets from
+		a module it includes or prepends, with the Ruby name `new`, or null.
+		`seen` stops a cycle of includes.
+	**/
+	static function moduleMemberNew(extended:ClassType, module:ClassType, pos:Position, seen:Array<String>):Null<ExtendedNew> {
+		var key = module.module + "." + module.name;
+		var isModule = module.meta.has(":rubyModule") || module.meta.has(":rubyConcern");
+		if (module.isExtern || !isModule || seen.indexOf(key) != -1) {
+			return null;
+		}
+		seen.push(key);
+		var instance = namesOf(module).instance;
+		for (field in module.fields.get()) {
+			if (instance.get(field.name) != "new" || !occupiesRubyName(field) || field.meta.has(":rubyExternStub")) {
+				continue;
+			}
+			// A method without a body (`extern` on the field) is not emitted.
+			if (!field.kind.match(FMethod(_)) || field.expr() != null) {
+				return {
+					extended: extended,
+					module: module,
+					field: field,
+					pos: pos
+				};
+			}
+		}
+		for (metaName in [":rubyInclude", ":rubyPrepend"]) {
+			for (entry in module.meta.extract(metaName)) {
+				var included = mixinContract(entry, module);
+				var found = included == null ? null : moduleMemberNew(extended, included, pos, seen);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** `Module.member` as written in Haxe source. **/
+	static function extendedMemberLabel(extended:ExtendedNew):String {
+		return extended.module.pack.concat([extended.module.name, sourceNameOf(extended.field)]).join(".");
+	}
+
+	/**
+		The class or module that a `@:rubyInclude`, `@:rubyPrepend`, or
+		`@:rubyExtend` entry of `owner` names: the path as written, or a type of
+		that name in the module of `owner`, as `RubyCompiler` resolves it.
+	**/
+	static function mixinContract(entry:MetadataEntry, owner:ClassType):Null<ClassType> {
+		if (entry.params == null || entry.params.length == 0) {
+			return null;
+		}
+		var path = ExprTools.toString(entry.params[0]);
+		var candidates = [path];
+		if (path.indexOf(".") == -1 && owner.module != null && owner.module != "") {
+			candidates.push(owner.module + "." + path);
+		}
+		for (candidate in candidates) {
+			// Context.getType throws for a path that names no type.
+			var resolved = try Context.getType(candidate) catch (_:haxe.Exception) null;
+			switch (resolved) {
+				case null:
+				case TInst(ref, _):
+					return ref.get();
+				case _:
+			}
+		}
+		return null;
 	}
 
 	/** The static member that this compiled class defines as the Ruby class method `new`, or null. **/

@@ -6,7 +6,7 @@ class Counter
     "Counter"
   end
   def self.__hx_fields()
-    {instance: ["bound", "bump", "count", "deferred", "describe", "hidden", "history", "hook", "id", "iterator", "limit", "log", "peek", "scaled", "step", "stepOther", "sum", "swapSecret", "toString"], static: ["created", "grabber", "make"]}
+    {instance: ["bound", "bump", "count", "deferred", "describe", "get_label", "get_limit", "get_secret", "hidden", "history", "hook", "id", "iterator", "limit", "log", "peek", "scaled", "set_limit", "set_secret", "step", "stepOther", "sum", "swapSecret", "toString"], static: ["created", "grabber", "make"]}
   end
   attr_reader :count
   protected attr_writer :count

@@ -6,7 +6,7 @@ class Account
     "Account"
   end
   def self.__hx_fields()
-    {instance: ["audit", "auditLast", "balance", "closure", "compare", "deposit", "describe", "history", "limit", "next", "peekBalance", "transferTo"], static: ["opened", "readBalance", "seeded", "serial", "serialNumber"]}
+    {instance: ["audit", "auditLast", "balance", "closure", "compare", "deposit", "describe", "get_limit", "history", "limit", "next", "peekBalance", "set_limit", "transferTo"], static: ["opened", "readBalance", "seeded", "serial", "serialNumber"]}
   end
   protected attr_accessor :balance
   protected attr_accessor :history
