@@ -249,6 +249,7 @@ function compileHaxe() {
     const result = run("haxe", serverHaxeArgs(reflaxeSrc), { allowFailure: true });
 
     if (result.status === 0) {
+      writeCompilerWarnings(result.stderr);
       console.log(`[todoapp] Haxe compiled with ${relative(root, reflaxeSrc)}`);
       return;
     }
@@ -274,8 +275,17 @@ function clientHaxeArgs() {
 function compileClientHaxe() {
   rmSync(compiledClientDir, { force: true, recursive: true });
   mkdirSync(compiledClientDir, { recursive: true });
-  run("haxe", clientHaxeArgs());
+  writeCompilerWarnings(run("haxe", clientHaxeArgs()).stderr);
   console.log("[todoapp] Haxe client JS compiled.");
+}
+
+// A successful compile can still print warnings (deprecations, RailsHx
+// diagnostics such as a duplicate foreign key). The direct `haxe` runs capture
+// stderr, so print it on success too; the compile-server path inherits stdio.
+function writeCompilerWarnings(stderr) {
+  if (stderr && stderr.trim() !== "") {
+    process.stderr.write(stderr.endsWith("\n") ? stderr : `${stderr}\n`);
+  }
 }
 
 // Watcher only: starts the Genes client compile without waiting, so that it
@@ -801,6 +811,9 @@ async function rebuild(plan) {
   if (clientResult && clientResult.status !== 0) {
     process.stderr.write(clientResult.output);
     throw new Error(`haxe build-client.hxml failed with status ${clientResult.status}`);
+  }
+  if (clientResult) {
+    writeCompilerWarnings(clientResult.output);
   }
   if (buildClient) {
     console.log("[todoapp] Haxe client JS compiled.");
