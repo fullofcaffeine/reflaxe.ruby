@@ -159,7 +159,7 @@ class Main
     Main::FilesystemParityAssert.raises(->() { (::File.delete(((Main.root || "null") + "/missing")); nil) }, "delete missing file raises")
     Main::FilesystemParityAssert.raises(->() { (::Dir.rmdir(((Main.root || "null") + "/missing")); nil) }, "delete missing directory raises")
     Main.remove_tree(Main.root)
-    puts(HXRuby.stringify("filesystem-parity ok"))
+    puts("filesystem-parity ok")
   end
   def self.assert_bytes(expected, actual, label)
     Main::FilesystemParityAssert.equal(expected.length, actual.length, ((label || "null") + " length"))

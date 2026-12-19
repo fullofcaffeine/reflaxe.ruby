@@ -96,13 +96,13 @@ class Main
       HXRuby.set_field(fh, "amount", (step_previous + 1))
       step_previous
     end
-    puts(HXRuby.stringify(((((("stored=" + HXRuby.stringify(stored)) + " previous=") + HXRuby.stringify(previous)) + " now=") + HXRuby.stringify(HXRuby.reflect_field(HXRuby.reflect_field(outer, "inner"), "amount")))))
+    puts(((((("stored=" + HXRuby.stringify(stored)) + " previous=") + HXRuby.stringify(previous)) + " now=") + HXRuby.stringify(HXRuby.reflect_field(HXRuby.reflect_field(outer, "inner"), "amount"))))
     puts(HXRuby.stringify(Main.describe(Payload.place({"lat" => Main.ret(1), "lon" => 2}))))
     puts(HXRuby.stringify(Main.describe(Payload.place(Spot.new(Main.ret(3), 4)))))
     spot = Spot.new(5, 6)
     located = spot
     HXRuby.set_field(located, "lat", Main.ret(50))
-    puts(HXRuby.stringify(((("spot " + HXRuby.stringify(spot.lat)) + " ") + HXRuby.stringify(HXRuby.reflect_field(located, "lon")))))
+    puts(((("spot " + HXRuby.stringify(spot.lat)) + " ") + HXRuby.stringify(HXRuby.reflect_field(located, "lon"))))
     puts(HXRuby.stringify(Main.describe(Payload.bounds(Range_))))
     puts(HXRuby.stringify(Main.describe(Payload.bounds({"lowest" => Main.ret(2), "highest" => 3}))))
     factor = Main.ret(3)
@@ -110,17 +110,17 @@ class Main
     narrowed_title = "wide"
     narrowed_priority = Main.ret(2)
     narrowed_extra = true
-    puts(HXRuby.stringify((((((narrowed_title || "null") + " ") + HXRuby.stringify(narrowed_priority)) + " ") + HXRuby.stringify(narrowed_extra))))
+    puts((((((narrowed_title || "null") + " ") + HXRuby.stringify(narrowed_priority)) + " ") + HXRuby.stringify(narrowed_extra)))
     drafts = [Main.make_draft("a"), Main.make_draft("b")]
     HXRuby.set_field(drafts[1], "priority", Main.ret(7))
     total = 0
     drafts.each do |draft|
       total = (total + HXRuby.reflect_field(draft, "priority"))
     end
-    puts(HXRuby.stringify(((("first=" + (HXRuby.reflect_field(drafts[0], "title") || "null")) + " total=") + HXRuby.stringify(total))))
-    puts(HXRuby.stringify(("call=" + (HXRuby.reflect_field(Main.make_draft("made"), "title") || "null"))))
+    puts(((("first=" + (HXRuby.reflect_field(drafts[0], "title") || "null")) + " total=") + HXRuby.stringify(total)))
+    puts(("call=" + (HXRuby.reflect_field(Main.make_draft("made"), "title") || "null")))
     pick = Main.ret(true)
-    puts(HXRuby.stringify(("ternary=" + (HXRuby.reflect_field((pick ? drafts[0] : drafts[1]), "title") || "null"))))
+    puts(("ternary=" + (HXRuby.reflect_field((pick ? drafts[0] : drafts[1]), "title") || "null")))
     entries = []
     g_current = 0
     g_array = drafts
@@ -142,13 +142,13 @@ class Main
       value__hx1 = HXRuby.reflect_field(g__hx1, "value")
       entries.push((((key || "null") + "=") + HXRuby.stringify(value__hx1)))
     end
-    puts(HXRuby.stringify(entries.join(" ")))
+    puts(entries.join(" "))
     parsed = Haxe::Json.parse("{\"title\":\"json\",\"priority\":4}")
-    puts(HXRuby.stringify((((HXRuby.reflect_field(parsed, "title") || "null") + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.reflect_field(parsed, "priority"), 1)))))
+    puts((((HXRuby.reflect_field(parsed, "title") || "null") + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.reflect_field(parsed, "priority"), 1))))
     loose = {"title" => "dyn", "priority" => 6}
-    puts(HXRuby.stringify(((HXRuby.stringify(HXRuby.reflect_field(loose, "title")) + " ") + HXRuby.stringify(HXRuby.reflect_field(loose, "priority")))))
+    puts(((HXRuby.stringify(HXRuby.reflect_field(loose, "title")) + " ") + HXRuby.stringify(HXRuby.reflect_field(loose, "priority"))))
     loose_object = Spot.new(7, 8)
-    puts(HXRuby.stringify(("dynamic object " + HXRuby.stringify(HXRuby.reflect_field(loose_object, "lat")))))
+    puts(("dynamic object " + HXRuby.stringify(HXRuby.reflect_field(loose_object, "lat"))))
     assigned = HXRuby.set_field(Main.fetch(), "priority", Main.ret(5))
     before = begin
       fh__hx1 = Main.fetch()
@@ -164,6 +164,6 @@ class Main
     HXRuby.set_field(fh__hx3, "priority", (HXRuby.reflect_field(fh__hx3, "priority") + Main.ret(10)))
     fh__hx4 = Main.fetch()
     HXRuby.set_field(fh__hx4, "title", ((HXRuby.reflect_field(fh__hx4, "title") || "null") + "!"))
-    puts(HXRuby.stringify(((((((((((("assigned=" + HXRuby.stringify(assigned)) + " before=") + HXRuby.stringify(before)) + " after=") + HXRuby.stringify(after)) + " fetches=") + HXRuby.stringify(Main.fetches)) + " ") + (HXRuby.reflect_field(Main.shared, "title") || "null")) + "/") + HXRuby.stringify(HXRuby.reflect_field(Main.shared, "priority")))))
+    puts(((((((((((("assigned=" + HXRuby.stringify(assigned)) + " before=") + HXRuby.stringify(before)) + " after=") + HXRuby.stringify(after)) + " fetches=") + HXRuby.stringify(Main.fetches)) + " ") + (HXRuby.reflect_field(Main.shared, "title") || "null")) + "/") + HXRuby.stringify(HXRuby.reflect_field(Main.shared, "priority"))))
   end
 end

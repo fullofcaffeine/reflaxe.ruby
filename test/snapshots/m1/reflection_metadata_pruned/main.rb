@@ -19,11 +19,11 @@ class Main
     shapes.each do |shape|
       total = (total + shape.area())
     end
-    puts(HXRuby.stringify(("area " + HXRuby.stringify(total))))
+    puts(("area " + HXRuby.stringify(total)))
     n = Countdown.new(3)
     while n.has_next()
       n__hx1 = n.next_()
-      puts(HXRuby.stringify(("count " + HXRuby.stringify(n__hx1))))
+      puts(("count " + HXRuby.stringify(n__hx1)))
     end
     scores = Haxe::Ds::StringMap.new()
     scores.set("beta", 2)
@@ -38,17 +38,17 @@ class Main
       g
     end
     HXRuby.array_sort(names, HXRuby.method(:reflect_compare))
-    puts(HXRuby.stringify(((names.join(",") + " sum ") + HXRuby.stringify((scores.get("alpha") + scores.get("beta"))))))
+    puts(((names.join(",") + " sum ") + HXRuby.stringify((scores.get("alpha") + scores.get("beta")))))
     tokens = [Token.num(7), Token.word("hi"), Token.end_()]
     puts(HXRuby.stringify(tokens))
-    puts(HXRuby.stringify(((HXRuby.stringify(tokens[1]) + " index ") + HXRuby.stringify(Type.enum_index(tokens[1])))))
-    puts(HXRuby.stringify(("box " + HXRuby.stringify(Main.box({"w" => 3, "h" => 4})))))
+    puts(((HXRuby.stringify(tokens[1]) + " index ") + HXRuby.stringify(Type.enum_index(tokens[1]))))
+    puts(("box " + HXRuby.stringify(Main.box({"w" => 3, "h" => 4}))))
     puts(HXRuby.stringify([1.5, 2.0, -0.25]))
     puts(HXRuby.stringify(Lambda.count(points, ->(point) { (point.x > 1) })))
     begin
       raise InputError.new("bad input")
     rescue InputError => error
-      puts(HXRuby.stringify(("caught " + (error.get_message() || "null"))))
+      puts(("caught " + (error.get_message() || "null")))
     end
     begin
       raise HxException.wrap("plain text")
@@ -56,7 +56,7 @@ class Main
       haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         error__hx1 = haxe_thrown
-        puts(HXRuby.stringify(("caught " + (error__hx1 || "null"))))
+        puts(("caught " + (error__hx1 || "null")))
       else
         raise
       end

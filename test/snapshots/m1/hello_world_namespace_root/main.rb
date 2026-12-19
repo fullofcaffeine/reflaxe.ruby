@@ -6,7 +6,6 @@ if __FILE__ == $PROGRAM_NAME && caller.empty?
   require_relative "run"
   return
 end
-require_relative "hxruby/core"
 module Hx
   class Main
     def self.__hx_name()
@@ -16,7 +15,7 @@ module Hx
       {instance: [], static: ["main"]}
     end
     def self.main()
-      puts(HXRuby.stringify("Hello from reflaxe.ruby"))
+      puts("Hello from reflaxe.ruby")
     end
   end
 end

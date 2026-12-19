@@ -22,7 +22,7 @@ class Main
   def self.main()
     begin
       Main.fail()
-      puts(HXRuby.stringify("unreachable"))
+      puts("unreachable")
     rescue StandardError => haxe_exception
       haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
@@ -43,7 +43,7 @@ class Main
       haxe_thrown__hx1 = (haxe_exception__hx1.is_a?(HxValueException) ? haxe_exception__hx1.value : haxe_exception__hx1)
       if HXRuby.is_of_type(haxe_thrown__hx1, Int)
         number = haxe_thrown__hx1
-        puts(HXRuby.stringify(("rethrown:" + HXRuby.stringify(number))))
+        puts(("rethrown:" + HXRuby.stringify(number)))
       else
         raise
       end

@@ -16,21 +16,21 @@ class Main
     {instance: [], static: ["main"]}
   end
   def self.main()
-    puts(HXRuby.stringify(("direct:" + HXRuby.stringify(OwnedBlocks.direct(5) { |value| (value + 1) }))))
-    puts(HXRuby.stringify(("instance:" + HXRuby.stringify(OwnedBlocks.new().instance_direct(5) { |value| (value + 2) }))))
-    puts(HXRuby.stringify(("optional:" + (OwnedBlocks.optional(3) || "null"))))
-    puts(HXRuby.stringify(("optional:" + (OwnedBlocks.optional(4) { |value| ("value:" + HXRuby.stringify(value)) } || "null"))))
+    puts(("direct:" + HXRuby.stringify(OwnedBlocks.direct(5) { |value| (value + 1) })))
+    puts(("instance:" + HXRuby.stringify(OwnedBlocks.new().instance_direct(5) { |value| (value + 2) })))
+    puts(("optional:" + (OwnedBlocks.optional(3) || "null")))
+    puts(("optional:" + (OwnedBlocks.optional(4) { |value| ("value:" + HXRuby.stringify(value)) } || "null")))
     absent = nil
-    puts(HXRuby.stringify(("optional-null:" + (OwnedBlocks.optional(4, &absent) || "null"))))
+    puts(("optional-null:" + (OwnedBlocks.optional(4, &absent) || "null")))
     optional_callback = ->(value) { ("stored:" + HXRuby.stringify(value)) }
-    puts(HXRuby.stringify(("optional-stored:" + (OwnedBlocks.optional(4, &optional_callback) || "null"))))
+    puts(("optional-stored:" + (OwnedBlocks.optional(4, &optional_callback) || "null")))
     captured = OwnedBlocks.capture { |value| ("captured:" + HXRuby.stringify(value)) }
     puts(HXRuby.stringify(captured.call(5)))
     puts(HXRuby.stringify(OwnedBlocks.forward(6) { |value| ("forward:" + HXRuby.stringify(value)) }))
     puts(HXRuby.stringify(OwnedBlocks.nested(7) { |value| ("nested:" + HXRuby.stringify(value)) }))
-    puts(HXRuby.stringify(("sum:" + HXRuby.stringify(OwnedBlocks.sum([1, 2, 3]) { |value| (value * 2) }))))
-    puts(HXRuby.stringify(("zero:" + (OwnedBlocks.zero { "zero" } || "null"))))
-    puts(HXRuby.stringify(("pair:" + HXRuby.stringify(OwnedBlocks.pair(3, 4) { |left, right| (left + right) }))))
+    puts(("sum:" + HXRuby.stringify(OwnedBlocks.sum([1, 2, 3]) { |value| (value * 2) })))
+    puts(("zero:" + (OwnedBlocks.zero { "zero" } || "null")))
+    puts(("pair:" + HXRuby.stringify(OwnedBlocks.pair(3, 4) { |left, right| (left + right) })))
     constructed = BlockConstructed.new(8) { |value| ("ctor:" + HXRuby.stringify(value)) }
     puts(HXRuby.stringify(constructed.rendered))
     puts(HXRuby.stringify(ModuleReceiver.new().decorate_from_module(9) { |value| ("module:" + HXRuby.stringify(value)) }))
@@ -43,12 +43,12 @@ class Main
       "fallback"
     end)
     puts(HXRuby.stringify(early))
-    puts(HXRuby.stringify("after-early"))
+    puts("after-early")
     nested_return = OwnedBlocks.direct(12) do |value|
       add = ->() { (value + 3) }
       add.call()
     end
-    puts(HXRuby.stringify(("nested-return:" + HXRuby.stringify(nested_return))))
+    puts(("nested-return:" + HXRuby.stringify(nested_return)))
     begin
       OwnedBlocks.direct(1) do |hx_tmp|
         raise HxException.wrap("block-boom")
@@ -57,11 +57,11 @@ class Main
       haxe_thrown = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
       if HXRuby.is_of_type(haxe_thrown, String)
         error = haxe_thrown
-        puts(HXRuby.stringify(("throw:" + (error || "null"))))
+        puts(("throw:" + (error || "null")))
       else
         raise
       end
     end
-    puts(HXRuby.stringify("after-throw"))
+    puts("after-throw")
   end
 end

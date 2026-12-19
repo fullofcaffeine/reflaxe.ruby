@@ -45,7 +45,7 @@ class Main
   end
   def self.if_in_block(flag)
     count = begin
-      puts(HXRuby.stringify(("if in block " + HXRuby.stringify(flag))))
+      puts(("if in block " + HXRuby.stringify(flag)))
       if flag
         Main.log.push(30).length()
       else
@@ -57,7 +57,7 @@ class Main
   end
   def self.switch_value(kind)
     count = begin
-      puts(HXRuby.stringify(("switch " + HXRuby.stringify(kind))))
+      puts(("switch " + HXRuby.stringify(kind)))
       case kind
       when 1
         Main.log.push(40).length()
@@ -88,7 +88,7 @@ class Main
   end
   def self.cast_value()
     count = begin
-      puts(HXRuby.stringify("cast"))
+      puts("cast")
       Main.log.push(60).length()
     end
     return count
@@ -97,34 +97,34 @@ class Main
     Main.log.push(1)
     Main.log.push(2)
     Main.record(3)
-    puts(HXRuby.stringify(("statements " + Main.log.join(","))))
-    puts(HXRuby.stringify(("return " + HXRuby.stringify(Main.record_count(4)))))
-    puts(HXRuby.stringify(("chained " + (Main.log.push(5).length() + 1).to_s)))
+    puts(("statements " + Main.log.join(",")))
+    puts(("return " + HXRuby.stringify(Main.record_count(4))))
+    puts(("chained " + (Main.log.push(5).length() + 1).to_s))
     length = Main.log.push(6).length()
-    puts(HXRuby.stringify(("assigned " + length.to_s)))
+    puts(("assigned " + length.to_s))
     Main.run_void(->(x) { Main.log.push(x) })
     Main.run_void(->(x) { Main.log.push(x) })
-    puts(HXRuby.stringify(("lambda value " + HXRuby.stringify(Main.run_int(->(x) { Main.log.push(x).length() })))))
-    puts(HXRuby.stringify(("lambda block " + HXRuby.stringify(Main.run_int(->(x) { begin
+    puts(("lambda value " + HXRuby.stringify(Main.run_int(->(x) { Main.log.push(x).length() }))))
+    puts(("lambda block " + HXRuby.stringify(Main.run_int(->(x) { begin
       Main.log.push(x)
       Main.log.push((x * 10)).length()
-    end })))))
+    end }))))
     counts = [7, 8].map do |v|
       Main.log.push(v)
       Main.log.push((v + 100)).length()
     end
-    puts(HXRuby.stringify(("map " + counts.join(","))))
-    puts(HXRuby.stringify(("block " + HXRuby.stringify(Main.block_value()))))
-    puts(HXRuby.stringify(((("if " + HXRuby.stringify(Main.if_value(true))) + " ") + HXRuby.stringify(Main.if_value(false)))))
-    puts(HXRuby.stringify(((("if in block " + HXRuby.stringify(Main.if_in_block(true))) + " ") + HXRuby.stringify(Main.if_in_block(false)))))
-    puts(HXRuby.stringify(((((("switch " + HXRuby.stringify(Main.switch_value(1))) + " ") + HXRuby.stringify(Main.switch_value(2))) + " ") + HXRuby.stringify(Main.switch_value(3)))))
-    puts(HXRuby.stringify(((("try " + HXRuby.stringify(Main.try_value(false))) + " ") + HXRuby.stringify(Main.try_value(true)))))
-    puts(HXRuby.stringify(("cast " + HXRuby.stringify(Main.cast_value()))))
+    puts(("map " + counts.join(",")))
+    puts(("block " + HXRuby.stringify(Main.block_value())))
+    puts(((("if " + HXRuby.stringify(Main.if_value(true))) + " ") + HXRuby.stringify(Main.if_value(false))))
+    puts(((("if in block " + HXRuby.stringify(Main.if_in_block(true))) + " ") + HXRuby.stringify(Main.if_in_block(false))))
+    puts(((((("switch " + HXRuby.stringify(Main.switch_value(1))) + " ") + HXRuby.stringify(Main.switch_value(2))) + " ") + HXRuby.stringify(Main.switch_value(3))))
+    puts(((("try " + HXRuby.stringify(Main.try_value(false))) + " ") + HXRuby.stringify(Main.try_value(true))))
+    puts(("cast " + HXRuby.stringify(Main.cast_value())))
     values = [70, 71]
     values.each do |value|
       Main.log.push(value)
       Main.log.push((value + 1))
     end
-    puts(HXRuby.stringify(("total " + Main.log.length.to_s)))
+    puts(("total " + Main.log.length.to_s))
   end
 end

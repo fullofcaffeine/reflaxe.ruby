@@ -19,7 +19,7 @@ class Main
   end
   def self.main()
     name = Main.find(2)
-    puts(HXRuby.stringify(((name == nil) ? "missing" : ("len " + name.length.to_s))))
+    puts(((name == nil) ? "missing" : ("len " + name.length.to_s)))
     puts(HXRuby.stringify(begin
       tmp = Main.find(1)
       if (tmp != nil)

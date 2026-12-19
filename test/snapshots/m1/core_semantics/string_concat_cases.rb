@@ -19,26 +19,26 @@ class StringConcatCases
   end
   def self.run()
     missing = StringConcatCases.absent()
-    puts(HXRuby.stringify(("null right: " + ("a" + (missing || "null")))))
-    puts(HXRuby.stringify(("null left: " + ((missing || "null") + "b"))))
-    puts(HXRuby.stringify((("interpolated: x" + (missing || "null")) + "y")))
-    puts(HXRuby.stringify(("call result: " + (("s" + (StringConcatCases.absent() || "null")) + "!"))))
+    puts(("null right: " + ("a" + (missing || "null"))))
+    puts(("null left: " + ((missing || "null") + "b")))
+    puts((("interpolated: x" + (missing || "null")) + "y"))
+    puts(("call result: " + (("s" + (StringConcatCases.absent() || "null")) + "!")))
     lookup = Haxe::Ds::StringMap.new()
     names = []
-    puts(HXRuby.stringify(((("map miss: " + ("v=" + (lookup.get("k") || "null"))) + " array miss: ") + ("e=" + (names[0] || "null")))))
+    puts(((("map miss: " + ("v=" + (lookup.get("k") || "null"))) + " array miss: ") + ("e=" + (names[0] || "null"))))
     text = "a"
     text = (text + (missing || "null"))
-    puts(HXRuby.stringify(("compound: " + text)))
+    puts(("compound: " + text))
     count = nil
     list = nil
-    puts(HXRuby.stringify(((((((("other types: " + ("i=" + HXRuby.stringify(count))) + " ") + ("l=" + HXRuby.stringify(list))) + " ") + (StringConcatCases.wrap(nil) || "null")) + " ") + (StringConcatCases.join("a", "b") || "null"))))
+    puts(((((((("other types: " + ("i=" + HXRuby.stringify(count))) + " ") + ("l=" + HXRuby.stringify(list))) + " ") + (StringConcatCases.wrap(nil) || "null")) + " ") + (StringConcatCases.join("a", "b") || "null")))
     first = "Ruby"
     second = "Hx"
-    puts(HXRuby.stringify(((("present: " + (first + second)) + " ") + ((((((first + " ") + "3") + " ") + HXRuby.stringify(1.5)) + " ") + "true"))))
+    puts(((("present: " + (first + second)) + " ") + ((((((first + " ") + "3") + " ") + HXRuby.stringify(1.5)) + " ") + "true")))
     loose_text = "s"
     loose_one = 1
     loose_two = 2
     loose_null = nil
-    puts(HXRuby.stringify(((((((((("dynamic: " + HXRuby.stringify(HXRuby.dynamic_add(loose_text, loose_one))) + " ") + HXRuby.stringify(HXRuby.dynamic_add(loose_one, loose_text))) + " ") + HXRuby.stringify(HXRuby.dynamic_add(loose_one, loose_two))) + " ") + HXRuby.stringify(HXRuby.dynamic_add(loose_text, loose_null))) + " ") + ("s" + HXRuby.stringify(loose_null)))))
+    puts(((((((((("dynamic: " + HXRuby.stringify(HXRuby.dynamic_add(loose_text, loose_one))) + " ") + HXRuby.stringify(HXRuby.dynamic_add(loose_one, loose_text))) + " ") + HXRuby.stringify(HXRuby.dynamic_add(loose_one, loose_two))) + " ") + HXRuby.stringify(HXRuby.dynamic_add(loose_text, loose_null))) + " ") + ("s" + HXRuby.stringify(loose_null))))
   end
 end

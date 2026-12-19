@@ -43,20 +43,20 @@ class Main
     number = 2
     case number
     when 1
-      puts(HXRuby.stringify("one"))
+      puts("one")
     when 2
-      puts(HXRuby.stringify("two"))
+      puts("two")
     else
-      puts(HXRuby.stringify("other"))
+      puts("other")
     end
     color = Color.green()
     case color.__hx_index
     when 0
-      puts(HXRuby.stringify("red"))
+      puts("red")
     when 1
-      puts(HXRuby.stringify("green"))
+      puts("green")
     when 2
-      puts(HXRuby.stringify("blue"))
+      puts("blue")
     end
     puts(HXRuby.stringify(Main.describe(Shape.circle(2))))
     puts(HXRuby.stringify(Main.describe(Shape.rect(3, 3))))

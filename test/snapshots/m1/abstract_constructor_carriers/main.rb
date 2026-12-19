@@ -48,7 +48,7 @@ class Main
     return [Main.count(), Main.count()]
   end
   def self.flush(label)
-    puts(HXRuby.stringify((((label || "null") + ": ") + Main.log.join(","))))
+    puts((((label || "null") + ": ") + Main.log.join(",")))
     Main.log = []
   end
   def self.main()
@@ -59,11 +59,11 @@ class Main
     source = Main.next_("source")
     copied = source
     source = "changed"
-    puts(HXRuby.stringify([Main.text(named), Main.text(built), Main.text(literal), Main.text(converted), Main.text(copied), source].join(" ")))
+    puts([Main.text(named), Main.text(built), Main.text(literal), Main.text(converted), Main.text(copied), source].join(" "))
     Main.flush("initializers")
     outer = Main.next_("inner")
     direct = Main.next_("direct")
-    puts(HXRuby.stringify((((Main.text(outer) || "null") + " ") + (Main.text(direct) || "null"))))
+    puts((((Main.text(outer) || "null") + " ") + (Main.text(direct) || "null")))
     Main.flush("nested")
     joined = (((Main.text(Main.next_("left")) || "null") + "+") + (Main.text(Main.next_("right")) || "null"))
     list = [Main.next_("first"), "second", Main.next_("third")]
@@ -72,7 +72,7 @@ class Main
     holder = Holder.new(Main.next_("holder"))
     holder.status = Main.next_("assigned")
     chosen = ((Main.counter > 3) ? Main.next_("then") : Main.next_("else"))
-    puts(HXRuby.stringify((((((((((((((((joined + " ") + HXRuby.array_join(list, "/")) + " ") + (Main.text(fields_status) || "null")) + (Main.text(fields_other) || "null")) + " ") + (Main.text(holder.status) || "null")) + " ") + (Main.text(chosen) || "null")) + " ") + (Main.text(Main.pick(true)) || "null")) + " ") + (Main.text(Main.pick(false)) || "null")) + " ") + (Main.text(Holder.shared) || "null"))))
+    puts((((((((((((((((joined + " ") + HXRuby.array_join(list, "/")) + " ") + (Main.text(fields_status) || "null")) + (Main.text(fields_other) || "null")) + " ") + (Main.text(holder.status) || "null")) + " ") + (Main.text(chosen) || "null")) + " ") + (Main.text(Main.pick(true)) || "null")) + " ") + (Main.text(Main.pick(false)) || "null")) + " ") + (Main.text(Holder.shared) || "null")))
     Main.flush("expressions")
     Main.next_("statement")
     Main.next_("bare")
@@ -86,7 +86,7 @@ class Main
     end
     sum = (Main.count() + Main.count())
     boxed = [Main.count(), Main.count()]
-    puts(HXRuby.stringify((((((twice || "null") + " ") + HXRuby.stringify(sum)) + " ") + boxed.join(","))))
+    puts((((((twice || "null") + " ") + HXRuby.stringify(sum)) + " ") + boxed.join(",")))
     Main.flush("computed")
     logged = begin
       value__hx2 = Main.next_("l")
@@ -98,14 +98,14 @@ class Main
       Main.record(("logged " + (value__hx3 || "null")))
       value__hx3
     end || "null") + "!")
-    puts(HXRuby.stringify((((logged || "null") + " ") + logged_text)))
+    puts((((logged || "null") + " ") + logged_text))
     Main.flush("logged")
     make = ->(label) { begin
       made = Main.next_(label)
       return made
     end }
     made__hx1 = Main.labels().map { |label| Main.text(make.call(label)) }
-    puts(HXRuby.stringify(made__hx1.join(",")))
+    puts(made__hx1.join(","))
     collected = []
     later = []
     Main.numbers().each do |n|
@@ -126,8 +126,8 @@ class Main
       later.push(->() { Main.text(step) })
       i = (i + 1)
     end
-    puts(HXRuby.stringify(collected.join(",")))
-    puts(HXRuby.stringify(later.map { |f| f.call() }.join(",")))
+    puts(collected.join(","))
+    puts(later.map { |f| f.call() }.join(","))
     arm = begin
       g = Main.count()
       if (g == 0)
@@ -176,7 +176,7 @@ class Main
       Main.record("block push")
       items.push(9).length()
     end
-    puts(HXRuby.stringify([stepped, pushed, branch, block_pushed, z, items.length].join(" ")))
+    puts([stepped, pushed, branch, block_pushed, z, items.length].join(" "))
     Main.flush("value tails")
     fact = nil
     fact = ->(n) { ((n <= 1) ? 1 : (n * fact.call((n - 1)))) }
@@ -185,6 +185,6 @@ class Main
     lastly = Main.next_("block")
     puts(HXRuby.stringify(lastly))
     Main.flush("functions")
-    puts(HXRuby.stringify(("calls " + HXRuby.stringify(Main.counter))))
+    puts(("calls " + HXRuby.stringify(Main.counter)))
   end
 end

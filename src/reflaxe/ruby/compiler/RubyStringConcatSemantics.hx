@@ -24,9 +24,11 @@ import reflaxe.ruby.ast.RubyAST.RubyExpr;
 	  `HXRuby.stringify` helper otherwise.
 
 	"Known to hold a value" is a structural proof only: a literal, the result of
-	a concatenation, a core String-producing call, or a local that is declared
-	with such a value and never assigned anything else. Parameters, fields, and
-	results of user functions are not proven, so they keep the fallback.
+	a concatenation, a core String-producing call, a ternary or an unchecked
+	`TCast` of such values, or a local that is declared with such a value and
+	never assigned anything else. Parameters, fields, and results of user
+	functions are not proven, so they keep the fallback. `stringify` uses the
+	same proof for `Std.string`, `Sys.print`, `Sys.println`, and `trace`.
 **/
 class RubyStringConcatSemantics {
 	/** Locals proven to hold a String value, by the id of their typed variable. **/
@@ -62,14 +64,17 @@ class RubyStringConcatSemantics {
 		`helper` builds the `HXRuby.stringify` call, which gives the text of any
 		value. The text of `null` and of an integer literal is known here. An
 		`Int` that `RubyIntegerProof` proves to hold an Integer is `value.to_s`,
-		because Ruby `Integer#to_s` is its Haxe text. Every other value keeps the
-		helper.
+		because Ruby `Integer#to_s` is its Haxe text. A String that is known to
+		hold a value is its own text: the helper returns a Ruby String unchanged
+		(the same object), so the value is used directly. Every other value,
+		a String that can be null included, keeps the helper.
 	**/
 	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, helper:RubyExpr->RubyExpr):RubyExpr {
 		return switch (value.expr) {
 			case TConst(TNull): RubyString("null");
 			case TConst(TInt(literal)): RubyString(Std.string(literal));
 			case _ if (RubyIntegerProof.holdsInteger(value)): RubyMember(compile(value), "to_s");
+			case _ if (isPresent(value)): compile(value);
 			case _: helper(compile(value));
 		}
 	}
@@ -116,6 +121,21 @@ class RubyStringConcatSemantics {
 	}
 
 	static function isPresent(expr:TypedExpr):Bool {
+		switch (expr.expr) {
+			// The value is that of the inner expression or of one branch, so their
+			// proof holds whatever static type the whole has: as an argument of
+			// `Sys.println`, `cond ? "a" : "b"` gets the untyped parameter type.
+			case TParenthesis(inner) | TMeta(_, inner):
+				return isPresent(inner);
+			// An unchecked `TCast` to String or to an untyped type keeps the value,
+			// as in the argument of the inlined `ruby.Prelude.puts`. A `TCast` to
+			// another type can change it: one to `haxe.Int32` wraps the value.
+			case TCast(inner, null) if (isStringType(expr.t) || isUntypedType(expr.t)):
+				return isPresent(inner);
+			case TIf(_, whenTrue, whenFalse) if (whenFalse != null):
+				return isPresent(whenTrue) && isPresent(whenFalse);
+			case _:
+		}
 		// A value of another static type can hold anything at run time.
 		if (!isStringType(expr.t)) {
 			return false;
@@ -125,15 +145,12 @@ class RubyStringConcatSemantics {
 				true;
 			case TLocal(variable):
 				presentLocals.exists(variable.id);
-			case TParenthesis(inner) | TMeta(_, inner):
-				isPresent(inner);
 			// The expression has a String type, so `+` and `+=` are concatenations
 			// here, and a concatenation always yields a String.
 			case TBinop(OpAdd | OpAssignOp(OpAdd), _, _):
 				true;
 			case TBinop(OpAssign, _, value):
 				isPresent(value);
-			case TIf(_, whenTrue, whenFalse) if (whenFalse != null): isPresent(whenTrue) && isPresent(whenFalse);
 			case TCall({expr: TField(_, FStatic(owner, field))}, _):
 				isStringProducer(owner.get(), field.get().name);
 			case TCall({expr: TField(_, FInstance(owner, _, field))}, _): // Every String method that yields a String, and `Array.join`, yield a value.
@@ -144,15 +161,17 @@ class RubyStringConcatSemantics {
 		}
 	}
 
-	/** Core static calls whose String result is never null. **/
+	/**
+		Core static calls whose String result is never null. `haxe.Log.formatOutput`
+		returns `Std.string(v)` or a concatenation, so the text that `trace` prints
+		holds a value.
+	**/
 	static function isStringProducer(owner:ClassType, field:String):Bool {
-		if (owner.pack.length != 0) {
-			return false;
-		}
-		return switch (owner.name) {
-			case "Std": field == "string";
-			case "String": field == "fromCharCode";
-			case "StringTools": true;
+		return switch [owner.pack.join("."), owner.name] {
+			case ["", "Std"]: field == "string";
+			case ["", "String"]: field == "fromCharCode";
+			case ["", "StringTools"]: true;
+			case ["haxe", "Log"]: field == "formatOutput";
 			case _: false;
 		}
 	}
@@ -180,6 +199,14 @@ class RubyStringConcatSemantics {
 		return switch (TypeTools.follow(type)) {
 			case TAbstract(_.toString() => "Null", [inner]): isIntOrBoolType(inner);
 			case TAbstract(_.toString() => name, []): name == "Int" || name == "Bool";
+			case _: false;
+		}
+	}
+
+	/** Reports the type of an untyped value, also behind typedefs. **/
+	static function isUntypedType(type:Type):Bool {
+		return switch (TypeTools.follow(type)) {
+			case TDynamic(_): true;
 			case _: false;
 		}
 	}

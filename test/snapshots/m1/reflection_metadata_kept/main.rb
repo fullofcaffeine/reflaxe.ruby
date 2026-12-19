@@ -19,11 +19,11 @@ class Main
       f.call()
     rescue StandardError => haxe_exception
       e = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
-      puts(HXRuby.stringify((((name || "null") + " EXC ") + HXRuby.stringify(e))))
+      puts((((name || "null") + " EXC ") + HXRuby.stringify(e)))
     end
   end
   def self.p(v)
-    puts(HXRuby.stringify(HXRuby.stringify(v)))
+    puts(HXRuby.stringify(v))
   end
   def self.ret(n)
     return n
