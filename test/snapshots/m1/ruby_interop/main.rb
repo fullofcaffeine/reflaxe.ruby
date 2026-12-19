@@ -21,7 +21,7 @@ class Main
     stats = {"name" => "ruby", "count" => 2}
     puts(HXRuby.stringify(JSON.generate(stats)))
     words = Shellwords.split("deploy --tag 'release candidate'")
-    puts(HXRuby.stringify(words.length))
+    puts(words.length.to_s)
     puts(HXRuby.stringify(words[2]))
     puts(HXRuby.stringify(Shellwords.escape("two words")))
     count = 3

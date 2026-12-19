@@ -283,7 +283,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		needsActiveRecordMaps = false;
 		hxrubyCallCount = 0;
 		localNameScope = null;
-		RubyStringConcatSemantics.reset();
+		RubyStringConcatSemantics.reset(buildContext.isPortable());
 		RubyDynamicValueSemantics.reset();
 		RubyStringLoopLowering.reset();
 		RubyValueTailLowering.reset();
@@ -2992,13 +2992,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return code.indexOf("HXRuby.") != -1 || code.indexOf("HXRuby::") != -1;
 	}
 
+	/** The Haxe text of a value; RubyStringConcatSemantics decides where `HXRuby.stringify` is needed. **/
 	static function compileRubyStringifyParam(value:TypedExpr):RubyExpr {
-		return switch (value.expr) {
-			case TConst(TNull):
-				RubyString("null");
-			case _:
-				hxrubyCall(RubyRuntimeHelper.Stringify, [compileExpr(value)]);
-		}
+		return RubyStringConcatSemantics.stringify(value, compileExpr, text -> hxrubyCall(RubyRuntimeHelper.Stringify, [text]));
 	}
 
 	static function isStringExpr(expr:TypedExpr):Bool {

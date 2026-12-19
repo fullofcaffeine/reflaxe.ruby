@@ -58,6 +58,14 @@
       "reason": "ruby_first keeps Ruby Array#join for a String, Int, or Bool array, and Ruby joins a nil element as empty text; only the portable profile joins it as null."
     },
     {
+      "fixture": "int_text_extern_profile",
+      "profiles": ["ruby_first"],
+      "status": "DIFF",
+      "intentional": true,
+      "doc": "docs/profiles.md#text-of-values",
+      "reason": "ruby_first trusts an extern method declared to return Int and prints its result with Ruby to_s, so a nil result prints as empty text; only the portable profile keeps HXRuby.stringify and prints null."
+    },
+    {
       "fixture": "string_case_mapping",
       "profiles": ["ruby_first", "portable"],
       "status": "DIFF",

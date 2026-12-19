@@ -23,6 +23,6 @@ class Machine < ZBase
     super()
   end
   def self.describe()
-    return ((((HXRuby.stringify(Machine.initial) + " ") + HXRuby.stringify(Machine.states[1])) + " ") + HXRuby.stringify(Machine.states.length))
+    return ((((HXRuby.stringify(Machine.initial) + " ") + HXRuby.stringify(Machine.states[1])) + " ") + Machine.states.length.to_s)
   end
 end

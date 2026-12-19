@@ -68,7 +68,7 @@ class LoopCaptureCases
       end
       makers.push(->() { seen })
     end
-    puts(HXRuby.stringify(((("capture do-while: " + (LoopCaptureCases.calls(makers) || "null")) + " turn=") + HXRuby.stringify(turn))))
+    puts(HXRuby.stringify(((("capture do-while: " + (LoopCaptureCases.calls(makers) || "null")) + " turn=") + turn.to_s)))
     makers = []
     g__hx1 = 0
     g1__hx1 = count

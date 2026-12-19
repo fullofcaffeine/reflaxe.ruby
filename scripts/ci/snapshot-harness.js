@@ -209,6 +209,31 @@ const cases = [
     files: ["booster.rb", "counter.rb", "friend.rb", "main.rb", "string_buf.rb"],
   },
   {
+    // The text of an Int (docs/profiles.md, "Text Of Values"): Ruby `to_s`
+    // where RubyIntegerProof proves an Integer (literals, operators, .length,
+    // Std.int and Math rounding, loop counters, locals with closure writes,
+    // core extern calls in ruby_first), HXRuby.stringify for an Int that can
+    // hold null or a Float. The source is the differential fixture, so the
+    // interpreter checks the same program in both profiles.
+    name: "int_text_proof",
+    sourceRoot: "test/differential/int_text_proof",
+    files: ["main.rb"],
+  },
+  {
+    // The profile split for an extern method declared to return Int:
+    // ruby_first prints the result with `to_s`, portable keeps
+    // HXRuby.stringify so that a nil result prints null.
+    name: "int_text_extern_ruby_first",
+    sourceRoot: "test/differential/int_text_extern_profile",
+    files: ["main.rb"],
+  },
+  {
+    name: "int_text_extern_portable",
+    sourceRoot: "test/differential/int_text_extern_profile",
+    defines: ["reflaxe_ruby_profile=portable"],
+    files: ["main.rb"],
+  },
+  {
     // Generated shape of the std classes whose behavior test:runtime-parity
     // checks: the mutable-String StringBuf, the Sys method bodies behind
     // function values, and the linear EReg.split/map scan.

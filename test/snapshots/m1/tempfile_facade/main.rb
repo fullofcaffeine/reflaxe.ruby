@@ -18,10 +18,10 @@ class Main
   def self.main()
     scoped_path = Tempfile.create("hxruby-scoped-") do |file|
       puts(HXRuby.stringify(File.exist?(file.path())))
-      puts(HXRuby.stringify(file.write("scoped tempfile")))
+      puts(file.write("scoped tempfile").to_s)
       file.flush()
-      puts(HXRuby.stringify(file.size()))
-      puts(HXRuby.stringify(file.rewind()))
+      puts(file.size().to_s)
+      puts(file.rewind().to_s)
       puts(HXRuby.stringify(file.read()))
       file.path()
     end
@@ -45,10 +45,10 @@ class Main
       raise HxException.wrap("new Tempfile must expose its path before unlink")
     end
     puts(HXRuby.stringify(File.exist?(explicit_path)))
-    puts(HXRuby.stringify(explicit.write("explicit tempfile")))
+    puts(explicit.write("explicit tempfile").to_s)
     explicit.flush()
-    puts(HXRuby.stringify(explicit.size()))
-    puts(HXRuby.stringify(explicit.rewind()))
+    puts(explicit.size().to_s)
+    puts(explicit.rewind().to_s)
     puts(HXRuby.stringify(explicit.read()))
     puts(HXRuby.stringify(explicit.closed?()))
     explicit.close!()

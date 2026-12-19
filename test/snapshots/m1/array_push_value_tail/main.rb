@@ -99,9 +99,9 @@ class Main
     Main.record(3)
     puts(HXRuby.stringify(("statements " + Main.log.join(","))))
     puts(HXRuby.stringify(("return " + HXRuby.stringify(Main.record_count(4)))))
-    puts(HXRuby.stringify(("chained " + HXRuby.stringify((Main.log.push(5).length() + 1)))))
+    puts(HXRuby.stringify(("chained " + (Main.log.push(5).length() + 1).to_s)))
     length = Main.log.push(6).length()
-    puts(HXRuby.stringify(("assigned " + HXRuby.stringify(length))))
+    puts(HXRuby.stringify(("assigned " + length.to_s)))
     Main.run_void(->(x) { Main.log.push(x) })
     Main.run_void(->(x) { Main.log.push(x) })
     puts(HXRuby.stringify(("lambda value " + HXRuby.stringify(Main.run_int(->(x) { Main.log.push(x).length() })))))
@@ -125,6 +125,6 @@ class Main
       Main.log.push(value)
       Main.log.push((value + 1))
     end
-    puts(HXRuby.stringify(("total " + HXRuby.stringify(Main.log.length))))
+    puts(HXRuby.stringify(("total " + Main.log.length.to_s)))
   end
 end

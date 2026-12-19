@@ -40,7 +40,7 @@ class Main
     return parts.join("")
   end
   def self.show(label, parts)
-    puts(HXRuby.stringify(((((((label || "null") + " ") + HXRuby.stringify(parts.length)) + " <") + parts.join("|")) + ">")))
+    puts(HXRuby.stringify(((((((label || "null") + " ") + parts.length.to_s) + " <") + parts.join("|")) + ">")))
   end
   def self.character_access()
     subjects = ["", "abc", "héllo wörld", "яблоко", Main.repeat("ab", Main.count(200)), Main.repeat("éя", Main.count(200))]
@@ -53,7 +53,7 @@ class Main
         rebuilt = (rebuilt + char)
         pieces = (pieces + HXRuby.string_substr(subject, i, 2).length)
       end
-      puts(HXRuby.stringify(((((((("chars " + HXRuby.stringify(subject.length)) + " ") + HXRuby.stringify(codes)) + " ") + HXRuby.stringify((rebuilt == subject))) + " ") + HXRuby.stringify(pieces))))
+      puts(HXRuby.stringify(((((((("chars " + subject.length.to_s) + " ") + HXRuby.stringify(codes)) + " ") + HXRuby.stringify((rebuilt == subject))) + " ") + pieces.to_s)))
       puts(HXRuby.stringify(((((((("edge <" + HXRuby.string_char_at(subject, -1)) + "> <") + HXRuby.string_char_at(subject, subject.length)) + "> ") + HXRuby.stringify(HXRuby.string_char_code_at(subject, -1))) + " ") + HXRuby.stringify(HXRuby.string_char_code_at(subject, subject.length)))))
     end
     subject__hx1 = "hello"
@@ -90,7 +90,7 @@ class Main
     before = buffer.to_string()
     puts(HXRuby.stringify((((((("buffer " + HXRuby.stringify(buffer.get_length())) + " ") + HXRuby.stringify((buffer.get_length() == before.length))) + " <") + (before || "null")) + ">")))
     buffer.add("tail")
-    puts(HXRuby.stringify(((((("after append " + HXRuby.stringify(before.length)) + " ") + HXRuby.stringify(buffer.to_string().length)) + " ") + HXRuby.stringify(buffer.to_string().end_with?("tail")))))
+    puts(HXRuby.stringify(((((("after append " + before.length.to_s) + " ") + buffer.to_string().length.to_s) + " ") + HXRuby.stringify(buffer.to_string().end_with?("tail")))))
     puts(HXRuby.stringify((("interpolated <" + HXRuby.stringify(buffer)) + ">")))
   end
   def self.describe_match(r)
@@ -144,9 +144,9 @@ class Main
     two = (2 + Main.count(0))
     minus_one = (-1 - Main.count(0))
     puts(HXRuby.stringify(("pow(2,-1)==0.5 " + HXRuby.stringify((HxMath.pow(two, minus_one) == 0.5)))))
-    puts(HXRuby.stringify(("pow(2,-1)*4 " + HXRuby.stringify(Std.int((HxMath.pow(two, minus_one) * 4))))))
+    puts(HXRuby.stringify(("pow(2,-1)*4 " + Std.int((HxMath.pow(two, minus_one) * 4)).to_s)))
     puts(HXRuby.stringify(("pow(0,-1) infinite " + HXRuby.stringify((HxMath.pow(Main.count(0), minus_one) == Float::INFINITY)))))
-    puts(HXRuby.stringify(("pow(2,10) " + HXRuby.stringify(Std.int(HxMath.pow(two, 10))))))
+    puts(HXRuby.stringify(("pow(2,10) " + Std.int(HxMath.pow(two, 10)).to_s)))
     puts(HXRuby.stringify(("pow(10,400) infinite " + HXRuby.stringify((!HxMath.is_finite(HxMath.pow(10, (400 + Main.count(0)))))))))
     puts(HXRuby.stringify(("pow(-8,1/3) nan " + HXRuby.stringify(HxMath.is_na_n(HxMath.pow(-8, HXRuby.math_divide(1, (3 + Main.count(0)))))))))
     tiny = (1e-13 * (1 + Main.count(0)))
@@ -154,9 +154,9 @@ class Main
     puts(HXRuby.stringify(("sin(1e-13) equals input " + HXRuby.stringify((HxMath.sin(tiny) == tiny)))))
     puts(HXRuby.stringify(("cos(1e-7) below one " + HXRuby.stringify((HxMath.cos((1e-7 * (1 + Main.count(0)))) < 1)))))
     puts(HXRuby.stringify(("sin(pi) nonzero " + HXRuby.stringify((HxMath.sin((::Math::PI * (1 + Main.count(0)))) != 0)))))
-    puts(HXRuby.stringify(("int(-1.9) " + HXRuby.stringify(Std.int((-1.9 - Main.count(0)))))))
-    puts(HXRuby.stringify(("int(nan) " + HXRuby.stringify(Std.int(Float::NAN)))))
-    puts(HXRuby.stringify(("int(-inf) " + HXRuby.stringify(Std.int((-Float::INFINITY))))))
+    puts(HXRuby.stringify(("int(-1.9) " + Std.int((-1.9 - Main.count(0))).to_s)))
+    puts(HXRuby.stringify(("int(nan) " + Std.int(Float::NAN).to_s)))
+    puts(HXRuby.stringify(("int(-inf) " + Std.int((-Float::INFINITY)).to_s)))
   end
   def self.sys_function_values()
     Lambda.iter(["iter one", "iter two"], Sys.method(:println))
