@@ -15,5 +15,10 @@ RSpec.describe "AdapterModelHaxeSpec", type: :model do
     expect("value").not_to be_nil
     expect { expect(true).to be_truthy }.to change { 1 }.by(0)
     expect { expect(true).to be_truthy }.not_to change { 1 }
+    self.expect_sum(1, 2, 3)
+  end
+  private
+  def expect_sum(left, right, sum)
+    expect((left + right)).to eq(sum)
   end
 end

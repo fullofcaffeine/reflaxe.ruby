@@ -117,5 +117,43 @@ class RailsDiagnosticText {
 			+ "(Rails raises when raise_on_missing_callback_actions is on). "
 			+ "Declare the method public if it is an action, or name the public action that calls it.";
 	}
+
+	/**
+		`kind` is `Static variable`, `Instance variable`, or `Dynamic function`,
+		and `member` the Haxe name `TestClass.field` (`RailsTestHelpers`).
+	**/
+	public static function testClassVariable(kind:String, member:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEST_CLASS_VARIABLE)
+			+ kind
+			+ " "
+			+ member
+			+ " has no storage in the generated Rails test. "
+			+ "RailsHx emits the functions of a @:railsTest class as private methods of the Rails test class and declares no variables, "
+			+ "because each test runs on a new test object. "
+			+ "Use a local variable in the test, a `static inline final` constant, or a function that returns the value.";
+	}
+
+	/** `helper` is the Haxe name `OtherTest.helper`, and `test` the Haxe name of the test class that uses it. **/
+	public static function testHelperOfOtherClass(helper:String, test:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEST_HELPER_OF_OTHER_CLASS)
+			+ helper
+			+ " belongs to another @:railsTest class, so "
+			+ test
+			+ " cannot use it. RailsHx emits each helper as a private method of its own Rails test class, and a test class has no Ruby constant. "
+			+ "Declare the helper in "
+			+ test
+			+ ", or move shared code that makes no assertion into an ordinary class.";
+	}
+
+	/** `model` is the Haxe class name of the `@:railsModel`. **/
+	public static function modelConstructorBody(model:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MODEL_CONSTRUCTOR_BODY)
+			+ "The constructor of @:railsModel "
+			+ model
+			+ " has code of its own, which RailsHx cannot emit. "
+			+ "Active Record creates model objects itself and builds a loaded row without `initialize`, so the code would not run for every record. "
+			+ "Move it into an instance method marked @:railsCallback(\"after_initialize\"), which Rails runs for new and loaded records, "
+			+ "or give the column a default with @:railsColumn({defaultValue: ...}). A constructor may only call super with its own arguments.";
+	}
 }
 #end

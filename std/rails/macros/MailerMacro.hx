@@ -374,6 +374,16 @@ class MailerMacro {
 					pos: locals.pos
 				};
 			case _:
+				// A typed value, such as a `var locals:WelcomeEmailLocals = {...}`
+				// that both formats share. A Haxe object is a Ruby Hash with the Haxe
+				// field names as String keys, and Rails needs Symbol keys with Rails
+				// local names (`product_name`), so the macro reads each field. For a
+				// local object literal, Haxe's inline-constructor pass then splits the
+				// object into one local for each field, and the mailer starts with
+				// `locals_name = name` copies. They are correct but visible
+				// (haxe_ruby-xq5l.20). The macro receives only the identifier, not the
+				// literal, so it cannot keep the object whole; an object literal written
+				// at the call takes the branch above and emits the Hash directly.
 				{
 					expr: EObjectDecl([
 						for (field in localsFields(locals))
