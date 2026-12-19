@@ -195,7 +195,9 @@ bd hooks install --shared
 ```
 
 The repository-level [`AGENTS.md`](../AGENTS.md) is the authoritative design and
-workflow policy for agent-assisted changes.
+workflow policy for agent-assisted changes. Subsystem rules are in nested
+`AGENTS.md` files; the repository map in the root file says which ones apply to
+each directory.
 
 ## Repository Map
 

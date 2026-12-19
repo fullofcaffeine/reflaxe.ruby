@@ -10,7 +10,9 @@ const requiredDocs = [
   "docs/railshx-typed-api-production-gap-audit.md",
   "docs/railshx-escape-hatch-security-audit.md",
   "docs/railshx-query-expression-design.md",
-  "AGENTS.md",
+  // The agent guidance that states the SQL/string rule. It moved from the
+  // root AGENTS.md to the RailsHx std rules with the nested AGENTS.md split.
+  "std/rails/AGENTS.md",
 ];
 
 for (const relative of requiredDocs) {
