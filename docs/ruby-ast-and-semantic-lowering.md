@@ -51,7 +51,16 @@ At this slice:
   this1; }` lowers to `v + v`). `RubyValueTailLowering` reads the tail of a
   block through the same function, so a push or postfix step that a box held
   keeps its value form. The `abstract_constructor_carriers` differential
-  fixture and snapshot own this behaviour.
+  fixture and snapshot own this behaviour. `statements` also puts the
+  receiver of an inline abstract method back in place of its box
+  (`{ var this1 = list(); this1.length; }` lowers to `list().length`) when
+  the receiver still runs once and at the same point: the box is read once,
+  outside any loop or function, and every step before that read is one the
+  receiver cannot affect or be affected by. Arguments that the method binds
+  after the receiver move into their reads first, so `a() + b()` keeps its
+  order. A method that reads `this` twice or after other code keeps the box.
+  The `abstract_method_receivers` differential fixture and snapshot own this
+  behaviour.
 - `RubyLocalDeclarations.hx` finds a local declared without a value whose
   first later mention in the same block is a plain assignment
   (`var a; a = x;`), so the declaration prints no `a = nil` line.
@@ -318,6 +327,17 @@ lambda that reads an outer local with its parameter's Ruby name, keeps the
 `block_parameter_names` differential fixture owns the behaviour, including
 Haxe names such as `myValue` and `my_value` that share one Ruby name, and the
 `block_parameter_names` snapshot owns the names.
+
+A local that a Ruby block assigns first, while no outer local with the name is
+visible, is also a variable of that block alone. `RubyLocalNames.blockLocal`
+gives the locals that the compiler makes in a block body the same rule: the
+block value and keyword carrier of a method-value adapter (`callable_block`,
+`keyword_options`) and the row values of a projection (`projection_values`)
+take the plain name again after an earlier block that had it has ended. A
+local of the method, a parameter or local of an enclosing block, or a reserved
+name with that name keeps the compiler local on its `__hx<N>` name, so the
+block never writes an outer local. The `block_local_names` differential
+fixture owns the behaviour, and its snapshot owns the names.
 
 Loops outside this rule keep the `while` form: a loop with a key
 (`for (i => x in array)`), a range (`for (i in 0...n)`), and the filter shape

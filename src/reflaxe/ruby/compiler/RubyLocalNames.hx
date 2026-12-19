@@ -19,8 +19,11 @@ typedef LocalNameScope = {
 	// `RailsTemplateRubyScope`.
 	?templateObjects:Map<Int, Bool>,
 
-	/** Plain names that only a block parameter of an ended block had; see `RubyLocalNames.blockParameter`. **/
-	?endedBlockNames:Map<String, Bool>
+	/** Plain names that only a block parameter or block local of an ended block had; see `RubyLocalNames.blockParameter`. **/
+	?endedBlockNames:Map<String, Bool>,
+
+	/** For each block being named, innermost last, the plain names of its block locals; see `RubyLocalNames.blockLocal`. **/
+	?openBlockLocals:Array<Array<String>>
 }
 
 /**
@@ -38,6 +41,10 @@ typedef LocalNameScope = {
 	that a Ruby method takes, take a plain name again after the block that had
 	it has ended. They never let a parameter shadow a local that the code can
 	still see (RuboCop's `Lint/ShadowingOuterLocalVariable`).
+
+	A local that Ruby first assigns inside a block is also a variable of that
+	block alone, so `blockLocal` gives the same plain names to the
+	locals that the compiler makes in a block body.
 **/
 class RubyLocalNames {
 	/** A new scope with no names. **/
@@ -91,6 +98,33 @@ class RubyLocalNames {
 		return existing != null ? build(existing) : blockName(scope, v, RubyNaming.toLocalName(v.name), build);
 	}
 
+	/**
+		A name for a compiler local that the body of the innermost block being
+		named (`blockParameter`, `blockParameters`) assigns before any other
+		use, such as the block value that a method-value adapter takes from
+		`*haxe_args`. The caller must emit that assignment inside the block.
+
+		Ruby makes a local that a block assigns first a variable of that block
+		when no local of the enclosing code is visible with the name there, and
+		forgets it when the block ends. So the local takes its plain name by the
+		rule of a block parameter: when no local of the method, no parameter or
+		local of an enclosing block, and no reserved name has it, or only a
+		block that has ended had it. Otherwise it gets the usual `__hx<N>`
+		name, so the block never writes an outer local. The plain name is free
+		again when the block ends. Outside a block being named this is
+		`synthetic`.
+	**/
+	public static function blockLocal(scope:LocalNameScope, base:String):String {
+		var open = scope.openBlockLocals;
+		var name = RubyNaming.toLocalName(base);
+		if (open == null || open.length == 0 || !plainAvailable(scope, name)) {
+			return allocate(scope, name);
+		}
+		takePlain(scope, name);
+		open[open.length - 1].push(name);
+		return name;
+	}
+
 	/** Names a compiler-made block parameter, such as the character of `each_char`, by the rules of `blockParameter`. **/
 	public static function syntheticBlockParameter<T>(scope:LocalNameScope, base:String, build:String->T):T {
 		return blockName(scope, null, RubyNaming.toLocalName(base), build);
@@ -128,26 +162,45 @@ class RubyLocalNames {
 	}
 
 	static function blockName<T>(scope:LocalNameScope, v:Null<TVar>, base:String, build:String->T):T {
-		var ended = scope.endedBlockNames;
-		var plain = base != "self" && (!scope.nextByBase.exists(base) || (ended != null && ended.exists(base)));
+		var plain = plainAvailable(scope, base);
 		var name = base;
 		if (plain) {
-			ended?.remove(base);
-			scope.nextByBase.set(base, (scope.nextByBase.get(base) ?? 0) + 1);
+			takePlain(scope, base);
 		} else {
 			name = allocate(scope, base);
 		}
 		if (v != null) {
 			scope.names.set(v.id, name);
 		}
+		if (scope.openBlockLocals == null) {
+			scope.openBlockLocals = [];
+		}
+		var locals:Array<String> = [];
+		scope.openBlockLocals.push(locals);
 		var result = build(name);
+		scope.openBlockLocals.pop();
 		if (plain) {
-			if (scope.endedBlockNames == null) {
-				scope.endedBlockNames = [];
-			}
-			scope.endedBlockNames.set(base, true);
+			locals.push(base);
+		}
+		if (locals.length > 0 && scope.endedBlockNames == null) {
+			scope.endedBlockNames = [];
+		}
+		for (ended in locals) {
+			scope.endedBlockNames.set(ended, true);
 		}
 		return result;
+	}
+
+	/** Whether a block parameter or block local may take the plain name `base`: no local has it, or only one of an ended block. **/
+	static function plainAvailable(scope:LocalNameScope, base:String):Bool {
+		var ended = scope.endedBlockNames;
+		return base != "self" && (!scope.nextByBase.exists(base) || (ended != null && ended.exists(base)));
+	}
+
+	/** Takes the plain name `base` for a block parameter or block local; the count of the base grows as for any other name. **/
+	static function takePlain(scope:LocalNameScope, base:String):Void {
+		scope.endedBlockNames?.remove(base);
+		scope.nextByBase.set(base, (scope.nextByBase.get(base) ?? 0) + 1);
 	}
 
 	static function allocate(scope:LocalNameScope, base:String):String {

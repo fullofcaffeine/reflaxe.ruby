@@ -75,9 +75,14 @@ class RubyValueTailLowering {
 	/** The tail calls of the bodies being lowered, innermost last; see `yieldsValue`. **/
 	static var yieldingCalls:Array<TypedExpr> = [];
 
-	/** Clears request-local state after a compilation that stopped on an error. **/
+	/**
+		Clears request-local state after a compilation that stopped on an error,
+		and the blocks that `RubyIdentityCarrier` keeps so that this service
+		finds the same tails that are lowered.
+	**/
 	public static function reset():Void {
 		yieldingCalls = [];
+		RubyIdentityCarrier.reset();
 	}
 
 	/** True when the call `expr` gives the body being lowered its value, so its statement form must keep the value form. **/

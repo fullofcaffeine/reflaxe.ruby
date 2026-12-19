@@ -95,12 +95,12 @@ class Main
       {"id" => projection_values[0], "title" => projection_values[1]}
     end
     projected_from_model = Todo.pluck(:id, :external_id).map do |projection_row|
-      projection_values__hx1 = (projection_row.is_a?(Array) ? projection_row : [projection_row])
-      {"id" => projection_values__hx1[0], "externalId" => projection_values__hx1[1]}
+      projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
+      {"id" => projection_values[0], "externalId" => projection_values[1]}
     end
     grouped_projection = Todo.where(status: "open").group(:status).pluck(:status, Todo.arel_table[:id].count, Todo.arel_table[:user_id].sum, Todo.arel_table[:user_id].average, Todo.arel_table[:id].minimum, Todo.arel_table[:title].maximum).map do |projection_row|
-      projection_values__hx2 = (projection_row.is_a?(Array) ? projection_row : [projection_row])
-      {"status" => projection_values__hx2[0], "todoCount" => projection_values__hx2[1], "userIdSum" => projection_values__hx2[2], "averageUserId" => projection_values__hx2[3], "minId" => projection_values__hx2[4], "maxTitle" => projection_values__hx2[5]}
+      projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
+      {"status" => projection_values[0], "todoCount" => projection_values[1], "userIdSum" => projection_values[2], "averageUserId" => projection_values[3], "minId" => projection_values[4], "maxTitle" => projection_values[5]}
     end
     status_counts = Todo.where(status: "open").group(:status).count().each_with_object(Haxe::Ds::StringMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_s(), grouped_count_entry[1].to_i()) }
     busy_status_counts = Todo.where(status: "open").group(:status).having(Todo.arel_table[:id].count.gt(1)).count().each_with_object(Haxe::Ds::StringMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_s(), grouped_count_entry[1].to_i()) }

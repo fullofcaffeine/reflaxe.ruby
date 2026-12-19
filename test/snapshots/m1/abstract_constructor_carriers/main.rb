@@ -84,11 +84,7 @@ class Main
       value__hx1 = Main.next_("t")
       ((value__hx1 || "null") + (value__hx1 || "null"))
     end
-    sum = begin
-      this1 = Main.count()
-      other = Main.count()
-      (this1 + other)
-    end
+    sum = (Main.count() + Main.count())
     boxed = [Main.count(), Main.count()]
     puts(HXRuby.stringify((((((twice || "null") + " ") + HXRuby.stringify(sum)) + " ") + boxed.join(","))))
     Main.flush("computed")

@@ -3170,7 +3170,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			];
 			var rows = RubyCall(compileExpr(params[0]), "pluck", pluckArgs);
 			return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "projection_row",
-				row -> RailsActiveRecordResultLowering.projection(rows, keys, row, allocateSyntheticLocalName("projection_values")));
+				row -> RailsActiveRecordResultLowering.projection(rows, keys, row, RubyLocalNames.blockLocal(currentLocalNames(), "projection_values")));
 		}
 		if (info.name == "group" && params.length == 4) {
 			var groupField = staticString(params[1]);
@@ -3191,7 +3191,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			var grouped = RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(groupField))]);
 			return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "projection_row",
 				row -> RailsActiveRecordResultLowering.projection(RubyCall(grouped, "pluck", pluckArgs), keys, row,
-					allocateSyntheticLocalName("projection_values")));
+					RubyLocalNames.blockLocal(currentLocalNames(), "projection_values")));
 		}
 		return null;
 	}
@@ -4690,7 +4690,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			];
 			var blockValue:Null<RubyExpr> = null;
 			if (contract.hasBlockArg) {
-				var blockName = allocateSyntheticLocalName("callable_block");
+				var blockName = RubyLocalNames.blockLocal(currentLocalNames(), "callable_block");
 				var pop = RubyCall(haxeArgs, "pop", []);
 				var value = contract.blockOptional ? RubyConditional(RubyBinary(">", RubyCall(haxeArgs, "length", []),
 					RubyInt(Std.string(contract.blockIndex))), pop, RubyNil) : pop;
@@ -4699,7 +4699,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			var keywordValue:Null<RubyExpr> = null;
 			if (contract.hasKwargs) {
-				var keywordName = allocateSyntheticLocalName("keyword_options");
+				var keywordName = RubyLocalNames.blockLocal(currentLocalNames(), "keyword_options");
 				body.push(RubyAssign(RubyLocal(keywordName), RubyCall(haxeArgs, "delete_at", [RubyInt(Std.string(contract.kwargsIndex))])));
 				keywordValue = RubyLocal(keywordName);
 			}
