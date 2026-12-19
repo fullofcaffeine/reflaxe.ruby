@@ -329,15 +329,59 @@ decides the meaning:
   `charAt`, ...), with the same behavior as typed code. Any other name is null.
 - A class instance gives the variable or the bound method.
 
-This applies to a `Dynamic` receiver, to a structure-typed receiver, and to a
-local with an inferred structure type such as
-`var list = haxe.Json.parse(text); list.length`. `Reflect.field` uses the
-same lookup. A receiver with a static `Array` or `String` type keeps the
+This applies to a `Dynamic` receiver, to a structure-typed receiver (see
+the next section for an opt-in exception), and to a local with an inferred
+structure type such as `var list = haxe.Json.parse(text); list.length`.
+`Reflect.field` uses the same lookup. A receiver with a static `Array` or `String` type keeps the
 direct Ruby call. Two names keep one lowering for every Dynamic value because
 their helpers accept any value: `toString()` is `HXRuby.stringify(value)` and
 `keyValueIterator()` is `HXRuby.key_value_iterator(value)`.
 The differential fixture `area_dynamic_dispatch` checks the rule against the
 interpreter.
+
+## Fields Of A Structure
+
+A Haxe object literal is a Ruby Hash with String keys: `{title: t}` is
+`{"title" => t}`. By default, in both profiles, every read and write of a
+structure field goes through `HXRuby.reflect_field` and `HXRuby.set_field`.
+These helpers accept every value that a structure type can hold: a Hash, an
+object of a class with those fields, and a class or enum value. A read also
+finds a Symbol key, so Ruby code can pass `{title: "x", priority: 2}` to a
+generated method that takes a structure. A read of a field of `nil` returns
+null, where Haxe raises. A write stores a String key.
+
+`-D reflaxe_ruby_string_key_structures` is opt-in for `1.x`. With it, you
+promise that every structure that reaches generated code is a Hash with the
+String keys of an object literal, or a value that the compiler recognizes
+below. Then both profiles read and write the fields of a structure that only
+an object literal can make with a Hash index: `draft["title"]` and
+`draft["title"] = value`. The compiler keeps the helpers when:
+
+- the receiver is `Dynamic`, or is a local initialized from a Dynamic value
+  (`var draft:Draft = haxe.Json.parse(text)`);
+- the structure has no required field;
+- a class or an interface has every required field, so an object can be the
+  value. A class, enum, or abstract used as a value counts by its static
+  fields or constructors;
+- an extern member, or a member of the Haxe or RubyHx standard library, names
+  a structure with every required field, so Ruby code can make the value; or
+- each required field is `hasNext` or `next`, or each is `key` or `value`.
+  The hxruby runtime gives objects for an iterator and a key-value entry.
+
+The rule compares field names only, over the whole program. With the define,
+a Hash with Symbol keys reads as if its fields were absent, and a read of a
+field of `nil` raises `NoMethodError`, as Haxe raises. The define trusts the
+static type here as the compiler does for other types: a Dynamic value that
+reaches a structure-typed parameter, field, or return value, and the result
+of an unchecked `cast`, must also be a String-key Hash.
+
+The differential fixture `typedef_field_reads` checks both modes against the
+interpreter (`npm run test:differential` and
+`npm run test:differential -- -D reflaxe_ruby_string_key_structures`).
+The snapshot cases `typedef_field_reads` and `typedef_field_reads_string_keys`
+show the two shapes. `test/fixtures/ruby_interop/structure_keys`, run by
+`npm run test:ruby-interop`, calls generated methods from Ruby with a
+Symbol-key Hash and with `nil` and checks the answer of each mode.
 
 ## Assignment Evaluation Order
 

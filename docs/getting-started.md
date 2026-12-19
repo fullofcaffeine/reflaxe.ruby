@@ -310,6 +310,15 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_ruby_prune_reflection_metadata`: in pure Ruby output, leaves out
   the `__hx_name` and `__hx_fields` methods of every class when no code that
   can run reads them. See [Reflection Metadata](#reflection-metadata).
+- `reflaxe_ruby_string_key_structures`: you promise that every structure
+  that reaches generated code is a Hash with the String keys of a Haxe object
+  literal (`{"title" => "x"}`) or a value that the compiler recognizes, such
+  as an object of a class with those fields. The compiler then reads and
+  writes the fields of a structure that only an object literal can make with
+  a Hash index (`draft["title"]`). Without it every structure field goes
+  through `HXRuby.reflect_field`, which also finds Symbol keys
+  (`{title: "x"}` from Ruby code) and reads a field of `nil` as null. See
+  [Fields Of A Structure](profiles.md#fields-of-a-structure).
 - `reflaxe_ruby_private_field_accessors`: declares the accessor of a private
   Haxe instance variable as `protected attr_accessor`, so Ruby code outside
   the class cannot read or write it. Without it every instance variable has a
