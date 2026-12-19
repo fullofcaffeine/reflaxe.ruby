@@ -294,10 +294,10 @@ module Hxruby
               end
               g
             end
-            if ((named.length > 0) && (!Hxruby::Generators::Routes::ParityCore.any(named, ->(route__hx1) { (route__hx1.verb == expected.verb) })))
+            if ((named.length > 0) && (!Hxruby::Generators::Routes::ParityCore.any(named, ->(route) { (route.verb == expected.verb) })))
               diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_verb(expected, named))
             end
-            if (((named.length > 0) && Hxruby::Generators::Routes::ParityCore.any(named, ->(route__hx2) { (route__hx2.verb == expected.verb) })) && (!Hxruby::Generators::Routes::ParityCore.any(named, ->(route__hx3) { (route__hx3.path == expected.path) })))
+            if (((named.length > 0) && Hxruby::Generators::Routes::ParityCore.any(named, ->(route) { (route.verb == expected.verb) })) && (!Hxruby::Generators::Routes::ParityCore.any(named, ->(route) { (route.path == expected.path) })))
               diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_path(expected, named))
             end
           end
@@ -310,7 +310,7 @@ module Hxruby
             end
             g__hx1
           end
-          if (((expected.target != nil) && (same_path_verb.length > 0)) && (!Hxruby::Generators::Routes::ParityCore.any(same_path_verb, ->(route__hx4) { (route__hx4.target == expected.target) })))
+          if (((expected.target != nil) && (same_path_verb.length > 0)) && (!Hxruby::Generators::Routes::ParityCore.any(same_path_verb, ->(route) { (route.target == expected.target) })))
             diagnostics.push(Hxruby::Generators::Routes::ParityCore.wrong_target(expected, same_path_verb))
           end
           if (diagnostics.length > 0)

@@ -38,15 +38,15 @@ class Main
     puts(HXRuby.stringify(describe_value.call({"name" => "captured", "count" => 6})))
     puts(HXRuby.stringify(RubyInterop.describe_details(name: "interop", tags: [:safe, :typed], count: count)))
     RubyInterop.each([1, 2]) { |value| puts(HXRuby.stringify(value)) }
-    each_value = ->(*haxe_args__hx1) do
+    each_value = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-      callable_block = haxe_args__hx1.pop()
-      RubyInterop.each(*haxe_args__hx1, &callable_block)
+      callable_block = haxe_args.pop()
+      RubyInterop.each(*haxe_args, &callable_block)
     end
-    each_value.call([3], ->(value__hx1) { puts(HXRuby.stringify(value__hx1)) })
-    RubyInterop.with_options([4, 5], prefix: "interop", tags: [:block], count: count) do |value__hx2|
+    each_value.call([3], ->(value) { puts(HXRuby.stringify(value)) })
+    RubyInterop.with_options([4, 5], prefix: "interop", tags: [:block], count: count) do |value|
       Kernel.print("interop=")
-      puts(HXRuby.stringify(value__hx2))
+      puts(HXRuby.stringify(value))
     end
     puts(HXRuby.stringify(RubyInterop.accept_symbol(:ready)))
     puts(HXRuby.stringify(RubyInterop.accept_symbol(:"\#{literal}")))

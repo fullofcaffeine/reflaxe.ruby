@@ -2337,7 +2337,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				isNormalizedInt32Expr(inner) ? value : RubyInt32Lowering.clamp(value);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compileExpr(inner);
 			case TFunction(fn):
-				RubyDefaultArguments.functionValue(fn, expr.t, [for (arg in fn.args) localName(arg.v)], compileExpr, compileRubyBlockBody(fn.expr));
+				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v],
+					names -> RubyDefaultArguments.functionValue(fn, expr.t, names, compileExpr, compileRubyBlockBody(fn.expr)));
 			case TNew(classRef, _, params):
 				var classType = classRef.get();
 				var receiver = RubyReferenceLowering.resolvedOwner(coreRubyTypeName(classType.pack,
@@ -2935,8 +2936,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RailsTestAssertionLowering.compile(info.owner, info.name, params, currentRailsTestAdapter, {
 			compileExpr: compileExpr,
 			printInlineExpr: printInlineExpr,
-			renderRubyProc: renderRubyProc,
-			renderRubyBlock: renderRubyBlock,
+			renderRubyProc: expr -> renderRubyBlock(expr, true),
+			renderRubyBlock: expr -> renderRubyBlock(expr),
 			railsStatusArg: railsStatusArg
 		});
 	}
@@ -3162,8 +3163,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				for (fieldName in fieldNames)
 					RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))
 			];
-			return RailsActiveRecordResultLowering.projection(RubyCall(compileExpr(params[0]), "pluck", pluckArgs), keys,
-				allocateSyntheticLocalName("projection_row"), allocateSyntheticLocalName("projection_values"));
+			var rows = RubyCall(compileExpr(params[0]), "pluck", pluckArgs);
+			return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "projection_row",
+				row -> RailsActiveRecordResultLowering.projection(rows, keys, row, allocateSyntheticLocalName("projection_values")));
 		}
 		if (info.name == "group" && params.length == 4) {
 			var groupField = staticString(params[1]);
@@ -3182,8 +3184,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				pluckArgs.push(RubyRawExpr(arg));
 			}
 			var grouped = RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(groupField))]);
-			return RailsActiveRecordResultLowering.projection(RubyCall(grouped, "pluck", pluckArgs), keys, allocateSyntheticLocalName("projection_row"),
-				allocateSyntheticLocalName("projection_values"));
+			return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "projection_row",
+				row -> RailsActiveRecordResultLowering.projection(RubyCall(grouped, "pluck", pluckArgs), keys, row,
+					allocateSyntheticLocalName("projection_values")));
 		}
 		return null;
 	}
@@ -3202,8 +3205,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				Context.error("GroupRuntime.count expects static field and key-kind strings emitted by Group.count.", callee.pos);
 			}
 			var groupedCount = RubyCall(RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]), "count", []);
-			return RailsActiveRecordResultLowering.groupedCount(groupedCount, keyKind, allocateSyntheticLocalName("grouped_count_entry"),
-				allocateSyntheticLocalName("grouped_count_map"));
+			return RubyLocalNames.syntheticBlockParameters(currentLocalNames(), ["grouped_count_entry", "grouped_count_map"],
+				names -> RailsActiveRecordResultLowering.groupedCount(groupedCount, keyKind, names[0], names[1]));
 		}
 		if (info.name == "countHaving" && params.length == 4) {
 			var fieldName = staticString(params[1]);
@@ -3214,8 +3217,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 			var grouped = RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
 			var having = RubyCall(grouped, "having", [RubyRawExpr(predicate)]);
-			return RailsActiveRecordResultLowering.groupedCount(RubyCall(having, "count", []), keyKind, allocateSyntheticLocalName("grouped_count_entry"),
-				allocateSyntheticLocalName("grouped_count_map"));
+			return RubyLocalNames.syntheticBlockParameters(currentLocalNames(), ["grouped_count_entry", "grouped_count_map"],
+				names -> RailsActiveRecordResultLowering.groupedCount(RubyCall(having, "count", []), keyKind, names[0], names[1]));
 		}
 		return null;
 	}
@@ -4674,49 +4677,51 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		validated indices, then invokes the original method with Ruby keywords/`&`.
 	**/
 	static function compileRubyMethodValueAdapter(receiver:RubyExpr, contract:RubyCallableContract, rubyName:String, captureTarget:Null<TypedExpr>):RubyExpr {
-		var haxeArgsName = allocateSyntheticLocalName("haxe_args");
-		var haxeArgs = RubyLocal(haxeArgsName);
-		var body:Array<RubyStatement> = [
-			RubyComment("Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.")
-		];
-		var blockValue:Null<RubyExpr> = null;
-		if (contract.hasBlockArg) {
-			var blockName = allocateSyntheticLocalName("callable_block");
-			var pop = RubyCall(haxeArgs, "pop", []);
-			var value = contract.blockOptional ? RubyConditional(RubyBinary(">", RubyCall(haxeArgs, "length", []), RubyInt(Std.string(contract.blockIndex))),
-				pop, RubyNil) : pop;
-			body.push(RubyAssign(RubyLocal(blockName), value));
-			blockValue = RubyLocal(blockName);
-		}
-		var keywordValue:Null<RubyExpr> = null;
-		if (contract.hasKwargs) {
-			var keywordName = allocateSyntheticLocalName("keyword_options");
-			body.push(RubyAssign(RubyLocal(keywordName), RubyCall(haxeArgs, "delete_at", [RubyInt(Std.string(contract.kwargsIndex))])));
-			keywordValue = RubyLocal(keywordName);
-		}
-		var positionalCount = contract.hasKwargs ? contract.kwargsIndex : contract.hasBlockArg ? contract.blockIndex : 0;
-		var callArgs:Array<RubyCallArgument> = positionalCount == 0 ? [] : [RubySplatArgument(haxeArgs)];
-		if (keywordValue != null) {
-			callArgs = callArgs.concat(compileRubyKeywordArgsFromValue(keywordValue, contract.keywordFields));
-		}
-		if (blockValue != null) {
-			callArgs.push(RubyBlockPassArgument(blockValue));
-		}
-		body.push(RubyExprStatement(RubyCallableCall(receiver, rubyName, callArgs)));
-		var adapter = RubyCallableLambda([RubyRestParameter(haxeArgsName)], body);
-		if (captureTarget == null || isStableMethodValueReceiver(captureTarget)) {
-			return adapter;
-		}
-		var receiverName = allocateSyntheticLocalName("callable_receiver");
-		var capturedReceiver = RubyLocal(receiverName);
-		// Rebuild the adapter with the captured receiver. Ruby locals are lexical,
-		// so later calls reuse the one value evaluated at method-value creation.
-		body[body.length - 1] = RubyExprStatement(RubyCallableCall(capturedReceiver, rubyName, callArgs));
-		return RubyBegin([
-			RubyComment("Evaluate the method-value receiver once at capture, matching Haxe expression semantics."),
-			RubyAssign(capturedReceiver, receiver),
-			RubyExprStatement(RubyCallableLambda([RubyRestParameter(haxeArgsName)], body))
-		]);
+		// `*haxe_args` is a lambda parameter, so it is named by the block parameter rules.
+		return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "haxe_args", haxeArgsName -> {
+			var haxeArgs = RubyLocal(haxeArgsName);
+			var body:Array<RubyStatement> = [
+				RubyComment("Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.")
+			];
+			var blockValue:Null<RubyExpr> = null;
+			if (contract.hasBlockArg) {
+				var blockName = allocateSyntheticLocalName("callable_block");
+				var pop = RubyCall(haxeArgs, "pop", []);
+				var value = contract.blockOptional ? RubyConditional(RubyBinary(">", RubyCall(haxeArgs, "length", []),
+					RubyInt(Std.string(contract.blockIndex))), pop, RubyNil) : pop;
+				body.push(RubyAssign(RubyLocal(blockName), value));
+				blockValue = RubyLocal(blockName);
+			}
+			var keywordValue:Null<RubyExpr> = null;
+			if (contract.hasKwargs) {
+				var keywordName = allocateSyntheticLocalName("keyword_options");
+				body.push(RubyAssign(RubyLocal(keywordName), RubyCall(haxeArgs, "delete_at", [RubyInt(Std.string(contract.kwargsIndex))])));
+				keywordValue = RubyLocal(keywordName);
+			}
+			var positionalCount = contract.hasKwargs ? contract.kwargsIndex : contract.hasBlockArg ? contract.blockIndex : 0;
+			var callArgs:Array<RubyCallArgument> = positionalCount == 0 ? [] : [RubySplatArgument(haxeArgs)];
+			if (keywordValue != null) {
+				callArgs = callArgs.concat(compileRubyKeywordArgsFromValue(keywordValue, contract.keywordFields));
+			}
+			if (blockValue != null) {
+				callArgs.push(RubyBlockPassArgument(blockValue));
+			}
+			body.push(RubyExprStatement(RubyCallableCall(receiver, rubyName, callArgs)));
+			var adapter = RubyCallableLambda([RubyRestParameter(haxeArgsName)], body);
+			if (captureTarget == null || isStableMethodValueReceiver(captureTarget)) {
+				return adapter;
+			}
+			var receiverName = allocateSyntheticLocalName("callable_receiver");
+			var capturedReceiver = RubyLocal(receiverName);
+			// Rebuild the adapter with the captured receiver. Ruby locals are lexical,
+			// so later calls reuse the one value evaluated at method-value creation.
+			body[body.length - 1] = RubyExprStatement(RubyCallableCall(capturedReceiver, rubyName, callArgs));
+			return RubyBegin([
+				RubyComment("Evaluate the method-value receiver once at capture, matching Haxe expression semantics."),
+				RubyAssign(capturedReceiver, receiver),
+				RubyExprStatement(RubyCallableLambda([RubyRestParameter(haxeArgsName)], body))
+			]);
+		});
 	}
 
 	static function compileRubyInstanceMethodValue(target:TypedExpr, access:haxe.macro.Type.FieldAccess, functionType:haxe.macro.Type,
@@ -5090,57 +5095,40 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function renderRubyBlock(expr:TypedExpr):String {
-		return switch (expr.expr) {
-			case TFunction(fn):
-				var args = [for (arg in fn.args) localName(arg.v)].join(", ");
-				var body = renderStatements(compileRubyBlockBody(fn.expr));
-				if (canRenderInlineBlock(body)) {
-					var prefix = args == "" ? "" : "|" + args + "| ";
-					"{ " + prefix + body[0] + " }";
-				} else {
-					var lines = [args == "" ? "do" : "do |" + args + "|"];
-					appendIndentedLines(lines, body, 1);
-					lines.push("end");
-					lines.join("\n");
-				}
-			case _:
-				"{ |value| " + printInlineExpr(expr) + ".call(value) }";
+	/**
+		The text of a Ruby block (`{ |x| ... }` or `do |x| ... end`) for raw call
+		text, or with `lambda` of a stabby lambda (`-> { ... }`).
+		`compileRubyBlockNode` lowers an inline Haxe function. Any other function
+		value is called from a block, or, for a lambda, used as it is.
+	**/
+	static function renderRubyBlock(expr:TypedExpr, lambda = false):String {
+		if (!isFunctionExpr(expr)) {
+			return lambda ? printInlineExpr(expr) : "{ |value| " + printInlineExpr(expr) + ".call(value) }";
 		}
+		var block = compileRubyBlockNode(expr);
+		var opener = lambda ? "-> " : "";
+		var args = block.args.join(", ");
+		var body = renderStatements(block.body);
+		if (canRenderInlineBlock(body)) {
+			return opener + "{ " + (args == "" ? "" : "|" + args + "| ") + body[0] + " }";
+		}
+		var lines = [opener + (args == "" ? "do" : "do |" + args + "|")];
+		appendIndentedLines(lines, body, 1);
+		lines.push("end");
+		return lines.join("\n");
 	}
 
+	/** The block of an inline Haxe function; its parameters are named by `RubyLocalNames.blockParameters`. **/
 	static function compileRubyBlockNode(expr:TypedExpr):RubyBlock {
 		return switch (expr.expr) {
 			case TFunction(fn):
-				{
-					args: [for (arg in fn.args) localName(arg.v)],
-					body: compileRubyBlockBody(fn.expr)
-				};
+				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v], args -> {args: args, body: compileRubyBlockBody(fn.expr)});
 			case _:
 				// Call-site classification only routes inline TFunction expressions here.
 				// Keep this diagnostic local so a future caller cannot silently turn an
 				// arbitrary value into a one-argument wrapper with the wrong arity.
 				Context.error("A structured native Ruby block requires an inline typed Haxe function.", expr.pos);
 				{args: [], body: [RubyNilStatement()]};
-		}
-	}
-
-	static function renderRubyProc(expr:TypedExpr):String {
-		return switch (expr.expr) {
-			case TFunction(fn):
-				var args = [for (arg in fn.args) localName(arg.v)].join(", ");
-				var body = renderStatements(compileRubyBlockBody(fn.expr));
-				if (canRenderInlineBlock(body)) {
-					var prefix = args == "" ? "" : "|" + args + "| ";
-					"-> { " + prefix + body[0] + " }";
-				} else {
-					var lines = [args == "" ? "-> do" : "-> do |" + args + "|"];
-					appendIndentedLines(lines, body, 1);
-					lines.push("end");
-					lines.join("\n");
-				}
-			case _:
-				printInlineExpr(expr);
 		}
 	}
 

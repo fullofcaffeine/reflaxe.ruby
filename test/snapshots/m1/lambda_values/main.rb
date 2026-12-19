@@ -17,7 +17,7 @@ class Main
   def self.main()
     add_one = ->(x) { (x + 1) }
     puts(HXRuby.stringify(add_one.call(2)))
-    twice = ->(x__hx1) { (x__hx1 * 2) }
+    twice = ->(x) { (x * 2) }
     values = [1, 2, 3]
     total = 0
     values.each do |value|

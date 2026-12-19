@@ -103,11 +103,11 @@ class Main
     length = Main.log.push(6).length()
     puts(HXRuby.stringify(("assigned " + HXRuby.stringify(length))))
     Main.run_void(->(x) { Main.log.push(x) })
-    Main.run_void(->(x__hx1) { Main.log.push(x__hx1) })
-    puts(HXRuby.stringify(("lambda value " + HXRuby.stringify(Main.run_int(->(x__hx2) { Main.log.push(x__hx2).length() })))))
-    puts(HXRuby.stringify(("lambda block " + HXRuby.stringify(Main.run_int(->(x__hx3) { begin
-      Main.log.push(x__hx3)
-      Main.log.push((x__hx3 * 10)).length()
+    Main.run_void(->(x) { Main.log.push(x) })
+    puts(HXRuby.stringify(("lambda value " + HXRuby.stringify(Main.run_int(->(x) { Main.log.push(x).length() })))))
+    puts(HXRuby.stringify(("lambda block " + HXRuby.stringify(Main.run_int(->(x) { begin
+      Main.log.push(x)
+      Main.log.push((x * 10)).length()
     end })))))
     counts = [7, 8].map do |v|
       Main.log.push(v)

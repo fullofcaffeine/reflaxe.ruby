@@ -32,10 +32,12 @@ typedef LocalNameScope = {
 	`__hx<N>`, so one Ruby local never stands for two Haxe locals.
 
 	A Ruby block parameter is the exception. It is a new variable of its block,
-	and Ruby forgets it when the block ends. `blockParameter` therefore lets
-	the parameter of a loop block take a plain name again after the block that
-	had it has ended. It never lets a parameter shadow a local that the code
-	can still see (RuboCop's `Lint/ShadowingOuterLocalVariable`).
+	and Ruby forgets it when the block ends. A lambda parameter is the same,
+	because a Ruby lambda is a block. `blockParameter` and `blockParameters`
+	therefore let the parameter of a loop block, of a lambda, or of a block
+	that a Ruby method takes, take a plain name again after the block that had
+	it has ended. They never let a parameter shadow a local that the code can
+	still see (RuboCop's `Lint/ShadowingOuterLocalVariable`).
 **/
 class RubyLocalNames {
 	/** A new scope with no names. **/
@@ -92,6 +94,37 @@ class RubyLocalNames {
 	/** Names a compiler-made block parameter, such as the character of `each_char`, by the rules of `blockParameter`. **/
 	public static function syntheticBlockParameter<T>(scope:LocalNameScope, base:String, build:String->T):T {
 		return blockName(scope, null, RubyNaming.toLocalName(base), build);
+	}
+
+	/**
+		Names the parameters `vars` of a Ruby lambda or block while `build`
+		lowers its body, and returns what `build` returns.
+
+		Each parameter follows the rules of `blockParameter`, in order, and all
+		of them stay taken until `build` returns: a later parameter of the same
+		function, and every parameter of a nested block or lambda, sees the
+		earlier ones. A lambda can run long after it is made, but Ruby binds each
+		name in its body where the lambda is written, and a local declared after
+		the lambda gets `__hx<N>`, so later code never changes what the body reads.
+	**/
+	public static function blockParameters<T>(scope:LocalNameScope, vars:Array<TVar>, build:Array<String>->T):T {
+		return parametersFrom(scope, [for (v in vars) v], [for (v in vars) RubyNaming.toLocalName(v.name)], [], build);
+	}
+
+	/** Names compiler-made block parameters, such as the entry and map of `each_with_object`, by the rules of `blockParameters`. **/
+	public static function syntheticBlockParameters<T>(scope:LocalNameScope, bases:Array<String>, build:Array<String>->T):T {
+		return parametersFrom(scope, [for (_ in bases) null], [for (base in bases) RubyNaming.toLocalName(base)], [], build);
+	}
+
+	/** Names parameter `names.length` and the ones after it, then calls `build` with every name. **/
+	static function parametersFrom<T>(scope:LocalNameScope, vars:Array<Null<TVar>>, bases:Array<String>, names:Array<String>, build:Array<String>->T):T {
+		if (names.length == bases.length) {
+			return build(names);
+		}
+		var v = vars[names.length];
+		var next = (name:String) -> parametersFrom(scope, vars, bases, names.concat([name]), build);
+		var existing = v == null ? null : scope.names.get(v.id);
+		return existing != null ? next(existing) : blockName(scope, v, bases[names.length], next);
 	}
 
 	static function blockName<T>(scope:LocalNameScope, v:Null<TVar>, base:String, build:String->T):T {

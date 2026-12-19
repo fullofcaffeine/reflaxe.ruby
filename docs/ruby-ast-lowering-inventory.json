@@ -1381,22 +1381,22 @@
       "snippet": "[printInlineExpr(expr)];"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::renderRubyBlock::printInlineExpr::6ea4944900::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::renderRubyBlock::printInlineExpr::d6d67d7a3d::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "renderRubyBlock",
       "token": "printInlineExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "\"{ |value| \" + printInlineExpr(expr) + \".call(value) }\";"
+      "snippet": "return lambda ? printInlineExpr(expr) : \"{ |value| \" + printInlineExpr(expr) + \".call(value) }\";"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::renderRubyProc::printInlineExpr::28aafc7b6f::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::renderRubyBlock::printInlineExpr::d6d67d7a3d::2",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "renderRubyProc",
+      "function": "renderRubyBlock",
       "token": "printInlineExpr",
-      "occurrence": 1,
+      "occurrence": 2,
       "category": "print-reembed-debt",
-      "snippet": "printInlineExpr(expr);"
+      "snippet": "return lambda ? printInlineExpr(expr) : \"{ |value| \" + printInlineExpr(expr) + \".call(value) }\";"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::renderStatements::RubyASTPrinter.printEmbeddedStatements::70cb0802f9::1",

@@ -12,7 +12,7 @@ class Main
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["characters", "closures", "localAfter", "main", "nested", "nestedReadsOuter", "readsOuter", "readsOuterAfterBlock", "siblings", "usedAfter"]}
+    {instance: [], static: ["characters", "closures", "keywordNames", "lambdaClosures", "lambdaInLoop", "lambdaParameterMatchesOuter", "lambdaReadsOuter", "lambdaReadsOuterAfterLambda", "localAfter", "main", "nested", "nestedLambdas", "nestedReadsOuter", "ownedBlocks", "readsOuter", "readsOuterAfterBlock", "recursiveLocal", "siblingLambdas", "siblings", "storedAndCalledLater", "twice", "usedAfter"]}
   end
   def self.siblings(a, b)
     out = a.map { |x| ("a" + HXRuby.stringify(x)) }
@@ -98,6 +98,117 @@ class Main
     c__hx2 = "z"
     return (HXRuby.stringify(count) + c__hx2)
   end
+  def self.twice(value)
+    return yield(yield(value))
+  end
+  def self.sibling_lambdas()
+    inc = ->(x) { (x + 1) }
+    dbl = ->(x) { (x * 2) }
+    with_default = ->(x, step = 5) do
+      step = 5 if step.nil?
+      (x + step)
+    end
+    with_default_too = ->(x, step = 7) do
+      step = 7 if step.nil?
+      (x * step)
+    end
+    return [inc.call(1), dbl.call(2), with_default.call(3), with_default.call(3, 1), with_default_too.call(2)].join(",")
+  end
+  def self.nested_lambdas()
+    outer = ->(x) { begin
+      inner = ->(x__hx1) { (x__hx1 * 10) }
+      return (inner.call((x + 1)) + x)
+    end }
+    curried = ->(my_value) { ->(my_value__hx1) { ((my_value * 100) + my_value__hx1) } }
+    return ((HXRuby.stringify(outer.call(2)) + ",") + HXRuby.stringify(curried.call(3).call(4)))
+  end
+  def self.lambda_reads_outer()
+    my_value = 100
+    sum = ->(my_value__hx1) { (my_value__hx1 + my_value) }
+    add = ->(my_value__hx2) { begin
+      my_value = (my_value + my_value__hx2)
+      my_value
+    end }
+    first = sum.call(1)
+    add.call(5)
+    return ((((("sum" + HXRuby.stringify(first)) + " after") + HXRuby.stringify(sum.call(1))) + " outer") + HXRuby.stringify(my_value))
+  end
+  def self.lambda_reads_outer_after_lambda()
+    first = ->(my_value) { ("first" + HXRuby.stringify(my_value)) }
+    my_value__hx1 = 1000
+    second = ->(my_value) { (my_value + my_value__hx1) }
+    return (((first.call(1) || "null") + " sum") + HXRuby.stringify(second.call(2)))
+  end
+  def self.lambda_parameter_matches_outer()
+    hit_count = 5
+    bump = ->(hit_count__hx1) { begin
+      hit_count__hx1 = (hit_count__hx1 + 1)
+      return (hit_count__hx1 * 2)
+    end }
+    result = bump.call(3)
+    return ((("hit_count" + HXRuby.stringify(hit_count)) + " result") + HXRuby.stringify(result))
+  end
+  def self.stored_and_called_later()
+    base = 1
+    later = ->(count) { (count + base) }
+    calls = [later, ->(count) { (count * 10) }]
+    count__hx2 = 50
+    base = 2
+    return ((calls.map { |call| call.call(count__hx2) }.join(",") + " count") + HXRuby.stringify(count__hx2))
+  end
+  def self.lambda_closures(a)
+    make_a = ->(v) { ->() { v } }
+    make_b = ->(v) { ->() { (v * 10) } }
+    made = [make_a.call(1), make_b.call(2), make_a.call(3)]
+    scaled = ->(item_count) { begin
+      g = []
+      g1 = 0
+      while (g1 < a.length)
+        item_count__hx1 = a[g1]
+        g1 = (g1 + 1)
+        g.push(((item_count * 100) + item_count__hx1))
+      end
+      g
+    end }
+    return ((made.map { |make| make.call() }.join(",") + "|") + scaled.call(4).join(","))
+  end
+  def self.lambda_in_loop(a)
+    out = []
+    a.each do |item_count|
+      pair = ->(item_count__hx1) { ((item_count * 100) + item_count__hx1) }
+      out.push(pair.call(7))
+    end
+    after = ->(item_count) { (item_count + 1) }
+    out.push(after.call(9))
+    return out.join(",")
+  end
+  def self.owned_blocks()
+    out = []
+    out.push(Main.twice(1) { |value| (value + 1) })
+    out.push(Main.twice(2) { |value| (value * 3) })
+    out.push(Main.twice(1) { |value| Main.twice(value) { |inner| (inner + value) } })
+    out.push(Main.twice(2) { |value| Main.twice(1) { |value__hx4| (value__hx4 * 10) } })
+    my_value = 1000
+    out.push(Main.twice(3) { |my_value__hx1| (my_value__hx1 + my_value) })
+    lambda_then_block = ->(value) { Main.twice(value) { |v| (v + value) } }
+    out.push(lambda_then_block.call(4))
+    return out.join(",")
+  end
+  def self.recursive_local()
+    my_value = nil
+    my_value = ->(my_value__hx1) { ((my_value__hx1 <= 0) ? 0 : (my_value__hx1 + my_value.call((my_value__hx1 - 1)))) }
+    after = ->(my_value__hx2) { (my_value__hx2 * 2) }
+    return ((HXRuby.stringify(my_value.call(4)) + ",") + HXRuby.stringify(after.call(5)))
+  end
+  def self.keyword_names()
+    end_plus_one = ->(end_) { (end_ + 1) }
+    end_times_two = ->(end_) { (end_ * 2) }
+    begin_ = 3
+    plus_begin = ->(begin___hx1) { (begin___hx1 + 1) }
+    self_lambda = ->(self_) { (self_ * 3) }
+    self_again = ->(self_) { (self_ * 4) }
+    return [end_plus_one.call(1), end_times_two.call(2), plus_begin.call(10), begin_, self_lambda.call(2), self_again.call(2)].join(",")
+  end
   def self.main()
     a = [1, 2, 3]
     b = [10, 20]
@@ -110,5 +221,16 @@ class Main
     puts(HXRuby.stringify(Main.local_after(a)))
     puts(HXRuby.stringify(Main.closures(a, b)))
     puts(HXRuby.stringify(Main.characters("abcab")))
+    puts(HXRuby.stringify(Main.sibling_lambdas()))
+    puts(HXRuby.stringify(Main.nested_lambdas()))
+    puts(HXRuby.stringify(Main.lambda_reads_outer()))
+    puts(HXRuby.stringify(Main.lambda_reads_outer_after_lambda()))
+    puts(HXRuby.stringify(Main.lambda_parameter_matches_outer()))
+    puts(HXRuby.stringify(Main.stored_and_called_later()))
+    puts(HXRuby.stringify(Main.lambda_closures(a)))
+    puts(HXRuby.stringify(Main.lambda_in_loop(a)))
+    puts(HXRuby.stringify(Main.owned_blocks()))
+    puts(HXRuby.stringify(Main.recursive_local()))
+    puts(HXRuby.stringify(Main.keyword_names()))
   end
 end

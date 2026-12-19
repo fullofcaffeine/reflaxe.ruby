@@ -16,12 +16,12 @@ class Main
   end
   def self.main()
     Kernel.puts(CallableApi.direct(3) { |value| (value * 2) })
-    captured_callback = CallableApi.capture { |value__hx1| (value__hx1 + 10) }
+    captured_callback = CallableApi.capture { |value| (value + 10) }
     Kernel.puts(captured_callback.call(1))
-    Kernel.puts(CallableApi.forward(4) { |value__hx2| (value__hx2 * 3) })
+    Kernel.puts(CallableApi.forward(4) { |value| (value * 3) })
     Kernel.puts(CallableApi.optional(7))
-    Kernel.puts(CallableApi.optional(7) { |value__hx3| (value__hx3 + 5) })
-    Kernel.puts(CallableApi.decorate("ruby", prefix: "typed-", suffix: "!") { |value__hx4| value__hx4.upcase() })
+    Kernel.puts(CallableApi.optional(7) { |value| (value + 5) })
+    Kernel.puts(CallableApi.decorate("ruby", prefix: "typed-", suffix: "!") { |value| value.upcase() })
     tempfile_result = Tempfile.create("rubyhx-callable-") do |file|
       file.write("extern-block")
       file.rewind()
