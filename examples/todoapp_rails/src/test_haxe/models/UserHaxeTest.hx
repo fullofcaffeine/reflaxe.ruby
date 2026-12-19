@@ -4,7 +4,6 @@ import models.Role;
 import models.User;
 import rails.test.Assert.*;
 import rails.test.Dsl.*;
-import rails.test.ModelTestCase;
 
 // Haxe-authored Rails model test for the `Role` enum column.
 //
@@ -17,25 +16,15 @@ import rails.test.ModelTestCase;
 // attribute and the `where` criteria.
 // Ruby/Rails output: `test/generated/models/user_haxe_test.rb`, where each
 // `Role` value is the plain Rails enum name, such as `where(role: "admin")`.
+// `TodoappModelTest.createUser` comes from the shared Haxe base of the model
+// tests and becomes a private method of this test's Rails class.
 @:railsTest("models/user_haxe_test")
-class UserHaxeTest extends ModelTestCase {
+class UserHaxeTest extends TodoappModelTest {
 	@:railsTests
 	static function define():Void {
 		test("typed role queries and helpers use the Role enum", () -> {
-			var admin = User.create({
-				name: "haxe role admin",
-				email: "haxe-role-admin@example.test",
-				role: Admin,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
-			User.create({
-				name: "haxe role guest",
-				email: "haxe-role-guest@example.test",
-				role: Guest,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
+			var admin = TodoappModelTest.createUser("haxe role admin", "haxe-role-admin@example.test", Admin);
+			TodoappModelTest.createUser("haxe role guest", "haxe-role-guest@example.test", Guest);
 
 			equal(["haxe-role-admin@example.test"], User.where({role: Admin}).pluck(User.f.email));
 			equal([Role.Guest], User.where({role: Guest}).pluck(User.f.role));

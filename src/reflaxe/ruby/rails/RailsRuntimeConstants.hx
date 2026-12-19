@@ -22,7 +22,10 @@ import reflaxe.helpers.ModuleTypeHelper;
 	   consume the class before typing, and no use reaches this check.
 	   Inside its own test file a `@:railsTest` class is the test object,
 	   whose helpers are methods (`RailsTestHelpers`), so that use is not
-	   reported.
+	   reported. A Haxe base class of Rails tests, which extends a
+	   `rails.test` base (`RailsTestHelpers.isTestOnlyBase`), has no
+	   constant either: its functions become methods of the tests that reach
+	   them, and in their files it is `self` too.
 	   The report is a warning in major 1: apps from earlier generators hold
 	   such a use in a `Main` that never runs, and they must keep compiling.
 	   `-D reflaxe_ruby_strict_erased_values` makes it an error.
@@ -72,20 +75,36 @@ class RailsRuntimeConstants {
 				for (artifact in ERASED_ARTIFACTS) {
 					if (type.meta.has(artifact.meta)) {
 						var name = typeKey(type);
-						var message = '$name cannot be used as a runtime value: RailsHx compiles a @${artifact.meta} class to ${artifact.becomes} and emits no Ruby constant for it. '
+						report('$name cannot be used as a runtime value: RailsHx compiles a @${artifact.meta} class to ${artifact.becomes} and emits no Ruby constant for it. '
 							+ 'For a compile-time reference, '
 							+ StringTools.replace(artifact.api, "%", name)
-							+ 'declare a typed null local (var ref:Class<$name> = null). Runtime code belongs in a class that RailsHx emits.';
-						if (Context.defined(STRICT_DEFINE)) {
-							Context.error(message, pos);
-						} else {
-							Context.warning(message
-								+ ' This becomes a compile error in the next major release; define $STRICT_DEFINE to make it an error now.', pos);
-						}
+							+ compileTimeReference(name),
+							pos);
 						return;
 					}
 				}
+				if (RailsTestHelpers.isTestOnlyBase(type)) {
+					var name = typeKey(type);
+					report('$name cannot be used as a runtime value: it extends a rails.test base class, so it is a Haxe base class of Rails tests. '
+						+ 'RailsHx emits each of its functions that a test reaches as a method of that Rails test and emits no Ruby constant for it. '
+						+ 'Call its functions from a test that extends it. For a compile-time reference, '
+						+ compileTimeReference(name),
+						pos);
+				}
 			case _:
+		}
+	}
+
+	static function compileTimeReference(name:String):String {
+		return 'declare a typed null local (var ref:Class<$name> = null). Runtime code belongs in a class that RailsHx emits.';
+	}
+
+	/** A warning in major 1, an error with `STRICT_DEFINE`. **/
+	static function report(message:String, pos:Position):Void {
+		if (Context.defined(STRICT_DEFINE)) {
+			Context.error(message, pos);
+		} else {
+			Context.warning(message + ' This becomes a compile error in the next major release; define $STRICT_DEFINE to make it an error now.', pos);
 		}
 	}
 

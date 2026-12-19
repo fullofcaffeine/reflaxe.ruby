@@ -324,6 +324,22 @@ helper of another `@:railsTest` class is a private method of that class
 (RHX2027). Earlier releases emitted no helper, so such a call raised
 NameError when the test ran (`haxe_ruby-5ef1.40`).
 
+Tests can share helpers through a Haxe base class that extends
+`ModelTestCase` (or another `rails.test` base) and that the `@:railsTest`
+classes extend. The generated Rails class extends the Rails test case, not
+that base, so RailsHx emits each base function that a test reaches as a
+private method of the test class too, as `examples/rails_test_adapters`
+shows with `AdapterModelTestBase`. An instance function is found by name from
+the test class, as Ruby finds it, so an override in the test class wins. The
+base itself gets no Ruby class: its superclass has no Ruby constant, so the
+file that earlier releases wrote raised NameError when Rails loaded it. A
+base that does not extend a `rails.test` class keeps its Ruby class, and its
+static members are reached through it. A variable of the base is RHX2026 as
+above; a `super` call, or two reached functions with the same Ruby name (a
+static function of the base and a nearer one), is RHX2030, because the one
+Ruby class holds one method for each name. Earlier releases emitted no
+inherited helper, so the call raised NoMethodError (`haxe_ruby-5ef1.47`).
+
 The Haxe API should prefer Rails-shaped concepts but typed RailsHx refs:
 
 - `Todo.f.title` instead of `:title` where the field is model-owned.

@@ -189,13 +189,13 @@
     {
       "output": "test/generated/models/todo_haxe_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "261a39848944055bd962c9fd1a785cf6aad629bb0947c3e7b301d13016e334d2",
+      "sha256": "aefcb3a5a51564b00e0d225b476af24cb58e671e2260f2f31b513069be6bb309",
       "kind": "rails_test"
     },
     {
       "output": "test/generated/models/user_haxe_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "504d2a5333a5fdb8792ce9689bb6adfbb6f2bb22336644580a1bdb8b0934bc99",
+      "sha256": "ffdd54fdb631e0f8b9e0f410ac397fcb980a75cfaebac576db20b9683a7110fa",
       "kind": "rails_test"
     }
   ],

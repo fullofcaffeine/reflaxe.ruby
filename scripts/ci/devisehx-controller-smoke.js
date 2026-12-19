@@ -57,9 +57,15 @@ writeStrictDirectSources(strictDirectSourceDir);
 expectCompileFailure(strictDirectSourceDir, strictDirectOutputDir, "requires a matching beforeAction", { strictCurrentRequired: true });
 // A controller constructor is not the action `new`: Rails creates the
 // controller and the compiler does not emit the constructor body. The strict
-// check once read it as an action named `new` and failed this compile.
+// check once read it as an action named `new` and failed this compile with
+// "requires a matching beforeAction". Code in that constructor never ran, so
+// the compile now fails with RHX2029, which points at a before_action
+// callback (haxe_ruby-5ef1.48), and still not with the filter error.
 writeStrictConstructorSources(strictConstructorSourceDir);
-compile(strictConstructorSourceDir, strictConstructorOutputDir, { strictCurrentRequired: true });
+expectCompileFailure(strictConstructorSourceDir, strictConstructorOutputDir, "[RHX2029] The constructor of controller DashboardController has code of its own", {
+  strictCurrentRequired: true,
+  absentMessage: "requires a matching beforeAction",
+});
 
 function writePositiveSources(dir) {
   mkdirSync(join(dir, "app", "auth"), { recursive: true });
@@ -440,7 +446,7 @@ function expectCompileFailure(src, out, expectedMessage, options = {}) {
     process.exit(1);
   }
   const combined = `${result.stdout}\n${result.stderr}`;
-  if (!combined.includes(expectedMessage)) {
+  if (!combined.includes(expectedMessage) || (options.absentMessage && combined.includes(options.absentMessage))) {
     process.stdout.write(result.stdout);
     process.stderr.write(result.stderr);
     console.error(`Invalid DeviseHx controller fixture failed without expected diagnostic: ${expectedMessage}`);

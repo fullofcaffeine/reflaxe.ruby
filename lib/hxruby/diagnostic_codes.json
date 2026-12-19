@@ -242,6 +242,18 @@
       "summary": "A @:railsModel constructor has code besides a super call with its own arguments. Active Record does not run it for loaded rows: use @:railsCallback(\"after_initialize\") or a column default."
     },
     {
+      "code": "RHX2029",
+      "name": "artifact-constructor-body",
+      "origin": "compiler",
+      "summary": "A controller, mailer, job, channel, or ActionCable connection has constructor code besides a super call with its own arguments, or an instance variable with an initial value. Rails creates these objects itself and RailsHx emits no constructor, so the code never runs: use a before_action callback (controller), the mail action (mailer), perform arguments (job), subscribed (channel), or connect (connection)."
+    },
+    {
+      "code": "RHX2030",
+      "name": "test-helper-name-conflict",
+      "origin": "compiler",
+      "summary": "A Haxe-authored Rails test reaches two functions of its @:railsTest class and its Haxe base classes that would be private methods with the same Ruby name, or calls a base class function through super. The generated test class has one method for each name and does not extend the Haxe base classes: rename one function, and call base functions without super."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

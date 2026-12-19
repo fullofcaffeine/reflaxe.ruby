@@ -13,6 +13,7 @@ const {
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
+const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
 const { tmpdir } = require("node:os");
 
 const root = resolve(__dirname, "..", "..");
@@ -394,6 +395,14 @@ if (!/TodoBroadcast|Int|Cannot unify|received/.test(invalidClientPayload.stderr 
   process.stderr.write(invalidClientPayload.stderr);
   fail("Invalid ActionCable client payload failed for an unexpected reason.");
 }
+
+// A constructor of a channel or an ActionCable connection that Rails creates itself never ran, so its code
+// and an instance variable's initial value are refused (RHX2029,
+// haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
+stage("channel and connection constructor rules", () => {
+  expectArtifactConstructorRules("channel", { workRoot: invalidOutputDir, label: "action-cable" });
+  expectArtifactConstructorRules("connection", { workRoot: invalidOutputDir, label: "action-cable" });
+});
 
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([

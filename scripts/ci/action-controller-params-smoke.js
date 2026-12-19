@@ -12,6 +12,7 @@ const {
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
+const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_controller_params");
@@ -476,6 +477,10 @@ if (!/RequestVariantToken|String|Cannot unify/.test(invalidRequestSetVariant.std
 
 checkTypedRenderOptions();
 checkTypedSessionKeys();
+// A constructor of a controller that Rails creates itself never ran, so its code
+// and an instance variable's initial value are refused (RHX2029,
+// haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
+expectArtifactConstructorRules("controller", { workRoot: invalidOutputDir, label: "action-controller-params" });
 
 compilePrivateActionsFixture();
 materializeRuntimeRailsApp();

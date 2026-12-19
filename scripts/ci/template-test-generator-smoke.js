@@ -249,6 +249,7 @@ try {
     "",
   ].join("\n"), "@:railsTest emits duplicate test/spec file test/generated/models/duplicate_haxe_test.rb");
   expectTestHelperRules();
+  expectInheritedHelperRules();
 } finally {
   rmSync(outputDir, { force: true, recursive: true });
 }
@@ -384,6 +385,150 @@ function expectTestHelperRules() {
   const acceptedRuby = readFileSync(join(accepted.rubyOutput, "test", "generated", "models", "unused_helper_haxe_test.rb"), "utf8");
   if (acceptedRuby.includes("private") || acceptedRuby.includes("def bump")) {
     fail(`a helper that no test reaches must not be emitted:\n${acceptedRuby}`);
+  }
+}
+
+// A @:railsTest class may extend a Haxe base class. The generated Rails test
+// class extends the Rails test case, not that base, so the functions that the
+// tests reach in the base become private methods of the test class too, the
+// nearest override first (RailsTestHelpers, haxe_ruby-5ef1.47). The
+// `rails_test_adapters` snapshot owns the emitted text, and `test:scaffold-cli`
+// with REQUIRE_RAILS=1 runs it with Minitest and RSpec. This checks the rules
+// around it: a variable of the base and a `super` call are errors at the use,
+// as are two reached functions with one Ruby name (the old output raised
+// NoMethodError or NameError there); a base that extends a `rails.test` class
+// gets no Ruby file of its own, since its superclass has no Ruby constant; a
+// base without one keeps its Ruby class for its static members; and a base
+// function that no test reaches is not emitted.
+function expectInheritedHelperRules() {
+  const header = ["import rails.test.Assert.*;", "import rails.test.Dsl.*;", "import rails.test.ModelTestCase;", ""];
+  compileNegative("BaseVariableRailsTest", [
+    ...header,
+    "class RememberingBase extends ModelTestCase {",
+    "\tvar seen:Int;",
+    "\tfunction remember(value:Int):Int {",
+    "\t\tseen = value;",
+    "\t\treturn value;",
+    "\t}",
+    "}",
+    "",
+    '@:railsTest("models/base_variable_haxe_test")',
+    "class BaseVariableRailsTest extends RememberingBase {",
+    '\t@:test("remembers")',
+    "\tpublic function remembers():Void {",
+    "\t\tequal(1, remember(1));",
+    "\t}",
+    "\tstatic function main():Void {}",
+    "}",
+    "",
+  ].join("\n"), ["BaseVariableRailsTest.hx:8:", "[RHX2026] Instance variable RememberingBase.seen has no storage in the generated Rails test."]);
+  compileNegative("SuperCallRailsTest", [
+    ...header,
+    "class GreetingBase extends ModelTestCase {",
+    "\tfunction greeting():String {",
+    '\t\treturn "hello";',
+    "\t}",
+    "}",
+    "",
+    '@:railsTest("models/super_call_haxe_test")',
+    "class SuperCallRailsTest extends GreetingBase {",
+    "\toverride function greeting():String {",
+    '\t\treturn super.greeting().toUpperCase();',
+    "\t}",
+    '\t@:test("greets")',
+    "\tpublic function greets():Void {",
+    '\t\tequal("HELLO", greeting());',
+    "\t}",
+    "\tstatic function main():Void {}",
+    "}",
+    "",
+  ].join("\n"), ["SuperCallRailsTest.hx:14:", "[RHX2030] A test of SuperCallRailsTest calls GreetingBase.greeting through super."]);
+  compileNegative("NameConflictRailsTest", [
+    ...header,
+    "class MakerBase extends ModelTestCase {",
+    "\tstatic function make():Int {",
+    "\t\treturn 1;",
+    "\t}",
+    "}",
+    "",
+    '@:railsTest("models/name_conflict_haxe_test")',
+    "class NameConflictRailsTest extends MakerBase {",
+    "\tstatic function make():Int {",
+    "\t\treturn 2;",
+    "\t}",
+    "\t@:railsTests",
+    "\tstatic function define():Void {",
+    '\t\ttest("makes", () -> equal(3, make() + MakerBase.make()));',
+    "\t}",
+    "\tstatic function main():Void {}",
+    "}",
+    "",
+  ].join("\n"), ["NameConflictRailsTest.hx:18:", "[RHX2030] NameConflictRailsTest.make and MakerBase.make would both be the private method `make`"]);
+
+  const accepted = compileFixture("InheritedHelperRailsTest", [
+    ...header,
+    "class PlainHelpers {",
+    '\tpublic static var prefix:String = "plain";',
+    "\tpublic function new() {}",
+    "\tpublic static function shout(text:String):String {",
+    "\t\treturn text.toUpperCase();",
+    "\t}",
+    "\tfunction doubled(value:Int):Int {",
+    "\t\treturn value * 2;",
+    "\t}",
+    "}",
+    "",
+    "class CountingBase extends ModelTestCase {",
+    "\tstatic var calls:Int = 0;",
+    "\tstatic function bump():Int {",
+    "\t\treturn ++calls;",
+    "\t}",
+    "\tstatic function tripled(value:Int):Int {",
+    "\t\treturn value * 3;",
+    "\t}",
+    "}",
+    "",
+    '@:railsTest("models/plain_base_haxe_test")',
+    "class PlainBaseRailsTest extends PlainHelpers {",
+    '\t@:test("uses a base with a Ruby class")',
+    "\tpublic function usesPlainBase():Void {",
+    '\t\tequal("PLAIN", PlainHelpers.shout(PlainHelpers.prefix));',
+    "\t\tequal(4, doubled(2));",
+    "\t}",
+    "}",
+    "",
+    '@:railsTest("models/inherited_helper_haxe_test")',
+    "class InheritedHelperRailsTest extends CountingBase {",
+    "\t@:railsTests",
+    "\tstatic function define():Void {",
+    '\t\ttest("triples", () -> equal(6, CountingBase.tripled(2)));',
+    "\t}",
+    "\tstatic function main():Void {",
+    "\t\tvar plain:Class<PlainBaseRailsTest> = null;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  if (accepted.result.status !== 0) {
+    process.stdout.write(accepted.output);
+    fail("@:railsTest classes that extend Haxe base classes must compile");
+  }
+  const modelsDir = join(accepted.rubyOutput, "test", "generated", "models");
+  const inherited = readFileSync(join(modelsDir, "inherited_helper_haxe_test.rb"), "utf8");
+  if (!inherited.includes("    assert_equal(6, self.tripled(2))\n") || !inherited.includes("  private\n  def tripled(value)\n")
+    || inherited.includes("def bump")) {
+    fail(`a reached static helper of a test-only base must be a private method, and an unreached one must not be emitted:\n${inherited}`);
+  }
+  if (existsSync(join(accepted.rubyOutput, "app", "lib", "railshx", "generated", "counting_base.rb"))) {
+    fail("a Haxe base class that extends a rails.test class must get no Ruby file: its superclass has no Ruby constant");
+  }
+  const plain = readFileSync(join(modelsDir, "plain_base_haxe_test.rb"), "utf8");
+  if (!plain.includes('    assert_equal("PLAIN", PlainHelpers.shout(PlainHelpers.prefix))\n') || !plain.includes("  private\n  def doubled(value)\n")
+    || plain.includes("def shout")) {
+    fail(`a base with its own Ruby class keeps it for its static members, and its reached instance helpers become private methods:\n${plain}`);
+  }
+  if (!existsSync(join(accepted.rubyOutput, "app", "lib", "railshx", "generated", "plain_helpers.rb"))) {
+    fail("a Haxe base class that does not extend a rails.test class keeps its Ruby class");
   }
 }
 

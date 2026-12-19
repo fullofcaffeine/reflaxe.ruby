@@ -12,6 +12,7 @@ const {
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
+const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "active_job");
@@ -282,6 +283,11 @@ if (!/Rails job lifecycle must be a Haxe block/.test(nonBlockLifecycle.stderr + 
   console.error("Non-block ActiveJob lifecycle compile failed for an unexpected reason.");
   process.exit(1);
 }
+
+// A constructor of a job that Rails creates itself never ran, so its code
+// and an instance variable's initial value are refused (RHX2029,
+// haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
+stage("job constructor rules", () => expectArtifactConstructorRules("job", { workRoot: invalidOutputDir, label: "active-job" }));
 
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([

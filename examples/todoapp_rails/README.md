@@ -353,7 +353,9 @@ In this app:
   test benefits from typed model fields, generated route helpers, typed params,
   DeviseHx scopes, or RailsHx contracts. They compile to `test/generated/**` in
   the materialized app, and `rake todoapp:test` runs them with the vanilla
-  tests.
+  tests. The model tests share `createUser` through the Haxe base class
+  `TodoappModelTest`; it gets no Ruby class, and each test file defines the
+  helper as a private method.
 - `src/e2e/**/*.spec.ts` contains vanilla Playwright specs. Use this style when a
   target-native browser test is the clearest shape.
 - `src/e2e_haxe/**` contains Haxe-authored browser specs. Use this style when the

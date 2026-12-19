@@ -12,6 +12,7 @@ const {
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
+const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_mailer");
@@ -297,6 +298,10 @@ for (const [main, expectedError] of [
 }
 
 stage("mail render locals", checkMailRenderLocals);
+// A constructor of a mailer that Rails creates itself never ran, so its code
+// and an instance variable's initial value are refused (RHX2029,
+// haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
+stage("mailer constructor rules", () => expectArtifactConstructorRules("mailer", { workRoot: invalidOutputDir, label: "action-mailer" }));
 
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
