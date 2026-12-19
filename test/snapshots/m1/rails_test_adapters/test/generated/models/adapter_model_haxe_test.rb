@@ -9,8 +9,20 @@ class AdapterModelHaxeTest < ActiveSupport::TestCase
   test "test methods call instance helpers" do
     assert_equal(4, self.test_twice(2))
   end
+  test "test methods call inherited helpers" do
+    self.expect_adapter("MINITEST")
+  end
   private
+  def adapter_name()
+    return "minitest"
+  end
   def test_twice(value)
     return (value * 2)
+  end
+  def expect_adapter(expected)
+    assert_equal(expected, self.adapter_label(self.adapter_name()))
+  end
+  def adapter_label(name)
+    return name.upcase()
   end
 end

@@ -54,7 +54,8 @@ snapshot-backed steps.
 | Migration options, typed operations, table and column checks, Ruby lines, and cross-migration order checks | Existing `rails.RailsMigrationsCompiler`; `RubyCompiler` calls `reset` and `prepare` and keeps the owned-file write | `test:migration-generator`, `test:migration-parser`, generated migration snapshots, `test:todoapp-rails`, and real Rails rollback |
 | Migration rollback policy | Existing `rails.RailsMigrationSafety`, called by `RailsMigrationsCompiler` | `test:migration-rollback-safety`, `test:migration-generator`, generated migration snapshots, and real Rails rollback |
 | Rails tests DSL: the `@:railsTests` host, `@:test` methods, and their checks | Existing `rails.RailsTestDeclarations`; `RubyCompiler` lowers the bodies it returns | `test:template-test-generator`, generated Rails test snapshots, negative DSL diagnostics |
-| Rails test helpers: the functions that the tests reach, the class as `self` in its own file, and the variable and other-class checks | Existing `rails.RailsTestHelpers`; `RubyCompiler` compiles the helpers it returns as private instance methods and asks it for the constant of the test class | `test:template-test-generator` (RHX2026, RHX2027, an unreached helper), the `todoapp_rails` and `rails_test_adapters` snapshots, `test:rails-integration` and `test:scaffold-cli` with `REQUIRE_RAILS=1` |
+| Rails test helpers: the functions that the tests reach, also in Haxe base classes, the class and its test-only bases as `self` in its own file, and the variable, other-class, and name checks | Existing `rails.RailsTestHelpers`; `RubyCompiler` compiles the helpers it returns as private instance methods, asks it for the constant of the test class, and emits no file for a test-only base; `rails.RailsTestArtifacts.includes` reads the `@:railsTestInclude` modules of the class and the reached helpers | `test:template-test-generator` (RHX2026, RHX2027, RHX2030, an unreached helper, inherited helpers), the `todoapp_rails` and `rails_test_adapters` snapshots, `test:rails-integration` and `test:scaffold-cli` with `REQUIRE_RAILS=1` |
+| Constructor code of controllers, mailers, jobs, channels, and cable connections, which Rails creates itself | `rails.RailsArtifactConstructors`; `RubyCompiler` calls `check` once in each artifact path. `RailsModelShape` shares its statement checks | The constructor rules of `test:action-controller-params`, `test:action-mailer`, `test:active-job`, and `test:action-cable` (RHX2029), `test:devisehx-controller`, snapshots |
 | Rails test body lowering | `rails.RailsTestsCompiler` | Generated Rails test snapshots and the Rails test lanes |
 | DeviseHx companion behavior | Generic companion/metadata registry consumed by Rails modules | DeviseHx core/controller tests, todoapp auth browser tests, strict current-required diagnostics |
 
@@ -198,6 +199,15 @@ become private methods of the generated test class, and the root asks the
 service for the constant of the test class, which is `self` in its own file.
 Eight functions and the `RailsTestDecl` typedef left the root, and the
 ceilings moved down.
+
+The inherited-helper slice (haxe_ruby-5ef1.47) extends `RailsTestHelpers`
+to the Haxe base classes of a test class and moves the include scan
+(`railsTestIncludes`) to `RailsTestArtifacts.includes`, so it also reads the
+reached base helpers. The constructor slice (haxe_ruby-5ef1.48) adds
+`RailsArtifactConstructors`, which reports the constructor code of the
+artifacts that Rails creates itself; the root calls it with one line in each
+artifact path. The generated text of every existing fixture is unchanged,
+one function left the root, and the ceilings moved down.
 
 The shared-helper slice removes the private copies that the routes slice
 would otherwise have added again. `compiler.RubyMetadataLiterals` holds

@@ -3,11 +3,15 @@ require "test_helper"
 
 class UserHaxeTest < ActiveSupport::TestCase
   test "typed role queries and helpers use the Role enum" do
-    admin = User.create(name: "haxe role admin", email: "haxe-role-admin@example.test", role: "admin", password: "password123", password_confirmation: "password123")
-    User.create(name: "haxe role guest", email: "haxe-role-guest@example.test", role: "guest", password: "password123", password_confirmation: "password123")
+    admin = self.create_user("haxe role admin", "haxe-role-admin@example.test", "admin")
+    self.create_user("haxe role guest", "haxe-role-guest@example.test", "guest")
     assert_equal(["haxe-role-admin@example.test"], User.where(role: "admin").pluck(:email))
     assert_equal(["guest"], User.where(role: "guest").pluck(:role))
     assert_equal("Admin", admin.role_label())
     assert(admin.can_manage_users())
+  end
+  private
+  def create_user(name, email, role)
+    return User.create(name: name, email: email, role: role, password: "password123", password_confirmation: "password123")
   end
 end

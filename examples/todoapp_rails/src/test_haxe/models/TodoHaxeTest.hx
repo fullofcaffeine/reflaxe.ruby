@@ -1,10 +1,8 @@
 package test_haxe.models;
 
 import models.Todo;
-import models.User;
 import rails.test.Assert.*;
 import rails.test.Dsl.*;
-import rails.test.ModelTestCase;
 
 // Haxe-authored Rails model test.
 //
@@ -16,22 +14,18 @@ import rails.test.ModelTestCase;
 // IntelliSense: editors should complete `Todo.create`, `Todo.incomplete`,
 // `Todo.f.title`, and assertion helpers such as `equal`.
 // Ruby/Rails output: `test/generated/models/todo_haxe_test.rb` with
-// `ActiveSupport::TestCase` methods and Minitest assertions.
+// `ActiveSupport::TestCase` methods and Minitest assertions. The user comes
+// from `TodoappModelTest.createUser`, a helper of the shared Haxe base of the
+// model tests, which the file defines as a private method.
 @:railsTest("models/todo_haxe_test")
-class TodoHaxeTest extends ModelTestCase {
+class TodoHaxeTest extends TodoappModelTest {
 	// `@:railsTests` marks a compile-time declaration host. RailsHx consumes
 	// top-level `test(...)` calls here and emits idiomatic Rails `test "..." do`
 	// blocks, so authors do not have to invent redundant Haxe method names.
 	@:railsTests
 	static function define():Void {
 		test("typed incomplete scope returns typed titles", () -> {
-			var user = User.create({
-				name: "haxe test owner",
-				email: "haxe-test-owner@example.test",
-				role: Admin,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
+			var user = TodoappModelTest.createUser("haxe test owner", "haxe-test-owner@example.test", Admin);
 			Todo.create({
 				title: "ship haxe tests",
 				notes: "generated Minitest",

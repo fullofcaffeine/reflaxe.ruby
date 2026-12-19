@@ -6,10 +6,13 @@ import haxe.macro.Expr;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import haxe.macro.TypedExprTools;
+import reflaxe.data.ClassFuncData;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam as metadataStringParam;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 
 typedef RailsTestArtifactPlan = {
 	var outputPath:String;
@@ -118,6 +121,46 @@ class RailsTestArtifacts {
 				appendIncludesAndBody(lines, includes, body);
 				lines;
 		}
+	}
+
+	/**
+		The modules that the test file includes: the `@:railsTestInclude`
+		module of each static function that `fields` call, in order, once
+		each. A test helper such as Devise's `signIn` needs the module that
+		defines it in the Rails test class. The caller passes the functions of
+		the test class and the inherited helpers that its tests reach
+		(`RailsTestHelpers`), so a helper of a Haxe base class can call such a
+		function too.
+	**/
+	public static function includes(fields:Array<ClassFuncData>):Array<String> {
+		var modules:Array<String> = [];
+		function visit(expr:TypedExpr):Void {
+			switch (unwrapTypedExpr(expr).expr) {
+				case TCall(callee, _):
+					switch (unwrapTypedExpr(callee).expr) {
+						case TField(_, FStatic(_, fieldRef)):
+							var field = fieldRef.get();
+							var moduleName = metadataStringParam(field.meta, ":railsTestInclude", 0);
+							if (moduleName != null) {
+								if (!~/^[A-Z][A-Za-z0-9_]*(::[A-Z][A-Za-z0-9_]*)*$/.match(moduleName)) {
+									Context.error("@:railsTestInclude must name a safe Ruby constant path.", field.pos);
+								}
+								if (modules.indexOf(moduleName) == -1) {
+									modules.push(moduleName);
+								}
+							}
+						case _:
+					}
+				case _:
+			}
+			TypedExprTools.iter(expr, visit);
+		}
+		for (field in fields) {
+			if (field.expr != null) {
+				visit(field.expr);
+			}
+		}
+		return modules;
 	}
 
 	/**

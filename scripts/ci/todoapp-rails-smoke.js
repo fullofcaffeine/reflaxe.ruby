@@ -701,10 +701,14 @@ for (const expected of [
   'require "test_helper"',
   "class TodoHaxeTest < ActiveSupport::TestCase",
   'test "typed incomplete scope returns typed titles" do',
-  'user = User.create(name: "haxe test owner", email: "haxe-test-owner@example.test", role: "admin", password: "password123", password_confirmation: "password123")',
+  // `createUser` is a helper of the Haxe base class `TodoappModelTest`, which
+  // has no Ruby class: the test file defines it as a private method.
+  'user = self.create_user("haxe test owner", "haxe-test-owner@example.test", "admin")',
   'Todo.create(title: "ship haxe tests", notes: "generated Minitest", is_completed: false, user_id: user.id)',
   'Todo.create(title: "hide completed work", notes: "done", is_completed: true, user_id: user.id)',
   'assert_equal(["ship haxe tests"], Todo.incomplete().pluck(:title))',
+  '  private\n  def create_user(name, email, role)\n',
+  'return User.create(name: name, email: email, role: role, password: "password123", password_confirmation: "password123")',
 ]) {
   if (!haxeAuthoredTestRuby.includes(expected)) {
     console.error(`todoapp_rails Haxe-authored test output missing expected line: ${expected}`);

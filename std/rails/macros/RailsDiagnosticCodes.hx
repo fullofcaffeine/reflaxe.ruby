@@ -40,6 +40,8 @@ class RailsDiagnosticCodes {
 	public static inline final TEST_CLASS_VARIABLE:String = "RHX2026";
 	public static inline final TEST_HELPER_OF_OTHER_CLASS:String = "RHX2027";
 	public static inline final MODEL_CONSTRUCTOR_BODY:String = "RHX2028";
+	public static inline final ARTIFACT_CONSTRUCTOR_BODY:String = "RHX2029";
+	public static inline final TEST_HELPER_NAME_CONFLICT:String = "RHX2030";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

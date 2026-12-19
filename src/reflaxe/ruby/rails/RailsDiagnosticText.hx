@@ -2,6 +2,7 @@ package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
 import rails.macros.RailsDiagnosticCodes;
+import reflaxe.ruby.rails.RailsArtifactConstructors.RailsConstructedArtifact;
 
 /**
 	Message text for RailsHx compiler errors that need a stated fix.
@@ -128,7 +129,8 @@ class RailsDiagnosticText {
 			+ " "
 			+ member
 			+ " has no storage in the generated Rails test. "
-			+ "RailsHx emits the functions of a @:railsTest class as private methods of the Rails test class and declares no variables, "
+			+
+			"RailsHx emits the functions of a @:railsTest class and of its Haxe base classes as private methods of the Rails test class and declares no variables, "
 			+ "because each test runs on a new test object. "
 			+ "Use a local variable in the test, a `static inline final` constant, or a function that returns the value.";
 	}
@@ -142,7 +144,7 @@ class RailsDiagnosticText {
 			+ " cannot use it. RailsHx emits each helper as a private method of its own Rails test class, and a test class has no Ruby constant. "
 			+ "Declare the helper in "
 			+ test
-			+ ", or move shared code that makes no assertion into an ordinary class.";
+			+ ", in a Haxe base class that both test classes extend, or move shared code that makes no assertion into an ordinary class.";
 	}
 
 	/** `model` is the Haxe class name of the `@:railsModel`. **/
@@ -154,6 +156,94 @@ class RailsDiagnosticText {
 			+ "Active Record creates model objects itself and builds a loaded row without `initialize`, so the code would not run for every record. "
 			+ "Move it into an instance method marked @:railsCallback(\"after_initialize\"), which Rails runs for new and loaded records, "
 			+ "or give the column a default with @:railsColumn({defaultValue: ...}). A constructor may only call super with its own arguments.";
+	}
+
+	/** `owner` is the Haxe class name of the artifact (`RailsArtifactConstructors`). **/
+	public static function artifactConstructorBody(kind:RailsConstructedArtifact, owner:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ARTIFACT_CONSTRUCTOR_BODY)
+			+ "The constructor of "
+			+ artifactLabel(kind)
+			+ " "
+			+ owner
+			+ " has code of its own, which never runs. "
+			+ artifactCreation(kind)
+			+ ", and RailsHx emits no constructor for it. Move the code into "
+			+ artifactHook(kind)
+			+ ". A constructor may only call super with its own arguments.";
+	}
+
+	/** `member` is the Haxe name `Artifact.field` of an instance variable with an initial value. **/
+	public static function artifactInitialValue(kind:RailsConstructedArtifact, member:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ARTIFACT_CONSTRUCTOR_BODY)
+			+ "Instance variable "
+			+ member
+			+ " of a "
+			+ artifactLabel(kind)
+			+ " has an initial value that is never set. "
+			+ artifactCreation(kind)
+			+ ", and RailsHx emits no constructor for it, which is where Haxe sets initial values. Assign the value in "
+			+ artifactHook(kind)
+			+ ", or use a `static inline final` constant.";
+	}
+
+	static function artifactLabel(kind:RailsConstructedArtifact):String {
+		return switch (kind) {
+			case Controller: "controller";
+			case Mailer: "mailer";
+			case Job: "job";
+			case Channel: "channel";
+			case CableConnection: "ActionCable connection";
+		}
+	}
+
+	static function artifactCreation(kind:RailsConstructedArtifact):String {
+		return switch (kind) {
+			case Controller: "Rails creates a controller object for each request";
+			case Mailer: "ActionMailer creates a mailer object for each message";
+			case Job: "ActiveJob creates a job object when the job is enqueued and again when it runs";
+			case Channel: "ActionCable creates a channel object for each subscription";
+			case CableConnection: "ActionCable creates a connection object for each client";
+		}
+	}
+
+	/** The Rails-native place for per-object setup of each artifact kind. **/
+	static function artifactHook(kind:RailsConstructedArtifact):String {
+		return switch (kind) {
+			case Controller: "a `before_action` callback (a method that `static final lifecycle = { beforeAction(method); }` names)";
+			case Mailer: "the mail action, which ActionMailer runs for each message, or a private method that each mail action calls";
+			case Job: "`perform`, which ActiveJob runs for each job, and pass the values that the job needs as `perform` arguments";
+			case Channel: "`subscribed()`, which ActionCable runs when a client subscribes";
+			case CableConnection: "`connect()`, which ActionCable runs when a client connects";
+		}
+	}
+
+	/**
+		`first` and `second` are the Haxe names `Class.function` of two reached
+		helpers with the Ruby name `method`, and `test` the test class (`RailsTestHelpers`).
+	**/
+	public static function testHelperNameConflict(first:String, second:String, method:String, test:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEST_HELPER_NAME_CONFLICT)
+			+ first
+			+ " and "
+			+ second
+			+ " would both be the private method `"
+			+ method
+			+ "` of the generated Rails test "
+			+ test
+			+ ". RailsHx emits each function that the tests reach, from the @:railsTest class and its Haxe base classes, "
+			+ "as one private method of the Rails test class, which has one method for each name. Rename one of the functions.";
+	}
+
+	/** `helper` is the Haxe name `Base.function` that a `super` call reaches, and `test` the test class. **/
+	public static function testHelperSuperCall(helper:String, test:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEST_HELPER_NAME_CONFLICT)
+			+ "A test of "
+			+ test
+			+ " calls "
+			+ helper
+			+ " through super. The generated Rails test class does not extend the Haxe base classes: "
+			+ "RailsHx emits the nearest function of each name as one private method, so super reaches no such method. "
+			+ "Give the base function a name of its own and call it without super.";
 	}
 }
 #end

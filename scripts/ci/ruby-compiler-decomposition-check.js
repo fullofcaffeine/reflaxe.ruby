@@ -31,8 +31,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 8816;
-const MAX_ROOT_FUNCTIONS = 535;
+const MAX_ROOT_LINES = 8794;
+const MAX_ROOT_FUNCTIONS = 534;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This
@@ -44,6 +44,7 @@ const MAX_INTERPOLATION_PADDING_BYTES = 1_000_000;
 
 const requiredServices = [
   "RailsActiveJobErrorLowering.hx",
+  "RailsArtifactConstructors.hx",
   "RailsArtifactPaths.hx",
   "RailsActiveRecordResultLowering.hx",
   "RailsCableConnectionIdentifiers.hx",
@@ -165,6 +166,7 @@ const forbiddenMovedFunctions = [
   "railsTestDeclsFromDefine",
   "railsTestDescription",
   "railsTestDescriptionParam",
+  "railsTestIncludes",
   "railsTestOutputPath",
   "railsTestRSpecType",
   "railsTestSuperclass",
@@ -478,7 +480,12 @@ for (const expected of [
   "railsRoutes.reset();",
   "railsRoutes.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
   "railsTestArtifacts.prepare(classType, buildContext.railsMode)",
-  "RailsTestArtifacts.render(plan, body, railsTestIncludes(funcFields))",
+  "RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers)))",
+  "RailsArtifactConstructors.check(RailsConstructedArtifact.Controller, funcFields)",
+  "RailsArtifactConstructors.check(RailsConstructedArtifact.Mailer, funcFields)",
+  "RailsArtifactConstructors.check(RailsConstructedArtifact.Job, funcFields)",
+  "RailsArtifactConstructors.check(RailsConstructedArtifact.Channel, funcFields)",
+  "RailsArtifactConstructors.check(RailsConstructedArtifact.CableConnection, funcFields)",
 ]) {
   if (!compiler.includes(expected)) fail(`RubyCompiler is missing typed service delegation: ${expected}`);
 }

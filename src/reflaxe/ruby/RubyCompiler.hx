@@ -119,6 +119,7 @@ import reflaxe.ruby.rails.RailsTestAssertionLowering;
 import reflaxe.ruby.rails.RailsTestDeclarations;
 import reflaxe.ruby.rails.RailsTestDeclarations.RailsTestDecl;
 import reflaxe.ruby.rails.RailsTestHelpers;
+import reflaxe.ruby.rails.RailsArtifactConstructors;
 import reflaxe.ruby.rails.RailsViewHelperDiagnostics;
 import reflaxe.ruby.RequireRegistry;
 import sys.FileSystem;
@@ -1365,7 +1366,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (isRailsArtifactType(classType)) {
 			return false;
 		}
-		if (classType.isExtern) {
+		if (classType.isExtern || RailsTestHelpers.isTestOnlyBase(classType)) {
 			return true;
 		}
 		if (RailsStdSupport.isCompilerInternalType(classType.pack)) {
@@ -1635,6 +1636,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var lifecycle = RailsControllerLifecycle.declaration(varFields);
 		validateRequiredControllerFilters(lifecycle, funcFields);
+		RailsArtifactConstructors.check(RailsConstructedArtifact.Controller, funcFields);
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsControllerLifecycle.lines(classType, lifecycle));
@@ -1675,6 +1677,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function compileRailsMailerImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>,
 			moduleRequires:RequireRegistry):RubyFile {
+		RailsArtifactConstructors.check(RailsConstructedArtifact.Mailer, funcFields);
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
@@ -1712,6 +1715,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	function compileRailsJobImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>, moduleRequires:RequireRegistry):RubyFile {
+		RailsArtifactConstructors.check(RailsConstructedArtifact.Job, funcFields);
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
@@ -1753,6 +1757,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function compileRailsChannelImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>,
 			moduleRequires:RequireRegistry):RubyFile {
+		RailsArtifactConstructors.check(RailsConstructedArtifact.Channel, funcFields);
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
@@ -1787,6 +1792,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function compileRailsCableConnectionImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>,
 			moduleRequires:RequireRegistry):RubyFile {
+		RailsArtifactConstructors.check(RailsConstructedArtifact.CableConnection, funcFields);
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
@@ -5327,7 +5333,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				for (line in renderStatements([compileRailsTestDecl(decl, plan.adapter)]))
 					line
 		].concat(RailsTestHelpers.section(renderStatements([for (field in helpers) compileMethodAs(field, false, classType)])))));
-		var lines = RailsTestArtifacts.render(plan, body, railsTestIncludes(funcFields));
+		var lines = RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers)));
 		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(lines.join("\n")), classType.pos);
 	}
 
@@ -5361,34 +5367,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			cursor = superClass.superClass;
 		}
 		return false;
-	}
-
-	static function railsTestIncludes(funcFields:Array<ClassFuncData>):Array<String> {
-		var includes:Array<String> = [];
-		for (field in funcFields) {
-			if (field.expr == null) {
-				continue;
-			}
-			iterTypedExprRecursive(field.expr, function(expr:TypedExpr) {
-				switch (unwrapTypedExpr(expr).expr) {
-					case TCall(callee, _):
-						var info = staticFieldInfo(callee);
-						if (info != null) {
-							var moduleName = metaStringParam(info.field.meta, ":railsTestInclude", 0);
-							if (moduleName != null) {
-								if (!isSafeRubyConstantPath(moduleName)) {
-									Context.error("@:railsTestInclude must name a safe Ruby constant path.", info.field.pos);
-								}
-								if (includes.indexOf(moduleName) == -1) {
-									includes.push(moduleName);
-								}
-							}
-						}
-					case _:
-				}
-			});
-		}
-		return includes;
 	}
 
 	/**

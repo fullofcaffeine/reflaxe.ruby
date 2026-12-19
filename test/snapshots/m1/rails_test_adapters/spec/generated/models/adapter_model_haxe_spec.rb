@@ -17,8 +17,23 @@ RSpec.describe "AdapterModelHaxeSpec", type: :model do
     expect { expect(true).to be_truthy }.not_to change { 1 }
     self.expect_sum(1, 2, 3)
   end
+  it "rspec examples call inherited static helpers" do
+    expect(self.adapter_label("rails")).to eq("RAILS")
+  end
+  it "rspec examples call inherited instance helpers" do
+    self.expect_adapter("RSPEC")
+  end
   private
   def expect_sum(left, right, sum)
     expect((left + right)).to eq(sum)
+  end
+  def expect_adapter(expected)
+    expect(self.adapter_label(self.adapter_name())).to eq(expected)
+  end
+  def adapter_name()
+    return "rspec"
+  end
+  def adapter_label(name)
+    return name.upcase()
   end
 end

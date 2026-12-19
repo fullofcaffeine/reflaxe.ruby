@@ -116,8 +116,15 @@ public function newAction():Void {
 The controller gets an ordinary `def new`, and
 `resources(Invoice, InvoicesController, {only: [index, newAction, create]})`
 routes `:new` to it. The compiler tells this method apart from a Haxe
-constructor by its source name (`newAction`), so a controller can have both;
-Rails creates controllers itself, so a constructor body is not emitted.
+constructor by its source name (`newAction`), so a controller can have both.
+Rails creates a controller object for each request itself, so RailsHx emits
+no constructor: a constructor may only call `super` with its own arguments.
+Code in a constructor, or an instance variable with an initial value (which
+Haxe sets in the constructor), would never run, so the compile stops with
+RHX2029; run per-request setup in a `beforeAction` callback instead. Mailers,
+jobs, channels, and ActionCable connections follow the same rule, with the
+mail action, `perform`, `subscribed()`, and `connect()` as the place for
+that code.
 `test/fixtures/rails_namespaces` requests such an action under
 `npm run test:rails-integration`.
 

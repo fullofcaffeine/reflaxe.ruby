@@ -3,9 +3,13 @@ require "test_helper"
 
 class TodoHaxeTest < ActiveSupport::TestCase
   test "typed incomplete scope returns typed titles" do
-    user = User.create(name: "haxe test owner", email: "haxe-test-owner@example.test", role: "admin", password: "password123", password_confirmation: "password123")
+    user = self.create_user("haxe test owner", "haxe-test-owner@example.test", "admin")
     Todo.create(title: "ship haxe tests", notes: "generated Minitest", is_completed: false, user_id: user.id)
     Todo.create(title: "hide completed work", notes: "done", is_completed: true, user_id: user.id)
     assert_equal(["ship haxe tests"], Todo.incomplete().pluck(:title))
+  end
+  private
+  def create_user(name, email, role)
+    return User.create(name: name, email: email, role: role, password: "password123", password_confirmation: "password123")
   end
 end
