@@ -790,6 +790,12 @@ main().catch((error) => {
 async function main() {
   const workers = Math.min(workerCount(), tasks.length);
   const startedAt = Date.now();
+  // Haxe creates each case's output directory and any missing parents. Two
+  // workers that start at once can both try to create the shared parent, and
+  // one compile then fails with "File exists". Create the shared parents first.
+  for (const dir of ["snapshots", "snapshots_stability"]) {
+    mkdirSync(join(root, "test", ".generated", dir), { recursive: true });
+  }
   // One slot per case, in declaration order. Completion order never reaches the output.
   const failures = new Array(tasks.length).fill(null);
   let nextIndex = 0;
