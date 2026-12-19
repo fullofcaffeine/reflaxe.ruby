@@ -23,6 +23,9 @@
  * stops. A class without a constructor keeps it as a factory. A static
  * method of a `@:rubyConcern` is a class method of each including class, so
  * it cannot be named `new` either; a static variable of a concern can.
+ * `@:rubyExtend` makes the instance members of a module class methods, so a
+ * module member named `new` stops the compile at the `@:rubyExtend` of a
+ * class with a constructor; the same module is fine with `@:rubyInclude`.
  *
  * The values these programs compute are checked by the differential lane
  * (test/differential/names_* and area_names_members), not here.
@@ -137,6 +140,34 @@ const negativeCases = [
       "Static method Greeting.make of the @:rubyConcern Greeting cannot have the Ruby name `new`: the concern defines it in `class_methods`",
       "the constructors of those classes would never run",
       "Main.hx:3:",
+    ],
+  },
+  {
+    // `extend` makes the module method the class method Person.new, so
+    // `new Person("ann")` raised ArgumentError (haxe_ruby-jlqg.87).
+    name: "extend_module_native_new",
+    files: {
+      "Main.hx": mainWith('@:rubyModule\nclass Greeting {\n  @:native("new") public function make():String return "made";\n}\n@:rubyExtend(Greeting)\nclass Person {\n  public function new(name:String) {}\n}')
+        .replace("static function main():Void {}", 'static function main():Void {\n    new Person("ann");\n  }'),
+    },
+    expected: [
+      "@:rubyExtend(Greeting) would replace Person.new, the class method that creates the object: `extend` makes each instance member of Greeting a class method of Person, and Greeting.make has the Ruby name `new`",
+      "the constructor would never run",
+      "Main.hx:5:",
+    ],
+  },
+  {
+    // The reader of a module variable is an instance method too, it reaches
+    // the class through a module that the extended module includes, and a
+    // subclass inherits it (Ruby's `K.new` returned nil).
+    name: "extend_included_module_native_new_inherited",
+    files: {
+      "Main.hx": mainWith('@:rubyModule\nclass Inner {\n  @:native("new") public var made:String;\n}\n@:rubyModule\n@:rubyInclude(Inner)\nclass Outer {}\n@:rubyExtend(Outer)\nclass F {}\nclass K extends F {\n  public function new() {}\n}')
+        .replace("static function main():Void {}", "static function main():Void {\n    new K();\n  }"),
+    },
+    expected: [
+      "The constructor of K would never run: `new K(...)` compiles to K.new, and Ruby finds the class method `new` that F gets from Inner.made through @:rubyExtend(Outer)",
+      "Main.hx:11:",
     ],
   },
   {
@@ -338,6 +369,22 @@ const positiveCases = [
     file: "greeting.rb",
     expected: ["attr_accessor :new", "class_methods do", "def make()"],
     forbidden: ["def new("],
+  },
+  {
+    // The same module is fine with `@:rubyInclude`, where `new` is an instance
+    // method, and with `@:rubyExtend` on a class without a constructor, as a
+    // factory.
+    name: "module_native_new_include_and_factory",
+    files: {
+      "Main.hx": mainWith('@:rubyModule\nclass Greeting {\n  @:native("new") public function make():String return "made";\n}\n@:rubyInclude(Greeting)\nclass Person {\n  public var name:String;\n  public function new(name:String) {\n    this.name = name;\n  }\n}\n@:rubyExtend(Greeting)\nclass Factory {}')
+        .replace("static function main():Void {}", 'static function main():Void {\n    var ann = new Person("ann");\n    Sys.println(ann.name + ann.make() + Factory.make());\n  }'),
+    },
+    file: "greeting.rb",
+    expected: ["module Greeting", "def new()"],
+    alsoFiles: [
+      { path: "person.rb", expected: ["include Greeting", "def initialize(name)"] },
+      { path: "factory.rb", expected: ["extend Greeting"] },
+    ],
   },
   {
     name: "core_constant_types",

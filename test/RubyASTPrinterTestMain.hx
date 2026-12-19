@@ -295,6 +295,25 @@ class RubyASTPrinterTestMain {
 			"declaration reached an executable");
 		fails("invalid rescue constant", () -> RubyASTPrinter.printExpr(RubyBeginRescue([], [{exceptionClasses: ["bad"], binding: null, body: []}])),
 			"invalid rescue exception constant");
+		checkBlockText();
+	}
+
+	/**
+		The raw-text blocks of the Rails test assertions (`assert_difference(-> { ... })`)
+		and `transaction`/`subscribe` calls. A stabby lambda declares its parameters in
+		parentheses: `-> { |x| ... }` is not valid Ruby (haxe_ruby-jlqg.88). The typed
+		assertion API takes `Void->T`, so no compiled program reaches a lambda with
+		parameters yet; this pins the printer for the first one that does.
+	**/
+	static function checkBlockText():Void {
+		eq("zero-argument lambda", RubyASTPrinter.printBlockText([], ["Todo.count()"], true), "-> { Todo.count() }");
+		eq("zero-argument multi-line lambda", RubyASTPrinter.printBlockText([], ["a()", "b()"], true), "-> do\n  a()\n  b()\nend");
+		eq("lambda parameter", RubyASTPrinter.printBlockText(["x"], ["x + 1"], true), "->(x) { x + 1 }");
+		eq("lambda parameters, several lines", RubyASTPrinter.printBlockText(["a", "b"], ["a.call()", "b"], true), "->(a, b) do\n  a.call()\n  b\nend");
+		eq("lambda parameter, return", RubyASTPrinter.printBlockText(["x"], ["return x"], true), "->(x) do\n  return x\nend");
+		eq("block parameter", RubyASTPrinter.printBlockText(["x"], ["x + 1"], false), "{ |x| x + 1 }");
+		eq("block parameters, several lines", RubyASTPrinter.printBlockText(["a", "b"], ["a", "b"], false), "do |a, b|\n  a\n  b\nend");
+		eq("zero-argument block", RubyASTPrinter.printBlockText([], ["run()"], false), "{ run() }");
 	}
 
 	/**
