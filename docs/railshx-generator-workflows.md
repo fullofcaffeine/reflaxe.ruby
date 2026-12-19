@@ -593,6 +593,12 @@ rolls back a transfer that a crash interrupted. Add the printed
 migration bytes. From then on, a compile that would change those bytes or no
 longer emit the migration stops with `RHX2025`, and `hxruby:clean` keeps the
 migration; see [Compiler drift](railshx-migration-adoption-authority.md#compiler-drift).
+When new generated Ruby is intended, for example after a compiler upgrade,
+`bin/rails generate hxruby:adopt --migrations --from <file> --review-rewrite`
+checks it without writing: it prints the
+`-D railshx_rewrite_transferred_migration=<sha256>` define only when the new
+Ruby performs the recorded operations (see
+[Rewrite review](railshx-migration-adoption-authority.md#rewrite-review)).
 The
 [`ownership transfer contract`](railshx-migration-adoption-authority.md#ownership-transfer)
 lists every check, the journal, and the recovery rules.

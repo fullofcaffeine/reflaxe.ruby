@@ -257,7 +257,7 @@ module HXRuby
             HXRuby::Generators::Scaffold.run(args)
           end
 
-          desc "Adopt Rails boundaries, review one migration through a no-write compiler dry-run, or transfer a reviewed migration"
+          desc "Adopt Rails boundaries, review one migration through a no-write compiler dry-run, transfer a reviewed migration, or review a rewrite of a transferred migration"
           task :adopt do
             args = []
             args += ["--output", ENV["OUTPUT"]] if ENV["OUTPUT"]
@@ -280,6 +280,7 @@ module HXRuby
             args << "--dry-run" if truthy?(ENV["DRY_RUN"])
             args << "--transfer" if truthy?(ENV["TRANSFER"])
             args << "--recover" if truthy?(ENV["RECOVER"])
+            args << "--review-rewrite" if truthy?(ENV["REVIEW_REWRITE"])
             args += ["--candidate", ENV["CANDIDATE"]] if ENV["CANDIDATE"]
             args += ["--source-sha256", ENV["SOURCE_SHA256"]] if ENV["SOURCE_SHA256"]
             args += ["--haxe-sha256", ENV["HAXE_SHA256"]] if ENV["HAXE_SHA256"]

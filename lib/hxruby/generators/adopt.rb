@@ -6,6 +6,7 @@ require_relative "common"
 require_relative "migration_adoption_dry_run"
 require_relative "migration_inventory"
 require_relative "migration_ownership_transfer"
+require_relative "migration_rewrite_review"
 require_relative "../rbs"
 
 module HXRuby
@@ -35,6 +36,7 @@ module HXRuby
           dry_run: false,
           transfer: false,
           recover: false,
+          review_rewrite: false,
           candidate: nil,
           source_sha256: nil,
           haxe_sha256: nil,
@@ -64,6 +66,7 @@ module HXRuby
           parser.on("--dry-run") { options[:dry_run] = true }
           parser.on("--transfer") { options[:transfer] = true }
           parser.on("--recover") { options[:recover] = true }
+          parser.on("--review-rewrite") { options[:review_rewrite] = true }
           parser.on("--candidate ID") { |value| options[:candidate] = value }
           parser.on("--source-sha256 DIGEST") { |value| options[:source_sha256] = value }
           parser.on("--haxe-sha256 DIGEST") { |value| options[:haxe_sha256] = value }
@@ -102,11 +105,12 @@ module HXRuby
         if options[:migrations] && options[:discover] && options[:dry_run]
           raise Error, "Choose one migration mode: --discover or --dry-run."
         end
-        if options[:migrations] && [options[:discover], options[:dry_run], options[:transfer], options[:recover]].count(true) > 1
-          raise Error, "Choose one migration mode: --discover, --dry-run, --transfer, or --recover."
+        if options[:migrations] && migration_modes(options).count(true) > 1
+          raise Error, "Choose one migration mode: --discover, --dry-run, --transfer, --recover, or --review-rewrite."
         end
-        if options[:migrations] && !options[:discover] && !options[:dry_run] && !options[:transfer] && !options[:recover]
-          raise Error, "--migrations requires --discover or --dry-run, or --transfer or --recover after a reviewed dry-run."
+        if options[:migrations] && migration_modes(options).none?
+          raise Error, "--migrations requires --discover or --dry-run, --transfer or --recover after a reviewed dry-run, " \
+            "or --review-rewrite for a transferred migration."
         end
         if options[:migrations] && options[:dry_run] && options[:from].to_s.empty?
           raise Error, "--migrations --dry-run requires --from db/migrate/<timestamp>_<name>.rb."
@@ -141,24 +145,33 @@ module HXRuby
       # options are closed. `--force` is refused by name: a Boolean flag does
       # not prove which bytes were reviewed, and the transfer has no overwrite
       # policy for it to relax.
+      def self.migration_modes(options)
+        [options[:discover], options[:dry_run], options[:transfer], options[:recover], options[:review_rewrite]]
+      end
+
       def self.validate_migration_transfer_options!(options)
         transfer = options[:transfer]
         recover = options[:recover]
+        review = options[:review_rewrite]
         digests_given = TRANSFER_DIGESTS.keys.select { |key| options[key] }
         if (transfer || recover) && options[:force]
           raise Error,
             "Generic --force cannot bypass migration ownership transfer. A transfer needs the candidate and digests " \
               "of a reviewed dry-run, and recovery decides from its journal alone."
         end
-        if (transfer || recover) && !options[:migrations]
-          raise Error, "--#{transfer ? "transfer" : "recover"} is supported only with --migrations."
+        if review && options[:force]
+          raise Error, "Generic --force has no meaning for --review-rewrite: the review writes no file, and only its digest accepts a rewrite."
+        end
+        if (transfer || recover || review) && !options[:migrations]
+          mode = transfer ? "transfer" : (recover ? "recover" : "review-rewrite")
+          raise Error, "--#{mode} is supported only with --migrations."
         end
         if !transfer && digests_given.any?
           flags = digests_given.map { |key| TRANSFER_DIGESTS.fetch(key) }
           raise Error, "#{flags.join(", ")} #{flags.length == 1 ? "is" : "are"} supported only with --migrations --transfer."
         end
-        return unless transfer || recover
-        return if [options[:discover], options[:dry_run], transfer, recover].count(true) > 1
+        return unless transfer || recover || review
+        return if migration_modes(options).count(true) > 1
 
         others = options[:schema] || options[:services].any? || options[:templates].any? ||
           options[:service_sources].any? || options[:rbs_sources].any? || options[:yard_sources].any? ||
@@ -167,6 +180,13 @@ module HXRuby
           !options[:locals].empty? || options[:devise_hhx_views] || options[:package] != "interop"
         if recover
           raise Error, "Migration --recover accepts only --output, --migrations, and --recover." if others || options[:from]
+          return
+        end
+        if review
+          raise Error, "Migration --review-rewrite accepts only --output, --migrations, --from, and --review-rewrite." if others
+          if options[:from].to_s.empty?
+            raise Error, "--migrations --review-rewrite requires --from db/migrate/<timestamp>_<name>.rb, the transferred migration that RHX2025 names."
+          end
           return
         end
 
@@ -204,6 +224,7 @@ module HXRuby
         @dry_run = options.fetch(:dry_run)
         @transfer = options.fetch(:transfer)
         @recover = options.fetch(:recover)
+        @review_rewrite = options.fetch(:review_rewrite)
         @transfer_review = {
           candidate_id: options.fetch(:candidate),
           source_sha256: options.fetch(:source_sha256),
@@ -225,6 +246,7 @@ module HXRuby
         dry_run_migration if @dry_run && @migrations
         transfer_migration if @transfer && @migrations
         recover_migration_transfer if @recover && @migrations
+        review_migration_rewrite if @review_rewrite && @migrations
         write_gem_contracts if @write_mode == "contracts"
         write_schema_models if @schema && @schema_models.any?
         @services.each { |service| write_service(service) }
@@ -350,6 +372,10 @@ module HXRuby
 
       def recover_migration_transfer
         puts MigrationTransferRecovery.new(@output_dir).run
+      end
+
+      def review_migration_rewrite
+        puts MigrationRewriteReview.new(@output_dir).run(@migration_from)
       end
 
       def parse_locals(raw)

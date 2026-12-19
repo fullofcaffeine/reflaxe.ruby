@@ -288,8 +288,14 @@ the parity gate runs. The same command owns the compiler drift stop
 migration, replace a hand edit, or no longer emit it stops before any write
 with `RHX2025`; only the digest-bound
 `-D railshx_rewrite_transferred_migration=<sha256>` writes reviewed new
-bytes, and `hxruby:clean` keeps the migration. No tool yet proves that an
-accepted rewrite performs the same operations; the reviewer checks that.
+bytes, and `hxruby:clean` keeps the migration.
+`npm run test:migration-rewrite-review` owns the check before that define
+(`haxe_ruby-w7fn.3`): `hxruby:adopt --migrations --review-rewrite` compiles
+the current Haxe source without an application write, compares the
+normalized operations of the recorded and the new Ruby, and prints the define
+only when they are equal; the SQLite parity gate runs its database comparison
+with the reference bundle. It does not prove adapter parity or behavior on
+the real schema and data.
 
 Snapshot tests are the primary RailsHx compiler-output contract. A production
 surface should have committed snapshots for the generated Ruby/Rails artifacts

@@ -111,12 +111,12 @@
     },
     {
       "id": "rails-generators",
-      "localCommand": "npm run test:migration-inventory && npm run test:migration-parser && npm run test:migration-adoption-dry-run && npm run test:migration-ownership-transfer && npm run test:rails-adopt-generator",
-      "localScripts": ["test:migration-inventory", "test:migration-parser", "test:migration-adoption-dry-run", "test:migration-ownership-transfer", "test:rails-adopt-generator"],
+      "localCommand": "npm run test:migration-inventory && npm run test:migration-parser && npm run test:migration-adoption-dry-run && npm run test:migration-ownership-transfer && npm run test:migration-rewrite-review && npm run test:rails-adopt-generator",
+      "localScripts": ["test:migration-inventory", "test:migration-parser", "test:migration-adoption-dry-run", "test:migration-ownership-transfer", "test:migration-rewrite-review", "test:rails-adopt-generator"],
       "remoteOwner": "Ruby full suite",
       "ring": "R2",
       "surfaces": ["ruby-native-gem-package"],
-      "axes": ["rails-generator", "migration-inventory", "migration-parser", "migration-dry-run", "migration-ownership-transfer", "compiler-round-trip", "non-executing-source-inspection"],
+      "axes": ["rails-generator", "migration-inventory", "migration-parser", "migration-dry-run", "migration-ownership-transfer", "migration-rewrite-review", "compiler-round-trip", "non-executing-source-inspection"],
       "profiles": ["ruby_first"],
       "timeoutSeconds": 300,
       "artifacts": ["test/.generated/migration_inventory", "test/.generated/rails_adopt_generator"]
@@ -207,12 +207,14 @@
       "id": "migration-adoption-parity-owned",
       "owners": ["rails-migration-source-boundary", "rails-migration-adoption-sqlite-parity"],
       "surfaces": ["ruby-native-gem-package"],
-      "reason": "The change touches the migration translation that Rails runs against the original in the SQLite parity gate, or the gate itself.",
+      "reason": "The change touches the migration translation that Rails runs against the original in the SQLite parity gate, the rewrite review that the gate runs, or the gate itself.",
       "exact": [
         "lib/hxruby/generators/migration_adoption_dry_run.rb",
         "lib/hxruby/generators/migration_parser.rb",
         "lib/hxruby/generators/migration_parser_profile.rb",
-        "lib/hxruby/generators/migration_source_reader.rb"
+        "lib/hxruby/generators/migration_rewrite_review.rb",
+        "lib/hxruby/generators/migration_source_reader.rb",
+        "lib/hxruby/generators/migration_sqlite_parity.rb"
       ],
       "prefixes": ["scripts/ci/migration-adoption-sqlite-parity", "test/fixtures/migration_adoption_sqlite_parity/"],
       "select": ["rails-generators", "rails-runtime"]
@@ -221,13 +223,14 @@
       "id": "migration-adoption-source-owned",
       "owners": ["rails-migration-source-boundary"],
       "surfaces": ["ruby-native-gem-package"],
-      "reason": "The change touches bounded Rails migration inventory, parsing, the no-write compiler dry-run, or the digest-bound ownership transfer.",
+      "reason": "The change touches bounded Rails migration inventory, parsing, the no-write compiler dry-run, the digest-bound ownership transfer, or the rewrite review of a transferred migration.",
       "exact": [
         "lib/hxruby/generators/migration_inventory.rb",
         "lib/hxruby/generators/migration_ownership_transfer.rb",
         "test/generators/migration_adoption_dry_run_test.rb",
         "test/generators/migration_ownership_transfer_test.rb",
-        "test/generators/migration_parser_test.rb"
+        "test/generators/migration_parser_test.rb",
+        "test/generators/migration_rewrite_review_test.rb"
       ],
       "prefixes": ["scripts/ci/migration-inventory"],
       "select": ["rails-generators"]

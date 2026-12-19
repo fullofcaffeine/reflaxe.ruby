@@ -80,7 +80,12 @@ operations without an application write. It runs
 migration moves to RailsHx ownership only with the digests of its review,
 that recovery after a crash at each transfer step leaves no mixed ownership
 state, and that a later compile cannot change or drop the transferred
-migration without a digest-bound acceptance. This static tracer does not replace
+migration without a digest-bound acceptance. It runs
+`npm run test:migration-rewrite-review` to prove that the rewrite review
+prints that acceptance only when the new Ruby performs the recorded
+operations, and writes no application file. The review's optional database
+comparison needs Rails and the `sqlite3` gem in the application bundle and
+reports a skip without them. This static tracer does not replace
 Rails database migration evidence. `npm run test:migration-adoption-parity`
 is that evidence for SQLite: Rails runs the original migrations and the
 compiler output on separate databases, and the gate compares them after each

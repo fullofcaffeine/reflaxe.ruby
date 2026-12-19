@@ -291,7 +291,7 @@ class HXRubyMigrationOwnershipTransferTest < Minitest::Test
       ["--output", @root, "--migrations", "--transfer", *digests] => "--migrations --transfer requires --from",
       ["--output", @root, "--from", SOURCE_PATH, "--transfer", *digests] => "--transfer is supported only with --migrations",
       ["--output", @root, "--migrations", "--from", SOURCE_PATH, "--dry-run", "--candidate", "a" * 64] => "--candidate is supported only with --migrations --transfer",
-      [*base, *digests, "--dry-run"] => "Choose one migration mode: --discover, --dry-run, --transfer, or --recover",
+      [*base, *digests, "--dry-run"] => "Choose one migration mode: --discover, --dry-run, --transfer, --recover, or --review-rewrite",
       [*base, *digests, "--allow-dynamic"] => "Migration --transfer accepts only",
       ["--output", @root, "--migrations", "--recover", "--from", SOURCE_PATH] => "Migration --recover accepts only --output, --migrations, and --recover",
       ["--output", @root, "--migrations"] => "--migrations requires --discover or --dry-run",

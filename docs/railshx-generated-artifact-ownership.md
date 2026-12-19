@@ -211,7 +211,10 @@ as history. A compile that would change its bytes, replace a hand edit, or
 no longer emit it stops before its first write with `RHX2025`. The force
 define does not bypass this. Only
 `-D railshx_rewrite_transferred_migration=<sha256>`, with the digest of the
-new generated Ruby that the error reports, writes reviewed new bytes; see
+new generated Ruby that the error reports, writes reviewed new bytes. Run
+`bin/rails generate hxruby:adopt --migrations --from <file> --review-rewrite`
+first: it compares the operations of the new Ruby with the recorded ones and
+prints that define only when they match; see
 [Compiler drift](railshx-migration-adoption-authority.md#compiler-drift).
 
 The compiler also checks path containment, before the ownership check and

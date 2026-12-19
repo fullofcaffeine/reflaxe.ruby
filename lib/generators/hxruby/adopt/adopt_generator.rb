@@ -8,7 +8,7 @@ if defined?(Rails::Generators::Base)
     class AdoptGenerator < Rails::Generators::Base
       include GeneratorSupport
 
-      desc "Adopt Rails boundaries, review one migration through a no-write compiler dry-run, or transfer a reviewed migration"
+      desc "Adopt Rails boundaries, review one migration through a no-write compiler dry-run, transfer a reviewed migration, or review a rewrite of a transferred migration"
       class_option :service, type: :string, desc: "Ruby constant(s) to wrap, comma-separated"
       class_option :service_source, type: :string, desc: "Ruby source file(s) to inspect for selected service signatures, comma-separated"
       class_option :rbs, type: :string, desc: "RBS file(s) to inspect for selected service signatures, comma-separated"
@@ -25,6 +25,7 @@ if defined?(Rails::Generators::Base)
       class_option :dry_run, type: :boolean, default: false, desc: "Render and compile one selected migration without application writes"
       class_option :transfer, type: :boolean, default: false, desc: "Move one reviewed migration to RailsHx ownership; needs the four values of its dry-run report"
       class_option :recover, type: :boolean, default: false, desc: "Complete or roll back an interrupted migration ownership transfer"
+      class_option :review_rewrite, type: :boolean, default: false, desc: "Compare new generated Ruby of a transferred migration with its recorded operations; prints the rewrite define only when they match"
       class_option :candidate, type: :string, desc: "Candidate identity from the reviewed migration dry-run report"
       class_option :source_sha256, type: :string, desc: "source-sha256 from the reviewed migration dry-run report"
       class_option :haxe_sha256, type: :string, desc: "haxe-sha256 from the reviewed migration dry-run report"
@@ -58,6 +59,7 @@ if defined?(Rails::Generators::Base)
         args << "--dry-run" if hxruby_flag?(:dry_run)
         args << "--transfer" if hxruby_flag?(:transfer)
         args << "--recover" if hxruby_flag?(:recover)
+        args << "--review-rewrite" if hxruby_flag?(:review_rewrite)
         args += ["--candidate", hxruby_option(:candidate)] if hxruby_option(:candidate)
         args += ["--source-sha256", hxruby_option(:source_sha256)] if hxruby_option(:source_sha256)
         args += ["--haxe-sha256", hxruby_option(:haxe_sha256)] if hxruby_option(:haxe_sha256)

@@ -402,6 +402,7 @@
         "Rails generators 8.1",
         "Bundler-owned gem inventory",
         "Prism 1.9.0 with Ruby 3.3 syntax for closed migration parsing",
+        "optional Rails and sqlite3 gem in the application bundle for the migration rewrite review database comparison",
         "RBS/YARD/Ruby source adoption inputs",
         "manifest-backed generated ownership"
       ],
@@ -412,6 +413,7 @@
         { "kind": "negative", "command": "test:generator-common", "lane": "full" },
         { "kind": "negative", "command": "test:migration-parser", "lane": "full" },
         { "kind": "negative", "command": "test:migration-ownership-transfer", "lane": "full" },
+        { "kind": "negative", "command": "test:migration-rewrite-review", "lane": "full" },
         { "kind": "negative", "command": "test:strict-boundaries", "lane": "full" },
         { "kind": "runtime", "command": "test:rails-component-runtime", "lane": "rails-runtime" },
         { "kind": "runtime", "command": "test:migration-adoption-parity", "lane": "rails-runtime" },

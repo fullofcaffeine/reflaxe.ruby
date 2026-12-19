@@ -218,8 +218,11 @@ source-checkout classpaths and macro wiring. See
   compile write new generated Ruby for a migration that a reviewed transfer
   moved to RailsHx. Without it, a compile that would change, replace, or drop
   a transferred migration stops with `RHX2025`. The value is the digest of
-  the new Ruby that the error reports (several separated by commas); review
-  the change first and remove the define afterwards (see
+  the new Ruby that the error reports (several separated by commas). Check
+  the change first with
+  `bin/rails generate hxruby:adopt --migrations --from <file> --review-rewrite`,
+  which prints the define only when the new Ruby performs the recorded
+  operations, and remove the define afterwards (see
   [Compiler drift](railshx-migration-adoption-authority.md#compiler-drift)).
 - `reflaxe_ruby_strict_sqlite_cascade_rebuilds`: in Rails mode, makes a
   migration operation that rebuilds a table on SQLite while an
