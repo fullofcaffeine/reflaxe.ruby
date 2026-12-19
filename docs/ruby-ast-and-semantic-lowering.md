@@ -108,12 +108,14 @@ At this slice:
   by structural callable calls and remaining validated Rails text boundaries.
 - `RubyRuntimePlan` closes the 50 compiler-selected hxruby helpers and gives
   each emitted use a semantic intent.
-- The checked inventory currently classifies 208 raw or print-reembed source
+- The checked inventory currently classifies 206 raw or print-reembed source
   sites: 85 print-reembed, 87 validated-framework, 14 compatibility-boundary,
-  10 AST-infrastructure, 5 explicit raw, 3 target-declaration, 3
-  core-lowering, and the one final output boundary. It held 265 before the
-  declaration nodes of `haxe_ruby-0yfx.2`. The count is planning evidence,
-  not a product-quality score.
+  10 AST-infrastructure, 5 explicit raw, 3 core-lowering, 1
+  target-declaration, and the one final output boundary. It held 265 before
+  the declaration nodes of `haxe_ruby-0yfx.2` and 208 before the
+  `class_methods` block and the dynamic-method accessors of
+  `haxe_ruby-0yfx.8`. The count is planning evidence, not a product-quality
+  score.
 
 The root compiler ceiling moved down with the extraction. The narrow Rails
 call-argument plan follows the same one-way service boundary; broader
@@ -174,6 +176,18 @@ Ordinary migrated syntax is structural:
   `RubyRequireDecl` (`require "x"`, `require_relative "x"`); a static
   variable is a `RubyInstanceVariable` (`@name`) assigned in the class body
   or in the deferred initializer;
+- a `@:rubyConcern` writes its static methods in a `RubyDeclarationBlock`
+  (`class_methods do ... end`), a call whose block body has the declaration
+  role, so the validator checks the methods in it as class-body declarations;
+- a Haxe `dynamic function` has two structural accessors, which
+  `RubyDynamicMethods` builds: a reader that starts with `RubyReturnIf`
+  (`return @__hx_dynamic_x if instance_variable_defined?(:@__hx_dynamic_x)`),
+  and a writer whose `RubyDefineSingletonMethod` prints
+  `define_singleton_method(:x) do |*args| ... end`. That node takes method
+  parameters, which a `RubyBlock` cannot express (`*args`), and prints its
+  method body in `do ... end` form even when the body is one line. The printer
+  writes the name of an instance or class variable as a bare symbol
+  (`:@name`, `:@@name`), as `RubySymbolLiteral` does for text;
 - ActiveStorage attachables (`{"io" => ..., "filename" => ...}`, arrays of
   attachables) and ActionMailer attachment values (`{content: ..., mime_type:
   ...}`) are ordinary `RubyHash`, `RubySymbolHash`, and `RubyArray` nodes, and
@@ -504,9 +518,10 @@ children, bindings, or control flow from their target text.
 The schema also assigns every nested statement body one of two structural
 roles:
 
-- declaration bodies (a file, a module, a class, and a `class << self` body)
-  may contain modules, classes, methods, singleton methods, attribute,
-  visibility, and mixin declarations; and
+- declaration bodies (a file, a module, a class, a `class << self` body, and
+  the block of a declaration block such as `class_methods do`) may contain
+  modules, classes, methods, singleton methods, attribute, visibility, and
+  mixin declarations; and
 - executable bodies reject declarations before Ruby punctuation is emitted.
   `require` is the exception among the declaration nodes: Ruby allows it in
   any body.
@@ -680,27 +695,39 @@ owns its semantics. This work does not require:
 - a rewrite of `RubyCompiler`; or
 - coupling the core AST to Rails-specific domain concepts.
 
-The declaration sites that still print raw text, after `haxe_ruby-0yfx.2`:
+`haxe_ruby-0yfx.8` made the concern `class_methods` block and the accessors
+of a `dynamic function` structural (see above). It left nine inventory entries
+in three places raw on purpose. Each prints an operator without the
+parentheses that `RubyASTPrinter` writes around every `RubyBinary` and
+`RubyUnary`, and a refactor must not change the generated shape:
 
-- `compileClassImpl`: the `class_methods do ... end` block of a
-  `@:rubyConcern`. Its body declares methods, so it needs a block body with
-  the declaration role; a `RubyBlock` body is executable.
-- `compileDynamicMethodSetter`: the reader and writer of a `dynamic` method.
-  The reader uses the modifier form
-  `return @x if instance_variable_defined?(:@x)`, which has no node.
-- `compileMathConstantField`: only the value of a Math constant
-  (`-Float::INFINITY`), because `RubyUnary` prints in parentheses. Its accessor
-  and assignment are structural.
+- `compileMathConstantField`: the value `-Float::INFINITY`. The structural
+  read of `Math.NEGATIVE_INFINITY` prints `(-Float::INFINITY)`, and the
+  printer cannot drop those parentheses in every position: as a receiver,
+  `-Float::INFINITY.to_s` means `-(Float::INFINITY.to_s)`. A second node for
+  the same value would exist only to keep the punctuation of the declaration,
+  so the fixed declaration text stays, classified once by
+  `RubyReferenceLowering.mathConstant`. Its accessor and assignment are
+  structural.
+- `compileIncrementExpr`: `(x).tap { x = x + 1 }` and `(x = x + 1)` print the
+  sum without parentheses, also inside the Int32 clamp
+  (`(((x + 1 + 0x80000000) % 0x100000000) - 0x80000000)`), and the block
+  holds an assignment on one line. `RubyPlaceLowering.stepValue` has the
+  structural form, `(x = (x + 1))`, for the targets it binds first.
+- `RubyStaticInitOrder`: the loader line
+  `require_relative ... unless caller_locations.any? { |frame| frame.absolute_path == ... }`
+  and the two `if __FILE__ == $PROGRAM_NAME` guards of `main.rb` print `==`
+  and `&&` without parentheses, as hand-written Ruby does.
 
-The three `core-lowering-migration` sites are entry-file scaffolding in
-`RubyStaticInitOrder`: the loader line
-`require_relative ... unless caller_locations.any? { ... }` and the two
-`if __FILE__ == $PROGRAM_NAME` guards. They need a modifier `unless` and
-global variables. `compileIncrementExpr` (`(x).tap { x = x + 1 }`) stays a
-print-reembed site: its current output needs an assignment and a sum without
-parentheses, which RubyAST does not print. The Rails artifact bodies (models,
-controllers, mailers, jobs, channels) remain Ruby text built from lines, and
-print their compiled members with `printEmbeddedStatements`.
+All three need a printer that leaves out the parentheses that Ruby precedence
+does not need; the loader line also needs a modifier `unless`, and the guards
+a global-variable leaf. Such a printer changes generated output in almost
+every file (`if (a < b)` becomes `if a < b`), so it belongs in an
+output-changing slice of its own, not in a refactor.
+
+The Rails artifact bodies (models, controllers, mailers, jobs, channels)
+remain Ruby text built from lines, and print their compiled members with
+`printEmbeddedStatements`.
 
 The final two `core-lowering-migration` entries belonged to ActiveRecord
 projection and grouped-count result shaping. That Rails-owned slice now builds

@@ -68,10 +68,14 @@ class RubyASTChildren {
 				RubyClassDeclWithSuper(name, superclass, mapStatements(body, DeclarationBody, mapStatement));
 			case RubySingletonClassDecl(body):
 				RubySingletonClassDecl(mapStatements(body, DeclarationBody, mapStatement));
+			case RubyDeclarationBlock(method, body):
+				RubyDeclarationBlock(method, mapStatements(body, DeclarationBody, mapStatement));
 			case RubyMethodDecl(name, args, body):
 				RubyMethodDecl(name, mapMethodParameters(args, mapExpr), mapStatements(body, ExecutableBody, mapStatement));
 			case RubySingletonMethodDecl(name, args, body):
 				RubySingletonMethodDecl(name, mapMethodParameters(args, mapExpr), mapStatements(body, ExecutableBody, mapStatement));
+			case RubyDefineSingletonMethod(name, args, body):
+				RubyDefineSingletonMethod(name, mapMethodParameters(args, mapExpr), mapStatements(body, ExecutableBody, mapStatement));
 			case RubyExprStatement(expr):
 				RubyExprStatement(mapExpr(expr));
 			case RubyAssign(target, value):
@@ -80,6 +84,10 @@ class RubyASTChildren {
 				RubyAssignIfNil(name, mapExpr(value));
 			case RubyReturn(value):
 				RubyReturn(value == null ? null : mapExpr(value));
+			case RubyReturnIf(value, cond):
+				// The condition runs before the value, so it is mapped first.
+				var mappedCond = mapExpr(cond);
+				RubyReturnIf(mapExpr(value), mappedCond);
 			case RubyIfStmt(cond, thenBody, elseBody):
 				RubyIfStmt(mapExpr(cond), mapStatements(thenBody, ExecutableBody, mapStatement),
 					elseBody == null ? null : mapStatements(elseBody, ExecutableBody, mapStatement));
@@ -102,9 +110,10 @@ class RubyASTChildren {
 				RubyRequireDecl(_, _):
 			case RubyStatementSequence(body):
 				walkStatements(body, ExecutableBody, visitStatement);
-			case RubyModuleDecl(_, body) | RubyClassDecl(_, body) | RubyClassDeclWithSuper(_, _, body) | RubySingletonClassDecl(body):
+			case RubyModuleDecl(_, body) | RubyClassDecl(_, body) | RubyClassDeclWithSuper(_, _, body) | RubySingletonClassDecl(body) |
+				RubyDeclarationBlock(_, body):
 				walkStatements(body, DeclarationBody, visitStatement);
-			case RubyMethodDecl(_, args, body) | RubySingletonMethodDecl(_, args, body):
+			case RubyMethodDecl(_, args, body) | RubySingletonMethodDecl(_, args, body) | RubyDefineSingletonMethod(_, args, body):
 				walkMethodParameters(args, visitExpr);
 				walkStatements(body, ExecutableBody, visitStatement);
 			case RubyExprStatement(expr) | RubyAssignIfNil(_, expr) | RubyBreakUnless(expr):
@@ -116,6 +125,10 @@ class RubyASTChildren {
 				if (value != null) {
 					visitExpr(value);
 				}
+			case RubyReturnIf(value, cond):
+				// The condition runs before the value, so it is visited first.
+				visitExpr(cond);
+				visitExpr(value);
 			case RubyIfStmt(cond, thenBody, elseBody):
 				visitExpr(cond);
 				walkStatements(thenBody, ExecutableBody, visitStatement);

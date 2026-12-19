@@ -162,6 +162,16 @@ class RubyASTChildrenTestMain {
 		assertStatementImmediate("do while", RubyDoWhileStmt(local("do_while_condition"), [RubyComment("do_while_body")]), ["local:do_while_condition"],
 			["comment:do_while_body@executable"]);
 		assertStatementImmediate("break unless", RubyBreakUnless(local("break_unless_condition")), ["local:break_unless_condition"], []);
+		// The condition runs before the returned value, so it is the first child.
+		assertStatementImmediate("return if", RubyReturnIf(local("return_if_value"), local("return_if_condition")),
+			["local:return_if_condition", "local:return_if_value"], []);
+		assertStatementImmediate("declaration block", RubyDeclarationBlock("class_methods", [RubyComment("declaration_block_body")]), [],
+			["comment:declaration_block_body@declaration"]);
+		assertStatementImmediate("define singleton method", RubyDefineSingletonMethod("bump", [
+			RubyRestParameter("args"),
+			RubyOptionalParameter("limit", local("define_default"))
+		],
+			[RubyComment("define_body")]), ["local:define_default"], ["comment:define_body@executable"]);
 	}
 
 	static function testDeterministicPreorderAndRoles():Void {
@@ -210,7 +220,13 @@ class RubyASTChildrenTestMain {
 					RubyAssign(RubyInstanceVariable("count"), RubyInt("0")),
 					RubySingletonMethodDecl("reset", [], [RubyAssign(RubyInstanceVariable("count"), local("zero"))]),
 					RubyMethodDecl("bump", [], [RubyReturn(local("bumped"))]),
-					RubyVisibilityDecl(RubyProtectedMember, "bump")
+					RubyVisibilityDecl(RubyProtectedMember, "bump"),
+					RubyDeclarationBlock("class_methods", [
+						RubyMethodDecl("bump=", [RubyRequiredParameter("callable")], [
+							RubyReturnIf(local("stored"), local("stored_condition")),
+							RubyDefineSingletonMethod("bump", [RubyRestParameter("args")], [RubyExprStatement(local("forward"))])
+						])
+					])
 				])
 			]
 		};
@@ -233,11 +249,21 @@ class RubyASTChildrenTestMain {
 			"S:method:bump@declaration",
 			"S:return@executable",
 			"E:local:bumped",
-			"S:visibility:bump@declaration"
+			"S:visibility:bump@declaration",
+			"S:declaration-block:class_methods@declaration",
+			"S:method:bump=@declaration",
+			"S:return-if@executable",
+			"E:local:stored_condition",
+			"E:local:stored",
+			"S:define-singleton-method:bump@executable",
+			"S:expression@executable",
+			"E:local:forward"
 		]);
 		eq("declaration file prints", RubyASTPrinter.printFile(file),
-			'require "json"\nclass Counter\n  include Comparable\n  class << self\n    attr_accessor :count\n  end\n  @count = 0\n' +
-			'  def self.reset()\n    @count = zero\n  end\n  def bump()\n    return bumped\n  end\n  protected :bump\nend\n');
+			'require "json"\nclass Counter\n  include Comparable\n  class << self\n    attr_accessor :count\n  end\n  @count = 0\n'
+			+ '  def self.reset()\n    @count = zero\n  end\n  def bump()\n    return bumped\n  end\n  protected :bump\n'
+			+ '  class_methods do\n    def bump=(callable)\n      return stored if stored_condition\n'
+			+ '      define_singleton_method(:bump) do |*args|\n        forward\n      end\n    end\n  end\nend\n');
 	}
 
 	static function testIdentityMapping():Void {
@@ -271,7 +297,11 @@ class RubyASTChildrenTestMain {
 		var declarations:Array<RubyStatement> = [
 			RubySingletonClassDecl([RubyAttributeDecl(RubyAttrReader, "limit", RubyPublicMember)]),
 			RubySingletonMethodDecl("limit_for", [RubyOptionalParameter("scale", RubyInt("1"))], [RubyReturn(RubyInstanceVariable("limit"))]),
-			RubyAttributeDecl(RubyAttrWriter, "limit", RubyProtectedMember)
+			RubyAttributeDecl(RubyAttrWriter, "limit", RubyProtectedMember),
+			RubyDeclarationBlock("class_methods", [
+				RubyMethodDecl("limit", [], [RubyReturnIf(RubyInstanceVariable("limit"), local("ready"))])
+			]),
+			RubyDefineSingletonMethod("limit", [RubyRestParameter("args")], [RubyExprStatement(local("forward"))])
 		];
 		for (index => declaration in declarations) {
 			var mapped = RubyASTChildren.mapStatementImmediate(declaration, child -> child, (child, _) -> child);
@@ -309,7 +339,8 @@ class RubyASTChildrenTestMain {
 			RubySingletonMethodDecl("nested", [], []),
 			RubyAttributeDecl(RubyAttrAccessor, "nested", RubyPublicMember),
 			RubyVisibilityDecl(RubyProtectedMember, "nested"),
-			RubyModuleMixinDecl(RubyExtendModule, "Nested")
+			RubyModuleMixinDecl(RubyExtendModule, "Nested"),
+			RubyDeclarationBlock("class_methods", [])
 		];
 		for (declaration in declarations) {
 			fails("declaration in executable body: " + statementToken(declaration), () -> RubyASTPrinter.printExpr(RubyBegin([declaration])),
@@ -324,6 +355,21 @@ class RubyASTChildrenTestMain {
 		fails("mixin module", () -> printStatement(RubyModuleMixinDecl(RubyIncludeModule, " ")), "mixin module name cannot be empty");
 		fails("require path", () -> printStatement(RubyRequireDecl(RubyRequirePath, "")), "require path name cannot be empty");
 		fails("instance variable", () -> RubyASTPrinter.printExpr(RubyInstanceVariable("@count")), "invalid instance variable name @count");
+		// The block of `class_methods do` declares methods, so a declaration in it is valid.
+		eq("declaration in a declaration block",
+			printStatement(RubyDeclarationBlock("class_methods", [RubyAttributeDecl(RubyAttrReader, "limit", RubyPublicMember)])),
+			"class_methods do\n  attr_reader :limit\nend\n");
+		fails("declaration block method", () -> printStatement(RubyDeclarationBlock("self.class_methods", [])), "invalid declaration block method name");
+		// `define_singleton_method` runs when its enclosing method runs, so it is valid in an executable body.
+		eq("define singleton method in an executable body",
+			RubyASTPrinter.printExpr(RubyBegin([RubyDefineSingletonMethod("ready?", [], [RubyExprStatement(RubyBool(true))])])),
+			"begin\n  define_singleton_method(:ready?) do\n    true\n  end\nend");
+		fails("define singleton method in a method body",
+			() -> RubyASTPrinter.printExpr(RubyBegin([RubyDefineSingletonMethod("build", [], [RubyMethodDecl("nested", [], [])])])),
+			"declaration reached an executable");
+		fails("define singleton method name", () -> printStatement(RubyDefineSingletonMethod("two words", [], [])), "invalid dynamically defined method name");
+		fails("define singleton method parameter", () -> printStatement(RubyDefineSingletonMethod("build", [null], [])),
+			"a Ruby method parameter cannot be null");
 	}
 
 	/**
@@ -435,6 +481,9 @@ class RubyASTChildrenTestMain {
 			case RubyWhileStmt(_, _): "while";
 			case RubyDoWhileStmt(_, _): "do-while";
 			case RubyBreakUnless(_): "break-unless";
+			case RubyReturnIf(_, _): "return-if";
+			case RubyDeclarationBlock(method, _): "declaration-block:" + method;
+			case RubyDefineSingletonMethod(name, _, _): "define-singleton-method:" + name;
 		}
 	}
 

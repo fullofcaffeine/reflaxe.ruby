@@ -174,6 +174,10 @@ class RubyASTValidator {
 				requireName(superclass, "superclass");
 			case RubySingletonClassDecl(_):
 				requireDeclarationContext(context);
+			case RubyDeclarationBlock(method, _):
+				requireDeclarationContext(context);
+				// The printer writes `method do`; a receiver or arguments would need another node.
+				requireIdentifier(method, "declaration block method");
 			case RubyMethodDecl(name, args, _):
 				requireDeclarationContext(context);
 				requireName(name, "method");
@@ -196,13 +200,17 @@ class RubyASTValidator {
 			case RubyModuleMixinDecl(_, module):
 				requireDeclarationContext(context);
 				requireName(module, "mixin module");
+			case RubyDefineSingletonMethod(name, args, _):
+				// A runtime definition, not a declaration: valid in any body. The printer writes the name as a symbol.
+				requireMemberName(name, "dynamically defined method");
+				validateMethodParameterShapes(args);
 			case RubyRequireDecl(_, path):
 				// Ruby allows `require` in any body; the path is quoted by the printer.
 				requireName(path, "require path");
 			case RubyAssignIfNil(name, _):
 				requireLocalName(name, "default assignment");
-			case RubyExprStatement(_) | RubyAssign(_, _) | RubyReturn(_) | RubyIfStmt(_, _, _) | RubyWhileStmt(_, _) | RubyDoWhileStmt(_, _) |
-				RubyBreakUnless(_):
+			case RubyExprStatement(_) | RubyAssign(_, _) | RubyReturn(_) | RubyReturnIf(_, _) | RubyIfStmt(_, _, _) | RubyWhileStmt(_, _) |
+				RubyDoWhileStmt(_, _) | RubyBreakUnless(_):
 		}
 		RubyASTChildren.walkStatementImmediate(statement, validateExpr, validateStatement);
 	}

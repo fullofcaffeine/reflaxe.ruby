@@ -108,7 +108,6 @@ const explicitRawFunctions = new Set([
 
 const declarationFunctions = new Set([
   "compileClassImpl",
-  "compileDynamicMethodSetter",
   "compileEnumBody",
   "compileMathConstantField",
   "compileVarField",
@@ -394,6 +393,7 @@ const railsStaticReferenceLowering = readFileSync(join(sourceRoot, "rails", "Rai
 const privateFields = readFileSync(join(sourceRoot, "compiler", "RubyPrivateFields.hx"), "utf8");
 const memberNames = readFileSync(join(sourceRoot, "naming", "RubyMemberNames.hx"), "utf8");
 const staticInitOrder = readFileSync(join(sourceRoot, "compiler", "RubyStaticInitOrder.hx"), "utf8");
+const dynamicMethods = readFileSync(join(sourceRoot, "compiler", "RubyDynamicMethods.hx"), "utf8");
 
 for (const expected of [
 	"case TArray(target, index): reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index, compileExpr, hxrubyCall);",
@@ -437,6 +437,8 @@ for (const expected of [
 	"static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;",
 	"static function hxrubyCall(helper:RubyRuntimeHelper, args:Array<RubyExpr>):RubyExpr",
 	"return RubyRuntimeCall(RubyRuntimePlan.select(helper), args);",
+	'classBody.push(RubyDeclarationBlock("class_methods", concernClassMethods));',
+	"RubyDynamicMethods.accessors(rubyFieldName(field.field.name, null, field.classType)",
 ]) {
 	requireIncludes(compiler, expected, "RubyCompiler");
 }
@@ -501,6 +503,10 @@ for (const forbidden of [
 	'RubyRawStatement("def self.__hx_name()',
 	'RubyRawStatement("def self.__hx_fields()',
 	'RubyRawStatement("def self.__hx_constructs()',
+	// The concern class methods and the dynamic-method accessors are structural (haxe_ruby-0yfx.8).
+	'RubyRawStatement("class_methods do',
+	"define_singleton_method(:",
+	"instance_variable_defined?(:",
 	"attr_accessor :\" + name",
 	'name = "self." + name;',
 	"printActiveStorageAttachableValue(",
@@ -593,8 +599,21 @@ for (const expected of [
 	"RubyModuleMixinDecl(kind:RubyMixinKind, module:String);",
 	"RubyRequireDecl(kind:RubyRequireKind, path:String);",
 	"RubyInstanceVariable(name:String);",
+	"RubyDeclarationBlock(method:String, body:Array<RubyStatement>);",
+	"RubyReturnIf(value:RubyExpr, cond:RubyExpr);",
+	"RubyDefineSingletonMethod(name:String, args:Array<RubyMethodParameter>, body:Array<RubyStatement>);",
 ]) {
 	requireIncludes(ast, expected, "RubyAST");
+}
+for (const expected of [
+	"class RubyDynamicMethods",
+	'RubyReturnIf(RubyInstanceVariable(storage), RubyCall(null, "instance_variable_defined?", [RubySymbol("@" + storage)]))',
+	'RubyDefineSingletonMethod(name, [RubyRestParameter("args")]',
+]) {
+	requireIncludes(dynamicMethods, expected, "RubyDynamicMethods");
+}
+for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter.", "reflaxe.ruby.RubyCompiler"]) {
+	forbidIncludes(dynamicMethods, forbidden, "RubyDynamicMethods");
 }
 for (const expected of [
 	"RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments)",

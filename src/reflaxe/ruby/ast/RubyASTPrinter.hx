@@ -131,6 +131,16 @@ class RubyASTPrinter {
 				lines.push(indent + "def self." + name + "(" + printMethodParameters(args) + ")");
 				writeBody(lines, body, indentLevel + 1);
 				lines.push(indent + "end");
+			case RubyDeclarationBlock(method, body):
+				lines.push(indent + method + " do");
+				writeBody(lines, body, indentLevel + 1);
+				lines.push(indent + "end");
+			case RubyDefineSingletonMethod(name, args, body):
+				// A method body: `do ... end` even for one line, like the body of `def`.
+				var parameters = printMethodParameters(args);
+				lines.push(indent + "define_singleton_method(" + rubySymbol(name) + ") do" + (parameters == "" ? "" : " |" + parameters + "|"));
+				writeBody(lines, body, indentLevel + 1);
+				lines.push(indent + "end");
 			case RubyAttributeDecl(kind, name, visibility):
 				var macroName = switch (kind) {
 					case RubyAttrAccessor: "attr_accessor";
@@ -177,6 +187,10 @@ class RubyASTPrinter {
 					for (line in valueLines.slice(1)) {
 						lines.push(indent + line);
 					}
+				}
+			case RubyReturnIf(value, cond):
+				for (line in splitCodeLines("return " + renderExpr(value) + " if " + renderExpr(cond))) {
+					lines.push(indent + line);
 				}
 			case RubyIfStmt(cond, thenBody, elseBody):
 				lines.push(indent + "if " + renderExpr(cond));
@@ -487,6 +501,9 @@ class RubyASTPrinter {
 			return false;
 		}
 		var first = value.charCodeAt(0);
+		if (first == "@".code) {
+			return isRubyVariableSymbol(value);
+		}
 		if (!isRubyIdentStart(first)) {
 			return false;
 		}
@@ -496,6 +513,24 @@ class RubyASTPrinter {
 			limit--;
 		}
 		for (i in 1...limit) {
+			if (!isRubyIdentPart(value.charCodeAt(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+		True for the name of an instance or class variable, `@name` or `@@name`,
+		which Ruby writes as a bare symbol (`:@name`). Such a symbol takes no
+		`?`, `!`, or `=` suffix.
+	**/
+	static function isRubyVariableSymbol(value:String):Bool {
+		var start = StringTools.startsWith(value, "@@") ? 2 : 1;
+		if (start >= value.length || !isRubyIdentStart(value.charCodeAt(start))) {
+			return false;
+		}
+		for (i in start + 1...value.length) {
 			if (!isRubyIdentPart(value.charCodeAt(i))) {
 				return false;
 			}
