@@ -42,7 +42,6 @@ import reflaxe.ruby.compiler.RubyCallablePlan;
 import reflaxe.ruby.compiler.RubyCallablePlan.RubyCallableLoweringPlan;
 import reflaxe.ruby.compiler.RubyDefaultArguments;
 import reflaxe.ruby.compiler.RubyDynamicValueSemantics;
-import reflaxe.ruby.compiler.RubyEnumParameterBindings;
 import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
@@ -59,6 +58,7 @@ import reflaxe.ruby.compiler.RubyStringLoopLowering;
 import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyOperators.binopToRuby;
 import reflaxe.ruby.compiler.RubyOperators.unopToRuby;
+import reflaxe.ruby.compiler.RubyPatternBindings;
 import reflaxe.ruby.compiler.RubyPostfixStepCopy;
 import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyModuleNesting;
@@ -2153,7 +2153,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileFunctionBody(expr:TypedExpr):Array<RubyStatement> {
 		return switch (expr.expr) {
 			case TBlock(exprs):
-				compileStatementList(exprs);
+				compileStatementList(RubyIdentityCarrier.statements(exprs));
 			case _:
 				normalizeRubyStatements([compileStatement(expr)]);
 		}
@@ -2185,8 +2185,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				localName(skipped);
 				continue;
 			}
-			// An enum argument temporary takes its pattern variable's local; an unread one is left out.
-			if (loop == null && RubyEnumParameterBindings.declare(exprs, index, localName, currentLocalNames().names)) {
+			// A matched part's temporary takes its pattern variable's local; an unread one is left out.
+			if (loop == null && RubyPatternBindings.declare(exprs, index, localName, currentLocalNames().names)) {
 				continue;
 			}
 			out.push(loop ?? compileStatement(exprs[index]));
@@ -2212,7 +2212,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		switch (expr.expr) {
 			case TBlock(exprs):
-				return RubyStatementSequence(compileStatementList(exprs));
+				return RubyStatementSequence(compileStatementList(RubyIdentityCarrier.statements(exprs)));
 			// Haxe wraps a loop in `@:loopLabel` when a `switch` in its body uses
 			// `break`/`continue`. A wrapper must not move a statement to value lowering.
 			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, null):
@@ -2228,7 +2228,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					markCapturedSelfAlias(v);
 					return RubyNoop;
 				}
-				return RubyEnumParameterBindings.assign(RubyLocal(localName(v)), init == null ? RubyNil : compileExpr(init));
+				return RubyPatternBindings.assign(RubyLocal(localName(v)), init == null ? RubyNil : compileExpr(init));
 			// Portable haxe.ds.Vector grows its Array-backed storage with an
 			// intentionally untyped `array.length = size`. Haxe permits that internal
 			// fallback operation, but Ruby exposes no Array#length= method. Reuse the
@@ -2372,7 +2372,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TContinue:
 				RubyNext;
 			case TEnumParameter(enumExpr, field, index):
-				var paramName = RubyEnumParameterBindings.fieldName(field, index);
+				var paramName = RubyPatternBindings.fieldName(field, index);
 				paramName == null ? RubyNil : RubyMember(compileExpr(enumExpr), paramName);
 			case TEnumIndex(enumExpr):
 				RubyMember(compileExpr(enumExpr), "__hx_index");

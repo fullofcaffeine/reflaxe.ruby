@@ -398,7 +398,7 @@ const staticInitOrder = readFileSync(join(sourceRoot, "compiler", "RubyStaticIni
 for (const expected of [
 	"case TArray(target, index): reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index, compileExpr, hxrubyCall);",
 	"reflaxe.ruby.compiler.RubyCastLowering.checked(inner, target, compileExpr(inner),",
-	"return RubyStatementSequence(compileStatementList(exprs));",
+	"return RubyStatementSequence(compileStatementList(RubyIdentityCarrier.statements(exprs)));",
 	"RubyBegin(compileBlockValue(exprs));",
 	"RubyConditional(compileExpr(cond), compileExpr(eThen), eElse == null ? RubyNil : compileExpr(eElse));",
 	"return RubyExprStatement(compileSwitch(switchExpr, cases, edef, compileFunctionBody));",

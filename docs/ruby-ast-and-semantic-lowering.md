@@ -44,6 +44,14 @@ At this slice:
   `render(locals: {...})` and other abstract-typed keyword values stay Ruby
   literals, and any such block in value position prints as its value
   (`file_path("docs/readme")`, not a `begin this1 = nil ... end` block).
+  Its `statements` gives the same result for the statements of a block that
+  is lowered as a statement, a `switch` arm, an `if` branch, or a `try` body,
+  and also removes the box at the end of a constructor that computes its
+  value or runs code first (`{ var v = value; var this1; this1 = v + v;
+  this1; }` lowers to `v + v`). `RubyValueTailLowering` reads the tail of a
+  block through the same function, so a push or postfix step that a box held
+  keeps its value form. The `abstract_constructor_carriers` differential
+  fixture and snapshot own this behaviour.
 - `RubyLocalDeclarations.hx` finds a local declared without a value whose
   first later mention in the same block is a plain assignment
   (`var a; a = x;`), so the declaration prints no `a = nil` line.
@@ -62,13 +70,18 @@ At this slice:
   dispatch `case value.__hx_index` / `when 0`: Ruby jumps to an integer `when`
   in one step, and a null subject still fails, where a `when` per constructor
   class would test each class in turn and send null to the `else` branch.
-- `RubyEnumParameterBindings.hx` names the locals that hold enum constructor
-  arguments. Haxe's pattern matcher reads each argument into a temporary and
-  copies it into the pattern variable (`var _g = s.radius; var radius = _g;`).
-  The temporary takes the pattern variable's Ruby local when both hold the
-  same value wherever either is read, so the arm reads `radius = s.radius`,
-  and an extraction that nothing reads is left out. Only names change; the
-  typed AST and the order of evaluation stay as Haxe typed them.
+- `RubyPatternBindings.hx` names the locals that hold the parts a `switch`
+  matches: enum constructor arguments, array elements, and structure fields.
+  Haxe's pattern matcher reads each part into a temporary and copies it into
+  the pattern variable (`var _g = s.radius; var radius = _g;`, `var _g =
+  pair[0]; var a = _g;`). The temporary takes the pattern variable's Ruby
+  local when both hold the same value wherever either is read, so the arm
+  reads `radius = s.radius` or `a = pair[0]`, and a read that nothing uses
+  and that has no effect is left out. Only names change; the typed AST and
+  the order of evaluation stay as Haxe typed them. The
+  `enum_switch_bindings` and `array_struct_pattern_bindings` differential
+  fixtures own this behaviour, and the `array_struct_pattern_bindings`
+  snapshot owns the array and structure shapes.
 - `RubyReferenceLowering.hx` is an 85-line, one-way service for already-resolved
   Ruby constant paths, members, method references, and the few compiler-owned
   static-value recipes that share those forms.
