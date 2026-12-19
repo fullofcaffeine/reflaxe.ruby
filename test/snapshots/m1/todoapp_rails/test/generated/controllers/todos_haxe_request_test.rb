@@ -5,7 +5,7 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
   include ActionCable::TestHelper
   test "signed-in users can view their board" do
-    user = User.create(name: "Haxe Request User", email: "request-viewer@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    user = self.create_user("Haxe Request User", "request-viewer@example.test", "member")
     sign_in(user, scope: :user)
     assert_no_difference(-> { Todo.count() }) do
       get(self.todos_path())
@@ -16,7 +16,7 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     sign_out(:user)
   end
   test "create accepts typed route and request params" do
-    user = User.create(name: "Haxe Request User", email: "request-creator@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    user = self.create_user("Haxe Request User", "request-creator@example.test", "member")
     sign_in(user, scope: :user)
     assert_difference(-> { Todo.count() }, 1) { post(self.todos_path(), params: {"todo" => {title: "from haxe request", notes: "typed request params"}}) }
     assert_redirected_to(self.todos_path())
@@ -24,7 +24,7 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     sign_out(:user)
   end
   test "invalid create re-renders the bound form with its errors" do
-    user = User.create(name: "Haxe Request User", email: "request-invalid-creator@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    user = self.create_user("Haxe Request User", "request-invalid-creator@example.test", "member")
     sign_in(user, scope: :user)
     assert_no_difference(-> { Todo.count() }) { post(self.todos_path(), params: {"todo" => {title: "   ", notes: "kept after the failed save"}}) }
     assert_response(:unprocessable_entity)
@@ -34,7 +34,7 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     sign_out(:user)
   end
   test "route param actions expose typed response helpers" do
-    user = User.create(name: "Haxe Route User", email: "request-routes@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    user = self.create_user("Haxe Route User", "request-routes@example.test", "member")
     Todo.create(title: "haxe completed route", notes: "typed response helper", is_completed: true, user_id: user.id)
     sign_in(user, scope: :user)
     get(self.completed_todos_path())
@@ -47,7 +47,7 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     sign_out(:user)
   end
   test "chat rows show the author through the typed association" do
-    user = User.create(name: "Haxe Chat Author", email: "request-chat-author@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    user = self.create_user("Haxe Chat Author", "request-chat-author@example.test", "member")
     message = ChatMessage.create(body: "typed association row", user_id: user.id)
     assert_equal("Haxe Chat Author", message.user.name)
     assert_equal(["typed association row"], user.chat_messages.pluck(:body))
@@ -59,10 +59,14 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     sign_out(:user)
   end
   test "chat create broadcasts through the typed Hotwire stream" do
-    user = User.create(name: "Haxe Cable User", email: "request-cable@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    user = self.create_user("Haxe Cable User", "request-cable@example.test", "member")
     sign_in(user, scope: :user)
     assert_broadcasts("todoapp:chat", 1) { post(self.chat_messages_path(), params: {"chat_message" => {body: "typed broadcast"}}, headers: {"Accept" => "text/vnd.turbo-stream.html"}) }
     assert_response(:no_content)
     sign_out(:user)
+  end
+  private
+  def create_user(name, email, role)
+    return User.create(name: name, email: email, role: role, password: "password123", password_confirmation: "password123")
   end
 end

@@ -30,8 +30,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 8988;
-const MAX_ROOT_FUNCTIONS = 543;
+const MAX_ROOT_LINES = 8820;
+const MAX_ROOT_FUNCTIONS = 535;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This
@@ -60,6 +60,8 @@ const requiredServices = [
   "RailsStaticReferenceLowering.hx",
   "RailsTestAdapter.hx",
   "RailsTestArtifacts.hx",
+  "RailsTestDeclarations.hx",
+  "RailsTestHelpers.hx",
 ];
 
 const forbiddenMovedFunctions = [
@@ -67,6 +69,7 @@ const forbiddenMovedFunctions = [
   "compileArrayCall",
   "compileDynamicMethodSetter",
   "compileNativeArrayTransform",
+  "compileRailsTestMethod",
   "compileReflectCall",
   "compileRubyStringify",
   "compileStringCall",
@@ -156,6 +159,11 @@ const forbiddenMovedFunctions = [
   "railsSpecOutputPath",
   "railsTestAdapter",
   "railsTestArtifactLines",
+  "railsTestBodyParam",
+  "railsTestDeclFromExpr",
+  "railsTestDeclsFromDefine",
+  "railsTestDescription",
+  "railsTestDescriptionParam",
   "railsTestOutputPath",
   "railsTestRSpecType",
   "railsTestSuperclass",
@@ -175,6 +183,8 @@ const forbiddenMovedFunctions = [
   "validateRailsMailerPreviewPath",
   "validateRailsMigrationRegistry",
   "validateRailsSpecPath",
+  "validateRailsTestDescription",
+  "validateRailsTestMethod",
   "validateRailsTestPath",
   "wrapInPrivateImplementationOwner",
 ];

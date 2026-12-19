@@ -37,6 +37,9 @@ class RailsDiagnosticCodes {
 	public static inline final MODEL_SCOPE_NAME_RESERVED:String = "RHX2023";
 	public static inline final CONTROLLER_ACTION_NOT_PUBLIC:String = "RHX2024";
 	public static inline final TRANSFERRED_MIGRATION_DRIFT:String = "RHX2025";
+	public static inline final TEST_CLASS_VARIABLE:String = "RHX2026";
+	public static inline final TEST_HELPER_OF_OTHER_CLASS:String = "RHX2027";
+	public static inline final MODEL_CONSTRUCTOR_BODY:String = "RHX2028";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

@@ -750,8 +750,11 @@ for (const expected of [
   // Devise::Test::IntegrationHelpers#sign_in takes (resource, scope: nil).
   /sign_in\(user(?:__hx\d+)?, scope: :user\)/,
   /sign_out\(:user\)/,
-  /User.create\(name: "Haxe Request User", email: "request-viewer@example.test", role: "member", password: "password123", password_confirmation: "password123"\)/,
-  /User.create\(name: "Haxe Request User", email: "request-creator@example.test", role: "member", password: "password123", password_confirmation: "password123"\)/,
+  // The tests share the static helper `createUser`, which RailsHx emits as a
+  // private method below the tests (RailsTestHelpers, haxe_ruby-5ef1.40).
+  /user = self\.create_user\("Haxe Request User", "request-viewer@example\.test", "member"\)/,
+  /user = self\.create_user\("Haxe Request User", "request-creator@example\.test", "member"\)/,
+  /\n  private\n  def create_user\(name, email, role\)\n    return User\.create\(name: name, email: email, role: role, password: "password123", password_confirmation: "password123"\)\n  end\nend/,
 ]) {
   if (!expected.test(haxeRequestTestRuby)) {
     console.error(`todoapp_rails Haxe-authored request test output missing expected pattern: ${expected}`);

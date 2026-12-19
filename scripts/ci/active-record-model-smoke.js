@@ -847,6 +847,7 @@ expectUndeclaredCriteriaWarning();
 expectPositionedModelDiagnostics();
 expectExternAssociationTargetAccepted();
 expectFreeStaticNamesAccepted();
+expectForwardingConstructorAccepted();
 
 function compileWithFirstAvailableReflaxe() {
   for (const reflaxeSrc of reflaxeCandidates) {
@@ -3152,6 +3153,25 @@ function positionedModelDiagnosticCases() {
       line: 9,
       diagnostic: "[RHX2023] @:railsScope cannot define a scope named `superclass`",
     },
+    // Active Record builds a loaded row without `initialize`, so RailsHx
+    // emits no model constructor, and code written in one never ran: earlier
+    // releases dropped it silently (haxe_ruby-xq5l.20). The error points at
+    // the first statement that is not the `super` call; here it follows a
+    // column's initial value, which is not code written in the constructor.
+    // `expectForwardingConstructorAccepted` owns the constructors that still
+    // compile.
+    {
+      name: "constructor_body",
+      body: [
+        "\t@:railsColumn public var tier = \"basic\";",
+        "\tpublic function new() {",
+        "\t\tsuper();",
+        "\t\ttitle = \"untitled\";",
+        "\t}",
+      ],
+      line: 11,
+      diagnostic: "[RHX2028] The constructor of @:railsModel BadTodo has code of its own, which RailsHx cannot emit",
+    },
   ];
 }
 
@@ -3370,6 +3390,99 @@ function expectFreeStaticNamesAccepted() {
   if (!report.includes(expected)) {
     process.stdout.write(report);
     console.error("A model static with a free Ruby name did not compile to the expected accessor block.");
+    process.exit(1);
+  }
+}
+
+// The model constructors that compile (haxe_ruby-xq5l.20). One that only
+// calls `super` with its own arguments, as Haxe's own constructor does, emits
+// no Ruby `initialize`: Active Record owns construction.
+// `@:railsCallback("after_initialize")` is where constructor code goes
+// instead (RHX2028); it emits Rails' `after_initialize` macro. Haxe also puts
+// the initial value of an instance variable into the constructor. That is not
+// code written there, and a literal one types a column without a declared
+// type, so it compiles as before: the model keeps the forwarding
+// `initialize`, whose comment says the constructor body is not emitted.
+function expectForwardingConstructorAccepted() {
+  const sourceDir = join(positionedDiagnosticsRoot, "forwarding_constructor_src");
+  const rubyOutputDir = join(positionedDiagnosticsRoot, "forwarding_constructor_out");
+  mkdirSync(join(sourceDir, "defaults"), { recursive: true });
+  writeFileSync(join(sourceDir, "Main.hx"), [
+    "import defaults.Draft;",
+    "import defaults.Tier;",
+    "",
+    "class Main {",
+    "\tstatic function main() {",
+    "\t\tSys.println(Draft == null);",
+    "\t\tSys.println(Tier == null);",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "defaults", "Tier.hx"), [
+    "package defaults;",
+    "",
+    "@:railsModel(\"tiers\")",
+    "class Tier extends rails.active_record.Base<Tier> {",
+    "\t@:railsColumn public var name = \"basic\";",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "defaults", "Draft.hx"), [
+    "package defaults;",
+    "",
+    "@:railsModel(\"drafts\")",
+    "class Draft extends rails.active_record.Base<Draft> {",
+    "\t@:railsColumn public var title:Null<String>;",
+    "",
+    "\tpublic function new() {",
+    "\t\tsuper();",
+    "\t}",
+    "",
+    "\t@:railsCallback(\"after_initialize\")",
+    "\tpublic function applyDefaults():Void {",
+    "\t\tif (title == null) {",
+    "\t\t\ttitle = \"untitled\";",
+    "\t\t}",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  const reflaxeSrc = reflaxeCandidates.find((candidate) => existsSync(join(candidate, "reflaxe", "ReflectCompiler.hx")));
+  if (!reflaxeSrc) {
+    console.error("Unable to find Reflaxe source for the forwarding constructor check.");
+    process.exit(1);
+  }
+  run("haxe", [
+    "-D",
+    `ruby_output=${rubyOutputDir}`,
+    "-D",
+    "reflaxe_runtime",
+    "-D",
+    "reflaxe_ruby_rails",
+    "-cp",
+    join(root, "src"),
+    "-cp",
+    sourceDir,
+    "-cp",
+    reflaxeSrc,
+    "--macro",
+    "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro",
+    "reflaxe.ruby.CompilerInit.Start()",
+    "-main",
+    "Main",
+  ]);
+  const draft = readFileSync(join(rubyOutputDir, "app", "models", "draft.rb"), "utf8");
+  if (!draft.includes("  after_initialize :apply_defaults\n") || draft.includes("def initialize")) {
+    process.stdout.write(draft);
+    console.error("A forwarding model constructor must emit no initialize, and after_initialize must register its callback.");
+    process.exit(1);
+  }
+  const tier = readFileSync(join(rubyOutputDir, "app", "models", "tier.rb"), "utf8");
+  if (!tier.includes("  # constructor body is not emitted; this method only passes the arguments to ActiveRecord.\n  def initialize(*args, **kwargs)\n")) {
+    process.stdout.write(tier);
+    console.error("A model whose constructor holds only the initial value of a column must keep its earlier output.");
     process.exit(1);
   }
 }

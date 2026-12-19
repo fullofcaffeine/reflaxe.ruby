@@ -116,19 +116,15 @@ import reflaxe.ruby.rails.RailsOutputOwnership.RailsPlannedOutput;
 import reflaxe.ruby.rails.RailsTestAdapter;
 import reflaxe.ruby.rails.RailsTestArtifacts;
 import reflaxe.ruby.rails.RailsTestAssertionLowering;
+import reflaxe.ruby.rails.RailsTestDeclarations;
+import reflaxe.ruby.rails.RailsTestDeclarations.RailsTestDecl;
+import reflaxe.ruby.rails.RailsTestHelpers;
 import reflaxe.ruby.rails.RailsViewHelperDiagnostics;
 import reflaxe.ruby.RequireRegistry;
 import sys.FileSystem;
 import sys.io.File;
 
 using reflaxe.helpers.ClassFieldHelper;
-
-typedef RailsTestDecl = {
-	kind:String,
-	description:Null<String>,
-	body:TypedExpr,
-	pos:Position
-}
 
 /** Position and manifest labels recorded when a Rails extra file is planned. **/
 typedef RailsOutputDetail = {
@@ -271,6 +267,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		emittedAppRubyPaths = [];
 		railsOutputDetails = [];
 		railsTestArtifacts.reset();
+		RailsTestHelpers.reset();
 		railsMailerPreviewArtifacts.reset();
 		railsMigrations.reset();
 		railsRoutes.reset();
@@ -1183,24 +1180,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return text == null ? null : RubyRawStatement(text);
 		}
 		return compileMethod(field, classType);
-	}
-
-	static function compileRailsTestMethod(field:ClassFuncData, adapter:RailsTestAdapter):RubyStatement {
-		return withLocalNameScope([for (arg in field.args) if (arg.tvar != null) arg.tvar], () -> {
-			return withRailsTestAdapter(adapter, () -> RubyRawStatement(renderRailsTestBlock("test", railsTestDescription(field), field.expr, adapter)));
-		});
-	}
-
-	static function railsTestDescription(field:ClassFuncData):String {
-		var label = metaStringValue(field.field.meta, ":test");
-		if (label != null) {
-			return label;
-		}
-		var name = RubyNaming.toMethodName(field.field.name);
-		if (StringTools.startsWith(name, "test_")) {
-			name = name.substr("test_".length);
-		}
-		return StringTools.replace(name, "_", " ");
 	}
 
 	static function compileRailsModelScope(field:ClassFuncData, classType:ClassType):String {
@@ -5341,45 +5320,17 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	function emitRailsTestArtifact(classType:ClassType, funcFields:Array<ClassFuncData>):Void {
 		var plan = railsTestArtifacts.prepare(classType, buildContext.railsMode);
-		if (plan == null) {
+		var decls = plan == null ? [] : RailsTestDeclarations.entries(classType, funcFields);
+		if (decls.length == 0) {
 			return;
 		}
-		var adapter = plan.adapter;
-
-		var body:Array<String> = [];
-		var testDescriptions = new Map<String, Position>();
-		var defineFields = [for (field in funcFields) if (hasMeta(field.field.meta, ":railsTests")) field];
-		if (defineFields.length > 1) {
-			Context.error("@:railsTest classes may define at most one @:railsTests declaration function.", defineFields[1].field.pos);
-			return;
-		}
-		if (defineFields.length == 1) {
-			for (decl in railsTestDeclsFromDefine(defineFields[0])) {
-				if (decl.kind == "test") {
-					validateRailsTestDescription(decl.description, decl.pos, testDescriptions);
-				}
-				body = body.concat(renderStatements([compileRailsTestDecl(decl, adapter)]));
-			}
-		}
-		for (field in funcFields) {
-			if (field.expr == null
-				|| field.isStatic
-				|| hasMeta(field.field.meta, ":rubyExternStub")
-				|| hasMeta(field.field.meta, ":railsTests")) {
-				continue;
-			}
-			if (!hasMeta(field.field.meta, ":test")) {
-				continue;
-			}
-			validateRailsTestMethod(field);
-			validateRailsTestDescription(railsTestDescription(field), field.field.pos, testDescriptions);
-			body = body.concat(renderStatements([compileRailsTestMethod(field, adapter)]));
-		}
-		if (body.length == 0) {
-			Context.error("@:railsTest classes must define at least one @:railsTests declaration function or @:test method.", classType.pos);
-			return;
-		}
-
+		// The functions that the tests reach become private methods of the test class (RailsTestHelpers).
+		var helpers = RailsTestHelpers.reached(classType, funcFields, [for (decl in decls) decl.body]);
+		var body = RailsTestHelpers.within(classType, () -> withRailsTestAdapter(plan.adapter, () -> [
+			for (decl in decls)
+				for (line in renderStatements([compileRailsTestDecl(decl, plan.adapter)]))
+					line
+		].concat(RailsTestHelpers.section(renderStatements([for (field in helpers) compileMethodAs(field, false, classType)])))));
 		var lines = RailsTestArtifacts.render(plan, body, railsTestIncludes(funcFields));
 		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(lines.join("\n")), classType.pos);
 	}
@@ -5527,126 +5478,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos);
 		setExtraFile(OutputPath.fromStr(RailsOutputOwnership.MANIFEST_PATH), manifest);
-	}
-
-	static function validateRailsTestMethod(field:ClassFuncData):Void {
-		if (field.isStatic) {
-			Context.error("@:test methods inside @:railsTest must be instance methods. Use @:railsTests static function define():Void for the canonical DSL.",
-				field.field.pos);
-		}
-		if (field.args.length > 0) {
-			Context.error("@:test methods inside @:railsTest must not declare parameters.", field.field.pos);
-		}
-	}
-
-	static function railsTestDeclsFromDefine(field:ClassFuncData):Array<RailsTestDecl> {
-		if (field.field.name != "define") {
-			Context.error("@:railsTests must annotate `static function define():Void`. Use the canonical `define` host so RailsHx test declarations are easy to recognize.",
-				field.field.pos);
-			return [];
-		}
-		if (!field.isStatic) {
-			Context.error("@:railsTests must annotate a static declaration function.", field.field.pos);
-			return [];
-		}
-		if (field.args.length > 0) {
-			Context.error("@:railsTests declaration functions must not declare parameters.", field.field.pos);
-			return [];
-		}
-		if (field.expr == null) {
-			Context.error("@:railsTests declaration functions must have a body.", field.field.pos);
-			return [];
-		}
-		var entries = switch (unwrapTypedExpr(field.expr).expr) {
-			case TBlock(exprs): exprs;
-			case _: [field.expr];
-		}
-		var out:Array<RailsTestDecl> = [];
-		for (entry in entries) {
-			var decl = railsTestDeclFromExpr(entry);
-			if (decl == null) {
-				Context.error("@:railsTests functions may only contain top-level rails.test.Dsl.test/setup/teardown declarations. Move shared code into helpers or test bodies.",
-					entry.pos);
-			} else {
-				out.push(decl);
-			}
-		}
-		return out;
-	}
-
-	static function railsTestDeclFromExpr(expr:TypedExpr):Null<RailsTestDecl> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TCall(callee, params):
-				var info = staticCallInfo(callee);
-				if (info == null || info.owner != "rails.test.Dsl") {
-					null;
-				} else switch (info.name) {
-					case "test" if (params.length == 2):
-						var body = railsTestBodyParam(params[1], "test");
-						body == null ? null : {
-							kind: "test",
-							description: railsTestDescriptionParam(params[0], "test"),
-							body: body,
-							pos: expr.pos
-						};
-					case "setup" | "teardown" if (params.length == 1):
-						var body = railsTestBodyParam(params[0], info.name);
-						body == null ? null : {
-							kind: info.name,
-							description: null,
-							body: body,
-							pos: expr.pos
-						};
-					case _:
-						Context.error("rails.test.Dsl." + info.name + " has an invalid argument shape for @:railsTests.", expr.pos);
-						null;
-				}
-			case _:
-				null;
-		}
-	}
-
-	static function railsTestDescriptionParam(expr:TypedExpr, name:String):Null<String> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TString(value)): value;
-			case _:
-				Context.error('rails.test.Dsl.$name description must be a literal string so RailsHx can generate deterministic Rails tests.', expr.pos);
-				null;
-		}
-	}
-
-	static function railsTestBodyParam(expr:TypedExpr, name:String):Null<TypedExpr> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TFunction(fn):
-				if (fn.args.length != 0) {
-					Context.error('rails.test.Dsl.$name body must be a zero-argument lambda.', expr.pos);
-					null;
-				} else {
-					fn.expr;
-				}
-			case _:
-				Context.error('rails.test.Dsl.$name body must be an inline zero-argument lambda, for example () -> { ... }.', expr.pos);
-				null;
-		}
-	}
-
-	static function validateRailsTestDescription(description:Null<String>, pos:Position, seen:Map<String, Position>):Void {
-		if (description == null) {
-			return;
-		}
-		if (description.length == 0 || StringTools.trim(description) != description) {
-			Context.error("RailsHx test descriptions must be non-empty strings without leading or trailing whitespace.", pos);
-			return;
-		}
-		if (description.indexOf("\n") != -1 || description.indexOf("\r") != -1 || description.indexOf("\t") != -1) {
-			Context.error("RailsHx test descriptions must stay on one line.", pos);
-			return;
-		}
-		if (seen.exists(description)) {
-			Context.error('Duplicate RailsHx test description "$description" in the same @:railsTest class.', pos);
-			return;
-		}
-		seen.set(description, pos);
 	}
 
 	static function compileRailsTestDecl(decl:RailsTestDecl, adapter:RailsTestAdapter):RubyStatement {
@@ -8338,7 +8169,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (railsRoot != null) {
 			return RailsArtifactNamespace.constantPath(classType.pack, railsRoot, classType.name);
 		}
-		return RubyOutputLayout.classConstantOverride(classType.pack, classType.name) ?? rubyConstantPath(classType.pack, classType.name);
+		return RailsTestHelpers.selfOwner(classType) ?? RubyOutputLayout.classConstantOverride(classType.pack,
+			classType.name) ?? rubyConstantPath(classType.pack, classType.name);
 	}
 
 	static function enumRubyConstantPath(enumType:EnumType):String {

@@ -3,6 +3,7 @@ package test_haxe.controllers;
 import app.auth.UserAuth;
 import devisehx.test.IntegrationHelpers;
 import models.ChatMessage;
+import models.Role;
 import models.Todo;
 import models.User;
 import rails.action_controller.Status;
@@ -25,16 +26,28 @@ import shared.ChatRoomContract;
 // Rails/Minitest and includes Devise's native integration helpers.
 @:railsTest("controllers/todos_haxe_request_test")
 class TodosHaxeRequestTest extends RequestTestCase {
+	// A helper that the tests share is an ordinary static function. RailsHx
+	// emits each function that a test reaches as a private method below the
+	// tests, the place a hand-written Rails test keeps its helpers, so
+	// `createUser(...)` becomes `self.create_user(...)` in
+	// `test/generated/controllers/todos_haxe_request_test.rb`. A function that
+	// no test reaches is not emitted.
+	// Type safety: `role` is a `Role`, so a test cannot pass a role that the
+	// model does not declare.
+	static function createUser(name:String, email:String, role:Role):User {
+		return User.create({
+			name: name,
+			email: email,
+			role: role,
+			password: "password123",
+			passwordConfirmation: "password123"
+		});
+	}
+
 	@:railsTests
 	static function define():Void {
 		test("signed-in users can view their board", () -> {
-			var user = User.create({
-				name: "Haxe Request User",
-				email: "request-viewer@example.test",
-				role: Member,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
+			var user = createUser("Haxe Request User", "request-viewer@example.test", Member);
 
 			IntegrationHelpers.signIn(UserAuth.scope, user);
 			assertNoDifference(() -> Todo.count(), () -> {
@@ -47,13 +60,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 		});
 
 		test("create accepts typed route and request params", () -> {
-			var user = User.create({
-				name: "Haxe Request User",
-				email: "request-creator@example.test",
-				role: Member,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
+			var user = createUser("Haxe Request User", "request-creator@example.test", Member);
 
 			IntegrationHelpers.signIn(UserAuth.scope, user);
 			assertDifference(() -> Todo.count(), 1, () -> {
@@ -75,13 +82,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 		// submitted value still in the bound input. The title is only spaces, so
 		// `Todo.normalizeTitle` trims it and `presence` rejects it.
 		test("invalid create re-renders the bound form with its errors", () -> {
-			var user = User.create({
-				name: "Haxe Request User",
-				email: "request-invalid-creator@example.test",
-				role: Member,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
+			var user = createUser("Haxe Request User", "request-invalid-creator@example.test", Member);
 
 			IntegrationHelpers.signIn(UserAuth.scope, user);
 			assertNoDifference(() -> Todo.count(), () -> {
@@ -101,13 +102,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 		});
 
 		test("route param actions expose typed response helpers", () -> {
-			var user = User.create({
-				name: "Haxe Route User",
-				email: "request-routes@example.test",
-				role: Member,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
+			var user = createUser("Haxe Route User", "request-routes@example.test", Member);
 			Todo.create({
 				title: "haxe completed route",
 				notes: "typed response helper",
@@ -132,13 +127,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 		// `ChatMessage` relation. The generated Ruby is `message.user.name` and
 		// `user.chat_messages.pluck(:body)`.
 		test("chat rows show the author through the typed association", () -> {
-			var user = User.create({
-				name: "Haxe Chat Author",
-				email: "request-chat-author@example.test",
-				role: Member,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
+			var user = createUser("Haxe Chat Author", "request-chat-author@example.test", Member);
 			var message = ChatMessage.create({body: "typed association row", userId: user.id});
 			equal("Haxe Chat Author", message.user.name);
 			equal(["typed association row"], user.chatMessages.pluck(ChatMessage.f.body));
@@ -152,13 +141,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 		});
 
 		test("chat create broadcasts through the typed Hotwire stream", () -> {
-			var user = User.create({
-				name: "Haxe Cable User",
-				email: "request-cable@example.test",
-				role: Member,
-				password: "password123",
-				passwordConfirmation: "password123"
-			});
+			var user = createUser("Haxe Cable User", "request-cable@example.test", Member);
 
 			IntegrationHelpers.signIn(UserAuth.scope, user);
 			assertBroadcasts(ChatRoomContract.streamName(), 1, () -> {

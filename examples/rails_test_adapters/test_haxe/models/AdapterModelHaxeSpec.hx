@@ -11,6 +11,14 @@ import rails.test.ModelTestCase;
 @:railsTestAdapter("rails.rspec")
 @:railsTest("models/adapter_model_haxe_spec")
 class AdapterModelHaxeSpec extends ModelTestCase {
+	// A static helper that a test calls. RailsHx emits it as a private method
+	// in the `describe` block, which RSpec examples call like any method of
+	// their example group. Its assertion uses the adapter of the file, so it
+	// emits `expect(...).to eq(...)`.
+	static function expectSum(left:Int, right:Int, sum:Int):Void {
+		equal(sum, left + right);
+	}
+
 	@:railsTests
 	static function define():Void {
 		setup(() -> {
@@ -31,6 +39,7 @@ class AdapterModelHaxeSpec extends ModelTestCase {
 			assertNoDifference(() -> 1, () -> {
 				truthy(true);
 			});
+			expectSum(1, 2, 3);
 		});
 	}
 }
