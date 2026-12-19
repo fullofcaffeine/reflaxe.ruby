@@ -2,9 +2,10 @@
 
 Status: accepted contract. The bounded inventory, private closed parser,
 no-write compiler dry-run, SQLite database parity gate, digest-bound
-ownership transfer with crash recovery, and the compiler drift stop for
-transferred migrations (see [Compiler drift](#compiler-drift)) are
-implemented.
+ownership transfer with crash recovery, the compiler drift stop for
+transferred migrations, and the no-write rewrite review that checks new
+generated Ruby before the rewrite define accepts it (see
+[Compiler drift](#compiler-drift)) are implemented.
 
 This contract defines how RailsHx can inspect and prepare one Rails-owned
 migration for review, and how one reviewed migration moves to RailsHx
@@ -243,7 +244,9 @@ installs the bundle and makes every failure fatal.
 The fixtures are in `test/fixtures/migration_adoption_sqlite_parity`. The gate
 builds three small Rails applications under
 `test/.generated/migration_adoption_sqlite_parity` and deletes them before each
-run:
+run. The application skeleton, the task runner, and the database reader are
+`MigrationSqliteParity` in `lib/hxruby/generators/migration_sqlite_parity.rb`,
+which the [rewrite review](#rewrite-review) uses too:
 
 | Application | Contents |
 | --- | --- |
@@ -273,6 +276,12 @@ The gate does these steps:
    each one: the baseline, each migration in timestamp order, a second
    `db:migrate`, `db:migrate:redo`, one `db:rollback` for each adopted
    migration, and a last `db:migrate`.
+5. Transfer the tracer in a fourth application, replace its recorded Ruby
+   with the bytes of an earlier compiler (same operations), and run the
+   [rewrite review](#rewrite-review) with the reference bundle. Its database
+   comparison must pass and it must print the define for the current bytes.
+   The same comparison must fail for a candidate with another default. The
+   application does not change.
 
 After each task the gate reads both databases with the `sqlite3` gem, not with
 ActiveRecord. It compares these values:
@@ -555,8 +564,10 @@ To keep the recorded history, restore the bytes:
 
 Put a schema change in a new migration.
 
-To accept new bytes, compile once with the digest that the `RHX2025` error
-reports:
+To accept new bytes, run the [rewrite review](#rewrite-review), then compile
+once with the digest that it prints. It is the digest that the `RHX2025`
+error reports, and the error names the review command when only the
+generated Ruby changed:
 
 ```bash
 haxe build.hxml -D railshx_rewrite_transferred_migration=<generated-ruby-sha256>
@@ -571,11 +582,72 @@ the define. A listed digest that no transferred migration needs gets an
 `RHX2025` warning, so remove the define after the compile and do not keep it
 in a build file.
 
-The define records a decision; it does not prove it. Before you use it,
-review the change of the migration in version control, confirm that the new
-Ruby performs the same operations, and run the migration against a
-disposable database. No command reparses the new Ruby and compares it with
-the recorded operations for an accepted rewrite yet.
+The define records a decision; it does not prove it. The rewrite review
+prints the define only when the new Ruby performs the recorded operations.
+When the file was edited by hand, restore it from version control; the
+review refuses an edited file.
+
+### Rewrite review
+
+```bash
+bin/rails generate hxruby:adopt \
+  --migrations \
+  --from db/migrate/20260824000000_add_status_to_widgets.rb \
+  --review-rewrite
+
+bundle exec rake hxruby:gen:adopt MIGRATIONS=1 REVIEW_REWRITE=1 \
+  FROM=db/migrate/20260824000000_add_status_to_widgets.rb
+```
+
+The review needs the exact Prism gem, as the dry-run does. It writes no file
+in the application. It does these steps, and stops with a non-zero exit at the
+first one that fails:
+
+1. Refuse when a transfer is unfinished, when the file is not a transferred
+   migration (see [Which migrations are transferred](#which-migrations-are-transferred)),
+   or when the file no longer has the digest that the manifest records. Those
+   recorded bytes are the history that databases may have run; without them
+   there is nothing to compare with.
+2. Compile the current `src_haxe/migrations/<Class>.hx` with the compiler of
+   the dry-run in a disposable root, as the transfer did. The source must
+   compile on its own, in package `migrations`, to the same `db/migrate` path.
+3. Read the recorded Ruby and the candidate Ruby with the closed migration
+   parser and compare their normalized operations: the same calls in the same
+   order, with the same tables, columns, defaults, `null` options, and index
+   names. Text that the parser does not keep, such as comments, blank lines,
+   call parentheses, and the order of options, can differ. A candidate outside
+   the grammar (for example a column type outside the catalog) cannot be
+   compared and is refused.
+4. Run the recorded Ruby and the candidate Ruby on two disposable SQLite
+   databases with the machinery of the [SQLite parity gate](#sqlite-parity-gate):
+   a synthesized baseline creates each changed table and the columns that its
+   indexes need, then both sides run the same `bin/rails` tasks (the
+   migration, rows before and after it, a second `db:migrate`,
+   `db:migrate:redo`, `db:rollback`, and `db:migrate` again) and must leave
+   equal schemas, rows, versions, and `db/schema.rb`. This runs with the
+   application bundle (`BUNDLE_GEMFILE`, else the application `Gemfile`)
+   frozen, with `RAILS_ENV=development` and no `DATABASE_URL`, only when that
+   bundle loads Rails, ActiveRecord, and the `sqlite3` gem. Otherwise the
+   report says `parity: skipped` with the reason, and the operations
+   comparison is the only evidence.
+5. Print the report: the digests, parser, catalog, and Haxe identities, the
+   operation result, the parity result, and a line-by-line Ruby diff. The
+   report ends with the exact `define: -D railshx_rewrite_transferred_migration=<sha256>`
+   line only when the operations are equal and the database comparison passed
+   or was skipped. When the operations differ, the report shows the operation
+   difference and the Ruby diff, and the command exits non-zero. When the
+   source compiles to the recorded bytes, the report says that no define is
+   needed.
+
+The review compiles with the defines of the dry-run. When the build of the
+application compiles the migration with other defines, `RHX2025` can report
+another digest than the review. The define then does not match, and the
+compile stops again; review the bytes that the build generates instead.
+
+The review does not prove behavior on PostgreSQL or MySQL, behavior of the
+real schema and data of the application, or the equivalence of operations
+outside the catalog. It inherits the other limits of the
+[SQLite parity gate](#sqlite-parity-gate).
 
 To retire a transferred migration on purpose, for example after you squash
 old migrations into `db/schema.rb`, remove its two manifest entries in a
@@ -626,6 +698,26 @@ real transfer and proves each case:
 - a build without the class stops the compile while `_GeneratedFiles.json`
   lists the migration, and the migration stays.
 
+`npm run test:migration-rewrite-review` proves the rewrite review:
+
+- recorded bytes from an earlier compiler with the same operations: the
+  review prints the define, `RHX2025` reports the same digest and names the
+  review, and a compile with the define writes exactly the candidate;
+- a changed default, an added column, and a removed index: the review shows
+  the operation difference, prints no define, and exits non-zero; a column
+  type outside the catalog is refused as not comparable;
+- a hand-edited or missing migration file, a missing or linked Haxe source,
+  an unfinished transfer, a Rails-owned migration, and a Haxe-authored
+  migration that was never transferred: refused before any compile;
+- the skipped database comparison without a bundle and with a bundle that
+  has no Rails or `sqlite3` gem (Bundler cannot write a lockfile), and a
+  failed comparison, which prints no define;
+- the command-line options and the rake variables.
+
+Each case compares the complete application tree before and after the
+review. `npm run test:migration-adoption-parity` runs the review with the
+real database comparison (see [SQLite parity gate](#sqlite-parity-gate)).
+
 `npm run test:generator-common` proves that `hxruby:clean` keeps a
 transferred migration and removes a Haxe-authored one, and both manifest
 readers run the shared transfer cases (`npm run test:rails-output-ownership`
@@ -639,8 +731,12 @@ SQLite parity gate adds database behavior for its fixtures on one exact Rails
 and `sqlite3` pair. The transfer tests justify one digest-bound, recoverable
 ownership transfer of such a reviewed migration, and the compiler drift
 tests justify that a compile cannot change or drop the transferred migration
-without a digest-bound acceptance. Together they do not prove adapter
-parity, the equivalence of an accepted rewrite, or broad migration adoption.
+without a digest-bound acceptance. The rewrite review justifies that new
+generated Ruby performs the recorded catalog operations, with SQLite behavior
+on a synthesized baseline when the bundle allows it; the define still
+accepts any digest that a person passes. Together they do not prove adapter
+parity, the equivalence of a rewrite on the real schema and data, or broad
+migration adoption.
 
 Public documentation must avoid broad phrases such as "infer migration
 history" or "import Rails migrations." Each future claim must name its exact

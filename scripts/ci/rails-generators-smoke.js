@@ -236,6 +236,16 @@ begin
   recover.destination_root = adopt_root
   recover.adopt_boundaries
   assert(forwarded.include?("--recover"), "adopt generator did not forward recover mode")
+
+  review_rewrite = Hxruby::AdoptGenerator.new([], {
+    "migrations" => true,
+    "from" => "db/migrate/20260824000000_add_status_to_widgets.rb",
+    "review_rewrite" => true
+  })
+  review_rewrite.destination_root = adopt_root
+  review_rewrite.adopt_boundaries
+  assert(forwarded.include?("--review-rewrite"), "adopt generator did not forward review-rewrite mode")
+  assert(forwarded.each_cons(2).include?(["--from", "db/migrate/20260824000000_add_status_to_widgets.rb"]), "adopt generator did not forward the reviewed migration")
 ensure
   FileUtils.remove_entry(temp) if temp && File.exist?(temp)
 end

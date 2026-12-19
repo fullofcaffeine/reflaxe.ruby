@@ -367,6 +367,11 @@ crash, `bin/rails generate hxruby:adopt --migrations --recover` restores the
 Rails-owned files or finishes the transfer; until then, compiles and
 generators stop. See
 [Ownership transfer](railshx-migration-adoption-authority.md#ownership-transfer).
+When a later compile would change the transferred migration (`RHX2025`),
+`--review-rewrite` with the same `--from` checks the new generated Ruby
+without writing and prints the rewrite define only when it performs the
+recorded operations; see
+[Rewrite review](railshx-migration-adoption-authority.md#rewrite-review).
 
 ## Install Into An Existing App
 

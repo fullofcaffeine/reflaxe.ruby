@@ -137,6 +137,19 @@ assert(
   "migration ownership transfer lost its generator owner, or borrowed example evidence"
 );
 
+// The rewrite review of a transferred migration and the SQLite machinery it
+// shares with the parity gate run in that gate with the reference bundle, so
+// the Rails runtime lane owns them next to their generator tests.
+const migrationReview = selectForPaths(manifest, [
+  "lib/hxruby/generators/migration_rewrite_review.rb",
+  "lib/hxruby/generators/migration_sqlite_parity.rb",
+]);
+assert(
+  !migrationReview.fullFallback && ids(migrationReview).has("rails-generators") &&
+    ids(migrationReview).has("rails-runtime") && !ids(migrationReview).has("examples"),
+  "migration rewrite review lost its static or SQLite parity owner, or borrowed example evidence"
+);
+
 const migrationParity = selectForPaths(manifest, [
   "scripts/ci/migration-adoption-sqlite-parity.rb",
   "test/fixtures/migration_adoption_sqlite_parity/migrations/adopted/20260824000000_add_status_to_widgets.rb",

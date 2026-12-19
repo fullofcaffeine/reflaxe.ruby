@@ -162,11 +162,7 @@ module HXRuby
       # normalized operations. The dry-run passes the Haxe it renders; the
       # ownership transfer passes the Haxe it is about to write.
       def compile_verified(candidate, haxe_source)
-        compiled = @compiler.compile(
-          haxe_source: haxe_source,
-          main_source: render_main(candidate),
-          candidate: candidate
-        )
+        compiled = compile_candidate(candidate, haxe_source)
         generated_candidate = parse_generated(compiled.validated_source)
         unless normalized_operations(generated_candidate) == normalized_operations(candidate)
           raise MigrationAdoptionDryRunError,
@@ -174,6 +170,47 @@ module HXRuby
         end
 
         compiled
+      end
+
+      # Compiles `haxe_source` in a disposable root and returns the bounded
+      # generated Ruby at `candidate.source_path`, without a round-trip check.
+      # The rewrite review of a transferred migration compares the operations
+      # itself, because it reports their difference instead of stopping.
+      def compile_candidate(candidate, haxe_source)
+        @compiler.compile(
+          haxe_source: haxe_source,
+          main_source: render_main(candidate),
+          candidate: candidate
+        )
+      end
+
+      # The order, values, and options of the admitted operations, as plain
+      # frozen hashes. Two candidates perform the same catalog operations
+      # exactly when these values are equal.
+      def normalized_operations(candidate)
+        candidate.operations.map do |operation|
+          value = case operation
+          when MigrationAdoptedAddColumn
+            {
+              "kind" => "add_column",
+              "table" => operation.table,
+              "column" => operation.column,
+              "default" => operation.default_value,
+              "nullable" => operation.nullable,
+            }
+          when MigrationAdoptedAddIndex
+            {
+              "kind" => "add_index",
+              "table" => operation.table,
+              "column" => operation.column,
+              "name" => operation.name,
+            }
+          else
+            raise MigrationAdoptionDryRunError,
+              "Migration adoption dry-run cannot normalize the operation #{operation.class}."
+          end
+          value.freeze
+        end.freeze
       end
 
       def render_haxe(candidate)
@@ -253,32 +290,6 @@ module HXRuby
           "}",
           "",
         ].join("\n")
-      end
-
-      def normalized_operations(candidate)
-        candidate.operations.map do |operation|
-          value = case operation
-          when MigrationAdoptedAddColumn
-            {
-              "kind" => "add_column",
-              "table" => operation.table,
-              "column" => operation.column,
-              "default" => operation.default_value,
-              "nullable" => operation.nullable,
-            }
-          when MigrationAdoptedAddIndex
-            {
-              "kind" => "add_index",
-              "table" => operation.table,
-              "column" => operation.column,
-              "name" => operation.name,
-            }
-          else
-            raise MigrationAdoptionDryRunError,
-              "Migration adoption dry-run cannot normalize the operation #{operation.class}."
-          end
-          value.freeze
-        end.freeze
       end
 
       def complete_file_diff(relative_path, original, generated)

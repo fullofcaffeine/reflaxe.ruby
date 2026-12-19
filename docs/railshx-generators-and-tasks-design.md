@@ -491,6 +491,7 @@ bin/rails generate hxruby:adopt --migrations --discover
 bin/rails generate hxruby:adopt --migrations --from db/migrate/20260824000000_add_status_to_widgets.rb --dry-run
 bin/rails generate hxruby:adopt --migrations --from db/migrate/20260824000000_add_status_to_widgets.rb --transfer --candidate ... --source-sha256 ... --haxe-sha256 ... --generated-ruby-sha256 ...
 bin/rails generate hxruby:adopt --migrations --recover
+bin/rails generate hxruby:adopt --migrations --from db/migrate/20260824000000_add_status_to_widgets.rb --review-rewrite
 bin/rails generate hxruby:adopt --template legacy/badge --locals label:String,tone:String
 bin/rails generate hxruby:adopt --service LegacyPriceFormatter --rbs sig/legacy_price_formatter.rbs
 ```
