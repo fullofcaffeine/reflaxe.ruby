@@ -172,10 +172,7 @@ class Main
     put_env = Sys.method(:put_env)
     get_env = Sys.method(:get_env)
     put_env.call("HXRUBY_RUNTIME_PARITY", "set")
-    puts(HXRuby.stringify(((((("env " + (get_env.call("HXRUBY_RUNTIME_PARITY") || "null")) + " ") + (ENV["HXRUBY_RUNTIME_PARITY"] || "null")) + " ") + (begin
-      this1 = Sys.environment()
-      this1.get("HXRUBY_RUNTIME_PARITY")
-    end || "null"))))
+    puts(HXRuby.stringify(((((("env " + (get_env.call("HXRUBY_RUNTIME_PARITY") || "null")) + " ") + (ENV["HXRUBY_RUNTIME_PARITY"] || "null")) + " ") + (Sys.environment().get("HXRUBY_RUNTIME_PARITY") || "null"))))
     puts(HXRuby.stringify(("env missing " + HXRuby.stringify((get_env.call("HXRUBY_RUNTIME_PARITY_MISSING") == nil)))))
     cwd = Sys.method(:get_cwd)
     puts(HXRuby.stringify(((("cwd " + HXRuby.stringify((cwd.call() == Dir.pwd))) + " ") + HXRuby.stringify((cwd.call().length > 0)))))

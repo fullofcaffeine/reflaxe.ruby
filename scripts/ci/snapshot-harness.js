@@ -43,6 +43,17 @@ const cases = [
     files: ["main.rb"],
   },
   {
+    // The locals that the compiler makes in a block body, such as the block
+    // value and keyword carrier of a method-value adapter, take their plain
+    // names once an earlier block that had them has ended, and keep
+    // `__hx<N>` where a plain name is an outer local (RubyLocalNames). The
+    // source is a differential fixture, so the same program is also run
+    // against the Haxe interpreter.
+    name: "block_local_names",
+    sourceRoot: "test/differential/block_local_names",
+    files: ["main.rb"],
+  },
+  {
     // Array and structure switch patterns read each matched element or field
     // straight into its pattern variable, with no `g = pair[0]; a = g` pair,
     // and leave out a read that nothing uses (RubyPatternBindings). The source
@@ -60,6 +71,17 @@ const cases = [
     // against the Haxe interpreter.
     name: "abstract_constructor_carriers",
     sourceRoot: "test/differential/abstract_constructor_carriers",
+    files: ["main.rb"],
+  },
+  {
+    // Inline abstract methods lower with the receiver in place of the
+    // `this1` box when it still runs once and at the same point, also through
+    // the arguments the method binds after it; a method that reads `this`
+    // twice, after other code, in a loop, or in a function keeps the box
+    // (RubyIdentityCarrier). The source is a differential fixture, so the
+    // same program is also run against the Haxe interpreter.
+    name: "abstract_method_receivers",
+    sourceRoot: "test/differential/abstract_method_receivers",
     files: ["main.rb"],
   },
   { name: "enum_adt", files: ["hxruby/core.rb", "hxruby/data_define.rb", "maybe_int.rb", "main.rb", "hx_loader.rb", "run.rb"] },

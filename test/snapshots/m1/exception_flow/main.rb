@@ -28,10 +28,7 @@ class Main
       end
     rescue FlowError => error__hx1
       native_cause = HXRuby.is_of_type(error__hx1.get_previous().get_native(), StandardError)
-      return ((((((((("typed:" + (error__hx1.get_message() || "null")) + ":") + HXRuby.stringify(error__hx1.code)) + ":") + HXRuby.stringify(native_cause)) + ":") + HXRuby.stringify(begin
-        this1 = error__hx1.get_stack()
-        this1.length
-      end)) + ":") + HXRuby.stringify(error__hx1))
+      return ((((((((("typed:" + (error__hx1.get_message() || "null")) + ":") + HXRuby.stringify(error__hx1.code)) + ":") + HXRuby.stringify(native_cause)) + ":") + HXRuby.stringify(error__hx1.get_stack().length)) + ":") + HXRuby.stringify(error__hx1))
     end
     return "missing-typed-error"
   end

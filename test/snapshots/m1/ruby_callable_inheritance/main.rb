@@ -32,14 +32,14 @@ class Main
     puts(HXRuby.stringify(static_block.call(5, ->(value) { ("static-value:" + HXRuby.stringify(value)) })))
     instance_block = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-      callable_block__hx1 = haxe_args.pop()
-      child.visit(*haxe_args, &callable_block__hx1)
+      callable_block = haxe_args.pop()
+      child.visit(*haxe_args, &callable_block)
     end
     puts(HXRuby.stringify(instance_block.call(6, ->(value) { ("instance-value:" + HXRuby.stringify(value)) })))
     interface_block = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-      callable_block__hx2 = haxe_args.pop()
-      api.visit(*haxe_args, &callable_block__hx2)
+      callable_block = haxe_args.pop()
+      api.visit(*haxe_args, &callable_block)
     end
     puts(HXRuby.stringify(interface_block.call(7, ->(value) { ("interface-value:" + HXRuby.stringify(value)) })))
     puts(HXRuby.stringify(child.visit(begin
@@ -56,8 +56,8 @@ class Main
       callable_receiver = WorkerFactory.make()
       ->(*haxe_args) do
         # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-        callable_block__hx3 = haxe_args.pop()
-        callable_receiver.visit(*haxe_args, &callable_block__hx3)
+        callable_block = haxe_args.pop()
+        callable_receiver.visit(*haxe_args, &callable_block)
       end
     end
     puts(HXRuby.stringify(effectful_block.call(8, ->(value) { ("effectful:" + HXRuby.stringify(value)) })))
@@ -66,8 +66,8 @@ class Main
     puts(HXRuby.stringify(native_child.transform!(9) { |value| ("direct-native:" + HXRuby.stringify(value)) }))
     native_value = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-      callable_block__hx4 = haxe_args.pop()
-      native_child.transform!(*haxe_args, &callable_block__hx4)
+      callable_block = haxe_args.pop()
+      native_child.transform!(*haxe_args, &callable_block)
     end
     puts(HXRuby.stringify(native_value.call(10, ->(value) { ("captured-native:" + HXRuby.stringify(value)) })))
     static_keyword = ->(*haxe_args) do
@@ -78,16 +78,16 @@ class Main
     puts(HXRuby.stringify(("static-keyword:" + (static_keyword.call({"prefix" => "one"}) || "null"))))
     optional_block = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-      callable_block__hx5 = ((haxe_args.length() > 1) ? haxe_args.pop() : nil)
-      StaticCallables.optional(*haxe_args, &callable_block__hx5)
+      callable_block = ((haxe_args.length() > 1) ? haxe_args.pop() : nil)
+      StaticCallables.optional(*haxe_args, &callable_block)
     end
     puts(HXRuby.stringify(optional_block.call(11)))
     puts(HXRuby.stringify(optional_block.call(12, ->(value) { ("optional-value:" + HXRuby.stringify(value)) })))
     combined = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-      callable_block__hx6 = haxe_args.pop()
-      keyword_options__hx1 = haxe_args.delete_at(0)
-      StaticCallables.compose(prefix: keyword_options__hx1["prefix"], **(keyword_options__hx1.key?("suffix") ? {suffix: keyword_options__hx1["suffix"]} : {}), &callable_block__hx6)
+      callable_block = haxe_args.pop()
+      keyword_options = haxe_args.delete_at(0)
+      StaticCallables.compose(prefix: keyword_options["prefix"], **(keyword_options.key?("suffix") ? {suffix: keyword_options["suffix"]} : {}), &callable_block)
     end
     puts(HXRuby.stringify(combined.call({"prefix" => "combined"}, ->(value) { ("combined-value:" + (value || "null")) })))
     rest_value = StaticCallables.method(:join)
@@ -97,8 +97,8 @@ class Main
     keyword = KeywordChild.new()
     keyword_value = ->(*haxe_args) do
       # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-      keyword_options__hx2 = haxe_args.delete_at(0)
-      keyword.configure(prefix: keyword_options__hx2["prefix"], **(keyword_options__hx2.key?("suffix") ? {suffix: keyword_options__hx2["suffix"]} : {}))
+      keyword_options = haxe_args.delete_at(0)
+      keyword.configure(prefix: keyword_options["prefix"], **(keyword_options.key?("suffix") ? {suffix: keyword_options["suffix"]} : {}))
     end
     puts(HXRuby.stringify(keyword_value.call({"prefix" => "two", "suffix" => nil})))
     puts(HXRuby.stringify(keyword.describe({"prefix" => "three", "suffix" => "four"})))
@@ -108,8 +108,8 @@ class Main
       callable_receiver__hx1 = ModuleCallableReceiver.new()
       ->(*haxe_args) do
         # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-        callable_block__hx7 = haxe_args.pop()
-        callable_receiver__hx1.module_visit(*haxe_args, &callable_block__hx7)
+        callable_block = haxe_args.pop()
+        callable_receiver__hx1.module_visit(*haxe_args, &callable_block)
       end
     end
     puts(HXRuby.stringify(module_value.call(13, ->(value) { ("module:" + HXRuby.stringify(value)) })))
@@ -118,8 +118,8 @@ class Main
       callable_receiver__hx2 = ConcernCallableReceiver.new()
       ->(*haxe_args) do
         # Adapt this Haxe function value's positional carriers to Ruby keywords and block syntax.
-        callable_block__hx8 = haxe_args.pop()
-        callable_receiver__hx2.concern_visit(*haxe_args, &callable_block__hx8)
+        callable_block = haxe_args.pop()
+        callable_receiver__hx2.concern_visit(*haxe_args, &callable_block)
       end
     end
     puts(HXRuby.stringify(concern_value.call(14, ->(value) { ("concern:" + HXRuby.stringify(value)) })))

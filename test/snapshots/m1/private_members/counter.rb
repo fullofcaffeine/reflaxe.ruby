@@ -38,10 +38,9 @@ class Counter
     g_args = values
     while (g_current < g_args.length)
       value = begin
-        this1 = g_args
         index = g_current
         g_current = (g_current + 1)
-        this1[index]
+        g_args[index]
       end
       total = (total + value)
     end
