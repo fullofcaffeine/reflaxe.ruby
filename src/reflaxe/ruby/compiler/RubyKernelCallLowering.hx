@@ -85,13 +85,18 @@ class RubyKernelCallLowering {
 	/**
 		True when the text of `expr` cannot end in a newline: a literal that does
 		not, a number or Bool (their text has no newline), `Std.string` of such a
-		value, or a `+` whose right side is one. Anything else may end in one.
+		value, a `+` whose right side is one, or a ternary whose two branches are.
+		Parentheses, casts, and a block of one expression (Haxe types a
+		parenthesized ternary inside a ternary as one) are looked through.
+		Anything else may end in one: `this` and `super` print with their
+		`toString`, which can return any text.
 	**/
 	static function endsWithoutNewline(expr:TypedExpr):Bool {
 		return switch (expr.expr) {
 			case TConst(TString(text)): !StringTools.endsWith(text, "\n");
-			case TConst(_): true;
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): endsWithoutNewline(inner);
+			case TConst(TInt(_) | TFloat(_) | TBool(_) | TNull): true;
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null) | TBlock([inner]): endsWithoutNewline(inner);
+			case TIf(_, whenTrue, whenFalse) if (whenFalse != null): endsWithoutNewline(whenTrue) && endsWithoutNewline(whenFalse);
 			case TBinop(OpAdd, _, right): endsWithoutNewline(right);
 			case TCall({expr: TField(_, FStatic(_.toString() => "Std", _.get().name => "string"))}, [inner]): endsWithoutNewline(inner);
 			case _: isNumberOrBool(expr.t);

@@ -4700,7 +4700,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			pos:haxe.macro.Expr.Position):RubyExpr {
 		var effective = RubyCallableHierarchy.resolveAccess(access, pos, functionArgumentTypes(functionType));
 		if (effective == null || !methodValueNeedsCallableAdapter(effective.contract)) {
-			var rubyName = effective == null ? methodFieldValueName(access) : effective.rubyName;
+			var rubyName = RubySpecialCalls.methodValueName(access) ?? (effective == null ? methodFieldValueName(access) : effective.rubyName);
 			return RubyCall(compileExpr(target), "method", [RubySymbol(rubyName)]);
 		}
 		var receiver = compileExpr(target);

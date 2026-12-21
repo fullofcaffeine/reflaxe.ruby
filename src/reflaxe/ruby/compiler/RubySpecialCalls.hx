@@ -192,14 +192,17 @@ private typedef RubySpecialCallEntry = {
 	count itself, and the table never claims a call for it. A call that two
 	rows could claim therefore still goes to the earlier row. The overlaps are:
 
-	- `indexOf` and `lastIndexOf` reach `string` before `array`.
+	- `indexOf`, `lastIndexOf`, and `toString` reach `string` before `array`.
+	  The `string` row claims only a String receiver, so `toString` of an
+	  Array or of an untyped value still reaches `array`.
 	- `get` reaches `actionControllerStore` before `actionControllerParams`.
 	- A static call whose name is also a `Field` key reaches that earlier row
 	  first, which declines it by its own receiver or argument check:
 	  `ProjectionRuntime.pluck` and `Assert.includes` (ActiveRecord relation),
 	  `StringTools.contains`, `Reflect` `copy`, `TurboStreams.remove`, and
-	  `Symbol` `toString` (array), `Request.get`/`delete` (controller stores),
-	  the static mailer `add`, and the static ActiveStorage `attach` family.
+	  `Symbol` `toString` (string, then array), `Request.get`/`delete`
+	  (controller stores), the static mailer `add`, and the static
+	  ActiveStorage `attach` family.
 	- `head(status)` reaches `actionControllerResponse` before any static row.
 	- `named` reaches `actionCableStatic`, then `turboStreams`, then (for
 	  `EventName`) `activeSupportNotifications`.
@@ -243,7 +246,8 @@ class RubySpecialCalls {
 		"split",
 		"substring",
 		"toUpperCase",
-		"toLowerCase"
+		"toLowerCase",
+		"toString"
 	];
 
 	/** The relation and model members that the ActiveRecord relation matcher lowers. **/
@@ -812,6 +816,8 @@ class RubySpecialCalls {
 						RubyCall(host.compileExpr(target), "upcase", []);
 					case "toLowerCase" if (params.length == 0):
 						RubyCall(host.compileExpr(target), "downcase", []);
+					case "toString" if (params.length == 0):
+						RubyCall(host.compileExpr(target), STRING_TO_STRING, []);
 					case _:
 						null;
 				}
@@ -827,6 +833,34 @@ class RubySpecialCalls {
 		return switch info.name {
 			case "fromCharCode" if (params.length == 1):
 				RubyRawExpr("(" + host.printParam(params, 0) + ").chr(Encoding::UTF_8)");
+			case _:
+				null;
+		}
+	}
+
+	/**
+		The Ruby method of Haxe `String.toString`, for a call and for a method
+		value.
+
+		Haxe gives the String itself, and a null receiver fails. Ruby
+		`String#to_str` returns the receiver (the same object), and nil has no
+		`to_str`, so a null receiver raises `NoMethodError`, as every other String
+		method does here. `to_s` would give empty text for nil, and the bare
+		receiver would give nil.
+	**/
+	static inline final STRING_TO_STRING = "to_str";
+
+	/**
+		The Ruby name of a method value that the String lowering renames, or null
+		for every other member. `s.toString` is `s.method(:to_str)`, so its call
+		gives what the call `s.toString()` gives. A method value of an untyped
+		receiver keeps the reflective lowering.
+	**/
+	public static function methodValueName(access:FieldAccess):Null<String> {
+		return switch (access) {
+			case FClosure(owner, fieldRef) if (owner != null && fieldRef.get().name == "toString"):
+				var classType = owner.c.get();
+				fullTypeName(classType.pack, classType.name) == "String" ? STRING_TO_STRING : null;
 			case _:
 				null;
 		}

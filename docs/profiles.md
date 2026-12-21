@@ -268,7 +268,9 @@ differs from Haxe in one edge case. `ruby_first` keeps the Ruby method;
   `Sys.println("a\n")` prints one line break in `ruby_first` and two in
   `portable`. `ruby_first` emits `puts(text)`. `portable` emits `puts(text)`
   only when the compiler can prove that the text does not end in a newline (a
-  literal, a number, a `Bool`), and `print(text, "\n")` otherwise.
+  literal, a number, a `Bool`, `Std.string` of one, a `+` whose right side is
+  one, or `cond ? a : b` whose two branches are), and `print(text, "\n")`
+  otherwise. `this` is not proven: its `toString` can end in a newline.
 - `StringTools.trim`, `ltrim`, and `rtrim`: Haxe removes the characters 9 to 13
   and the space. Ruby `strip`, `lstrip`, and `rstrip` remove NUL too, so
   `StringTools.trim("x\x00")` is `"x"` in `ruby_first` and keeps the NUL in
@@ -512,13 +514,19 @@ profiles prove these `Int` values:
   true for `haxe.Int32`. `/` gives a `Float`.
 - `.length` of a `String` or an `Array`.
 - `Std.int`, `Math.floor`, `Math.ceil`, and `Math.round`.
+- An unchecked `cast` to `Int`, `haxe.Int32`, or `Dynamic` of a proven value,
+  such as the argument of the inline `ruby.Prelude.puts`. A literal there is
+  its text at compile time: `ruby.Prelude.puts(7)` is `puts("7")`.
+- `cond ? a : b` and parentheses whatever their own static type, when each
+  branch is proven: as an argument of `Sys.println`, `cond ? 1 : 2` has the
+  type `Dynamic`.
 - A local whose initial value and each later write are proven, also a write
   in a closure. The counter of `for (i in 0...n)` is such a local when the
   start of the range is proven.
 
 Parameters (an optional one too), fields, array elements, results of Haxe
-functions, and values that come from `Null<Int>` or `Dynamic` are not proven.
-They keep `HXRuby.stringify`.
+functions, values that come from `Null<Int>` or `Dynamic`, a checked cast, and
+an unchecked cast of a `Float` are not proven. They keep `HXRuby.stringify`.
 
 A `String` that the compiler proves to hold a value is its own text.
 `Std.string`, `Sys.print`, `Sys.println`, and `trace` use it as it is:
@@ -539,7 +547,10 @@ the output is the same. Both profiles prove these `String` values:
 
 A `String` that can be null (a parameter, a field, `Null<String>`, an array or
 map read, the result of a Haxe function) keeps `HXRuby.stringify`, so null
-prints `null`. `Std.string` never gives null: a `toString` that returns null
+prints `null`. `s.toString()` on a `String` is Ruby `s.to_str`, which returns
+the same String; a null String raises `NoMethodError`, as every other `String`
+method does, where the interpreter throws. Ruby `to_s` would give empty text
+for nil. A method value `s.toString` is `s.method(:to_str)`. `Std.string` never gives null: a `toString` that returns null
 gives the text `null`, as on the interpreter. The newline rule of
 `Sys.println` does not change (see
 [Text Output And Trimming](#text-output-and-trimming)).
@@ -569,7 +580,8 @@ The differential fixtures `float_to_string`, `area_num_gaps`,
 `std_string_class_instances` check the Haxe text against the interpreter in
 both profiles. `int_text_proof` checks the text of proven and unproven
 `Int` values in both profiles, and `println_string_text` does the same for
-`String` values. `array_join_null_profile` checks the
+`String` values. `string_to_string` checks `String.toString`, also on null.
+`array_join_null_profile` checks the
 `Array.join` difference, and `int_text_extern_profile` checks the extern
 difference.
 

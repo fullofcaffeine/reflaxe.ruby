@@ -212,8 +212,8 @@ const cases = [
     // The text of an Int (docs/profiles.md, "Text Of Values"): Ruby `to_s`
     // where RubyIntegerProof proves an Integer (literals, operators, .length,
     // Std.int and Math rounding, loop counters, locals with closure writes,
-    // core extern calls in ruby_first), HXRuby.stringify for an Int that can
-    // hold null or a Float. The source is the differential fixture, so the
+    // unchecked casts and ternaries of proven values, core extern calls in
+    // ruby_first), HXRuby.stringify for an Int that can hold null or a Float. The source is the differential fixture, so the
     // interpreter checks the same program in both profiles.
     name: "int_text_proof",
     sourceRoot: "test/differential/int_text_proof",
@@ -251,6 +251,16 @@ const cases = [
     sourceRoot: "test/differential/println_string_text",
     defines: ["reflaxe_ruby_profile=portable"],
     files: ["main.rb", "haxe/log.rb"],
+  },
+  {
+    // String.toString: a call is Ruby `String#to_str`, which returns the
+    // receiver and raises NoMethodError for nil as the other String methods
+    // do, and a method value is `method(:to_str)`. An untyped receiver keeps
+    // the Dynamic lowering. The source is the differential fixture, so the
+    // interpreter checks the same program in both profiles.
+    name: "string_to_string",
+    sourceRoot: "test/differential/string_to_string",
+    files: ["main.rb"],
   },
   {
     // Generated shape of the std classes whose behavior test:runtime-parity
