@@ -1,10 +1,12 @@
 package mailers;
 
 import rails.action_mailer.AttachmentValue;
-import rails.action_mailer.MailAddress;
 import rails.action_mailer.MailLayout;
 import rails.action_mailer.MessageDelivery;
 import rails.action_view.Template;
+import rails.active_support.EventName;
+import rails.active_support.Notifications;
+import rails.macros.MailerDsl.*;
 import rails.macros.MailerMacro;
 import views.WelcomeEmailHtmlView;
 import views.WelcomeEmailTextView;
@@ -14,6 +16,11 @@ typedef WelcomeMailerParams = {
 	var email:String;
 	var name:String;
 	var message:String;
+}
+
+/** The payload of the event that `UserMailer.instrumentAction` sends around a mail action. **/
+typedef MailActionPayload = {
+	var action:String;
 }
 
 // Typed ActionMailer fixture.
@@ -37,10 +44,34 @@ typedef WelcomeMailerParams = {
 // are generated as ordinary ERB under `app/views`.
 // Attachments demonstrate both typed paths: a terse string body and Rails'
 // hash/inline attachment form through `AttachmentValue.content(...)`.
+//
+// Lifecycle (haxe_ruby-5ef1.49): `static final lifecycle = { ... }` is the
+// contextual DSL of controllers and jobs. `MailerDsl` checks each declaration
+// at compile time and the compiler erases the field into Rails class macros:
+// - `defaults({...})` takes the typed header options of `MailDefaults`
+//   (`replyTo` lowers to `reply_to`); an unknown key, a value of the wrong
+//   type, or a value that is not known at compile time fails to compile.
+// - `beforeAction(attachTerms)` names a private instance method of this
+//   mailer; a missing, public, static, or argument-taking method fails.
+// - `aroundAction(instrumentAction, {only: [welcomeFromParams]})` takes the
+//   mail action as a `@:rubyBlockArg` block, and `only` names a mail action.
+// IntelliSense: editors complete `defaults`, `beforeAction`, `aroundAction`,
+// the `MailDefaults` keys, and the method and action references.
+// Ruby output: `default from: "team@example.test", reply_to: "..."`,
+// `before_action :attach_terms`, and
+// `around_action :instrument_action, only: [:welcome_from_params]`.
 
 @:railsMailer
 @:railsMailerParams(WelcomeMailerParams)
 class UserMailer extends rails.action_mailer.Base {
+	static final lifecycle = {
+		// Every message starts with these headers; `mail(...)` below sets no
+		// `from` or `replyTo` of its own.
+		defaults({from: "team@example.test", replyTo: "reply@example.test"});
+		beforeAction(attachTerms);
+		aroundAction(instrumentAction, {only: [welcomeFromParams]});
+	};
+
 	// `@:railsMailerParams` generates:
 	// - `withParams(params:WelcomeMailerParams)`, a typed facade for Rails
 	//   `UserMailer.with(...)`;
@@ -55,9 +86,7 @@ class UserMailer extends rails.action_mailer.Base {
 		};
 		MailerMacro.mailMultipart(this, {
 			to: email,
-			from: "team@example.test",
 			cc: ["ops@example.test"],
-			replyTo: MailAddress.one("reply@example.test"),
 			subject: "Welcome to typed RailsHx mail",
 			layout: MailLayout.none()
 		},
@@ -77,14 +106,31 @@ class UserMailer extends rails.action_mailer.Base {
 		};
 		return MailerMacro.mailMultipart(this, {
 			to: email,
-			from: "team@example.test",
 			cc: ["ops@example.test"],
-			replyTo: MailAddress.one("reply@example.test"),
 			subject: "Welcome to typed RailsHx parameterized mail",
 			layout: MailLayout.none()
 		},
 			(Template.of(WelcomeEmailHtmlView) : Template<WelcomeEmailLocals>), locals, (Template.of(WelcomeEmailTextView) : Template<WelcomeEmailLocals>),
 			locals);
+	}
+
+	// `before_action :attach_terms`: Rails runs this private method before each
+	// mail action, so every message carries the file. Setup that would have
+	// gone into a constructor belongs here: Rails creates the mailer object
+	// itself, so constructor code never runs (RHX2029).
+	function attachTerms():Void {
+		attachments().add("terms.txt", "Typed RailsHx mail terms.");
+	}
+
+	/**
+		`around_action :instrument_action`: Rails passes the mail action as the
+		block, and `action()` lowers to the Ruby block call. The event lets a
+		subscriber time the parameterized action (`only: [welcomeFromParams]`).
+	**/
+	@:rubyBlockArg
+	function instrumentAction(action:Void->Void):Void {
+		var event:EventName<MailActionPayload> = EventName.named("mail_action.user_mailer");
+		Notifications.instrument(event, {action: actionName()}, () -> action());
 	}
 
 	// A private helper shared by both actions. The compiler emits it below a

@@ -52,6 +52,7 @@ const requiredServices = [
   "RailsColumnInfo.hx",
   "RailsControllerLifecycle.hx",
   "RailsJobLifecycle.hx",
+  "RailsMailerLifecycle.hx",
   "RailsMailerPreviewArtifacts.hx",
   "RailsMigrationsCompiler.hx",
   "RailsMigrationSafety.hx",

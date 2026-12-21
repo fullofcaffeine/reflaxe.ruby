@@ -11,9 +11,15 @@ mailer params.
   templates. The compiler writes them as ERB.
 - `@:railsMailerParams(WelcomeMailerParams)` generates a typed
   `UserMailer.withParams(...)` for Rails `UserMailer.with(...)`.
+- `static final lifecycle = { defaults({...}); beforeAction(attachTerms);
+  aroundAction(instrumentAction, {only: [welcomeFromParams]}); }` emits
+  Rails' `default from: ..., reply_to: ...`, `before_action`, and
+  `around_action` class macros. The compiler checks that each callback is a
+  private method of the mailer, that `only` names a mail action, and that
+  each `defaults` key is a typed ActionMailer header option.
 - `previews/UserMailerPreview.hx` is a mailer preview.
 
-## The Mistake It Prevents
+## The Mistakes It Prevents
 
 A mail template that reads a local the mailer did not pass.
 
@@ -28,6 +34,17 @@ The compile fails:
 Object requires field productName
 ```
 
+A lifecycle declaration that Rails would get wrong at runtime: a callback
+name with a typo, a public callback (ActionMailer would list it as a mail
+action), an `only:` action that does not exist, or a misspelled header.
+
+Try it: in the `lifecycle` of `UserMailer`, change `replyTo` to `replyToo`.
+The compile fails:
+
+```text
+[RHX2032] defaults has no header option "replyToo".
+```
+
 ## Run It
 
 ```bash
@@ -36,7 +53,9 @@ npm run test:action-mailer
 
 The smoke test compiles the example, checks the generated Ruby, and compiles
 the invalid fixtures in
-`scripts/ci/action-mailer-smoke.js`. Each invalid fixture must fail.
+`scripts/ci/action-mailer-smoke.js`. Each invalid fixture must fail. With
+`REQUIRE_RAILS=1` it also runs the mailer in a small Rails app and checks that
+the defaults apply and the callbacks run.
 
 To see the error yourself, make the edit above. Then use the compile command
 in [`examples/README.md`](../README.md#compile-one-example) with
@@ -64,3 +83,6 @@ The reviewed output is in `test/snapshots/m1/action_mailer`:
   path. `npm run test:examples-compile` and the snapshot test both add the
   `previews` package to the compile.
 - This example does not deliver mail. The Rails runtime tests own that.
+- Delivery callbacks (`before_deliver`), `rescue_from`, and per-message
+  defaults have no typed form yet. See the
+  [ActionMailer guide](../../docs/railshx-action-mailer-guide.md#lifecycle-callbacks-and-defaults).

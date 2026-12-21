@@ -39,8 +39,9 @@ const kinds = {
   },
   mailer: {
     label: "mailer",
-    hook: "Move the code into the mail action",
-    initialHook: "Assign the value in the mail action",
+    // A mailer has typed callbacks since haxe_ruby-5ef1.49: the hint names MailerDsl.
+    hook: "Move the code into a `before_action` callback: a private method that `static final lifecycle = { beforeAction(method); }` names (`import rails.macros.MailerDsl.*`)",
+    initialHook: "Assign the value in a `before_action` callback: a private method that `static final lifecycle = { beforeAction(method); }` names",
     open: (name) => ["@:railsMailer", `class ${name} extends rails.action_mailer.Base {`],
     members: [],
     output: (snake) => `app/mailers/${snake}.rb`,

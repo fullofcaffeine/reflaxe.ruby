@@ -122,9 +122,9 @@ no constructor: a constructor may only call `super` with its own arguments.
 Code in a constructor, or an instance variable with an initial value (which
 Haxe sets in the constructor), would never run, so the compile stops with
 RHX2029; run per-request setup in a `beforeAction` callback instead. Mailers,
-jobs, channels, and ActionCable connections follow the same rule, with the
-mail action, `perform`, `subscribed()`, and `connect()` as the place for
-that code.
+jobs, channels, and ActionCable connections follow the same rule, with a
+mailer `beforeAction` callback (`rails.macros.MailerDsl`), `perform`,
+`subscribed()`, and `connect()` as the place for that code.
 `test/fixtures/rails_namespaces` requests such an action under
 `npm run test:rails-integration`.
 

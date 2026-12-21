@@ -96,6 +96,112 @@ helper, which may take arguments, is not one. Earlier releases emitted every
 method as public (`haxe_ruby-fj0j.41`). `npm run test:action-mailer` checks the
 mailer's action list and the preview list in Rails.
 
+## Lifecycle Callbacks And Defaults
+
+ActionMailer's class macros `default`, `before_action`, `after_action`, and
+`around_action` have a typed form in the contextual lifecycle block that
+controllers and jobs use (`haxe_ruby-5ef1.49`). Haxe class bodies cannot hold
+naked calls, so the declarations go in `static final lifecycle = { ... }`,
+with `import rails.macros.MailerDsl.*`:
+
+```haxe
+import rails.active_support.EventName;
+import rails.active_support.Notifications;
+import rails.macros.MailerDsl.*;
+
+typedef MailActionPayload = {
+	var action:String;
+}
+
+@:railsMailer
+class UserMailer extends rails.action_mailer.Base {
+	static final lifecycle = {
+		defaults({from: "team@example.test", replyTo: "reply@example.test"});
+		beforeAction(attachTerms);
+		aroundAction(instrumentAction, {only: [welcomeFromParams]});
+	};
+
+	// public mail actions welcome(...) and welcomeFromParams() ...
+
+	function attachTerms():Void {
+		attachments().add("terms.txt", "Typed RailsHx mail terms.");
+	}
+
+	@:rubyBlockArg
+	function instrumentAction(action:Void->Void):Void {
+		var event:EventName<MailActionPayload> = EventName.named("mail_action.user_mailer");
+		Notifications.instrument(event, {action: actionName()}, () -> action());
+	}
+}
+```
+
+The compiler erases the field into ordinary Rails class macros:
+
+```ruby
+class UserMailer < ActionMailer::Base
+  default from: "team@example.test", reply_to: "reply@example.test"
+  before_action :attach_terms
+  around_action :instrument_action, only: [:welcome_from_params]
+  ...
+  private
+  def attach_terms()
+    self.attachments()["terms.txt"] = "Typed RailsHx mail terms."
+  end
+  def instrument_action(&action)
+    ...
+    ActiveSupport::Notifications.instrument(event, {action: self.action_name()}) { action.call() }
+  end
+end
+```
+
+`MailerDsl` checks each declaration at compile time:
+
+- A callback names a private instance method of the mailer or of a Haxe
+  superclass. A missing name, a method of another class
+  (`beforeAction(Helpers.setup)`), a static method, a variable, or a public
+  method is an error (`RHX2031`). ActionMailer makes every public instance
+  method a mail action, so a public callback would also be one.
+- `beforeAction` and `afterAction` methods take no arguments, because Rails
+  calls them without any. An `aroundAction` method has `@:rubyBlockArg` and
+  one `Void->Void` argument: Rails passes the mail action as the block, and
+  calling the argument runs it. Without the block the action never runs.
+- `{only: [...]}` and `{except: [...]}` name mail actions, which are the
+  public instance methods of the mailer. A missing or private name is an
+  error (`RHX2031`); Rails would never match it.
+- `defaults({...})` takes the typed header options of
+  `rails.action_mailer.MailDefaults`: `from`, `replyTo`, `to`, `cc`, `bcc`
+  (each a `MailAddress`: a `String` or `Array<String>`), `subject`,
+  `returnPath`, `charset`, `contentType`, `mimeVersion` (`String`), and
+  `partsOrder` (`Array<String>`). Each Haxe key lowers to its Rails option in
+  snake_case (`replyTo` to `reply_to`). An unknown key, a header that two
+  `defaults` declarations set, or a value that is not known at compile time
+  is an error (`RHX2032`); a value of the wrong type is an ordinary Haxe type
+  error. A value is a literal or a `static inline final` constant, because
+  Ruby sets the default once, when it loads the mailer. Pass a value that
+  changes per message to `mail(...)` in the action; a header that
+  `mail(...)` passes wins over the default.
+
+`actionName()` returns Rails' `action_name`, the Ruby name of the mail action
+that is running, so a callback can tell the actions apart.
+
+Rails creates the mailer object for each message itself, so RailsHx emits no
+constructor: constructor code, or an instance variable with an initial value,
+is an error (`RHX2029`) that points at a `beforeAction` callback. A mailer
+without a `lifecycle` field emits what it emitted before.
+
+Not typed yet: the delivery callbacks `before_deliver`, `after_deliver`, and
+`around_deliver`, `rescue_from`, and per-message defaults (a Ruby Proc such as
+`default from: -> { ... }`). An instance variable of a mailer is emitted as a
+public `attr_accessor`, which ActionMailer also lists as a mail action, so
+keep callback state in attachments, headers that `mail(...)` passes, or
+locals rather than in a mailer variable.
+
+`npm run test:action-mailer` compiles a fixture for each rejected
+declaration and, in the Rails runtime lane, checks that Rails applies the
+defaults, runs the callbacks in order, keeps the around callback off the
+action that `only` leaves out, and builds the message inside it. The
+`rails_mailer_lifecycle` snapshot pins every header option.
+
 ## Typed Templates
 
 Mailer templates use the same Rails HHX path as ActionView:
@@ -190,6 +296,9 @@ and runs Rails tests against the real `ActionMailer::Base` behavior:
 - `attachments().add(...)` and `attachments().inlineAttachments().add(...)`
   produce real ActionMailer attachments, including typed content-type metadata.
 - `deliver_now` writes to the Rails test delivery collection.
+- the typed `defaults(...)` headers apply, the `beforeAction` and
+  `aroundAction` callbacks are in the Rails callback chain and run, and
+  `only:` scopes the around callback to its action.
 
 If the generated app bundle is unavailable, the local fast lane prints a staged
 skip so compiler work stays lightweight. `REQUIRE_RAILS=1 npm run

@@ -28,4 +28,14 @@ class Base {
 	public function attachments():Attachments {
 		return cast null;
 	}
+
+	/**
+		The Ruby name of the mail action that is running, such as
+		`welcome_from_params`: Rails' `action_name`. Lifecycle callbacks read it
+		to tell the actions apart, because Rails passes them no arguments.
+	**/
+	@:native("action_name")
+	public function actionName():String {
+		return cast null;
+	}
 }

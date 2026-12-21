@@ -133,7 +133,7 @@
     },
     {
       "id": "action-mailer",
-      "scope": "Typed mailers, parameterized mailers, multipart templates, attachments, previews, delivery, and documented ActiveJob handoff.",
+      "scope": "Typed mailers, parameterized mailers, lifecycle callbacks and header defaults, multipart templates, attachments, previews, delivery, and documented ActiveJob handoff.",
       "claimMarkers": [
         {
           "path": "docs/compatibility-matrix.md",
@@ -143,6 +143,7 @@
       "sourceRoots": [
         "std/rails/action_mailer",
         "std/rails/ActionMailer.hx",
+        "std/rails/macros/MailerDsl.hx",
         "std/rails/macros/MailerMacro.hx",
         "std/rails/macros/RailsViewRoots.hx",
         "examples/action_mailer"
