@@ -265,7 +265,17 @@ jobs:
           haxe -version
 
       - name: Install Playwright Chromium
-        run: ./node_modules/.bin/playwright install --with-deps chromium
+        # The install takes about 40 s. A download that hangs used all 20 minutes
+        # of the job and blocked a release, so each attempt has a limit.
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if timeout --kill-after=10s 4m ./node_modules/.bin/playwright install --with-deps chromium; then
+              exit 0
+            fi
+            echo "::warning::Playwright install attempt ${attempt} of 3 failed or reached its 4-minute limit"
+          done
+          exit 1
 
       - name: Run RailsHx Playwright sentinel
         run: npm run test:todoapp-playwright
