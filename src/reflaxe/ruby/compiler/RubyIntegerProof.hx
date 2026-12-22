@@ -27,6 +27,11 @@ import haxe.macro.TypedExprTools;
 	  `cond ? a : b`, when every operand is proven. Ruby Integer arithmetic
 	  gives an Integer, and so do the `haxe.Int32` wrap, the shift lowering, and
 	  the remainder helper of `portable`;
+	- parentheses, metadata, a block of one expression, or an unchecked cast to
+	  `Int`, `haxe.Int32`, or an untyped type, of a proven value. A ternary and
+	  these wrappers are proven whatever their own static type is, because the
+	  value is that of a branch or of the inner expression: the argument of an
+	  inlined function with a Dynamic parameter is such a cast;
 	- `.length` of a String or an Array;
 	- `Std.int`, `Math.floor`, `Math.ceil`, or `Math.round`, whose Ruby forms
 	  (`to_i`, `floor`, `ceil`) give an Integer for every argument they accept;
@@ -43,7 +48,7 @@ import haxe.macro.TypedExprTools;
 	proven only when its operands are, because Ruby arithmetic on a Float gives
 	a Float. Every other expression is not proven and keeps the helper: a
 	parameter, a field, an array element, the result of a Haxe function, a read
-	of a Dynamic value, and a cast of one of these.
+	of a Dynamic value, a checked cast, and a cast of one of these.
 **/
 class RubyIntegerProof {
 	/** Locals proven to hold an Integer, by the id of their typed variable. **/
@@ -168,8 +173,52 @@ class RubyIntegerProof {
 		}
 	}
 
+	/**
+		The integer literal that `expr` is, also through the wrappers that
+		`keptValue` looks through, or null. `Std.string` of such a literal is its
+		text at compile time, as for a bare literal.
+	**/
+	public static function literal(expr:TypedExpr):Null<Int> {
+		return switch (expr.expr) {
+			case TConst(TInt(value)): value;
+			case _:
+				var inner = keptValue(expr);
+				inner == null ? null : literal(inner);
+		}
+	}
+
+	/**
+		The inner expression whose value `expr` is unchanged, whatever the static
+		type of `expr`: parentheses, metadata, a block of one expression (Haxe
+		types a parenthesized ternary inside a ternary as one), and an unchecked
+		`TCast` to `Int`, `haxe.Int32`, or an untyped type. The argument of an
+		inlined function with a Dynamic parameter, such as `ruby.Prelude.puts(7)`,
+		is such a cast. A checked cast is not looked through, and neither is an
+		unchecked cast to another type, so no other conversion can change the
+		value unseen. The `haxe.Int32` wrap of an Integer is an Integer.
+	**/
+	static function keptValue(expr:TypedExpr):Null<TypedExpr> {
+		return switch (expr.expr) {
+			case TParenthesis(inner) | TMeta(_, inner) | TBlock([inner]): inner;
+			case TCast(inner, null) if (isIntegerType(expr.t) || isUntypedType(expr.t)): inner;
+			case _: null;
+		}
+	}
+
 	/** `assumed` holds the candidates of a proof that is not finished. **/
 	static function holds(expr:TypedExpr, assumed:Null<Map<Int, Bool>>):Bool {
+		var kept = keptValue(expr);
+		if (kept != null) {
+			return holds(kept, assumed);
+		}
+		switch (expr.expr) {
+			// The value is that of one branch, so their proof holds whatever static
+			// type the whole has: as an argument of `Sys.println`, `cond ? 1 : 2`
+			// gets the untyped parameter type.
+			case TIf(_, whenTrue, whenFalse) if (whenFalse != null):
+				return all([whenTrue, whenFalse], assumed);
+			case _:
+		}
 		if (!isIntegerType(expr.t)) {
 			return false;
 		}
@@ -177,13 +226,11 @@ class RubyIntegerProof {
 			case TConst(TInt(_)):
 				true;
 			case TLocal(variable): integerLocals.exists(variable.id) || (assumed?.exists(variable.id) ?? false);
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null) | TUnop(OpNeg | OpNegBits | OpIncrement | OpDecrement, _, inner):
+			case TUnop(OpNeg | OpNegBits | OpIncrement | OpDecrement, _, inner):
 				holds(inner, assumed);
 			// `/` is not here: its Haxe result is a Float.
 			case TBinop(OpAdd | OpSub | OpMult | OpMod | OpAnd | OpOr | OpXor | OpShl | OpShr | OpUShr, left, right):
 				all([left, right], assumed);
-			case TIf(_, whenTrue, whenFalse) if (whenFalse != null):
-				all([whenTrue, whenFalse], assumed);
 			case TField(_, FInstance(owner, _, field)):
 				isLength(owner.get(), field.get().name);
 			case TCall({expr: TField(_, FStatic(owner, field))}, _) if (isIntegerProducer(owner.get(), field.get().name)):
@@ -237,6 +284,11 @@ class RubyIntegerProof {
 			case TType(_, _) | TLazy(_): isPlainInt(Context.follow(type, true));
 			case _: false;
 		}
+	}
+
+	/** Reports the type of an untyped value, also behind typedefs. **/
+	static function isUntypedType(type:Null<Type>):Bool {
+		return type != null && TypeTools.follow(type).match(TDynamic(_));
 	}
 
 	/** Reports `Int` or `haxe.Int32`, also behind typedefs and `Null`. **/

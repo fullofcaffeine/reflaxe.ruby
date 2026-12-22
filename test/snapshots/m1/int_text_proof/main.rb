@@ -12,12 +12,22 @@ class Main
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["arithmetic", "float", "int", "lengthsAndCalls", "literals", "locals", "loops", "main", "nothing", "optional", "unproven", "unset", "wrapped"]}
+    {instance: [], static: ["arithmetic", "casts", "flag", "float", "int", "lengthsAndCalls", "literals", "locals", "loops", "main", "nothing", "optional", "say", "text", "unproven", "unset", "wrapped"]}
   end
   class << self
     attr_accessor :unset
   end
   @unset = nil
+  class << self
+    attr_accessor :flag
+  end
+  @flag = true
+  def self.say(value)
+    puts(HXRuby.stringify(value))
+  end
+  def self.text(value)
+    return HXRuby.stringify(value)
+  end
   def self.int(value)
     return value
   end
@@ -38,6 +48,7 @@ class Main
     Main.loops()
     Main.locals()
     Main.unproven()
+    Main.casts()
   end
   def self.literals()
     puts((((((("42" + " ") + "-5") + " ") + "31") + " ") + ("zero=" + "0")))
@@ -159,5 +170,31 @@ class Main
       end
     end
     puts(((("chosen=" + HXRuby.stringify(chosen)) + " field=") + HXRuby.stringify(2)))
+  end
+  def self.casts()
+    puts("7")
+    puts("-12")
+    puts("16")
+    n = 4
+    puts((n * 2).to_s)
+    value = (Main.flag ? 1 : 2)
+    puts(HXRuby.stringify(value))
+    value__hx1 = ("3" + (n - 9).to_s)
+    puts(HXRuby.stringify(value__hx1))
+    puts((Main.flag ? 10 : 20).to_s)
+    puts(((!Main.flag) ? n : (Main.flag ? (n + 1) : -1)).to_s)
+    big = 2147483647
+    puts(((((big + 1) + 0x80000000) % 0x100000000) - 0x80000000).to_s)
+    puts(((("float " + HXRuby.stringify(2.5)) + " ") + HXRuby.stringify(2.5)))
+    puts(((("bare cast " + HXRuby.stringify(6)) + " ") + HXRuby.stringify(n)))
+    loose = 3.0
+    puts(HXRuby.stringify(loose))
+    value__hx2 = HXRuby.checked_cast(loose, Float_)
+    puts(HXRuby.stringify(value__hx2))
+    maybe = Main.nothing()
+    puts(HXRuby.stringify(maybe))
+    value__hx3 = (Main.flag ? maybe : 1)
+    puts(HXRuby.stringify(value__hx3))
+    puts(HXRuby.stringify((Main.flag ? 1 : 2.5)))
   end
 end

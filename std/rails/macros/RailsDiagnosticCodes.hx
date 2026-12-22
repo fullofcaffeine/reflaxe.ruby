@@ -42,6 +42,8 @@ class RailsDiagnosticCodes {
 	public static inline final MODEL_CONSTRUCTOR_BODY:String = "RHX2028";
 	public static inline final ARTIFACT_CONSTRUCTOR_BODY:String = "RHX2029";
 	public static inline final TEST_HELPER_NAME_CONFLICT:String = "RHX2030";
+	public static inline final MAILER_LIFECYCLE_REFERENCE:String = "RHX2031";
+	public static inline final MAILER_DEFAULT_INVALID:String = "RHX2032";
 	public static inline final ARTIFACT_VARIABLE_PUBLIC_WRITER:String = "RHX2033";
 
 	/** The text that starts a coded message. **/

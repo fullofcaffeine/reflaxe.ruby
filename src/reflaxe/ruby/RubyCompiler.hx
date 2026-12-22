@@ -106,6 +106,7 @@ import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
 import reflaxe.ruby.rails.RailsActionVisibility;
 import reflaxe.ruby.rails.RailsControllerLifecycle;
 import reflaxe.ruby.rails.RailsJobLifecycle;
+import reflaxe.ruby.rails.RailsMailerLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
 import reflaxe.ruby.rails.RailsReservedMethodNames;
 import reflaxe.ruby.rails.RailsColumnInfo;
@@ -1674,10 +1675,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			moduleRequires:RequireRegistry):RubyFile {
 		RailsArtifactConstructors.check(RailsConstructedArtifact.Mailer, funcFields);
 		var hxrubyCallsBefore = hxrubyCallCount;
-		var body:Array<String> = [];
-		body = body.concat(rubyExtensionLines(classType.meta, classType));
+		var body = rubyExtensionLines(classType.meta, classType).concat(RailsMailerLifecycle.lines(classType, varFields));
 		var lateInits = railsArtifactLateInits(classType);
-		body = body.concat(RailsActionVisibility.memberLines(varFields.filter(field -> !hasMeta(field.field.meta, ":rubyExternStub")),
+		body = body.concat(RailsActionVisibility.memberLines(
+			varFields.filter(field -> !RailsMailerLifecycle.isLifecycleField(field) && !hasMeta(field.field.meta, ":rubyExternStub")),
 			field -> compileVarField(field, lateInits), renderStatements, RailsReservedMethodNames.mailerMethods(classType, funcFields),
 			field -> renderStatements([compileMethod(field, classType)]), () -> railsArtifactLateInitLines(classType, lateInits)));
 		if (body.length == 0) {
@@ -4673,7 +4674,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			pos:haxe.macro.Expr.Position):RubyExpr {
 		var effective = RubyCallableHierarchy.resolveAccess(access, pos, functionArgumentTypes(functionType));
 		if (effective == null || !methodValueNeedsCallableAdapter(effective.contract)) {
-			var rubyName = effective == null ? methodFieldValueName(access) : effective.rubyName;
+			var rubyName = RubySpecialCalls.methodValueName(access) ?? (effective == null ? methodFieldValueName(access) : effective.rubyName);
 			return RubyCall(compileExpr(target), "method", [RubySymbol(rubyName)]);
 		}
 		var receiver = compileExpr(target);

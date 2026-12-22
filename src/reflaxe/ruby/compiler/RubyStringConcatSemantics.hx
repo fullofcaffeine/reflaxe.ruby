@@ -62,7 +62,8 @@ class RubyStringConcatSemantics {
 		concatenation that is not a String, and `Sys.print`/`Sys.println`.
 
 		`helper` builds the `HXRuby.stringify` call, which gives the text of any
-		value. The text of `null` and of an integer literal is known here. An
+		value. The text of `null` and of an integer literal (also through an
+		unchecked `TCast`, as `RubyIntegerProof.literal` reads it) is known here. An
 		`Int` that `RubyIntegerProof` proves to hold an Integer is `value.to_s`,
 		because Ruby `Integer#to_s` is its Haxe text. A String that is known to
 		hold a value is its own text: the helper returns a Ruby String unchanged
@@ -70,9 +71,12 @@ class RubyStringConcatSemantics {
 		a String that can be null included, keeps the helper.
 	**/
 	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, helper:RubyExpr->RubyExpr):RubyExpr {
+		var literal = RubyIntegerProof.literal(value);
+		if (literal != null) {
+			return RubyString(Std.string(literal));
+		}
 		return switch (value.expr) {
 			case TConst(TNull): RubyString("null");
-			case TConst(TInt(literal)): RubyString(Std.string(literal));
 			case _ if (RubyIntegerProof.holdsInteger(value)): RubyMember(compile(value), "to_s");
 			case _ if (isPresent(value)): compile(value);
 			case _: helper(compile(value));
@@ -125,7 +129,9 @@ class RubyStringConcatSemantics {
 			// The value is that of the inner expression or of one branch, so their
 			// proof holds whatever static type the whole has: as an argument of
 			// `Sys.println`, `cond ? "a" : "b"` gets the untyped parameter type.
-			case TParenthesis(inner) | TMeta(_, inner):
+			// Haxe types a parenthesized ternary inside a ternary as a block of one
+			// expression.
+			case TParenthesis(inner) | TMeta(_, inner) | TBlock([inner]):
 				return isPresent(inner);
 			// An unchecked `TCast` to String or to an untyped type keeps the value,
 			// as in the argument of the inlined `ruby.Prelude.puts`. A `TCast` to

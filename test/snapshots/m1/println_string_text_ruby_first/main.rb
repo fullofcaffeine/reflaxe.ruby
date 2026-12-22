@@ -119,7 +119,7 @@ class Main
     puts(HXRuby.stringify(value))
     value__hx1 = Main.make(nil)
     puts(HXRuby.stringify(value__hx1))
-    puts(HXRuby.stringify(7))
+    puts("7")
     puts(HXRuby.stringify(2.5))
     puts("cast text")
     puts(HXRuby.stringify(5))

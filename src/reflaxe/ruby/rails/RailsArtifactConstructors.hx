@@ -28,8 +28,9 @@ enum RailsConstructedArtifact {
 	Earlier releases dropped the Haxe constructor body silently, so code
 	written there never ran, and an instance variable kept `nil` instead of
 	its initial value. The error points at the first such statement and names
-	the Rails-native place for the code: a `before_action` callback, the mail
-	action, `perform`, `subscribed()`, or `connect()`.
+	the Rails-native place for the code: a `before_action` callback (a
+	controller or a mailer, haxe_ruby-5ef1.49), `perform`, `subscribed()`, or
+	`connect()`.
 
 	What is not code: the `super` call, and a constructor that only passes its
 	own arguments to `super` (`RubyMethodFields.onlyForwardsToSuper`), which
