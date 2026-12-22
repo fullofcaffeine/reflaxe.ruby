@@ -44,3 +44,10 @@ extern member names: 7 7
 named actions: <function> <function> <function> <function> <function> <function> runs=0
 named calls: account 7 deleted Hi-7 Hello-7 runs=1
 added fields: null 3 marker 7
+untyped struct writes: 5 5 10 struct! filled
+untyped open writes: 5 5 10 open! filled
+untyped plain writes: 5 5 10 plain! filled runs=0
+untyped data writes: raised
+loose writes: struct! plain!
+untyped member name: 7 ruby=7 zip=1000 stray=0
+untyped plain read: <function> <function> runs=0

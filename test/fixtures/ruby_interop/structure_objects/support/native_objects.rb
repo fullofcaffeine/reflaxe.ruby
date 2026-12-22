@@ -2,7 +2,7 @@
 
 # Ruby objects that Ruby code passes to Haxe where Haxe names only a structure.
 module NativeObjects
-  StructUser = Struct.new(:name, :count, :inner)
+  StructUser = Struct.new(:name, :count, :inner, :unset)
   DataUser = Data.define(:name, :count, :inner)
 
   # Defines its members on each object, as OpenStruct does. Ruby 4.0 ships
@@ -73,7 +73,7 @@ module NativeObjects
 
   def struct_user = StructUser.new("struct", 1, StructUser.new("inner struct", 2, nil))
 
-  def open_user = OpenUser.new(name: "open", count: 1, inner: OpenUser.new(name: "inner open"))
+  def open_user = OpenUser.new(name: "open", count: 1, inner: OpenUser.new(name: "inner open"), unset: nil)
 
   def data_user = DataUser.new(name: "data", count: 1, inner: DataUser.new(name: "inner data", count: 2, inner: nil))
 

@@ -1159,6 +1159,92 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal 1, box.instance_variable_get(:@added_later)
   end
 
+  # Ruby code that made a Hash with Symbol keys sees the value that Haxe wrote
+  # under its own key, and the documented String key is always there.
+  def test_a_source_write_updates_both_keys_of_a_field
+    writers = {
+      "write" => ->(hash) { HXRuby.set_field(hash, "title", 2) },
+      "compound write" => ->(hash) { HXRuby.set_field(hash, "title", HXRuby.value_field(hash, "title") + 1) }
+    }
+    writers.each do |label, write|
+      symbols = {title: 1, other: 0}
+      2.times do |index|
+        write.call(symbols)
+        assert_equal symbols[:title], symbols["title"], label
+        assert_equal(label == "write" ? 2 : 2 + index, symbols[:title], label)
+      end
+      assert_equal 0, symbols[:other]
+      refute symbols.key?("other")
+      assert_equal %w[other title], HXRuby.reflect_fields(symbols), label
+
+      strings = {"title" => 1}
+      write.call(strings)
+      assert_equal({"title" => 2}, strings, label)
+      assert_raises(FrozenError, label) { write.call({title: 1}.freeze) }
+    end
+    empty = {title: nil}
+    HXRuby.set_field(empty, "title", 1)
+    assert_equal 1, empty[:title]
+  end
+
+  # The name of a reflective write can come from input, so it never changes a
+  # value that Ruby code keeps under a Symbol.
+  def test_a_reflective_write_changes_the_string_key_only
+    %i[reflect_set_field reflect_set_property].each do |writer|
+      hash = {admin: false}
+      HXRuby.public_send(writer, hash, "admin", true)
+      assert_equal({admin: false, "admin" => true}, hash)
+    end
+  end
+
+  def test_a_new_hash_field_gets_a_string_key
+    %i[set_field reflect_set_field].each do |writer|
+      [{}, {other: 0}, Hash.new { |_hash, _key| flunk "a write ran the default block" }].each do |hash|
+        assert_equal 1, HXRuby.public_send(writer, hash, "title", 1)
+        assert_equal "title", hash.keys.last
+      end
+    end
+    # These bytes have no Symbol.
+    invalid = {}
+    HXRuby.reflect_set_field(invalid, "\xff", 1)
+    assert HXRuby.reflect_delete_field(invalid, "\xff")
+    assert_empty invalid
+  end
+
+  # Input that names a field reaches that name only. An application that
+  # refuses `is_admin` by name stays protected with either kind of key.
+  def test_a_hash_write_never_reaches_another_name
+    hash = {is_admin: false}
+    %w[isAdmin IS_ADMIN is_admin= :is_admin].each { |name| HXRuby.reflect_set_field(hash, name, true) }
+    assert_equal false, hash[:is_admin]
+    assert_equal false, HXRuby.reflect_field(hash, "is_admin")
+    HXRuby.set_field(hash, "isAdmin", true)
+    assert_equal false, hash[:is_admin]
+  end
+
+  def test_a_deleted_field_is_absent_with_either_key_or_both
+    [{"title" => 1}, {title: 1}, {title: 1, "title" => 2}].each do |hash|
+      assert HXRuby.reflect_delete_field(hash, "title")
+      refute HXRuby.reflect_has_field(hash, "title")
+      assert_empty hash
+      refute HXRuby.reflect_delete_field(hash, "title")
+    end
+    assert_raises(FrozenError) { HXRuby.reflect_delete_field({title: 1}.freeze, "title") }
+  end
+
+  def test_a_native_iterator_has_the_haxe_name_of_next
+    iterator = HXRuby.reflect_field([1], "iterator").call
+    assert_equal [true, 1, false], %w[hasNext next hasNext].map { |name| HXRuby.reflect_field(iterator, name).call }
+  end
+
+  def test_a_copy_of_a_symbol_key_hash_is_independent
+    hash = {title: 1}
+    copy = HXRuby.reflect_copy(hash)
+    HXRuby.set_field(copy, "title", 2)
+    assert_equal [1, 2], [hash[:title], copy[:title]]
+    refute hash.key?("title")
+  end
+
   def test_the_table_of_converted_names_is_bounded_and_safe_to_share
     record = TestSnakeRecord.new
     limit = HXRuby::RUBY_METHOD_NAME_LIMIT
