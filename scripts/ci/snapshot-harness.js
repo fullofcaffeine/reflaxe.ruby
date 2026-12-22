@@ -686,6 +686,24 @@ const cases = [
     ],
   },
   {
+    // String and Array members in HHX expressions (haxe_ruby-5ef1.56): a view
+    // prints the Ruby of ordinary code (`upcase`, not `to_upper_case`), and a
+    // member that Ruby has too keeps its direct call (`_direct`). Only views use
+    // the HXRuby helpers here, so the initializer must load them.
+    // scripts/ci/component-smoke.js renders these views in Rails.
+    name: "rails_view_core_members",
+    sourceRoot: "test/fixtures/rails_view_core_members/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/members/_arrays.html.erb",
+      "app/views/members/_direct.html.erb",
+      "app/views/members/_strings.html.erb",
+      "app/views/members/_tag.html.erb",
+      "config/initializers/railshx_haxe_std.rb",
+    ],
+  },
+  {
     name: "rails_routes_dsl",
     defines: ["reflaxe_ruby_rails"],
     files: [

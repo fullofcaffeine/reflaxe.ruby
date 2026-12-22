@@ -1570,13 +1570,13 @@
       "snippet": "RubyRawExpr(\"(\" + operands.print(params[0]) + \").chr(Encoding::UTF_8)\");"
     },
     {
-      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::new::printInlineExpr::e62d3b314f::1",
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::new::printInlineExpr::ba3df78b1e::1",
       "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
       "function": "new",
       "token": "printInlineExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "callOperands = {compile: host.compileExpr, print: expr -> host.printInlineExpr(expr)};"
+      "snippet": "callOperands = {compile: host.compileExpr, print: expr -> host.printInlineExpr(expr), block: host.compileRubyBlockNode};"
     },
     {
       "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::rubyStringToolsHex::RubyRawExpr::0c72db01cc::1",
@@ -1631,6 +1631,42 @@
       "occurrence": 1,
       "category": "print-reembed-debt",
       "snippet": "for (line in RubyASTPrinter.printEmbeddedStatements([part.assignment])) {"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx::coreCall::RubyASTPrinter.printEmbeddedExpr::72e780849f::1",
+      "file": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx",
+      "function": "coreCall",
+      "token": "RubyASTPrinter.printEmbeddedExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "lowered == null ? null : RubyASTPrinter.printEmbeddedExpr(lowered);"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx::printedOperand::RubyRawExpr::38f36ea709::1",
+      "file": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx",
+      "function": "printedOperand",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)): RubyRawExpr(code);"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx::printedOperand::RubyRawExpr::1ecdfda6dd::1",
+      "file": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx",
+      "function": "printedOperand",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "case TBinop(_, _, _) | TUnop(_, _, _) if (isReceiver): RubyRawExpr(\"(\" + code + \")\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx::printedOperand::RubyRawExpr::65ea93e19a::1",
+      "file": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx",
+      "function": "printedOperand",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "case _: RubyRawExpr(code);"
     },
     {
       "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActionCable::RubyRawExpr::ee6515ecbf::1",

@@ -196,13 +196,14 @@ value. Search for `TrustedScript.unchecked`, `SafeUrl.unchecked`,
 
 ### Values Printed Inside `${...}`
 
-`reflaxe.ruby.rails.RailsTemplateExpressionLowering` owns three rules for a
+`reflaxe.ruby.rails.RailsTemplateExpressionLowering` owns the rules for a
 value that the compiler prints inside an ERB tag. None of them adds an escape
 hatch, and the sink rules above read the typed tree first, so they still apply.
 
 | Value | Result |
 | --- | --- |
 | String `+`, such as `"/todos/" + id` | One Ruby interpolated string, `"/todos/#{id}"`. Literal text is quoted as one piece, so `#{`, `#@`, `#$`, and `%>` in a literal stay inert next to a value. At a URL sink the concatenation must still start with a literal scheme or path prefix. |
+| String or Array member, such as `name.toUpperCase()` | The Ruby of ordinary code, `name.upcase()` or `HXRuby.string_substr(name, 1)`. A String result is never `html_safe`, also for an `html_safe` receiver, so ERB escapes it. At a URL sink the call is an arbitrary String expression and is rejected. |
 | `HtmlNode` value as a direct child, such as `${H.javascriptTag("...", [])}` | Lowered as the same node as the HHX tag (`<%= javascript_tag "..." %>`), with the sink rules of that tag. |
 | `HtmlNode`/`HtmlAttr` value in a text or attribute expression | Compile error. It is compile-time markup, and no Ruby constant exists for it. |
 | Static call on an `@:rubyNoEmit` type that has no `@:native` name, or a static call that returns `HtmlNode` | Compile error. The receiver would be a missing constant when Rails renders the template. |

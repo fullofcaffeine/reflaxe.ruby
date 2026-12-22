@@ -471,6 +471,12 @@ for (const negative of [
     what: "a concatenation that starts with user data in href",
   },
   {
+    // `toLowerCase` renders in a view, and its result can still be `javascript:`.
+    main: "InvalidSinkHrefMemberMain",
+    diagnostic: /Rails HHX URL attribute "href" cannot take an arbitrary String expression/,
+    what: "a String member call in href",
+  },
+  {
     // `"/" + "/evil.example"` is `//evil.example`, a URL to another host.
     main: "InvalidSinkHrefSlashPrefixMain",
     diagnostic: /Rails HHX URL attribute "href" joins the literal prefix "\/" directly to a String value, so the value could turn the URL into "\/\/host\/\.\.\.", a protocol-relative URL to another origin .*"\/todos\/" \+ value.*route helper.*SafeUrl\.checked\(\.\.\.\)/,
