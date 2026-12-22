@@ -1,6 +1,7 @@
 package reflaxe.ruby.macros;
 
 #if macro
+import haxe.macro.CompilationServer;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
@@ -22,6 +23,30 @@ class RailsInlineMarkup {
 			return;
 		}
 		Compiler.addGlobalMetadata("", "@:build(reflaxe.ruby.macros.RailsInlineMarkup.build())", true, true, false);
+		retypeViewOfEditorRequest();
+	}
+
+	/** The metadata of `shouldProcessLocalType`, as source text. **/
+	static final MARKUP_METADATA = ~/@:?(railsTemplate|railsDomTargets|rails_hxx_inline_markup)\b/;
+
+	/**
+		Makes a compile server type the view of an editor request again.
+
+		When the server has the file of the request from an earlier compile, Haxe
+		4.3 types only the function at the cursor, from the parsed source. It runs
+		no build macro for that, so the markup is still there and the request
+		fails with "Markup literals must be processed by a macro". A file that the
+		cache does not have goes the normal way. The next compile types the view
+		again, as it does after an edit.
+	**/
+	static function retypeViewOfEditorRequest():Void {
+		var cursor = Compiler.getDisplayPos();
+		if (cursor == null || cursor.pos < 0 || !sys.FileSystem.exists(cursor.file)) {
+			return;
+		}
+		if (MARKUP_METADATA.match(sys.io.File.getContent(cursor.file))) {
+			CompilationServer.invalidateFiles([cursor.file]);
+		}
 	}
 
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
@@ -287,8 +312,10 @@ class RailsInlineMarkup {
 				if (nextValues == values) expr else mk(EArrayDecl(nextValues));
 			case EObjectDecl(fields):
 				var nextFields = mapArray(fields, function(f) {
-					var nextExpr = rewriteExpr(f.expr);
-					return nextExpr == f.expr ? f : {field: f.field, expr: nextExpr, quotes: f.quotes};
+					// Changes the field in place: a new object would lose `name_pos`,
+					// which the compiler reads but `ObjectField` does not declare.
+					f.expr = rewriteExpr(f.expr);
+					return f;
 				});
 				if (nextFields == fields) expr else mk(EObjectDecl(nextFields));
 			case EParenthesis(inner):
@@ -317,22 +344,20 @@ class RailsInlineMarkup {
 			case ESwitch(subject, cases, defaultExpr):
 				var nextSubject = rewriteExpr(subject);
 				var nextCases = mapArray(cases, function(c) {
-					var nextValues = mapArray(c.values, rewriteExpr);
-					var nextGuard = c.guard == null ? null : rewriteExpr(c.guard);
-					var nextExpr = c.expr == null ? null : rewriteExpr(c.expr);
-					return nextValues == c.values && nextGuard == c.guard && nextExpr == c.expr ? c : {
-						values: nextValues,
-						guard: nextGuard,
-						expr: nextExpr
-					};
+					// In place, for the undeclared `pos` (see EObjectDecl).
+					c.values = mapArray(c.values, rewriteExpr);
+					c.guard = rewriteExpr(c.guard);
+					c.expr = rewriteExpr(c.expr);
+					return c;
 				});
 				var nextDefault = defaultExpr == null ? null : rewriteExpr(defaultExpr);
 				if (nextSubject == subject && nextCases == cases && nextDefault == defaultExpr) expr else mk(ESwitch(nextSubject, nextCases, nextDefault));
 			case ETry(body, catches):
 				var nextBody3 = rewriteExpr(body);
 				var nextCatches = mapArray(catches, function(c) {
-					var nextExpr = rewriteExpr(c.expr);
-					return nextExpr == c.expr ? c : {name: c.name, type: c.type, expr: nextExpr};
+					// In place, for the undeclared `name_pos` (see EObjectDecl).
+					c.expr = rewriteExpr(c.expr);
+					return c;
 				});
 				if (nextBody3 == body && nextCatches == catches) expr else mk(ETry(nextBody3, nextCatches));
 			case EFunction(kind, fn):
@@ -357,6 +382,7 @@ class RailsInlineMarkup {
 					var nextExpr = v.expr == null ? null : rewriteExpr(v.expr);
 					return nextExpr == v.expr ? v : {
 						name: v.name,
+						namePos: v.namePos,
 						type: v.type,
 						expr: nextExpr,
 						isFinal: v.isFinal,
@@ -378,11 +404,41 @@ private enum RailsAttrKind {
 
 private typedef RailsParsedAttr = {
 	var name:String;
+	var namePos:Position;
 	var kind:RailsAttrKind;
-	var expr:Expr;
 	var pos:Position;
 }
 
+/** The text between the braces of `${...}`. `end` is the offset after the closing brace. **/
+private typedef RailsCurlyContent = {
+	var text:String;
+	var start:Int;
+	var end:Int;
+
+	/** The cursor of an editor request is in this text and not in a string literal. **/
+	var cursorInCode:Bool;
+}
+
+/**
+	`FunctionArg` with the position of its name. The compiler encodes and decodes
+	`name_pos`, but `haxe.macro.Expr` does not declare it.
+**/
+private typedef RailsPlacedArg = FunctionArg & {
+	var name_pos:Position;
+}
+
+/**
+	Parses one markup literal into the typed `HtmlNode` AST.
+
+	Positions: an editor request marks the first expression, children before
+	parents and in argument order, whose range contains the cursor. A generated
+	expression must therefore never cover an embedded `${...}` expression, unless
+	it is a parent of it. If it does, the request asks about generated code, for
+	example about the identifier `rails` of `rails.action_view.HtmlNode`.
+	So embedded expressions and names keep their exact source range, a generated
+	call covers its whole tag, and `placeCallee` and `mkArray` move the generated
+	parts of the call out of the way.
+**/
 private class RailsMarkupParser {
 	public static function parseRoot(template:String, templatePos:Position):Expr {
 		var parser = new RailsMarkupParser(template, templatePos);
@@ -394,12 +450,34 @@ private class RailsMarkupParser {
 	}
 
 	final src:String;
-	final basePos:Position;
+	final base:{file:String, min:Int, max:Int};
+
+	/** The position of generated code that no source text stands for. No cursor in a function body can be at offset 0. **/
+	final nowhere:Position;
+
+	/** The argument for an optional attribute that the tag does not have. **/
+	final absent:Expr;
+
+	/** The offset of the cursor from the start of `src`, or -1 when this compile is not an editor request for this file. **/
+	final cursor:Int;
+
 	var i:Int = 0;
 
 	function new(src:String, basePos:Position) {
 		this.src = src == null ? "" : src;
-		this.basePos = basePos;
+		base = Context.getPosInfos(basePos);
+		nowhere = Context.makePosition({file: base.file, min: 0, max: 0});
+		absent = {expr: EConst(CIdent("null")), pos: nowhere};
+		var display = Compiler.getDisplayPos();
+		cursor = display != null && isSameFile(display.file, base.file) ? display.pos - base.min : -1;
+	}
+
+	/** The compiler gives the file of the cursor as a full path, and the file of a position as its class path has it. **/
+	static function isSameFile(left:String, right:String):Bool {
+		return left == right
+			|| (sys.FileSystem.exists(left)
+				&& sys.FileSystem.exists(right)
+				&& sys.FileSystem.fullPath(left) == sys.FileSystem.fullPath(right));
 	}
 
 	inline function eof():Bool {
@@ -426,16 +504,47 @@ private class RailsMarkupParser {
 	}
 
 	function makeSubPos(startOffset:Int, endOffset:Int):Position {
-		var info = Context.getPosInfos(basePos);
-		var min = info.min + (startOffset < 0 ? 0 : startOffset);
-		var max = info.min + (endOffset < startOffset ? startOffset : endOffset);
-		if (max > info.max) {
-			max = info.max;
+		var min = base.min + (startOffset < 0 ? 0 : startOffset);
+		var max = base.min + (endOffset < startOffset ? startOffset : endOffset);
+		if (max > base.max) {
+			max = base.max;
 		}
-		if (min > info.max) {
-			min = info.max;
+		if (min > base.max) {
+			min = base.max;
 		}
-		return Context.makePosition({file: info.file, min: min, max: max});
+		return Context.makePosition({file: base.file, min: min, max: max});
+	}
+
+	/** The empty range at the start of `pos`, for generated code that must not cover the source text in `pos`. **/
+	function startOf(pos:Position):Position {
+		var info = Context.getPosInfos(pos);
+		return Context.makePosition({file: info.file, min: info.min, max: info.min});
+	}
+
+	/** The range from the start of `first` to the end of `last`. **/
+	function span(first:Position, last:Position):Position {
+		var start = Context.getPosInfos(first);
+		return Context.makePosition({file: start.file, min: start.min, max: Context.getPosInfos(last).max});
+	}
+
+	/**
+		Moves the generated path of a node, such as
+		`rails.action_view.HtmlNode.LinkTo`, from the whole tag to `at`. With the
+		tag name as `at`, an editor shows the constructor for the tag name.
+	**/
+	function placeCallee(node:Expr, at:Position):Expr {
+		return switch (node.expr) {
+			case ECall(callee, args): {expr: ECall(placePath(callee, at), args), pos: node.pos};
+			case EField(_, _): placePath(node, at);
+			case _: node;
+		}
+	}
+
+	function placePath(path:Expr, at:Position):Expr {
+		return switch (path.expr) {
+			case EField(target, name): {expr: EField(placePath(target, nowhere), name), pos: at};
+			case other: {expr: other, pos: at};
+		}
 	}
 
 	public function failHere(msg:String):Void {
@@ -466,14 +575,18 @@ private class RailsMarkupParser {
 		return src.substr(start, i - start);
 	}
 
-	function readCurlyContent():{text:String, start:Int, end:Int} {
+	function readCurlyContent():RailsCurlyContent {
 		var start = i;
 		var depth = 1;
 		var inSingle = false;
 		var inDouble = false;
 		var escaped = false;
+		var cursorInCode = false;
 		while (!eof()) {
 			var c = ch(i);
+			if (i == cursor && !inSingle && !inDouble) {
+				cursorInCode = true;
+			}
 			if (inSingle || inDouble) {
 				if (!escaped && c == "\\") {
 					escaped = true;
@@ -509,7 +622,12 @@ private class RailsMarkupParser {
 				if (depth == 0) {
 					var end = i;
 					i++;
-					return {text: src.substr(start, end - start), start: start, end: end + 1};
+					return {
+						text: src.substr(start, end - start),
+						start: start,
+						end: end + 1,
+						cursorInCode: cursorInCode
+					};
 				}
 				i++;
 				continue;
@@ -517,7 +635,12 @@ private class RailsMarkupParser {
 			i++;
 		}
 		failHere("Missing closing '}'");
-		return {text: "", start: start, end: start};
+		return {
+			text: "",
+			start: start,
+			end: start,
+			cursorInCode: false
+		};
 	}
 
 	function parseExprInBraces():Expr {
@@ -531,21 +654,41 @@ private class RailsMarkupParser {
 			failHere("Expected ${...} expression");
 		}
 		var balanced = readCurlyContent();
-		var text = StringTools.trim(balanced.text);
+		var text = StringTools.ltrim(balanced.text);
+		var start = balanced.start + balanced.text.length - text.length;
+		text = StringTools.rtrim(text);
 		if (text.length == 0) {
+			if (balanced.cursorInCode) {
+				// The editor marks this expression and completes in its place.
+				return {expr: EConst(CIdent("null")), pos: makeSubPos(balanced.start, balanced.end - 1)};
+			}
 			Context.error("Expected expression", makeSubPos(exprStart, balanced.end));
 		}
-		return Context.parseInlineString(text, makeSubPos(balanced.start, balanced.end));
+		if (completesFieldAt(balanced)) {
+			text = src.substring(start, cursor);
+		}
+		return Context.parseInlineString(text, makeSubPos(start, balanced.end));
 	}
 
-	function parseForHead():{binder:String, items:Expr, pos:Position} {
-		var headStart = i;
+	/**
+		True for a completion request directly after a field access dot in code.
+
+		Haxe then ends the expression at the cursor, also when a field name
+		follows: `locals.|title`. Ordinary code tolerates the tokens that are left
+		over, but the parser for expression strings rejects them ("Unexpected
+		title"), so the caller must drop them.
+	**/
+	function completesFieldAt(content:RailsCurlyContent):Bool {
+		return content.cursorInCode && ch(cursor - 1) == "." && ch(cursor - 2) != "." && Context.getDisplayMode().match(Default);
+	}
+
+	function parseForHead():{binder:String, binderPos:Position, items:Expr} {
 		var head = parseExprInBraces();
 		return switch (head.expr) {
 			case EBinop(OpIn, left, right):
 				switch (left.expr) {
 					case EConst(CIdent(name)):
-						{binder: name, items: right, pos: makeSubPos(headStart, i)};
+						{binder: name, binderPos: left.pos, items: right};
 					default:
 						Context.error("Rails HHX <for>: binder must be an identifier, for example <for ${todo in todos}>", left.pos);
 				}
@@ -554,29 +697,40 @@ private class RailsMarkupParser {
 		}
 	}
 
+	/** An array literal for the attributes or the children of the tag at `pos`. **/
 	function mkArray(exprs:Array<Expr>, pos:Position):Expr {
-		return {expr: EArrayDecl(exprs), pos: pos};
+		return {expr: EArrayDecl(exprs), pos: startOf(pos)};
+	}
+
+	function mkString(value:String, pos:Position):Expr {
+		return {expr: EConst(CString(value, DoubleQuotes)), pos: pos};
 	}
 
 	function mkText(value:String, pos:Position):Expr {
-		return macro @:pos(pos) rails.action_view.HtmlNode.Text($v{value});
+		return placeCallee(macro @:pos(pos) rails.action_view.HtmlNode.Text(${mkString(value, pos)}), startOf(pos));
 	}
 
 	function mkExprText(value:Expr, pos:Position):Expr {
-		return macro @:pos(pos) rails.action_view.HtmlNode.ExprText($value);
+		return placeCallee(macro @:pos(pos) rails.action_view.HtmlNode.ExprText($value), startOf(pos));
 	}
 
 	public function mkFragment(children:Array<Expr>, pos:Position):Expr {
-		return macro @:pos(pos) rails.action_view.HtmlNode.Fragment(${mkArray(children, pos)});
+		return placeCallee(macro @:pos(pos) rails.action_view.HtmlNode.Fragment(${mkArray(children, pos)}), startOf(pos));
 	}
 
-	function mkElement(name:String, attrs:Array<Expr>, children:Array<Expr>, pos:Position):Expr {
-		return macro @:pos(pos) rails.action_view.HtmlNode.Element($v{name}, ${mkArray(attrs, pos)}, ${mkArray(children, pos)});
+	/** One node for `children`: the only child itself, or a fragment that covers exactly the source of the children. **/
+	function mkBranch(children:Array<Expr>, startOffset:Int, endOffset:Int):Expr {
+		return children.length == 1 ? children[0] : mkFragment(children, makeSubPos(startOffset, endOffset));
 	}
 
-	function mkFor(items:Expr, binderName:String, body:Expr, pos:Position):Expr {
-		var arg:FunctionArg = {
+	function mkElement(name:String, namePos:Position, attrs:Array<Expr>, children:Array<Expr>, pos:Position):Expr {
+		return macro @:pos(pos) rails.action_view.HtmlNode.Element(${mkString(name, namePos)}, ${mkArray(attrs, pos)}, ${mkArray(children, pos)});
+	}
+
+	function mkFor(items:Expr, binderName:String, binderPos:Position, body:Expr, pos:Position):Expr {
+		var arg:RailsPlacedArg = {
 			name: binderName,
+			name_pos: binderPos,
 			type: null,
 			opt: false,
 			value: null,
@@ -585,36 +739,30 @@ private class RailsMarkupParser {
 		var fn:Function = {
 			args: [arg],
 			ret: null,
-			expr: {expr: EReturn(body), pos: pos},
+			expr: {expr: EReturn(body), pos: body.pos},
 			params: []
 		};
 		return macro @:pos(pos) rails.action_view.HtmlNode.For($items, ${
-			{expr: EFunction(FArrow, fn), pos: pos}
+			{expr: EFunction(FArrow, fn), pos: span(binderPos, pos)}
 		});
 	}
 
 	function mkIf(cond:Expr, thenNode:Expr, elseNode:Null<Expr>, pos:Position):Expr {
-		return macro @:pos(pos) rails.action_view.HtmlNode.If($cond, $thenNode, ${elseNode == null ? (macro null) : elseNode});
+		return macro @:pos(pos) rails.action_view.HtmlNode.If($cond, $thenNode, ${elseNode == null ? absent : elseNode});
 	}
 
 	function mkAttr(attr:RailsParsedAttr):Expr {
-		return switch (attr.kind) {
+		var pos = attr.pos;
+		var name = mkString(attr.name, attr.namePos);
+		var node = switch (attr.kind) {
 			case Static(value):
-				macro @:pos(attr.pos) rails.action_view.HtmlAttr.Static($v{attr.name}, $v{value});
+				macro @:pos(pos) rails.action_view.HtmlAttr.Static($name, $v{value});
 			case Bool:
-				macro @:pos(attr.pos) rails.action_view.HtmlAttr.Bool($v{attr.name});
+				macro @:pos(pos) rails.action_view.HtmlAttr.Bool($name);
 			case ExprValue(value):
-				macro @:pos(attr.pos) rails.action_view.HtmlAttr.Expr($v{attr.name}, $value);
+				macro @:pos(pos) rails.action_view.HtmlAttr.Expr($name, $value);
 		}
-	}
-
-	function staticAttr(name:String, value:String, pos:Position):RailsParsedAttr {
-		return {
-			name: name,
-			kind: Static(value),
-			expr: macro @:pos(pos) rails.action_view.HtmlAttr.Static($v{name}, $v{value}),
-			pos: pos
-		};
+		return placeCallee(node, startOf(pos));
 	}
 
 	function parseTextNodesUntilTag():Array<Expr> {
@@ -755,30 +903,33 @@ private class RailsMarkupParser {
 			return mkFragment(parseNodesUntilFragmentClose(tagStart), makeSubPos(tagStart, i));
 		}
 		var name = readName();
+		var namePos = makeSubPos(i - name.length, i);
 		if (name == "if") {
 			skipWs();
 			var cond = parseExprInBraces();
 			skipWs();
 			expect(">", "Expected '>' after <if ${...}>");
+			var thenStart = i;
 			var thenNodes = parseNodesUntilStop(() -> startsWith("<else>") || startsWith("</if>"));
-			var elseNodes:Null<Array<Expr>> = null;
+			var thenNode = mkBranch(thenNodes, thenStart, i);
+			var elseNode:Null<Expr> = null;
 			if (startsWith("<else>")) {
 				i += "<else>".length;
-				elseNodes = parseNodesUntilStop(() -> startsWith("</if>"));
+				var elseStart = i;
+				var elseNodes = parseNodesUntilStop(() -> startsWith("</if>"));
+				elseNode = mkBranch(elseNodes, elseStart, i);
 			}
 			expect("</if>", "Expected </if> to close <if>");
-			var thenNode = thenNodes.length == 1 ? thenNodes[0] : mkFragment(thenNodes, makeSubPos(tagStart, i));
-			var elseNode = elseNodes == null ? null : (elseNodes.length == 1 ? elseNodes[0] : mkFragment(elseNodes, makeSubPos(tagStart, i)));
-			return mkIf(cond, thenNode, elseNode, makeSubPos(tagStart, i));
+			return placeCallee(mkIf(cond, thenNode, elseNode, makeSubPos(tagStart, i)), namePos);
 		}
 		if (name == "for") {
 			skipWs();
 			var head = parseForHead();
 			skipWs();
 			expect(">", "Expected '>' after <for ${...}>");
-			var bodyNodes = parseNodesUntil("for");
-			var body = bodyNodes.length == 1 ? bodyNodes[0] : mkFragment(bodyNodes, makeSubPos(tagStart, i));
-			return mkFor(head.items, head.binder, body, makeSubPos(tagStart, i));
+			var bodyStart = i;
+			var body = mkBranch(parseNodesUntil("for"), bodyStart, i);
+			return placeCallee(mkFor(head.items, head.binder, head.binderPos, body, makeSubPos(tagStart, i)), namePos);
 		}
 		var attrs:Array<RailsParsedAttr> = [];
 		var selfClosing = false;
@@ -799,19 +950,20 @@ private class RailsMarkupParser {
 		if (!selfClosing) {
 			children = parseNodesUntil(name);
 		}
-		return lowerTag(name, attrs, children, makeSubPos(tagStart, i));
+		return placeCallee(lowerTag(name, namePos, attrs, children, makeSubPos(tagStart, i)), namePos);
 	}
 
 	function parseAttr():RailsParsedAttr {
 		var attrStart = i;
 		var name = readName();
+		var namePos = makeSubPos(i - name.length, i);
 		skipWs();
 		if (!startsWith("=")) {
 			var pos = makeSubPos(attrStart, i);
 			return {
 				name: name,
+				namePos: namePos,
 				kind: Bool,
-				expr: macro @:pos(pos) rails.action_view.HtmlAttr.Bool($v{name}),
 				pos: pos
 			};
 		}
@@ -832,8 +984,8 @@ private class RailsMarkupParser {
 			var pos2 = makeSubPos(attrStart, i);
 			return {
 				name: name,
+				namePos: namePos,
 				kind: Static(value),
-				expr: macro @:pos(pos2) rails.action_view.HtmlAttr.Static($v{name}, $v{value}),
 				pos: pos2
 			};
 		}
@@ -842,8 +994,8 @@ private class RailsMarkupParser {
 			var pos3 = makeSubPos(attrStart, i);
 			return {
 				name: name,
+				namePos: namePos,
 				kind: ExprValue(expr),
-				expr: macro @:pos(pos3) rails.action_view.HtmlAttr.Expr($v{name}, $expr),
 				pos: pos3
 			};
 		}
@@ -851,7 +1003,7 @@ private class RailsMarkupParser {
 		return null;
 	}
 
-	function lowerTag(name:String, attrs:Array<RailsParsedAttr>, children:Array<Expr>, pos:Position):Expr {
+	function lowerTag(name:String, namePos:Position, attrs:Array<RailsParsedAttr>, children:Array<Expr>, pos:Position):Expr {
 		return switch (name) {
 			case "doctype_html":
 				rejectChildren(name, children, pos);
@@ -1050,7 +1202,7 @@ private class RailsMarkupParser {
 					Context.error('Rails HHX <mail_to> accepts only text/expression children when text=... is omitted.', pos);
 				}
 				var mailAttrs = attrsExcept(attrs, ["email", "text"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.MailTo($email, ${label == null ? (macro null) : label}, ${mkArray(mailAttrs.map(mkAttr), pos)});
+				macro @:pos(pos) rails.action_view.HtmlNode.MailTo($email, ${label == null ? absent : label}, ${mkArray(mailAttrs.map(mkAttr), pos)});
 			case "phone_to":
 				var phone = requireAttrValue(attrs, "phone", pos);
 				var explicitText = attrValue(attrs, "text");
@@ -1059,7 +1211,7 @@ private class RailsMarkupParser {
 					Context.error('Rails HHX <phone_to> accepts only text/expression children when text=... is omitted.', pos);
 				}
 				var phoneAttrs = attrsExcept(attrs, ["phone", "text"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.PhoneTo($phone, ${label == null ? (macro null) : label}, ${mkArray(phoneAttrs.map(mkAttr), pos)});
+				macro @:pos(pos) rails.action_view.HtmlNode.PhoneTo($phone, ${label == null ? absent : label}, ${mkArray(phoneAttrs.map(mkAttr), pos)});
 			case "sms_to":
 				var phone = requireAttrValue(attrs, "phone", pos);
 				var explicitText = attrValue(attrs, "text");
@@ -1068,14 +1220,14 @@ private class RailsMarkupParser {
 					Context.error('Rails HHX <sms_to> accepts only text/expression children when text=... is omitted.', pos);
 				}
 				var smsAttrs = attrsExcept(attrs, ["phone", "text"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.SmsTo($phone, ${label == null ? (macro null) : label}, ${mkArray(smsAttrs.map(mkAttr), pos)});
+				macro @:pos(pos) rails.action_view.HtmlNode.SmsTo($phone, ${label == null ? absent : label}, ${mkArray(smsAttrs.map(mkAttr), pos)});
 			case "pluralize":
 				rejectChildren(name, children, pos);
 				var count = requireAttrValue(attrs, "count", pos);
 				var singular = requireAttrValue(attrs, "singular", pos);
 				var plural = attrValue(attrs, "plural");
 				rejectUnknownAttrs(name, attrs, ["count", "singular", "plural"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.Pluralize($count, $singular, ${plural == null ? (macro null) : plural});
+				macro @:pos(pos) rails.action_view.HtmlNode.Pluralize($count, $singular, ${plural == null ? absent : plural});
 			case "simple_format":
 				rejectChildren(name, children, pos);
 				var text = requireAttrValue(attrs, "text", pos);
@@ -1087,8 +1239,7 @@ private class RailsMarkupParser {
 				var length = attrValue(attrs, "length");
 				var omission = attrValue(attrs, "omission");
 				rejectUnknownAttrs(name, attrs, ["text", "length", "omission"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.Truncate($text, ${length == null ? (macro null) : length},
-					${omission == null ? (macro null) : omission});
+				macro @:pos(pos) rails.action_view.HtmlNode.Truncate($text, ${length == null ? absent : length}, ${omission == null ? absent : omission});
 			case "excerpt":
 				rejectChildren(name, children, pos);
 				var text = requireAttrValue(attrs, "text", pos);
@@ -1096,8 +1247,8 @@ private class RailsMarkupParser {
 				var radius = attrValue(attrs, "radius");
 				var omission = attrValue(attrs, "omission");
 				rejectUnknownAttrs(name, attrs, ["text", "phrase", "radius", "omission"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.Excerpt($text, $phrase, ${radius == null ? (macro null) : radius},
-					${omission == null ? (macro null) : omission});
+				macro @:pos(pos) rails.action_view.HtmlNode.Excerpt($text, $phrase, ${radius == null ? absent : radius},
+					${omission == null ? absent : omission});
 			case "highlight":
 				rejectChildren(name, children, pos);
 				var text = requireAttrValue(attrs, "text", pos);
@@ -1105,24 +1256,23 @@ private class RailsMarkupParser {
 				var highlighter = attrValue(attrs, "highlighter");
 				var sanitize = attrValue(attrs, "sanitize");
 				rejectUnknownAttrs(name, attrs, ["text", "phrase", "highlighter", "sanitize"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.Highlight($text, $phrase, ${highlighter == null ? (macro null) : highlighter},
-					${sanitize == null ? (macro null) : sanitize});
+				macro @:pos(pos) rails.action_view.HtmlNode.Highlight($text, $phrase, ${highlighter == null ? absent : highlighter},
+					${sanitize == null ? absent : sanitize});
 			case "word_wrap":
 				rejectChildren(name, children, pos);
 				var text = requireAttrValue(attrs, "text", pos);
 				var lineWidth = attrValue(attrs, "line_width");
 				var breakSequence = attrValue(attrs, "break_sequence");
 				rejectUnknownAttrs(name, attrs, ["text", "line_width", "break_sequence"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.WordWrap($text, ${lineWidth == null ? (macro null) : lineWidth},
-					${breakSequence == null ? (macro null) : breakSequence});
+				macro @:pos(pos) rails.action_view.HtmlNode.WordWrap($text, ${lineWidth == null ? absent : lineWidth},
+					${breakSequence == null ? absent : breakSequence});
 			case "sanitize":
 				rejectChildren(name, children, pos);
 				var html = requireAttrValue(attrs, "html", pos);
 				var tags = attrValue(attrs, "tags");
 				var attributes = attrValue(attrs, "attributes");
 				rejectUnknownAttrs(name, attrs, ["html", "tags", "attributes"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.Sanitize($html, ${tags == null ? (macro null) : tags},
-					${attributes == null ? (macro null) : attributes});
+				macro @:pos(pos) rails.action_view.HtmlNode.Sanitize($html, ${tags == null ? absent : tags}, ${attributes == null ? absent : attributes});
 			case "sanitize_css":
 				rejectChildren(name, children, pos);
 				var style = requireAttrValue(attrs, "style", pos);
@@ -1145,8 +1295,8 @@ private class RailsMarkupParser {
 				var twoWordsConnector = attrValue(attrs, "two_words_connector");
 				var lastWordConnector = attrValue(attrs, "last_word_connector");
 				rejectUnknownAttrs(name, attrs, ["items", "words_connector", "two_words_connector", "last_word_connector"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.ToSentence($items, ${wordsConnector == null ? (macro null) : wordsConnector},
-					${twoWordsConnector == null ? (macro null) : twoWordsConnector}, ${lastWordConnector == null ? (macro null) : lastWordConnector});
+				macro @:pos(pos) rails.action_view.HtmlNode.ToSentence($items, ${wordsConnector == null ? absent : wordsConnector},
+					${twoWordsConnector == null ? absent : twoWordsConnector}, ${lastWordConnector == null ? absent : lastWordConnector});
 			case "escape_once":
 				rejectChildren(name, children, pos);
 				var html = requireAttrValue(attrs, "html", pos);
@@ -1162,7 +1312,7 @@ private class RailsMarkupParser {
 				var items = requireAttrValue(attrs, "items", pos);
 				var separator = attrValue(attrs, "separator");
 				rejectUnknownAttrs(name, attrs, ["items", "separator"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.SafeJoin($items, ${separator == null ? (macro null) : separator});
+				macro @:pos(pos) rails.action_view.HtmlNode.SafeJoin($items, ${separator == null ? absent : separator});
 			case "token_list":
 				rejectChildren(name, children, pos);
 				var tokens = requireAttrValue(attrs, "tokens", pos);
@@ -1178,62 +1328,62 @@ private class RailsMarkupParser {
 				var values = requireAttrValue(attrs, "values", pos);
 				var cycleName = attrValue(attrs, "name");
 				rejectUnknownAttrs(name, attrs, ["values", "name"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.Cycle($values, ${cycleName == null ? (macro null) : cycleName});
+				macro @:pos(pos) rails.action_view.HtmlNode.Cycle($values, ${cycleName == null ? absent : cycleName});
 			case "current_cycle":
 				rejectChildren(name, children, pos);
 				var cycleName = attrValue(attrs, "name");
 				rejectUnknownAttrs(name, attrs, ["name"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.CurrentCycle(${cycleName == null ? (macro null) : cycleName});
+				macro @:pos(pos) rails.action_view.HtmlNode.CurrentCycle(${cycleName == null ? absent : cycleName});
 			case "reset_cycle":
 				rejectChildren(name, children, pos);
 				var cycleName = attrValue(attrs, "name");
 				rejectUnknownAttrs(name, attrs, ["name"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.ResetCycle(${cycleName == null ? (macro null) : cycleName});
+				macro @:pos(pos) rails.action_view.HtmlNode.ResetCycle(${cycleName == null ? absent : cycleName});
 			case "time_ago_in_words":
 				rejectChildren(name, children, pos);
 				var from = requireAttrValue(attrs, "from", pos);
 				var includeSeconds = attrValue(attrs, "include_seconds");
 				rejectUnknownAttrs(name, attrs, ["from", "include_seconds"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.TimeAgoInWords($from, ${includeSeconds == null ? (macro null) : includeSeconds});
+				macro @:pos(pos) rails.action_view.HtmlNode.TimeAgoInWords($from, ${includeSeconds == null ? absent : includeSeconds});
 			case "distance_of_time_in_words":
 				rejectChildren(name, children, pos);
 				var from = requireAttrValue(attrs, "from", pos);
 				var to = requireAttrValue(attrs, "to", pos);
 				var includeSeconds = attrValue(attrs, "include_seconds");
 				rejectUnknownAttrs(name, attrs, ["from", "to", "include_seconds"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.DistanceOfTimeInWords($from, $to, ${includeSeconds == null ? (macro null) : includeSeconds});
+				macro @:pos(pos) rails.action_view.HtmlNode.DistanceOfTimeInWords($from, $to, ${includeSeconds == null ? absent : includeSeconds});
 			case "time_tag":
 				rejectChildren(name, children, pos);
 				var time = requireAttrValue(attrs, "time", pos);
 				var label = attrValue(attrs, "text");
 				var timeTagAttrs = attrsExcept(attrs, ["time", "text"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.TimeTag($time, ${label == null ? (macro null) : label}, ${mkArray(timeTagAttrs.map(mkAttr), pos)});
+				macro @:pos(pos) rails.action_view.HtmlNode.TimeTag($time, ${label == null ? absent : label}, ${mkArray(timeTagAttrs.map(mkAttr), pos)});
 			case "number_to_currency":
 				rejectChildren(name, children, pos);
 				var number = requireAttrValue(attrs, "number", pos);
 				var unit = attrValue(attrs, "unit");
 				var precision = attrValue(attrs, "precision");
 				rejectUnknownAttrs(name, attrs, ["number", "unit", "precision"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberToCurrency($number, ${unit == null ? (macro null) : unit},
-					${precision == null ? (macro null) : precision});
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberToCurrency($number, ${unit == null ? absent : unit},
+					${precision == null ? absent : precision});
 			case "number_to_percentage":
 				rejectChildren(name, children, pos);
 				var number = requireAttrValue(attrs, "number", pos);
 				var precision = attrValue(attrs, "precision");
 				rejectUnknownAttrs(name, attrs, ["number", "precision"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberToPercentage($number, ${precision == null ? (macro null) : precision});
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberToPercentage($number, ${precision == null ? absent : precision});
 			case "number_to_human":
 				rejectChildren(name, children, pos);
 				var number = requireAttrValue(attrs, "number", pos);
 				var precision = attrValue(attrs, "precision");
 				rejectUnknownAttrs(name, attrs, ["number", "precision"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberToHuman($number, ${precision == null ? (macro null) : precision});
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberToHuman($number, ${precision == null ? absent : precision});
 			case "number_to_human_size":
 				rejectChildren(name, children, pos);
 				var number = requireAttrValue(attrs, "number", pos);
 				var precision = attrValue(attrs, "precision");
 				rejectUnknownAttrs(name, attrs, ["number", "precision"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberToHumanSize($number, ${precision == null ? (macro null) : precision});
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberToHumanSize($number, ${precision == null ? absent : precision});
 			case "number_with_precision":
 				rejectChildren(name, children, pos);
 				var number = requireAttrValue(attrs, "number", pos);
@@ -1250,25 +1400,25 @@ private class RailsMarkupParser {
 					"separator",
 					"strip_insignificant_zeros"
 				], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberWithPrecision($number, ${precision == null ? (macro null) : precision},
-					${significant == null ? (macro null) : significant}, ${delimiter == null ? (macro null) : delimiter},
-					${separator == null ? (macro null) : separator}, ${stripInsignificantZeros == null ? (macro null) : stripInsignificantZeros});
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberWithPrecision($number, ${precision == null ? absent : precision},
+					${significant == null ? absent : significant}, ${delimiter == null ? absent : delimiter}, ${separator == null ? absent : separator},
+					${stripInsignificantZeros == null ? absent : stripInsignificantZeros});
 			case "number_with_delimiter":
 				rejectChildren(name, children, pos);
 				var number = requireAttrValue(attrs, "number", pos);
 				var delimiter = attrValue(attrs, "delimiter");
 				var separator = attrValue(attrs, "separator");
 				rejectUnknownAttrs(name, attrs, ["number", "delimiter", "separator"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberWithDelimiter($number, ${delimiter == null ? (macro null) : delimiter},
-					${separator == null ? (macro null) : separator});
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberWithDelimiter($number, ${delimiter == null ? absent : delimiter},
+					${separator == null ? absent : separator});
 			case "number_to_delimited":
 				rejectChildren(name, children, pos);
 				var number = requireAttrValue(attrs, "number", pos);
 				var delimiter = attrValue(attrs, "delimiter");
 				var separator = attrValue(attrs, "separator");
 				rejectUnknownAttrs(name, attrs, ["number", "delimiter", "separator"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberToDelimited($number, ${delimiter == null ? (macro null) : delimiter},
-					${separator == null ? (macro null) : separator});
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberToDelimited($number, ${delimiter == null ? absent : delimiter},
+					${separator == null ? absent : separator});
 			case "number_to_phone":
 				rejectChildren(name, children, pos);
 				var number = requireAttrValue(attrs, "number", pos);
@@ -1277,9 +1427,8 @@ private class RailsMarkupParser {
 				var extension = attrValue(attrs, "extension");
 				var countryCode = attrValue(attrs, "country_code");
 				rejectUnknownAttrs(name, attrs, ["number", "area_code", "delimiter", "extension", "country_code"], pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberToPhone($number, ${areaCode == null ? (macro null) : areaCode},
-					${delimiter == null ? (macro null) : delimiter}, ${extension == null ? (macro null) : extension},
-					${countryCode == null ? (macro null) : countryCode});
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberToPhone($number, ${areaCode == null ? absent : areaCode},
+					${delimiter == null ? absent : delimiter}, ${extension == null ? absent : extension}, ${countryCode == null ? absent : countryCode});
 			case "button_tag":
 				var buttonAttrs = attrsExcept(attrs, ["text"]);
 				var explicitText = attrValue(attrs, "text");
@@ -1317,105 +1466,104 @@ private class RailsMarkupParser {
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.TextFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.TextFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "search_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.SearchFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.SearchFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "email_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.EmailFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.EmailFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "telephone_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.TelephoneFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.TelephoneFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "url_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.UrlFieldTag($fieldName, ${value == null ? (macro null) : value},
-					${mkArray(fieldAttrs.map(mkAttr), pos)});
+				macro @:pos(pos) rails.action_view.HtmlNode.UrlFieldTag($fieldName, ${value == null ? absent : value}, ${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "number_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.NumberFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.NumberFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "range_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.RangeFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.RangeFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "color_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.ColorFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.ColorFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "date_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.DateFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.DateFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "time_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.TimeFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.TimeFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "datetime_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.DatetimeFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.DatetimeFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "month_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.MonthFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.MonthFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "week_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.WeekFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.WeekFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "password_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.PasswordFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.PasswordFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "hidden_field_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = attrValue(attrs, "value");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.HiddenFieldTag($fieldName, ${value == null ? (macro null) : value},
+				macro @:pos(pos) rails.action_view.HtmlNode.HiddenFieldTag($fieldName, ${value == null ? absent : value},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "file_field_tag":
 				rejectChildren(name, children, pos);
@@ -1435,7 +1583,7 @@ private class RailsMarkupParser {
 					Context.error('Rails HHX <text_area_tag> accepts only text/expression children when content=... or value=... is omitted.', pos);
 					macro null;
 				} else {
-					macro @:pos(pos) rails.action_view.HtmlNode.TextAreaTag($fieldName, ${content == null ? (macro null) : content},
+					macro @:pos(pos) rails.action_view.HtmlNode.TextAreaTag($fieldName, ${content == null ? absent : content},
 						${mkArray(fieldAttrs.map(mkAttr), pos)});
 				}
 			case "check_box_tag":
@@ -1444,15 +1592,15 @@ private class RailsMarkupParser {
 				var value = attrValue(attrs, "value");
 				var checked = attrValue(attrs, "checked");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value", "checked"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.CheckBoxTag($fieldName, ${value == null ? (macro null) : value},
-					${checked == null ? (macro null) : checked}, ${mkArray(fieldAttrs.map(mkAttr), pos)});
+				macro @:pos(pos) rails.action_view.HtmlNode.CheckBoxTag($fieldName, ${value == null ? absent : value}, ${checked == null ? absent : checked},
+					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "radio_button_tag":
 				rejectChildren(name, children, pos);
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = requireAttrValue(attrs, "value", pos);
 				var checked = attrValue(attrs, "checked");
 				var fieldAttrs = attrsExcept(attrs, ["name", "value", "checked"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.RadioButtonTag($fieldName, $value, ${checked == null ? (macro null) : checked},
+				macro @:pos(pos) rails.action_view.HtmlNode.RadioButtonTag($fieldName, $value, ${checked == null ? absent : checked},
 					${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "button_to":
 				var url = requireAttrValue(attrs, "url", pos);
@@ -1528,7 +1676,7 @@ private class RailsMarkupParser {
 				rejectAttrs(name, attrsExcept(attrs, ["name"]), pos);
 				macro @:pos(pos) rails.action_view.HtmlNode.YieldContent($slotName);
 			default:
-				mkElement(name, attrs.map(mkAttr), children, pos);
+				mkElement(name, namePos, attrs.map(mkAttr), children, pos);
 		}
 	}
 
@@ -1644,16 +1792,16 @@ private class RailsMarkupParser {
 					default:
 				}
 			}
-			return macro @:pos(pos) $v{StringTools.trim(out)};
+			return macro @:pos(span(parts[0].pos, parts[parts.length - 1].pos)) $v{StringTools.trim(out)};
 		}
 		// A chain that starts with a String joins text. Without one, Haxe would add
 		// the first two Ints of `${done}${total} items`.
 		var acc:Expr = parts[0];
 		if (parts.length > 1 && !acc.expr.match(EConst(CString(_, _)))) {
-			acc = {expr: EBinop(OpAdd, {expr: EConst(CString("", null)), pos: pos}, acc), pos: pos};
+			acc = {expr: EBinop(OpAdd, {expr: EConst(CString("", null)), pos: startOf(acc.pos)}, acc), pos: acc.pos};
 		}
 		for (part in parts.slice(1)) {
-			acc = {expr: EBinop(OpAdd, acc, part), pos: pos};
+			acc = {expr: EBinop(OpAdd, acc, part), pos: span(acc.pos, part.pos)};
 		}
 		return acc;
 	}
