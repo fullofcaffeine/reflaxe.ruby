@@ -28,7 +28,7 @@ const none = { added: [], changed: [], removed: [] };
 function targets({ serverDeps = [file("controllers/TodosController.hx"), file("shared/TodoHooks.hx")], clientDeps = [file("client/TodoClient.hx"), file("shared/TodoHooks.hx"), `${std}/rails/turbo/Turbo.hx`] } = {}) {
   return [
     { name: "server", roots: [compiler, std, app], trustedRoot: app, dependencies: serverDeps && new Set(serverDeps) },
-    { name: "client", roots: [app, std, "/repo/examples/todoapp_rails/build-client.hxml"], trustedRoot: null, dependencies: clientDeps && new Set(clientDeps) },
+    { name: "client", roots: [app, std, "/repo/examples/todoapp_rails/build-client.hxml"], trustedRoot: app, dependencies: clientDeps && new Set(clientDeps) },
   ];
 }
 
@@ -42,8 +42,9 @@ const cases = [
   ["an added compiler module rebuilds only the server", { ...none, added: [`${compiler}/reflaxe/ruby/New.hx`] }, targets(), ["server"]],
   ["a data file rebuilds every target that watches it", { ...none, changed: [file("data/schema.json")] }, targets(), ["server", "client"]],
   ["the client build file rebuilds only the client", { ...none, changed: ["/repo/examples/todoapp_rails/build-client.hxml"] }, targets(), ["client"]],
-  // The served target's warm dump can miss a compiler macro; the client dump is complete.
-  ["a compiler or std macro rebuilds the served target", { ...none, changed: [`${std}/rails/macros/ModelMacro.hx`] }, targets(), ["server"]],
+  // A warm dump can miss a macro module, so both served targets rebuild for every module of their libraries.
+  ["a std macro rebuilds both", { ...none, changed: [`${std}/rails/macros/ModelMacro.hx`] }, targets(), ["server", "client"]],
+  ["a compiler module rebuilds only the server", { ...none, changed: [`${compiler}/reflaxe/ruby/Old.hx`] }, targets(), ["server"]],
   ["a client std module rebuilds both", { ...none, changed: [`${std}/rails/turbo/Turbo.hx`] }, targets(), ["server", "client"]],
   ["a target with no dependency set rebuilds for every change", { ...none, changed: [file("e2e_haxe/TodoappBrowserSpec.hx")] }, targets({ clientDeps: null }), ["client"]],
 ];

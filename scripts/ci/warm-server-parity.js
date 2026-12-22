@@ -55,6 +55,8 @@
  *           about 50 requires from the loader.
  * - todoapp: `examples/todoapp_rails`; edit a controller body, add and
  *           delete a view.
+ * - client: the Genes client of the todoapp, from its `build-client.hxml`.
+ *           JavaScript modules, source maps and `.d.ts` files.
  *
  * Options:
  *   --define NAME      extra define for every compile (repeatable). With
@@ -110,6 +112,7 @@ for (let index = 0; index < args.length; index += 1) {
 // - defines, classPaths, out: the options of this step only. The next step has
 //   the options of the scenario again.
 // - display: editor requests to send before the compile. See `displayProblems`.
+// - entry: the name of the JavaScript entry file (client scenario only).
 // - run: arguments for `ruby run.rb`, and the expected status and output.
 // - expectError: the pattern of the error that must stop the compile.
 // - expectWarning, expectFiles, expectNoFiles: what a good compile must give.
@@ -194,6 +197,23 @@ const editorRequests = [
   { ...hover("title=${locals.ti|tle}", "String", "locals.title"), server: false },
 ];
 const warmProbeReference = "var warmProbe:Class<views.WarmProbeView> = null;";
+// The client scenario adds a module to the todoapp client. `unused` is code that
+// dead code elimination removes until the client calls it.
+const clientProbe = (name) => `package client;
+
+class ${name} {
+	public static function label():String {
+		return "probe";
+	}
+
+	public static function unused():String {
+		return "called later";
+	}
+}
+`;
+const clientCall = (expression) => `js.Browser.console.log(${expression});`;
+const dynamicImportCall = "genes.Genes.dynamicImport(ClientProbe -> ClientProbe.label());";
+const clientEntry = "_todo_client_tmp.js";
 const scenarios = [
   {
     name: "pure",
@@ -604,6 +624,75 @@ const scenarios = [
       },
     ],
   },
+  {
+    // The browser code of the dogfood app. Genes writes one module for each Haxe
+    // module and keeps marks on the types that a server holds, so a warm
+    // compile skipped every module that was not typed again
+    // (`reflaxe.js.GenesServerPolicy`).
+    name: "client",
+    fixture: join(root, "examples", "todoapp_rails", "src"),
+    skip: ["e2e", "assets"],
+    client: join(root, "examples", "todoapp_rails", "build-client.hxml"),
+    steps: [
+      { label: "first compile", expectFiles: [clientEntry, `${clientEntry}.map`, "client/TodoClient.js", "client/TodoClient.js.map"] },
+      { label: "no edit", sameOutput: true },
+      { label: "edit a function body", edit: (src) => src.insertInto("client/TodoClient.hx", "boot", clientCall('"warm"')) },
+      { label: "undo the edit", edit: (src) => src.replace("client/TodoClient.hx", `\n\t\t${clientCall('"warm"')}`, "") },
+      {
+        label: "make a type error",
+        edit: (src) => src.insertInto("client/TodoClient.hx", "boot", 'var wrong:Int = "text";'),
+        expectError: /TodoClient\.hx:\d+: .*String should be Int/,
+      },
+      { label: "correct the type error", sameOutput: true, edit: (src) => src.replace("client/TodoClient.hx", '\n\t\tvar wrong:Int = "text";', "") },
+      {
+        label: "add a module",
+        edit: (src) => {
+          src.write("client/ClientProbe.hx", clientProbe("ClientProbe"));
+          src.insertInto("client/TodoClient.hx", "boot", clientCall("ClientProbe.label()"));
+        },
+        expectFiles: ["client/ClientProbe.js"],
+      },
+      {
+        // `ClientProbe.hx` does not change, but its module gets a function.
+        label: "call a function that dead code elimination removed",
+        edit: (src) => src.replace("client/TodoClient.hx", clientCall("ClientProbe.label()"), clientCall("ClientProbe.label() + ClientProbe.unused()")),
+      },
+      { label: "edit a module that both targets read", edit: (src) => src.replace("shared/TodoHooks.hx", '"railshx.todo.just_added"', '"railshx.todo.added"') },
+      { label: "add an export", edit: (src) => src.replace("client/ClientProbe.hx", "class ClientProbe", '@:expose("WarmProbe") class ClientProbe') },
+      { label: "remove the export", edit: (src) => src.replace("client/ClientProbe.hx", '@:expose("WarmProbe") ', "") },
+      {
+        label: "rename a type and its module",
+        edit: (src) => {
+          src.remove("client/ClientProbe.hx");
+          src.write("client/RenamedProbe.hx", clientProbe("RenamedProbe"));
+          src.replace("client/TodoClient.hx", clientCall("ClientProbe.label() + ClientProbe.unused()"), clientCall("RenamedProbe.label()"));
+        },
+        expectFiles: ["client/RenamedProbe.js"],
+        expectNoFiles: ["client/ClientProbe.js"],
+      },
+      { label: "write type declarations", defines: ["dts"], expectFiles: ["client/TodoClient.d.ts"] },
+      { label: "edit a function signature with type declarations", defines: ["dts"], edit: (src) => src.replace("client/RenamedProbe.hx", "label()", "label(?suffix:String)") },
+      {
+        label: "delete a module",
+        edit: (src) => {
+          src.remove("client/RenamedProbe.hx");
+          src.replace("client/TodoClient.hx", `\n\t\t${clientCall("RenamedProbe.label()")}`, "");
+        },
+        expectNoFiles: ["client/RenamedProbe.js", "client/TodoClient.d.ts"],
+      },
+      // Genes keeps the extension of the last output file and writes it into the
+      // dynamic imports of the next compile.
+      { label: "change the extension of the entry file", entry: "_todo_client_tmp.mjs", expectFiles: ["client/TodoClient.mjs"] },
+      {
+        label: "add a dynamic import after that",
+        entry: "_todo_client_tmp.mjs",
+        edit: (src) => {
+          src.write("client/ClientProbe.hx", clientProbe("ClientProbe"));
+          src.insertInto("client/TodoClient.hx", "boot", dynamicImportCall);
+        },
+      },
+    ],
+  },
 ];
 
 function railsMain(types) {
@@ -754,6 +843,10 @@ async function runScenario(scenario, { defines, work, report }) {
       const project = projectOf(step.project);
       const warmOut = join(project.dir, step.out ?? project.out);
       step.edit?.(project.editor);
+      if (scenario.client) {
+        // As the todoapp watcher does, because Genes deletes no stale files.
+        rmSync(warmOut, { force: true, recursive: true });
+      }
       const before = readTree(warmOut);
       const problems = [];
       for (const request of step.display ?? []) {
@@ -784,7 +877,7 @@ async function runScenario(scenario, { defines, work, report }) {
         // the middle of the compile. That is a broken run, not a parity
         // difference, so it must not count as one (the negative control
         // expects a difference).
-        requireOutputRoot(`${label}: the warm compile through port ${port} (${describeServer(server)})`, warmOut, warm);
+        requireOutputRoot(`${label}: the warm compile through port ${port} (${describeServer(server)})`, scenario, step, warmOut, warm);
         problems.push(...compareTrees(readTree(warmOut), fresh.tree, "a fresh compile"));
         for (const path of step.expectFiles ?? []) {
           if (!existsSync(join(warmOut, path))) problems.push(`missing ${path}`);
@@ -804,7 +897,7 @@ async function runScenario(scenario, { defines, work, report }) {
       } else {
         // Reflaxe reports a compile that found its output complete. The fresh
         // compile starts without output, so it never does.
-        const upToDate = fresh.status === 0 && compareTrees(before, fresh.tree, "").length === 0;
+        const upToDate = !scenario.client && fresh.status === 0 && compareTrees(before, fresh.tree, "").length === 0;
         const expected = fresh.diagnostics + (upToDate ? "No files updated.\n" : "");
         if (warm.diagnostics !== expected) {
           problems.push(`different diagnostics:\nwarm:\n${warm.diagnostics}\nfresh:\n${expected}`);
@@ -878,7 +971,7 @@ async function freshCompile(scenario, project, step, index, defines) {
     const out = join(project.dir, `cold_${index}`);
     const result = await compile(scenario, project, step, out, [], options);
     if (result.status === 0) {
-      requireOutputRoot(`${scenario.name} ${index}: the fresh compile`, out, result);
+      requireOutputRoot(`${scenario.name} ${index}: the fresh compile`, scenario, step, out, result);
     }
     const tree = readTree(out);
     rmSync(out, { force: true, recursive: true });
@@ -907,9 +1000,10 @@ function checkFreshCompile(label, step, project, fresh) {
 }
 
 // Stops the run when a compile that reported success left no output tree.
-function requireOutputRoot(what, out, result) {
-  if (existsSync(join(out, "_GeneratedFiles.json"))) return;
-  const state = existsSync(out) ? "has no _GeneratedFiles.json" : "does not exist";
+function requireOutputRoot(what, scenario, step, out, result) {
+  const proof = scenario.client ? step.entry ?? clientEntry : "_GeneratedFiles.json";
+  if (existsSync(join(out, proof))) return;
+  const state = existsSync(out) ? `has no ${proof}` : "does not exist";
   throw new Error(
     `${what} exited with ${result.status}, but its output root ${out} ${state}. ` +
       `The compile did not run to the end; no trees were compared.\n${result.stdout}${result.stderr}`,
@@ -927,12 +1021,16 @@ function compileOptions(scenario, step, defines) {
   return {
     defines: [...(scenario.defines ?? []), ...(step.defines ?? []), ...defines],
     classPaths: step.classPaths ?? ["src"],
+    ...(scenario.client ? { entry: step.entry ?? clientEntry } : {}),
   };
 }
 
 function compileArgs(scenario, project, step, out, defines) {
   const options = compileOptions(scenario, step, defines);
   const path = (value) => (scenario.hxml ? relative(project.dir, value) : value);
+  if (scenario.client) {
+    return clientArgs(scenario, project, out, options);
+  }
   return [
     ["-D", `ruby_output=${path(out)}`],
     ["-D", "reflaxe_runtime"],
@@ -948,6 +1046,21 @@ function compileArgs(scenario, project, step, out, defines) {
         ]),
     ["-main", "Main"],
   ];
+}
+
+// The real client build with the source copy and the output directory of this
+// gate, so that a change of `build-client.hxml` is tested here too.
+function clientArgs(scenario, project, out, options) {
+  const lines = readFileSync(scenario.client, "utf8").split("\n").filter((line) => line.trim() !== "" && !line.startsWith("#"));
+  const values = { "-cp": relative(root, project.src), "-js": relative(root, join(out, options.entry)) };
+  for (const flag of Object.keys(values)) {
+    if (lines.filter((line) => line.startsWith(`${flag} `)).length !== 1) throw new Error(`${scenario.client} must have one ${flag} line.`);
+  }
+  const args = lines.map((line) => {
+    const [flag, ...rest] = line.split(" ");
+    return rest.length === 0 ? [flag] : [flag, values[flag] ?? rest.join(" ")];
+  });
+  return [...args, ...options.defines.map((define) => ["-D", define])];
 }
 
 async function compile(scenario, project, step, out, serverArgs, defines, extraArgs = []) {
