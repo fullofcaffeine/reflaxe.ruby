@@ -20,7 +20,7 @@ module Services
     end
     def self.total_from_json(json)
       summary = Haxe::Json.parse(json)
-      return HXRuby.reflect_field(summary, "total")
+      return HXRuby.value_field(summary, "total")
     end
     def self.stock_by_name(names)
       stock = Haxe::Ds::StringMap.new()

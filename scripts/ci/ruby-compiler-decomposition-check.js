@@ -537,7 +537,7 @@ for (const expected of [
   "class RubyPlaceLowering",
   "enum RubyPlace",
   "NativePlace(target:RubyExpr);",
-  "ReflectivePlace(receiver:RubyExpr, field:String);",
+  "ReflectivePlace(receiver:RubyExpr, field:String, reader:RubyRuntimeHelper);",
   "RubyRuntimeHelper.ReflectField",
   "RubyRuntimeHelper.SetField",
   "static function isRepeatable(expr:RubyExpr):Bool",

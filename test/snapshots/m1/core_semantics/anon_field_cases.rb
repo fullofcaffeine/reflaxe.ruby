@@ -22,15 +22,15 @@ class AnonFieldCases
   def self.run()
     point = {"x" => 1, "y" => 2}
     HXRuby.set_field(point, "x", 5)
-    HXRuby.set_field(point, "y", (HXRuby.reflect_field(point, "y") + 1))
-    HXRuby.set_field(point, "x", (HXRuby.reflect_field(point, "x") + 1))
+    HXRuby.set_field(point, "y", (HXRuby.value_field(point, "y") + 1))
+    HXRuby.set_field(point, "x", (HXRuby.value_field(point, "x") + 1))
     old = begin
-      step_previous = HXRuby.reflect_field(point, "y")
+      step_previous = HXRuby.value_field(point, "y")
       HXRuby.set_field(point, "y", (step_previous + 1))
       step_previous
     end
-    now = HXRuby.set_field(point, "y", (HXRuby.reflect_field(point, "y") - 1))
-    puts(((((((("typed structure: x=" + HXRuby.stringify(HXRuby.reflect_field(point, "x"))) + " y=") + HXRuby.stringify(HXRuby.reflect_field(point, "y"))) + " old=") + HXRuby.stringify(old)) + " now=") + HXRuby.stringify(now)))
+    now = HXRuby.set_field(point, "y", (HXRuby.value_field(point, "y") - 1))
+    puts(((((((("typed structure: x=" + HXRuby.stringify(HXRuby.value_field(point, "x"))) + " y=") + HXRuby.stringify(HXRuby.value_field(point, "y"))) + " old=") + HXRuby.stringify(old)) + " now=") + HXRuby.stringify(now)))
     inferred_count = 1
     inferred_count = 2
     assigned = (inferred_count = (inferred_count + 5))
@@ -38,27 +38,27 @@ class AnonFieldCases
     options = {"count" => 1}
     HXRuby.set_field(options, "limit", 5)
     HXRuby.set_field(options, "count", 7)
-    puts(((("optional field: limit=" + HXRuby.stringify(HXRuby.reflect_field(options, "limit"))) + " count=") + HXRuby.stringify(HXRuby.reflect_field(options, "count"))))
+    puts(((("optional field: limit=" + HXRuby.stringify(HXRuby.value_field(options, "limit"))) + " count=") + HXRuby.stringify(HXRuby.value_field(options, "count"))))
     AnonFieldCases.move(point)
     object = PointObject.new()
     AnonFieldCases.move(object)
-    puts(((("through parameter: hash=" + HXRuby.stringify(HXRuby.reflect_field(point, "x"))) + " object=") + HXRuby.stringify(object.x)))
+    puts(((("through parameter: hash=" + HXRuby.stringify(HXRuby.value_field(point, "x"))) + " object=") + HXRuby.stringify(object.x)))
     nested_inner_value = 1
     nested_inner_value = 7
     nested_inner_value = (nested_inner_value + 1)
     points = [{"x" => 1, "y" => 2}]
     HXRuby.set_field(points[0], "x", 8)
     fh = points[0]
-    HXRuby.set_field(fh, "y", (HXRuby.reflect_field(fh, "y") + 1))
-    points.each { |entry| HXRuby.set_field(entry, "x", (HXRuby.reflect_field(entry, "x") + 100)) }
-    puts(((((("nested and indexed: value=" + HXRuby.stringify(nested_inner_value)) + " x=") + HXRuby.stringify(HXRuby.reflect_field(points[0], "x"))) + " y=") + HXRuby.stringify(HXRuby.reflect_field(points[0], "y"))))
+    HXRuby.set_field(fh, "y", (HXRuby.value_field(fh, "y") + 1))
+    points.each { |entry| HXRuby.set_field(entry, "x", (HXRuby.value_field(entry, "x") + 100)) }
+    puts(((((("nested and indexed: value=" + HXRuby.stringify(nested_inner_value)) + " x=") + HXRuby.stringify(HXRuby.value_field(points[0], "x"))) + " y=") + HXRuby.stringify(HXRuby.value_field(points[0], "y"))))
     holder = PointHolder.new()
     HXRuby.set_field(holder.point, "x", 6)
     HXRuby.set_field(holder.options, "limit", 3)
-    puts(((("through object field: x=" + HXRuby.stringify(HXRuby.reflect_field(holder.point, "x"))) + " limit=") + HXRuby.stringify(HXRuby.reflect_field(holder.options, "limit"))))
+    puts(((("through object field: x=" + HXRuby.stringify(HXRuby.value_field(holder.point, "x"))) + " limit=") + HXRuby.stringify(HXRuby.value_field(holder.options, "limit"))))
     old = begin
       fh__hx1 = AnonFieldCases.build()
-      step_previous__hx1 = HXRuby.reflect_field(fh__hx1, "x")
+      step_previous__hx1 = HXRuby.value_field(fh__hx1, "x")
       HXRuby.set_field(fh__hx1, "x", (step_previous__hx1 + 1))
       step_previous__hx1
     end

@@ -12,6 +12,8 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 	not known at compile time. An anonymous structure is a Ruby Hash, but the same
 	static type can also accept a class instance, so both its reads and its writes
 	go through the hxruby field helpers and can never be `receiver.name = v`.
+	`reader` is the helper that reads it, chosen from the static type of the field
+	(RubyReflectiveFieldSemantics.reader).
 	`HashPlace` is a field of a structure that only an object literal can make
 	(RubyStructureFieldAccess decides): the String key of a Ruby Hash, read with
 	`receiver["key"]` and written with `receiver["key"] = v`.
@@ -22,7 +24,7 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 **/
 enum RubyPlace {
 	NativePlace(target:RubyExpr);
-	ReflectivePlace(receiver:RubyExpr, field:String);
+	ReflectivePlace(receiver:RubyExpr, field:String, reader:RubyRuntimeHelper);
 	SendPlace(receiver:RubyExpr, rubyName:String);
 	HashPlace(receiver:RubyExpr, key:String);
 }
@@ -47,13 +49,34 @@ typedef RubyPlaceRuntime = (helper:RubyRuntimeHelper, args:Array<RubyExpr>) -> R
 	those are safe, so `count += 1`-style targets keep their direct Ruby form.
 **/
 class RubyPlaceLowering {
+	/** The helpers that a reflective place can be read with. **/
+	static final READERS = [
+		RubyRuntimeHelper.ReflectField,
+		RubyRuntimeHelper.ValueField,
+		RubyRuntimeHelper.AttributeField
+	];
+
 	/** Reads the current value of a place. **/
 	public static function read(place:RubyPlace, runtime:RubyPlaceRuntime):RubyExpr {
 		return switch (place) {
 			case NativePlace(target): target;
-			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.ReflectField, [receiver, RubyString(field)]);
+			case ReflectivePlace(receiver, field, reader): runtime(reader, [receiver, RubyString(field)]);
 			case SendPlace(receiver, rubyName): RubyCall(receiver, "__send__", [RubySymbol(rubyName)]);
 			case HashPlace(receiver, key): RubyIndex(receiver, RubyString(key));
+		}
+	}
+
+	/**
+		The function value that `place(args)` calls, from the lowered callee.
+
+		A called field is looked up as a member, whatever its declared type is, so
+		`user.name()` on an untyped field of a Ruby object calls its `name` method.
+		The value readers would call the method first and then call its result.
+	**/
+	public static function calledValue(callee:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
+		return switch (callee) {
+			case RubyRuntimeCall(use, args) if (READERS.contains(use.helper)): runtime(RubyRuntimeHelper.ReflectField, args);
+			case _: callee;
 		}
 	}
 
@@ -62,7 +85,7 @@ class RubyPlaceLowering {
 		return switch (place) {
 			case NativePlace(target): RubyAssign(target, value);
 			case HashPlace(receiver, key): RubyAssign(RubyIndex(receiver, RubyString(key)), value);
-			case ReflectivePlace(_, _) | SendPlace(_, _): RubyExprStatement(assignedValue(place, value, runtime));
+			case ReflectivePlace(_, _, _) | SendPlace(_, _): RubyExprStatement(assignedValue(place, value, runtime));
 		}
 	}
 
@@ -70,7 +93,7 @@ class RubyPlaceLowering {
 	public static function assignedValue(place:RubyPlace, value:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
 		return switch (place) {
 			case NativePlace(target): RubyNumericLowering.assignedResult(target, value);
-			case ReflectivePlace(receiver, field): runtime(RubyRuntimeHelper.SetField, [receiver, RubyString(field), value]);
+			case ReflectivePlace(receiver, field, _): runtime(RubyRuntimeHelper.SetField, [receiver, RubyString(field), value]);
 			// The writer of `attr_accessor` returns the stored value.
 			case SendPlace(receiver, rubyName): RubyCall(receiver, "__send__", [RubySymbol(rubyName + "="), value]);
 			// A Ruby index assignment yields the assigned value and evaluates the receiver once.
@@ -109,7 +132,7 @@ class RubyPlaceLowering {
 		var stable = stabilize(place, body, allocate);
 		var isNative = switch (stable) {
 			case NativePlace(_): true;
-			case ReflectivePlace(_, _) | SendPlace(_, _) | HashPlace(_, _): false;
+			case ReflectivePlace(_, _, _) | SendPlace(_, _) | HashPlace(_, _): false;
 		}
 		if (isNative && body.length == 0) {
 			return null;
@@ -179,8 +202,8 @@ class RubyPlaceLowering {
 				NativePlace(RubyMember(bind(receiver, "step_receiver"), name));
 			case NativePlace(_):
 				place;
-			case ReflectivePlace(receiver, field):
-				ReflectivePlace(bind(receiver, "step_receiver"), field);
+			case ReflectivePlace(receiver, field, reader):
+				ReflectivePlace(bind(receiver, "step_receiver"), field, reader);
 			case SendPlace(receiver, rubyName):
 				SendPlace(bind(receiver, "step_receiver"), rubyName);
 			case HashPlace(receiver, key):
@@ -201,7 +224,7 @@ class RubyPlaceLowering {
 			case RubyMember(receiver, _):
 				isRepeatable(receiver);
 			case RubyIndex(receiver, index): isRepeatable(receiver) && isRepeatable(index);
-			case RubyRuntimeCall(use, [receiver, RubyString(_)]) if (use.helper == RubyRuntimeHelper.ReflectField):
+			case RubyRuntimeCall(use, [receiver, RubyString(_)]) if (READERS.contains(use.helper)):
 				isRepeatable(receiver);
 			case _:
 				false;

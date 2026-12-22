@@ -2448,7 +2448,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// Reads and writes of a structure or Dynamic field share this place: a Hash index or the hxruby field
 			// helpers (RubyStructureFieldAccess), never `target.name = v`.
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
-				RubyStructureFieldAccess.place(target, access, compileExpr(target));
+				RubyStructureFieldAccess.place(target, access, compileExpr(target), expr.t);
 			case TField(target, access):
 				RailsActionVisibility.reachVariable(access, RubyPrivateFields.place(access, compileExpr(target), fieldAccessName(access), true), true);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compilePlace(inner);
@@ -5100,7 +5100,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case _: null;
 		}
 		if (functionArgs == null || functionArgs.length == 0 || !RubyCallableShape.isRestType(functionArgs[functionArgs.length - 1].t)) {
-			return RubyCall(compileExpr(callee), "call", [for (param in params) compileExpr(param)]);
+			return RubyCall(RubyPlaceLowering.calledValue(compileExpr(callee), hxrubyCall), "call", [for (param in params) compileExpr(param)]);
 		}
 		var restIndex = functionArgs.length - 1;
 		var args:Array<RubyCallArgument> = [];

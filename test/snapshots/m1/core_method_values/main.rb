@@ -115,7 +115,7 @@ class Main
     entry = key_value_iterator.call()
     while entry.has_next()
       entry__hx1 = entry.next_()
-      puts(((HXRuby.stringify(HXRuby.reflect_field(entry__hx1, "key")) + "=") + HXRuby.stringify(HXRuby.reflect_field(entry__hx1, "value"))))
+      puts(((HXRuby.stringify(HXRuby.value_field(entry__hx1, "key")) + "=") + HXRuby.stringify(HXRuby.value_field(entry__hx1, "value"))))
     end
     puts(HXRuby.stringify(a))
     floats = [1.5, 2.0]
@@ -236,7 +236,7 @@ class Main
       puts((((HXRuby.reflect_field(t, "toString").call() || "null") + " ") + (value.call() || "null")))
     end
     search = "banana"
-    puts(((((((HXRuby.stringify(HXRuby.reflect_field(search, "length")) + " ") + HXRuby.stringify(HXRuby.reflect_field(search, "indexOf").call("an"))) + " ") + HXRuby.stringify(HXRuby.reflect_field(search, "indexOf").call("an", 2))) + " ") + (HXRuby.reflect_field(search, "charAt").call(1) || "null")))
+    puts(((((((HXRuby.stringify(HXRuby.value_field(search, "length")) + " ") + HXRuby.stringify(HXRuby.reflect_field(search, "indexOf").call("an"))) + " ") + HXRuby.stringify(HXRuby.reflect_field(search, "indexOf").call("an", 2))) + " ") + (HXRuby.reflect_field(search, "charAt").call(1) || "null")))
     char_at = HXRuby.reflect_field(search, "charAt")
     puts(HXRuby.stringify(char_at.call(2)))
     list = [1, 2]
@@ -270,7 +270,7 @@ class Main
     puts(((((((((HXRuby.stringify(field.call(point, "x")) + " ") + HXRuby.stringify(has_field.call(point, "x"))) + " ") + HXRuby.stringify(has_field.call(point, "y"))) + " ") + HXRuby.stringify(is_object.call(point))) + " ") + HXRuby.stringify(is_object.call(1))))
     copied = copy.call(point)
     HXRuby.set_field(copied, "x", 2)
-    puts(((HXRuby.stringify(HXRuby.reflect_field(point, "x")) + " ") + HXRuby.stringify(HXRuby.reflect_field(copied, "x"))))
+    puts(((HXRuby.stringify(HXRuby.value_field(point, "x")) + " ") + HXRuby.stringify(HXRuby.value_field(copied, "x"))))
   end
   def self.equality()
     a = [1]
