@@ -702,6 +702,34 @@ const cases = [
     files: ["app/channels/presence_channel.rb"],
   },
   {
+    // The private Haxe instance variables of a channel, a controller, and a
+    // mailer (haxe_ruby-fj0j.43): their accessors are below the Ruby
+    // `private` line, a public variable with a private writer gets
+    // `attr_reader` and a private `attr_writer`, and an access on a receiver
+    // that is not `self` uses `__send__`. The job and the connection keep the
+    // public accessors of earlier releases. The lanes of
+    // scripts/ci/lib/rails-private-state.js run each artifact in Rails.
+    name: "rails_private_state",
+    sourceRoot: "test/fixtures/rails_private_state/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/channels/application_cable/connection.rb",
+      "app/channels/tally_channel.rb",
+      "app/controllers/tally_controller.rb",
+      "app/jobs/tally_job.rb",
+      "app/mailers/tally_mailer.rb",
+    ],
+  },
+  {
+    // The same fixture under the opt-in -D reflaxe_ruby_private_members: the
+    // job and the connection declare the accessors of their private variables
+    // below `private` too (the other artifacts do not change).
+    name: "rails_private_state_private_members",
+    sourceRoot: "test/fixtures/rails_private_state/src_haxe",
+    defines: ["reflaxe_ruby_rails", "reflaxe_ruby_private_members"],
+    files: ["app/channels/application_cable/connection.rb", "app/jobs/tally_job.rb"],
+  },
+  {
     // The typed mailer lifecycle (haxe_ruby-5ef1.49) beyond the canonical
     // example: every MailDefaults header and its Rails name, list values, a
     // constant, afterAction with except, and a callback named with @:native.

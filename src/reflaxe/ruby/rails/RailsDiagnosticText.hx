@@ -186,6 +186,31 @@ class RailsDiagnosticText {
 			+ ", or use a `static inline final` constant.";
 	}
 
+	/**
+		`member` is the Haxe name `Artifact.field` of a public instance variable
+		of a controller, mailer, or channel whose Ruby writer `writer` is public
+		(RHX2033, `RailsActionVisibility`).
+	**/
+	public static function artifactPublicWriter(kind:RailsConstructedArtifact, member:String, writer:String):String {
+		var dispatch = switch (kind) {
+			case Mailer: "ActionMailer runs each public method of a mailer as a mail action, so a call of `" + writer + "` on the mailer class runs it";
+			case Channel: "ActionCable runs each public method of a channel as an action, so a client can perform `"
+				+ writer
+				+ "` and replace the value with its own data";
+			case _: "Rails runs each public method of a controller as an action, so a route that names `" + writer + "` runs it";
+		}
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ARTIFACT_VARIABLE_PUBLIC_WRITER)
+			+ "Instance variable "
+			+ member
+			+ " of a "
+			+ artifactLabel(kind)
+			+ " is public and has the public writer `"
+			+ writer
+			+ "`. "
+			+ dispatch
+			+ ". Declare the variable without `public`, or with `(default, null)`, and its accessor is a private Ruby method.";
+	}
+
 	static function artifactLabel(kind:RailsConstructedArtifact):String {
 		return switch (kind) {
 			case Controller: "controller";

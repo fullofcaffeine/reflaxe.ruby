@@ -31,7 +31,7 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 8794;
+const MAX_ROOT_LINES = 8766;
 const MAX_ROOT_FUNCTIONS = 534;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
@@ -415,7 +415,12 @@ for (const expected of [
   "import reflaxe.ruby.compiler.RubyDynamicMethods;",
   "import reflaxe.ruby.compiler.RubyDynamicMethods.dynamicMethodValueName;",
   "RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
-  "RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access))",
+  // An instance variable read or write: RubyPrivateFields builds the place
+  // (`receiver.name`, RubyReferenceLowering.member) and RailsActionVisibility
+  // turns it into `__send__` for a private accessor of a Rails artifact on
+  // another receiver (haxe_ruby-fj0j.43).
+  "RubyPrivateFields.place(access, compileExpr(target), fieldAccessName(access), false)",
+  "RailsActionVisibility.reachVariable(access, RubyPrivateFields.place(access, compileExpr(target), fieldAccessName(access), true), true)",
   "RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType))",
   "import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;",
   "import reflaxe.ruby.compiler.RubyStringConcatSemantics;",
