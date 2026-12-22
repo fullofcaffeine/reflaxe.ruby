@@ -44,6 +44,10 @@
  *           and `StreamTarget.existing`, then removes its target id and
  *           deletes it: the warm compile must fail like the fresh one, which
  *           needs the file dependency that `RailsViewRoots` registers.
+ * - editor: hover, go to definition, completion, signature help and find
+ *           references at each kind of expression inside HHX markup. Each
+ *           answer must name the user's code, not the nodes that the HHX macro
+ *           generates. Also checks the position of a type error in markup.
  * - projects: two projects with their own `build.hxml` on one server.
  * - rails:  add and delete an `@:railsTemplate` view, a controller and a
  *           model; edit a controller body.
@@ -105,7 +109,7 @@ for (let index = 0; index < args.length; index += 1) {
 // - project: the source copy to use; each name gets its own.
 // - defines, classPaths, out: the options of this step only. The next step has
 //   the options of the scenario again.
-// - display: editor requests to send before the compile.
+// - display: editor requests to send before the compile. See `displayProblems`.
 // - run: arguments for `ruby run.rb`, and the expected status and output.
 // - expectError: the pattern of the error that must stop the compile.
 // - expectWarning, expectFiles, expectNoFiles: what a good compile must give.
@@ -137,6 +141,58 @@ const legacyRefsSource = [
 // An editor buffer that a user has not saved and that does not parse.
 const incompleteCallText = "new Shapes(1, 2).";
 const incompleteCall = (saved) => saved.replace("Sys.println(", `${incompleteCallText}\n\t\tSys.println(`);
+// Editor requests in `editor/views/TripView.hx`. `|` in `at` is the cursor.
+const inTrip = (method, at, expect, covers) => ({ method: `display/${method}`, file: "views/TripView.hx", at, expect, covers });
+const hover = (at, type, covers) => inTrip("hover", at, new RegExp(`"item":\\{.*"type":\\{"kind":"\\w+","args":\\{"path":\\{"typeName":"${type}"`), covers);
+const definition = (at, file, covers) => inTrip("definition", at, new RegExp(`"file":"[^"]*/${file}"`), covers);
+const completion = (at, name) => inTrip("completion", at, new RegExp(`"name":"${name}"`));
+const unsaved = (request, from, to) => ({ ...request, contents: (saved) => replaceOnce(saved, from, to) });
+const editorRequests = [
+  // Ordinary code in the same file shows what an answer must look like.
+  hover("heading = locals.ti|tle;", "String", "locals.title"),
+  definition("anchor(hea|ding,", "TripView.hx", "heading"),
+  completion("heading = locals.|title;", "stops"),
+  // Attribute values, and expressions after characters that take several bytes.
+  hover("title=${loc|als.title}", "TripLocals", "locals"),
+  hover("title=${locals.ti|tle}", "String", "locals.title"),
+  definition("title=${locals.ti|tle}", "TripView.hx", "title"),
+  definition("<section id=${TripText.STO|PS_ID}", "TripText.hx", "STOPS_ID"),
+  hover("🚆 ${locals.ti|tle}", "String", "locals.title"),
+  hover("${ locals.sto|ps.length }", "Array", "locals.stops"),
+  inTrip("references", "title=${locals.ti|tle}", /"line":47\b/),
+  // Calls.
+  definition("${TripText.anc|hor(locals.title, 2)}", "TripText.hx", "anchor"),
+  definition("anchor(locals.ti|tle, 2)}", "TripView.hx", "title"),
+  inTrip("signatureHelp", "anchor(locals.title, |2)}", /"activeParameter":1,.*"name":"level"/),
+  // Control flow: both branches, the loop variable and its uses.
+  hover("<if ${locals.op|en}>", "Bool", "locals.open"),
+  hover("<b>closed</b> <i>${locals.ti|tle.length}", "String", "locals.title"),
+  hover("<for ${st|op in locals.stops}>", "TripStop", "stop"),
+  definition("<for ${stop in locals.sto|ps}>", "TripView.hx", "stops"),
+  definition("data-nights=${st|op.nights}", "TripView.hx", "stop"),
+  definition("${stop.ci|ty}", "TripView.hx", "city"),
+  hover('"long" : locals.ti|tle}', "String", "locals.title"),
+  hover("item -> it|em.city", "TripStop", "item"),
+  // Arguments that the macro gives in another order than the source.
+  hover("(${locals.sto|ps.length})</link_to>", "Array", "locals.stops"),
+  definition("Template.of(City|View)", "CityView.hx", "CityView"),
+  hover("{city: locals.ti|tle}} />", "String", "locals.title"),
+  definition("RailsComponent.of(Stop|View", "StopView.hx", "StopView"),
+  hover("Slot.content()}}>${locals.ti|tle}", "String", "locals.title"),
+  // A tag name stands for the constructor that the tag compiles to.
+  definition("<lin|k_to url", "HtmlNode.hx", "LinkTo"),
+  // Completion directly before a name that is there already.
+  completion("title=${locals.|title}", "stops"),
+  completion("anchor(locals.|title, 2)}", "stops"),
+  completion("{city: locals.|title}} />", "stops"),
+  completion("item -> item.|city)", "nights"),
+  // Buffers that do not compile yet.
+  unsaved(completion("<if ${locals.|}>", "stops"), "<if ${locals.open}>", "<if ${locals.}>"),
+  unsaved(completion("<if ${|}>", "locals"), "<if ${locals.open}>", "<if ${}>"),
+  unsaved(inTrip("signatureHelp", "anchor(locals.title, |)}", /"signatures":.*"name":"level"/), "anchor(locals.title, 2)", "anchor(locals.title, )"),
+  // The same without a compile server.
+  { ...hover("title=${locals.ti|tle}", "String", "locals.title"), server: false },
+];
 const warmProbeReference = "var warmProbe:Class<views.WarmProbeView> = null;";
 const scenarios = [
   {
@@ -333,6 +389,28 @@ const scenarios = [
         label: "restore the ERB partial",
         sameOutput: true,
         edit: (src) => src.write(legacyBadgePath, legacyBadgeErb),
+      },
+    ],
+  },
+  {
+    // An editor in a view: questions about the markup, then a type error in it.
+    name: "editor",
+    fixture: join(fixtureRoot, "editor"),
+    rails: true,
+    defines: ["reflaxe_ruby_strict_examples", "reflaxe_ruby_rails"],
+    steps: [
+      { label: "first compile" },
+      { label: "answer editor requests in a view", sameOutput: true, display: editorRequests },
+      {
+        label: "make a type error in markup",
+        edit: (src) => src.replace("views/TripView.hx", "${ locals.stops.length }", "${ locals.stopz }"),
+        // The exact range of `stopz`: the space after the brace counts.
+        expectError: /views\/TripView\.hx:28: characters 45-50 : views\.TripLocals has no field stopz/,
+      },
+      {
+        label: "correct the type error",
+        sameOutput: true,
+        edit: (src) => src.replace("views/TripView.hx", "${ locals.stopz }", "${ locals.stops.length }"),
       },
     ],
   },
@@ -893,30 +971,58 @@ async function compile(scenario, project, step, out, serverArgs, defines, extraA
   return { ...result, diagnostics, ms: Date.now() - started };
 }
 
-// Sends the completion request of an editor. It must answer, and it must not
-// touch the output. The compile of the same step then shows that the request
-// left the server in a good state.
+// Sends one request of an editor. It must answer, and it must not touch the
+// output. The compile of the same step then shows that the request left the
+// server in a good state. Fields of a request:
+// - method: `display/completion` when absent.
+// - file, contents: the file, and the unsaved buffer made from its saved text.
+// - after, or at: the cursor is after the text `after`, or at the `|` in `at`.
+// - expect: the pattern of the answer.
+// - covers: the text at the first range of the answer.
+// - server: false sends the request to a compiler without a server.
 async function displayProblems(scenario, project, step, request, warmOut, connect, defines) {
   const file = join(project.src, request.file);
   const contents = request.contents?.(readFileSync(file, "utf8")) ?? readFileSync(file, "utf8");
-  const at = contents.indexOf(request.after);
-  if (at < 0) throw new Error(`${request.file} does not contain ${request.after}; the display request is wrong.`);
+  const [before, after] = request.at?.split("|") ?? [request.after, ""];
+  const at = contents.indexOf(before + after);
+  if (at < 0) throw new Error(`${request.file} does not contain ${before + after}; the display request is wrong.`);
   const call = {
     jsonrpc: "2.0",
     id: 1,
     method: request.method ?? "display/completion",
-    params: { file, contents, offset: at + request.after.length, wasAutoTriggered: true },
+    // Haxe counts characters, and JavaScript counts UTF-16 units.
+    params: { file, contents, offset: [...contents.slice(0, at + before.length)].length, wasAutoTriggered: true },
   };
-  const before = readStamps(warmOut);
-  const result = await compile(scenario, project, step, warmOut, connect, defines, ["--display", JSON.stringify(call)]);
+  const stamps = readStamps(warmOut);
+  const result = await compile(scenario, project, step, warmOut, request.server === false ? [] : connect, defines, ["--display", JSON.stringify(call)]);
   const problems = [];
-  if (JSON.stringify(before) !== JSON.stringify(readStamps(warmOut))) {
-    problems.push(`the ${call.method} request in ${request.file} wrote or deleted output`);
+  const name = `the ${call.method} request in ${request.file}${request.at ? ` at ${request.at}` : ""}`;
+  if (JSON.stringify(stamps) !== JSON.stringify(readStamps(warmOut))) {
+    problems.push(`${name} wrote or deleted output`);
   }
-  if (!request.expect.test(result.stderr)) {
-    problems.push(`the ${call.method} request in ${request.file} did not answer with ${request.expect}:\n${result.stdout}${result.stderr}`.slice(0, 2000));
+  // An error answer can contain the expected text in a file name.
+  if (/"error":/.test(result.stderr) || !request.expect.test(result.stderr)) {
+    problems.push(`${name} did not answer with ${request.expect}:\n${result.stdout}${result.stderr}`.slice(0, 2000));
+  } else if (request.covers != null) {
+    const covered = coveredText(result.stderr, file, contents);
+    if (covered !== request.covers) problems.push(`${name} answered for \`${covered}\`, not for \`${request.covers}\``);
   }
   return problems;
+}
+
+// The source text at the range of a hover answer, or of the first location of
+// a definition answer. `file` has the unsaved text `contents`.
+function coveredText(answer, file, contents) {
+  const { result } = JSON.parse(answer.split("\n").find((line) => line.startsWith("{"))).result;
+  const { range, file: target = file } = Array.isArray(result) ? result[0] : result;
+  if (range.start.line !== range.end.line) return `lines ${range.start.line + 1} to ${range.end.line + 1}`;
+  const line = (target === file ? contents : readFileSync(target, "utf8")).split("\n")[range.start.line];
+  return [...line].slice(range.start.character, range.end.character).join("");
+}
+
+function replaceOnce(text, from, to) {
+  if (!text.includes(from)) throw new Error(`the source does not contain ${from}; the edit is wrong.`);
+  return text.replace(from, () => to);
 }
 
 function readStamps(dir) {
