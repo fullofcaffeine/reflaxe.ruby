@@ -348,7 +348,7 @@ class HomeController extends rails.action_controller.Base {
 
 	public function index():Void {
 		// No layout argument: Rails uses your existing application layout.
-		ViewMacro.renderTemplate(this, (Template.of(HomeIndexView) : Template<HomeIndexLocals>), {
+		ViewMacro.renderTemplate(this, Template.of(HomeIndexView), {
 			appName: "MyApp",
 			price: PriceFormatter.call(1299)
 		});

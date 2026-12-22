@@ -8,7 +8,6 @@ import rails.action_view.Template;
 import routes.Routes;
 import shared.TodoHooks;
 import views.TodoCardView.TodoCardLocals;
-import views.TodoSummaryView.TodoSummaryLocals;
 
 typedef TodoDashboardLocals = {
 	var todos:Array<Todo>;
@@ -18,10 +17,12 @@ typedef TodoDashboardLocals = {
 //
 // Demonstrates: RailsHx component composition with captured child content, route
 // helper links, typed locals, mixed route ownership, and nested typed partials.
-// Type safety: `Template.of(TodoCardView) : Template<TodoCardLocals>` validates
-// component locals, `Slot.content()` supplies the captured child slot,
-// `TodoSummaryLocals` checks the nested summary render, and both Haxe-owned and
-// Rails-owned route helpers are regular typed `Routes.*` methods.
+// Type safety: `RailsComponent.of(...)` does not read the view's locals type, so
+// the `RailsComponent<TodoCardLocals>` ascription is what checks the component
+// locals. `Slot.content()` supplies the captured child slot.
+// `Template.of(TodoSummaryView)` carries the locals type of the summary partial
+// and needs no ascription. Both Haxe-owned and Rails-owned route helpers are
+// regular typed `Routes.*` methods.
 // IntelliSense: editors should complete `Routes`, `Template.of`, `Slot`, and
 // `locals.todos` as `Array<Todo>`.
 // Ruby/Rails output: Rails-native `link_to` and `render partial:` calls, not a
@@ -46,7 +47,7 @@ class TodoDashboardView {
 			<link_to url=${Routes.legacyHealthPath()} class="typed-route-link rails-owned-route-link">
 				<span>Rails-owned route, typed in Haxe</span>
 			</link_to>
-			<partial template=${(Template.of(TodoSummaryView) : Template<TodoSummaryLocals>)} locals=${{todos: locals.todos}} />
+			<partial template=${Template.of(TodoSummaryView)} locals=${{todos: locals.todos}} />
 		</component>;
 	}
 }

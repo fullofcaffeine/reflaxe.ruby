@@ -35,8 +35,8 @@ assertIncludes("src_haxe/controllers/TodosController.hx", [
   "typedef IndexLocals = {",
   "typedef ShowLocals = {",
   "class TodosController extends rails.action_controller.Base",
-  "ViewMacro.renderTemplate(this, (Template.of(IndexView) : Template<IndexLocals>), {title: \"TodosController#index\"})",
-  "ViewMacro.renderTemplate(this, (Template.of(ShowView) : Template<ShowLocals>), {title: \"TodosController#show\"})",
+  "ViewMacro.renderTemplate(this, Template.of(IndexView), {title: \"TodosController#index\"})",
+  "ViewMacro.renderTemplate(this, Template.of(ShowView), {title: \"TodosController#show\"})",
 ]);
 assertIncludes("src_haxe/views/todos/IndexView.hx", [
   "import controllers.TodosController.IndexLocals;",

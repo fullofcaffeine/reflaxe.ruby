@@ -60,7 +60,7 @@ class TodosController extends rails.action_controller.Base {
 			sampleUser: null
 		};
 
-		ViewMacro.renderTemplate(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), locals);
+		ViewMacro.renderTemplate(this, Template.of(TodoIndexView), locals);
 	}
 
 	public function create() {
@@ -107,7 +107,7 @@ reaches a `newAction` method without the metadata:
 ```haxe
 @:native("new")
 public function newAction():Void {
-	ViewMacro.renderTemplate(this, (Template.of(InvoiceNewView) : Template<InvoiceNewLocals>), {
+	ViewMacro.renderTemplate(this, Template.of(InvoiceNewView), {
 		formInvoice: Invoice.build({})
 	});
 }
@@ -660,7 +660,7 @@ var locals:TodoIndexLocals = {
 	sampleUser: User.first()
 };
 
-ViewMacro.renderTemplate(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), locals);
+ViewMacro.renderTemplate(this, Template.of(TodoIndexView), locals);
 ```
 
 Haxe checks the locals object before Rails runs. Generated Ruby is ordinary

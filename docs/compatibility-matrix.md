@@ -265,7 +265,7 @@ Unsafe boundary policy is tracked in
 | Controller CSRF policy | `protectFromForgery({with: ForgeryProtectionStrategy.exception, except: [index]})` | Initial typed `protect_from_forgery` lifecycle slice with strategy tokens and action refs |
 | Controller respond_to | `respondTo(function(format) { format.html(...); format.json(...); })` | Initial typed format collector slice |
 | Typed ActionView render locals | `ViewMacro.renderTemplate(...)` + `Template<TLocals>` | Implemented |
-| RailsHx-owned template refs | `Template.of(ViewClass) : Template<TLocals>`, `Template.layout(LayoutViewClass)` | Initial checked-template slice |
+| RailsHx-owned template refs | `Template.of(ViewClass)` (a `Template<TLocals>` read from the view), `Template.layout(LayoutViewClass)` | Initial checked-template slice |
 | External Rails template locals | `Template.existing("path") : Template<TLocals>`; `Template.external("path")` as lower-level escape | Initial interop slice |
 | Rails template artifact generation | `@:railsTemplate(...)` | Implemented |
 | Rails HHX inline templates | `@:railsTemplateAst(...)` + `return <div>...</div>` | Initial page/partial helper slice |

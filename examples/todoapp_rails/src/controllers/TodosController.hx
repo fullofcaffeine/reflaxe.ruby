@@ -16,10 +16,8 @@ import routes.Routes;
 import shared.TodoHooks;
 import views.ApplicationLayoutView;
 import views.TodoFormView;
-import views.TodoFormView.TodoFormLocals;
 import views.TodoIndexView;
 import views.TodoListView;
-import views.TodoListView.TodoListLocals;
 
 typedef TodoIndexLocals = {
 	var todos:Array<Todo>;
@@ -38,8 +36,9 @@ typedef TodoIndexLocals = {
 // Demonstrates: typed ActiveRecord queries, typed route helpers, typed strong
 // params, and typed template rendering in one Rails controller.
 // Type safety: `Todo.openFor(...)` and `Todo.f.title` come from the model;
-// `Template.of(TodoIndexView) : Template<TodoIndexLocals>` checks render
-// locals; `ParamsMacro.requirePermit` derives permitted fields from model refs.
+// `Template.of(TodoIndexView)` carries the view's `TodoIndexLocals` type, so
+// render locals are checked; `ParamsMacro.requirePermit` derives permitted
+// fields from model refs.
 // IntelliSense: editors should complete model refs, relation chains,
 // `Routes.todosPath`, locals fields, and controller helper methods.
 // Ruby/Rails output: a normal Rails controller using ActiveRecord, strong
@@ -88,10 +87,10 @@ class TodosController extends ApplicationController {
 				// one (which also removes error messages from an earlier attempt).
 				render({
 					turboStream: [
-						TurboStreams.replace(StreamTarget.named(TodoHooks.todoListId), (Template.of(TodoListView) : Template<TodoListLocals>), {
+						TurboStreams.replace(StreamTarget.named(TodoHooks.todoListId), Template.of(TodoListView), {
 							todos: Todo.openFor(user.id).toArray()
 						}),
-						TurboStreams.replace(StreamTarget.named(TodoHooks.todoFormId), (Template.of(TodoFormView) : Template<TodoFormLocals>), {
+						TurboStreams.replace(StreamTarget.named(TodoHooks.todoFormId), Template.of(TodoFormView), {
 							currentUserName: user.name,
 							todo: Todo.build({})
 						})
@@ -161,7 +160,7 @@ class TodosController extends ApplicationController {
 	function renderBoard(user:User, formTodo:Todo, status:Status):Void {
 		var todos = Todo.openFor(user.id).toArray();
 		var chatMessages = ChatMessage.latest().toArray();
-		ViewMacro.renderTemplateWithLayoutStatus(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), {
+		ViewMacro.renderTemplateWithLayoutStatus(this, Template.of(TodoIndexView), {
 			todos: todos,
 			chatMessages: chatMessages,
 			todoCount: todos.length,

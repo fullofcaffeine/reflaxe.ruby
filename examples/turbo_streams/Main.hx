@@ -26,10 +26,8 @@ import views.TodoRowView.TodoRowLocals;
 // `invalidTarget`, `invalidDelayedLocals`, `invalidDelayedStream`,
 // `invalidDelayedTarget`, `invalidDelayedTemplate`, `InvalidActionAsStringMain`,
 // `InvalidStringAsActionMain`).
-// Each call repeats `(Template.of(TodoRowView) : Template<TodoRowLocals>)`.
-// `Template.of` already carries the locals type of `TodoRowView.render`
-// (`haxe_ruby-jlqg.64`), so the ascription is redundant and a mismatched one
-// fails to compile. Removing it is tracked in `haxe_ruby-5ef1.26`.
+// `Template.of(TodoRowView)` carries the locals type of `TodoRowView.render`, so
+// each call checks its locals and needs no `Template<TodoRowLocals>` ascription.
 // Stream actions (`append`, `replace`, `remove`, `refresh`, ...) return an
 // opaque `TurboStream`: `render({turboStream: ...})` takes one or an array.
 // Try it: change the return type of `refreshTag` to `String`
@@ -95,18 +93,12 @@ class Main {
 	}
 
 	public static function broadcastRenderActionsLater(appendLocals:TodoRowLocals, replaceLocals:TodoRowLocals):Void {
-		TurboStreams.broadcastAppendLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>),
-			appendLocals);
-		TurboStreams.broadcastPrependLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>),
-			appendLocals);
-		TurboStreams.broadcastBeforeLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>),
-			appendLocals);
-		TurboStreams.broadcastAfterLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>),
-			appendLocals);
-		TurboStreams.broadcastReplaceLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>),
-			replaceLocals);
-		TurboStreams.broadcastUpdateLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>),
-			replaceLocals);
+		TurboStreams.broadcastAppendLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
+		TurboStreams.broadcastPrependLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
+		TurboStreams.broadcastBeforeLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
+		TurboStreams.broadcastAfterLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
+		TurboStreams.broadcastReplaceLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), replaceLocals);
+		TurboStreams.broadcastUpdateLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), replaceLocals);
 	}
 
 	static function main():Void {
@@ -125,15 +117,15 @@ class Main {
 		// Demonstrates: Rails view/controller-context stream rendering. The output
 		// is `turbo_stream.append(...)`, not a RailsHx runtime helper. Prebuilt
 		// typed locals values are projected into snake_case Rails locals hashes.
-		TurboStreams.append(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), appendLocals);
+		TurboStreams.append(TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
 
 		// Demonstrates: same typed partial/locals contract for another Rails
 		// stream action.
-		TurboStreams.replace(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), replaceLocals);
+		TurboStreams.replace(TodoStreams.listTarget(), Template.of(TodoRowView), replaceLocals);
 
 		// Demonstrates: inline object literals still lower directly to Rails
 		// snake_case locals without needing an intermediate value.
-		TurboStreams.update(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), {
+		TurboStreams.update(TodoStreams.listTarget(), Template.of(TodoRowView), {
 			domId: "todo_2",
 			title: "Inline locals still work",
 			completed: false
@@ -141,16 +133,16 @@ class Main {
 
 		// Compiler fixture: a `Dynamic` locals value passes through with no
 		// check. This call pins that output. Do not copy it into app code.
-		TurboStreams.prepend(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), dynamicLocals);
+		TurboStreams.prepend(TodoStreams.listTarget(), Template.of(TodoRowView), dynamicLocals);
 
 		// Demonstrates: positional insert actions map to normal
 		// `turbo_stream.before/after(...)` helpers.
-		TurboStreams.before(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), {
+		TurboStreams.before(TodoStreams.listTarget(), Template.of(TodoRowView), {
 			domId: "todo_before",
 			title: "Inserted before the list",
 			completed: false
 		});
-		TurboStreams.after(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), {
+		TurboStreams.after(TodoStreams.listTarget(), Template.of(TodoRowView), {
 			domId: "todo_after",
 			title: "Inserted after the list",
 			completed: false
@@ -174,13 +166,12 @@ class Main {
 
 		// Demonstrates: server-side broadcast lowering to the Rails Turbo channel
 		// helper while preserving the same typed target/template/locals contract.
-		TurboStreams.broadcastAppendTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), appendLocals);
-		TurboStreams.broadcastPrependTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), appendLocals);
-		TurboStreams.broadcastBeforeTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), appendLocals);
-		TurboStreams.broadcastAfterTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), appendLocals);
-		TurboStreams.broadcastReplaceTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>),
-			replaceLocals);
-		TurboStreams.broadcastUpdateTo(TodoStreams.listStream(), TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), replaceLocals);
+		TurboStreams.broadcastAppendTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
+		TurboStreams.broadcastPrependTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
+		TurboStreams.broadcastBeforeTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
+		TurboStreams.broadcastAfterTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
+		TurboStreams.broadcastReplaceTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), replaceLocals);
+		TurboStreams.broadcastUpdateTo(TodoStreams.listStream(), TodoStreams.listTarget(), Template.of(TodoRowView), replaceLocals);
 		TurboStreams.broadcastRemoveTo(TodoStreams.listStream(), TodoStreams.listTarget());
 
 		// Demonstrates: delayed render broadcasts retain the same typed

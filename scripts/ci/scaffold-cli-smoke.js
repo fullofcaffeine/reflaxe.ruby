@@ -99,7 +99,7 @@ assertIncludes("src_haxe/controllers/TodosController.hx", [
   "static final lifecycle = [];",
   "typedef IndexLocals = {",
   "var todos:Array<Todo>;",
-  "ViewMacro.renderTemplate(this, (Template.of(IndexView) : Template<IndexLocals>), {title: \"TodosController#index\", todos: todos})",
+  "ViewMacro.renderTemplate(this, Template.of(IndexView), {title: \"TodosController#index\", todos: todos})",
   "ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.isCompleted])",
   'redirectToOptions({action: "index"})',
 ]);

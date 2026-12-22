@@ -82,7 +82,8 @@ try {
     "var count:Int;",
     '@:railsTemplate("controllers/todos/_card")',
     '@:railsTemplateAst("render")',
-    "(Template.of(CardView)",
+    "callers use `Template.of(CardView)`, which carries",
+    "`CardLocals`, so missing/renamed view classes",
     "return <article class=\"railshx-generated-partial\">",
   ]);
 

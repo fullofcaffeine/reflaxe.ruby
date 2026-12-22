@@ -173,7 +173,7 @@ class TodosController extends rails.action_controller.Base {
 
     ViewMacro.renderTemplate(
       this,
-      (Template.of(TodoIndexView) : Template<TodoIndexLocals>),
+      Template.of(TodoIndexView),
       {todos: todos}
     );
   }

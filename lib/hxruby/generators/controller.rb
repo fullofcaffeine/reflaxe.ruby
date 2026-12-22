@@ -171,7 +171,7 @@ module HXRuby
         body = if @model_name && action == "index" && @with_templates
                  [
                    "\t\tvar #{@table_name} = #{@model_name}.all().toArray();",
-                   "\t\tViewMacro.renderTemplate(this, (Template.of(#{view_class(action)}) : Template<#{locals_type(action)}>), {title: #{Common.haxe_string("#{@controller_name}##{action}")}, #{@table_name}: #{@table_name}});",
+                   "\t\tViewMacro.renderTemplate(this, Template.of(#{view_class(action)}), {title: #{Common.haxe_string("#{@controller_name}##{action}")}, #{@table_name}: #{@table_name}});",
                  ]
                elsif @model_name && action == "index"
                  [
@@ -186,7 +186,7 @@ module HXRuby
                    redirect_line,
                  ].compact
                elsif @with_templates
-                 ["\t\tViewMacro.renderTemplate(this, (Template.of(#{view_class(action)}) : Template<#{locals_type(action)}>), {title: #{Common.haxe_string("#{@controller_name}##{action}")}});"]
+                 ["\t\tViewMacro.renderTemplate(this, Template.of(#{view_class(action)}), {title: #{Common.haxe_string("#{@controller_name}##{action}")}});"]
                else
                  ["\t\trender({plain: #{Common.haxe_string("#{@controller_name}##{action}")}});"]
                end

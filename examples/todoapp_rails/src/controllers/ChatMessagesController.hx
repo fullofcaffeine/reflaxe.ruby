@@ -10,7 +10,6 @@ import rails.turbo.TurboStreams;
 import routes.Routes;
 import shared.ChatRoomContract;
 import views.ChatPanelView;
-import views.ChatPanelView.ChatPanelLocals;
 
 // Typed chat controller.
 //
@@ -36,7 +35,7 @@ class ChatMessagesController extends ApplicationController {
 		respondTo(function(format) {
 			format.turboStream(function() {
 				render({
-					turboStream: TurboStreams.replace(ChatRoomContract.panelTarget(), (Template.of(ChatPanelView) : Template<ChatPanelLocals>), {
+					turboStream: TurboStreams.replace(ChatRoomContract.panelTarget(), Template.of(ChatPanelView), {
 						messages: ChatMessage.latest().toArray()
 					})
 				});
