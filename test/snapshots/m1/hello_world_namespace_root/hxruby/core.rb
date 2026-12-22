@@ -1064,18 +1064,8 @@ module HXRuby
 
     name = reflect_member_name(object, source_name)
     setter = :"#{name}="
-    if object.respond_to?(setter)
-      object.public_send(setter, value)
-      return value
-    end
-
-    ivar = :"@#{name}"
-    unless object.instance_variable_defined?(ivar) || reflect_method?(object, name)
-      snake_name = snake_case_name(object, source_name)
-      return reflect_set_field(object, snake_name, value) if snake_name && reflect_member?(object, snake_name)
-    end
-    # No public writer. Haxe code reads the value back from this variable.
-    object.instance_variable_set(ivar, value)
+    object.respond_to?(setter) ? object.public_send(setter, value) : object.instance_variable_set(:"@#{name}", value)
+    value
   end
 
   # A compiled `object.field = value` on a structure-typed value. A write through
@@ -1083,7 +1073,20 @@ module HXRuby
   def set_field(object, field, value)
     raise NoMethodError, "Null access: cannot set field #{field} of nil" if object.nil?
 
-    reflect_set_field(object, field, value)
+    reflect_set_field(object, written_name(object, field), value)
+  end
+
+  # The name that a write in Haxe source uses: `user.userId = 1` on a Ruby object
+  # that has only `user_id` writes that member. Reflect.setField and
+  # Reflect.deleteField keep the exact name: their name can come from input, and
+  # a check for `is_admin` must not miss `isAdmin`.
+  def written_name(object, field)
+    return field if object.is_a?(Hash)
+
+    snake_name = snake_case_name(object, field)
+    return field if snake_name.nil? || reflect_member?(object, field) || !reflect_member?(object, snake_name)
+
+    snake_name
   end
 
   def reflect_get_property(object, field)
@@ -1233,8 +1236,7 @@ module HXRuby
       object.remove_instance_variable(ivar)
       return true
     end
-    snake_name = snake_case_name(object, source_name) unless reflect_member?(object, name)
-    snake_name ? reflect_delete_field(object, snake_name) : false
+    false
   end
 
   def reflect_copy(object)
