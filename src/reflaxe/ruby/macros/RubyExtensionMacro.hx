@@ -14,17 +14,28 @@ import reflaxe.ruby.compiler.RubyStageTimes;
 
 class RubyExtensionMacro {
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
-	public static function build():Array<Field> {
+	public static function build():Null<Array<Field>> {
 		return RubyStageTimes.measure(RubyStageSection.RubyExtensionBuild, buildFields);
 	}
 
-	static function buildFields():Array<Field> {
-		var fields = Context.getBuildFields();
+	/** The metadata that this macro reads. A type without any of it keeps its fields. **/
+	static final CONTRACT_METADATA = [":rubyInclude", ":rubyPrepend", ":rubyExtend", ":rubyPatch"];
+
+	/**
+		Null keeps the fields of the type as they are. The macro runs on every
+		type, and reading the fields and returning them would convert every
+		declaration and body of the program twice for nothing.
+	**/
+	static function buildFields():Null<Array<Field>> {
 		var localClass = Context.getLocalClass();
 		if (localClass == null) {
-			return fields;
+			return null;
 		}
 		var cls = localClass.get();
+		if (!Lambda.exists(CONTRACT_METADATA, name -> hasTypeMeta(cls.meta, name))) {
+			return null;
+		}
+		var fields = Context.getBuildFields();
 		var pos = Context.currentPos();
 		applyContracts(fields, cls, extractMeta(cls.meta, ":rubyInclude"), false, cls.isExtern, pos);
 		applyContracts(fields, cls, extractMeta(cls.meta, ":rubyPrepend"), false, cls.isExtern, pos);

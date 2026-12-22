@@ -37,11 +37,11 @@ class RubyCallableHierarchy {
 	public static function resolveAccess(access:FieldAccess, pos:Position, ?callArgumentTypes:Array<Type>):Null<EffectiveRubyCallableContract> {
 		return switch (access) {
 			case FInstance(classRef, _, fieldRef):
-				resolveInstance(classRef.get(), fieldRef.get().name, pos, callArgumentTypes);
+				resolveInstance(RubyTypeSnapshots.classOf(classRef), fieldRef.get().name, pos, callArgumentTypes);
 			case FClosure(owner, fieldRef) if (owner != null):
-				resolveInstance(owner.c.get(), fieldRef.get().name, pos, callArgumentTypes);
+				resolveInstance(RubyTypeSnapshots.classOf(owner.c), fieldRef.get().name, pos, callArgumentTypes);
 			case FStatic(classRef, fieldRef):
-				direct(classRef.get(), fieldRef.get(), pos, callArgumentTypes);
+				direct(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), pos, callArgumentTypes);
 			case FAnon(fieldRef) | FClosure(_, fieldRef):
 				var field = fieldRef.get();
 				{
@@ -87,14 +87,14 @@ class RubyCallableHierarchy {
 
 		var inherited:Array<EffectiveRubyCallableContract> = [];
 		if (owner.superClass != null) {
-			var parent = resolveCandidate(owner.superClass.t.get(), fieldName, pos, visiting);
+			var parent = resolveCandidate(RubyTypeSnapshots.classOf(owner.superClass.t), fieldName, pos, visiting);
 			if (parent != null) {
 				inherited.push(parent.effective);
 			}
 		}
 		if (owner.interfaces != null) {
 			for (implemented in owner.interfaces) {
-				var parent = resolveCandidate(implemented.t.get(), fieldName, pos, visiting);
+				var parent = resolveCandidate(RubyTypeSnapshots.classOf(implemented.t), fieldName, pos, visiting);
 				if (parent != null) {
 					inherited.push(parent.effective);
 				}
