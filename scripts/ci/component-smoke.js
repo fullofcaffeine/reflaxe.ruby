@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
-const { join, resolve } = require("node:path");
+const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const viewGrouping = require("./lib/view-grouping-cases");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "components");
@@ -425,6 +426,7 @@ for (const fixture of localsCases) {
 
 checkStructureLocals();
 checkViewCoreMembers();
+checkViewGrouping();
 
 console.log("[components] OK");
 
@@ -505,6 +507,38 @@ function checkViewCoreMembers() {
   compileComponents(outputDir, { classPath: join(fixtureDir, "src_haxe"), includePackages: ["views"] });
   const oracle = run("haxe", ["-cp", join(fixtureDir, "oracle"), "-main", "Oracle", "--interp"]).stdout;
   writeFileSync(join(outputDir, "oracle.json"), oracle);
+  process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
+}
+
+// A template expression keeps the grouping of the Haxe tree (haxe_ruby-5ef1.58):
+// `!(a || b)` printed as `!a || b` shows guarded content to the wrong user.
+// The generated trees put each operator into each operand place of the others,
+// and Ruby alone compares their values with the Haxe interpreter, so this part
+// runs in every lane. The snapshot case `rails_view_grouping` owns the ERB of
+// the hand-written views; the Rails render of their guards needs REQUIRE_RAILS=1.
+function checkViewGrouping() {
+  const fixtureDir = join(root, "test", "fixtures", "rails_view_grouping");
+  const workDir = join(root, "test", ".generated", "rails_view_grouping");
+  const sourceDir = join(workDir, "src");
+  const treesDir = join(fixtureDir, "trees");
+  rmSync(workDir, { force: true, recursive: true });
+  const trees = viewGrouping.chains(2);
+  for (const file of viewGrouping.sources(trees)) {
+    mkdirSync(dirname(join(sourceDir, file.path)), { recursive: true });
+    writeFileSync(join(sourceDir, file.path), file.text);
+  }
+  writeFileSync(join(workDir, "cases.json"), JSON.stringify({ trees, environments: viewGrouping.environments() }));
+  compileComponents(join(workDir, "out"), { classPath: treesDir, extraClassPaths: [sourceDir], includePackages: ["views"] });
+  writeFileSync(join(workDir, "oracle.json"), run("haxe", ["-cp", treesDir, "-cp", sourceDir, "-main", "OracleMain", "--interp"]).stdout);
+  process.stdout.write(run("ruby", [join(fixtureDir, "trees.rb"), workDir, join(root, "runtime")]).stdout);
+
+  if (process.env.REQUIRE_RAILS !== "1") {
+    console.log("[components] Skipped the view grouping render; npm run test:rails-component-runtime runs it.");
+    return;
+  }
+  const outputDir = join(workDir, "rails");
+  compileComponents(outputDir, { classPath: join(fixtureDir, "src_haxe"), includePackages: ["views"] });
+  writeFileSync(join(outputDir, "oracle.json"), run("haxe", ["-cp", join(fixtureDir, "oracle"), "-main", "Oracle", "--interp"]).stdout);
   process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
 }
 

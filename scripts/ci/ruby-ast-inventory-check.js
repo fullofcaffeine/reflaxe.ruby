@@ -29,7 +29,9 @@ const tokens = [
   "RubyASTPrinter.printFile(",
   "RubyASTPrinter.printEmbeddedExpr(",
   "RubyASTPrinter.printEmbeddedStatements(",
+  "RubyASTPrinter.printEmbeddedReceiver(",
   "printInlineExpr(",
+  "printReceiver(",
   "statementToInlineRuby(",
 ];
 
@@ -164,7 +166,9 @@ function categoryFor(file, token, functionName) {
     token === "RubyASTPrinter.printFile(" ||
     token === "RubyASTPrinter.printEmbeddedExpr(" ||
     token === "RubyASTPrinter.printEmbeddedStatements(" ||
+    token === "RubyASTPrinter.printEmbeddedReceiver(" ||
     token === "printInlineExpr(" ||
+    token === "printReceiver(" ||
     token === "statementToInlineRuby("
   ) {
     return "print-reembed-debt";

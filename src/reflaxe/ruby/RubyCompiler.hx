@@ -26,6 +26,7 @@ import reflaxe.output.OutputPath;
 import reflaxe.output.StringOrBytes;
 import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyASTPrinter;
+import reflaxe.ruby.ast.RubyPrecedence;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
@@ -96,6 +97,8 @@ import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
+import reflaxe.ruby.rails.RailsTemplateCode;
+import reflaxe.ruby.rails.RailsTemplateCode.primary;
 import reflaxe.ruby.rails.RailsTemplateExpressionLowering;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsArtifactPaths;
@@ -2975,7 +2978,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					&& (params.length == 1 || params.length == 2)
 					&& isFunctionExpr(params[0])):
 				var options = params.length == 2 ? activeRecordTransactionOptions(params[1]) : [];
-				RubyRawExpr(printInlineExpr(target) + ".transaction(" + options.join(", ") + ") " + renderRubyBlock(params[0]));
+				RubyRawExpr(printReceiver(target) + ".transaction(" + options.join(", ") + ") " + renderRubyBlock(params[0]));
 			case TField(target, access) if ((fieldAccessRawName(access) == "where" || fieldAccessRawName(access) == "rewhere")
 				&& params.length == 1):
 				var criteria = activeRecordCriteriaArg(params[0]);
@@ -2991,45 +2994,45 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				&& params.length == 1):
 				var criteria = activeRecordCriteriaArg(params[0]);
 				if (criteria != null) {
-					RubyRawExpr(printInlineExpr(target) + ".where.not(" + criteria + ")");
+					RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
 				} else {
 					var predicate = activeRecordPredicateArg(params[0]);
-					predicate == null ? null : RubyRawExpr(printInlineExpr(target) + ".where.not(" + predicate + ")");
+					predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
 				}
 			case TField(target, access) if (fieldAccessRawName(access) == "whereExpr" && params.length == 1):
 				var predicate = activeRecordPredicateArg(params[0]);
 				predicate == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(predicate)]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotExpr" && params.length == 1):
 				var predicate = activeRecordPredicateArg(params[0]);
-				predicate == null ? null : RubyRawExpr(printInlineExpr(target) + ".where.not(" + predicate + ")");
+				predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
 			case TField(target, access) if (fieldAccessRawName(access) == "whereSql" && params.length == 1):
 				RubyCall(compileExpr(target), "where", [RubyRawExpr(activeRecordSqlArg(params[0]))]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotSql" && params.length == 1):
-				RubyRawExpr(printInlineExpr(target) + ".where.not(" + activeRecordSqlArg(params[0]) + ")");
+				RubyRawExpr(printReceiver(target) + ".where.not(" + activeRecordSqlArg(params[0]) + ")");
 			case TField(target, access) if (fieldAccessRawName(access) == "whereIn" && params.length == 2):
 				var criteria = activeRecordFieldCriteriaArg(params[0], params[1]);
 				criteria == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(criteria)]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotIn" && params.length == 2):
 				var criteria = activeRecordFieldCriteriaArg(params[0], params[1]);
-				criteria == null ? null : RubyRawExpr(printInlineExpr(target) + ".where.not(" + criteria + ")");
+				criteria == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
 			case TField(target, access) if (fieldAccessRawName(access) == "whereBetween" && params.length == 3):
 				var criteria = activeRecordFieldRangeCriteriaArg(params[0], params[1], params[2]);
 				criteria == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(criteria)]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotBetween" && params.length == 3):
 				var criteria = activeRecordFieldRangeCriteriaArg(params[0], params[1], params[2]);
-				criteria == null ? null : RubyRawExpr(printInlineExpr(target) + ".where.not(" + criteria + ")");
+				criteria == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
 			case TField(target, access) if (isActiveRecordComparisonPredicate(fieldAccessRawName(access)) && params.length == 2):
 				var predicate = activeRecordComparisonPredicateArg(params[0], activeRecordComparisonOp(fieldAccessRawName(access)), params[1]);
 				predicate == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(predicate)]);
 			case TField(target, access) if (isActiveRecordNegatedComparisonPredicate(fieldAccessRawName(access)) && params.length == 2):
 				var predicate = activeRecordComparisonPredicateArg(params[0], activeRecordComparisonOp(fieldAccessRawName(access)), params[1]);
-				predicate == null ? null : RubyRawExpr(printInlineExpr(target) + ".where.not(" + predicate + ")");
+				predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNull" && params.length == 1):
 				var criteria = activeRecordFieldNilCriteriaArg(params[0]);
 				criteria == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(criteria)]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotNull" && params.length == 1):
 				var criteria = activeRecordFieldNilCriteriaArg(params[0]);
-				criteria == null ? null : RubyRawExpr(printInlineExpr(target) + ".where.not(" + criteria + ")");
+				criteria == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
 			case TField(target, access)
 				if ((fieldAccessRawName(access) == "create"
 					|| fieldAccessRawName(access) == "createBang"
@@ -3783,7 +3786,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function activeSupportNotificationPayloadReceiver(expr:TypedExpr):Null<String> {
 		return switch (expr.expr) {
 			case TField(eventExpr, access) if (fieldAccessRawName(access) == "payload" && isActiveSupportNotificationEventExpr(eventExpr)):
-				printInlineExpr(eventExpr) + ".payload";
+				printReceiver(eventExpr) + ".payload";
 			case _:
 				null;
 		}
@@ -3934,22 +3937,22 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					case TField(receiver, access):
 						var name = fieldAccessRawName(access);
 						if (name == "get_flash" || name == "flash") {
-							printInlineExpr(receiver) + ".flash()";
+							printReceiver(receiver) + ".flash()";
 						} else {
-							printInlineExpr(expr);
+							printReceiver(expr);
 						}
 					case _:
-						printInlineExpr(expr);
+						printReceiver(expr);
 				}
 			case TField(receiver, access) if (isActionControllerFlashStore(expr)):
 				var name = fieldAccessRawName(access);
 				if (name == "get_flash" || name == "flash") {
-					printInlineExpr(receiver) + ".flash()";
+					printReceiver(receiver) + ".flash()";
 				} else {
-					printInlineExpr(expr);
+					printReceiver(expr);
 				}
 			case _:
-				printInlineExpr(expr);
+				printReceiver(expr);
 		}
 	}
 
@@ -3958,7 +3961,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(target, access) if (isActionControllerParams(target)):
 				switch (fieldAccessRawName(access)) {
 					case "get" if (params.length == 1):
-						RubyRawExpr(printInlineExpr(target) + "[" + railsStoreKey(params[0]) + "]");
+						RubyRawExpr(printReceiver(target) + "[" + railsStoreKey(params[0]) + "]");
 					case _:
 						null;
 				}
@@ -3977,7 +3980,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			Context.error("ParamsRuntime.mergeField expects a generated RailsHx model field ref.", params[1].pos);
 			return RubyRawExpr("nil");
 		}
-		return RubyRawExpr(printInlineExpr(params[0]) + ".merge(" + RubyNaming.toMethodName(field) + ": " + printInlineExpr(params[2]) + ")");
+		return RubyRawExpr(printReceiver(params[0]) + ".merge(" + RubyNaming.toMethodName(field) + ": " + printInlineExpr(params[2]) + ")");
 	}
 
 	static function isActionControllerParams(expr:TypedExpr):Bool {
@@ -4777,7 +4780,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (index == null || index + 1 >= params.length) {
 				return ereg.matched(0);
 			}
-			return printInlineExpr(params[index + 1]);
+			return RubyPrecedence.groupText(printInlineExpr(params[index + 1]), RubyPrecedence.placeholder(ereg.matchedLeft(), ereg.matchedRight()));
 		});
 		if (hasHXRubyRuntimeReference(code)) {
 			markCoreRuntimeUse();
@@ -4847,7 +4850,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							Context.error("@:rubyExtensionExpr placeholder " + ereg.matched(0) + " has no matching value argument.", field.pos);
 							return "nil";
 						}
-						return render(params[paramIndex]);
+						return RubyPrecedence.groupText(render(params[paramIndex]), RubyPrecedence.placeholder(ereg.matchedLeft(), ereg.matchedRight()));
 					});
 				}
 			case _:
@@ -5048,7 +5051,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	**/
 	static function renderRubyBlock(expr:TypedExpr, lambda = false):String {
 		if (!isFunctionExpr(expr)) {
-			return lambda ? printInlineExpr(expr) : "{ |value| " + printInlineExpr(expr) + ".call(value) }";
+			return lambda ? printInlineExpr(expr) : "{ |value| " + printReceiver(expr) + ".call(value) }";
 		}
 		var block = compileRubyBlockNode(expr);
 		return RubyASTPrinter.printBlockText(block.args, renderStatements(block.body), lambda);
@@ -6430,10 +6433,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						Context.error("HtmlNode.For render function must return a HtmlNode.", fn.pos);
 						"";
 					} else {"<% "
-						+ printTemplateExpr(items, scope)
-						+ ".each do |"
-						+ binderName
-						+ "| %>"
+						+ templateCode(items, scope).followedBy(".each do |" + binderName + "|").argument()
+						+ " %>"
 						+ lowerTemplateNode(body, nextScope)
 						+ "<% end %>";
 					}
@@ -7666,89 +7667,86 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return metaStringParam(meta, ":railsAttachment", 0);
 	}
 
+	/** The Ruby of a template expression for an ERB tag, a call argument, or another place that is delimited on both sides. **/
 	static function printTemplateExpr(expr:TypedExpr, scope:RailsTemplateScope):String {
+		return templateCode(expr, scope).argument();
+	}
+
+	static function templateCode(expr:TypedExpr, scope:RailsTemplateScope):RailsTemplateCode {
 		var unwrapped = unwrapTemplateExpr(expr);
 		var abstractValue = RubyIdentityCarrier.value(unwrapped);
 		if (abstractValue != null) {
-			return printTemplateExpr(abstractValue, scope);
+			return templateCode(abstractValue, scope);
 		}
-		var coreCall = RailsTemplateExpressionLowering.coreCall(unwrapped, operand -> printTemplateExpr(operand, scope), specialCalls.memberCall);
+		var coreCall = RailsTemplateExpressionLowering.coreCall(unwrapped, operand -> templateCode(operand, scope), specialCalls.memberCall);
 		if (coreCall != null) {
 			return coreCall;
 		}
 		return switch (unwrapped.expr) {
-			case TLocal(v) if (scope.localNames.exists(v.id)):
-				scope.localNames.get(v.id);
-			case TLocal(v):
-				v.name;
+			case TLocal(v) if (scope.localNames.exists(v.id)): primary(scope.localNames.get(v.id));
+			case TLocal(v): primary(v.name);
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (isSlotContentCall(classRef.get(), fieldRef.get())):
 				Context.error("Slot.content() may only be used as the matching slot local for HtmlNode.Component.", unwrapped.pos);
-				"nil";
-			case TConst(TNull): "nil";
-			case TConst(TBool(value)): value ? "true" : "false";
-			case TConst(TInt(value)): Std.string(value);
-			case TConst(TFloat(value)): value;
-			case TConst(TString(value)): quoteRubyStringForCode(value);
-			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (RailsTemplateExpressionLowering.isDateNow(classRef, fieldRef)):
-				"Time.now";
+				primary("nil");
+			case TConst(TNull): primary("nil");
+			case TConst(TBool(value)): primary(value ? "true" : "false");
+			case TConst(TInt(value)): primary(Std.string(value));
+			case TConst(TFloat(value)): primary(value);
+			case TConst(TString(value)): primary(quoteRubyStringForCode(value));
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))},
+				[]) if (RailsTemplateExpressionLowering.isDateNow(classRef, fieldRef)): primary("Time.now");
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (RailsTemplateExpressionLowering.isStdString(classRef, fieldRef)):
-				printTemplateExpr(value, scope) + ".to_s";
+				templateCode(value, scope).followedBy(".to_s");
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
 				if (RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()) != null):
-				RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get());
+				RailsTemplateCode.text(RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()));
 			case TCall({expr: TField(_, FEnum(enumRef, ctor))}, _) | TField(_, FEnum(enumRef, ctor))
 				if (RailsTemplateExpressionLowering.rejectMarkup(enumRef, ctor, unwrapped.pos)):
-				"nil";
+				primary("nil");
 			case TField(_, _) if (reflaxe.ruby.rails.RailsTemplateRefPolicy.rejectPrinted(unwrapped)):
-				"nil";
+				primary("nil");
 			case TField(_, FStatic(_, fieldRef)):
 				var staticValue = templateStaticFieldString(fieldRef.get());
-				if (staticValue != null) {
-					quoteRubyStringForCode(staticValue);
-				} else {
-					printTemplateRubyExpr(unwrapped, scope);
-				}
-			case TArray(target, index): printTemplateExpr(target, scope) + "[" + printTemplateExpr(index, scope) + "]";
-			case TArrayDecl(values): "[" + [for (value in values) printTemplateExpr(value, scope)].join(", ") + "]";
+				staticValue == null ? templateRubyCode(unwrapped, scope) : primary(quoteRubyStringForCode(staticValue));
+			case TArray(target, index): templateCode(target, scope).followedBy("[" + printTemplateExpr(index, scope) + "]");
+			case TArrayDecl(values): primary("[" + printTemplateArgs(values, scope) + "]");
 			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
-				RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope), templateStaticString);
-			case TBinop(op, lhs, rhs): printTemplateExpr(lhs, scope) + " " + binopToRuby(op) + " " + printTemplateExpr(rhs, scope);
-			case TUnop(op, _, inner): unopToRuby(op) + printTemplateExpr(inner, scope);
-			case TField({expr: TLocal(v)}, access) if (scope.localObjectNames.exists(v.id)):
-				fieldAccessName(access);
-			case TField(target, access): printTemplateExpr(target, scope) + RubyStructureFieldAccess.templateRead(target, access, fieldAccessName(access));
+				primary(RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope), templateStaticString));
+			case TBinop(op, lhs, rhs):
+				RailsTemplateCode.binary(binopToRuby(op), templateCode(lhs, scope), templateCode(rhs, scope),
+					RailsTemplateExpressionLowering.areInts(lhs, rhs));
+			case TUnop(op, _, inner): RailsTemplateCode.unary(unopToRuby(op), templateCode(inner, scope));
+			case TField({expr: TLocal(v)}, access) if (scope.localObjectNames.exists(v.id)): primary(fieldAccessName(access));
+			case TField(target, access):
+				templateCode(target, scope).followedBy(RubyStructureFieldAccess.templateRead(target, access, fieldAccessName(access)));
 			case TCall(callee = {expr: TField(_, FStatic(classRef, fieldRef))}, params):
 				var extensionExpr = rubyExtensionExprCode(callee, params, expr -> printTemplateExpr(expr, scope));
 				if (extensionExpr != null) {
-					extensionExpr;
+					RailsTemplateCode.text(extensionExpr);
 				} else {
 					var helperExpr = templateViewHelperExpr(classRef.get(), fieldRef.get(), params, scope);
 					if (helperExpr != null) {
-						helperExpr;
+						primary(helperExpr);
 					} else {
 						var classType = classRef.get();
 						var native = rubyNativeName(classType.meta);
 						var receiver = native ?? rubyClassConstantPath(classType);
 						var method = rubyFieldName(fieldRef.get().name, fieldRef.get().meta, classType);
-						var args = [for (param in params) printTemplateExpr(param, scope)].join(", ");
 						var hasRubyReceiver = native != null || classType.isExtern || !hasRubyNoEmit(classType.meta);
 						RailsTemplateExpressionLowering.rejectUnemittedCall(classType, fieldRef.get(), unwrapped.t, hasRubyReceiver,
-							unwrapped.pos) ? "nil" : (receiver == "self" ? method : receiver + "." + method) + "(" + args + ")";
+							unwrapped.pos) ? primary("nil") : primary((receiver == "self" ? method : receiver + "." + method) + "("
+								+ printTemplateArgs(params, scope) + ")");
 					}
 				}
 			case TCall({expr: TField(target, access)}, params):
-				printTemplateExpr(target, scope)
-				+ "."
-				+ fieldAccessName(access)
-				+ "("
-				+ [for (param in params) printTemplateExpr(param, scope)].join(", ") + ")";
+				templateCode(target, scope).followedBy("." + fieldAccessName(access) + "(" + printTemplateArgs(params, scope) + ")");
 			case TCall(callee, params):
-				printTemplateExpr(callee, scope) + ".call(" + [for (param in params) printTemplateExpr(param, scope)].join(", ") + ")";
+				templateCode(callee, scope).followedBy(".call(" + printTemplateArgs(params, scope) + ")");
 			case TIf(cond, eThen, eElse):
-				templateConditionalExpr(printTemplateExpr(cond, scope), printTemplateExpr(eThen, scope),
-					eElse == null ? "nil" : printTemplateExpr(eElse, scope));
+				RailsTemplateCode.conditional(templateCode(cond, scope), templateCode(eThen, scope),
+					eElse == null ? primary("nil") : templateCode(eElse, scope));
 			case _:
-				printTemplateRubyExpr(unwrapped, scope);
+				templateRubyCode(unwrapped, scope);
 		}
 	}
 
@@ -7759,15 +7757,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		the template's names bound and reserved (`RailsTemplateRubyScope`), so
 		the names are chosen in the AST and no printed text is rewritten.
 	**/
-	static function printTemplateRubyExpr(expr:TypedExpr, scope:RailsTemplateScope):String {
+	static function templateRubyCode(expr:TypedExpr, scope:RailsTemplateScope):RailsTemplateCode {
 		var names = reflaxe.ruby.rails.RailsTemplateRubyScope.names(expr, scope.localNames, scope.substitutedLocals, scope.localObjectNames,
 			scope.localObjectFields, scope.formBuilderName);
-		return withLocalNameScope([], () -> RubyASTPrinter.printEmbeddedExpr(compileExpr(expr)), {
+		return withLocalNameScope([], () -> RailsTemplateCode.ruby(compileExpr(expr)), {
 			names: names.bound,
 			nextByBase: [for (name in names.reserved) name => 1],
 			capturedSelfAliases: [],
 			templateObjects: names.objects
 		});
+	}
+
+	static function printTemplateArgs(params:Array<TypedExpr>, scope:RailsTemplateScope):String {
+		return [for (param in params) printTemplateExpr(param, scope)].join(", ");
 	}
 
 	static function templateViewHelperExpr(classType:ClassType, field:ClassField, params:Array<TypedExpr>, scope:RailsTemplateScope):Null<String> {
@@ -8742,8 +8744,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyASTPrinter.printEmbeddedExpr(compileExpr(expr));
 	}
 
-	static function templateConditionalExpr(cond:String, thenExpr:String, elseExpr:String):String {
-		return "(" + cond + " ? " + thenExpr + " : " + elseExpr + ")";
+	static function printReceiver(expr:TypedExpr):String {
+		return RubyASTPrinter.printEmbeddedReceiver(compileExpr(expr));
 	}
 
 	static function quoteRubyStringForCode(value:String):String {

@@ -294,6 +294,25 @@ for (const expected of [
 ]) {
   if (!stringConcatSemantics.includes(expected)) fail(`RubyStringConcatSemantics is missing its Int text proof delegation: ${expected}`);
 }
+// A view that loses the grouping of a condition can show guarded content to the
+// wrong user (haxe_ruby-5ef1.58). `RailsTemplateCode` owns the parentheses, and
+// `templateCode` must return it for every expression form. `printTemplateExpr`
+// gives plain text, which only fits a place that is delimited on both sides.
+if (!compiler.includes("static function templateCode(expr:TypedExpr, scope:RailsTemplateScope):RailsTemplateCode {")) {
+  fail("RubyCompiler.templateCode must return RailsTemplateCode, so that each template expression states how tightly it binds");
+}
+const callArguments = String.raw`\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)`;
+const looseTemplateText = [
+  new RegExp(String.raw`printTemplateExpr${callArguments}\s*\+\s*"(?! %>|[,)\]}])`),
+  /(?<!<%=) ?[-!~+*/%&|<>.]\s?"\s*\+\s*printTemplateExpr\(/,
+  new RegExp(String.raw`printInlineExpr${callArguments}\s*\+\s*"(?:\.(?!\.)|\[)`),
+];
+for (const pattern of looseTemplateText) {
+  const match = pattern.exec(compiler.replaceAll('"*" + printTemplateExpr(', '"" + printTemplateExpr('));
+  if (match) {
+    fail(`printed Ruby is joined to an operator or a receiver suffix without grouping: ${match[0].slice(0, 160)}. Use RailsTemplateCode (binary, unary, followedBy) for a template and printReceiver for ordinary code`);
+  }
+}
 const stringLowering = readFileSync(stringLoweringPath, "utf8");
 if (stringLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyStringLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");

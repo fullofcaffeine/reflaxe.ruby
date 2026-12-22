@@ -1641,9 +1641,14 @@ private class RailsMarkupParser {
 			}
 			return macro @:pos(pos) $v{StringTools.trim(out)};
 		}
-		var acc:Expr = null;
-		for (part in parts) {
-			acc = acc == null ? part : {expr: EBinop(OpAdd, acc, part), pos: pos};
+		// A chain that starts with a String joins text. Without one, Haxe would add
+		// the first two Ints of `${done}${total} items`.
+		var acc:Expr = parts[0];
+		if (parts.length > 1 && !acc.expr.match(EConst(CString(_, _)))) {
+			acc = {expr: EBinop(OpAdd, {expr: EConst(CString("", null)), pos: pos}, acc), pos: pos};
+		}
+		for (part in parts.slice(1)) {
+			acc = {expr: EBinop(OpAdd, acc, part), pos: pos};
 		}
 		return acc;
 	}

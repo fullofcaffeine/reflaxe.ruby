@@ -204,6 +204,7 @@ hatch, and the sink rules above read the typed tree first, so they still apply.
 | --- | --- |
 | String `+`, such as `"/todos/" + id` | One Ruby interpolated string, `"/todos/#{id}"`. Literal text is quoted as one piece, so `#{`, `#@`, `#$`, and `%>` in a literal stay inert next to a value. At a URL sink the concatenation must still start with a literal scheme or path prefix. |
 | String or Array member, such as `name.toUpperCase()` | The Ruby of ordinary code, `name.upcase()` or `HXRuby.string_substr(name, 1)`. A String result is never `html_safe`, also for an `html_safe` receiver, so ERB escapes it. At a URL sink the call is an arbitrary String expression and is rejected. |
+| Operators, such as `!(owner \|\| admin)` | The Ruby text keeps the grouping of the Haxe tree. `RailsTemplateCode` adds the parentheses that Ruby needs, also for the argument of an inlined helper, so a guard never shows its content to a user that the Haxe condition excludes. Versions through 1.43.9 dropped them (`haxe_ruby-5ef1.58`). |
 | `HtmlNode` value as a direct child, such as `${H.javascriptTag("...", [])}` | Lowered as the same node as the HHX tag (`<%= javascript_tag "..." %>`), with the sink rules of that tag. |
 | `HtmlNode`/`HtmlAttr` value in a text or attribute expression | Compile error. It is compile-time markup, and no Ruby constant exists for it. |
 | Static call on an `@:rubyNoEmit` type that has no `@:native` name, or a static call that returns `HtmlNode` | Compile error. The receiver would be a missing constant when Rails renders the template. |

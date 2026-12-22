@@ -7,7 +7,6 @@ import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
-import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubySpecialCalls.RubyMemberOperands;
@@ -121,18 +120,18 @@ class RailsTemplateExpressionLowering {
 		Prints a String or Array member call, or `String.fromCharCode`, with the
 		lowering of ordinary code, or returns null for every other call.
 
-		`print` prints an operand as template Ruby, and `lower` is
+		`print` gives an operand as template Ruby, and `lower` is
 		`RubySpecialCalls.memberCall`. The result is a plain Ruby String, Array,
 		or number and never an `html_safe` buffer, so `<%= ... %>` escapes it as
 		it escapes the receiver.
 	**/
-	public static function coreCall(expr:TypedExpr, print:TypedExpr->String,
-			lower:(callee:TypedExpr, params:Array<TypedExpr>, operands:RubyMemberOperands) -> Null<RubyExpr>):Null<String> {
+	public static function coreCall(expr:TypedExpr, print:TypedExpr->RailsTemplateCode,
+			lower:(callee:TypedExpr, params:Array<TypedExpr>, operands:RubyMemberOperands) -> Null<RubyExpr>):Null<RailsTemplateCode> {
 		return switch (expr.expr) {
 			case TCall(callee = {expr: TField(target, access)}, params) if (!keepsDirectCall(access, params.length)):
-				var operand = value -> printedOperand(value, print(value), value == target);
-				var lowered = lower(callee, params, {compile: operand, print: print, block: null});
-				lowered == null ? null : RubyASTPrinter.printEmbeddedExpr(lowered);
+				var operand = value -> printedOperand(value, print(value));
+				var lowered = lower(callee, params, {compile: operand, print: value -> print(value).argument(), block: null});
+				lowered == null ? null : RailsTemplateCode.ruby(lowered);
 			case _: null;
 		}
 	}
@@ -144,17 +143,27 @@ class RailsTemplateExpressionLowering {
 
 	/**
 		An operand of `coreCall` as an expression node. A template local is a
-		`RubyLocal`, which a lowering may read again inside a block. The template
-		printer writes an operator without parentheses, so a receiver gets them:
+		`RubyLocal`, which a lowering may read again inside a block. For every
+		other node, `RubyASTPrinter` writes the parentheses that a receiver needs:
 		`(a + b).method`, not `a + b.method`.
 	**/
-	static function printedOperand(value:TypedExpr, code:String, isReceiver:Bool):RubyExpr {
-		var unwrapped = unwrap(value);
-		return switch (unwrapped.expr) {
-			case TLocal(_) | TField({expr: TLocal(_)}, _) if (~/^[a-z_][A-Za-z0-9_]*$/.match(code)): RubyLocal(code);
-			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)): RubyRawExpr(code);
-			case TBinop(_, _, _) | TUnop(_, _, _) if (isReceiver): RubyRawExpr("(" + code + ")");
-			case _: RubyRawExpr(code);
+	static function printedOperand(value:TypedExpr, code:RailsTemplateCode):RubyExpr {
+		var name = code.argument();
+		return switch (unwrap(value).expr) {
+			case TLocal(_) | TField({expr: TLocal(_)}, _) if (~/^[a-z_][A-Za-z0-9_]*$/.match(name)): RubyLocal(name);
+			case _: code.node();
+		}
+	}
+
+	/** True when both operands are Haxe Ints, so `+` and `*` are associative (`RailsTemplateCode.binary`). **/
+	public static function areInts(lhs:TypedExpr, rhs:TypedExpr):Bool {
+		return isInt(lhs.t) && isInt(rhs.t);
+	}
+
+	static function isInt(type:Type):Bool {
+		return switch (Context.followWithAbstracts(type)) {
+			case TAbstract(ref, _): ref.toString() == "Int";
+			case _: false;
 		}
 	}
 

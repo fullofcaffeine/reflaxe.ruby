@@ -11,6 +11,7 @@ import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.ast.RubyPrecedence;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
@@ -584,7 +585,7 @@ class RubySpecialCalls {
 			case ["StringTools", "htmlEscape"]:
 				rubyStringToolsHtmlEscape(params);
 			case ["StringTools", "htmlUnescape"]:
-				RubyRawExpr(host.printParam(params, 0)
+				RubyRawExpr(printedReceiver(params, 0)
 					+ ".to_s.gsub('&lt;', '<').gsub('&gt;', '>').gsub('&quot;', 34.chr).gsub('&#039;', 39.chr).gsub('&amp;', '&')");
 			case ["StringTools", "isSpace"]:
 				host.hxrubyCall(RubyRuntimeHelper.StringToolsIsSpace, [host.compileParam(params, 0), host.compileParam(params, 1)]);
@@ -633,6 +634,11 @@ class RubySpecialCalls {
 			host.allocateSyntheticLocalName);
 	}
 
+	/** The printed Ruby of argument `index` for text that continues with `.name`. **/
+	function printedReceiver(params:Array<TypedExpr>, index:Int):String {
+		return RubyPrecedence.groupText(host.printParam(params, index), Primary);
+	}
+
 	/**
 		`StringTools.replace(subject, needle, by)`. The general form is a lambda
 		that tests for an empty needle at run time. With a non-empty literal
@@ -648,11 +654,11 @@ class RubySpecialCalls {
 		}
 		return
 			RubyRawExpr("(->(string, needle, by) { needle.empty? ? (by.empty? ? string : string.each_char.to_a.join(by)) : string.gsub(needle) { by } }).call("
-			+ host.printParam(params, 0)
+			+ printedReceiver(params, 0)
 			+ ".to_s, "
-			+ host.printParam(params, 1)
+			+ printedReceiver(params, 1)
 			+ ".to_s, "
-			+ host.printParam(params, 2)
+			+ printedReceiver(params, 2)
 			+ ".to_s)");
 	}
 
@@ -721,7 +727,7 @@ class RubySpecialCalls {
 	/** The Haxe `Array` member `name` of `target`, for a call and for the lambda of a method value. **/
 	function lowerArrayMember(name:String, target:TypedExpr, params:Array<TypedExpr>, operands:RubyMemberOperands):Null<RubyExpr> {
 		if (name == "reverse") {
-			return RubyRawExpr("(" + operands.print(target) + ".reverse!; nil)");
+			return RubyRawExpr("(" + RubyPrecedence.groupText(operands.print(target), Primary) + ".reverse!; nil)");
 		}
 		if (ARRAY_METHODS.indexOf(name) == -1) {
 			return null;

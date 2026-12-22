@@ -1,5 +1,6 @@
 import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyASTPrinter;
+import reflaxe.ruby.ast.RubyPrecedence;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubySymbolLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
@@ -18,6 +19,71 @@ import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 
 /** Verifies that structured callable nodes own Ruby ABI punctuation and layout. **/
 class RubyASTPrinterTestMain {
+	/** Raw text keeps its grouping next to an operator and as a receiver. Structural nodes delimit themselves. **/
+	static function rawTextGrouping():Void {
+		var either = RubyRawExpr("a || b");
+		eq("raw operand of a prefix operator", RubyASTPrinter.printExpr(RubyUnary("!", either)), "(!(a || b))");
+		eq("raw left operand", RubyASTPrinter.printExpr(RubyBinary("&&", either, RubyLocal("c"))), "((a || b) && c)");
+		eq("raw right operand", RubyASTPrinter.printExpr(RubyBinary("-", RubyLocal("c"), RubyRawExpr("a - b"))), "(c - (a - b))");
+		eq("raw operand that binds tighter", RubyASTPrinter.printExpr(RubyBinary("+", RubyRawExpr("a * b"), RubyLocal("c"))), "(a * b + c)");
+		eq("raw receiver", RubyASTPrinter.printExpr(RubyCall(either, "to_s", [])), "(a || b).to_s()");
+		eq("raw member receiver", RubyASTPrinter.printExpr(RubyMember(either, "to_s")), "(a || b).to_s");
+		eq("raw index receiver", RubyASTPrinter.printExpr(RubyIndex(either, RubyRawExpr("x + 1"))), "(a || b)[x + 1]");
+		eq("raw argument", RubyASTPrinter.printExpr(RubyCall(null, "call", [either])), "call(a || b)");
+		eq("raw condition", RubyASTPrinter.printExpr(RubyConditional(RubyRawExpr("a = b"), either, RubyNil)), "((a = b) ? a || b : nil)");
+		eq("sign of a number", RubyASTPrinter.printExpr(RubyUnary("-", RubyInt("2"))), "(-2)");
+		eq("sign before a call on a number", RubyASTPrinter.printExpr(RubyUnary("-", RubyCall(RubyInt("2"), "abs", []))), "(-(2.abs()))");
+
+		var required = Primary;
+		for (receiver in [
+			"a.b(c + d)[e || f]",
+			"\"#{a + \"b\"} c\"",
+			"::A::B.c?",
+			"(a || b)",
+			"xs.map { |x| x + 1 }.first",
+			"-1",
+			"@a",
+			":name",
+			"a&.b",
+			"flash[:alert].present?",
+			"(v).to_s.gsub(/[\\s,(]/) { |c| \"%\" + c }",
+			"->(x) { x + 1 }"
+		]) {
+			eq("raw receiver without parentheses", RubyPrecedence.groupText(receiver, required), receiver);
+		}
+		for (loose in [
+			"a + b",
+			"!a",
+			"-a",
+			"-1.5.abs",
+			"a ? b : c",
+			"a = b",
+			"a if b",
+			"not a",
+			"foo a, b",
+			"a..b",
+			"a and b",
+			"items.each do |x|\n  x\nend",
+			"a <=> b"
+		]) {
+			eq("raw text that needs parentheses", RubyPrecedence.groupText(loose, required), "(" + loose + ")");
+		}
+
+		for (sides in [
+			{before: "", after: "", level: Opaque},
+			{before: "", after: ".count", level: Primary},
+			{before: "call(", after: ", 1)", level: Opaque},
+			{before: "call(x, ", after: ")", level: Opaque},
+			{before: "x && ", after: "", level: RubyPrecedence.rightOperand("&&")},
+			{before: "", after: " || x", level: RubyPrecedence.leftOperand("||")},
+			{before: "x[", after: "]", level: Opaque},
+			{before: "!", after: "", level: Primary}
+		]) {
+			eq("placeholder in " + sides.before + "{0}" + sides.after, Std.string(RubyPrecedence.placeholder(sides.before, sides.after)),
+				Std.string(sides.level));
+		}
+	}
+
 	static function main():Void {
 		var parameters:Array<RubyMethodParameter> = [
 			RubyRequiredParameter("value"),
@@ -33,6 +99,7 @@ class RubyASTPrinterTestMain {
 		eq("zero-argument yield", RubyASTPrinter.printExpr(RubyYield([])), "yield");
 		eq("structured index", RubyASTPrinter.printExpr(RubyIndex(RubyLocal("values"), RubyInt("1"))), "values[1]");
 		eq("structured member", RubyASTPrinter.printExpr(RubyMember(RubyLocal("color"), "__hx_index")), "color.__hx_index");
+		rawTextGrouping();
 		eq("nested constant path", RubyASTPrinter.printExpr(RubyConstantPath("Main::Worker")), "Main::Worker");
 		eq("absolute constant path", RubyASTPrinter.printExpr(RubyConstantPath("::Math::PI")), "::Math::PI");
 		eq("simple symbol", RubyASTPrinter.printExpr(RubySymbol("ready")), ":ready");
