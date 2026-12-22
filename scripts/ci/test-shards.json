@@ -1,0 +1,765 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Splits the npm test lanes into CI shards. Lists every lane of package.json scripts.test once, in the same order. scripts/ci/run-test-shard.js refuses to run when this list and npm test differ; npm run test:test-shards also checks the CI matrix.",
+  "sensitivityRule": "A lane is sensitive when Ruby runs anything that the lane checks: it executes or syntax-checks generated Ruby, runs the HXRuby runtime, runs a Ruby test, or runs a Ruby generator or gem tool. Ruby parsing and behavior can differ between Ruby lines, so sensitive lanes run on every CI Ruby branch. A lane is insensitive when it only compiles Haxe, runs Haxe on the interpreter, compares text, or reads files; reading the Ruby version for a report does not make a lane sensitive. A lane whose only Ruby step another lane runs on every Ruby line says so in its reason. When a lane is in doubt, it is sensitive.",
+  "shards": [
+    {
+      "id": "compile-contracts",
+      "rubyCoverage": "one-primary-branch",
+      "description": "Ruby-insensitive lanes: Haxe compiles and diagnostics, interpreter tests, snapshots, and static checks."
+    },
+    {
+      "id": "ruby-compiler",
+      "rubyCoverage": "every-ci-branch",
+      "description": "Ruby-sensitive compiler, runtime, std facade, Rails lowering, generator, migration, and package lanes."
+    },
+    {
+      "id": "ruby-rails",
+      "rubyCoverage": "every-ci-branch",
+      "description": "Ruby-sensitive ActiveRecord, ActionController, ActionMailer, ActiveJob, ActiveStorage, todoapp, Rails integration and interop, and routes lanes."
+    }
+  ],
+  "lanes": [
+    {
+      "script": "test:heavy-run-lease",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Node unit test of the local heavy-run lease; it uses temporary lease files, so its place in the chain does not matter, and it starts no Ruby process."
+    },
+    {
+      "script": "test:test-shards",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Node self-check of this manifest against npm test and the CI matrix; starts no Ruby process."
+    },
+    {
+      "script": "test:agent-smoke-contract",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Node failure-propagation fixture for the agent canary plus the change-impact selector contract. The fixture stages run Node only; the report reads RUBY_VERSION for its toolchain record, which tests nothing about Ruby."
+    },
+    {
+      "script": "test:support-matrix",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/support_matrix_test.rb under Ruby."
+    },
+    {
+      "script": "test:development-watcher",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/development_watcher_test.rb, the packaged Ruby watcher, under Ruby."
+    },
+    {
+      "script": "test:haxe-build-context",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compile of test/build_context_compile.hxml; no Ruby process."
+    },
+    {
+      "script": "test:reflaxe-lazy-function-field",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compile check of the vendored Reflaxe patch; no Ruby process."
+    },
+    {
+      "script": "test:examples-compile",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compiles every example and checks the example inventory; each example's runtime owner is a separate lane."
+    },
+    {
+      "script": "test:full-stack-shared-behavior",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby (run.rb) under both profiles."
+    },
+    {
+      "script": "test:profile-resolver",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compiles that check profile resolution and conflict diagnostics; no Ruby process."
+    },
+    {
+      "script": "test:haxe-compiler-shell",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compile of the compiler shell; no Ruby process."
+    },
+    {
+      "script": "test:compiler-metadata-docs",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static check of compiler metadata against its documentation."
+    },
+    {
+      "script": "test:ruby-compiler-decomposition",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static source-size and dependency-direction check of the compiler."
+    },
+    {
+      "script": "test:ruby-ast",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Ruby AST printer and child-schema tests on the Haxe interpreter (--interp); no Ruby process."
+    },
+    {
+      "script": "test:ruby-structural-references",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks (ruby -c) and executes generated Ruby."
+    },
+    {
+      "script": "test:ruby-loop-control",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks (ruby -c) and executes generated Ruby."
+    },
+    {
+      "script": "test:ruby-ast-inventory",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static check of the AST lowering inventory against compiler sources."
+    },
+    {
+      "script": "test:ruby-unsupported-expressions",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Negative Haxe diagnostics plus execution of the positive fixture's generated Ruby."
+    },
+    {
+      "script": "test:ruby-callable-diagnostics",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Negative Haxe compile diagnostics only; no Ruby process."
+    },
+    {
+      "script": "test:ruby-owned-blocks",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks and executes generated Ruby and a Ruby-origin caller."
+    },
+    {
+      "script": "test:ruby-keyword-rest",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks and executes generated keyword and rest-argument Ruby; Ruby parser rules for these can differ between lines."
+    },
+    {
+      "script": "test:ruby-callable-inheritance",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks and executes generated Ruby with inherited keyword callables."
+    },
+    {
+      "script": "test:ruby-callable-abi-example",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks and executes generated Ruby and a Ruby-origin caller."
+    },
+    {
+      "script": "test:rubyhx-cli",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks and runs the generated RubyHx CLI."
+    },
+    {
+      "script": "test:ruby-naming",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Ruby naming tests on the Haxe interpreter (--interp); no Ruby process."
+    },
+    {
+      "script": "test:ruby-name-collisions",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Negative Haxe diagnostics plus execution of the generated Ruby (run.rb)."
+    },
+    {
+      "script": "test:ruby-loader",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Loads the generated entry files under ruby -w."
+    },
+    {
+      "script": "test:ruby-namespace-root",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Loads generated namespaced output under ruby -w."
+    },
+    {
+      "script": "test:warm-server-parity",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Compares compile-server and fresh output trees and runs the generated Ruby (run.rb) at each step."
+    },
+    {
+      "script": "test:compile-server",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/compile_server_test.rb, which drives the Ruby rake watcher."
+    },
+    {
+      "script": "test:haxe-libraries",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/haxe_libraries_test.rb under Ruby."
+    },
+    {
+      "script": "test:diagnostic-hints",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/diagnostic_hints_test.rb under Ruby."
+    },
+    {
+      "script": "test:diagnostics",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/diagnostics_test.rb under Ruby."
+    },
+    {
+      "script": "test:diagnostic-codes",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static check of the diagnostic code table."
+    },
+    {
+      "script": "test:check-json-diagnostics",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs rake hxruby:check FORMAT=json and a Ruby schema validator."
+    },
+    {
+      "script": "test:hello-world",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby."
+    },
+    {
+      "script": "test:stage-times",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compile stage-timing smoke; records toolchain versions but starts no Ruby process."
+    },
+    {
+      "script": "test:hello",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "scripts/hello.js executes the generated Ruby."
+    },
+    {
+      "script": "test:core-subset",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby."
+    },
+    {
+      "script": "test:class-members",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby."
+    },
+    {
+      "script": "test:lambda-values",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby."
+    },
+    {
+      "script": "test:enum-adt",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby and a Ruby contract script."
+    },
+    {
+      "script": "test:switch-cases",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby."
+    },
+    {
+      "script": "test:null-safety",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby."
+    },
+    {
+      "script": "test:exception-flow",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby, including an uncaught native exception."
+    },
+    {
+      "script": "test:runtime-core",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the HXRuby runtime under ruby -e."
+    },
+    {
+      "script": "test:runtime-usage",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby to observe HXRuby helper use."
+    },
+    {
+      "script": "test:runtime-minitest",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the HXRuby runtime minitest suite."
+    },
+    {
+      "script": "test:runtime-parity",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby against the runtime parity expectations."
+    },
+    {
+      "script": "test:runtime-scaling",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs scaling_check.rb on the generated loops under Ruby."
+    },
+    {
+      "script": "test:stdlib-mvp",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby and Ruby probes of the std surface."
+    },
+    {
+      "script": "test:json-parity",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby against the upstream JSON cases."
+    },
+    {
+      "script": "test:filesystem-parity",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby against the filesystem cases."
+    },
+    {
+      "script": "test:unitstd-provenance",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Hashes, diffs, and formatter checks of the pinned unitstd sources; no Ruby process."
+    },
+    {
+      "script": "test:unitstd-ruby",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated upstream unitstd fixtures under Ruby."
+    },
+    {
+      "script": "test:ruby-stdlib-parity-audit",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static check of the unitstd parity manifest."
+    },
+    {
+      "script": "test:ruby-stdlib-coverage",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Probes the active Ruby's version and default gems with ruby -e."
+    },
+    {
+      "script": "test:rbs-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/rbs_generator_test.rb and the Ruby RBS generator."
+    },
+    {
+      "script": "test:railshx-component-dependencies",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static component dependency inventory check."
+    },
+    {
+      "script": "test:pathname-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses Pathname."
+    },
+    {
+      "script": "test:uri-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses URI."
+    },
+    {
+      "script": "test:csv-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses CSV and reads the CSV gem version."
+    },
+    {
+      "script": "test:open3-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses Open3."
+    },
+    {
+      "script": "test:set-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses Set; Set changed between Ruby lines."
+    },
+    {
+      "script": "test:regexp-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses Regexp and MatchData."
+    },
+    {
+      "script": "test:time-date-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses Time and Date."
+    },
+    {
+      "script": "test:dir-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses Dir."
+    },
+    {
+      "script": "test:fileutils-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses FileUtils."
+    },
+    {
+      "script": "test:tempfile-facade",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses Tempfile."
+    },
+    {
+      "script": "test:active-support-facades",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby against ActiveSupport when it is installed."
+    },
+    {
+      "script": "test:instrumentation",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks and executes generated instrumentation Ruby."
+    },
+    {
+      "script": "test:components",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks the generated component Ruby with ruby -c."
+    },
+    {
+      "script": "test:rails-view-roots",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compiles and checks where views are written; no Ruby process."
+    },
+    {
+      "script": "test:rails-literal-escaping",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks generated Ruby and evaluates its literals with verify.rb."
+    },
+    {
+      "script": "test:rails-output-ownership",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe interpreter tests and Haxe compiles that check the ownership manifest and output containment; no Ruby process."
+    },
+    {
+      "script": "test:rails-std-support",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby and a Ruby verification stub."
+    },
+    {
+      "script": "test:turbo",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compile of the typed Turbo client; no Ruby process."
+    },
+    {
+      "script": "test:turbo-streams",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks generated Turbo Stream Ruby; runs it in Rails when the bundle is present."
+    },
+    {
+      "script": "test:hotwire-contract",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby (run.rb)."
+    },
+    {
+      "script": "test:action-cable",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks generated ActionCable Ruby; runs it in Rails when the bundle is present."
+    },
+    {
+      "script": "test:require-registry",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated Ruby (run.rb)."
+    },
+    {
+      "script": "test:ruby-interop",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby with Ruby-side interop fixtures."
+    },
+    {
+      "script": "test:ruby-extensions",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby that uses include, extend, and prepend contracts."
+    },
+    {
+      "script": "test:devisehx-core",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compiles and generated-text checks of DeviseHx; no Ruby process."
+    },
+    {
+      "script": "test:devisehx-controller",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compiles and diagnostics of DeviseHx controllers; no Ruby process."
+    },
+    {
+      "script": "test:rails-concerns",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes the generated concern against Rails when it is installed."
+    },
+    {
+      "script": "test:rails-autoload",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Executes generated Ruby and a Zeitwerk probe."
+    },
+    {
+      "script": "test:rails-engine",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Syntax-checks and executes generated engine Ruby."
+    },
+    {
+      "script": "test:active-record-model",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Syntax-checks generated models and runs ActiveRecord result and association probes under Ruby."
+    },
+    {
+      "script": "test:action-controller-params",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Syntax-checks generated controllers; runs them in Rails when the bundle is present."
+    },
+    {
+      "script": "test:action-mailer",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the Ruby mailer generator and syntax-checks generated mailers."
+    },
+    {
+      "script": "test:active-job",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Syntax-checks generated jobs; runs them in Rails when the bundle is present."
+    },
+    {
+      "script": "test:active-storage",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Syntax-checks generated ActiveStorage Ruby; runs it in Rails when the bundle is present."
+    },
+    {
+      "script": "test:todoapp-rails",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Builds the todoapp and runs the Ruby rake compile task."
+    },
+    {
+      "script": "test:haxe-playwright",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Haxe compile of the Haxe-authored Playwright specs to JavaScript; no Ruby process."
+    },
+    {
+      "script": "test:rails-integration",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Syntax-checks the materialized todoapp; boots it when the bundle is present."
+    },
+    {
+      "script": "test:rails-interop",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Syntax-checks the mixed Rails app; boots it when the bundle is present."
+    },
+    {
+      "script": "test:routes-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the Ruby route-extern generator (scripts/rails/generate-routes.rb)."
+    },
+    {
+      "script": "test:routes-dsl",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Syntax-checks the generated config/routes.rb with ruby -c."
+    },
+    {
+      "script": "test:migration-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby migration generator."
+    },
+    {
+      "script": "test:model-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby model generator."
+    },
+    {
+      "script": "test:controller-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby controller generator."
+    },
+    {
+      "script": "test:scaffold-cli",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby scaffold generator."
+    },
+    {
+      "script": "test:template-test-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby template and test generators."
+    },
+    {
+      "script": "test:generator-common",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/generators/common_test.rb under Ruby."
+    },
+    {
+      "script": "test:rails-app-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby app generator."
+    },
+    {
+      "script": "test:rails-adopt-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby adoption generator."
+    },
+    {
+      "script": "test:migration-inventory",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby migration inventory (scripts/rails/adopt.rb)."
+    },
+    {
+      "script": "test:migration-parser",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/generators/migration_parser_test.rb under Ruby with Prism."
+    },
+    {
+      "script": "test:migration-adoption-dry-run",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/generators/migration_adoption_dry_run_test.rb under Ruby."
+    },
+    {
+      "script": "test:migration-ownership-transfer",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/generators/migration_ownership_transfer_test.rb under Ruby."
+    },
+    {
+      "script": "test:migration-rewrite-review",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs test/generators/migration_rewrite_review_test.rb under Ruby."
+    },
+    {
+      "script": "test:migration-adoption-parity",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Probes the reference bundle and runs the SQLite parity driver when it is present."
+    },
+    {
+      "script": "test:yard-adopt-generator",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Runs the Ruby YARD adoption generator."
+    },
+    {
+      "script": "test:rails-generators",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Loads the hxruby Rails generators under Ruby."
+    },
+    {
+      "script": "test:strict-boundaries",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Negative Haxe compile diagnostics; no Ruby process."
+    },
+    {
+      "script": "test:sql-string-policy",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static check of SQL string APIs, examples, and docs."
+    },
+    {
+      "script": "test:snapshots",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Compares generated text with committed snapshots. Its one Ruby step, scripts/rails/generate-routes.rb for the route-extern cases, runs on every Ruby line in test:routes-generator with the same three fixtures."
+    },
+    {
+      "script": "test:stdlib-inventory",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static check of the std inventory."
+    },
+    {
+      "script": "test:gap-report",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Static check of the Ruby gap report."
+    },
+    {
+      "script": "test:haxelib-package",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Builds the Haxelib ZIP and runs its consumer fixtures under the active Ruby."
+    },
+    {
+      "script": "test:public-install-official:reuse",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Installs the ZIP that test:haxelib-package built and executes the official representatives under Ruby.",
+      "requires": [
+        "test:haxelib-package"
+      ]
+    },
+    {
+      "script": "test:gem-package",
+      "sensitivity": "sensitive",
+      "shard": "ruby-compiler",
+      "reason": "Builds and unpacks the gem and runs its executables under the active Ruby."
+    }
+  ]
+}

@@ -863,8 +863,10 @@ if (packageJson.scripts["test:ruby-compiler-decomposition"] !== "node scripts/ci
 if (!packageJson.scripts.test.includes("npm run test:ruby-compiler-decomposition")) {
   fail("the full npm test gate must run the decomposition guard");
 }
-if (!readFileSync(workflowPath, "utf8").includes("run: npm test")) {
-  fail("canonical CI must run the full npm test gate");
+// CI runs every npm test lane through the shard runner, which refuses to start
+// when scripts/ci/test-shards.json and npm test list different lanes.
+if (!readFileSync(workflowPath, "utf8").includes("run: node scripts/ci/run-test-shard.js --shard")) {
+  fail("canonical CI must run the npm test lanes through scripts/ci/run-test-shard.js");
 }
 
 console.log(`[ruby-compiler-decomposition] OK: ${compilerLines}/${MAX_ROOT_LINES} lines, ${functionNames.length}/${MAX_ROOT_FUNCTIONS} functions, ${interpolationPaddingTotal}/${MAX_INTERPOLATION_PADDING_BYTES} interpolation padding bytes, one-way typed compiler and Rails services`);

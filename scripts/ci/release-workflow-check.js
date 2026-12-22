@@ -2,14 +2,21 @@
 
 const assert = require("node:assert/strict");
 const { existsSync, readFileSync } = require("node:fs");
+const yaml = require("js-yaml");
 
 const ciPath = ".github/workflows/ci.yml";
 const ci = readFileSync(ciPath, "utf8");
+const ciWorkflow = yaml.load(ci);
 const repairPath = ".github/workflows/release-repair.yml";
 const repair = readFileSync(repairPath, "utf8");
 const workflows = `${ci}\n${repair}`;
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
-const requiredNeeds = [
+// Every gate job of ci.yml. A matrix job is one entry: GitHub reports one
+// `needs.<id>.result` for it, and that result is `success` only when every leg
+// succeeded (hosted run 48387932246 reported `test: failure` when only its Ruby
+// 4.0 leg failed). The test job's legs are the shards of scripts/ci/test-shards.json;
+// npm run test:test-shards proves the legs cover every npm test lane.
+const gateNeeds = [
   "security",
   "haxe-format",
   "node-compatibility",
@@ -18,9 +25,13 @@ const requiredNeeds = [
   "rails-runtime",
   "rails-production",
   "release-contracts",
-  "change-impact-observation",
   "differential",
 ];
+// The observer correlates the gate results and gates no lane itself. Release
+// still needs it, so publication is the final job of a run whose every job
+// succeeded.
+const observerJob = "change-impact-observation";
+const requiredNeeds = [...gateNeeds, observerJob];
 
 function requireMatch(text, pattern, message) {
   assert.match(text, pattern, message);
@@ -93,7 +104,14 @@ const observation = ci.slice(observationStart, releaseStart);
 requireMatch(releaseContracts, /ruby-version: "3\.4\.10"/, "public upgrade rehearsal Ruby must be exact");
 requireMatch(releaseContracts, /rubygems: "3\.6\.9"/, "public upgrade rehearsal RubyGems must be exact");
 requireMatch(releaseContracts, /npm run test:public-upgrade/, "release contracts must exercise the public v0.4.0 upgrade and rollback");
-for (const need of requiredNeeds.filter((name) => name !== "change-impact-observation")) {
+// The needs graph is exact in both directions: a new gate job that the release
+// job does not need fails here, and so does a need that is not a job.
+const sorted = (values) => [...values].sort();
+const gateJobs = Object.keys(ciWorkflow.jobs).filter((id) => id !== "release" && id !== observerJob);
+assert.deepEqual(sorted(gateJobs), sorted(gateNeeds), "every CI job except release and the observer must be a release gate, and every release gate a CI job");
+assert.deepEqual(sorted(ciWorkflow.jobs.release.needs), sorted(requiredNeeds), "release must need exactly every gate job and the observer");
+assert.deepEqual(sorted(ciWorkflow.jobs[observerJob].needs), sorted(gateNeeds), "observer must wait for exactly every gate job");
+for (const need of gateNeeds) {
   requireMatch(observation, new RegExp(`\\n      - ${need.replaceAll("-", "\\-")}`), `observer must wait for ${need}`);
 }
 requireMatch(observation, /if: \$\{\{ always\(\) \}\}/, "observer must record failed and incomplete backstops");
