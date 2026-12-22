@@ -6,6 +6,7 @@ import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
 import reflaxe.helpers.ModuleTypeHelper;
+import reflaxe.ruby.compiler.RubyFieldBodies;
 
 /**
 	Keeps Rails-mode output from naming a Ruby constant that no file defines.
@@ -146,16 +147,7 @@ class RailsRuntimeConstants {
 						}
 						TypedExprTools.iter(expr, visit);
 					}
-					var fields = owner.statics.get().concat(owner.fields.get());
-					if (owner.constructor != null) {
-						fields.push(owner.constructor.get());
-					}
-					for (field in fields) {
-						var body = field.expr();
-						if (body != null) {
-							visit(body);
-						}
-					}
+					RubyFieldBodies.each(owner, visit);
 					if (owner.init != null) {
 						visit(owner.init);
 					}

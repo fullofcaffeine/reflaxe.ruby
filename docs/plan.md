@@ -55,7 +55,8 @@ Rails artifacts, and CI health the bottlenecks. Since then:
 - **Compile speed.** The slow typing came from Haxe 4.3.7 string interpolation
   deep in large files (#127). Cold hello world went from 1.68 to 0.71 s of
   CPU, the todoapp from 2.76 to about 1.5 s, and a warm todoapp compile is
-  about 0.47 s (#132). The todoapp watchers rebuild only the target an edit
+  about 0.47 s (#132), and `o91i.19` later cut about 27 percent of the
+  CPU time of that compile. The todoapp watchers rebuild only the target an edit
   affects (#180). `docs/performance.md` has the numbers and the rules.
 - **Runtime test lanes.** Seven Rails runtime lanes never ran a test until #128
   (v1.30.2): their apps had no `bin/rails`. Every lane now proves each declared
@@ -120,9 +121,9 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    kinds (`jlqg.76`), then the reflection and Dynamic-call gaps (`jlqg.39`,
    `jlqg.55`, `jlqg.60`).
 2. **Compiler speed `haxe_ruby-o91i` (P1, owner goal).** Typing is no longer
-   the bottleneck. Next: the rest of the warm rebuild hotspots (`o91i.19`,
-   partly done in #176), the managed-server follow-ups (`o91i.13`: a lane for
-   the Node watch path, cleanup after a killed watcher, the Genes client
+   the bottleneck, and the warm rebuild hotspots are done (`o91i.19`; see
+   Stage Attribution in `docs/performance.md`). Next: the managed-server
+   follow-ups (`o91i.13`: a lane for the Node watch path, cleanup after a killed watcher, the Genes client
    through the server after `o91i.9`), then `o91i.14`, `o91i.16`, `o91i.17`,
    `o91i.6`. Guard regressions with counters and broad caps, not tight
    timing gates.
