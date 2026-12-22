@@ -106,6 +106,7 @@ import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
 import reflaxe.ruby.rails.RailsActionVisibility;
 import reflaxe.ruby.rails.RailsControllerLifecycle;
 import reflaxe.ruby.rails.RailsJobLifecycle;
+import reflaxe.ruby.rails.RailsMailerLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
 import reflaxe.ruby.rails.RailsReservedMethodNames;
 import reflaxe.ruby.rails.RailsColumnInfo;
@@ -1679,11 +1680,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			moduleRequires:RequireRegistry):RubyFile {
 		RailsArtifactConstructors.check(RailsConstructedArtifact.Mailer, funcFields);
 		var hxrubyCallsBefore = hxrubyCallCount;
-		var body:Array<String> = [];
-		body = body.concat(rubyExtensionLines(classType.meta, classType));
+		var body = rubyExtensionLines(classType.meta, classType).concat(RailsMailerLifecycle.lines(classType, varFields));
 		var lateInits = railsArtifactLateInits(classType);
 		for (field in varFields) {
-			if (hasMeta(field.field.meta, ":rubyExternStub")) {
+			if (RailsMailerLifecycle.isLifecycleField(field) || hasMeta(field.field.meta, ":rubyExternStub")) {
 				continue;
 			}
 			body = body.concat(renderStatements(compileVarField(field, lateInits)));

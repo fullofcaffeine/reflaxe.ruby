@@ -1244,7 +1244,23 @@
       "status": "implemented",
       "path": "std/rails/action_mailer/Base.hx",
       "surface": "rails.action_mailer.Base",
-      "reason": "Typed ActionMailer base surface for Rails mailer classes, including typed render options, attachments, mail helpers, and @:railsMailerParams build-macro support."
+      "reason": "Typed ActionMailer base surface for Rails mailer classes, including typed render options, attachments, mail helpers, actionName() for lifecycle callbacks, and @:railsMailerParams build-macro support."
+    },
+    {
+      "id": "std.rails.action_mailer_lifecycle_decl",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_mailer/LifecycleDecl.hx",
+      "surface": "rails.action_mailer.LifecycleDecl",
+      "reason": "Compiler-owned marker surface for contextual ActionMailer lifecycle declarations, erased into default, before_action, after_action, and around_action class macros."
+    },
+    {
+      "id": "std.rails.action_mailer_mail_defaults",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_mailer/MailDefaults.hx",
+      "surface": "rails.action_mailer.MailDefaults",
+      "reason": "Typed ActionMailer header options of a mailer defaults declaration; unknown keys and values that are not compile-time constants fail compilation (RHX2032)."
     },
     {
       "id": "std.rails.action_mailer_mail_address",
@@ -1325,6 +1341,14 @@
       "path": "std/rails/macros/MailerMacro.hx",
       "surface": "rails.macros.MailerMacro",
       "reason": "Macro expansion for typed ActionMailer template locals into Rails-native mail format render blocks, plus @:railsMailerParams generation of typed .with(...) wrappers and param tokens."
+    },
+    {
+      "id": "std.rails.mailer_dsl",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/MailerDsl.hx",
+      "surface": "rails.macros.MailerDsl",
+      "reason": "Contextual ActionMailer lifecycle DSL that checks defaults headers and before/after/around callback and only/except action references against the mailer before compiler lowering (RHX2031, RHX2032)."
     },
     {
       "id": "std.rails.active_job",

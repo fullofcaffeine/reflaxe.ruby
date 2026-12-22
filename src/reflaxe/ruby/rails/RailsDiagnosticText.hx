@@ -210,7 +210,7 @@ class RailsDiagnosticText {
 	static function artifactHook(kind:RailsConstructedArtifact):String {
 		return switch (kind) {
 			case Controller: "a `before_action` callback (a method that `static final lifecycle = { beforeAction(method); }` names)";
-			case Mailer: "the mail action, which ActionMailer runs for each message, or a private method that each mail action calls";
+			case Mailer: "a `before_action` callback: a private method that `static final lifecycle = { beforeAction(method); }` names (`import rails.macros.MailerDsl.*`), which ActionMailer runs before each mail action";
 			case Job: "`perform`, which ActiveJob runs for each job, and pass the values that the job needs as `perform` arguments";
 			case Channel: "`subscribed()`, which ActionCable runs when a client subscribes";
 			case CableConnection: "`connect()`, which ActionCable runs when a client connects";

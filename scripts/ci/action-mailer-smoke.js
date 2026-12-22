@@ -114,7 +114,8 @@ for (const expected of [
   /self\.attachments\(\)/,
   /self\.attachments\(\)\["welcome\.txt"\] = message(?:__hx\d+)?/,
   /self\.attachments\(\)\.inline\(\)\["welcome\.csv"\] = \{content: .*name,message\\n.*name(?:__hx\d+)?.*message(?:__hx\d+)?.*mime_type: "text\/csv"\}/,
-  /self\.mail\(to: email(?:__hx\d+)?, from: "team@example.test", cc: \["ops@example.test"\], reply_to: "reply@example.test", subject: "Welcome to typed RailsHx mail", layout: false\) do \|format(?:__hx\d+)?\|/,
+  // `from` and `reply_to` come from the typed `defaults(...)` of the mailer lifecycle.
+  /self\.mail\(to: email(?:__hx\d+)?, cc: \["ops@example.test"\], subject: "Welcome to typed RailsHx mail", layout: false\) do \|format(?:__hx\d+)?\|/,
   /format(?:__hx\d+)?\.html \{/,
   /self\.render\(template: "mailers\/user_mailer\/welcome", locals: \{message: locals_message(?:__hx\d+)?, name: locals_name(?:__hx\d+)?, product_name: locals_product_name(?:__hx\d+)?\}\)/,
   /format(?:__hx\d+)?\.text \{/,
@@ -298,6 +299,7 @@ for (const [main, expectedError] of [
 }
 
 stage("mail render locals", checkMailRenderLocals);
+stage("mailer lifecycle declarations", checkMailerLifecycle);
 // A constructor of a mailer that Rails creates itself never ran, so its code
 // and an instance variable's initial value are refused (RHX2029,
 // haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
@@ -440,6 +442,162 @@ function checkMailRenderLocals() {
     process.stderr.write(scalar.stdout + scalar.stderr);
     console.error("A scalar mailer render locals value should be a compile error.");
     process.exit(1);
+  }
+}
+
+// The typed mailer lifecycle (haxe_ruby-5ef1.49): `MailerDsl` checks each
+// callback reference and each `defaults` header against the mailer. A
+// snapshot cannot show a compile that must fail, so each fixture below must
+// stop with its code at the line of the bad declaration. `npm run
+// test:snapshots` owns the accepted output (`action_mailer`,
+// `rails_mailer_lifecycle`), and the Rails runtime test below proves that
+// Rails runs the callbacks and applies the defaults.
+function checkMailerLifecycle() {
+  const sourceDir = join(root, "test", ".generated", "action_mailer_lifecycle_src");
+  const targetDir = join(root, "test", ".generated", "action_mailer_lifecycle_out");
+  rmSync(sourceDir, { force: true, recursive: true });
+  mkdirSync(sourceDir, { recursive: true });
+  const cases = [
+    {
+      name: "MissingCallback",
+      lifecycle: ["beforeAction(setLocale);"],
+      at: "beforeAction(setLocale)",
+      expected: ['[RHX2031] beforeAction names no method "setLocale" of mailer MissingCallbackMailer.'],
+    },
+    {
+      // A method of another class is not a mailer method: Rails calls the callback by name on the mailer.
+      name: "OtherClassCallback",
+      preamble: ["class MailerHelpers {", "\tpublic static function setLocale():Void {}", "}", ""],
+      lifecycle: ["beforeAction(MailerHelpers.setLocale);"],
+      at: "beforeAction(MailerHelpers.setLocale)",
+      expected: ["[RHX2031] beforeAction expects a method of this mailer"],
+    },
+    {
+      name: "PublicCallback",
+      lifecycle: ["afterAction(trackDelivery);"],
+      members: ["public function trackDelivery():Void {}"],
+      at: "afterAction(trackDelivery)",
+      expected: ["[RHX2031] afterAction names the public method PublicCallbackMailer.trackDelivery.", "declare it without `public`"],
+    },
+    {
+      name: "StaticCallback",
+      lifecycle: ["beforeAction(prepare);"],
+      members: ["static function prepare():Void {}"],
+      at: "beforeAction(prepare)",
+      expected: ["[RHX2031] beforeAction names the static method StaticCallbackMailer.prepare."],
+    },
+    {
+      name: "ArgumentCallback",
+      lifecycle: ["beforeAction(prepare);"],
+      members: ["function prepare(locale:String):Void {}"],
+      at: "beforeAction(prepare)",
+      expected: ["[RHX2031] beforeAction method ArgumentCallbackMailer.prepare must take no arguments"],
+    },
+    {
+      // Without @:rubyBlockArg the Ruby method takes a positional argument, and Rails' block call would raise.
+      name: "AroundWithoutBlock",
+      lifecycle: ["aroundAction(wrap);"],
+      members: ["function wrap(action:Void->Void):Void {", "\taction();", "}"],
+      at: "aroundAction(wrap)",
+      expected: ["[RHX2031] aroundAction method AroundWithoutBlockMailer.wrap must take the mail action as its block"],
+    },
+    {
+      name: "PrivateOnlyAction",
+      lifecycle: ["beforeAction(prepare, {only: [prepare]});"],
+      members: ["function prepare():Void {}"],
+      at: "beforeAction(prepare",
+      expected: ["[RHX2031] beforeAction only names the private method PrivateOnlyActionMailer.prepare, which is not a mail action."],
+    },
+    {
+      name: "MissingExceptAction",
+      lifecycle: ["beforeAction(prepare, {except: [welcom]});"],
+      members: ["function prepare():Void {}"],
+      at: "beforeAction(prepare",
+      expected: ['[RHX2031] beforeAction except names no mail action "welcom" of mailer MissingExceptActionMailer.'],
+    },
+    {
+      name: "UnknownDefault",
+      lifecycle: ['defaults({fromAddress: "team@example.test"});'],
+      at: "defaults(",
+      expected: ['[RHX2032] defaults has no header option "fromAddress".', "from, replyTo, to, cc, bcc, subject, returnPath"],
+    },
+    {
+      // The value is typed against MailDefaults, so Haxe reports the wrong type itself.
+      name: "WrongDefaultType",
+      lifecycle: ["defaults({from: 42});"],
+      at: "defaults(",
+      expected: ["Int should be Null<rails.action_mailer.MailAddress>"],
+    },
+    {
+      name: "RuntimeDefault",
+      lifecycle: ["defaults({subject: Std.string(Date.now().getFullYear())});"],
+      at: "defaults(",
+      expected: ['[RHX2032] defaults header "subject" must be a String or Array<String> literal, or a static inline final constant.'],
+    },
+    {
+      name: "DuplicateDefault",
+      lifecycle: ['defaults({from: "team@example.test"});', 'defaults({from: "other@example.test"});'],
+      at: 'defaults({from: "other@example.test"})',
+      expected: ['[RHX2032] defaults sets the header "from" a second time.'],
+    },
+    {
+      name: "OutsideMailer",
+      source: (name) => [
+        "import rails.macros.MailerDsl.*;",
+        "",
+        `class ${name} {`,
+        "\tstatic final lifecycle = {",
+        "\t\tbeforeAction(prepare);",
+        "\t};",
+        "",
+        "\tfunction prepare():Void {}",
+        "",
+        "\tstatic function main():Void {",
+        "\t\tSys.println(lifecycle != null);",
+        "\t}",
+        "}",
+        "",
+      ],
+      at: "beforeAction(prepare)",
+      expected: ["MailerDsl.beforeAction belongs in `static final lifecycle = { ... }` of a @:railsMailer class"],
+    },
+  ];
+  for (const fixture of cases) {
+    const mailer = `${fixture.name}Mailer`;
+    const lines = fixture.source ? fixture.source(fixture.name) : [
+      "import rails.macros.MailerDsl.*;",
+      "",
+      ...(fixture.preamble ?? []),
+      "@:railsMailer",
+      `class ${mailer} extends rails.action_mailer.Base {`,
+      "\tstatic final lifecycle = {",
+      ...fixture.lifecycle.map((line) => `\t\t${line}`),
+      "\t};",
+      "",
+      "\tpublic function welcome(email:String):rails.action_mailer.MessageDelivery {",
+      '\t\treturn mail({to: email, subject: "Welcome"});',
+      "\t}",
+      ...(fixture.members ?? []).map((line) => `\t${line}`),
+      "}",
+      "",
+      `class ${fixture.name} {`,
+      "\tstatic function main():Void {",
+      `\t\tvar mailer:Class<${mailer}> = ${mailer};`,
+      "\t\tSys.println(mailer != null);",
+      "\t}",
+      "}",
+      "",
+    ];
+    writeFileSync(join(sourceDir, `${fixture.name}.hx`), lines.join("\n"));
+    const result = compileActionMailer(targetDir, { classPath: sourceDir, main: fixture.name, allowFailure: true });
+    const output = result.stdout + result.stderr;
+    const location = `${fixture.name}.hx:${lines.findIndex((line) => line.includes(fixture.at)) + 1}:`;
+    const reported = output.split("\n").some((line) => line.includes(location) && fixture.expected.every((text) => line.includes(text)));
+    if (result.status === 0 || !reported) {
+      process.stdout.write(output);
+      console.error(`Mailer lifecycle fixture ${fixture.name} did not fail with ${fixture.expected.join(" / ")} at ${location}`);
+      process.exit(1);
+    }
   }
 }
 
@@ -679,6 +837,8 @@ class UserMailerTest < ActiveSupport::TestCase
     ActionMailer::Base.deliveries.clear
   end
 
+  # \`from\` and \`reply_to\` come from the typed \`defaults(...)\` of the
+  # mailer lifecycle.
   test "builds typed multipart mail with headers and attachment" do
     mail = UserMailer.welcome("reader@example.test", "Ada", "Typed RailsHx mailers are ready.")
 
@@ -740,6 +900,38 @@ class UserMailerTest < ActiveSupport::TestCase
     assert_equal ["preview@example.test"], mail.to
     assert_includes mail.html_part.body.decoded, "Previewed through typed RailsHx params."
     assert_includes mail.html_part.body.decoded, "Hello Preview Ada"
+  end
+
+  # \`static final lifecycle = { ... }\` of the Haxe mailer (haxe_ruby-5ef1.49).
+  # The class macros are Rails' own: \`default\` sets the class defaults, the
+  # private callbacks are in the action callback chain, \`only:\` keeps the
+  # around callback off \`welcome\`, and the around callback yields, because
+  # the action it wraps builds the message.
+  test "typed lifecycle declarations are Rails callbacks and defaults" do
+    assert_equal "team@example.test", UserMailer.default[:from]
+    assert_equal "reply@example.test", UserMailer.default[:reply_to]
+    callbacks = UserMailer._process_action_callbacks.map { |callback| [callback.kind, callback.filter] }
+    assert_equal [[:before, :attach_terms], [:around, :instrument_action]], callbacks
+
+    events = []
+    subscriber = ActiveSupport::Notifications.subscribe("mail_action.user_mailer") do |_name, _start, _finish, _id, payload|
+      events << payload
+    end
+    begin
+      plain = UserMailer.welcome("reader@example.test", "Ada", "Typed RailsHx mailers are ready.")
+      assert_equal ["team@example.test"], plain.from
+      assert_equal ["reply@example.test"], plain.reply_to
+      assert_equal "Typed RailsHx mail terms.", plain.attachments["terms.txt"].body.decoded
+      assert_empty events
+
+      parameterized = UserMailer.with(email: "reader@example.test", name: "Ada", message: "Around").welcome_from_params
+      assert_equal "Welcome to typed RailsHx parameterized mail", parameterized.subject
+      assert_equal ["team@example.test"], parameterized.from
+      assert_equal "Typed RailsHx mail terms.", parameterized.attachments["terms.txt"].body.decoded
+      assert_equal [{action: "welcome_from_params"}], events
+    ensure
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+    end
   end
 
   # A private Haxe method is a private Ruby method. Rails sends mail through a

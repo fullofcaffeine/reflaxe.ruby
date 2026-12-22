@@ -12,8 +12,12 @@ import rails.active_job.Base;
 // renders. With `deliver_later`, that is inside a background job.
 // Try it: in `UserMailer.welcome`, delete `productName: "RailsHx"` from
 // `locals` -> Object requires field productName
+// The `lifecycle` of `UserMailer` checks its callback references and typed
+// `defaults` headers at compile time; try `replyToo` in place of `replyTo`
+// -> [RHX2032] defaults has no header option "replyToo".
 // Negative fixtures: `scripts/ci/action-mailer-smoke.js` (`invalid`,
-// `invalidOptions`, `invalidAttachment`, `invalidParams`, `invalidPreview`).
+// `invalidOptions`, `invalidAttachment`, `invalidParams`, `invalidPreview`,
+// and the mailer lifecycle fixtures of `checkMailerLifecycle`).
 // Note: `previews/UserMailerPreview.hx` is not imported here, because Rails
 // loads a preview by path. `npm run test:examples-compile` and the snapshot
 // test both add the `previews` package to the compile.

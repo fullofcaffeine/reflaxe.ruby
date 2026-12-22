@@ -681,6 +681,16 @@ const cases = [
     files: ["app/channels/presence_channel.rb"],
   },
   {
+    // The typed mailer lifecycle (haxe_ruby-5ef1.49) beyond the canonical
+    // example: every MailDefaults header and its Rails name, list values, a
+    // constant, afterAction with except, and a callback named with @:native.
+    // test:action-mailer owns the declarations that must not compile.
+    name: "rails_mailer_lifecycle",
+    sourceRoot: "test/fixtures/rails_mailer_lifecycle/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/mailers/digest_mailer.rb"],
+  },
+  {
     name: "todoapp_rails",
     // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
     defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters"],

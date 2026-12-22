@@ -245,13 +245,25 @@
       "code": "RHX2029",
       "name": "artifact-constructor-body",
       "origin": "compiler",
-      "summary": "A controller, mailer, job, channel, or ActionCable connection has constructor code besides a super call with its own arguments, or an instance variable with an initial value. Rails creates these objects itself and RailsHx emits no constructor, so the code never runs: use a before_action callback (controller), the mail action (mailer), perform arguments (job), subscribed (channel), or connect (connection)."
+      "summary": "A controller, mailer, job, channel, or ActionCable connection has constructor code besides a super call with its own arguments, or an instance variable with an initial value. Rails creates these objects itself and RailsHx emits no constructor, so the code never runs: use a before_action callback (controller or mailer: a beforeAction in static final lifecycle), perform arguments (job), subscribed (channel), or connect (connection)."
     },
     {
       "code": "RHX2030",
       "name": "test-helper-name-conflict",
       "origin": "compiler",
       "summary": "A Haxe-authored Rails test reaches two functions of its @:railsTest class and its Haxe base classes that would be private methods with the same Ruby name, or calls a base class function through super. The generated test class has one method for each name and does not extend the Haxe base classes: rename one function, and call base functions without super."
+    },
+    {
+      "code": "RHX2031",
+      "name": "mailer-lifecycle-reference",
+      "origin": "compiler",
+      "summary": "A beforeAction, afterAction, or aroundAction declaration in the lifecycle of a @:railsMailer names no private instance method of the mailer with the shape Rails calls (no arguments; aroundAction: one Void->Void block argument and @:rubyBlockArg), or an only/except list names no public mail action. Declare the method on the mailer, or correct the name."
+    },
+    {
+      "code": "RHX2032",
+      "name": "mailer-default-invalid",
+      "origin": "compiler",
+      "summary": "A defaults declaration in the lifecycle of a @:railsMailer uses a key that is not a typed ActionMailer header option (MailDefaults), sets a header twice, or has a value that is not known at compile time. Use a MailDefaults key, and pass a value that changes per message to mail(...) in the action."
     },
     {
       "code": "RHX3001",
