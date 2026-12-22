@@ -8,6 +8,16 @@ import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 
 /**
+	A read that `ViewLocals` looks for in a template body. With `erbOnly`, a
+	read inside an object literal or a block does not count: the ordinary
+	compiler lowers those forms, and it reads the field of a Hash correctly.
+**/
+private typedef TemplateRead = {
+	final matches:TypedExpr->Bool;
+	final erbOnly:Bool;
+}
+
+/**
 	The locals contract of a RailsHx-owned view, for the macros that build a
 	typed reference to it: `Template.of`, `Component.of`, and the
 	`<component>` tag.
@@ -179,6 +189,58 @@ class ViewLocals {
 		return macro @:pos(pos) rails.action_view.HtmlNode.ComponentRef($bound, $locals, $children);
 	}
 
+	/**
+		A field that every render of `view` reads from its local `name` with a
+		method call, written as in the view (`user.name`), or null when no such
+		read is certain. A Rails local that is a Ruby Hash fails at that call.
+
+		`isMethodCall` answers whether the Ruby compiler writes the field access
+		as a method call; it writes some structures as a Hash index.
+	**/
+	public static function fieldReadOnEveryRender(view:ClassType, name:String, isMethodCall:(TypedExpr, FieldAccess) -> Bool):Null<String> {
+		var render = renderMethod(view)?.expr();
+		var found:Null<String> = null;
+		function readsFieldOf(isBase:TypedExpr->Bool, depth:Int):TemplateRead {
+			return {
+				erbOnly: true,
+				matches: expr -> switch (expr.expr) {
+					case TField(target, access = FAnon(_.get().name => field) | FDynamic(field)) if (isBase(unwrap(target)) && isMethodCall(target, access)):
+						found = name + "." + field;
+						true;
+					// The compiler writes the local where the helper reads its parameter.
+					case TCall({expr: TField(_, FStatic(owner, helper))}, args) if (depth < MAX_HELPER_DEPTH && isSameClass(owner.get(), view)):
+						switch (helper.get().expr()?.expr) {
+							case TFunction(func):
+								Lambda.exists([for (index in 0...args.length) index],
+									index -> index < func.args.length
+										&& isBase(unwrap(args[index]))
+										&& alwaysReads(view, func.expr, readsFieldOf(expr -> isVariable(expr, func.args[index].v.id), depth + 1), depth + 1));
+							case _: false;
+						}
+					case _: false;
+				}
+			};
+		}
+		return render != null && alwaysReads(view, render, readsFieldOf(expr -> isRailsLocal(expr, name), 0), 0) ? found : null;
+	}
+
+	/** The names of the Rails locals that `view` declares. **/
+	public static function localNames(view:ClassType):Array<String> {
+		var method = renderMethod(view);
+		return switch (method == null ? null : Context.follow(method.type)) {
+			case TFun([{name: "locals", t: Context.follow(_) => TAnonymous(_.get().fields => fields)}], _): [for (field in fields) field.name];
+			case TFun(args, _): [for (arg in args) arg.name];
+			case _: [];
+		}
+	}
+
+	static function unwrap(expr:TypedExpr):TypedExpr {
+		return switch (expr.expr) {
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): unwrap(inner);
+			case _: expr;
+		}
+	}
+
 	static function typeOrNull(expr:Expr):Null<Type> {
 		return try Context.typeof(expr) catch (_:haxe.macro.Expr.Error) null;
 	}
@@ -207,7 +269,10 @@ class ViewLocals {
 				Lambda.exists(declared,
 					field -> !field.meta.has(":optional")
 						&& !Lambda.exists(passed, other -> other.name == field.name)
-						&& alwaysReads(view, render, expr -> isRailsLocal(expr, field.name), 0));
+						&& alwaysReads(view, render, {
+							matches: expr -> isRailsLocal(expr, field.name),
+							erbOnly: false
+						}, 0));
 			case _: false;
 		}
 	}
@@ -222,7 +287,7 @@ class ViewLocals {
 	}
 
 	/**
-		True when each evaluation of `expr` evaluates a node that `matches`.
+		True when each evaluation of `expr` evaluates a node that `read` matches.
 
 		The answer must be a proof, because it makes a compile error. A read in
 		one branch of a condition, in a loop body, or in a function is therefore
@@ -230,40 +295,42 @@ class ViewLocals {
 		a view-local helper is followed, because the Ruby compiler writes the
 		argument where the helper reads its parameter.
 	**/
-	static function alwaysReads(view:ClassType, expr:Null<TypedExpr>, matches:TypedExpr->Bool, depth:Int):Bool {
+	static function alwaysReads(view:ClassType, expr:Null<TypedExpr>, read:TemplateRead, depth:Int):Bool {
 		if (expr == null) {
 			return false;
 		}
-		if (matches(expr)) {
+		if (read.matches(expr)) {
 			return true;
 		}
-		var reads = inner -> alwaysReads(view, inner, matches, depth);
+		var reads = inner -> alwaysReads(view, inner, read, depth);
 		return switch (expr.expr) {
-			case TFunction(func) if (depth == 0): alwaysReads(view, func.expr, matches, 1);
+			case TFunction(func) if (depth == 0): alwaysReads(view, func.expr, read, 1);
 			case TReturn(value): reads(value);
 			// A template body and a helper body are one `return`; see
 			// `reflaxe.ruby.rails.RailsTemplateStatementPolicy`.
-			case TBlock([value]): reads(value);
+			case TBlock([value]) if (!read.erbOnly || value.expr.match(TReturn(_))): reads(value);
 			case TIf(condition, whenTrue, whenFalse): reads(condition) || (reads(whenTrue) && reads(whenFalse));
 			case TCall({expr: TField(_, FEnum(_, {name: "If"}))}, [condition, whenTrue, whenFalse]): reads(condition) || (reads(whenTrue) && reads(whenFalse));
 			case TCall({expr: TField(_, FEnum(_, {name: "For"}))}, args): reads(args[0]);
+			case TCall({expr: TField(_, FEnum(_, {name: "Partial"}))}, [_, {expr: TObjectDecl(fields)}]):
+				Lambda.exists(fields, field -> reads(field.expr));
 			// The value of the slot local is not emitted, so only the children count.
 			case TCall({expr: TField(_, FEnum(_, {name: "Component" | "ComponentRef"}))}, args): reads(args[args.length - 1]);
 			case TCall({expr: TField(_, FStatic(owner, helper))}, args) if (isSameClass(owner.get(), view)):
-				helperAlwaysReads(view, helper.get(), args, matches, depth);
+				helperAlwaysReads(view, helper.get(), args, read, depth);
 			case TBinop(OpBoolAnd | OpBoolOr | OpNullCoal, left, _):
 				reads(left);
 			case TCall(_, _) | TBinop(_, _, _) | TUnop(_, _, _) | TField(_, _) | TArray(_, _) | TArrayDecl(_) | TParenthesis(_) | TMeta(_, _) | TCast(_, _):
 				var found = false;
 				TypedExprTools.iter(expr, inner -> found = found || reads(inner));
 				found;
-			case TObjectDecl(fields): Lambda.exists(fields, field -> reads(field.expr));
+			case TObjectDecl(fields) if (!read.erbOnly): Lambda.exists(fields, field -> reads(field.expr));
 			case _: false;
 		}
 	}
 
 	/** True when the helper always reads a parameter whose argument always reads a match. **/
-	static function helperAlwaysReads(view:ClassType, helper:ClassField, args:Array<TypedExpr>, matches:TypedExpr->Bool, depth:Int):Bool {
+	static function helperAlwaysReads(view:ClassType, helper:ClassField, args:Array<TypedExpr>, read:TemplateRead, depth:Int):Bool {
 		var body = depth < MAX_HELPER_DEPTH ? helper.expr() : null;
 		if (body == null) {
 			return false;
@@ -272,8 +339,8 @@ class ViewLocals {
 			case TFunction(func):
 				for (index in 0...args.length) {
 					if (index < func.args.length
-						&& alwaysReads(view, args[index], matches, depth)
-						&& alwaysReads(view, func.expr, expr -> isVariable(expr, func.args[index].v.id), depth + 1)) {
+						&& alwaysReads(view, args[index], read, depth)
+						&& alwaysReads(view, func.expr, {matches: expr -> isVariable(expr, func.args[index].v.id), erbOnly: read.erbOnly}, depth + 1)) {
 						return true;
 					}
 				}

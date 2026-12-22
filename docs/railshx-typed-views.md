@@ -105,6 +105,40 @@ Three boundaries stay with the caller:
   refer to a file or a path, not to a Haxe view. The caller names their locals
   type.
 
+## Structure-Typed Locals
+
+A local can have a structure type, such as `user:{name:String}`. Haxe accepts
+any object with these fields: a model, an object of a Haxe class, an extern
+Ruby object, or an object literal. The view reads `locals.user.name` as the
+Rails method call `user.name`. This is correct for each object.
+
+An object literal is different. It is a Ruby Hash with String keys
+(`{"name" => "Ada"}`), and a Hash has no method `name`. If the literal is in
+the render call and the view reads a field of it on every render, the call is
+compile error `RHX2034`:
+
+```haxe
+// RHX2034: in Rails, user.name raises NoMethodError.
+ViewMacro.renderTemplate(this, Template.of(BadgeView), {user: {name: "Ada"}});
+```
+
+Use one of these fixes:
+
+- Pass each field as its own local: `{userName: "Ada"}`.
+- Pass an object of a class that declares the fields:
+  `class BadgeUser { public var name:String; ... }`.
+
+The compiler reports only a literal that it finds in the render call. The same
+Hash from a variable or a function compiles, and Rails raises `NoMethodError`
+when the view reads the field. A list of literals for a `<for>` tag is also not
+reported. Ordinary Haxe code that a view calls reads both forms.
+
+`-D reflaxe_ruby_string_key_structures` changes this for a structure that only
+an object literal can make. The view then reads `user["name"]`, and the literal
+is accepted. The rule compares field names over the whole program, so a common
+name such as `name` often stays a method call. See
+[Fields Of A Structure](profiles.md#fields-of-a-structure).
+
 ## Form Fields Belong To The Form Scope
 
 A Rails form builder posts every field under the form scope. `form_with scope:

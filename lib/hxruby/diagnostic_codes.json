@@ -272,6 +272,12 @@
       "summary": "A warning: an instance variable of a controller, mailer, or ActionCable channel is public and has a public writer. Rails runs each public method of these classes by name, so the writer (name=) is an action: a route, a call on the mailer class, or a client perform of a channel can replace the value. Declare the variable without public, or with (default, null), and its accessor is a private Ruby method. -D reflaxe_ruby_strict_public_artifact_variables makes it an error."
     },
     {
+      "code": "RHX2034",
+      "name": "object-literal-local-field",
+      "origin": "compiler",
+      "summary": "A render passes an object literal as a local, and the view reads a field of that local on every render. In Rails the literal is a Ruby Hash with String keys, and the view reads the field with a method call (user.name), so the render fails. Pass each field as its own local, or pass an object of a class that declares the fields."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

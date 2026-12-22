@@ -5,6 +5,7 @@ import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Type;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.compiler.RubyPlaceLowering.RubyPlace;
 import sys.FileSystem;
 
@@ -108,7 +109,18 @@ class RubyStructureFieldAccess {
 		return indexesHash(target, access) ? HashPlace(receiver, name) : ReflectivePlace(receiver, name);
 	}
 
-	static function indexesHash(target:TypedExpr, access:FieldAccess):Bool {
+	/**
+		The Ruby text after the receiver of a field read in an ERB tag:
+		`["title"]` for a structure that `place` indexes, else the method call
+		`.title`. A view can receive a model or another Ruby object through a
+		structure type, and only a method call reads its field.
+	**/
+	public static function templateRead(target:TypedExpr, access:FieldAccess, method:String):String {
+		return indexesHash(target, access) ? "[" + RubyStringLiteral.quote(RubyMetadataLiterals.fieldAccessRawName(access)) + "]" : "." + method;
+	}
+
+	/** True when `target.field` can only be a String key of a Hash. Always false without the define. **/
+	public static function indexesHash(target:TypedExpr, access:FieldAccess):Bool {
 		if (!enabled || !access.match(FAnon(_)) || RubyDynamicValueSemantics.isDynamic(target)) {
 			return false;
 		}

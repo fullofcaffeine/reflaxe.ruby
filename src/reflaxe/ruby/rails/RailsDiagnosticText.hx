@@ -47,6 +47,20 @@ class RailsDiagnosticText {
 			+ "A variable, a concatenation or an empty string is rejected, because the rollback must be known at compile time.";
 	}
 
+	/** `path` is the Rails render path, `read` the field read of the view (`user.name`), `local` its local (`user`). **/
+	public static function objectLiteralLocal(path:String, local:String, read:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OBJECT_LITERAL_LOCAL_FIELD)
+			+ "The local \""
+			+ local
+			+ "\" is an object literal, and the template \""
+			+ path
+			+ "\" reads "
+			+ read
+			+ " each time it renders. In Rails the literal is a Ruby Hash and the view calls the method "
+			+ read
+			+ ", which does not read a Hash key. Pass each field as its own local, or pass an object of a class that declares the fields.";
+	}
+
 	public static function templatePathMissing():String {
 		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEMPLATE_PATH_MISSING)
 			+ "@:railsTemplate expects a Rails template path string. Write the path relative to app/views, without the extension, "

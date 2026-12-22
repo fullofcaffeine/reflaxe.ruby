@@ -648,6 +648,34 @@ const cases = [
     ],
   },
   {
+    // Fields of structure-typed locals (haxe_ruby-5ef1.55): each read in ERB is
+    // a method call, because the value can be a model or another Ruby object.
+    // scripts/ci/component-smoke.js renders both cases in Rails and owns RHX2034.
+    name: "rails_structure_locals",
+    sourceRoot: "test/fixtures/rails_structure_locals/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: ["app/views/trips/_traveler.html.erb", "app/views/trips/_trip.html.erb", "app/views/trips/_uncertain.html.erb"],
+  },
+  {
+    // The opt-in mode of docs/profiles.md, "Fields Of A Structure": a structure
+    // that only an object literal can make is indexed in ERB too, and the
+    // renders in `literal` pass such literals. `_traveler` keeps the method call,
+    // because a class has its field.
+    name: "rails_structure_locals_string_keys",
+    sourceRoot: "test/fixtures/rails_structure_locals/src_haxe",
+    extraClassPaths: ["test/fixtures/rails_structure_locals/literal"],
+    defines: ["reflaxe_ruby_rails", "reflaxe_ruby_string_key_structures"],
+    includePackages: ["views"],
+    files: [
+      "app/views/trips/_literal_parent.html.erb",
+      "app/views/trips/_traveler.html.erb",
+      "app/views/trips/_trip.html.erb",
+      "app/views/trips/_trip_slot.html.erb",
+      "app/views/trips/_uncertain.html.erb",
+    ],
+  },
+  {
     name: "rails_routes_dsl",
     defines: ["reflaxe_ruby_rails"],
     files: [

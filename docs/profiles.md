@@ -457,6 +457,13 @@ static type here as the compiler does for other types: a Dynamic value that
 reaches a structure-typed parameter, field, or return value, and the result
 of an unchecked `cast`, must also be a String-key Hash.
 
+A RailsHx view reads the field of a structure-typed local in its own way. By
+default the ERB is the method call `user.name`, which reads a model or another
+Ruby object but not a Hash. With the define, the ERB indexes the same
+structures as other code (`user["name"]`), and keeps the method call in the
+cases of the list above. See
+[Structure-Typed Locals](railshx-typed-views.md#structure-typed-locals).
+
 The differential fixture `typedef_field_reads` checks both modes against the
 interpreter (`npm run test:differential` and
 `npm run test:differential -- -D reflaxe_ruby_string_key_structures`).
