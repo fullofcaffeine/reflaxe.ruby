@@ -15,12 +15,19 @@ same-run dependencies:
 - Haxe formatting;
 - Node.js compatibility on the minimum and current Node 22 patches and one
   Node 24 patch;
-- the full compiler/examples/snapshots/package suite on Ruby 3.3, 3.4, and 4.0;
+- every lane of the full compiler/examples/snapshots/package suite (`npm test`),
+  as the legs of the `test` job: lanes that start Ruby on Ruby 3.3, 3.4, and
+  4.0, and the other lanes once on Ruby 3.4 (see
+  [CI test shards](testing-strategy.md#ci-test-shards));
+- the interpreter-versus-Ruby differential lane on Ruby 3.4;
 - RailsHx browser Playwright on Ruby 3.4;
 - mandatory Rails runtime integration on Ruby 3.3, 3.4, and 4.0;
 - RailsHx production dogfood on Ruby 3.4;
 - release policy, workflow, reproducible-artifact contracts, and the single
   checksum-verified public `v0.4.0` upgrade/rollback rehearsal.
+
+A matrix job is one dependency. GitHub reports one result for it, and that
+result is `success` only when every leg succeeded.
 
 The job condition includes `!cancelled()` to replace GitHub's implicit status
 filter, then compares every named `needs.<job>.result` to `success`. A failed,
@@ -113,9 +120,10 @@ npm audit
 
 The workflow gate simulates canonical main, PR, manual ref, feature branch,
 fork, mismatched SHA, failed, cancelled, skipped, and missing-result cases. It
-also checks the exact needs graph, permissions, concurrency, full-SHA action
-pins, checkout ref/history, absence of cache/artifact imports, exact toolchains,
-locked install command, and disabled release comments.
+also checks the exact needs graph (the release job needs every gate job of the
+workflow and the change-impact observer), permissions, concurrency, full-SHA
+action pins, checkout ref/history, absence of cache/artifact imports, exact
+toolchains, locked install command, and disabled release comments.
 
 `ci:release-contracts` starts with `scripts/ci/release-contracts-check.js`.
 That check reads machine sources: package metadata and lockfiles, the
