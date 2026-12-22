@@ -74,6 +74,10 @@ class Main
     callback = Holder.new()
     called = HXRuby.reflect_field(callback, "name")
     puts(((("function variable: " + (called.call(1) || "null")) + ", ") + (HXRuby.reflect_field(callback, "name").call(2) || "null")))
+    absent = person
+    puts(((((((("absent optional fields: " + HXRuby.stringify(HXRuby.value_field(absent, "freeze"))) + " ") + (HXRuby.value_field(absent, "display") || "null")) + " ") + (HXRuby.value_field(absent, "method") || "null")) + " ") + (HXRuby.value_field(absent, "dup") || "null")))
+    person.name = "not frozen"
+    puts(HXRuby.stringify(HXRuby.value_field(absent, "name")))
     puts(("class value: " + (Main.named(Greeter) || "null")))
   end
 end

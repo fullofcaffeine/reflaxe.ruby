@@ -969,6 +969,20 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_nil HXRuby.value_field(TestRubyRecord.new, "missing")
   end
 
+  # A read of an absent optional field must not freeze or print the object.
+  def test_value_field_never_runs_a_method_that_every_ruby_object_has
+    [TestReflectBox.new("typed"), TestRubyRecord.new, Struct.new(:name).new("Ada")].each do |object|
+      assert_output("") do
+        %w[freeze display method dup clone tap hash].each do |field|
+          next if object.is_a?(Struct) && field == "hash"
+
+          assert_nil HXRuby.value_field(object, field), field
+        end
+      end
+      refute_predicate object, :frozen?
+    end
+  end
+
   # Ruby 4.0 has OpenStruct only as a bundled gem, so it can be missing here.
   def test_field_readers_give_the_data_of_an_open_struct
     begin

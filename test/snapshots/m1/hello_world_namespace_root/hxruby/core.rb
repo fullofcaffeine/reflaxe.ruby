@@ -918,7 +918,11 @@ module HXRuby
     return hash_field(object, field) if object.is_a?(Hash)
 
     value = reflect_field(object, field)
-    ruby_member?(object, value) ? value.call : value
+    return value unless ruby_member?(object, value)
+
+    # Every Ruby object has `freeze`, `display`, and `method`. They are no fields:
+    # a Haxe object without the optional field `?freeze` must read as null.
+    Object <= value.owner ? nil : value.call
   end
 
   # Reads a structure field that can hold any value, a function included: its

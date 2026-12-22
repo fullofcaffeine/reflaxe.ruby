@@ -446,7 +446,7 @@ object is a method, so the static type of the field selects the read helper:
 
 | Type of the field | Helper | A member of a Ruby object |
 | --- | --- | --- |
-| Not a function, such as `String` | `HXRuby.value_field` | Its value. The method runs. |
+| Not a function, such as `String` | `HXRuby.value_field` | Its value. The method runs. A method that every Ruby object has, such as `freeze`, is no field and gives null. |
 | `Dynamic`, an abstract over `Dynamic`, or a type parameter | `HXRuby.attribute_field` | Its value if Ruby declares it as data: it has a writer (`name=`) or is a Data member. Else the method, not run. |
 | A function | `HXRuby.reflect_field` | The method, not run. |
 

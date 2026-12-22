@@ -25,6 +25,15 @@ typedef Greeting = {
 	function greet():String;
 }
 
+/** Optional fields with the names of methods that every Ruby object has. **/
+typedef Universal = {
+	var name:String;
+	var ?freeze:Bool;
+	var ?display:String;
+	var ?method:String;
+	var ?dup:String;
+}
+
 typedef Callback = {
 	var name:Int->String;
 }
@@ -183,6 +192,11 @@ class Main {
 		var callback:Callback = new Holder();
 		var called = callback.name;
 		Sys.println("function variable: " + called(1) + ", " + callback.name(2));
+
+		var absent:Universal = (person : Dynamic);
+		Sys.println("absent optional fields: " + absent.freeze + " " + absent.display + " " + absent.method + " " + absent.dup);
+		person.name = "not frozen";
+		Sys.println(absent.name);
 
 		Sys.println("class value: " + named(Greeter));
 	}
