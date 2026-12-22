@@ -132,6 +132,11 @@ module HXRuby
     super then true undef unless until when while yield
   ].freeze
 
+  # The most names that reflect_ruby_method_name keeps. A program has few
+  # distinct field names; only names from data can reach the limit.
+  RUBY_METHOD_NAME_LIMIT = 512
+  @ruby_method_names = {}.freeze
+
   module_function
 
   # Haxe text of a value, for `Std.string`, String `+`, `trace`, and
@@ -883,8 +888,31 @@ module HXRuby
     return object.key?(source_name) || object.key?(source_name.to_sym) if object.is_a?(Hash)
     return false if object.nil?
 
-    name = reflect_member_name(object, source_name)
+    return true if reflect_member?(object, reflect_member_name(object, source_name))
+
+    snake_name = snake_case_name(object, source_name)
+    !snake_name.nil? && reflect_member?(object, snake_name)
+  end
+
+  def reflect_member?(object, name)
     reflect_method?(object, name) || object.respond_to?(:"#{name}=") || object.instance_variable_defined?(:"@#{name}")
+  end
+
+  # The Ruby spelling of a Haxe field name on an object that Ruby made: `userId`
+  # is the member `user_id` of a Struct or an ActiveRecord model, as it is for a
+  # typed extern. The caller first looks for the exact name, which wins, and
+  # then uses this name in the same way, so a read never runs a method.
+  #
+  # Null when only the exact name counts. A compiled Haxe object has its own
+  # name metadata (reflect_member_name), and a String or an Array has the Haxe
+  # members only. A name with an underscore at an edge has no other spelling:
+  # the compiler's rule would turn a marker such as `__id` into `id`, and a
+  # write would replace that attribute.
+  def snake_case_name(object, field)
+    return nil unless field.match?(/[A-Z]/) && !field.start_with?("_") && !field.end_with?("_")
+    return nil if object.is_a?(String) || object.is_a?(Array) || haxe_reflection_receiver?(object)
+
+    reflect_ruby_method_name(field)
   end
 
   def reflect_field(object, field)
@@ -897,7 +925,10 @@ module HXRuby
     name = reflect_member_name(object, source_name)
     ivar = :"@#{name}"
     return object.instance_variable_get(ivar) if object.instance_variable_defined?(ivar)
-    return nil unless reflect_method?(object, name)
+    unless reflect_method?(object, name)
+      snake_name = snake_case_name(object, source_name)
+      return snake_name && reflect_field(object, snake_name)
+    end
 
     method = object.method(name)
     unassigned_variable?(method) ? nil : method
@@ -1042,7 +1073,20 @@ module HXRuby
   def set_field(object, field, value)
     raise NoMethodError, "Null access: cannot set field #{field} of nil" if object.nil?
 
-    reflect_set_field(object, field, value)
+    reflect_set_field(object, written_name(object, field), value)
+  end
+
+  # The name that a write in Haxe source uses: `user.userId = 1` on a Ruby object
+  # that has only `user_id` writes that member. Reflect.setField and
+  # Reflect.deleteField keep the exact name: their name can come from input, and
+  # a check for `is_admin` must not miss `isAdmin`.
+  def written_name(object, field)
+    return field if object.is_a?(Hash)
+
+    snake_name = snake_case_name(object, field)
+    return field if snake_name.nil? || reflect_member?(object, field) || !reflect_member?(object, snake_name)
+
+    snake_name
   end
 
   def reflect_get_property(object, field)
@@ -1230,9 +1274,26 @@ module HXRuby
   end
 
   # Mirrors RubyNaming.toMethodName for dynamic strings crossing Reflect's
-  # Haxe-owned object boundary. Hash keys and native Ruby objects stay exact.
+  # Haxe-owned object boundary, and for a member of a Ruby object that has no
+  # member with the exact name (snake_case_name). Hash keys stay exact.
+  #
+  # The conversion takes longer than the rest of a field access, so the names
+  # are kept. The table is never changed, only replaced, so every thread reads
+  # a complete one; two threads that replace it together lose one entry, which
+  # is computed again. A full table starts again empty.
   def reflect_ruby_method_name(name)
-    source = name.to_s.delete("`")
+    source = name.to_s
+    names = HXRuby.instance_variable_get(:@ruby_method_names)
+    names[source] || begin
+      converted = convert_ruby_method_name(source).freeze
+      names = {} if names.size >= RUBY_METHOD_NAME_LIMIT
+      HXRuby.instance_variable_set(:@ruby_method_names, names.merge(source => converted).freeze)
+      converted
+    end
+  end
+
+  def convert_ruby_method_name(name)
+    source = name.delete("`")
     return "initialize" if source == "new"
 
     snake = source

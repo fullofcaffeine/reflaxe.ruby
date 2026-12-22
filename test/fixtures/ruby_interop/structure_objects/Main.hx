@@ -7,6 +7,10 @@
 // gives the value, a field that can be anything gives the value only for a
 // member that Ruby itself declares as data (a writer, or a Data member), and a
 // function field or `Reflect.field` gives the method and never runs it.
+//
+// The `member names` part locks the Ruby name of a camel-case field
+// (haxe_ruby-jlqg.96): `userId` is the member `user_id` of a Ruby object, as it
+// is for a typed extern, unless the object has a member named `userId`.
 
 /** One Ruby object behind a structure type, as a parameter of ordinary code. **/
 typedef User = {
@@ -44,6 +48,38 @@ typedef LooseAction = {
 	var destroy:Dynamic;
 }
 
+/** Haxe names for members that Ruby spells in snake case. **/
+typedef Account = {
+	var userId:Int;
+	var homeAddress:{zipCode:String};
+}
+
+typedef LooseAccount = {
+	var userId:Dynamic;
+}
+
+typedef LooseDelete = {
+	var deleteAll:Dynamic;
+}
+
+typedef AccountActions = {
+	var displayName:Void->String;
+	function deleteAll():String;
+	function greetWith(word:String):String;
+}
+
+typedef Unmatched = {
+	var noSuchMember:Null<Int>;
+}
+
+/** The typed extern is the rule that a structure must agree with. **/
+@:native("NativeObjects::PlainAccount")
+extern class PlainAccount {
+	public var userId:Int;
+	public var homeAddress:{zipCode:String};
+	public var runs(default, null):Int;
+}
+
 /** The extern gives the class of the value, and each function still sees a structure. **/
 @:native("NativeObjects::PlainUser")
 extern class PlainUser {
@@ -62,6 +98,12 @@ extern class NativeObjects {
 	@:native("data_user") public static function dataUser():Dynamic;
 	@:native("plain_user") public static function plainUser():PlainUser;
 	@:native("symbol_hash") public static function symbolHash():Dynamic;
+	@:native("struct_account") public static function structAccount():Dynamic;
+	@:native("open_account") public static function openAccount():Dynamic;
+	@:native("data_account") public static function dataAccount():Dynamic;
+	@:native("plain_account") public static function plainAccount():PlainAccount;
+	@:native("exact_account") public static function exactAccount():Dynamic;
+	@:native("members") public static function members(account:Dynamic):String;
 }
 
 class Main {
@@ -103,6 +145,86 @@ class Main {
 		if (writable) {
 			Sys.println(label + " writes: " + writes(user));
 		}
+	}
+
+	static function accountReads(account:Account, loose:LooseAccount):String {
+		return [show(account.userId), show(account.homeAddress.zipCode), show(loose.userId)].join(" ");
+	}
+
+	/** Each write is a different operation, and Ruby then shows its own members. A reflective write uses the exact Ruby `name`. **/
+	static function accountWrites(account:Account, name = "user_id"):String {
+		account.userId = 10;
+		account.userId += 5;
+		var before = account.userId++;
+		--account.userId;
+		account.homeAddress.zipCode += "-1";
+		(account : Dynamic).userId = account.userId + 100;
+		Reflect.setField(account, name, account.userId + 1000);
+		Reflect.setProperty(account, name, account.userId + 10000);
+		return before + " " + NativeObjects.members(account);
+	}
+
+	static function accountReflection(account:Dynamic):String {
+		return [
+			show(Reflect.field(account, "userId")),
+			show(Reflect.getProperty(account, "userId")),
+			show(account.userId),
+			show(Reflect.hasField(account, "userId")),
+			show(Reflect.hasField(account, "user_id")),
+			show(Reflect.hasField(account, "noSuchMember"))
+		].join(" ");
+	}
+
+	static function memberNames():Void {
+		var accounts = [
+			"struct" => NativeObjects.structAccount,
+			"open" => NativeObjects.openAccount,
+			"plain" => () -> (NativeObjects.plainAccount() : Dynamic),
+			"exact" => NativeObjects.exactAccount
+		];
+		for (label in ["struct", "open", "plain", "exact"]) {
+			var account = accounts[label]();
+			Sys.println(label + " member names: " + accountReads(account, account));
+			Sys.println(label + " member writes: " + accountWrites(account, label == "exact" ? "userId" : "user_id"));
+			Sys.println(label + " member reflection: " + accountReflection(account));
+		}
+
+		var data = NativeObjects.dataAccount();
+		Sys.println("data member names: " + accountReads(data, data));
+		Sys.println("data member write: " + (try accountWrites(data) catch (error:haxe.Exception) "raised"));
+
+		var typed = NativeObjects.plainAccount();
+		var structure:Account = typed;
+		structure.userId = 7;
+		Sys.println("extern member names: " + typed.userId + " " + structure.userId);
+
+		// An action under its Haxe name is found and runs only when it is called.
+		var actions:AccountActions = cast typed;
+		var looseDelete:LooseDelete = cast typed;
+		var found:Array<Dynamic> = [
+			actions.displayName,
+			actions.deleteAll,
+			looseDelete.deleteAll,
+			(typed : Dynamic)
+			.deleteAll,
+			Reflect.field(typed, "deleteAll"),
+			Reflect.getProperty(typed, "deleteAll")
+		];
+		Sys.println("named actions: " + found.map(show).join(" ") + " runs=" + typed.runs);
+		Sys.println("named calls: " + [
+			actions.displayName(),
+			actions.deleteAll(),
+			actions.greetWith("Hi"),
+			(typed : Dynamic)
+			.greetWith("Hello")
+		].join(" ") + " runs=" + typed.runs);
+
+		// Haxe code can add a field to a Ruby object. It never becomes another member.
+		var unmatched:Unmatched = cast typed;
+		var absent = show(unmatched.noSuchMember);
+		unmatched.noSuchMember = 3;
+		Reflect.setField(typed, "_userId", "marker");
+		Sys.println("added fields: " + absent + " " + unmatched.noSuchMember + " " + Reflect.field(typed, "_userId") + " " + typed.userId);
 	}
 
 	static function main() {
@@ -147,5 +269,7 @@ class Main {
 			+ Reflect.callMethod(user, Reflect.field(user, "destroy"), [])
 			+ " runs="
 			+ user.runs);
+
+		memberNames();
 	}
 }

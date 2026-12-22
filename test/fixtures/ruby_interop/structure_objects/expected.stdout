@@ -26,3 +26,21 @@ dynamic call: struct struct
 broken: raised
 actions: <function> <function> <function> <function> <function> <function> <function> runs=0
 called: destroyed destroyed destroyed runs=3
+struct member names: 1 1000 1
+struct member writes: 15 ruby=11115 zip=1000-1 stray=0
+struct member reflection: <function> <function> <function> true true false
+open member names: 1 1000 1
+open member writes: 15 ruby=11115 zip=1000-1 stray=0
+open member reflection: <function> <function> <function> true true false
+plain member names: 1 1000 1
+plain member writes: 15 ruby=11115 zip=1000-1 stray=0
+plain member reflection: 11115 11115 11115 true true false
+exact member names: 1 1000 1
+exact member writes: 15 ruby=11115/untouched zip=1000-1 stray=0
+exact member reflection: <function> <function> <function> true true false
+data member names: 1 1000 1
+data member write: raised
+extern member names: 7 7
+named actions: <function> <function> <function> <function> <function> <function> runs=0
+named calls: account 7 deleted Hi-7 Hello-7 runs=1
+added fields: null 3 marker 7

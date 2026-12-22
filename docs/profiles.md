@@ -340,7 +340,8 @@ decides the meaning:
   `charAt`, ...), with the same behavior as typed code. Any other name is null.
 - A class instance gives the variable or the bound method. A variable that was
   never assigned gives null.
-- Another Ruby object gives the bound method, also for an accessor such as a
+- Another Ruby object gives the bound method (a field `userId` can be the
+  method `user_id`, see the next section), also for an accessor such as a
   Struct member: Ruby cannot tell a value from an action, and a lookup by name
   never runs `destroy`. Give the value a structure type to read its data; see
   [Fields Of A Structure](#fields-of-a-structure).
@@ -450,9 +451,37 @@ object is a method, so the static type of the field selects the read helper:
 | `Dynamic`, an abstract over `Dynamic`, or a type parameter | `HXRuby.attribute_field` | Its value if Ruby declares it as data: it has a writer (`name=`) or is a Data member. Else the method, not run. |
 | A function | `HXRuby.reflect_field` | The method, not run. |
 
-A call such as `user.greet()` always uses the method. The field name must be
-the Ruby name of the member. The three helpers give the same result for Haxe
-values, and a method of a Haxe object stays a function value.
+A call such as `user.greet()` always uses the method. The three helpers give
+the same result for Haxe values, and a method of a Haxe object stays a
+function value.
+
+A field finds the member of a Ruby object by its exact name first. When the
+object has no such member, the field finds the member with the snake-case name
+that the compiler gives a typed extern: `userId` is `user_id`. The same rule
+applies to:
+
+- a read, a write, a compound write, and a call through a structure type or a
+  `Dynamic` value; and
+- `Reflect.field`, `hasField`, and `getProperty`. `Reflect.fields` lists the
+  Ruby names.
+
+These cases need care:
+
+- If the object has both members, the exact name wins.
+- A name that starts or ends with an underscore has no snake-case form. Haxe
+  code can mark a Ruby object with `__id`, and `id` does not change.
+- A Hash has no second name. `{userId:Int}` does not find the key `user_id`.
+- A write calls the public writer `user_id=`. If the member has no public
+  writer, the write sets the instance variable `@user_id`, which an
+  `attr_reader` reads. A computed Ruby method does not see that value.
+- If the object has neither member, the write sets the instance variable
+  `@userId`. Haxe code reads that value back. Ruby raises no error for it, so
+  write a column name of a model with care, or use the typed model.
+- A write to a frozen object or to a Data raises `FrozenError`.
+- `Reflect.setField`, `setProperty`, and `deleteField` use the exact name only.
+  Their name can come from input, and code that refuses `is_admin` must not
+  miss `isAdmin`. Write `user_id`, or use a structure type. Compare names from
+  input with a list of permitted names.
 
 `-D reflaxe_ruby_string_key_structures` is opt-in for `1.x`. With it, you
 promise that every structure that reaches generated code is a Hash with the

@@ -16,6 +16,34 @@ module NativeObjects
     end
   end
 
+  StructAccount = Struct.new(:user_id, :home_address)
+  DataAccount = Data.define(:user_id, :home_address)
+  Address = Struct.new(:zip_code)
+
+  # Ruby code that keeps Haxe or JSON names beside its own.
+  ExactAccount = Struct.new(:userId, :user_id, :home_address)
+
+  # Snake-case accessors and actions, the way Ruby code names them.
+  class PlainAccount
+    attr_accessor :user_id, :home_address
+    attr_reader :runs
+
+    def initialize
+      @user_id = 1
+      @home_address = Address.new("1000")
+      @runs = 0
+    end
+
+    def display_name = "account #{user_id}"
+
+    def greet_with(word) = "#{word}-#{user_id}"
+
+    def delete_all
+      @runs += 1
+      "deleted"
+    end
+  end
+
   # An ordinary Ruby class: a stored reader, an accessor that was never set, a
   # memoized reader, and a computed one. `destroy` and `save` record each run.
   class PlainUser
@@ -54,6 +82,22 @@ module NativeObjects
       user.count = 1
       user.inner = PlainUser.new("inner plain")
     end
+  end
+
+  def struct_account = StructAccount.new(1, Address.new("1000"))
+
+  def data_account = DataAccount.new(user_id: 1, home_address: Address.new("1000"))
+
+  def open_account = OpenUser.new(user_id: 1, home_address: OpenUser.new(zip_code: "1000"))
+
+  def plain_account = PlainAccount.new
+
+  def exact_account = ExactAccount.new(1, "untouched", Address.new("1000"))
+
+  # What Ruby reads after Haxe wrote. A stray variable is a value that was lost.
+  def members(account)
+    own = account.is_a?(Struct) ? account.to_a.first(account.size - 1) : [account.user_id]
+    "ruby=#{own.join("/")} zip=#{account.home_address.zip_code} stray=#{account.instance_variables.grep(/[A-Z]/).size}"
   end
 
   def symbol_hash = {name: "symbols", count: 1, inner: {name: "inner symbols"}}
