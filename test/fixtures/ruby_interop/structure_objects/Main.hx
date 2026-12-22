@@ -242,7 +242,9 @@ class Main {
 	/** Runs one operation on a new tree, then shows what Ruby holds. **/
 	static function nested(label:String, operation:(tree:Dynamic) -> Dynamic):Void {
 		var tree = NativeObjects.tree();
-		var result = try show(operation(tree)) catch (error:haxe.Exception) "raised " + error.message;
+		// The text of Ruby's own errors depends on the Ruby version.
+		var result = try show(operation(tree)) catch (error:haxe.Exception) "raised"
+			+ (StringTools.startsWith(error.message, "Cannot set field") ? " " + error.message : "");
 		Sys.println("nested " + label + ": " + result + " | " + NativeObjects.treeState(tree));
 	}
 
