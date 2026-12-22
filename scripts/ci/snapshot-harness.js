@@ -721,6 +721,25 @@ const cases = [
     ],
   },
   {
+    // Arithmetic in HHX expressions (haxe_ruby-5ef1.59): the value of ordinary
+    // code, with the Haxe text of a quotient. `_plain` was right before and keeps
+    // the Ruby operators. `_helpers` has view-local helpers in nested ternaries,
+    // blocks, and lambdas (haxe_ruby-5ef1.61). scripts/ci/component-smoke.js
+    // renders these views in Rails.
+    name: "rails_view_arithmetic",
+    sourceRoot: "test/fixtures/rails_view_arithmetic/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/arithmetic/_helpers.html.erb",
+      "app/views/arithmetic/_modulo.html.erb",
+      "app/views/arithmetic/_plain.html.erb",
+      "app/views/arithmetic/_share.html.erb",
+      "app/views/arithmetic/_values.html.erb",
+      "config/initializers/railshx_haxe_std.rb",
+    ],
+  },
+  {
     name: "rails_routes_dsl",
     defines: ["reflaxe_ruby_rails"],
     files: [

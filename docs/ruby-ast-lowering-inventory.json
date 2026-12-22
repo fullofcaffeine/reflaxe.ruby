@@ -922,13 +922,13 @@
       "snippet": "RubyRawExpr(\"ActiveSupport::Notifications.unsubscribe(\" + printParam(params, 0) + \")\");"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileIncrementExpr::RubyASTPrinter.printEmbeddedExpr::f1b3792708::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileIncrementExpr::RubyASTPrinter.printEmbeddedExpr::f27fc1c557::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileIncrementExpr",
       "token": "RubyASTPrinter.printEmbeddedExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "var assignment = target + \" = \" + RubyASTPrinter.printEmbeddedExpr(clampInt32Result(inner.t, updated));"
+      "snippet": "var assignment = target + \" = \" + RubyASTPrinter.printEmbeddedExpr(RubyArithmeticLowering.clamped(inner.t, updated));"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileIncrementExpr::RubyASTPrinter.printEmbeddedExpr::5f0f033b97::1",

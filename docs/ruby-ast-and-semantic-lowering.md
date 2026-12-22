@@ -437,8 +437,8 @@ iterable keeps the bridge. The `rails_association_traversal` snapshot owns the
 generated shape, and its `runtime.rb` runs the loops against ActiveRecord.
 
 Fixed-width Int32 lowering is another target-earned semantic boundary, but it
-does not earn an `Int32Plan` or IR node. `RubyCompiler` still owns the typed
-decision that a value is `haxe.Int32`; after that decision, Ruby's
+does not earn an `Int32Plan` or IR node. `RubyArithmeticLowering` owns the typed
+decision that a value is `haxe.Int32`, for ordinary code and for views; after that decision, Ruby's
 arbitrary-precision Integer only needs a closed structural recipe: centered
 modulo for the signed range, low-five-bit shift counts, and an unsigned mask
 for logical right shift. `RubyInt32Lowering` owns that recipe without source

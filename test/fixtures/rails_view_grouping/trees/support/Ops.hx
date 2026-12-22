@@ -17,6 +17,12 @@ class Ops {
 	public static inline function scale(value:Int, by:Int):Int {
 		return value * by;
 	}
+
+	/** A body with a temporary: the call becomes a block, which the ordinary compiler lowers. **/
+	public static inline function stepped(value:Int):Int {
+		var twice = value + value;
+		return twice;
+	}
 }
 
 /** Operators of an abstract, inlined in the same way. **/

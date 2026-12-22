@@ -8,8 +8,8 @@ import haxe.macro.Expr.Unop;
 
 	This table only spells an operator. A lowering whose Haxe meaning differs
 	from the Ruby operator of the same spelling chooses its own shape before it
-	reaches this table: division and portable `%` call runtime helpers, shifts
-	go through `RubyInt32Lowering`, equality through `RubyEqualityLowering`,
+	reaches this table: division, portable `%`, shifts, and `haxe.Int32` results
+	go through `RubyArithmeticLowering`, equality through `RubyEqualityLowering`,
 	and `++`/`--` through `RubyPlaceLowering`. The template printer uses the
 	same spelling for ERB expressions.
 **/

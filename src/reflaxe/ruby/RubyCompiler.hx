@@ -30,6 +30,7 @@ import reflaxe.ruby.ast.RubyPrecedence;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
+import reflaxe.ruby.compiler.RubyArithmeticLowering;
 import reflaxe.ruby.compiler.RubyBuildContext;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyArrayLoopLowering;
@@ -58,7 +59,6 @@ import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.compiler.RubyLoopLowering;
 import reflaxe.ruby.compiler.RubyStringLoopLowering;
-import reflaxe.ruby.compiler.RubyNumericLowering;
 import reflaxe.ruby.compiler.RubyOperators.binopToRuby;
 import reflaxe.ruby.compiler.RubyOperators.unopToRuby;
 import reflaxe.ruby.compiler.RubyPatternBindings;
@@ -97,6 +97,7 @@ import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
+import reflaxe.ruby.rails.RailsTemplateArithmetic;
 import reflaxe.ruby.rails.RailsTemplateCode;
 import reflaxe.ruby.rails.RailsTemplateCode.primary;
 import reflaxe.ruby.rails.RailsTemplateExpressionLowering;
@@ -125,6 +126,7 @@ import reflaxe.ruby.rails.RailsTestDeclarations.RailsTestDecl;
 import reflaxe.ruby.rails.RailsTestHelpers;
 import reflaxe.ruby.rails.RailsArtifactConstructors;
 import reflaxe.ruby.rails.RailsViewHelperDiagnostics;
+import reflaxe.ruby.rails.RailsViewHelperInlining;
 import reflaxe.ruby.RequireRegistry;
 import sys.FileSystem;
 import sys.io.File;
@@ -145,26 +147,18 @@ typedef RubyMetadataField = {
 
 typedef RailsTemplateScope = {
 	localNames:Map<Int, String>,
-	// Ids in `localNames` that are view-local helper arguments: their names are
-	// the caller's printed argument, not Ruby locals.
-	substitutedLocals:Map<Int, Bool>,
+	// The caller's printed argument for each view-local helper argument in
+	// `localNames`. It takes the place of a Ruby local.
+	substitutedLocals:Map<Int, RailsTemplateCode>,
 	localObjectNames:Map<Int, String>,
 	// Partial locals of the typed `locals` objects in `localObjectNames`.
 	localObjectFields:Array<String>,
 	viewHelpers:Map<String, RailsTemplateHelper>,
+	// The helpers whose bodies are being printed, as `Owner.method`.
+	activeHelpers:Array<String>,
 	?formBuilderName:String,
 	// Model of the enclosing typed `<form_with scope=...>`; null when untyped.
 	?formScopeModel:reflaxe.ruby.rails.RailsFormScopePolicy.RailsFormScopeModel
-}
-
-typedef RailsTemplateHelper = {
-	owner:String,
-	field:ClassField,
-	args:Array<ClassFuncArg>,
-	body:TypedExpr,
-	// First helper statement that `body` does not include; an error at a call.
-	droppedStatement:Null<Position>,
-	ret:Type
 }
 
 typedef RailsComponentRef = {
@@ -2197,7 +2191,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TBinop(OpAssignOp(op), lhs, rhs):
 				return RubyPlaceLowering.assign(compilePlace(lhs), compileBinaryOp(op, RubyReflectiveFieldSemantics.compoundRead(lhs), rhs, lhs.t), hxrubyCall);
 			case TUnop(op = (OpIncrement | OpDecrement), _, inner):
-				return RubyPlaceLowering.stepStatement(compilePlace(inner), op == OpIncrement ? 1 : -1, clampInt32Result.bind(inner.t),
+				return RubyPlaceLowering.stepStatement(compilePlace(inner), op == OpIncrement ? 1 : -1, RubyArithmeticLowering.clamped.bind(inner.t),
 					allocateSyntheticLocalName, hxrubyCall);
 			case TIf(cond, eThen, eElse):
 				return RubyIfStmt(compileExpr(cond), compileFunctionBody(eThen), eElse == null ? null : compileFunctionBody(eElse));
@@ -2287,9 +2281,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCast(inner, target) if (target != null):
 				reflaxe.ruby.compiler.RubyCastLowering.checked(inner, target, compileExpr(inner),
 					() -> RubyReferenceLowering.resolvedOwner(moduleTypeName(target)), hxrubyRaisingCall);
-			case TCast(inner, _) if (isInt32Type(expr.t)):
+			case TCast(inner, _) if (RubyArithmeticLowering.isInt32(expr.t)):
 				var value = compileExpr(inner);
-				isNormalizedInt32Expr(inner) ? value : RubyInt32Lowering.clamp(value);
+				RubyArithmeticLowering.isNormalizedInt32(inner) ? value : RubyInt32Lowering.clamp(value);
 			case TMeta(meta, inner) if (RubyReflectiveFieldSemantics.isCompoundRead(meta)): RubyPlaceLowering.currentValue(compileExpr(inner), hxrubyCall);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compileExpr(inner);
 			case TFunction(fn):
@@ -2552,7 +2546,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileIncrementExpr(inner:TypedExpr, delta:Int, postFix:Bool):RubyExpr {
 		var place = compilePlace(inner);
-		var stepped = RubyPlaceLowering.stepValue(place, delta, clampInt32Result.bind(inner.t), postFix, allocateSyntheticLocalName, hxrubyCall);
+		var stepped = RubyPlaceLowering.stepValue(place, delta, RubyArithmeticLowering.clamped.bind(inner.t), postFix, allocateSyntheticLocalName, hxrubyCall);
 		if (stepped != null) {
 			return stepped;
 		}
@@ -2561,7 +2555,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var op = delta > 0 ? "+" : "-";
 		var amount = Std.string(delta > 0 ? delta : -delta);
 		var updated = RubyRawExpr(target + " " + op + " " + amount);
-		var assignment = target + " = " + RubyASTPrinter.printEmbeddedExpr(clampInt32Result(inner.t, updated));
+		var assignment = target + " = " + RubyASTPrinter.printEmbeddedExpr(RubyArithmeticLowering.clamped(inner.t, updated));
 		return postFix ? RubyRawExpr("(" + target + ").tap { " + assignment + " }") : RubyRawExpr("(" + assignment + ")");
 	}
 
@@ -5556,7 +5550,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			substitutedLocals: [],
 			localObjectNames: localObjectNames,
 			localObjectFields: localObjectFields,
-			viewHelpers: templateViewHelpers(classType, funcFields, field.field.name)
+			viewHelpers: templateViewHelpers(classType, funcFields, field.field.name),
+			activeHelpers: []
 		};
 	}
 
@@ -7461,7 +7456,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 								reflaxe.ruby.rails.RailsComponentSlotPolicy.checkComponentSlotValue(field.expr, slotName);
 								slotBuffer == null ? "nil" : slotBuffer;
 							} else {
-								printTemplateExpr(field.expr, scope);
+								templateCode(field.expr, scope).argument();
 							}
 							RubyNaming.toLocalName(field.name) + ": " + value;
 						}
@@ -7531,10 +7526,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		return {
 			localNames: localNames,
-			substitutedLocals: [for (key in scope.substitutedLocals.keys()) key => true],
+			substitutedLocals: scope.substitutedLocals.copy(),
 			localObjectNames: localObjectNames,
 			localObjectFields: scope.localObjectFields,
 			viewHelpers: scope.viewHelpers,
+			activeHelpers: scope.activeHelpers,
 			formBuilderName: scope.formBuilderName,
 			formScopeModel: scope.formScopeModel
 		};
@@ -7668,12 +7664,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return metaStringParam(meta, ":railsAttachment", 0);
 	}
 
-	/** The Ruby of a template expression for an ERB tag, a call argument, or another place that is delimited on both sides. **/
+	/** The Ruby of a template expression for a place that prints it: an ERB tag, an interpolation, or an argument of a Rails helper. **/
 	static function printTemplateExpr(expr:TypedExpr, scope:RailsTemplateScope):String {
-		return templateCode(expr, scope).argument();
+		return templateCode(expr, scope).output();
 	}
 
 	static function templateCode(expr:TypedExpr, scope:RailsTemplateScope):RailsTemplateCode {
+		var int32 = RubyArithmeticLowering.int32CastValue(expr);
+		if (int32 != null) {
+			return RailsTemplateArithmetic.int32(int32, templateCode(int32, scope));
+		}
 		var unwrapped = unwrapTemplateExpr(expr);
 		var abstractValue = RubyIdentityCarrier.value(unwrapped);
 		if (abstractValue != null) {
@@ -7684,6 +7684,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return coreCall;
 		}
 		return switch (unwrapped.expr) {
+			case TLocal(v) if (scope.substitutedLocals.exists(v.id)): scope.substitutedLocals.get(v.id);
 			case TLocal(v) if (scope.localNames.exists(v.id)): primary(scope.localNames.get(v.id));
 			case TLocal(v): primary(v.name);
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (isSlotContentCall(classRef.get(), fieldRef.get())):
@@ -7697,7 +7698,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))},
 				[]) if (RailsTemplateExpressionLowering.isDateNow(classRef, fieldRef)): primary("Time.now");
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (RailsTemplateExpressionLowering.isStdString(classRef, fieldRef)):
-				templateCode(value, scope).followedBy(".to_s");
+				templateCode(value, scope).toText();
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
 				if (RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()) != null):
 				RailsTemplateCode.text(RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()));
@@ -7709,34 +7710,34 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(_, FStatic(_, fieldRef)):
 				var staticValue = templateStaticFieldString(fieldRef.get());
 				staticValue == null ? templateRubyCode(unwrapped, scope) : primary(quoteRubyStringForCode(staticValue));
-			case TArray(target, index): templateCode(target, scope).followedBy("[" + printTemplateExpr(index, scope) + "]");
+			case TArray(target, index): templateCode(target, scope).followedBy("[" + templateCode(index, scope).argument() + "]");
 			case TArrayDecl(values): primary("[" + printTemplateArgs(values, scope) + "]");
 			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
 				primary(RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope), templateStaticString));
 			case TBinop(op, lhs, rhs):
-				RailsTemplateCode.binary(binopToRuby(op), templateCode(lhs, scope), templateCode(rhs, scope),
-					RailsTemplateExpressionLowering.areInts(lhs, rhs));
-			case TUnop(op, _, inner): RailsTemplateCode.unary(unopToRuby(op), templateCode(inner, scope));
+				RailsTemplateArithmetic.binary(op, unwrapped, lhs, rhs, operand -> templateCode(operand, scope), arithmeticHost);
+			case TUnop(op, _, inner): RailsTemplateArithmetic.unary(op, inner, templateCode(inner, scope));
 			case TField({expr: TLocal(v)}, access) if (scope.localObjectNames.exists(v.id)): primary(fieldAccessName(access));
 			case TField(target, access):
 				templateCode(target, scope).followedBy(RubyStructureFieldAccess.templateRead(target, access, fieldAccessName(access)));
 			case TCall(callee = {expr: TField(_, FStatic(classRef, fieldRef))}, params):
-				var extensionExpr = rubyExtensionExprCode(callee, params, expr -> printTemplateExpr(expr, scope));
+				var extensionExpr = rubyExtensionExprCode(callee, params, expr -> templateCode(expr, scope).argument());
 				if (extensionExpr != null) {
 					RailsTemplateCode.text(extensionExpr);
 				} else {
 					var helperExpr = templateViewHelperExpr(classRef.get(), fieldRef.get(), params, scope);
 					if (helperExpr != null) {
-						primary(helperExpr);
+						helperExpr;
 					} else {
 						var classType = classRef.get();
+						var args = RailsTemplateArithmetic.callArguments(classType, fieldRef.get(), params, param -> templateCode(param, scope));
 						var native = rubyNativeName(classType.meta);
 						var receiver = native ?? rubyClassConstantPath(classType);
 						var method = rubyFieldName(fieldRef.get().name, fieldRef.get().meta, classType);
 						var hasRubyReceiver = native != null || classType.isExtern || !hasRubyNoEmit(classType.meta);
 						RailsTemplateExpressionLowering.rejectUnemittedCall(classType, fieldRef.get(), unwrapped.t, hasRubyReceiver,
-							unwrapped.pos) ? primary("nil") : primary((receiver == "self" ? method : receiver + "." + method) + "("
-								+ printTemplateArgs(params, scope) + ")");
+							unwrapped.pos) ? primary("nil") : RailsTemplateArithmetic.callResult(classType, fieldRef.get(), params, args,
+								primary((receiver == "self" ? method : receiver + "." + method) + "(" + [for (arg in args) arg.argument()].join(", ") + ")"));
 					}
 				}
 			case TCall({expr: TField(target, access)}, params):
@@ -7744,8 +7745,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCall(callee, params):
 				templateCode(callee, scope).followedBy(".call(" + printTemplateArgs(params, scope) + ")");
 			case TIf(cond, eThen, eElse):
-				RailsTemplateCode.conditional(templateCode(cond, scope), templateCode(eThen, scope),
-					eElse == null ? primary("nil") : templateCode(eElse, scope));
+				RailsTemplateArithmetic.conditional(templateCode(cond, scope), eThen, eElse ?? {expr: TConst(TNull), pos: unwrapped.pos, t: eThen.t},
+					branch -> templateCode(branch, scope));
 			case _:
 				templateRubyCode(unwrapped, scope);
 		}
@@ -7756,9 +7757,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		function, an object literal, a block) with the ordinary compiler, and
 		prints it for the ERB tag. The subtree gets a new local-name scope with
 		the template's names bound and reserved (`RailsTemplateRubyScope`), so
-		the names are chosen in the AST and no printed text is rewritten.
+		the names are chosen in the AST and no printed text is rewritten. A
+		view-local helper has no Ruby method, so its calls are inlined first.
 	**/
 	static function templateRubyCode(expr:TypedExpr, scope:RailsTemplateScope):RailsTemplateCode {
+		expr = RailsViewHelperInlining.inlined(expr, {
+			find: (owner, field) -> templateViewHelper(owner, field, scope),
+			check: (helper, count, pos) -> checkTemplateScalarHelper(helper, count, pos)
+		}, scope.activeHelpers);
 		var names = reflaxe.ruby.rails.RailsTemplateRubyScope.names(expr, scope.localNames, scope.substitutedLocals, scope.localObjectNames,
 			scope.localObjectFields, scope.formBuilderName);
 		return withLocalNameScope([], () -> RailsTemplateCode.ruby(compileExpr(expr)), {
@@ -7770,80 +7776,80 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function printTemplateArgs(params:Array<TypedExpr>, scope:RailsTemplateScope):String {
-		return [for (param in params) printTemplateExpr(param, scope)].join(", ");
+		return [for (param in params) templateCode(param, scope).argument()].join(", ");
 	}
 
-	static function templateViewHelperExpr(classType:ClassType, field:ClassField, params:Array<TypedExpr>, scope:RailsTemplateScope):Null<String> {
-		var helper = scope.viewHelpers.get(templateViewHelperKey(fullTypeName(classType.pack, classType.name), field.name));
+	static function templateViewHelper(classType:ClassType, field:ClassField, scope:RailsTemplateScope):Null<RailsTemplateHelper> {
+		return scope.viewHelpers.get(templateViewHelperKey(fullTypeName(classType.pack, classType.name), field.name));
+	}
+
+	static function templateViewHelperExpr(classType:ClassType, field:ClassField, params:Array<TypedExpr>, scope:RailsTemplateScope):Null<RailsTemplateCode> {
+		var helper = templateViewHelper(classType, field, scope);
 		if (helper == null) {
 			return null;
 		}
+		if (!checkTemplateScalarHelper(helper, params.length, field.pos)) {
+			return primary("nil");
+		}
+		var helperScope = templateViewHelperCallScope(helper, params, scope);
+		return RailsTemplateArithmetic.resolved(helper.body, templateCode(helper.body, helperScope)).inParentheses();
+	}
+
+	/** Reports each reason why a use of `helper` with `argumentCount` arguments has no value in a text or attribute expression. **/
+	static function checkTemplateScalarHelper(helper:RailsTemplateHelper, argumentCount:Int, pos:Position):Bool {
 		if (isTemplateHtmlNodeType(helper.ret)) {
 			Context.error(RailsViewHelperDiagnostics.returnsMarkup(helper.owner + "." + helper.field.name), helper.field.pos);
-			return "nil";
+			return false;
 		}
-		if (!isTemplateScalarType(helper.ret)) {
+		if (!RailsViewHelperInlining.returnsScalar(helper)) {
 			Context.error(RailsViewHelperDiagnostics.unknownReturnType(helper.owner + "." + helper.field.name), helper.field.pos);
-			return "nil";
+			return false;
 		}
-		var helperScope = templateViewHelperCallScope(helper, field, params, scope);
-		if (helperScope == null) {
-			return "nil";
+		return checkTemplateViewHelper(helper, argumentCount, pos);
+	}
+
+	static function checkTemplateViewHelper(helper:RailsTemplateHelper, argumentCount:Int, pos:Position):Bool {
+		if (argumentCount != helper.args.length) {
+			Context.error(RailsViewHelperDiagnostics.argumentCount(helper.owner + "." + helper.field.name, helper.args.length, argumentCount), pos);
+			return false;
 		}
-		validateTemplateViewHelperBody(helper, helperScope);
-		return "(" + printTemplateExpr(helper.body, helperScope) + ")";
+		validateTemplateViewHelperBody(helper);
+		return true;
 	}
 
 	static function templateViewHelperNode(expr:TypedExpr, scope:RailsTemplateScope):Null<String> {
 		var unwrapped = unwrapTemplateExpr(expr);
 		return switch (unwrapped.expr) {
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, params):
-				var classType = classRef.get();
-				var field = fieldRef.get();
-				var helper = scope.viewHelpers.get(templateViewHelperKey(fullTypeName(classType.pack, classType.name), field.name));
+				var helper = templateViewHelper(classRef.get(), fieldRef.get(), scope);
 				if (helper == null || !isTemplateHtmlNodeType(helper.ret)) {
 					null;
+				} else if (!checkTemplateViewHelper(helper, params.length, fieldRef.get().pos)) {
+					"";
 				} else {
-					var helperScope = templateViewHelperCallScope(helper, field, params, scope);
-					if (helperScope == null) {
-						"";
-					} else {
-						validateTemplateViewHelperBody(helper, helperScope);
-						// Markup helpers are compile-time HHX composition: their returned
-						// HtmlNode is lowered here, so generated ERB stays Rails-native and
-						// no helper runtime method leaks into app output.
-						lowerTemplateNode(helper.body, helperScope);
-					}
+					// Markup helpers are compile-time HHX composition: their returned
+					// HtmlNode is lowered here, so generated ERB stays Rails-native and
+					// no helper runtime method leaks into app output.
+					lowerTemplateNode(helper.body, templateViewHelperCallScope(helper, params, scope));
 				}
 			case _:
 				null;
 		}
 	}
 
-	static function templateViewHelperCallScope(helper:RailsTemplateHelper, field:ClassField, params:Array<TypedExpr>,
-			scope:RailsTemplateScope):Null<RailsTemplateScope> {
-		if (params.length != helper.args.length) {
-			Context.error(RailsViewHelperDiagnostics.argumentCount(helper.owner + "." + helper.field.name, helper.args.length, params.length), field.pos);
-			return null;
-		}
+	static function templateViewHelperCallScope(helper:RailsTemplateHelper, params:Array<TypedExpr>, scope:RailsTemplateScope):RailsTemplateScope {
+		RailsViewHelperInlining.rejectRecursion(helper, scope.activeHelpers, helper.field.pos);
 		var helperScope = cloneTemplateScope(scope);
+		helperScope.activeHelpers = scope.activeHelpers.concat([helper.owner + "." + helper.field.name]);
 		for (index in 0...helper.args.length) {
 			var arg = helper.args[index];
 			if (arg.tvar != null) {
-				helperScope.localNames.set(arg.tvar.id, "(" + printTemplateExpr(params[index], scope) + ")");
-				helperScope.substitutedLocals.set(arg.tvar.id, true);
+				var code = RailsTemplateArithmetic.resolved(params[index], templateCode(params[index], scope)).inParentheses();
+				helperScope.localNames.set(arg.tvar.id, code.argument());
+				helperScope.substitutedLocals.set(arg.tvar.id, code);
 			}
 		}
 		return helperScope;
-	}
-
-	static function isTemplateScalarType(type:Type):Bool {
-		return switch (TypeTools.follow(type)) {
-			case TAbstract(ref, _): var abstractType = ref.get(); abstractType.pack.length == 0 && ["Bool", "Int", "Float"].indexOf(abstractType.name) != -1;
-			case TInst(ref, _): var classType = ref.get(); classType.pack.length == 0 && classType.name == "String";
-			case _:
-				false;
-		}
 	}
 
 	static function isTemplateHtmlNodeType(type:Type):Bool {
@@ -7854,7 +7860,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function validateTemplateViewHelperBody(helper:RailsTemplateHelper, scope:RailsTemplateScope):Void {
+	static function validateTemplateViewHelperBody(helper:RailsTemplateHelper):Void {
 		reflaxe.ruby.rails.RailsTemplateStatementPolicy.rejectHelperStatement(helper.owner, helper.field.name, helper.droppedStatement);
 		var allowedLocals:Map<Int, Bool> = [];
 		for (arg in helper.args) {
@@ -8653,76 +8659,20 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileBinaryOp(op:haxe.macro.Expr.Binop, lhs:TypedExpr, rhs:TypedExpr, ?resultType:haxe.macro.Type):RubyExpr {
 		return switch (op) {
-			case OpDiv:
-				hxrubyCall(RubyRuntimeHelper.MathDivide, [compileExpr(lhs), compileExpr(rhs)]);
-			case OpMod if (activeBuildContext.isPortable()):
-				markCoreRuntimeUse();
-				RubyNumericLowering.remainder(compileExpr(lhs), compileExpr(rhs));
 			case OpAdd if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
 				RubyBinary("+", RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam),
 					RubyStringConcatSemantics.operand(rhs, compileExpr, compileRubyStringifyParam));
-			case OpAdd if (RubyDynamicValueSemantics.isDynamic(lhs) || RubyDynamicValueSemantics.isDynamic(rhs)):
-				hxrubyCall(RubyRuntimeHelper.DynamicAdd, [compileExpr(lhs), compileExpr(rhs)]);
-			// Haxe Int shifts use the low five count bits and a signed 32-bit left
-			// operand. Ruby accepts arbitrary counts and grows Integer precision, so
-			// direct `<<`/`>>` would silently diverge for counts such as 32 or 33.
-			case OpShl: RubyInt32Lowering.shiftLeft(compileExpr(lhs), compileExpr(rhs));
-			case OpShr: RubyInt32Lowering.shiftRight(compileExpr(lhs), compileExpr(rhs));
-			case OpUShr: RubyInt32Lowering.shiftRightUnsigned(compileExpr(lhs), compileExpr(rhs));
 			case OpEq | OpNotEq:
 				RubyEqualityLowering.compare(op == OpNotEq, lhs, rhs, compileExpr(lhs), compileExpr(rhs), markCoreRuntimeUse);
 			case _:
-				clampInt32Result(resultType, RubyBinary(binopToRuby(op), compileExpr(lhs), compileExpr(rhs)));
+				RubyArithmeticLowering.binary(op, lhs, rhs, resultType,
+					arithmeticHost(compileExpr)) ?? RubyBinary(binopToRuby(op), compileExpr(lhs), compileExpr(rhs));
 		}
 	}
 
-	static function isInt32Type(type:Null<haxe.macro.Type>):Bool {
-		return type != null && TypeTools.toString(type) == "haxe.Int32";
-	}
-
-	/**
-		Report whether a typed producer has already enforced the `haxe.Int32` range.
-
-		Int32 casts are result boundaries in Haxe, but blindly wrapping every nested
-		boundary would emit repeated centered-modulo expressions around increments,
-		assignments, and compiler-generated result blocks. Those producers already
-		normalize from their Int32 type contract, so walking through transparent AST
-		wrappers keeps the generated Ruby readable without weakening the range check.
-	**/
-	static function isNormalizedInt32Expr(expr:TypedExpr):Bool {
-		if (isInt32Type(expr.t)) {
-			return true;
-		}
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				isNormalizedInt32Expr(inner);
-			case TUnop((OpIncrement | OpDecrement), _, inner):
-				isInt32Type(inner.t);
-			case TBinop(OpAssign, lhs, _):
-				isInt32Type(lhs.t);
-			case TBlock(expressions) if (expressions.length > 0):
-				var last = expressions[expressions.length - 1];
-				switch (last.expr) {
-					case TLocal(returned):
-						var normalized = false;
-						for (candidate in expressions) {
-							switch (candidate.expr) {
-								case TVar(variable, init) if (variable.id == returned.id && init != null):
-									normalized = isNormalizedInt32Expr(init);
-								case _:
-							}
-						}
-						normalized;
-					case _:
-						isNormalizedInt32Expr(last);
-				}
-			case _:
-				false;
-		}
-	}
-
-	static function clampInt32Result(type:Null<haxe.macro.Type>, value:RubyExpr):RubyExpr {
-		return isInt32Type(type) ? RubyInt32Lowering.clamp(value) : value;
+	/** The profile and runtime facts of `RubyArithmeticLowering`, with `compile` to read an operand. **/
+	static function arithmeticHost(compile:TypedExpr->RubyExpr):reflaxe.ruby.compiler.RubyArithmeticLowering.RubyArithmeticHost {
+		return {compile: compile, isPortable: () -> activeBuildContext.isPortable(), markCoreRuntimeUse: markCoreRuntimeUse};
 	}
 
 	static function isArrayExpr(expr:TypedExpr):Bool {

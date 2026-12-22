@@ -427,6 +427,7 @@ for (const fixture of localsCases) {
 checkStructureLocals();
 checkViewCoreMembers();
 checkViewGrouping();
+checkViewArithmetic();
 
 console.log("[components] OK");
 
@@ -512,9 +513,10 @@ function checkViewCoreMembers() {
 
 // A template expression keeps the grouping of the Haxe tree (haxe_ruby-5ef1.58):
 // `!(a || b)` printed as `!a || b` shows guarded content to the wrong user.
+// Its operators have the value of ordinary code (haxe_ruby-5ef1.59).
 // The generated trees put each operator into each operand place of the others,
-// and Ruby alone compares their values with the Haxe interpreter, so this part
-// runs in every lane. The snapshot case `rails_view_grouping` owns the ERB of
+// and Ruby alone compares their values with ordinary generated Ruby and with the
+// Haxe interpreter, so this part runs in every lane. The snapshot case `rails_view_grouping` owns the ERB of
 // the hand-written views; the Rails render of their guards needs REQUIRE_RAILS=1.
 function checkViewGrouping() {
   const fixtureDir = join(root, "test", "fixtures", "rails_view_grouping");
@@ -528,7 +530,7 @@ function checkViewGrouping() {
     writeFileSync(join(sourceDir, file.path), file.text);
   }
   writeFileSync(join(workDir, "cases.json"), JSON.stringify({ trees, environments: viewGrouping.environments() }));
-  compileComponents(join(workDir, "out"), { classPath: treesDir, extraClassPaths: [sourceDir], includePackages: ["views"] });
+  compileComponents(join(workDir, "out"), { classPath: treesDir, extraClassPaths: [sourceDir], includePackages: ["views"], main: "OracleMain" });
   writeFileSync(join(workDir, "oracle.json"), run("haxe", ["-cp", treesDir, "-cp", sourceDir, "-main", "OracleMain", "--interp"]).stdout);
   process.stdout.write(run("ruby", [join(fixtureDir, "trees.rb"), workDir, join(root, "runtime")]).stdout);
 
@@ -538,6 +540,35 @@ function checkViewGrouping() {
   }
   const outputDir = join(workDir, "rails");
   compileComponents(outputDir, { classPath: join(fixtureDir, "src_haxe"), includePackages: ["views"] });
+  writeFileSync(join(outputDir, "oracle.json"), run("haxe", ["-cp", join(fixtureDir, "oracle"), "-main", "Oracle", "--interp"]).stdout);
+  process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
+}
+
+// Quotients, shifts, and Int32 results in views (haxe_ruby-5ef1.59), and view-local
+// helpers in the blocks that the ordinary compiler lowers (haxe_ruby-5ef1.61).
+// The snapshot case `rails_view_arithmetic` owns the ERB.
+function checkViewArithmetic() {
+  const fixtureDir = join(root, "test", "fixtures", "rails_view_arithmetic");
+  const outputDir = join(root, "test", ".generated", "rails_view_arithmetic");
+  const compile = (defines) => {
+    rmSync(outputDir, { force: true, recursive: true });
+    return compileComponents(outputDir, { classPath: join(fixtureDir, "src_haxe"), includePackages: ["views"], defines });
+  };
+  const readView = (name) => readFileSync(join(outputDir, "app", "views", "arithmetic", `_${name}.html.erb`), "utf8");
+
+  // `%` follows the profile, as in ordinary code.
+  compile(["reflaxe_ruby_profile=portable"]);
+  if (!readView("modulo").includes("<%= HXRuby.math_remainder(done, 4) %>")) {
+    fail(`a portable view must print the Haxe remainder, got:\n${readView("modulo")}`);
+  }
+  const { stderr } = compile([]);
+  if (/cannot be used as a runtime value/.test(stderr) || /Views::/.test(readView("helpers"))) {
+    fail(`a view-local helper must not be called as a Ruby method:\n${readView("helpers")}`);
+  }
+  if (process.env.REQUIRE_RAILS !== "1") {
+    console.log("[components] Skipped the view arithmetic render; npm run test:rails-component-runtime runs it.");
+    return;
+  }
   writeFileSync(join(outputDir, "oracle.json"), run("haxe", ["-cp", join(fixtureDir, "oracle"), "-main", "Oracle", "--interp"]).stdout);
   process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
 }

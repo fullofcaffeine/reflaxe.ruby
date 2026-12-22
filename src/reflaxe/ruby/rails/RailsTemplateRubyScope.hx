@@ -62,7 +62,7 @@ class RailsTemplateRubyScope {
 		`localObjects`. `formBuilder` is the form builder block parameter, or
 		null outside `<form_with>`.
 	**/
-	public static function names(subtree:TypedExpr, localNames:Map<Int, String>, substituted:Map<Int, Bool>, localObjects:Map<Int, String>,
+	public static function names(subtree:TypedExpr, localNames:Map<Int, String>, substituted:Map<Int, RailsTemplateCode>, localObjects:Map<Int, String>,
 			objectFields:Array<String>, formBuilder:Null<String>):RailsTemplateRubyNames {
 		rejectSubstitutedReads(subtree, substituted);
 		var bound:Map<Int, String> = [];
@@ -93,7 +93,7 @@ class RailsTemplateRubyScope {
 		}
 	}
 
-	static function rejectSubstitutedReads(expr:TypedExpr, substituted:Map<Int, Bool>):Void {
+	static function rejectSubstitutedReads(expr:TypedExpr, substituted:Map<Int, RailsTemplateCode>):Void {
 		switch (expr.expr) {
 			case TLocal(v) if (substituted.exists(v.id)):
 				Context.error("This template expression reads the view-local helper argument \""
