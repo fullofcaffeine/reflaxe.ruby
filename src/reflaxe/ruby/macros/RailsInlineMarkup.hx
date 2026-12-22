@@ -25,15 +25,20 @@ class RailsInlineMarkup {
 	}
 
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
-	public static macro function build():Array<Field> {
+	public static macro function build():Null<Array<Field>> {
 		return RubyStageTimes.measure(RubyStageSection.RailsInlineMarkupBuild, buildFields);
 	}
 
-	static function buildFields():Array<Field> {
-		var fields = Context.getBuildFields();
+	/**
+		Null keeps the fields of the type as they are. The macro runs on every
+		type, and reading the fields and returning them would convert every
+		declaration and body of the program twice for nothing.
+	**/
+	static function buildFields():Null<Array<Field>> {
 		if (!shouldProcessLocalType()) {
-			return fields;
+			return null;
 		}
+		var fields = Context.getBuildFields();
 		for (field in fields) {
 			rewriteField(field);
 		}

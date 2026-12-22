@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
 import rails.macros.ViewLocals;
+import reflaxe.ruby.compiler.RubyFieldBodies;
 import reflaxe.ruby.compiler.RubyIdentityCarrier;
 import reflaxe.ruby.compiler.RubyMetadataLiterals;
 import reflaxe.ruby.compiler.RubyStructureFieldAccess;
@@ -89,11 +90,9 @@ class RailsObjectLiteralLocals {
 				continue;
 			}
 			var reads:StructureReads = [];
-			for (name in ViewLocals.localNames(view)) {
-				var read = ViewLocals.fieldReadOnEveryRender(view, name, (target, access) -> !RubyStructureFieldAccess.indexesHash(target, access));
-				if (read != null) {
-					reads.set(RubyNaming.toLocalName(name), read);
-				}
+			for (local in ViewLocals.fieldsReadOnEveryRender(view, (target, access) -> !RubyStructureFieldAccess.indexesHash(target, access),
+				method -> RubyFieldBodies.functionOf(view, method, true))) {
+				reads.set(RubyNaming.toLocalName(local.name), local.read);
 			}
 			var key = RailsArtifactPaths.normalizeRenderPath(path);
 			var formats = views.get(key);

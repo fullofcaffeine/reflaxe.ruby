@@ -11,6 +11,7 @@ import haxe.macro.Type.FieldAccess;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyHashField;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 
 private typedef MemberNameError = {
 	var message:String;
@@ -254,9 +255,9 @@ class RubyMemberNames {
 	public static function forAccess(access:FieldAccess):Null<String> {
 		return switch (access) {
 			case FInstance(classRef, _, fieldRef) | FStatic(classRef, fieldRef):
-				lookup(classRef.get(), fieldRef.get().name);
+				lookup(RubyTypeSnapshots.classOf(classRef), fieldRef.get().name);
 			case FClosure(owner, fieldRef) if (owner != null):
-				lookup(owner.c.get(), fieldRef.get().name);
+				lookup(RubyTypeSnapshots.classOf(owner.c), fieldRef.get().name);
 			case _:
 				null;
 		}

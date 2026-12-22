@@ -23,11 +23,24 @@ import reflaxe.ruby.naming.RubyNaming;
 	The bare form stays the default because it is what a Rubyist writes. The
 	explicit `Kernel.` receiver is used only when the enclosing class cannot be
 	proved free of a same-named member. `RubyCompiler` records the result of
-	`shadowedNames` once per class and passes it back; this module keeps no state.
+	`shadowedNamesOnUse` once per class and passes the names back; this module
+	keeps no state.
 **/
 class RubyKernelCallLowering {
 	static final KERNEL_NAMES = ["puts", "print", "exit", "raise"];
 	static final RUBY_MIXIN_META = [":rubyInclude", ":rubyPrepend", ":rubyExtend"];
+
+	/**
+		`shadowedNames` of `classType`, found on the first call and kept.
+
+		Most classes that Reflaxe visits emit no `Kernel` call, and Rails mode
+		drops most of them, but the answer reads every member of the class and
+		of its superclasses.
+	**/
+	public static function shadowedNamesOnUse(classType:ClassType):() -> Array<String> {
+		var names:Null<Array<String>> = null;
+		return () -> names ?? (names = shadowedNames(classType));
+	}
 
 	/**
 		Returns the compiler-emitted `Kernel` names that a bare call inside
@@ -40,7 +53,7 @@ class RubyKernelCallLowering {
 		contract brings methods the Haxe declaration may not list, so every name is
 		treated as shadowed there.
 	**/
-	public static function shadowedNames(classType:ClassType):Array<String> {
+	static function shadowedNames(classType:ClassType):Array<String> {
 		var shadowed:Array<String> = [];
 		var current:Null<ClassType> = classType;
 		var first = true;

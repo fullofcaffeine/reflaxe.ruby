@@ -7,6 +7,7 @@ import haxe.macro.Type.ModuleType;
 import haxe.macro.TypedExprTools;
 import reflaxe.helpers.ModuleTypeHelper;
 import reflaxe.helpers.TypeHelper;
+import reflaxe.ruby.compiler.RubyFieldBodies;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
 /**
@@ -28,7 +29,7 @@ import reflaxe.ruby.compiler.RubyStageTimes;
 	  parameters.
 	- An abstract also gives the types of its underlying type.
 	- `Dynamic<T>` does not give `T`, except inside the first function or
-	  structure type of each printed form (see `readPastDynamicOnce`).
+	  structure type of each printed form (see `firstOfPrintedForm`).
 
 	One type of that set is not read: the typedef that Haxe makes for a type
 	used as a value (see `isValueTypedef`). It has no metadata, so it never
@@ -78,6 +79,18 @@ class RubyRequireCollector {
 	/** Declarations that this module already gave. **/
 	final seen:Map<String, Bool> = [];
 
+	/**
+		The printed paths of the declarations in `seen`, by kind. Nine of ten
+		type references name a declaration that the module already gave, so
+		`addType` tests the path before it makes a memo key. Only a path that
+		has a memo key is here: it names one declaration in this build.
+	**/
+	final seenClasses:Map<String, Bool> = [];
+
+	final seenAbstracts:Map<String, Bool> = [];
+	final seenEnums:Map<String, Bool> = [];
+	final seenTypedefs:Map<String, Bool> = [];
+
 	/** Classes whose static access this module already gave. **/
 	final seenStaticOwners:Map<String, Bool> = [];
 
@@ -104,13 +117,13 @@ class RubyRequireCollector {
 					addTypes(parent.params);
 				}
 				if (classType.constructor != null) {
-					addField(classType.constructor.get());
+					addField(classType, classType.constructor.get(), false);
 				}
 				for (field in classType.fields.get()) {
-					addField(field);
+					addField(classType, field, false);
 				}
 				for (field in classType.statics.get()) {
-					addField(field);
+					addField(classType, field, true);
 				}
 			case TEnumDecl(enumRef):
 				var constructs = enumRef.get().constructs;
@@ -127,7 +140,24 @@ class RubyRequireCollector {
 		}
 	}
 
-	function addField(field:ClassField):Void {
+	/**
+		A method gives the types of its signature and of its body.
+
+		`RubyFieldBodies` returns the body without the `TFunction` node around
+		it. That node has the type of the field itself (the Haxe typer gives
+		both one type), so the field type stands for it.
+	**/
+	function addField(owner:ClassType, field:ClassField, isStatic:Bool):Void {
+		if (field.kind.match(FMethod(_)) && field.type.match(TFun(_, _))) {
+			var body = RubyFieldBodies.codeOf(owner, field, isStatic);
+			if (body == null) {
+				addSignature(field.type);
+			} else {
+				addType(field.type);
+				addExpr(body);
+			}
+			return;
+		}
 		var expr = field.expr();
 		if (expr != null) {
 			addExpr(expr);
@@ -193,63 +223,83 @@ class RubyRequireCollector {
 		addTypes(params);
 	}
 
-	function addTypes(types:Null<Array<Type>>):Void {
-		if (types != null) {
+	function addTypes(types:Null<Array<Type>>, pastDynamic:Bool = false):Void {
+		if (types != null && types.length > 0) {
 			for (type in types) {
-				addType(type);
+				addType(type, pastDynamic);
 			}
 		}
 	}
 
-	function addType(type:Null<Type>):Void {
+	/**
+		Adds every declaration in `type`. With `pastDynamic` it also adds the
+		metadata of the declarations below `Dynamic<T>` and lazy types (see
+		`firstOfPrintedForm`).
+	**/
+	function addType(type:Null<Type>, pastDynamic:Bool = false):Void {
 		if (type == null) {
 			return;
 		}
 		switch (type) {
 			case TInst(classRef, params):
-				addModuleType(TClassDecl(classRef));
-				addTypes(params);
+				var path = classRef.toString();
+				if (!seenClasses.exists(path) && addModuleType(TClassDecl(classRef))) {
+					seenClasses.set(path, true);
+				}
+				addTypes(params, pastDynamic);
 			case TAbstract(abstractRef, params):
-				addModuleType(TAbstract(abstractRef));
-				addTypes(params);
+				var path = abstractRef.toString();
+				if (!seenAbstracts.exists(path) && addModuleType(TAbstract(abstractRef))) {
+					seenAbstracts.set(path, true);
+				}
+				addTypes(params, pastDynamic);
 			case TEnum(enumRef, params):
-				addModuleType(TEnumDecl(enumRef));
-				addTypes(params);
+				var path = enumRef.toString();
+				if (!seenEnums.exists(path) && addModuleType(TEnumDecl(enumRef))) {
+					seenEnums.set(path, true);
+				}
+				addTypes(params, pastDynamic);
 			case TType(typeRef, params):
-				if (!isValueTypedef(typeRef)) {
-					addModuleType(TTypeDecl(typeRef));
+				var path = typeRef.toString();
+				if (!seenTypedefs.exists(path) && !isValueTypedef(typeRef, path) && addModuleType(TTypeDecl(typeRef))) {
+					seenTypedefs.set(path, true);
 				}
-				addTypes(params);
+				addTypes(params, pastDynamic);
 			case TFun(args, ret):
-				if (hasPartBehindDynamic(type)) {
-					readPastDynamicOnce(type);
-				}
+				var readPast = (hasPartBehindDynamic(type) && firstOfPrintedForm(type)) || pastDynamic;
 				for (arg in args) {
-					addType(arg.t);
+					addType(arg.t, readPast);
 				}
-				addType(ret);
+				addType(ret, readPast);
 			case TAnonymous(anonRef):
-				readPastDynamicOnce(type);
+				var readPast = firstOfPrintedForm(type) || pastDynamic;
 				for (field in anonRef.get().fields) {
-					addType(field.type);
+					addType(field.type, readPast);
 				}
 			case TLazy(_) | TMono(_):
 				var moduleType = TypeHelper.toModuleType(type);
 				if (moduleType != null) {
 					addModuleType(moduleType);
 				}
-			case TDynamic(_):
+				if (pastDynamic) {
+					target.collectType(type);
+				}
+			case TDynamic(inner):
+				if (pastDynamic) {
+					target.collectType(inner);
+				}
 		}
 	}
 
-	function addModuleType(moduleType:ModuleType):Void {
+	/** Returns true when the declaration has a memo key, so its path names no other declaration. **/
+	function addModuleType(moduleType:ModuleType):Bool {
 		var key = ModuleTypeHelper.memoKey(moduleType);
 		if (key == null) {
 			addUnkeyedModuleType(moduleType);
-			return;
+			return false;
 		}
 		if (seen.exists(key)) {
-			return;
+			return true;
 		}
 		seen.set(key, true);
 		var requires = requiresByType.get(key);
@@ -265,6 +315,7 @@ class RubyRequireCollector {
 				addType(underlyingType(moduleType, key));
 			case _:
 		}
+		return true;
 	}
 
 	/**
@@ -300,8 +351,7 @@ class RubyRequireCollector {
 		typedef. A type of the build that prints such a path anyway (an
 		unusual `@:native` name) has a memo key and keeps the normal path.
 	**/
-	static function isValueTypedef(typeRef:Ref<DefType>):Bool {
-		var path = typeRef.toString();
+	static function isValueTypedef(typeRef:Ref<DefType>, path:String):Bool {
 		return (StringTools.startsWith(path, "Class<")
 			|| StringTools.startsWith(path, "Enum<")
 			|| StringTools.startsWith(path, "Abstract<"))
@@ -327,22 +377,24 @@ class RubyRequireCollector {
 	}
 
 	/**
-		`RequireRegistry.collectType` also reads `T` in `Dynamic<T>` and the
-		type behind a lazy type. Reflaxe kept one function or structure type
-		for each printed form (`Std.string`), and every structure type prints
-		the same text, so only the first of each form was read that way. This
-		keeps that rule, because a wider rule could add a `require` line.
+		True for the first function or structure type of each printed form in
+		this module. The walk reads that type also below `Dynamic<T>` and
+		behind lazy types, with `RequireRegistry.collectType`. Reflaxe kept one
+		such type for each printed form (`Std.string`), and every structure type
+		prints the same text, so only the first of each form was read that way.
+		This keeps that rule, because a wider rule could add a `require` line.
 	**/
-	function readPastDynamicOnce(type:Type):Void {
+	function firstOfPrintedForm(type:Type):Bool {
 		var printed = Std.string(type);
-		if (!readPastDynamic.exists(printed)) {
-			readPastDynamic.set(printed, true);
-			target.collectType(type);
+		if (readPastDynamic.exists(printed)) {
+			return false;
 		}
+		readPastDynamic.set(printed, true);
+		return true;
 	}
 
 	/**
-		True when `RequireRegistry.collectType` can find a type that `addType`
+		True when a walk with `pastDynamic` can find a type that a plain walk
 		does not: below a `Dynamic<T>`, a lazy type or a structure type.
 		Other function types do not need the printed form.
 	**/

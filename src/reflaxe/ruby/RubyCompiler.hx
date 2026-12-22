@@ -218,7 +218,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static var localNameScope:Null<LocalNameScope> = null;
 	static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;
 	static var activeRubyMethodName:Null<String> = null;
-	static var shadowedKernelNames:Array<String> = [];
+	static var shadowedKernelNames:() -> Array<String> = () -> [];
 	static var currentRailsTestAdapter:RailsTestAdapter = RailsMinitest;
 
 	public function new() {
@@ -250,6 +250,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	// Reflaxe calls this once per build, before any type is compiled.
 	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
 		RubyStageTimes.phase("reflaxe_setup");
+		reflaxe.ruby.compiler.RubyTypeSnapshots.reset();
 		RubyStaticInitOrder.reset(moduleTypes);
 		RailsRuntimeConstants.reset(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
@@ -421,7 +422,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	public function compileClassImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<RubyFile> {
-		shadowedKernelNames = RubyKernelCallLowering.shadowedNames(classType);
+		shadowedKernelNames = RubyKernelCallLowering.shadowedNamesOnUse(classType);
 		if (buildContext.railsMode
 			&& railsStdSupport.isCandidate(classType.pack, classType.name, true)
 			&& !isRailsArtifactType(classType)) {
@@ -1094,7 +1095,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				// Fail at the public Ruby boundary before nil can be stored/returned or
 				// forwarded somewhere that obscures the declaration responsible.
 				entry.push(RubyIfStmt(RubyBinary("==", RubyLocal(capturedBlockName), RubyNil), [
-					RubyKernelCallLowering.raiseArgumentError(RubyString("required block missing for " + label), shadowedKernelNames)
+					RubyKernelCallLowering.raiseArgumentError(RubyString("required block missing for " + label), shadowedKernelNames())
 				], null));
 			}
 			var methodBody = entry.concat(RubyDefaultArguments.nilGuards(args)).concat(body);
@@ -1146,7 +1147,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			entry.push(RubyIfStmt(RubyUnary("!", RubyCall(RubyLocal(unknownName), "empty?", [])), [
 				RubyKernelCallLowering.raiseArgumentError(RubyBinary("+", RubyString("unknown keyword(s) for " + methodName + ": "),
 					RubyCall(RubyLocal(unknownName), "inspect", [])),
-					shadowedKernelNames)
+					shadowedKernelNames())
 			], null));
 		}
 		if (!binding.materialized) {
@@ -2847,7 +2848,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		isArrayReceiverFieldAccess: isArrayReceiverFieldAccess,
 		fieldAccessName: fieldAccessName,
 		isPortable: () -> activeBuildContext.isPortable(),
-		shadowedKernelNames: () -> shadowedKernelNames
+		shadowedKernelNames: () -> shadowedKernelNames()
 	}, {
 		rubyInjection: compileRubyInjection,
 		rubyExtensionExpr: compileRubyExtensionExpr,
@@ -5211,7 +5212,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (_ in 0...result.coreRuntimeUseCount) {
 			markCoreRuntimeUse();
 		}
-		return RubyKernelCallLowering.qualifyRaise(result.expr, shadowedKernelNames);
+		return RubyKernelCallLowering.qualifyRaise(result.expr, shadowedKernelNames());
 	}
 
 	static function renderStatements(statements:Array<RubyStatement>):Array<String> {

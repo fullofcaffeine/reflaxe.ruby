@@ -18,6 +18,68 @@ private typedef TemplateRead = {
 }
 
 /**
+	The typed code of one view, for the time of one check. Each function body
+	is read at most once.
+
+	Why: `ClassField.expr()` and `Ref.get()` encode the whole tree again for
+	each call in the macro interpreter. A view calls its helpers many times and
+	declares several locals, so a check that read the bodies again for each
+	call and each local spent almost all its time there.
+
+	Contract: an instance belongs to one call of a public function of
+	`ViewLocals` and is not kept, so it never holds code of an earlier compile.
+**/
+private class ViewCode {
+	/** The function of the method that `@:railsTemplateAst` names, or null. **/
+	public final render:Null<TFunc>;
+
+	final view:ClassType;
+	final path:String;
+	final functionOf:ClassField->Null<TFunc>;
+	final helpers:Map<String, Null<TFunc>> = [];
+
+	/** `functionOf` reads the function of a method of `view`; null reads it from the field. **/
+	public function new(view:ClassType, renderMethod:Null<ClassField>, ?functionOf:ClassField->Null<TFunc>) {
+		this.view = view;
+		this.functionOf = functionOf ?? readFunction;
+		path = view.pack.concat([view.name]).join(".");
+		render = renderMethod == null ? null : this.functionOf(renderMethod);
+	}
+
+	static function readFunction(field:ClassField):Null<TFunc> {
+		return switch (field.expr()?.expr) {
+			case TFunction(func): func;
+			case _: null;
+		};
+	}
+
+	/** True when `owner` is the view: a call of one of its static methods is a helper call. **/
+	public function isOwner(owner:Ref<ClassType>):Bool {
+		// The printed path is cheap and differs for almost every other class.
+		// Two externs can print the same path, so the declaration decides.
+		if (owner.toString() != path) {
+			return false;
+		}
+		var type = owner.get();
+		return type.module == view.module && type.name == view.name;
+	}
+
+	/** The function of a helper of this view, or null when the helper has no body. **/
+	public function helper(ref:Ref<ClassField>):Null<TFunc> {
+		// Two methods with one `@:native` name have the same field name, so
+		// the position is part of the key. `get()` does not read the body.
+		var field = ref.get();
+		var key = field.name + " " + Context.getPosInfos(field.pos).min;
+		if (helpers.exists(key)) {
+			return helpers.get(key);
+		}
+		var func = functionOf(field);
+		helpers.set(key, func);
+		return func;
+	}
+}
+
+/**
 	The locals contract of a RailsHx-owned view, for the macros that build a
 	typed reference to it: `Template.of`, `Component.of`, and the
 	`<component>` tag.
@@ -190,15 +252,31 @@ class ViewLocals {
 	}
 
 	/**
-		A field that every render of `view` reads from its local `name` with a
-		method call, written as in the view (`user.name`), or null when no such
-		read is certain. A Rails local that is a Ruby Hash fails at that call.
+		For each Rails local of `view`, in declaration order, a field that every
+		render reads from it with a method call, written as in the view
+		(`user.name`). A local for which no such read is certain has no entry. A
+		Rails local that is a Ruby Hash fails at that call.
 
 		`isMethodCall` answers whether the Ruby compiler writes the field access
 		as a method call; it writes some structures as a Hash index.
+		`functionOf` returns the function of a method of `view`, so that the
+		caller can share a body that it reads anyway.
 	**/
-	public static function fieldReadOnEveryRender(view:ClassType, name:String, isMethodCall:(TypedExpr, FieldAccess) -> Bool):Null<String> {
-		var render = renderMethod(view)?.expr();
+	public static function fieldsReadOnEveryRender(view:ClassType, isMethodCall:(TypedExpr, FieldAccess) -> Bool,
+			functionOf:ClassField->Null<TFunc>):Array<{name:String, read:String}> {
+		var reads = [];
+		var method = renderMethod(view);
+		var code = new ViewCode(view, method, functionOf);
+		for (name in localNames(method)) {
+			var read = fieldReadOnEveryRender(code, name, isMethodCall);
+			if (read != null) {
+				reads.push({name: name, read: read});
+			}
+		}
+		return reads;
+	}
+
+	static function fieldReadOnEveryRender(code:ViewCode, name:String, isMethodCall:(TypedExpr, FieldAccess) -> Bool):Null<String> {
 		var found:Null<String> = null;
 		function readsFieldOf(isBase:TypedExpr->Bool, depth:Int):TemplateRead {
 			return {
@@ -208,25 +286,20 @@ class ViewLocals {
 						found = name + "." + field;
 						true;
 					// The compiler writes the local where the helper reads its parameter.
-					case TCall({expr: TField(_, FStatic(owner, helper))}, args) if (depth < MAX_HELPER_DEPTH && isSameClass(owner.get(), view)):
-						switch (helper.get().expr()?.expr) {
-							case TFunction(func):
-								Lambda.exists([for (index in 0...args.length) index],
-									index -> index < func.args.length
-										&& isBase(unwrap(args[index]))
-										&& alwaysReads(view, func.expr, readsFieldOf(expr -> isVariable(expr, func.args[index].v.id), depth + 1), depth + 1));
-							case _: false;
-						}
+					case TCall({expr: TField(_, FStatic(owner, helper))}, args) if (depth < MAX_HELPER_DEPTH && code.isOwner(owner)): var func = code.helper(helper); func != null && Lambda.exists([for (index in 0...args.length) index],
+							index -> index < func.args.length
+								&& isBase(unwrap(args[index]))
+								&& alwaysReads(code, func.expr, readsFieldOf(expr -> isVariable(expr, func.args[index].v.id), depth + 1), depth + 1));
 					case _: false;
 				}
 			};
 		}
-		return render != null && alwaysReads(view, render, readsFieldOf(expr -> isRailsLocal(expr, name), 0), 0) ? found : null;
+		return code.render != null
+			&& alwaysReads(code, code.render.expr, readsFieldOf(expr -> isRailsLocal(expr, name), 0), 1) ? found : null;
 	}
 
-	/** The names of the Rails locals that `view` declares. **/
-	public static function localNames(view:ClassType):Array<String> {
-		var method = renderMethod(view);
+	/** The names of the Rails locals that a view with the render method `method` declares. **/
+	static function localNames(method:Null<ClassField>):Array<String> {
 		return switch (method == null ? null : Context.follow(method.type)) {
 			case TFun([{name: "locals", t: Context.follow(_) => TAnonymous(_.get().fields => fields)}], _): [for (field in fields) field.name];
 			case TFun(args, _): [for (arg in args) arg.name];
@@ -259,9 +332,8 @@ class ViewLocals {
 	}
 
 	static function omitsLocalReadOnEveryRender(view:ClassType, contract:Type, actual:Type):Bool {
-		var method = renderMethod(view);
-		var render = method == null ? null : method.expr();
-		if (render == null) {
+		var code = new ViewCode(view, renderMethod(view));
+		if (code.render == null) {
 			return false;
 		}
 		return switch [Context.follow(contract), Context.follow(actual)] {
@@ -269,10 +341,10 @@ class ViewLocals {
 				Lambda.exists(declared,
 					field -> !field.meta.has(":optional")
 						&& !Lambda.exists(passed, other -> other.name == field.name)
-						&& alwaysReads(view, render, {
+						&& alwaysReads(code, code.render.expr, {
 							matches: expr -> isRailsLocal(expr, field.name),
 							erbOnly: false
-						}, 0));
+						}, 1));
 			case _: false;
 		}
 	}
@@ -295,16 +367,15 @@ class ViewLocals {
 		a view-local helper is followed, because the Ruby compiler writes the
 		argument where the helper reads its parameter.
 	**/
-	static function alwaysReads(view:ClassType, expr:Null<TypedExpr>, read:TemplateRead, depth:Int):Bool {
+	static function alwaysReads(code:ViewCode, expr:Null<TypedExpr>, read:TemplateRead, depth:Int):Bool {
 		if (expr == null) {
 			return false;
 		}
 		if (read.matches(expr)) {
 			return true;
 		}
-		var reads = inner -> alwaysReads(view, inner, read, depth);
+		var reads = inner -> alwaysReads(code, inner, read, depth);
 		return switch (expr.expr) {
-			case TFunction(func) if (depth == 0): alwaysReads(view, func.expr, read, 1);
 			case TReturn(value): reads(value);
 			// A template body and a helper body are one `return`; see
 			// `reflaxe.ruby.rails.RailsTemplateStatementPolicy`.
@@ -316,8 +387,8 @@ class ViewLocals {
 				Lambda.exists(fields, field -> reads(field.expr));
 			// The value of the slot local is not emitted, so only the children count.
 			case TCall({expr: TField(_, FEnum(_, {name: "Component" | "ComponentRef"}))}, args): reads(args[args.length - 1]);
-			case TCall({expr: TField(_, FStatic(owner, helper))}, args) if (isSameClass(owner.get(), view)):
-				helperAlwaysReads(view, helper.get(), args, read, depth);
+			case TCall({expr: TField(_, FStatic(owner, helper))}, args) if (code.isOwner(owner)):
+				helperAlwaysReads(code, helper, args, read, depth);
 			case TBinop(OpBoolAnd | OpBoolOr | OpNullCoal, left, _):
 				reads(left);
 			case TCall(_, _) | TBinop(_, _, _) | TUnop(_, _, _) | TField(_, _) | TArray(_, _) | TArrayDecl(_) | TParenthesis(_) | TMeta(_, _) | TCast(_, _):
@@ -330,23 +401,19 @@ class ViewLocals {
 	}
 
 	/** True when the helper always reads a parameter whose argument always reads a match. **/
-	static function helperAlwaysReads(view:ClassType, helper:ClassField, args:Array<TypedExpr>, read:TemplateRead, depth:Int):Bool {
-		var body = depth < MAX_HELPER_DEPTH ? helper.expr() : null;
-		if (body == null) {
+	static function helperAlwaysReads(code:ViewCode, helper:Ref<ClassField>, args:Array<TypedExpr>, read:TemplateRead, depth:Int):Bool {
+		var func = depth < MAX_HELPER_DEPTH ? code.helper(helper) : null;
+		if (func == null) {
 			return false;
 		}
-		return switch (body.expr) {
-			case TFunction(func):
-				for (index in 0...args.length) {
-					if (index < func.args.length
-						&& alwaysReads(view, args[index], read, depth)
-						&& alwaysReads(view, func.expr, {matches: expr -> isVariable(expr, func.args[index].v.id), erbOnly: read.erbOnly}, depth + 1)) {
-						return true;
-					}
-				}
-				false;
-			case _: false;
+		for (index in 0...args.length) {
+			if (index < func.args.length
+				&& alwaysReads(code, args[index], read, depth)
+				&& alwaysReads(code, func.expr, {matches: expr -> isVariable(expr, func.args[index].v.id), erbOnly: read.erbOnly}, depth + 1)) {
+				return true;
+			}
 		}
+		return false;
 	}
 
 	static function isVariable(expr:TypedExpr, id:Int):Bool {
@@ -354,10 +421,6 @@ class ViewLocals {
 			case TLocal(variable): variable.id == id;
 			case _: false;
 		}
-	}
-
-	static function isSameClass(left:ClassType, right:ClassType):Bool {
-		return left.module == right.module && left.name == right.name;
 	}
 
 	static function renderMethod(view:ClassType):Null<ClassField> {

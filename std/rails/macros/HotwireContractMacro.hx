@@ -42,18 +42,22 @@ class HotwireContractMacro {
 		Compiler.addGlobalMetadata("", "@:build(rails.macros.HotwireContractMacro.build())", true, true, false);
 	}
 
-	public static function build():Array<Field> {
-		var fields = Context.getBuildFields();
+	/**
+		Null keeps the fields of a type without a contract as they are: the macro
+		runs on every type, and converting all their fields costs compile time.
+	**/
+	public static function build():Null<Array<Field>> {
 		var localClass = Context.getLocalClass();
 		if (localClass == null) {
-			return fields;
+			return null;
 		}
 		var classType = localClass.get();
 		var contractMetadata = classType.meta.extract(":hotwireContract");
 		var hooksMetadata = classType.meta.extract(":hotwireHooks");
 		if (contractMetadata.length == 0 && hooksMetadata.length == 0) {
-			return fields;
+			return null;
 		}
+		var fields = Context.getBuildFields();
 		if (contractMetadata.length > 0 && hooksMetadata.length > 0) {
 			Context.error("@:hotwireContract and @:hotwireHooks own different server/browser declarations and cannot annotate the same class.", classType.pos);
 		}
