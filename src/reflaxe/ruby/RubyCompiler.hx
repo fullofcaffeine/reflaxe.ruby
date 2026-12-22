@@ -258,7 +258,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyPrivateFields.useTypes(moduleTypes);
 		RubyStructureFieldAccess.useTypes(moduleTypes);
 		reflaxe.ruby.compiler.RubyReflectionReach.analyze(moduleTypes, buildContext.railsMode);
-		return moduleTypes;
+		return reflaxe.ruby.rails.RailsObjectLiteralLocals.checked(moduleTypes);
 	}
 
 	override public function onCompileStart():Void {
@@ -7711,7 +7711,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TUnop(op, _, inner): unopToRuby(op) + printTemplateExpr(inner, scope);
 			case TField({expr: TLocal(v)}, access) if (scope.localObjectNames.exists(v.id)):
 				fieldAccessName(access);
-			case TField(target, access): printTemplateExpr(target, scope) + "." + fieldAccessName(access);
+			case TField(target, access): printTemplateExpr(target, scope) + RubyStructureFieldAccess.templateRead(target, access, fieldAccessName(access));
 			case TCall(callee = {expr: TField(_, FStatic(classRef, fieldRef))}, params):
 				var extensionExpr = rubyExtensionExprCode(callee, params, expr -> printTemplateExpr(expr, scope));
 				if (extensionExpr != null) {
