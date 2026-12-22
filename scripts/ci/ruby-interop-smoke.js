@@ -24,8 +24,9 @@
 //   Data, an object with singleton accessors, or another Ruby object, and never runs a method that it
 //   did not call; a camel-case field is the snake-case member of that object
 //   for each read and write, and a compound write through Dynamic reads the
-//   value (haxe_ruby-jlqg.95, haxe_ruby-jlqg.96, haxe_ruby-jlqg.99,
-//   test/fixtures/ruby_interop/structure_objects).
+//   value, as every read does where the code needs the value
+//   (haxe_ruby-jlqg.95, haxe_ruby-jlqg.96, haxe_ruby-jlqg.99,
+//   haxe_ruby-jlqg.103, test/fixtures/ruby_interop/structure_objects).
 
 const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");

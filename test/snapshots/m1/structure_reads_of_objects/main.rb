@@ -73,7 +73,7 @@ class Main
     base[1] = (base[1] + 5)
     HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[0] = (HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[0] + 1)
     HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items"), "push").call(3)
-    return [HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "name"), Main.show(before), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "count")), HXRuby.value_field(HXRuby.attribute_field(value, "inner"), "name"), HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "inner"), "name"), "toUpperCase").call(), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "name"), "length")), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "items")), Main.show(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[2]), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "missing")), HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "greet").call()].join(" ")
+    return [HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "name"), Main.show(before), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "count")), HXRuby.value_field(HXRuby.attribute_field(value, "inner"), "name"), HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "inner"), "name"), "toUpperCase").call(), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "name"), "length")), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "items")), Main.show(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[2]), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "missing")), HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "greet").call()].join(" ")
   end
   def self.attempt(label, operation)
     puts((((label || "null") + ": ") + (begin
@@ -91,7 +91,7 @@ class Main
     statics = {"inner" => Greeter}
     fh = HXRuby.attribute_field(statics, "inner")
     HXRuby.set_field(fh, "name", (HXRuby.stringify(HXRuby.value_field(fh, "name")) + "!"))
-    puts(((("nested class value: " + HXRuby.stringify(HXRuby.reflect_field(HXRuby.attribute_field(statics, "inner"), "name"))) + " ") + (Greeter.name_ || "null")))
+    puts(((("nested class value: " + HXRuby.stringify(HXRuby.attribute_field(HXRuby.attribute_field(statics, "inner"), "name"))) + " ") + (Greeter.name_ || "null")))
     Greeter.name_ = "static name"
     empty = Node.new(nil)
     Main.attempt("nested null read", ->() { Main.show(HXRuby.reflect_field(empty, "inner")) })

@@ -146,9 +146,9 @@ class Main
     parsed = Haxe::Json.parse("{\"title\":\"json\",\"priority\":4}")
     puts((((HXRuby.value_field(parsed, "title") || "null") + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.value_field(parsed, "priority"), 1))))
     loose = {"title" => "dyn", "priority" => 6}
-    puts(((HXRuby.stringify(HXRuby.reflect_field(loose, "title")) + " ") + HXRuby.stringify(HXRuby.reflect_field(loose, "priority"))))
+    puts(((HXRuby.stringify(HXRuby.attribute_field(loose, "title")) + " ") + HXRuby.stringify(HXRuby.attribute_field(loose, "priority"))))
     loose_object = Spot.new(7, 8)
-    puts(("dynamic object " + HXRuby.stringify(HXRuby.reflect_field(loose_object, "lat"))))
+    puts(("dynamic object " + HXRuby.stringify(HXRuby.attribute_field(loose_object, "lat"))))
     assigned = (Main.fetch()["priority"] = Main.ret(5))
     before = begin
       fh__hx1 = Main.fetch()

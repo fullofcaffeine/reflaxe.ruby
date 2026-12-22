@@ -101,6 +101,28 @@ class StructureReads {
 		return [record.user.name(), record.user.name.length];
 	}
 
+	/** An untyped model is computed with and compared by the values of its columns (haxe_ruby-jlqg.103). **/
+	public static function untypedValues(record:Dynamic):String {
+		var title:String = record.title;
+		var owner = switch (record.userId : Int) {
+			case 1: "first owner";
+			case _: "other owner";
+		}
+		var ownerName = 'owned by ${record.user.name}';
+		var checks = [
+			record.title == title,
+			record.userId > 0,
+			record.notes == null,
+			record.externalId != null
+		];
+		return [title, owner, ownerName, Std.string(record.userId + 1), checks.join(",")].join("|");
+	}
+
+	/** The comparison finds the action and does not run it. **/
+	public static function comparesAction(record:Dynamic):Bool {
+		return record.destroy == true || !(record.destroy != null) || record.save == "saved";
+	}
+
 	/** Neither method is data, so each write is an error and `destroy` does not run. **/
 	public static function writeThroughAction(record:Dynamic):Void {
 		record.destroy.title = "lost";

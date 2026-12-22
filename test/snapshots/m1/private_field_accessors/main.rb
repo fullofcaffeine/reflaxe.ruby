@@ -51,7 +51,7 @@ class Main
     HXRuby.array_sort(names, HXRuby.method(:reflect_compare))
     puts(names.join(","))
     dynamic_account = a
-    HXRuby.set_field(dynamic_account, "balance", HXRuby.dynamic_add(HXRuby.reflect_field(dynamic_account, "balance"), 1))
+    HXRuby.set_field(dynamic_account, "balance", HXRuby.dynamic_add(HXRuby.attribute_field(dynamic_account, "balance"), 1))
     puts(HXRuby.stringify(a.describe()))
   end
 end

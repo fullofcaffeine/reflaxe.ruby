@@ -88,6 +88,7 @@ import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubySuperCallLowering;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
+import reflaxe.ruby.compiler.RubyValueReads;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
@@ -282,6 +283,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		localNameScope = null;
 		RubyStringConcatSemantics.reset(buildContext.isPortable());
 		RubyDynamicValueSemantics.reset();
+		RubyValueReads.reset();
 		RubyStringLoopLowering.reset();
 		RubyValueTailLowering.reset();
 		RubyMemberNames.reset();
@@ -430,6 +432,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				() -> compileClassImpl(classType, varFields, funcFields));
 		}
 		reflaxe.ruby.compiler.RubyArrayIndexLowering.observeClass(varFields, funcFields, allocateSyntheticLocalName);
+		RubyValueReads.observeMethods(funcFields);
 		if (isMacroOnlyRuntimeType(classType.pack)) {
 			return null;
 		}
@@ -1254,7 +1257,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// that lossless expression before falling back to Reflaxe's recovered
 			// constructor assignment or the untyped `@:value` metadata.
 			var init = field.field.expr() ?? field.findDefaultExpr();
-			var initExpr = init == null ? compileUntypedDefaultExpr(field.classType, field.field.type, field.getDefaultUntypedExpr()) : compileExpr(init);
+			var initExpr = init == null ? compileUntypedDefaultExpr(field.classType, field.field.type,
+				field.getDefaultUntypedExpr()) : compileExpr(RubyValueReads.initialValue(init, field.field.type));
 			var assignment = RubyAssign(RubyInstanceVariable(name), initExpr);
 			modelParts?.push({name: name, assignment: assignment, initialized: init != null});
 			var accessor = RubySingletonClassDecl([RubyAttributeDecl(RubyAttrAccessor, name, RubyPublicMember)]);
@@ -2178,8 +2182,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					markCapturedSelfAlias(v);
 					return RubyNoop;
 				}
-				return RubyPatternBindings.assign(RubyLocal(localName(v)),
-					init == null ? RubyNil : compileExpr(RubyReflectiveFieldSemantics.localValue(expr, v.name, init)));
+				return RubyPatternBindings.assign(RubyLocal(localName(v)), init == null ? RubyNil : compileExpr(init));
 			// Portable haxe.ds.Vector grows its Array-backed storage with an
 			// intentionally untyped `array.length = size`. Haxe permits that internal
 			// fallback operation, but Ruby exposes no Array#length= method. Reuse the
@@ -2287,7 +2290,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var value = compileExpr(inner);
 				RubyArithmeticLowering.isNormalizedInt32(inner) ? value : RubyInt32Lowering.clamp(value);
 			case TMeta(meta, inner) if (RubyReflectiveFieldSemantics.isCompoundRead(meta)): RubyPlaceLowering.currentValue(compileExpr(inner), hxrubyCall);
-			case TMeta(meta, inner) if (RubyReflectiveFieldSemantics.isReceiverRead(meta)): RubyPlaceLowering.receiverValue(compileExpr(inner), hxrubyCall);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compileExpr(inner);
 			case TFunction(fn):
 				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v],
@@ -2392,7 +2394,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(target, access) if (dynamicMethodFieldValueName(access) != null):
 				RubyCall(compileExpr(target), dynamicMethodFieldValueName(access), []);
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
-				RubyPlaceLowering.read(compilePlace(expr), hxrubyCall);
+				var read = RubyPlaceLowering.read(compilePlace(expr), hxrubyCall);
+				RubyValueReads.needsValue(expr) ? RubyPlaceLowering.neededValue(read, hxrubyCall) : read;
 			case TField(target, access) if (methodFieldValueName(access) != null):
 				compileRubyInstanceMethodValue(target, access, expr.t, expr.pos);
 			case TField(target, access): // A protected or private accessor on another receiver: `__send__`.
@@ -2449,7 +2452,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// Reads and writes of a structure or Dynamic field share this place: a Hash index or the hxruby field
 			// helpers (RubyStructureFieldAccess), never `target.name = v`.
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
-				RubyStructureFieldAccess.place(target, access, compileExpr(RubyReflectiveFieldSemantics.memberReceiver(target, access)), expr.t);
+				RubyStructureFieldAccess.place(target, access, compileExpr(target), expr.t);
 			case TField(target, access):
 				RailsActionVisibility.reachVariable(access, RubyPrivateFields.place(access, compileExpr(target), fieldAccessName(access), true), true);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compilePlace(inner);
