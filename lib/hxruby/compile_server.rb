@@ -19,8 +19,9 @@ module HXRuby
   # Haxe standard library and the whole app on every rebuild. A compile server
   # keeps that work in memory, so a rebuild after an edit costs a fraction of a
   # cold compile. The compiler still generates the whole program on each compile
-  # (`RubyCompileServerPolicy`), so the output equals the output of a direct
-  # compile; `npm run test:warm-server-parity` proves that.
+  # (`RubyCompileServerPolicy` for Ruby, `reflaxe.js.GenesServerPolicy` for the
+  # Genes client), so the output equals the output of a direct compile;
+  # `npm run test:warm-server-parity` proves that.
   #
   # Contract:
   # - Only watch/dev commands use this class. One-shot, test, CI and production
@@ -30,8 +31,9 @@ module HXRuby
   #   After `MAX_CONSECUTIVE_FAILURES` failures in a row the session stops
   #   starting servers, says so once, and compiles directly.
   # - One server serves one target. A server that compiled a Genes client build
-  #   failed later Ruby builds (`Type not found 'genes.Register'`), so targets
-  #   never share a server.
+  #   failed later Ruby builds (`Type not found 'genes.Register'`). A server
+  #   also answers one compile at a time, so with two servers the two targets
+  #   can compile side by side.
   # - One launcher runs both `--wait` and `--connect`. A server started with the
   #   real Haxe binary rejects a `--connect` that goes through the lix shim
   #   (`unknown option '--haxe-version'`).
@@ -41,6 +43,9 @@ module HXRuby
   #   recorded pid still runs `--wait <recorded port>`. With plain Haxe, the
   #   classpaths of the `-lib` libraries that haxelib resolves are in the
   #   digest too.
+  # - Haxe compares file times in whole seconds. A file that is saved again in
+  #   the second in which a compile read it looks unchanged, so the server
+  #   would keep the older text. `compile` names such files to the server first.
   # - `HXRUBY_NO_SERVER=1` keeps every compile direct.
   #
   # State lives in files, not in this object, so that the Node-owned todoapp
@@ -81,6 +86,9 @@ module HXRuby
     # not answer. A compile that a server answers resets the count. A changed
     # configuration is not a failure: its restart is the intended behaviour.
     MAX_CONSECUTIVE_FAILURES = 3
+    # More quick edits than this (a branch switch during a compile) cost less
+    # with a new server than with one request for each file.
+    MAX_QUICK_EDITS = 20
     IDENTITY_EXTENSIONS = %w[.hx .hhx .hxml .json].freeze
     IDENTITY_IGNORED = %w[.git node_modules].freeze
 
@@ -133,6 +141,12 @@ module HXRuby
       @out = out
       @err = err
       @environment = environment.to_h
+    end
+
+    # A caller that computes the arguments from the build file sets them again
+    # before each compile. New arguments change the digest, like a new HXML line.
+    def args=(args)
+      @args = Array(args).map(&:to_s)
     end
 
     def config
@@ -190,13 +204,16 @@ module HXRuby
 
       state = read_state
       reason = unusable_reason(state)
+      reason = "the compile server could not reload quick edits" unless reason || reload_quick_edits(state)
       if reason.nil?
+        served_from = Time.now.to_f
         status = run(server_command(state) + state.fetch("resolved_args"), env: server_env(state), timeout: timeout_setting("HXRUBY_SERVER_COMPILE_TIMEOUT", DEFAULT_COMPILE_TIMEOUT))
         # A compile error and a dead server both end with a failure status. The
         # probe tells them apart: a server that still answers reported an error
         # in the user's code, and a direct compile would only repeat it.
         if status&.zero? || (status && probe(state))
           reset_failures
+          record_served_compile(state, served_from)
           return finish(:server, nil, status, started)
         end
 
@@ -536,16 +553,62 @@ module HXRuby
     end
 
     def collect_identity(path, entries)
-      stat = File.stat(path)
-      if stat.directory?
-        Dir.children(path).sort.each do |entry|
-          collect_identity(File.join(path, entry), entries) unless IDENTITY_IGNORED.include?(entry)
-        end
-      elsif IDENTITY_EXTENSIONS.include?(File.extname(path))
-        entries << "#{path}:#{stat.size}:#{stat.mtime.to_i}:#{stat.mtime.nsec}"
+      each_source(path) do |file, stat|
+        entries << (stat ? "#{file}:#{stat.size}:#{stat.mtime.to_i}:#{stat.mtime.nsec}" : "missing:#{file}")
       end
-    rescue SystemCallError
-      entries << "missing:#{path}"
+    end
+
+    # Yields each source file under `path` with its stat, or nil if it is gone.
+    def each_source(path, &block)
+      begin
+        stat = File.stat(path)
+        entries = stat.directory? ? Dir.children(path).sort - IDENTITY_IGNORED : nil
+      rescue SystemCallError
+        return yield(path, nil)
+      end
+      if entries
+        entries.each { |entry| each_source(File.join(path, entry), &block) }
+      elsif IDENTITY_EXTENSIONS.include?(File.extname(path))
+        yield(path, stat)
+      end
+    end
+
+    # ---- quick edits --------------------------------------------------------
+
+    # Remembers when the server last read sources. A failed compile counts too.
+    def record_served_compile(state, served_from)
+      with_lock do
+        current = read_state
+        write_state(current.merge("served_from" => served_from, "served_until" => Time.now.to_f)) if current && current["pid"] == state["pid"]
+      end
+    end
+
+    # The files that were saved after the last served compile began, with a time
+    # in the same second as that compile or before it: the server can hold an
+    # older text with the same whole second. Clocks of file systems tick
+    # coarsely, so the window starts a little early; a file too many is harmless.
+    def quick_edits(state)
+      from, till = state.values_at("served_from", "served_until")
+      return [] unless from && till
+
+      files = []
+      classpaths(state.fetch("resolved_args")).uniq.each do |path|
+        each_source(path) do |file, stat|
+          files << file if stat && file.end_with?(".hx") && stat.mtime.to_f >= from - 0.05 && stat.mtime.to_i <= till.to_i
+        end
+      end
+      files.uniq
+    end
+
+    def reload_quick_edits(state)
+      files = quick_edits(state)
+      return false if files.length > MAX_QUICK_EDITS
+
+      files.all? do |file|
+        request = { "jsonrpc" => "2.0", "id" => 1, "method" => "server/invalidate", "params" => { "file" => file } }
+        status, output = capture(server_command(state) + ["--display", JSON.generate(request)], env: server_env(state), timeout: timeout_setting("HXRUBY_SERVER_PROBE_TIMEOUT", DEFAULT_PROBE_TIMEOUT))
+        status&.zero? && !output.include?('"error"')
+      end
     end
 
     def file_identity(path)
@@ -760,8 +823,9 @@ module HXRuby
     # todoapp watcher) and for the detached background restart:
     #
     #   ruby lib/hxruby/compile_server.rb start|compile|stop|status \
-    #     --config '<json of CompileServer#config>' [--result FILE] [--quiet]
+    #     --config '<json of CompileServer#config>' [--result FILE] [--quiet] [--start]
     #
+    # `compile --start` first makes sure that the session has a ready server.
     # `compile` exits with the compiler's status and writes the result as JSON
     # to `--result`, so the caller can print its own rebuild line.
     module CLI
@@ -776,6 +840,7 @@ module HXRuby
           when "--config" then options[:config] = JSON.parse(argv.shift.to_s)
           when "--result" then options[:result] = argv.shift
           when "--quiet" then options[:quiet] = true
+          when "--start" then options[:start] = true
           else abort("[hxruby] compile_server: unknown option #{flag}")
           end
         end
@@ -786,6 +851,7 @@ module HXRuby
         when "start"
           server.start(quiet: options[:quiet])
         when "compile"
+          server.start(quiet: options[:quiet]) if options[:start]
           result = server.compile
           File.write(options[:result], JSON.generate(result.to_h)) if options[:result]
           exit(result.status)

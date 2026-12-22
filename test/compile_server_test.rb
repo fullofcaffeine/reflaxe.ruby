@@ -20,6 +20,7 @@ require "rbconfig"
 require "shellwords"
 require "stringio"
 require "hxruby/compile_server"
+require "hxruby/generators/app"
 
 class CompileServerTest < Minitest::Test
   REPO_ROOT = File.expand_path("..", __dir__)
@@ -29,6 +30,7 @@ class CompileServerTest < Minitest::Test
   WORK_ROOT = File.join(REPO_ROOT, "test", ".generated", "compile_server")
   WAIT_SECONDS = Float(ENV.fetch("HXRUBY_COMPILE_SERVER_TEST_TIMEOUT", "600"))
   SERVER_LINE = /rebuilt the server target in \d+ ms \(server\)/
+  CLIENT_SERVER_LINE = /rebuilt the client target in \d+ ms \(server\)/
   DIRECT_LINE = /rebuilt the server target in \d+ ms \(direct: ([^)]*)\)/
 
   def setup
@@ -46,7 +48,9 @@ class CompileServerTest < Minitest::Test
 
   def teardown
     stop_watcher
-    HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new).stop
+    %w[server client].each do |target|
+      HXRuby::CompileServer.new(name: target, root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new).stop
+    end
     @server_pids.each { |pid| kill_group(pid) }
     FileUtils.rm_rf(@app)
   end
@@ -132,24 +136,101 @@ class CompileServerTest < Minitest::Test
   # `hxruby:dev` builds once before Rails starts. That build must warm the
   # server that the child watcher then uses, without a second server.
   def test_dev_runner_hands_its_warmed_server_to_the_child_watcher
-    write("build-client.hxml", "-cp src\n-main Main\n--interp\n")
+    write_client_build
     write("bin/rails", "#!/usr/bin/env ruby\nsleep 3600\n")
     FileUtils.chmod(0o755, File.join(@app, "bin", "rails"))
     start_watcher({ "RAKE" => Shellwords.join([RbConfig.ruby, Gem.bin_path("rake", "rake")]) }, task: "hxruby:dev")
 
-    wait_until("the initial dev build through the server") { watcher_log.match?(/built the server target in \d+ ms \(server\)/) }
+    wait_until("the initial dev builds through the servers") { watcher_log.match?(/\] built the server target in \d+ ms \(server\)/) && watcher_log.match?(/\] built the client target in \d+ ms \(server\)/) }
     wait_until("the child watcher") { watcher_log.include?("[hxruby:watch] Watching server, client") }
     warmed = ownership
+    warmed_client = ownership("client")
     refute_match(/rebuilt the server target/, watcher_log, "the child watcher must not repeat the initial build")
 
     edit("src/Greeter.hx", '"hello " + name', '"hi " + name')
     wait_for_lines(SERVER_LINE, 1, "the child watcher's rebuild through the adopted server")
     assert_equal(warmed["pid"], ownership["pid"], "the child watcher must adopt the server of the initial build")
+    edit("src/client/Boot.hx", '"ready"', '"served"')
+    wait_for_lines(CLIENT_SERVER_LINE, 1, "the child watcher's client rebuild through the adopted server")
+    assert_equal(warmed_client["pid"], ownership("client")["pid"], "the child watcher must adopt the client server of the initial build")
     assert_same_as_direct_compile("the dev runner's server build")
 
     stop_watcher
-    wait_until("the adopted server to stop") { !process_running?(warmed["pid"]) }
+    wait_until("the adopted servers to stop") { !process_running?(warmed["pid"]) && !process_running?(warmed_client["pid"]) }
     refute(File.exist?(ownership_file), "the ownership file must be removed on exit")
+  end
+
+  # Each target has its own server. Genes writes a module only when it sees
+  # its types for the first time in a server process, unless the `railshx.client`
+  # library resets that, so the test deletes the output between two compiles.
+  def test_the_client_target_has_its_own_server_and_writes_every_module
+    write_client_build
+    start_watcher(task: "hxruby:watch:all")
+    wait_for_lines(CLIENT_SERVER_LINE, 1, "the first client build through its server")
+    wait_until("the watcher") { watcher_log.include?("[hxruby:watch] Watching server, client") }
+    client = ownership("client")
+    server = ownership
+    refute_equal(server["pid"], client["pid"], "the targets must not share a server")
+    assert_match(%r{import .* from "railshx/client/Boot"}, File.read(File.join(@app, "app", "javascript", "railshx", "app.js")), "the importmap rewrite must follow a served compile")
+    assert_same_client_as_direct_compile("the first client build")
+
+    FileUtils.rm_rf(File.join(@app, "app", "javascript", "railshx"))
+    edit("src/client/Boot.hx", '"ready"', '"served"')
+    wait_for_lines(CLIENT_SERVER_LINE, 2, "the client rebuild through the server")
+    assert_same_client_as_direct_compile("the client build after an edit")
+    assert_equal(client["pid"], ownership("client")["pid"], "an app edit must not restart the client server")
+    assert_equal(1, watcher_log.scan(SERVER_LINE).length, "a client edit must not rebuild the server target")
+
+    # The client server dies: the rebuild is direct, and the Ruby server stays.
+    kill_group(client["pid"], "KILL")
+    wait_until("the killed client server to be gone") { !process_running?(client["pid"]) }
+    edit("src/client/Boot.hx", '"served"', '"direct"')
+    wait_for_lines(/rebuilt the client target in \d+ ms \(direct: /, 1, "the direct client rebuild")
+    assert_same_client_as_direct_compile("the direct client fallback")
+    assert_equal(server["pid"], ownership["pid"])
+    wait_until("the background restart") { ownership("client") && ownership("client")["ready"] && ownership("client")["pid"] != client["pid"] }
+    restarted = ownership("client")
+
+    stop_watcher
+    [server, restarted].each { |state| refute(process_running?(state["pid"]), "server #{state['pid']} is still running after the watcher exited") }
+    refute(File.exist?(ownership_file("client")), "the ownership file must be removed on exit")
+  end
+
+  # An app that an old release generated has a `railshx.client.hxml` without the
+  # macro that makes Genes write every module. Its client build stays direct.
+  def test_a_client_build_without_the_library_macro_is_not_served
+    write_client_build
+    write("haxe_libraries/railshx.client.hxml", "-cp ${HXRUBY_GEM_ROOT}/std\n# --macro rails.macros.HotwireContractMacro.enable()\n")
+    start_watcher(task: "hxruby:watch:client")
+    direct = /rebuilt the client target in \d+ ms \(direct: the client build does not call rails\.macros\.HotwireContractMacro\.enable\(\)\)/
+    wait_for_lines(direct, 1, "the direct client build")
+    edit("src/client/Boot.hx", '"ready"', '"direct"')
+    wait_for_lines(direct, 2, "the direct client rebuild")
+    refute(File.exist?(ownership_file("client")), "no client server may start")
+    assert_same_client_as_direct_compile("the direct client rebuild")
+    stop_watcher
+  end
+
+  # Haxe compares file times in whole seconds. A file that is saved during a
+  # compile, or right after it, can have the same second as the text that the
+  # server read, as with an editor that formats on save.
+  def test_a_second_save_in_the_same_second_reaches_the_server
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new)
+    source = File.join(@app, "src", "Greeter.hx")
+    second = Time.now.to_i - 100
+    File.utime(second, second, source)
+    assert(server.start)
+    assert_equal(:server, server.compile.mode)
+
+    File.write(source, File.read(source).sub('"hello " + name', '"again " + name'))
+    File.utime(second + 0.9, second + 0.9, source)
+    # As if that compile had run in the second of the two saves.
+    File.write(ownership_file, JSON.generate(ownership.merge("served_from" => second + 0.1, "served_until" => second + 0.5)))
+    assert_equal(:server, server.compile.mode)
+    assert_equal("again warm\nbase\n", run_output)
+    assert_same_as_direct_compile("the second save")
+  ensure
+    server&.stop
   end
 
   # The repository todoapp watcher is a Node process. It uses the same
@@ -195,6 +276,15 @@ class CompileServerTest < Minitest::Test
     assert_equal("direct", fallback.fetch("mode"))
     assert_match(/gone|not answer|not running/, fallback.fetch("reason"))
 
+    # `--start` waits for a ready server, so the first compile of a watcher is served.
+    assert(cli.call("compile", "--start", "--result", result_file))
+    assert_equal("server", JSON.parse(File.read(result_file)).fetch("label"))
+
+    # The restart after a fallback that comes right before `stop`.
+    state = ownership
+    kill_group(state["pid"], "KILL")
+    wait_until("the killed server to be gone") { !process_running?(state["pid"]) }
+    assert(cli.call("compile", "--result", result_file))
     assert(cli.call("stop"))
     refute(File.exist?(ownership_file))
     # `stop` marked the session, so the restart of the fallback must not bring a server back.
@@ -360,6 +450,32 @@ class CompileServerTest < Minitest::Test
     HXML
   end
 
+  # The client files that `hxruby:install` writes, with a second module.
+  def write_client_build
+    generator = HXRuby::Generators::App.allocate
+    write(".haxerc", generator.send(:render_haxerc))
+    write("haxe_libraries/railshx.client.hxml", generator.send(:render_railshx_client_hxml))
+    write("haxe_libraries/genes.hxml", generator.send(:render_genes_hxml))
+    write("haxe_libraries/helder.set.hxml", generator.send(:render_helder_set_hxml))
+    generator.instance_variable_set(:@source_dir, "src")
+    write("build-client.hxml", generator.send(:render_client_build))
+    write("src/client/Boot.hx", "package client;\n\nclass Boot {\n\tstatic function main():Void {\n\t\tjs.Browser.console.log(Label.of(\"ready\"));\n\t}\n}\n")
+    write("src/client/Label.hx", "package client;\n\nclass Label {\n\tpublic static function of(value:String):String {\n\t\treturn \"client \" + value;\n\t}\n}\n")
+  end
+
+  # `hxruby:compile:client` is the direct client compile of an app.
+  def assert_same_client_as_direct_compile(label)
+    output = File.join(@app, "app", "javascript", "railshx")
+    watched = tree(output)
+    FileUtils.rm_rf(output)
+    log = File.join(@app, "direct-client.log")
+    assert(system({ "RUBYLIB" => LIB_ROOT }, RbConfig.ruby, Gem.bin_path("rake", "rake"), "hxruby:compile:client", chdir: @app, out: log, err: log), File.read(log))
+    direct = tree(output)
+    assert_includes(direct.keys, "client/Label.js.map")
+    assert_equal(direct.keys, watched.keys, "#{label}: the file set differs from a direct compile")
+    direct.each { |path, content| assert_equal(content, watched[path], "#{label}: #{path} differs from a direct compile") }
+  end
+
   def write(relative_path, content)
     path = File.join(@app, relative_path)
     FileUtils.mkdir_p(File.dirname(path))
@@ -410,12 +526,12 @@ class CompileServerTest < Minitest::Test
     File.file?(@watcher_log.to_s) ? File.read(@watcher_log) : ""
   end
 
-  def ownership_file
-    File.join(@app, "tmp", "hxruby", "compile-server-server.json")
+  def ownership_file(target = "server")
+    File.join(@app, "tmp", "hxruby", "compile-server-#{target}.json")
   end
 
-  def ownership
-    state = JSON.parse(File.read(ownership_file))
+  def ownership(target = "server")
+    state = JSON.parse(File.read(ownership_file(target)))
     @server_pids << state["pid"] unless @server_pids.include?(state["pid"])
     state
   rescue Errno::ENOENT, JSON::ParserError

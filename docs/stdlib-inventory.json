@@ -127,6 +127,14 @@
       "reason": "Typed async/await helper facade for Haxe-authored JavaScript compiled through Genes, including parser-valid @:await sugar and Promise delay helpers."
     },
     {
+      "id": "std.reflaxe.js.genesserverpolicy",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/js/GenesServerPolicy.hx",
+      "surface": "reflaxe.js.GenesServerPolicy",
+      "reason": "Initialization macro that makes Genes write every module on each compile through a Haxe compile server, so the browser output of a dev rebuild equals a fresh compile."
+    },
+    {
       "id": "std.ruby.symbol",
       "owner": "std",
       "status": "implemented",

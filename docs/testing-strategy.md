@@ -312,6 +312,7 @@ sources and options share one fresh compile.
 | `rails` | `test/warm_server_parity/rails` | Add and delete an `@:railsTemplate` view, a controller and a model; edit a controller body. Each step also checks that `.railshx/manifest.json` lists exactly the files on disk with the checksum of their bytes. |
 | `cli` | `examples/rubyhx_cli` | Edit a method body in two files, then run the CLI. This is the review reproduction: the edit dropped about 50 requires from the loader. |
 | `todoapp` | `examples/todoapp_rails/src` | Edit a controller body; add and delete a view. |
+| `client` | `examples/todoapp_rails/src` with its `build-client.hxml` | The Genes browser build: JavaScript modules, source maps and, in two steps, `.d.ts` files. Compile without an edit; edit a function body and undo it; make and correct a type error; add, rename and delete a module; call a function that dead code elimination had removed from a module that does not change; add and remove an `@:expose` export; change the extension of the entry file. |
 
 Two more checks keep the gate honest:
 
@@ -331,7 +332,10 @@ The fix that this gate protects is in
 generates the whole program. The same file makes the class paths a define,
 because the Haxe server finds a kept module by its name and the defines only:
 without it, a second project with the same defines got the classes of the first
-one. Use `--only NAME`, `--keep-going` and `--timings`
+one. The `client` scenario protects `std/reflaxe/js/GenesServerPolicy.hx`: on a
+server, Genes skips each module that Haxe did not type again. The gate empties
+the client output directory before each compile, as the todoapp watcher does,
+so a skipped module is a missing file. Use `--only NAME`, `--keep-going` and `--timings`
 to work on one scenario.
 
 ## Managed Compile-Server Lifecycle
@@ -356,6 +360,14 @@ checks, with rebuild-line counts and output-tree comparisons and no timing:
 - after `SIGTERM` to the watcher, no recorded server pid is running and the
   ownership file is gone
 - `stop` kills a leftover process only when the ownership file proves it
+- the client target has a server of its own, its output equals
+  `hxruby:compile:client` after the output directory was deleted, and it falls
+  back and recovers without the Ruby server
+- a client build that does not call the library macro that Genes needs on a
+  server stays direct
+- a second save of a file in the second in which a compile read it reaches the
+  server, which compares file times in whole seconds
+- `hxruby:dev` hands both servers to its child watcher
 - the command line that the Node-owned todoapp watcher uses serves, falls
   back and stops, and a background restart does not start a server after
   `stop`
