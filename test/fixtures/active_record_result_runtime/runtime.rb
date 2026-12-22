@@ -123,5 +123,13 @@ raise "nested write stored #{stored_name}" unless stored_name == "renamed!"
 end
 raise "a nested write destroyed the record" unless Todo.unscoped.exists?(nested.id) && !nested.destroyed?
 
+# Untyped code computes with the values of columns, and a comparison never runs
+# an action (haxe_ruby-jlqg.103).
+values = StructureReads.untyped_values(nested)
+expected_values = "nested|first owner|owned by renamed!|#{owner.id + 1}|true,true,true,true"
+raise "untyped reads gave #{values}, expected #{expected_values}" unless owner.id == 1 && values == expected_values
+raise "an untyped comparison took an action for a value" if StructureReads.compares_action(nested)
+raise "an untyped comparison ran an action" unless Todo.unscoped.exists?(nested.id) && !nested.destroyed?
+
 # The ABI must not expose its Ruby implementation mixin as a Haxe superclass.
 puts(Haxe::Ds::StringMap.superclass == Object && Haxe::Ds::IntMap.superclass == Object)

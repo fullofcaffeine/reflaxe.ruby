@@ -332,8 +332,11 @@ interpreter.
 
 A member that is read or called on a value without a static Array or String
 type is looked up at run time, in both profiles. The compiler emits
-`HXRuby.reflect_field(value, "name")`, and a call adds `.call(...)`. The value
-decides the meaning:
+`HXRuby.reflect_field(value, "name")`, and a call adds `.call(...)`. Where the
+code needs the value of the member, as in `d.count == 2`, the compiler emits
+`HXRuby.attribute_field(value, "name")`; see
+[Untyped Members As Values](#untyped-members-as-values). The value decides the
+meaning:
 
 - A structure (a Ruby Hash) gives the field, or null.
 - An Array or a String gives `length` and the Haxe methods (`push`, `indexOf`,
@@ -343,8 +346,9 @@ decides the meaning:
 - Another Ruby object gives the bound method (a field `userId` can be the
   method `user_id`, see the next section), also for an accessor such as a
   Struct member: Ruby cannot tell a value from an action, and a lookup by name
-  never runs `destroy`. Give the value a structure type to read its data; see
-  [Fields Of A Structure](#fields-of-a-structure).
+  never runs `destroy`. Where the code needs a value, an accessor gives its
+  value. To read the result of any other method, call it, or give the value a
+  structure type; see [Fields Of A Structure](#fields-of-a-structure).
 
 This applies to a `Dynamic` receiver, to a structure-typed receiver, and to a
 local with an inferred structure type such as
@@ -478,8 +482,9 @@ Haxe values give the same result as before. For a Ruby object:
 - A computed method and an action are not data, and they do not run.
   `d.destroy.name = x` and `d.profile.name = x` raise `NoMethodError`. Write
   `d.profile().name = x`, or give `d` a structure type.
-- The last member keeps the rule of a plain read: `d.inner.name` is the method
-  `name` of the inner object, and `d.inner.name()` gives the name.
+- The place around the last member decides how it is read, as the next section
+  describes. `var m:Dynamic = d.inner.name;` keeps the method `name` of the inner
+  object, and `d.inner.name()` gives the name.
 - `d.name.call()` calls the method `name`.
 
 A local keeps the plain read that its author wrote. After
@@ -487,6 +492,57 @@ A local keeps the plain read that its author wrote. After
 not the inner object. Such a write raises `NoMethodError`, also through
 `Reflect.setField`. Earlier 1.x releases lost it without an error. A field on a
 Haxe function value stays permitted, although the interpreter refuses it.
+
+### Untyped Members As Values
+
+`d.count` on a `Dynamic` value that holds a Ruby object can mean the method or
+its value. The place where the code uses the member decides.
+
+The code needs the value, and the read is `HXRuby.attribute_field`, when the
+member is:
+
+- an operand of an arithmetic, comparison, equality, Bool, or String operator;
+- the condition of `if` or `while`, the subject of `switch` or `for`, an index,
+  or a thrown value;
+- stored, passed, or returned where the type is known and is no function:
+  `var n:Int = d.count;`, `(d.items : Array<Int>)`, an argument of type
+  `String`, a `return` in a function that gives `Int`, or an element or field of
+  a literal with a known type;
+- made into text by `Std.string`, `trace`, `Sys.print`, `Sys.println`,
+  `StringBuf.add`, or `haxe.Json.stringify`;
+- tested by `Std.isOfType`, `is`, or `Std.downcast`, or ordered by
+  `Reflect.compare`; or
+- the object of a `Reflect` function: `Reflect.field(d.items, "length")` is
+  `d.items.length`. The member that the *name* finds stays a plain lookup,
+  because a name can come from input.
+
+The code keeps the member, and a method is not run, when the member goes to a
+`Dynamic` place, a type parameter, or a function type:
+`var action:Dynamic = d.save;`, `keep(d.save)`, `return d.save;` in a function
+that gives `Dynamic`, and `var action:Void->Bool = d.save;`.
+`Reflect.isFunction`, `Reflect.compareMethods`, and `Type.typeof` also get the
+member itself.
+
+These cases need care:
+
+- Only a member that Ruby declares as data gives its value (see the table).
+  `d.destroy == true` does not run `destroy`. A computed method is not data
+  either: `d.total == 2` is false. Write `d.total() == 2`.
+- `d.count == null` is true when the member holds nil, and `d.missing == null`
+  is true when there is no such member. `d.save == null` is false.
+- Equality compares the value of a data member. After
+  `var member:Dynamic = d.count;`, `member == d.count` compares a method with a
+  value and is false. When one side has a function type, both sides stay
+  functions, so `action == d.save` works.
+- `d.handler(4)` calls the method `handler` with one argument. When a Struct
+  member holds a lambda, write `d.handler()(4)`.
+
+A Haxe value (a structure, an object, a class, an Array, a String, or null)
+gives the same result with either helper. The differential fixture
+`untyped_value_reads` checks that against the interpreter, and
+`test/fixtures/ruby_interop/structure_objects` checks Ruby objects.
+
+### Names Of Ruby Members
 
 A call such as `user.greet()` always uses the method. The three helpers give
 the same result for Haxe values, and a method of a Haxe object stays a

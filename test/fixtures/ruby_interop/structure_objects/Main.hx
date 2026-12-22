@@ -20,6 +20,11 @@
 // (haxe_ruby-jlqg.101): `d.inner.name = x`, `d.inner.greet()`, and `d.items[0]`
 // use the value of `inner` and `items` when Ruby declares them as data. A write
 // into any other Ruby method is an error, and the method does not run.
+//
+// The `value` part locks each place where the code needs the value of an untyped
+// member (haxe_ruby-jlqg.103): an operator, a comparison, a condition, a known
+// type, or text. The `kept` part locks the places that keep the member itself,
+// and the last word of each line names the Ruby methods that ran: none.
 
 /** One Ruby object behind a structure type, as a parameter of ordinary code. **/
 typedef User = {
@@ -120,12 +125,33 @@ extern class NativeObjects {
 	@:native("exact_account") public static function exactAccount():Dynamic;
 	@:native("tree") public static function tree():Dynamic;
 	@:native("tree_state") public static function treeState(tree:Dynamic):String;
+	@:native("entry") public static function entry():Dynamic;
+	@:native("entry_log") public static function entryLog(entry:Dynamic):String;
 	@:native("members") public static function members(account:Dynamic):String;
 }
 
+/** Known argument types that are reached through constructors. **/
+class Holder {
+	public final text:String;
+
+	public function new(count:Int, member:Dynamic) {
+		text = Main.show(count) + "," + Main.show(member);
+	}
+}
+
+class NamedHolder extends Holder {
+	public function new(entry:Dynamic) {
+		super(entry.count, entry.destroy);
+	}
+}
+
+class PlainHolder extends Holder {}
+
 class Main {
+	static var initial:Int = NativeObjects.entry().count;
+
 	/** A method value would print as a function here, not as its Ruby address. **/
-	static function show(value:Dynamic):String {
+	public static function show(value:Dynamic):String {
 		return Reflect.isFunction(value) ? "<function>" : Std.string(value);
 	}
 
@@ -284,7 +310,12 @@ class Main {
 			return null;
 		});
 		nested("reflected", (tree:Dynamic) -> {
-			Reflect.setField(tree.inner, "name", "lost");
+			Reflect.setField(tree.inner, "name", "new");
+			return null;
+		});
+		nested("reflected local", (tree:Dynamic) -> {
+			var inner:Dynamic = tree.inner;
+			Reflect.setField(inner, "name", "lost");
 			return null;
 		});
 		nested("called", (tree:Dynamic) -> tree.profile().name = "new");
@@ -299,6 +330,209 @@ class Main {
 		nested("array call", (tree:Dynamic) -> tree.inner.items.push(3));
 		nested("plain read", (tree:Dynamic) -> show(tree.inner) + " " + show(tree.destroy));
 		nested("ruby call", (tree:Dynamic) -> tree.name.call() + " " + tree.inner.name.call());
+	}
+
+	/** Runs one read on a new entry, then shows the Ruby methods that ran. **/
+	static function read(label:String, operation:(entry:Dynamic) -> Dynamic):Void {
+		var entry = NativeObjects.entry();
+		var result = try show(operation(entry)) catch (_:haxe.Exception) "raised";
+		Sys.println(label + ": " + result + " ran=" + NativeObjects.entryLog(entry));
+	}
+
+	static function typedReturn(entry:Dynamic):Int {
+		return entry.count;
+	}
+
+	static function typedArgument(count:Int, member:Dynamic, ...rest:Int):String {
+		return [show(count), show(member)].concat([for (value in rest) show(value)]).join(",");
+	}
+
+	static function same<T>(value:T):T {
+		return value;
+	}
+
+	static function valueOperators():Void {
+		read("value equal", (entry:Dynamic) -> entry.count == 2);
+		read("value not equal", (entry:Dynamic) -> entry.count != 2);
+		read("value equal members", (entry:Dynamic) -> entry.count == NativeObjects.entry().count);
+		read("value null", (entry:Dynamic) -> entry.empty == null);
+		read("value absent null", (entry:Dynamic) -> entry.missing == null);
+		read("value present null", (entry:Dynamic) -> entry.count == null);
+		read("value action null", (entry:Dynamic) -> entry.destroy == null);
+		read("value action equal", (entry:Dynamic) -> entry.destroy == true);
+		read("value computed equal", (entry:Dynamic) -> entry.total == 2);
+		read("value compare", (entry:Dynamic) -> entry.count > 1 && entry.count <= entry.inner.count);
+		read("value add", (entry:Dynamic) -> entry.count + 1);
+		read("value add members", (entry:Dynamic) -> entry.count + entry.inner.count);
+		read("value subtract", (entry:Dynamic) -> entry.count - 1);
+		read("value divide", (entry:Dynamic) -> entry.inner.count / entry.count);
+		read("value bits", (entry:Dynamic) -> (entry.count | 1) << entry.count);
+		read("value negate", (entry:Dynamic) -> -entry.count);
+		read("value not", (entry:Dynamic) -> !entry.flag);
+		read("value or", (entry:Dynamic) -> entry.flag || entry.inner.flag);
+		read("value append", (entry:Dynamic) -> {
+			var text = "x";
+			text += entry.name;
+			return text;
+		});
+		read("value default", (entry:Dynamic) -> entry.empty ?? "default");
+		read("value default unused", (entry:Dynamic) -> entry.name ?? "default");
+		read("value safe", (entry:Dynamic) -> entry?.inner?.items.length);
+	}
+
+	static function valueText():Void {
+		read("value concat", (entry:Dynamic) -> "x" + entry.name);
+		read("value interpolation", (entry:Dynamic) -> 'a ${entry.name} b');
+		read("value string", (entry:Dynamic) -> Std.string(entry.count));
+		read("value buffer", (entry:Dynamic) -> {
+			var buffer = new StringBuf();
+			buffer.add(entry.name);
+			return buffer.toString();
+		});
+		read("value json", (entry:Dynamic) -> haxe.Json.stringify({name: entry.name}));
+		var print = haxe.Log.trace;
+		haxe.Log.trace = (value, ?infos) -> Sys.println("value trace " + value + " " + infos.customParams);
+		var entry:Dynamic = NativeObjects.entry();
+		trace(entry.name, entry.count);
+		haxe.Log.trace = print;
+		Sys.println(entry.name);
+	}
+
+	static function valueConditions():Void {
+		read("value if", (entry:Dynamic) -> {
+			if (entry.flag) {
+				return "yes";
+			}
+			return "no";
+		});
+		read("value ternary", (entry:Dynamic) -> entry.flag ? "yes" : "no");
+		read("value while", (entry:Dynamic) -> {
+			var turns = 0;
+			while (entry.inner.flag && turns < 3) {
+				entry.inner.flag = false;
+				turns++;
+			}
+			return turns;
+		});
+		read("value switch", (entry:Dynamic) -> switch (entry.count) {
+			case 2: "two";
+			case _: "other";
+		});
+		read("value typed switch", (entry:Dynamic) -> switch (entry.count : Int) {
+			case 1 | 2: "two";
+			case other: "other " + other;
+		});
+		read("value array switch", (entry:Dynamic) -> switch (entry.items) {
+			case [1, second]: second;
+			case _: "other";
+		});
+		read("value pair switch", (entry:Dynamic) -> switch [entry.name, entry.count] {
+			case ["entry", 2]: "pair";
+			case _: "other";
+		});
+	}
+
+	static function valueTypes():Void {
+		read("value local", (entry:Dynamic) -> {
+			var items:Array<Int> = entry.items;
+			items[0] = 5;
+			return entry.items[0];
+		});
+		read("value assignment", (entry:Dynamic) -> {
+			var count = 0;
+			count = entry.count;
+			return count;
+		});
+		read("value check", (entry:Dynamic) -> (entry.items : Array<Int>).length);
+		read("value cast", (entry:Dynamic) -> {
+			var name:String = cast entry.name;
+			return name.length;
+		});
+		read("value checked cast", (entry:Dynamic) -> cast(entry.name, String).length);
+		read("value loop", (entry:Dynamic) -> [for (item in (entry.items : Array<Int>)) item * 2]);
+		read("value iterable", (entry:Dynamic) -> [for (item in (entry.items : Iterable<Int>)) item * 2]);
+		read("value branch", (entry:Dynamic) -> {
+			var count:Int = entry.flag ? 0 : entry.count;
+			return count;
+		});
+		read("value return", (entry:Dynamic) -> typedReturn(entry));
+		read("value lambda", (entry:Dynamic) -> {
+			var count:Void->Int = () -> entry.count;
+			return count();
+		});
+		read("value arguments", (entry:Dynamic) -> typedArgument(entry.count, entry.destroy, entry.count, 4));
+		read("value generic", (entry:Dynamic) -> Lambda.has([2], entry.count));
+		read("value elements", (entry:Dynamic) -> {
+			var counts:Array<Int> = [entry.count, 3];
+			counts.push(entry.inner.count);
+			return counts;
+		});
+		read("value fields", (entry:Dynamic) -> {
+			var made:{count:Int, member:Dynamic} = {count: entry.count, member: entry.destroy};
+			return show(made.count) + "," + show(made.member);
+		});
+		read("value map", (entry:Dynamic) -> {
+			var counts = ["a" => 0];
+			counts["b"] = entry.count;
+			return counts["b"];
+		});
+		read("value constructor", (entry:Dynamic) -> new NamedHolder(entry).text + " " + new PlainHolder(entry.count, entry.destroy).text);
+		read("value enum", (entry:Dynamic) -> {
+			var count:haxe.ds.Option<Int> = Some(entry.count);
+			return switch (count) {
+				case Some(2): "two";
+				case _: "other";
+			}
+		});
+		read("value initial", (entry:Dynamic) -> initial);
+		read("value index", (entry:Dynamic) -> ["a", "b", "c"][entry.count]);
+		read("value action", (entry:Dynamic) -> {
+			var text:String = entry.destroy;
+			return text;
+		});
+	}
+
+	static function valueLibrary():Void {
+		read("value type test", (entry:Dynamic) -> Std.isOfType(entry.count, Int) && (entry.name is String));
+		read("value order", (entry:Dynamic) -> Reflect.compare(entry.inner.count, entry.count));
+		read("value reflect", (entry:Dynamic) -> Reflect.field(entry.items, "length"));
+		read("value reflect name", (entry:Dynamic) -> Reflect.field(entry.inner, "count"));
+		read("value thrown", (entry:Dynamic) -> try throw entry.name catch (text:String) "caught " + text);
+	}
+
+	static function keptMembers():Void {
+		read("kept local", (entry:Dynamic) -> {
+			var member:Dynamic = entry.count;
+			return member;
+		});
+		read("kept return", (entry:Dynamic) -> entry.count);
+		read("kept argument", (entry:Dynamic) -> show(entry.count) + show(same(entry.count)));
+		read("kept action", (entry:Dynamic) -> {
+			var action:Void->Bool = entry.destroy;
+			return action == entry.destroy;
+		});
+		read("kept accessor", (entry:Dynamic) -> {
+			var count:Void->Int = entry.count;
+			return count() + 1;
+		});
+		read("kept same action", (entry:Dynamic) -> entry.destroy == entry.destroy);
+		read("kept other action", (entry:Dynamic) -> entry.destroy == NativeObjects.entry().destroy);
+		// A member that Ruby declares as data is compared by value, so a kept
+		// accessor is no longer equal to a new read. A function type keeps it.
+		read("kept then compared", (entry:Dynamic) -> {
+			var member:Dynamic = entry.count;
+			var accessor:Void->Int = entry.count;
+			return (member == entry.count) + " " + (accessor == entry.count);
+		});
+		read("kept question", (entry:Dynamic) -> Reflect.isFunction(entry.count));
+		read("kept statement", (entry:Dynamic) -> {
+			entry.destroy;
+			if (entry.count == 2)
+				entry.destroy;
+			return null;
+		});
+		read("kept call", (entry:Dynamic) -> entry.name.call() + entry.count());
+		read("kept lambda call", (entry:Dynamic) -> entry.handler()(4));
 	}
 
 	static function memberNames():Void {
@@ -400,5 +634,11 @@ class Main {
 		untypedWriteCases();
 		nestedWrites();
 		nestedReads();
+		valueOperators();
+		valueText();
+		valueConditions();
+		valueTypes();
+		valueLibrary();
+		keptMembers();
 	}
 }

@@ -89,7 +89,33 @@ module NativeObjects
     end
   end
 
+  # A record that untyped code reads by value. `total` is computed and `destroy`
+  # is an action: Ruby declares neither as data, and `log` shows each run.
+  class Entry < Struct.new(:name, :count, :flag, :items, :inner, :handler, :empty)
+    def log = @log ||= []
+
+    def total
+      log << "total"
+      2
+    end
+
+    def destroy
+      log << "destroy"
+      true
+    end
+  end
+
+  # Keeps arguments that Ruby code receives from Haxe.
+  Kept = Struct.new(:first, :rest)
+
   module_function
+
+  def entry
+    inner = Entry.new("inner", 7, true, [3], nil, nil, nil)
+    Entry.new("entry", 2, false, [1, 2], inner, ->(value) { value * 10 }, nil)
+  end
+
+  def entry_log(entry) = entry.log.join(",")
 
   def tree
     leaf = Item.new("leaf", 1, 1, nil, [1, 2])
