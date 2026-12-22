@@ -363,6 +363,10 @@ checks, with rebuild-line counts and output-tree comparisons and no timing:
 - the client target has a server of its own, its output equals
   `hxruby:compile:client` after the output directory was deleted, and it falls
   back and recovers without the Ruby server
+- an edit that breaks both targets reports both errors with their
+  `[hxruby] hint:` lines through the servers, and a warning of a good compile
+  is printed
+- a served compile that passes its deadline is stopped with its child processes
 - a client build that does not call the library macro that Genes needs on a
   server stays direct
 - a second save of a file in the second in which a compile read it reaches the
@@ -378,7 +382,10 @@ checks, with rebuild-line counts and output-tree comparisons and no timing:
   changes the digest
 
 `npm run test:development-watcher` sets `HXRUBY_NO_SERVER=1`, because its fake
-`haxe` records invocations and cannot be a server. It also owns the target
+`haxe` records invocations and cannot be a server. It owns the parallel
+compiles: both targets of one edit run at the same time, their output does not
+mix, an error in one or both is reported with the result of the other, and a
+signal during the compiles leaves no process. It also owns the target
 rule (which targets an edit rebuilds, from the Haxe dependency dumps): the
 Ruby test drives the packaged watcher with compile callbacks that write the
 dumps, and `scripts/ci/todoapp-watch-targets-check.js` checks the same rule in

@@ -240,6 +240,29 @@ The Ruby compile is the longer part of a shared edit and runs beside the client
 compile, so that row does not improve beyond the noise. The third row shows how
 large the noise is.
 
+### Parallel targets in the packaged watcher
+
+Since 2026-12-22 the Rake watcher compiles the server and the client target of
+one edit side by side, as the todoapp watcher does. One local sample with a
+small generated app (`hxruby:install`, one shared module added), Apple M2 Pro,
+12 cores, a load average of 75 to 115. The two versions, or the two orders, took
+turns in the same run. Each value is a median, with the range:
+
+| Measurement | One after the other | Side by side |
+| --- | --- | --- |
+| Both served compiles after a shared edit, without the watcher (n=20) | 0.82 s (0.55 to 1.91) | 0.46 s (0.31 to 0.92) |
+| Shared edit, from save to the end of the rebuild (n=15) | 1.07 s (0.73 to 3.02) | 0.88 s (0.62 to 2.15) |
+| The same edit with `HXRUBY_NO_SERVER=1` (n=7) | 5.05 s (4.50 to 5.48) | 3.60 s (3.09 to 5.02) |
+
+An edit that only one target reads costs about the same as before, and so does
+the CPU time of a shared edit: 0.36 to 0.41 s in the watcher and its servers.
+
+The gain from save to finish is not certain on a busy machine. Two other runs of
+the second row showed none: one was slower (1.43 s before, 1.85 s after), and one
+was equal (about 0.88 and 0.90 s). Expect the saving when cores are free. The time
+from the start of `hxruby:dev` to the first watch line did not improve with
+compile servers.
+
 ### Target-aware rebuilds
 
 Until 2026-12-10 every todoapp watcher rebuild compiled both the Ruby server

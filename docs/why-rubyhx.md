@@ -718,8 +718,8 @@ plain Rails app.
   has a stable code. See [Diagnostic Codes](diagnostic-codes.md); the full
   catalogue is `haxe_ruby-z3lb.10`.
 - Some failures are plain Haxe type errors. The `hxruby:*` Rake tasks add a
-  Rails hint after the known ones, but compile-server rebuilds in
-  `hxruby:watch` and `hxruby:dev` do not yet (`haxe_ruby-5ef1.38`).
+  Rails hint after the known ones, also in `hxruby:watch` and `hxruby:dev`.
+  An error with an unknown shape gets no hint.
 - Server backtraces point to generated Ruby or ERB, not to Haxe
   (`haxe_ruby-5ef1.5`).
 - A compile takes seconds, not milliseconds. See [Performance](performance.md).
