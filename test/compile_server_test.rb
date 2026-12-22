@@ -100,6 +100,23 @@ class CompileServerTest < Minitest::Test
     refute(File.exist?(ownership_file), "the ownership file must be removed on exit")
   end
 
+  # `hxruby:install` compiles test_haxe/ through `--macro include("test_haxe")`.
+  # The watcher follows that package, but it is an app source that no
+  # `-cp` line names: an edit there must reach the running server, not replace it.
+  def test_an_edit_in_an_included_package_keeps_the_server
+    write("test_haxe/Probe.hx", "package test_haxe;\n\nclass Probe {\n\tpublic static function label():String\n\t\treturn \"one\";\n}\n")
+    write("build.hxml", "#{hxml('out')}--macro include(\"test_haxe\")\n")
+    start_watcher
+    wait_for_lines(SERVER_LINE, 1, "the first rebuild through the server")
+    first = ownership
+
+    edit("test_haxe/Probe.hx", '"one"', '"two"')
+    wait_for_lines(SERVER_LINE, 2, "the rebuild of the included package through the server")
+    assert_equal([first["pid"], first["digest"]], [ownership["pid"], ownership["digest"]], "an included app package must not restart the server")
+    refute_match(DIRECT_LINE, watcher_log)
+    assert(Dir[File.join(@app, "out", "**", "*.rb")].any? { |path| File.read(path).include?('"two"') }, "the edit must reach the output")
+  end
+
   def test_opt_out_keeps_every_rebuild_direct_and_starts_no_server
     start_watcher({ "HXRUBY_NO_SERVER" => "1" })
     wait_for_lines(DIRECT_LINE, 1, "the first direct rebuild")

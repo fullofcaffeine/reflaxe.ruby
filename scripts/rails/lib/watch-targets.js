@@ -32,8 +32,8 @@
  * `hxruby:watch` tasks.
  */
 
-const { existsSync, readdirSync, readFileSync } = require("node:fs");
-const { join, resolve, sep } = require("node:path");
+const { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } = require("node:fs");
+const { dirname, join, resolve, sep } = require("node:path");
 
 /** The Haxe arguments that make a compile write its dependency dump into `dir`. */
 function dependencyDumpArgs(dir) {
@@ -134,4 +134,28 @@ function diffSnapshots(before, after) {
   return changes;
 }
 
-module.exports = { affectedTargets, dependencyDumpArgs, diffSnapshots, inside, readDependencyDump, rebuildReason };
+/**
+ * Saves a snapshot for the watcher that starts after another command built the
+ * targets. Take it before the builds, so that the watcher finds every edit
+ * since then. A failed write is not an error: `readBaseline` then finds no
+ * usable file and the watcher builds again.
+ */
+function saveBaseline(path, snapshot) {
+  try {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify([...snapshot]));
+  } catch (error) {
+    console.error(`[todoapp] Could not save the source snapshot: ${error.message}`);
+  }
+}
+
+/** The snapshot that `saveBaseline` wrote, or null when it is missing or damaged. */
+function readBaseline(path) {
+  try {
+    return new Map(JSON.parse(readFileSync(path, "utf8")));
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { affectedTargets, dependencyDumpArgs, diffSnapshots, inside, readBaseline, readDependencyDump, rebuildReason, saveBaseline };

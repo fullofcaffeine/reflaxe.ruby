@@ -725,6 +725,12 @@ function expectExistingRailsAppInstall() {
     if (!existsSync(join(appRoot, "test_haxe", "models", "StarterHaxeTest.hx"))) {
       fail("hxruby:test did not write test_haxe/models/StarterHaxeTest.hx");
     }
+    // haxe_ruby-o91i.17: the watcher must find that directory in the generated
+    // build.hxml, which names it only in the `include` macro.
+    run(ruby, ["-I", join(root, "lib"), "-rhxruby/development_watcher", "-e", `
+      paths = HXRuby::DevelopmentWatcher.discover_build_inputs("build.hxml", root: Dir.pwd)
+      abort("the watcher does not watch test_haxe: #{paths.inspect}") unless paths.include?(File.expand_path("test_haxe"))
+    `], { cwd: appRoot });
 
     compileServerBuild(appRoot);
     expectRailsOwnedIntact("the server compile");

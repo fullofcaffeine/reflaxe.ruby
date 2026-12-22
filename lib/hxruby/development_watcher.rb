@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "json"
 require "pathname"
 require "set"
 require "shellwords"
@@ -103,7 +104,8 @@ module HXRuby
         nil
       end
 
-      # Returns HXML files, classpaths, and local Haxe resolver configuration.
+      # Returns HXML files, classpaths, packages that `--macro include("...")`
+      # compiles, and local Haxe resolver configuration.
       def discover_build_inputs(hxml, root:, environment: ENV.to_h)
         project_root = File.expand_path(root)
         queue = [File.expand_path(hxml, project_root)]
@@ -128,6 +130,9 @@ module HXRuby
               add_input_path(paths, tokens[index], project_root, environment)
             elsif (match = token.match(/\A(?:-cp|--class-path)=(.+)\z/))
               add_input_path(paths, match[1], project_root, environment)
+            elsif token == "--macro"
+              index += 1
+              paths.concat(included_package_directories(tokens[index], project_root))
             elsif %w[-lib -L].include?(token)
               index += 1
               add_library_resolver(queue, tokens[index], resolver_root)
@@ -150,12 +155,27 @@ module HXRuby
         content.each_line.flat_map do |line|
           stripped = line.strip
           next [] if stripped.empty? || stripped.start_with?("#")
+          # The whole rest of a `--macro` line is one Haxe expression. Shell
+          # splitting would drop its string quotes.
+          next ["--macro", Regexp.last_match(1)] if stripped =~ /\A--macro[\s=]\s*(.+)\z/
 
           tokens = Shellwords.split(line)
           comment = tokens.index { |token| token.start_with?("#") }
           comment ? tokens.take(comment) : tokens
         rescue ArgumentError => error
           raise Error, "invalid HXML shell quoting: #{error.message}"
+        end
+      end
+
+      # Haxe looks for an included package under every class path. The project
+      # root is always a class path, although no `-cp` line names it, and
+      # `hxruby:install` relies on that for `include("test_haxe")`. The packages
+      # under the `-cp` roots are watched already, so only the root is added:
+      # the package directory, not the whole Rails app. A package that does not
+      # exist yet stays an explicit entry, so creating it triggers the target.
+      def included_package_directories(expression, root)
+        expression.scan(/\binclude\(\s*(["'])([A-Za-z_][\w.]*)\1/).map do |_quote, package|
+          File.join(root, *package.split("."))
         end
       end
 
@@ -219,11 +239,9 @@ module HXRuby
       @primed = false
     end
 
-    # Starts the blocking developer loop. Initial compilation is skipped only
-    # when an owning runner has already built both targets in the same process
-    # workflow, as `hxruby:dev` does before Rails starts.
-    def run(initial_compile: true)
-      prime!(initial_compile: initial_compile)
+    # Starts the blocking developer loop. See prime! for `baseline`.
+    def run(baseline: nil)
+      prime!(baseline: baseline)
       @out.puts("[hxruby:watch] Watching #{target_names.join(', ')} inputs every #{format_seconds(@interval)}; debounce #{format_seconds(@debounce)}.")
       loop do
         @sleeper.call(next_wait)
@@ -236,19 +254,37 @@ module HXRuby
     # Establishes the baseline, then runs the initial build. The snapshot is
     # taken before the build, the same order poll_once uses for every later
     # rebuild: an edit saved while the first build runs must differ from the
-    # baseline, or the watcher would never rebuild it. Kept separate so the
-    # coordinated Rails runner can prove there is no duplicate initial
-    # compilation.
-    def prime!(initial_compile: true)
-      @targets.each { |target| @snapshots[target.name] = snapshot(target.paths) }
-      if initial_compile
-        compile_targets(@targets, fail_fast: true)
-      else
+    # baseline, or the watcher would never rebuild it.
+    #
+    # `baseline` is a file that an owning runner wrote with save_baseline before
+    # it built the same targets, as `hxruby:dev` does before Rails starts. The
+    # initial build is then skipped, and the first poll compares with the
+    # runner's snapshot, so it finds every file that was edited, added or
+    # removed since then. Without a usable file the watcher cannot know what
+    # changed, so it builds every target.
+    def prime!(baseline: nil)
+      handed_over = baseline && read_baseline(baseline)
+      if handed_over
+        @snapshots = handed_over
         # The owning runner built the targets in this session; read its dumps.
         @targets.each { |target| record_dependencies(target, true) }
+      else
+        @out.puts("[hxruby:watch] No usable source snapshot from the runner; building every target.") if baseline
+        @targets.each { |target| @snapshots[target.name] = snapshot(target.paths) }
+        compile_targets(@targets, fail_fast: true)
       end
       @primed = true
       self
+    end
+
+    # Writes the current snapshot of every target to `path` for the watcher
+    # that a runner starts after it built the targets. Call it before the
+    # builds. A failed write is not an error: the watcher then builds again.
+    def save_baseline(path)
+      FileUtils.mkdir_p(File.dirname(path))
+      File.write(path, JSON.generate(@targets.to_h { |target| [target.name, snapshot(target.paths)] }))
+    rescue SystemCallError, JSON::JSONError, EncodingError => error
+      @err.puts("[hxruby:watch] Could not save the source snapshot: #{error.message}")
     end
 
     # Performs one deterministic detection/debounce step. Returning attempted
@@ -302,6 +338,17 @@ module HXRuby
     end
 
     private
+
+    # The snapshots that save_baseline wrote, by target name, or nil when the
+    # file is missing, damaged, or lacks a target of this watcher.
+    def read_baseline(path)
+      saved = JSON.parse(File.read(path, encoding: Encoding::UTF_8))
+      return nil unless saved.is_a?(Hash) && @targets.all? { |target| saved[target.name.to_s].is_a?(Hash) }
+
+      @targets.to_h { |target| [target.name, saved[target.name.to_s]] }
+    rescue SystemCallError, JSON::JSONError, EncodingError
+      nil
+    end
 
     # While a rebuild is pending, wake up when its debounce ends instead of
     # waiting for a whole interval.
