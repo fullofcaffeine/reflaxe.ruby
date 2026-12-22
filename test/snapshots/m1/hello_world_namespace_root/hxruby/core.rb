@@ -1026,10 +1026,30 @@ module HXRuby
     left.object_id < right.object_id ? -1 : 1
   end
 
+  # Haxe finds two method values of one member of one receiver equal. A Ruby
+  # Method compares that way; a lambda from method_value compares by the
+  # receiver and member that it keeps.
   def reflect_compare_methods(left, right)
     return false if left.nil? || right.nil?
+    return true if left == right
 
-    left == right
+    left_member = method_value_member(left)
+    right_member = method_value_member(right)
+    !left_member.nil? && !right_member.nil? && left_member[0].equal?(right_member[0]) && left_member[1] == right_member[1]
+  end
+
+  # The method value of a String or Array member whose call has no Ruby method
+  # of the same meaning (`s.charAt`, `a.push`) is a lambda around that call.
+  # Two such lambdas are different objects, so the lambda keeps its receiver
+  # (nil for a static function) and its member name for
+  # reflect_compare_methods. Returns the lambda.
+  def method_value(receiver, member, value)
+    value.instance_variable_set(:@hx_method_value_member, [receiver, member])
+    value
+  end
+
+  def method_value_member(value)
+    value.instance_variable_get(:@hx_method_value_member) if value.is_a?(Proc)
   end
 
   def reflect_is_object(value)

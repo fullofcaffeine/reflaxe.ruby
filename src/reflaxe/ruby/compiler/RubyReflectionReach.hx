@@ -244,9 +244,13 @@ class RubyReflectionReach {
 				callEverywhere(null, "iterator");
 				visit(target);
 				return;
-			case TCall({expr: TField(target, FAnon(field))}, args) if (!isDynamic(target.t) && field.get().kind.match(FMethod(_))):
+			case TCall({expr: TField(target, FAnon(field))}, args)
+				if (!isDynamic(target.t) && field.get().kind.match(FMethod(_)) && !readsCoreMember(target, field.get().name)):
 				// A method of a structure type is a direct Ruby call on the value:
-				// it runs the method of that name on whichever object is there.
+				// it runs the method of that name on whichever object is there. A
+				// structure that can hold a String or an Array reads the method
+				// through `HXRuby.reflect_field` (RubyReflectiveFieldSemantics), so
+				// such a call is a field read and takes the `TField` case below.
 				callEverywhere(null, field.get().name);
 				visit(target);
 				visitAll(args);
@@ -304,22 +308,44 @@ class RubyReflectionReach {
 				if (owner == null) {
 					if (isDynamic(target.t)) {
 						found = true;
+					} else if (readsCoreMember(target, fieldRef.get().name)) {
+						structureRead(target);
 					}
 					callEverywhere(null, fieldRef.get().name);
 				} else {
 					instanceAccess(target, owner.c.get(), fieldRef.get());
 				}
 			case FAnon(_):
-				var required = isDynamic(target.t) ? null : requiredFields(target.t);
-				if (required == null || Lambda.exists(created, classType -> hasInstanceFields(classType, required))) {
-					found = true;
-				} else {
-					structureReads.push(required);
-				}
+				structureRead(target);
 			case FDynamic(_):
 				found = true;
 			case FEnum(_, _):
 		}
+	}
+
+	/**
+		A field of a structure read through `HXRuby.reflect_field`, which reads
+		the metadata of an object. Only an object of a created class that has the
+		required fields can be the value; any other value is a Hash, a String, or
+		an Array.
+	**/
+	function structureRead(target:TypedExpr):Void {
+		var required = isDynamic(target.t) ? null : requiredFields(target.t);
+		if (required == null || Lambda.exists(created, classType -> hasInstanceFields(classType, required))) {
+			found = true;
+		} else {
+			structureReads.push(required);
+		}
+	}
+
+	/**
+		A member of a structure that the compiler reads through
+		`HXRuby.reflect_field` because a String or an Array can be the value. The
+		compiler keeps `keyValueIterator` on `HXRuby.key_value_iterator`, which
+		calls the method of an object as a direct call does.
+	**/
+	static function readsCoreMember(target:TypedExpr, name:String):Bool {
+		return name != "keyValueIterator" && RubyReflectiveFieldSemantics.holdsCoreValue(target.t);
 	}
 
 	function instanceAccess(target:TypedExpr, owner:ClassType, field:ClassField):Void {

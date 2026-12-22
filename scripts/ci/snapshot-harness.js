@@ -263,6 +263,27 @@ const cases = [
     files: ["main.rb"],
   },
   {
+    // Method values of core members (haxe_ruby-jlqg.90): a member whose call
+    // is one Ruby method on the receiver is that method bound to the receiver
+    // (`s.method(:upcase)`, `a.method(:dup)`, and `a.method(:join)` in
+    // ruby_first only); any other member is a lambda around its call, made in
+    // `receiver.then { |string| ... }` so the receiver is evaluated once when
+    // the value is taken, and kept by `HXRuby.method_value` for
+    // Reflect.compareMethods. A structure that a String or an Array can satisfy
+    // and an untyped value read their members with `HXRuby.reflect_field`. The
+    // source is the differential fixture, so the interpreter checks the same
+    // program in both profiles.
+    name: "core_method_values",
+    sourceRoot: "test/differential/core_method_values",
+    files: ["main.rb"],
+  },
+  {
+    name: "core_method_values_portable",
+    sourceRoot: "test/differential/core_method_values",
+    defines: ["reflaxe_ruby_profile=portable"],
+    files: ["main.rb"],
+  },
+  {
     // Generated shape of the std classes whose behavior test:runtime-parity
     // checks: the mutable-String StringBuf, the Sys method bodies behind
     // function values, and the linear EReg.split/map scan.

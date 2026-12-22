@@ -1,8 +1,10 @@
 package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Type;
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.TypedExpr;
+import haxe.macro.TypeTools;
 
 /**
 	Classifies field reads and calls that need Haxe's Dynamic lookup semantics.
@@ -11,17 +13,106 @@ import haxe.macro.Type.TypedExpr;
 	methods have their own lowering owner. Everything else reached through
 	`Dynamic` must be read as a value first: anonymous objects are Ruby Hashes,
 	while Haxe-owned objects expose bound Ruby Method values through reflection.
+
+	A structure type that a String or an Array value can have (see
+	`holdsCoreValue`) is read the same way. Its value can be a String, an
+	Array, a Hash, or an object, and only `HXRuby.reflect_field` gives the Haxe
+	member of each: `o.toString()` on a `{function toString():String;}` that
+	holds a String is `HXRuby.reflect_field(o, "toString").call`, where
+	`o.to_string()` would raise NoMethodError.
 **/
 class RubyReflectiveFieldSemantics {
+	/** The Haxe members of a String: the names that `string_member` in `runtime/hxruby/core.rb` reads. **/
+	static final STRING_MEMBERS = [
+		"length",
+		"charAt",
+		"charCodeAt",
+		"indexOf",
+		"lastIndexOf",
+		"split",
+		"substr",
+		"substring",
+		"toLowerCase",
+		"toString",
+		"toUpperCase"
+	];
+
+	/** The Haxe members of an Array: the names that `array_member` in `runtime/hxruby/core.rb` reads. **/
+	static final ARRAY_MEMBERS = [
+		"length",
+		"concat",
+		"contains",
+		"copy",
+		"filter",
+		"indexOf",
+		"insert",
+		"iterator",
+		"join",
+		"keyValueIterator",
+		"lastIndexOf",
+		"map",
+		"pop",
+		"push",
+		"remove",
+		"resize",
+		"reverse",
+		"shift",
+		"slice",
+		"sort",
+		"splice",
+		"toString",
+		"unshift"
+	];
+
+	/**
+		Reports a field that is read through the hxruby reflection helpers.
+
+		A member of an untyped value (`FDynamic`) is always one. The Array
+		lowering claims a call of the two untyped members whose helpers take any
+		value (`toString`, `keyValueIterator`), and that call is lowered before
+		this question is asked; read as a value, such a member looks at the value
+		as every other untyped member does.
+	**/
 	public static function isReflective(target:TypedExpr, access:FieldAccess, isArrayReceiver:Bool):Bool {
-		if (isArrayReceiver) {
-			return false;
-		}
 		return switch (access) {
 			case FDynamic(_): true;
-			case FAnon(_) | FClosure(_, _): isDynamic(target);
+			case _ if (isArrayReceiver): false;
+			case FAnon(_) | FClosure(_, _): isDynamic(target) || holdsCoreValue(target.t);
 			case FInstance(_, _, _) | FStatic(_, _) | FEnum(_, _): false;
 		}
+	}
+
+	/**
+		Reports a structure type whose value can be a String or an Array: every
+		field of the structure is a member of String, or every field is a member
+		of Array, as in `{function toString():String;}` or
+		`{function push(x:Int):Int;}`.
+
+		Ruby String and Array do not define the Haxe names, and some Haxe members
+		mean something else in Ruby (`push` gives the Array, not its length), so a
+		call or a method value of such a structure looks at the value. Field types
+		are not compared, which only makes more structures reflective.
+	**/
+	public static function holdsCoreValue(type:Type):Bool {
+		return switch (TypeTools.follow(type)) {
+			case TAbstract(_.get() => {pack: [], name: "Null"}, [inner]):
+				holdsCoreValue(inner);
+			case TAnonymous(anonRef) if (anonRef.get().status.match(AClosed | AOpened | AConst | AExtend(_))): var names = [
+					for (field in anonRef.get().fields)
+						field.name
+				]; names.length > 0 && (allIn(names, STRING_MEMBERS) || allIn(names, ARRAY_MEMBERS));
+			case _:
+				false;
+		}
+	}
+
+	static function allIn(names:Array<String>, members:Array<String>):Bool {
+		for (name in names) {
+			if (!members.contains(name)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/**

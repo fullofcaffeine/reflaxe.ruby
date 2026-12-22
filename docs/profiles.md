@@ -337,9 +337,54 @@ structure type such as `var list = haxe.Json.parse(text); list.length`.
 `Reflect.field` uses the same lookup. A receiver with a static `Array` or `String` type keeps the
 direct Ruby call. Two names keep one lowering for every Dynamic value because
 their helpers accept any value: `toString()` is `HXRuby.stringify(value)` and
-`keyValueIterator()` is `HXRuby.key_value_iterator(value)`.
+`keyValueIterator()` is `HXRuby.key_value_iterator(value)`. Read as a value
+(`var f = value.toString;`), each is looked up as every other member is.
+
+A method that a structure type declares (`function size():Int;`) is a direct
+Ruby call on the value, because the value is usually an object of a class
+with that method. A structure whose every field is a String member, or whose
+every field is an Array member, can also hold a String or an Array, which do
+not define the Haxe names. A call and a method value of such a structure
+(`{function toString():String;}`, `{function push(x:Int):Int;}`) look up the
+member as above. Field types are not compared.
 The differential fixture `area_dynamic_dispatch` checks the rule against the
-interpreter.
+interpreter, and `core_method_values` checks the structure calls.
+
+## Method Values Of String And Array Members
+
+A Haxe method value binds its receiver when it is taken (`var f = s.charAt;`),
+and a call of the value does what the call of the member does. Both profiles
+build the value from the lowering of the call:
+
+- When that call is one Ruby method on the receiver with the same arguments,
+  the value is that Ruby method: `s.toUpperCase` is `s.method(:upcase)`,
+  `s.toString` is `s.method(:to_str)`, `a.copy` is `a.method(:dup)`,
+  `a.contains` on an `Array<Int>` is `a.method(:include?)`, and `a.join` on an
+  `Array<String>` is `a.method(:join)` in `ruby_first`. A member that has no
+  special lowering keeps its Ruby method (`a.pop`, `a.shift`).
+- Otherwise the value is a lambda around the call. `a.push` is
+  `a.then { |array| HXRuby.method_value(array, :push, ->(x) { array.push(x).length }) }`.
+  `then` evaluates the receiver once, when the value is taken. Its block
+  parameter is a new binding each time, so a later assignment to `a`, or the
+  next turn of a loop, does not change a value that was already taken. An
+  optional parameter defaults to nil, which each helper reads as an omitted
+  argument. `HXRuby.method_value` keeps the receiver and the member on the
+  lambda, so `Reflect.compareMethods` finds two values of one member of one
+  receiver equal, as Haxe does and as a Ruby `Method` is.
+- `String.fromCharCode` and the `Reflect` functions have no Ruby class to take
+  a method from, so their values are lambdas kept under their full name:
+  `HXRuby.method_value(nil, :"String.fromCharCode", ->(code) { (code).chr(Encoding::UTF_8) })`.
+  The std classes `Std`, `Sys`, and `StringTools` keep `Owner.method(:name)`.
+
+On a null receiver the value fails as the call fails: a Ruby method fails when
+the value is taken (`NameError`), and a lambda fails when it is called. The
+text helpers behind `charAt`, `indexOf`, and the other String members read a
+null String as empty text, and `copy()` and `toString()` of a null Array give
+null and `null`, as the calls do.
+
+The differential fixture `core_method_values` checks these values in both
+profiles. The snapshot cases `core_method_values` and
+`core_method_values_portable` show the shapes.
 
 ## Fields Of A Structure
 
@@ -548,8 +593,9 @@ the output is the same. Both profiles prove these `String` values:
 A `String` that can be null (a parameter, a field, `Null<String>`, an array or
 map read, the result of a Haxe function) keeps `HXRuby.stringify`, so null
 prints `null`. `s.toString()` on a `String` is Ruby `s.to_str`, which returns
-the same String; a null String raises `NoMethodError`, as every other `String`
-method does, where the interpreter throws. Ruby `to_s` would give empty text
+the same String; a null String raises `NoMethodError`, as `toUpperCase` and
+`toLowerCase` do, where the interpreter throws. The text helpers behind the
+other `String` members read a null String as empty text. Ruby `to_s` would give empty text
 for nil. A method value `s.toString` is `s.method(:to_str)`. `Std.string` never gives null: a `toString` that returns null
 gives the text `null`, as on the interpreter. The newline rule of
 `Sys.println` does not change (see

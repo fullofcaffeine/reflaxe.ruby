@@ -122,12 +122,12 @@ const declarationFunctions = new Set([
 ]);
 
 const compatibilityFunctions = new Set([
-  "compileArrayCall",
   "compileBinaryOp",
   "compileIncrementExpr",
   "compileStdStaticCall",
   "compileStringCall",
-  "compileStringStaticCall",
+  "lowerArrayMember",
+  "lowerStringStatic",
   "rubyStringToolsHex",
   "rubyStringToolsHtmlEscape",
   "rubyStringToolsReplace",
@@ -417,7 +417,6 @@ for (const expected of [
 	"RailsStaticReferenceLowering.token(fullTypeName(classRef.get().pack, classRef.get().name), fieldRef.get().name)",
 	"RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),",
 	"RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
-	"RubyReferenceLowering.iteratorFactory(iteratorExpr);",
 	"RubyPlaceLowering.read(RailsActionVisibility.reachVariable(access, place, false), hxrubyCall);",
 	"RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));",
 	"return RubyExprStatement(RubyBreak);",
@@ -431,7 +430,7 @@ for (const expected of [
 	"var callablePlan = RubyCallablePlan.resolve(field, contract);",
 	"return compileRubyCallableCall(compileExpr(target), method, params, contract);",
 	"RubyPositionalArgument(compileExpr(unwrapRubyCarrier(",
-	'return RubyCall(compileExpr(target), "method", [RubySymbol(rubyName)]);',
+	'return specialCalls.methodValue(target, access, functionType) ?? RubyCall(compileExpr(target), "method", [RubySymbol(rubyName)]);',
 	"RubyKeywordArgument(keyword.rubyName, compileRubyKeywordArgValue(field.name, field.expr))",
 	"RailsCallArgumentPlan.classifyStatus(expr)",
 	"RailsCallArgumentPlan.classifyLocals(expr)",
@@ -572,7 +571,6 @@ for (const expected of [
 	"RubyMember(receiver, name)",
 	'return path == "self" ? RubyLocal("self") : constant(path);',
 	'RubyCall(resolvedOwner(ownerPath), "method", [RubySymbol(rubyName)])',
-	"RubyLambda([], [RubyExprStatement(iteratorExpr)])",
 	"public static function knownStaticValue",
 	"public static function mathConstant",
 ]) {

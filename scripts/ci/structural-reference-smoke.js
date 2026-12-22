@@ -71,7 +71,11 @@ for (const [label, expectedShape] of [
   ["member write", /counter\.value = \(observed \+ 1\)/],
   ["static field", /Helpers\.label/],
   ["static method value", /Helpers\.method\(:add_one\)/],
-  ["iterator lambda", /iterator_factory = ->\(\) \{ HXRuby\.key_value_iterator\(values\) \}/],
+  // A method value binds its receiver when it is taken (haxe_ruby-jlqg.90).
+  [
+    "bound iterator method value",
+    /iterator_factory = values\.then \{ \|array\| HXRuby\.method_value\(array, :keyValueIterator, ->\(\) \{ HXRuby\.key_value_iterator\(array\) \}\) \}/,
+  ],
   ["absolute Math constant", /::Math::PI/],
   ["structural negative infinity", /\(-Float::INFINITY\)/],
   ["type constant", /HXRuby\.is_of_type\(counter, Main::Counter\)/],
