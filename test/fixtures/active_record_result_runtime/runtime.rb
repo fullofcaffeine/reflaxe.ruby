@@ -32,6 +32,7 @@ require File.join(output_root, "app/lib/railshx/runtime/hxruby/core")
 require File.join(output_root, "app/lib/railshx/runtime/hxruby/maps")
 require File.join(output_root, "app/models/user")
 require File.join(output_root, "app/models/todo")
+require File.join(output_root, "app/lib/railshx/generated/structure_reads")
 require File.join(output_root, "app/lib/railshx/generated/active_record_result_runtime_main")
 
 owner = User.create!(name: "owner")
@@ -65,5 +66,24 @@ raise "database default is not the normal priority" unless Todo.unscoped.find_by
 raise "nullable enum rejected nil" unless Todo.unscoped.find_by(title: "alpha").valid?
 urgent.review = "rejected"
 raise "validate: true accepted an unknown review state" if urgent.valid?
+# A model behind a Haxe structure type (haxe_ruby-jlqg.95): a column, a list of
+# records, an association, a write, and a computed method give values.
+{
+  "column" => [StructureReads.title(urgent), "urgent"],
+  "records" => [StructureReads.titles([urgent]), ["urgent"]],
+  "association" => [StructureReads.owner_name(urgent), "owner"],
+  "write" => [StructureReads.rename(urgent), "urgent!"],
+  "written column" => [urgent.changes.fetch("title"), ["urgent", "urgent!"]],
+  "computed method" => [StructureReads.weight(urgent), 3],
+  "untyped column" => [StructureReads.any_title(urgent), "urgent!"]
+}.each do |label, (actual, expected)|
+  raise "structure read of a #{label} gave #{actual.inspect}, expected #{expected.inspect}" unless actual == expected
+end
+# A name alone must never run an action: `destroy` and `save` stay methods.
+actions = StructureReads.actions(urgent)
+raise "an action was not a method value: #{actions.inspect}" unless actions.size == 5 && actions.all?(Method)
+raise "a reflective read destroyed the record" unless Todo.unscoped.exists?(urgent.id) && !urgent.destroyed?
+raise "a reflective read saved the record" unless urgent.has_changes_to_save?
+
 # The ABI must not expose its Ruby implementation mixin as a Haxe superclass.
 puts(Haxe::Ds::StringMap.superclass == Object && Haxe::Ds::IntMap.superclass == Object)

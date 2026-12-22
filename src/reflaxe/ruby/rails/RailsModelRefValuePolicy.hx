@@ -27,7 +27,7 @@ private typedef CompileTimeStatic = {
 	`var column:String = Todo.f.title`, `Todo.f.title.name`, a ref passed to a
 	function that is not one of those APIs, and `var table = Todo.f`. Each one
 	reached general value lowering and became a read of the missing table
-	(`HXRuby.reflect_field(Todo.f, "title")`), which fails in Ruby with
+	(`HXRuby.value_field(Todo.f, "title")`), which fails in Ruby with
 	`NoMethodError`.
 
 	`reject` is the one rule: a read of a compile-time static of a

@@ -9,7 +9,7 @@ end
 require_relative "hxruby/core"
 class Main
   def self.box(size)
-    return (HXRuby.reflect_field(size, "w") * HXRuby.reflect_field(size, "h"))
+    return (HXRuby.value_field(size, "w") * HXRuby.value_field(size, "h"))
   end
   def self.main()
     points = [Point.new(1, 2), Point3.new(3, 4, 5)]

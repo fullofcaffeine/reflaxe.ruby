@@ -239,6 +239,25 @@ class TestReflectRenamed
   end
 end
 
+# A Ruby object behind a Haxe structure type: stored and computed readers, an
+# accessor without a value, a reader that needs an argument, and an action.
+class TestRubyRecord
+  attr_accessor :unset
+  attr_reader :destroyed
+
+  def label = "computed"
+
+  def broken = missing_helper
+
+  def scale(factor) = factor * 2
+
+  def scale=(value); end
+
+  def destroy
+    @destroyed = true
+  end
+end
+
 class TestReflectStatics
   def self.answer
     42
@@ -899,6 +918,99 @@ class HXRubyRuntimeTest < Minitest::Test
     HXRuby.reflect_set_field(box, "camelValue", "mapped")
     assert_equal "mapped", box.camel_value
     assert_includes HXRuby.reflect_fields(box), "describe"
+  end
+
+  def test_reflect_field_of_an_unassigned_compiled_variable_is_null
+    object = TestReflectFieldList.new
+
+    assert_nil HXRuby.reflect_field(object, "unset")
+    assert_nil HXRuby.value_field(object, "unset")
+    assert_nil HXRuby.attribute_field(object, "unset")
+    assert_instance_of Method, HXRuby.reflect_field(object, "describe")
+  end
+
+  def test_field_readers_agree_on_haxe_values
+    box = TestReflectBox.new("typed")
+    callback = -> { "called" }
+    values = [{"label" => "string key"}, {label: "symbol key"}, {}, box, "text", [1, 2], nil, {"label" => callback}, {"label" => box.method(:ping)}]
+
+    %i[value_field attribute_field].each do |reader|
+      values.each do |value|
+        %w[label length missing].each do |field|
+          expected = HXRuby.reflect_field(value, field)
+          expected.nil? ? assert_nil(HXRuby.public_send(reader, value, field)) : assert_equal(expected, HXRuby.public_send(reader, value, field))
+        end
+      end
+      # A method of a compiled class is a function value and has not run.
+      assert_equal "pong:typed", HXRuby.public_send(reader, box, "ping").call
+      assert_equal "static name", HXRuby.public_send(reader, TestReflectRenamed, "name").call
+    end
+  end
+
+  def test_field_readers_give_the_data_of_ruby_objects
+    # Singleton accessors, the way OpenStruct keeps its members.
+    open_record = Object.new
+    open_record.define_singleton_method(:name) { "Ada" }
+    open_record.define_singleton_method(:name=) { |_value| flunk "a read ran the writer" }
+    records = [
+      Struct.new(:name).new("Ada"),
+      Struct.new(:name).new("Ada").freeze,
+      Data.define(:name).new(name: "Ada"),
+      open_record
+    ]
+
+    records.each do |object|
+      assert_equal "Ada", HXRuby.value_field(object, "name")
+      assert_equal "Ada", HXRuby.attribute_field(object, "name")
+      assert_equal "Ada", HXRuby.reflect_field(object, "name").call
+    end
+    assert_nil HXRuby.value_field(TestRubyRecord.new, "unset")
+    assert_nil HXRuby.attribute_field(TestRubyRecord.new, "unset")
+    assert_nil HXRuby.value_field(TestRubyRecord.new, "missing")
+  end
+
+  # A read of an absent optional field must not freeze or print the object.
+  def test_value_field_never_runs_a_method_that_every_ruby_object_has
+    [TestReflectBox.new("typed"), TestRubyRecord.new, Struct.new(:name).new("Ada")].each do |object|
+      assert_output("") do
+        %w[freeze display method dup clone tap hash].each do |field|
+          next if object.is_a?(Struct) && field == "hash"
+
+          assert_nil HXRuby.value_field(object, field), field
+        end
+      end
+      refute_predicate object, :frozen?
+    end
+  end
+
+  # Ruby 4.0 has OpenStruct only as a bundled gem, so it can be missing here.
+  def test_field_readers_give_the_data_of_an_open_struct
+    begin
+      require "ostruct"
+    rescue LoadError
+      skip "the ostruct gem is not available on Ruby #{RUBY_VERSION}"
+    end
+    object = OpenStruct.new(name: "Ada")
+
+    assert_equal "Ada", HXRuby.value_field(object, "name")
+    assert_equal "Ada", HXRuby.attribute_field(object, "name")
+    assert_equal "Ada", HXRuby.reflect_field(object, "name").call
+    assert_nil HXRuby.value_field(object, "missing")
+  end
+
+  def test_only_a_typed_value_read_runs_a_computed_ruby_method
+    record = TestRubyRecord.new
+
+    assert_equal "computed", HXRuby.value_field(record, "label")
+    assert_raises(NameError) { HXRuby.value_field(record, "broken") }
+    assert_equal 6, HXRuby.attribute_field(record, "scale").call(3)
+    %i[reflect_field reflect_get_property attribute_field].each do |reader|
+      assert_instance_of Method, HXRuby.public_send(reader, record, "label")
+      assert_instance_of Method, HXRuby.public_send(reader, record, "destroy")
+    end
+    assert HXRuby.reflect_has_field(record, "destroy")
+    HXRuby.reflect_copy(record)
+    assert_nil record.destroyed
   end
 
   def test_reflect_fields_of_a_compiled_instance_lists_only_variables

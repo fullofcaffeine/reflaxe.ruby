@@ -335,9 +335,19 @@ const cases = [
     ],
   },
   {
+    // The three helpers that read a structure field, chosen from its static
+    // type (RubyReflectiveFieldSemantics.reader): `value_field`,
+    // `attribute_field` for Dynamic and type parameters, and `reflect_field`
+    // for a function and for an untyped member or a call. The source is the
+    // differential fixture.
+    name: "structure_reads_of_objects",
+    sourceRoot: "test/differential/structure_reads_of_objects",
+    files: ["main.rb"],
+  },
+  {
     // Structure field reads and writes (RubyStructureFieldAccess, docs/profiles.md
     // "Fields Of A Structure"). By default every structure field is
-    // `HXRuby.reflect_field`/`HXRuby.set_field`, which also find the Symbol
+    // `HXRuby.value_field`/`HXRuby.set_field`, which also find the Symbol
     // keys of a Hash from Ruby code. The source is the differential fixture,
     // so the same program is also run against the Haxe interpreter.
     name: "typedef_field_reads",

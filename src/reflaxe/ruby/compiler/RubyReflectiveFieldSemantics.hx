@@ -5,6 +5,7 @@ import haxe.macro.Type;
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
+import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 
 /**
 	Classifies field reads and calls that need Haxe's Dynamic lookup semantics.
@@ -115,6 +116,36 @@ class RubyReflectiveFieldSemantics {
 			}
 		}
 		return true;
+	}
+
+	/**
+		The hxruby helper that reads a field whose Ruby receiver is not known.
+
+		A structure type also accepts a Ruby object (a Struct, an ActiveRecord
+		model, any extern class), and every member of a Ruby object is a method.
+		`HXRuby.reflect_field` gives a function value for it. That is right for a
+		field of function type and for an untyped member, and wrong for a
+		`{name:String}`, so the static type of the field selects the helper:
+
+		- a type that is no function: `HXRuby.value_field` gives the value;
+		- a type that a function can have (Dynamic, an abstract over Dynamic, a
+		  type parameter): `HXRuby.attribute_field` gives the value of a member
+		  that Ruby declares as data, and never runs another method;
+		- a function type, or a member of an untyped value: `HXRuby.reflect_field`.
+
+		The three agree on every value that Haxe code can make.
+	**/
+	public static function reader(access:FieldAccess, type:Type):RubyRuntimeHelper {
+		return access.match(FAnon(_)) ? readerOf(type) : RubyRuntimeHelper.ReflectField;
+	}
+
+	static function readerOf(type:Type):RubyRuntimeHelper {
+		return switch (TypeTools.followWithAbstracts(type)) {
+			case TFun(_, _): RubyRuntimeHelper.ReflectField;
+			case TDynamic(_) | TMono(_): RubyRuntimeHelper.AttributeField;
+			case TInst(_.get().kind => KTypeParameter(_), _): RubyRuntimeHelper.AttributeField;
+			case _: RubyRuntimeHelper.ValueField;
+		}
 	}
 
 	/**

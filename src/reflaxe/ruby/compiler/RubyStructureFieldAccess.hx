@@ -12,10 +12,11 @@ import sys.FileSystem;
 /**
 	Decides how a field of an anonymous structure is read and written.
 
-	By default every structure field goes through `HXRuby.reflect_field` and
-	`HXRuby.set_field`. The read helper also finds a Symbol key, so Ruby code
+	By default every structure field goes through a read helper of hxruby
+	(`HXRuby.value_field` for most, see RubyReflectiveFieldSemantics.reader) and
+	`HXRuby.set_field`. The read helpers also find a Symbol key, so Ruby code
 	can pass `{title: "x"}` to a generated method that takes a structure, and
-	it returns `nil` for a field of `nil`. That is the 1.x contract.
+	they return `nil` for a field of `nil`. That is the 1.x contract.
 
 	`-D reflaxe_ruby_string_key_structures` is the user's promise that every
 	structure that reaches generated code is either a value this class
@@ -38,8 +39,7 @@ import sys.FileSystem;
 	  the compiler may lower to a Ruby call or to raw Ruby. Such a Hash can
 	  have Symbol keys.
 
-	`HXRuby.reflect_field` and `HXRuby.set_field` read and write each of these.
-	They are needed only when one of them can be the value. With the define,
+	The hxruby field helpers read and write each of these. They are needed only when one of them can be the value. With the define,
 	this class finds the structures that none of them can be, and indexes
 	those directly:
 	`draft["title"]` and `draft["title"] = value`. For a Hash with String keys
@@ -102,11 +102,12 @@ class RubyStructureFieldAccess {
 	/**
 		The storage place of `target.field`: with the define, a Hash index when
 		the structure can only be an object literal; else the reflective place
-		that the hxruby field helpers read and write.
+		that the hxruby field helpers read and write. `type` is the static type
+		of the field in this expression, with type parameters applied.
 	**/
-	public static function place(target:TypedExpr, access:FieldAccess, receiver:RubyExpr):RubyPlace {
+	public static function place(target:TypedExpr, access:FieldAccess, receiver:RubyExpr, type:Type):RubyPlace {
 		var name = RubyMetadataLiterals.fieldAccessRawName(access);
-		return indexesHash(target, access) ? HashPlace(receiver, name) : ReflectivePlace(receiver, name);
+		return indexesHash(target, access) ? HashPlace(receiver, name) : ReflectivePlace(receiver, name, RubyReflectiveFieldSemantics.reader(access, type));
 	}
 
 	/**

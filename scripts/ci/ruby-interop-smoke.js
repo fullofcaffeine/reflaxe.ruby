@@ -18,7 +18,11 @@
 // - a Ruby caller that passes a Symbol-key Hash to a generated method that
 //   takes a structure reads its fields by default, and reads them as absent
 //   under -D reflaxe_ruby_string_key_structures (haxe_ruby-d4ue.7,
-//   test/fixtures/ruby_interop/structure_keys).
+//   test/fixtures/ruby_interop/structure_keys);
+// - Haxe code that takes a structure reads the values of a Struct, a
+//   Data, an object with singleton accessors, or another Ruby object, and never runs a method that it
+//   did not call (haxe_ruby-jlqg.95,
+//   test/fixtures/ruby_interop/structure_objects).
 
 const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -34,6 +38,7 @@ const negativeOutputRoot = join(root, "test", ".generated", "ruby_interop_negati
 const implicitSymbolFixtureDir = join(root, "test", "fixtures", "ruby_interop", "implicit_symbol");
 const implicitSymbolOutputDir = join(root, "test", ".generated", "ruby_interop_implicit_symbol");
 const structureKeysFixtureDir = join(root, "test", "fixtures", "ruby_interop", "structure_keys");
+const structureObjectsFixtureDir = join(root, "test", "fixtures", "ruby_interop", "structure_objects");
 const structureKeysDefine = "reflaxe_ruby_string_key_structures";
 
 function run(command, args, options = {}) {
@@ -139,6 +144,7 @@ const negativeCount = checkNegativeFixtures({
 
 checkImplicitSymbolConversions();
 checkStructureKeys();
+checkStructureObjects();
 
 console.log(`[ruby-interop] OK (example run, ${negativeCount} negative fixtures, implicit Symbol fixture, structure key fixture in both modes)`);
 
@@ -192,7 +198,7 @@ function checkStructureKeys() {
       label: "default",
       defines: [],
       expectedFile: "expected.stdout",
-      shapes: [/HXRuby\.reflect_field\(draft, "title"\)/, /HXRuby\.set_field\(draft, "priority", /],
+      shapes: [/HXRuby\.value_field\(draft, "title"\)/, /HXRuby\.set_field\(draft, "priority", /],
       forbidden: [/draft\["/],
     },
     {
@@ -200,7 +206,7 @@ function checkStructureKeys() {
       defines: [structureKeysDefine],
       expectedFile: "expected_string_keys.stdout",
       shapes: [/draft\["title"\]/, /draft\["priority"\] = \(draft\["priority"\] \+ 1\)/],
-      forbidden: [/HXRuby\.reflect_field\(draft/, /HXRuby\.set_field\(draft/],
+      forbidden: [/HXRuby\.\w+_field\(draft/],
     },
   ];
   for (const mode of modes) {
@@ -227,6 +233,27 @@ function checkStructureKeys() {
       console.error(`actual:   ${JSON.stringify(actual)}`);
       process.exit(1);
     }
+  }
+}
+
+// Ruby objects have no interpreter answer, so this fixture has its own expected
+// stdout. test/differential/structure_reads_of_objects owns the Haxe values.
+function checkStructureObjects() {
+  const outputDir = join(root, "test", ".generated", "ruby_interop_structure_objects");
+  rmSync(outputDir, { force: true, recursive: true });
+  const result = compileOnce(structureObjectsFixtureDir, outputDir, "Main");
+  if (result.status !== 0) {
+    reportHaxeFailure(result);
+    fail("Unable to compile the ruby_interop structure_objects fixture.");
+  }
+  cpSync(join(structureObjectsFixtureDir, "support"), join(outputDir, "support"), { recursive: true });
+  const actual = run("ruby", [join(outputDir, "run.rb")]).stdout;
+  const expected = readFileSync(join(structureObjectsFixtureDir, "expected.stdout"), "utf8");
+  if (actual !== expected) {
+    console.error("ruby_interop structure_objects stdout mismatch");
+    console.error(`expected:\n${expected}`);
+    console.error(`actual:\n${actual}`);
+    process.exit(1);
   }
 }
 
