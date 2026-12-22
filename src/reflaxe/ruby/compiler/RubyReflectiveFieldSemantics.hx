@@ -206,6 +206,59 @@ class RubyReflectiveFieldSemantics {
 		return meta.name == COMPOUND_READ;
 	}
 
+	/** Marks an untyped member that the source reads only to reach into its value. **/
+	static inline final RECEIVER_READ = "rubyhx receiver read";
+
+	/**
+		The `d.inner` of `d.inner.name`, `d.inner.name = x`, `d.inner.greet()`, or
+		`d.items[0]`, marked when it is a member of an untyped value. RubyCompiler
+		reads the marked member with `RubyPlaceLowering.receiverValue`.
+
+		The code reaches into the value of `d.inner`, but a plain read gives a
+		member of a Ruby object as a method: the outer read then finds the members
+		of Ruby's `Method`, and the outer write is lost on it. A marked member is
+		read as a `Dynamic` field of a structure type is: it gives the value of a
+		member that Ruby declares as data, and never runs another method.
+	**/
+	public static function receiver(target:TypedExpr):TypedExpr {
+		function rebuilt(expr:TypedExprDef):TypedExpr {
+			return {expr: expr, t: target.t, pos: target.pos};
+		}
+		return switch (target.expr) {
+			case TField(_, FDynamic(_)): rebuilt(TMeta({name: RECEIVER_READ, params: [], pos: target.pos}, target));
+			case TParenthesis(inner): rebuilt(TParenthesis(receiver(inner)));
+			case TCast(inner, null): rebuilt(TCast(receiver(inner), null));
+			case _: target;
+		}
+	}
+
+	/**
+		The receiver of `d.inner.call`, which stays a plain read. `d.name.call()`
+		runs the method `name` of a Ruby object, and `call` is no member of a
+		Haxe value.
+	**/
+	public static function memberReceiver(target:TypedExpr, access:FieldAccess):TypedExpr {
+		return access.match(FDynamic("call")) ? target : receiver(target);
+	}
+
+	/**
+		The initial value of a local, marked when Haxe made the local to hold the
+		receiver of a compound write: `d.inner.name += "!"` is
+		`var fh = d.inner; fh.name = Std.string(fh.name) + "!"`, and
+		`d.items[0] += 1` binds `base`.
+
+		Such a declaration has the source position of its value. A `var` that the
+		author wrote starts at the keyword, so `var fh = d.inner;` stays a plain
+		read.
+	**/
+	public static function localValue(declaration:TypedExpr, name:String, value:TypedExpr):TypedExpr {
+		return (name == "fh" || name == "base") && Std.string(declaration.pos) == Std.string(value.pos) ? receiver(value) : value;
+	}
+
+	public static function isReceiverRead(meta:MetadataEntry):Bool {
+		return meta.name == RECEIVER_READ;
+	}
+
 	static function readerOf(type:Type):RubyRuntimeHelper {
 		return switch (TypeTools.followWithAbstracts(type)) {
 			case TFun(_, _): RubyRuntimeHelper.ReflectField;

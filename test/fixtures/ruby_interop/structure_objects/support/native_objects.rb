@@ -69,7 +69,38 @@ module NativeObjects
     alias save destroy
   end
 
+  # Ruby objects inside Ruby objects. `profile` is computed: Ruby declares no
+  # writer for it, and `destroy` is an action. `log` shows each method that ran.
+  Item = Struct.new(:name, :count, :user_id, :inner, :items) do
+    def greet(word) = "#{word} #{name}"
+  end
+
+  class Tree < Item
+    attr_reader :log
+
+    def profile
+      (@log ||= []) << "profile"
+      inner
+    end
+
+    def destroy
+      (@log ||= []) << "destroy"
+      inner
+    end
+  end
+
   module_function
+
+  def tree
+    leaf = Item.new("leaf", 1, 1, nil, [1, 2])
+    Tree.new("root", 1, 1, Item.new("branch", 1, 1, leaf, [1, 2]), [1, 2])
+  end
+
+  # What Ruby reads after Haxe wrote: name, count, user_id, and items of each level.
+  def tree_state(tree)
+    [tree, tree.inner, tree.inner.inner].map { |item| [item.name, item.count, item.user_id, item.items.inspect].join("/") }.join(" ") +
+      " ran=#{tree.log.to_a.join(",")}"
+  end
 
   def struct_user = StructUser.new("struct", 1, StructUser.new("inner struct", 2, nil))
 

@@ -104,5 +104,24 @@ raise "untyped compound write gave #{moved.attributes}" unless [moved.user_id, m
 raise "a write left a stray variable" if moved.instance_variables.any? { |name| name.match?(/[A-Z]/) }
 raise "a named action ran" unless StructureReads.named_actions(moved).all?(Method) && moved.has_changes_to_save?
 
+# Untyped code reaches the associated record itself (haxe_ruby-jlqg.101), so
+# the new name is in the database after a save.
+nested = Todo.create!(title: "nested", external_id: "nested-1", user_id: owner.id)
+renamed = StructureReads.rename_owner(nested)
+raise "nested read gave #{renamed}" unless renamed == ["renamed!", 8]
+raise "Rails sees no nested change: #{nested.user.changes}" unless nested.user.changes == {"name" => ["owner", "renamed!"]}
+nested.user.save!
+stored_name = Todo.connection.select_value("SELECT name FROM users WHERE id = #{owner.id}")
+raise "nested write stored #{stored_name}" unless stored_name == "renamed!"
+{"destroy" => :write_through_action, "priority_weight" => :write_through_computed}.each do |member, writer|
+  error = begin
+    StructureReads.public_send(writer, nested)
+  rescue NoMethodError => lost
+    lost.message
+  end
+  raise "a write through #{member} was silent: #{error.inspect}" unless error.to_s.include?("the Ruby method #{member}")
+end
+raise "a nested write destroyed the record" unless Todo.unscoped.exists?(nested.id) && !nested.destroyed?
+
 # The ABI must not expose its Ruby implementation mixin as a Haxe superclass.
 puts(Haxe::Ds::StringMap.superclass == Object && Haxe::Ds::IntMap.superclass == Object)

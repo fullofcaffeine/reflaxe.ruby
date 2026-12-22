@@ -12,7 +12,7 @@ class Main
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["count", "generic", "loose", "main", "named", "show", "untypedWrites"]}
+    {instance: [], static: ["attempt", "count", "generic", "loose", "main", "named", "nested", "nestedCases", "show", "untypedWrites"]}
   end
   def self.show(value)
     return (HXRuby.reflect_is_function(value) ? "<function>" : HXRuby.stringify(value))
@@ -52,6 +52,59 @@ class Main
     HXRuby.set_field(value, "amount", ((HXRuby.value_field(value, "amount") != nil) ? HXRuby.value_field(value, "amount") : 3))
     HXRuby.set_field(value, "amount", (HXRuby.value_field(value, "amount") - 1))
     return [Main.show(before), Main.show(after), Main.show(HXRuby.reflect_field(value, "count")), Main.show(HXRuby.reflect_field(value, "name")), Main.show(HXRuby.reflect_field(value, "amount"))].join(" ")
+  end
+  def self.nested(value)
+    HXRuby.set_field(HXRuby.attribute_field(value, "inner"), "name", "a")
+    fh = HXRuby.attribute_field(value, "inner")
+    HXRuby.set_field(fh, "name", (HXRuby.stringify(HXRuby.value_field(fh, "name")) + "b"))
+    HXRuby.set_field(HXRuby.attribute_field(value, "inner"), "name", ((HXRuby.value_field(HXRuby.attribute_field(value, "inner"), "name") != nil) ? HXRuby.value_field(HXRuby.attribute_field(value, "inner"), "name") : "not used"))
+    HXRuby.set_field(HXRuby.attribute_field(value, "inner"), "count", 1)
+    fh__hx1 = HXRuby.attribute_field(value, "inner")
+    HXRuby.set_field(fh__hx1, "count", HXRuby.dynamic_add(HXRuby.value_field(fh__hx1, "count"), 4))
+    before = begin
+      step_previous = HXRuby.value_field(HXRuby.attribute_field(value, "inner"), "count")
+      HXRuby.set_field(HXRuby.attribute_field(value, "inner"), "count", (step_previous + 1))
+      step_previous
+    end
+    HXRuby.set_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "inner"), "name", "deep")
+    HXRuby.set_field(HXRuby.attribute_field(value, "inner"), "items", [1, 2])
+    HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[0] = 5
+    base = HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")
+    base[1] = (base[1] + 5)
+    HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[0] = (HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[0] + 1)
+    HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items"), "push").call(3)
+    return [HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "name"), Main.show(before), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "count")), HXRuby.value_field(HXRuby.attribute_field(value, "inner"), "name"), HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "inner"), "name"), "toUpperCase").call(), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "name"), "length")), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "items")), Main.show(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[2]), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "missing")), HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "greet").call()].join(" ")
+  end
+  def self.attempt(label, operation)
+    puts((((label || "null") + ": ") + (begin
+      Main.show(operation.call())
+    rescue StandardError
+      "raised"
+    end || "null")))
+  end
+  def self.nested_cases()
+    node = Node.new(Node.new(Node.new(nil)))
+    puts(((("nested object: " + (Main.nested(node) || "null")) + " ") + HXRuby.stringify(node.inner.count)))
+    literal = {"inner" => {"name" => "x", "inner" => {"name" => "y"}, "greet" => ->() { "hello literal" }}}
+    puts(((("nested literal: " + (Main.nested(literal) || "null")) + " ") + (HXRuby.value_field(HXRuby.value_field(HXRuby.value_field(literal, "inner"), "inner"), "name") || "null")))
+    puts(((("nested mixed: " + (Main.nested({"inner" => node}) || "null")) + " ") + (node.name || "null")))
+    statics = {"inner" => Greeter}
+    fh = HXRuby.attribute_field(statics, "inner")
+    HXRuby.set_field(fh, "name", (HXRuby.stringify(HXRuby.value_field(fh, "name")) + "!"))
+    puts(((("nested class value: " + HXRuby.stringify(HXRuby.reflect_field(HXRuby.attribute_field(statics, "inner"), "name"))) + " ") + (Greeter.name_ || "null")))
+    Greeter.name_ = "static name"
+    empty = Node.new(nil)
+    Main.attempt("nested null read", ->() { Main.show(HXRuby.reflect_field(empty, "inner")) })
+    Main.attempt("nested null write", ->() { HXRuby.set_field(HXRuby.attribute_field(empty, "inner"), "name", "lost") })
+    Main.attempt("nested null add", ->() { begin
+      fh__hx1 = HXRuby.attribute_field(empty, "inner")
+      HXRuby.set_field(fh__hx1, "count", HXRuby.dynamic_add(HXRuby.value_field(fh__hx1, "count"), 1))
+    end })
+    Main.attempt("nested missing write", ->() { HXRuby.set_field(HXRuby.attribute_field(empty, "missing"), "name", "lost") })
+    Main.attempt("nested null call", ->() { HXRuby.reflect_field(HXRuby.attribute_field(empty, "inner"), "greet").call() })
+    fh__hx2 = HXRuby.reflect_field(node, "inner")
+    HXRuby.set_field(fh__hx2, "name", (HXRuby.stringify(HXRuby.value_field(fh__hx2, "name")) + "!"))
+    puts(((((("nested local: " + (node.inner.name || "null")) + " ") + (Main.show(HXRuby.reflect_field(HXRuby.attribute_field(node, "inner"), "greet")) || "null")) + " ran ") + HXRuby.stringify(node.inner.greeted)))
   end
   def self.main()
     person = Person.new("Ada")
@@ -101,5 +154,6 @@ class Main
     runs = greeter.greeted
     HXRuby.set_field(untyped_greeting, "answer", ((HXRuby.value_field(untyped_greeting, "answer") != nil) ? HXRuby.value_field(untyped_greeting, "answer") : greeter.method(:greet)))
     puts(((((("untyped method: " + (Main.show(HXRuby.reflect_field(untyped_greeting, "answer")) || "null")) + " ") + (greeter.answer() || "null")) + " ran ") + HXRuby.stringify((greeter.greeted - runs))))
+    Main.nested_cases()
   end
 end
