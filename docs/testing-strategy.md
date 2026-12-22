@@ -296,11 +296,18 @@ The gate starts one server for each scenario. For each step it edits a copy of
 the fixture, compiles it through the server into one long-lived output
 directory, compiles it without the server into an empty directory, and compares
 the two trees byte for byte. Only the build counter `id` in
-`_GeneratedFiles.json` may differ.
+`_GeneratedFiles.json` may differ. The exit status and the printed diagnostics
+must be equal too. A compile that fails must leave the output of the last good
+compile unchanged. The gate stops when an edit does not change the output of
+the fresh compile, because such a step proves nothing. Two steps with the same
+sources and options share one fresh compile.
 
 | Scenario | Source | Steps |
 | --- | --- | --- |
 | `pure` | `test/warm_server_parity/pure` | Add, rename and delete a class; edit a method body; add and remove a static-initializer dependency; add and delete an enum. Each step also runs `ruby run.rb`. |
+| `session` | `test/warm_server_parity/session` | Make and correct a Haxe type error and a Ruby compiler error; change declarations in the correction; change the profile, `reflaxe_ruby_string_key_structures` and Rails mode, and change each back; answer editor completion between compiles, for an unsaved buffer and after an edit that no compile has seen. |
+| `rails-session` | `test/warm_server_parity/rails` | Make and correct errors with an `RHX` code; add and remove a `reflaxe_ruby_strict_*` define that turns a warning into an error; answer completion inside an HHX view; change, delete and restore a Rails-owned ERB partial. |
+| `projects` | `test/warm_server_parity/pure`, two copies | Two projects alternate on one server. Each has its own `build.hxml`, the same relative output path and the same module names, and finds the compiler with `-lib` through a Haxelib repository. One project gets an error, a new output directory and a class path that shadows a class. |
 | `rails` | `test/warm_server_parity/rails` | Add and delete an `@:railsTemplate` view, a controller and a model; edit a controller body. Each step also checks that `.railshx/manifest.json` lists exactly the files on disk with the checksum of their bytes. |
 | `cli` | `examples/rubyhx_cli` | Edit a method body in two files, then run the CLI. This is the review reproduction: the edit dropped about 50 requires from the loader. |
 | `todoapp` | `examples/todoapp_rails/src` | Edit a controller body; add and delete a view. |
@@ -320,7 +327,10 @@ Two more checks keep the gate honest:
 
 The fix that this gate protects is in
 `src/reflaxe/ruby/compiler/RubyCompileServerPolicy.hx`: the Ruby target always
-generates the whole program. Use `--only NAME`, `--keep-going` and `--timings`
+generates the whole program. The same file makes the class paths a define,
+because the Haxe server finds a kept module by its name and the defines only:
+without it, a second project with the same defines got the classes of the first
+one. Use `--only NAME`, `--keep-going` and `--timings`
 to work on one scenario.
 
 ## Managed Compile-Server Lifecycle

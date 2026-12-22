@@ -31,6 +31,7 @@ class CompilerInit {
 		RubyStageTimes.install();
 
 		CompilerBootstrap.Start();
+		RubyCompileServerPolicy.separateProjects();
 		// Custom-target builds still need a stable target define so libraries and
 		// application code can use the conventional `#if ruby` branch.
 		MacroCompiler.define("ruby");
