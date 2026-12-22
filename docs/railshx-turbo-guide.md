@@ -195,18 +195,18 @@ var locals:TodoRowLocals = {
 	completed: false
 };
 
-TurboStreams.append(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), locals);
-TurboStreams.before(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), locals);
-TurboStreams.after(TodoStreams.listTarget(), (Template.of(TodoRowView) : Template<TodoRowLocals>), locals);
+TurboStreams.append(TodoStreams.listTarget(), Template.of(TodoRowView), locals);
+TurboStreams.before(TodoStreams.listTarget(), Template.of(TodoRowView), locals);
+TurboStreams.after(TodoStreams.listTarget(), Template.of(TodoRowView), locals);
 
 TurboStreams.broadcastAppendTo(TodoStreams.listStream(), TodoStreams.listTarget(),
-	(Template.of(TodoRowView) : Template<TodoRowLocals>), locals);
+	Template.of(TodoRowView), locals);
 TurboStreams.broadcastReplaceTo(TodoStreams.listStream(), TodoStreams.listTarget(),
-	(Template.of(TodoRowView) : Template<TodoRowLocals>), locals);
+	Template.of(TodoRowView), locals);
 TurboStreams.broadcastAppendLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(),
-	(Template.of(TodoRowView) : Template<TodoRowLocals>), locals);
+	Template.of(TodoRowView), locals);
 TurboStreams.broadcastReplaceLaterTo(TodoStreams.listStream(), TodoStreams.listTarget(),
-	(Template.of(TodoRowView) : Template<TodoRowLocals>), locals);
+	Template.of(TodoRowView), locals);
 
 var refreshAction = TurboStreams.refresh();
 TurboStreams.broadcastRefreshTo(TodoStreams.listStream());
@@ -270,9 +270,10 @@ Turbo::StreamsChannel.broadcast_refresh_later_to("todos",
 Use typed target/stream constants for app-level names. Plain strings do not
 implicitly satisfy server-side stream APIs; use `StreamTarget.named(...)` and
 `StreamName.named(...)` at the boundary, then pass the typed constants through
-the app. Use
-`Template.of(ViewClass) : Template<TLocals>` for RailsHx-owned HHX partials and
-`Template.existing("path") : Template<TLocals>` for Rails-owned ERB partials.
+the app. Use `Template.of(ViewClass)` for RailsHx-owned HHX partials: it
+[carries the locals type](railshx-typed-views.md#template-references-carry-the-locals-type)
+that the view declares. Use `Template.existing("path") : Template<TLocals>` for
+Rails-owned ERB partials, where the caller names the locals type.
 The typed action set covers `append`, `prepend`, `before`, `after`, `replace`,
 `update`, `remove`, and the matching synchronous `broadcast*To` helpers. The
 six render-bearing actions also provide typed `broadcast*LaterTo` forms that
@@ -333,7 +334,7 @@ or an array of them with `render({turboStream: ...})`, whose field type
 format.turboStream(function() {
 	render({
 		turboStream: [
-			TurboStreams.replace(StreamTarget.named(TodoHooks.todoListId), (Template.of(TodoListView) : Template<TodoListLocals>), {todos: todos}),
+			TurboStreams.replace(StreamTarget.named(TodoHooks.todoListId), Template.of(TodoListView), {todos: todos}),
 			TurboStreams.remove(StreamTarget.named("flash"))
 		]
 	});

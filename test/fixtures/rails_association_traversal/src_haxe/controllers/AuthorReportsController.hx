@@ -5,7 +5,6 @@ import models.Post;
 import rails.action_view.Template;
 import rails.macros.ViewMacro;
 import views.AuthorReportView;
-import views.AuthorReportView.AuthorReportLocals;
 
 // Controller code that reads through associations.
 //
@@ -25,7 +24,7 @@ class AuthorReportsController extends rails.action_controller.Base {
 		var published = author.posts.where({isPublished: true}).order(Post.f.title.asc());
 		// Same type as `Post.published()`, so the two relations merge.
 		var merged = author.posts.merge(Post.published()).limit(5);
-		ViewMacro.renderTemplate(this, (Template.of(AuthorReportView) : Template<AuthorReportLocals>), {
+		ViewMacro.renderTemplate(this, Template.of(AuthorReportView), {
 			author: author,
 			recent: Post.includes(Post.a.author).order(Post.f.id.desc()).limit(10).toArray(),
 			publishedCount: published.count(),

@@ -62,10 +62,6 @@ The reviewed output is in `test/snapshots/m1/turbo_streams`:
 
 ## Limits
 
-- Each call repeats `(Template.of(TodoRowView) : Template<TodoRowLocals>)`.
-  Since `haxe_ruby-jlqg.64`, `Template.of` carries the locals type of
-  `TodoRowView.render`, so the ascription is redundant and a mismatched one is
-  a compile error. Removing the ascriptions is tracked in `haxe_ruby-5ef1.26`.
 - One call passes a `Dynamic` locals value, which is not checked. That line
   pins compiler output. Do not copy it into app code.
 - This example does not start Rails or a browser. `examples/todoapp_rails`

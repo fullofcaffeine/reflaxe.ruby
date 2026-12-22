@@ -21,6 +21,9 @@ class PostReportsController extends rails.action_controller.Base {
 
 	public function index():Void {
 		var posts = Post.where({isPublished: true}).includes(Post.a.comments).order(Post.f.title.asc()).limit(20).toArray();
+		// Compatibility: `Template.of` carries the view's locals type, so new code
+		// writes no ascription. Apps written before that have one, and this call
+		// keeps it to prove that such code still compiles to the same Ruby.
 		ViewMacro.renderTemplate(this, (Template.of(PostReportView) : Template<PostReportLocals>), {
 			posts: posts,
 			publishedCount: Post.where({isPublished: true}).count()

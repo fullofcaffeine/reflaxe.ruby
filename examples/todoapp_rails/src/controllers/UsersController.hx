@@ -22,8 +22,8 @@ typedef UserIndexLocals = {
 // Demonstrates: a second RailsHx controller/view route in the todoapp, still
 // rendered through typed locals and HHX.
 // Type safety: `User.f.name.asc()` keeps ordering tied to the typed model field,
-// and `Template.of(UserManagementView) : Template<UserIndexLocals>` checks the
-// rendered locals object.
+// and `Template.of(UserManagementView)` checks the rendered locals object
+// against the `UserIndexLocals` type that the view declares.
 // IntelliSense: editors should complete `User.f.*`, relation chains, and
 // `UserIndexLocals` fields.
 // Ruby/Rails output: a normal Rails controller rendering a generated ERB view.
@@ -89,7 +89,7 @@ class UsersController extends ApplicationController {
 	// `Status` value is emitted as `status: status.to_sym()`, so Rails receives
 	// a Symbol.
 	function renderIndex(currentUser:User, formUser:User, rejectedUser:Null<User>, status:Status):Void {
-		ViewMacro.renderTemplateWithLayoutStatus(this, (Template.of(UserManagementView) : Template<UserIndexLocals>), {
+		ViewMacro.renderTemplateWithLayoutStatus(this, Template.of(UserManagementView), {
 			users: usersForIndex(rejectedUser),
 			currentUser: currentUser,
 			formUser: formUser

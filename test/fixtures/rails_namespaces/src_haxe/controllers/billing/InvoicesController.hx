@@ -28,14 +28,14 @@ class InvoicesController extends controllers.ApplicationController {
 	static final lifecycle = [];
 
 	public function index():Void {
-		ViewMacro.renderTemplate(this, (Template.of(InvoiceIndexView) : Template<InvoiceIndexLocals>), {
+		ViewMacro.renderTemplate(this, Template.of(InvoiceIndexView), {
 			invoices: Invoice.order(Invoice.f.number.asc()).toArray()
 		});
 	}
 
 	@:native("new")
 	public function newAction():Void {
-		ViewMacro.renderTemplate(this, (Template.of(InvoiceNewView) : Template<InvoiceNewLocals>), {
+		ViewMacro.renderTemplate(this, Template.of(InvoiceNewView), {
 			formInvoice: Invoice.build({})
 		});
 	}

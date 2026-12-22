@@ -2,7 +2,6 @@ package views;
 
 import rails.action_view.HtmlNode;
 import rails.action_view.Template;
-import views.TypedWidgetView.TypedSummaryLocals;
 
 /**
 	The tones that `rails/app/views/legacy/_badge.html.erb` can show. The partial
@@ -79,7 +78,7 @@ class HaxeShellView {
 						<p>The ERB partial is external Rails source; RailsHx type-checks the locals object before emitting the render call.</p>
 					</article>
 				</div>
-				<partial template=${(Template.of(TypedWidgetView) : Template<TypedSummaryLocals>)} locals=${{
+				<partial template=${Template.of(TypedWidgetView)} locals=${{
 					title: "HHX island rendered from Haxe",
 					count: 3,
 					note: locals.typedSummary

@@ -1145,10 +1145,10 @@ for (const expected of [
   '<content_for name=${TodoHooks.headSlot}>',
   '<meta name=${TodoHooks.templateMetaName} content=${TodoHooks.templateMetaContent} />',
   '<main class=${TodoHooks.shellClass}>',
-  '<partial template=${(Template.of(TodoComposerView)',
-  '<partial template=${(Template.of(TodoListView)',
-  '<partial template=${(Template.of(ChatPanelView)',
-  '<partial template=${(Template.of(TodoDashboardView)',
+  '<partial template=${Template.of(TodoComposerView)}',
+  '<partial template=${Template.of(TodoListView)}',
+  '<partial template=${Template.of(ChatPanelView)}',
+  '<partial template=${Template.of(TodoDashboardView)}',
 ]) {
   if (!indexSource.includes(expected)) {
     console.error(`todoapp_rails index source is missing expected HHX content: ${expected}`);
@@ -4213,17 +4213,13 @@ function expectInvalidTemplateLocalsFailure() {
     "import rails.macros.ViewMacro;",
     "import views.TodoIndexView;",
     "",
-    "typedef TodoIndexLocals = {",
-    "\tvar todos:Array<Todo>;",
-    "}",
-    "",
     "@:railsController",
     "class BadTodosController extends rails.action_controller.Base {",
     "\tstatic final lifecycle = [];",
     "",
     "\tpublic function index() {",
     "\t\tvar todos = Todo.incomplete();",
-    "\t\tViewMacro.renderTemplate(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), {items: todos});",
+    "\t\tViewMacro.renderTemplate(this, Template.of(TodoIndexView), {items: todos});",
     "\t}",
     "}",
     "",
@@ -4265,8 +4261,7 @@ function expectInvalidTemplateLocalsFailure() {
     }
     const output = `${result.stdout}\n${result.stderr}`;
     if (!output.includes("ViewMacro.renderTemplate locals do not match the Template<TLocals> contract.")
-      && !output.includes("TodoIndexLocals")
-      && !output.includes("has no field todos")) {
+      || !/Missing: .*\btodos\b/.test(output)) {
       console.error("Invalid ViewMacro.renderTemplate locals failed, but not with the expected typed locals error.");
       process.stdout.write(result.stdout);
       process.stderr.write(result.stderr);
@@ -4448,13 +4443,12 @@ function expectTypedPartialLocalsFailure() {
     "import rails.action_view.HtmlNode;",
     "import rails.action_view.Template;",
     "import views.TodoSummaryView;",
-    "import views.TodoSummaryView.TodoSummaryLocals;",
     "",
     "@:railsTemplate(\"todos/bad_partial\")",
     "@:railsTemplateAst(\"render\")",
     "class BadTypedPartialView {",
     "\tpublic static function render(todos:Array<Todo>):HtmlNode {",
-    "\t\treturn H.partial((Template.of(TodoSummaryView) : Template<TodoSummaryLocals>), {items: todos});",
+    "\t\treturn H.partial(Template.of(TodoSummaryView), {items: todos});",
     "\t}",
     "}",
     "",
@@ -6988,15 +6982,11 @@ function expectTemplateOfRequiresRailsTemplateFailure() {
     "import rails.action_view.HtmlNode;",
     "import rails.action_view.Template;",
     "",
-    "typedef DummyLocals = {",
-    "\tvar title:String;",
-    "}",
-    "",
     "@:railsTemplate(\"todos/bad_template_ref\")",
     "@:railsTemplateAst(\"render\")",
     "class BadTemplateRefView {",
     "\tpublic static function render():HtmlNode {",
-    "\t\treturn H.partial((Template.of(PlainView) : Template<DummyLocals>), {title: \"bad\"});",
+    "\t\treturn H.partial(Template.of(PlainView), {title: \"bad\"});",
     "\t}",
     "}",
     "",
@@ -7214,7 +7204,6 @@ function expectRawLayoutStringFailure() {
     "import rails.action_view.Template;",
     "import rails.macros.ViewMacro;",
     "import views.TodoIndexView;",
-    "import views.TodoIndexView.TodoIndexLocals;",
     "",
     "@:railsController",
     "class RawLayoutController extends rails.action_controller.Base {",
@@ -7222,7 +7211,7 @@ function expectRawLayoutStringFailure() {
     "",
     "\tpublic function index() {",
     "\t\tvar todos = Todo.incomplete();",
-    "\t\tViewMacro.renderTemplateWithLayout(this, (Template.of(TodoIndexView) : Template<TodoIndexLocals>), {",
+    "\t\tViewMacro.renderTemplateWithLayout(this, Template.of(TodoIndexView), {",
     "\t\t\ttodos: todos,",
     "\t\t\ttodoCount: todos.length,",
     "\t\t\ttypedColumnCount: Todo.typedColumnCount(),",

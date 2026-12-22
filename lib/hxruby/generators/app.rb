@@ -758,13 +758,13 @@ module HXRuby
           "\tpublic function index():Void {",
           *(if haxe_layout
               [
-                "\t\tViewMacro.renderTemplateWithLayout(this, (Template.of(HomeIndexView) : Template<HomeIndexLocals>), {",
+                "\t\tViewMacro.renderTemplateWithLayout(this, Template.of(HomeIndexView), {",
                 "\t\t\tappName: #{Common.haxe_string(@app_name)}",
                 "\t\t}, Template.layout(ApplicationLayoutView));",
               ]
             else
               [
-                "\t\tViewMacro.renderTemplate(this, (Template.of(HomeIndexView) : Template<HomeIndexLocals>), {",
+                "\t\tViewMacro.renderTemplate(this, Template.of(HomeIndexView), {",
                 "\t\t\tappName: #{Common.haxe_string(@app_name)}",
                 "\t\t});",
               ]

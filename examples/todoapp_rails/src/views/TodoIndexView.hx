@@ -6,21 +6,16 @@ import rails.action_view.HtmlNode;
 import rails.action_view.Template;
 import shared.TodoHooks;
 import views.ChatPanelView;
-import views.ChatPanelView.ChatPanelLocals;
 import views.AppTopBarView;
-import views.AppTopBarView.AppTopBarLocals;
-import views.TodoComposerView.TodoComposerLocals;
-import views.TodoListView.TodoListLocals;
 import views.TodoDashboardView;
-import views.TodoDashboardView.TodoDashboardLocals;
 
 // Todo index page authored as typed HHX.
 //
 // Demonstrates: a full Rails page composed from typed partials, typed locals,
 // content-for layout slots, DOM hooks for Haxe-authored JS, and static markup.
 // Type safety: `TodoIndexLocals` drives `locals.*` completion; each
-// `Template.of(...) : Template<...Locals>` cast validates the partial class and
-// the locals object passed to it.
+// `Template.of(...)` validates the partial class and carries its locals type,
+// which checks the locals object passed to it.
 // IntelliSense: editors should complete `locals.todoCount`,
 // `locals.typedColumnCount`, `Template.of`, and partial-local field names.
 // Ruby/Rails output: `index.html.erb` with ordinary Rails `content_for` and
@@ -34,7 +29,7 @@ class TodoIndexView {
 				<meta name=${TodoHooks.templateMetaName} content=${TodoHooks.templateMetaContent} />
 			</content_for>
 			<main class=${TodoHooks.shellClass}>
-				<partial template=${(Template.of(AppTopBarView) : Template<AppTopBarLocals>)} locals=${{
+				<partial template=${Template.of(AppTopBarView)} locals=${{
 					currentUser: locals.currentUser
 				}} />
 				<if ${FlashMessages.hasMessage()}>
@@ -71,18 +66,18 @@ class TodoIndexView {
 				<section class="workspace">
 					<div class="card">
 						<h2>Add a task</h2>
-						<partial template=${(Template.of(TodoComposerView) : Template<TodoComposerLocals>)} locals=${{currentUser: locals.currentUser, formTodo: locals.formTodo}} />
+						<partial template=${Template.of(TodoComposerView)} locals=${{currentUser: locals.currentUser, formTodo: locals.formTodo}} />
 					</div>
 
 					<div id=${TodoHooks.openWorkId} class="card open-work-card" tabindex="-1">
 						<h2>Open work</h2>
-						<partial template=${(Template.of(TodoListView) : Template<TodoListLocals>)} locals=${{todos: locals.todos}} />
+						<partial template=${Template.of(TodoListView)} locals=${{todos: locals.todos}} />
 					</div>
 				</section>
 
-				<partial template=${(Template.of(ChatPanelView) : Template<ChatPanelLocals>)} locals=${{messages: locals.chatMessages}} />
+				<partial template=${Template.of(ChatPanelView)} locals=${{messages: locals.chatMessages}} />
 
-				<partial template=${(Template.of(TodoDashboardView) : Template<TodoDashboardLocals>)} locals=${{todos: locals.todos}} />
+				<partial template=${Template.of(TodoDashboardView)} locals=${{todos: locals.todos}} />
 			</main></>;
 	}
 }

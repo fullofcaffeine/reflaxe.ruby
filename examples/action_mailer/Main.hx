@@ -5,7 +5,7 @@ import rails.active_job.Base;
 //
 // Demonstrates: `mailers/UserMailer.hx` emits a normal `ActionMailer::Base`
 // subclass. `MailerMacro.mailMultipart(...)` checks the locals object against
-// the `Template<WelcomeEmailLocals>` type that the call site gives.
+// the `Template<WelcomeEmailLocals>` type that `Template.of` reads from the view.
 // Mistake prevented: a mail template that reads a local the mailer did not
 // pass.
 // In plain Rails (general knowledge): the template raises when the mail

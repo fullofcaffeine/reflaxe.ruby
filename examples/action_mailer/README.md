@@ -74,11 +74,6 @@ The reviewed output is in `test/snapshots/m1/action_mailer`:
 
 ## Limits
 
-- The call site still writes an ascription:
-  `(Template.of(WelcomeEmailHtmlView) : Template<WelcomeEmailLocals>)`.
-  Since `haxe_ruby-jlqg.64`, `Template.of` reads the view's `render(locals)`
-  parameter type, so the ascription is redundant and a mismatched one is a
-  compile error. Removing it is tracked in `haxe_ruby-5ef1.26`.
 - `Main.hx` does not import the preview, because Rails loads a preview by
   path. `npm run test:examples-compile` and the snapshot test both add the
   `previews` package to the compile.

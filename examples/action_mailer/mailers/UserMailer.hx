@@ -33,10 +33,8 @@ typedef MailActionPayload = {
 // arbitrary object-shaped recipients unless `MailAddress.unchecked(...)` is used.
 // `MailerMacro.mailMultipart(...)` checks the locals object against the
 // `Template<WelcomeEmailLocals>` type before Ruby is generated.
-// `Template.of(WelcomeEmailHtmlView)` reads the view's `render(locals)`
-// parameter type (`haxe_ruby-jlqg.64`), so the ascription written at the call
-// site is redundant and a mismatched one fails to compile. Removing it is
-// tracked in `haxe_ruby-5ef1.26`.
+// `Template.of(WelcomeEmailHtmlView)` reads that type from the parameter of the
+// view's `render(locals)`, so the call site does not repeat it.
 // IntelliSense: editors should complete `mailMultipart`, `Template.of`, mail
 // kwargs such as `to`/`from`/`subject`, and `WelcomeEmailLocals` fields.
 // Ruby output: a Rails-native mailer with `mail(to:, from:, subject:)` and
@@ -89,9 +87,8 @@ class UserMailer extends rails.action_mailer.Base {
 			cc: ["ops@example.test"],
 			subject: "Welcome to typed RailsHx mail",
 			layout: MailLayout.none()
-		},
-			(Template.of(WelcomeEmailHtmlView) : Template<WelcomeEmailLocals>), locals, (Template.of(WelcomeEmailTextView) : Template<WelcomeEmailLocals>),
-			locals);
+		}, Template.of(WelcomeEmailHtmlView), locals,
+			Template.of(WelcomeEmailTextView), locals);
 	}
 
 	public function welcomeFromParams():MessageDelivery {
@@ -109,9 +106,8 @@ class UserMailer extends rails.action_mailer.Base {
 			cc: ["ops@example.test"],
 			subject: "Welcome to typed RailsHx parameterized mail",
 			layout: MailLayout.none()
-		},
-			(Template.of(WelcomeEmailHtmlView) : Template<WelcomeEmailLocals>), locals, (Template.of(WelcomeEmailTextView) : Template<WelcomeEmailLocals>),
-			locals);
+		}, Template.of(WelcomeEmailHtmlView), locals,
+			Template.of(WelcomeEmailTextView), locals);
 	}
 
 	// `before_action :attach_terms`: Rails runs this private method before each

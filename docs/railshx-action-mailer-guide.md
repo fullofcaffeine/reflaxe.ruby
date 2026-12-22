@@ -35,8 +35,8 @@ class UserMailer extends rails.action_mailer.Base {
 			replyTo: MailAddress.one("reply@example.test"),
 			subject: "Welcome to typed RailsHx mail",
 			layout: MailLayout.none()
-		}, (Template.of(WelcomeEmailHtmlView) : Template<WelcomeEmailLocals>), locals,
-			(Template.of(WelcomeEmailTextView) : Template<WelcomeEmailLocals>), locals);
+		}, Template.of(WelcomeEmailHtmlView), locals,
+			Template.of(WelcomeEmailTextView), locals);
 	}
 }
 ```
@@ -237,8 +237,9 @@ class WelcomeEmailHtmlView {
 }
 ```
 
-`Template.of(ViewClass) : Template<Locals>` checks that the view class exists
-and is annotated with `@:railsTemplate`. `MailerMacro.mailHtml`,
+`Template.of(ViewClass)` checks that the view class exists and is annotated with
+`@:railsTemplate`, and [carries the locals type](railshx-typed-views.md#template-references-carry-the-locals-type)
+that the view declares. `MailerMacro.mailHtml`,
 `MailerMacro.mailText`, and `MailerMacro.mailMultipart` check the locals value
 against `Template<TLocals>` before Ruby is emitted, then lower Haxe camelCase
 locals such as `productName` to Rails locals such as `product_name`.
@@ -354,8 +355,8 @@ class UserMailer extends rails.action_mailer.Base {
 		return MailerMacro.mailMultipart(this, {
 			to: email,
 			subject: "Welcome to typed RailsHx mail"
-		}, (Template.of(WelcomeEmailHtmlView) : Template<WelcomeEmailLocals>), locals,
-			(Template.of(WelcomeEmailTextView) : Template<WelcomeEmailLocals>), locals);
+		}, Template.of(WelcomeEmailHtmlView), locals,
+			Template.of(WelcomeEmailTextView), locals);
 	}
 }
 ```
