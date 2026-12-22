@@ -483,7 +483,13 @@ if (ci.env?.HAXE_VERSION !== haxerc.version) {
 // each (status checks match on that name), and the commands each must run.
 // release-workflow-check.js owns the needs graph and the release job itself.
 const CI_JOBS = [
-  { id: "test", commands: ['lix download haxe "${{ env.HAXE_VERSION }}"', "npm test"], rubyFromMatrix: true, minimumTimeout: 60 },
+  // Each leg runs one shard of the npm test lanes; test-shards-check.js owns the shard coverage.
+  {
+    id: "test",
+    commands: ['lix download haxe "${{ env.HAXE_VERSION }}"', 'node scripts/ci/run-test-shard.js --shard "${{ matrix.shard }}"'],
+    rubyFromMatrix: true,
+    minimumTimeout: 30,
+  },
   { id: "node-compatibility", commands: ["npm run ci:version-sync"] },
   {
     id: "release-contracts",

@@ -53,7 +53,7 @@ for (const shard of manifest.shards) {
 for (const remoteOwner of [
   "Haxe formatter",
   "Node.js compatibility",
-  "Ruby 3.3/3.4/4.0 full matrix",
+  "Test shards on Ruby 3.3/3.4/4.0",
   "Interpreter-vs-Ruby differential",
   "RailsHx runtime integration",
   "RailsHx browser sentinel",
@@ -169,6 +169,8 @@ for (const path of [
   "package-lock.json",
   ".github/workflows/ci.yml",
   "test/change-impact-ownership.json",
+  "scripts/ci/test-shards.json",
+  "scripts/ci/run-test-shard.js",
   "unowned/new-surface.txt",
 ]) {
   const selection = selectForPaths(manifest, [path]);

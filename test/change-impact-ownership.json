@@ -185,7 +185,7 @@
       "id": "full-suite",
       "localCommand": "npm run test:queued",
       "localScripts": ["test:queued"],
-      "remoteOwner": "Ruby 3.3/3.4/4.0 full matrix",
+      "remoteOwner": "Test shards on Ruby 3.3/3.4/4.0",
       "ring": "R4",
       "surfaces": ["compiler-conformance", "ruby-runtime-stdlib", "ruby-native-gem-package", "upstream-provenance", "examples-downstream"],
       "axes": ["compiler", "runtime", "stdlib", "rails-shape", "package"],
@@ -274,7 +274,7 @@
       "surfaces": ["compiler-conformance", "ruby-runtime-stdlib", "ruby-native-gem-package", "upstream-provenance", "examples-downstream"],
       "reason": "The test runner, ownership manifest, or selector itself cannot safely select its own evidence.",
       "exact": ["test/change-impact-ownership.json", "scripts/ci/change-impact-selector.js", "scripts/ci/change-impact-selector-check.js", "scripts/ci/change-impact-observation.js", "scripts/ci/change-impact-observation-check.js"],
-      "prefixes": ["scripts/ci/agent-smoke", "test/upstream_unitstd/"],
+      "prefixes": ["scripts/ci/agent-smoke", "scripts/ci/run-test-shard", "scripts/ci/test-shards", "test/upstream_unitstd/"],
       "full": true
     },
     {

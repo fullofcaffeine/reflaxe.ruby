@@ -139,16 +139,25 @@ jobs:
           npm run test:release-hosting
 
   test:
-    name: Ruby ${{ matrix.ruby_version }} / Haxe 4.3.7
+    name: Test ${{ matrix.shard }} / Ruby ${{ matrix.ruby_version }}
     runs-on: ubuntu-24.04
-    # This lane runs the full compiler, RailsHx, generator, snapshot, and package
-    # suite across Ruby versions. Cold jobs normally take about 40 minutes, so
-    # keep 60 minutes of bounded headroom for runner variance and late checks.
-    timeout-minutes: 60
+    # Each leg runs one shard of the `npm test` lanes (scripts/ci/test-shards.json).
+    # Lanes that start a Ruby process run on every supported Ruby line; lanes that
+    # only compile Haxe, compare snapshots, or read files run once, on Ruby 3.4.
+    # Together the legs run every lane of `npm test`; `npm run test:test-shards`
+    # checks that. A leg normally takes 3 to 11 minutes on a cold runner, so 30
+    # minutes is bounded headroom for runner variance.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         ruby_version: ["3.3", "3.4", "4.0"]
+        shard: [ruby-compiler, ruby-rails]
+        # This entry sets a shard value that no combination above has, so GitHub
+        # adds it as one more leg instead of merging it into the 3.4 legs.
+        include:
+          - ruby_version: "3.4"
+            shard: compile-contracts
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -182,8 +191,8 @@ jobs:
           export PATH="$(pwd)/node_modules/.bin:$PATH"
           haxe -version
 
-      - name: Run full test suite
-        run: npm test
+      - name: Run test shard
+        run: node scripts/ci/run-test-shard.js --shard "${{ matrix.shard }}"
 
   differential:
     name: Interpreter-vs-Ruby differential
@@ -427,6 +436,8 @@ jobs:
 
   release:
     name: Release exact CI-tested commit
+    # Every gate job plus the observer, so publication stays the final job of a successful run. A
+    # matrix job such as `test` is one need whose result is `success` only when every leg succeeded.
     needs:
       - security
       - haxe-format
