@@ -116,7 +116,15 @@ module HXRuby
       # Applies the v1 ownership schema to manifest text that the caller has
       # already read. The migration ownership transfer hashes the exact bytes
       # it validates, so it cannot let a second read pick up other content.
+      #
+      # The rules, and the released shapes that they accept, are described in
+      # `src/reflaxe/ruby/rails/RailsOwnershipManifest.hx`; keep both in step.
+      # The text is UTF-8 whatever the locale says: `File.read` labels it
+      # US-ASCII in a container without a locale.
       def parse_manifest_text(text, path)
+        text = text.dup.force_encoding(Encoding::UTF_8)
+        raise Error, "Invalid RailsHx manifest #{path}: the file is not valid UTF-8" unless text.valid_encoding?
+
         parsed = JSON.parse(text)
         unless parsed.is_a?(Hash)
           raise Error, "Invalid RailsHx manifest #{path}: root must be an object"
@@ -131,6 +139,7 @@ module HXRuby
         end
 
         seen = {}
+        kept = []
         outputs.each_with_index do |entry, index|
           unless entry.is_a?(Hash)
             raise Error, "Invalid RailsHx manifest #{path}: output entry #{index} must be an object"
@@ -141,24 +150,37 @@ module HXRuby
             raise Error, "Invalid RailsHx manifest #{path}: output entry #{index} must contain a string output"
           end
           begin
-            safe_relative_path(output, label: "manifest output")
+            safe_relative_path(output, label: "manifest output", dotted_names: true)
           rescue Error => error
-            raise Error, "Invalid RailsHx manifest #{path}: output entry #{index}: #{error.message}"
+            raise Error, "Invalid RailsHx manifest #{path}: output entry #{index}: #{error.message} (output #{output.inspect})"
           end
-          if seen[output]
+          first = seen[output]
+          if first && !released_repeat?(first, entry)
             raise Error, "Invalid RailsHx manifest #{path}: duplicate output #{output.inspect}"
           end
-          seen[output] = true
 
           sha256 = entry["sha256"]
           unless sha256.is_a?(String) && sha256.match?(/\A[0-9a-f]{64}\z/)
-            raise Error, "Invalid RailsHx manifest #{path}: output entry #{index} must contain a lowercase SHA-256"
+            raise Error, "Invalid RailsHx manifest #{path}: output entry #{index} must contain a lowercase SHA-256 (output #{output.inspect})"
           end
+          next if first
+
+          seen[output] = entry
+          kept << entry
         end
 
-        { "version" => MANIFEST_VERSION, "outputs" => outputs }
+        { "version" => MANIFEST_VERSION, "outputs" => kept }
       rescue JSON::ParserError => error
         raise Error, "Invalid RailsHx manifest #{path}: #{error.message}"
+      end
+
+      # Compilers from v1.26.1 to v1.43.4 recorded a path twice when a class
+      # compiled to a path that the compiler also writes itself. Both entries
+      # prove the same ownership, so the reader keeps the first one, and the
+      # next compile records the path once. The checksum of a migration decides
+      # what a compile may write, so a repeated migration is always refused.
+      def released_repeat?(first, entry)
+        manifest_role(first) == :output && manifest_role(entry) == :output && !first["output"].start_with?("db/migrate/")
       end
 
       def manifest_owned?(root, path)
@@ -502,14 +524,21 @@ module HXRuby
         package_name.to_s.tr(".", "/")
       end
 
-      def safe_relative_path(value, label:)
+      # `dotted_names` accepts a name that contains two dots, such as `a..b`,
+      # but never a `..` segment. Only manifest entries use it, because
+      # `hxruby:routes OUTPUT=...` can record such a name; new paths that a user
+      # gives to a generator stay restricted.
+      def safe_relative_path(value, label:, dotted_names: false)
+        raise Error, "#{label} must be a safe relative path" if value.to_s.include?("\0")
+
         raw = value.to_s.strip
         if raw.include?("\\")
           raise Error, "#{label} must use forward-slash relative paths"
         end
 
         normalized = raw.sub(%r{/+\z}, "")
-        if normalized.empty? || normalized.start_with?("/") || normalized.include?("//") || normalized.include?("..")
+        leaves_root = dotted_names ? normalized.split("/").include?("..") : normalized.include?("..")
+        if normalized.empty? || normalized.start_with?("/") || normalized.include?("//") || leaves_root
           raise Error, "#{label} must be a safe relative path"
         end
 
