@@ -265,7 +265,7 @@ const cases = [
   {
     // Method values of core members (haxe_ruby-jlqg.90): a member whose call
     // is one Ruby method on the receiver is that method bound to the receiver
-    // (`s.method(:upcase)`, `a.method(:dup)`, and `a.method(:join)` in
+    // (`s.method(:upcase)`, `a.method(:include?)`, and `a.method(:join)` in
     // ruby_first only); any other member is a lambda around its call, made in
     // `receiver.then { |string| ... }` so the receiver is evaluated once when
     // the value is taken, and kept by `HXRuby.method_value` for

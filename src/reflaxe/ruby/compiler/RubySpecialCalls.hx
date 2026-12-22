@@ -738,7 +738,7 @@ class RubySpecialCalls {
 			case "splice":
 				host.hxrubyCall(RubyRuntimeHelper.ArraySplice, [receiver, param(0), param(1)]);
 			case "toString":
-				host.hxrubyCall(RubyRuntimeHelper.Stringify, [receiver]);
+				host.hxrubyCall(RubyRuntimeHelper.Stringify, [RubyCall(receiver, ARRAY_TO_ARY, [])]);
 			case "insert":
 				host.hxrubyCall(RubyRuntimeHelper.ArrayInsert, [receiver, param(0), param(1)]);
 			case "remove":
@@ -750,7 +750,7 @@ class RubySpecialCalls {
 			case "lastIndexOf":
 				host.hxrubyCall(RubyRuntimeHelper.ArrayLastIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [receiver, param(0), param(1)]));
 			case "copy":
-				RubyCall(receiver, "dup", []);
+				RubyCall(RubyCall(receiver, ARRAY_TO_ARY, []), "dup", []);
 			case "map":
 				compileNativeArrayTransform(receiver, "map", params[0], operands);
 			case "filter":
@@ -845,6 +845,16 @@ class RubySpecialCalls {
 	**/
 	static inline final STRING_TO_STRING = "to_str";
 
+	/**
+		The Ruby method that reads the receiver of Array `copy` and `toString`.
+
+		Haxe fails on a null receiver. Ruby `Array#to_ary` returns the receiver
+		(the same object), and nil has no `to_ary`, so a null Array raises
+		`NoMethodError`, as `push` and the other Array members do here. Without
+		it `nil.dup` gives nil and `HXRuby.stringify(nil)` gives `null`.
+	**/
+	static inline final ARRAY_TO_ARY = "to_ary";
+
 	/** The receiver placeholder of the lowering that `methodValue` reads to choose a shape. It is never printed. **/
 	static inline final RECEIVER_PROBE = "receiver";
 
@@ -864,9 +874,9 @@ class RubySpecialCalls {
 		- When the lowering calls one Ruby method on the receiver with each
 		  parameter in order, and no parameter is optional, the value is that
 		  method bound to the receiver: `s.toUpperCase` is `s.method(:upcase)`,
-		  `s.toString` is `s.method(:to_str)`, `a.copy` is `a.method(:dup)`, and
-		  `a.contains` on an `Array<Int>` is `a.method(:include?)`. Ruby binds the
-		  receiver when the value is taken, and raises there for nil.
+		  `s.toString` is `s.method(:to_str)`, and `a.contains` on an
+		  `Array<Int>` is `a.method(:include?)`. Ruby binds the receiver when the
+		  value is taken, and raises there for nil.
 		- Otherwise the value is a lambda around the lowering, made in a block
 		  that receives the receiver: `s.charAt` is
 		  `s.then { |string| HXRuby.method_value(string, :charAt, ->(index) { HXRuby.string_char_at(string, index) }) }`.
@@ -876,8 +886,9 @@ class RubySpecialCalls {
 		  already taken. `HXRuby.method_value` keeps the receiver and the member
 		  on the lambda, so `compareMethods` of `Reflect` finds two values of one
 		  member of one receiver equal, as Haxe and a Ruby Method do. On a null
-		  receiver, calling the value does what the call does on null: an Array
-		  lowering raises, and a text helper reads nil as empty text.
+		  receiver, calling the value raises, as the call does: `a.copy` is
+		  `->() { array.to_ary.dup }` in such a block, and each text helper reads
+		  its receiver with `to_str`.
 
 		An optional parameter of the lambda defaults to nil: each lowering here
 		gives the same result for an omitted optional argument and for nil, as

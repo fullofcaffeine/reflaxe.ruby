@@ -89,8 +89,8 @@ class Main
     contains = a.method(:include?)
     map = a.then { |array| HXRuby.method_value(array, :map, ->(f) { array.map(&f) }) }
     filter = a.then { |array| HXRuby.method_value(array, :filter, ->(f) { array.select(&f) }) }
-    text = a.then { |array| HXRuby.method_value(array, :toString, ->() { HXRuby.stringify(array) }) }
-    copy = a.method(:dup)
+    text = a.then { |array| HXRuby.method_value(array, :toString, ->() { HXRuby.stringify(array.to_ary()) }) }
+    copy = a.then { |array| HXRuby.method_value(array, :copy, ->() { array.to_ary().dup() }) }
     concat = a.then { |array| HXRuby.method_value(array, :concat, ->(a__hx1) { (array + a__hx1) }) }
     slice = a.then { |array| HXRuby.method_value(array, :slice, ->(pos, end_ = nil) { HXRuby.array_slice(array, pos, end_) }) }
     iterator = a.then { |array| HXRuby.method_value(array, :iterator, ->() { HXRuby.iterator(array) }) }
@@ -122,11 +122,11 @@ class Main
     has_float = floats.then { |array| HXRuby.method_value(array, :contains, ->(x) { (HXRuby.array_index_of(array, x, nil) != -1) }) }
     puts(((HXRuby.stringify(has_float.call(2.0)) + " ") + HXRuby.stringify(has_float.call(2.5))))
     boxes = [Box.new()]
-    box_text = boxes.then { |array| HXRuby.method_value(array, :toString, ->() { HXRuby.stringify(array) }) }
+    box_text = boxes.then { |array| HXRuby.method_value(array, :toString, ->() { HXRuby.stringify(array.to_ary()) }) }
     box_join = boxes.then { |array| HXRuby.method_value(array, :join, ->(sep) { HXRuby.array_join(array, sep) }) }
     puts((((box_text.call() || "null") + " ") + (box_join.call(",") || "null")))
     Main.calls = 0
-    once = Main.counted_array([1, 2]).method(:dup)
+    once = Main.counted_array([1, 2]).then { |array| HXRuby.method_value(array, :copy, ->() { array.to_ary().dup() }) }
     puts((((once.call().length + once.call().length).to_s + " calls=") + HXRuby.stringify(Main.calls)))
   end
   def self.array_mutators()

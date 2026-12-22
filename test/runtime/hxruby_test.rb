@@ -434,6 +434,23 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal 0, HXRuby.string_compare("я", "я")
   end
 
+  # A null receiver fails, as on the interpreter, also where a helper answers
+  # a negative position or an empty search text without reading the text.
+  def test_string_helpers_raise_for_a_null_receiver
+    [
+      -> { HXRuby.string_char_at(nil, 0) },
+      -> { HXRuby.string_char_at(nil, -1) },
+      -> { HXRuby.string_char_code_at(nil, -1) },
+      -> { HXRuby.string_index_of(nil, "", -1) },
+      -> { HXRuby.string_last_index_of(nil, "", -1) },
+      -> { HXRuby.string_split(nil, "") },
+      -> { HXRuby.string_substr(nil, 0) },
+      -> { HXRuby.string_substring(nil, 0, 1) },
+      -> { HXRuby.string_tools_is_space(nil, 0) },
+      -> { HXRuby.string_tools_fast_code_at(nil, 0) }
+    ].each { |call| assert_raises(NoMethodError) { call.call } }
+  end
+
   def test_string_tools_helpers
     assert HXRuby.string_tools_is_space(" a", 0)
     refute HXRuby.string_tools_is_space(" a", 1)
@@ -469,6 +486,34 @@ class HXRubyRuntimeTest < Minitest::Test
       pairs << [entry.key, entry.value]
     end
     assert_equal [[0, 122], [1, 1103], [2, 0x2070E]], pairs
+  end
+
+  # Haxe inlines `hasNext` and `next` of haxe.iterators.ArrayKeyValueIterator
+  # into a loop over a value of that type, so the loop reads `current` and
+  # `array`. The iterator reads the array as the loop runs.
+  def test_array_key_value_iterator_has_the_inlined_fields
+    array = [5, 6]
+    iterator = HXRuby.key_value_iterator(array)
+    assert_equal 0, iterator.current
+    assert_same array, iterator.array
+    keys = []
+    while iterator.current < iterator.array.length
+      keys << iterator.current
+      array.push(7) if iterator.current.zero?
+      iterator.current += 1
+    end
+    assert_equal [0, 1, 2], keys
+
+    live = HXRuby.key_value_iterator(array = [1])
+    entry = live.next_
+    array.push(2)
+    assert_equal [0, 1], [entry.key, entry.value]
+    assert live.has_next
+    assert_equal 2, live.next_.value
+    refute live.has_next
+    assert_equal "haxe.iterators.ArrayKeyValueIterator", HXRuby.stringify(live)
+    assert_equal true, HXRuby.reflect_field(HXRuby.key_value_iterator([1]), "hasNext").call
+    assert_raises(NoMethodError) { HXRuby.key_value_iterator(nil) }
   end
 
   def test_iterator_prefers_haxe_iterator_and_wraps_native_arrays
@@ -1040,13 +1085,12 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal "\xA9\xFF".b, HXRuby.string_substr(bytes, 1)
   end
 
-  def test_string_access_keeps_non_string_and_nil_inputs
-    assert_equal "", HXRuby.string_char_at(nil, 0)
-    assert_nil HXRuby.string_char_code_at(nil, 0)
-    assert_equal "", HXRuby.string_substr(nil, 0, 2)
-    assert_equal "2", HXRuby.string_char_at(123, 1)
-    assert_equal 50, HXRuby.string_char_code_at(123, 1)
-    assert_equal "23", HXRuby.string_substr(123, 1)
+  # The receiver must be a String, as on the interpreter: nil and an Integer
+  # raise NoMethodError from `to_str`. A position is still converted.
+  def test_string_access_reads_only_a_string_receiver
+    assert_raises(NoMethodError) { HXRuby.string_char_at(123, 1) }
+    assert_raises(NoMethodError) { HXRuby.string_char_code_at(123, 1) }
+    assert_raises(NoMethodError) { HXRuby.string_substr(123, 1) }
     assert_equal "b", HXRuby.string_char_at("abc", 1.9)
   end
 

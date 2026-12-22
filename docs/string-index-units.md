@@ -156,6 +156,16 @@ search text, and on the `split` rules, not because of the unit. A function
 value such as `var f = StringTools.fastCodeAt` calls the same helper as a
 direct call.
 
+A null receiver raises `NoMethodError` in both profiles, as the interpreter
+throws and as `toUpperCase` (`upcase`) does. Each helper of `charAt`,
+`charCodeAt`, `indexOf`, `lastIndexOf`, `split`, `substr`, and `substring`
+reads its receiver with Ruby `to_str` before it looks at a position, which
+for a String is the same method as `to_s` and returns the receiver. Ruby
+`to_s` would read nil as empty text. `StringTools.isSpace` and `fastCodeAt`
+read through the `charCodeAt` helper, so they fail too. `StringTools.lpad`,
+`rpad`, and the comparison below still read a null String as empty text. The
+differential fixture `null_core_receivers` checks the null receivers.
+
 In a loop `for (i in 0...s.length)` over a local `s`, the reads `s.charAt(i)`,
 `s.substr(i, 1)`, `s.charCodeAt(i)`, and `StringTools.fastCodeAt(s, i)` do not
 call a helper: the loop becomes `s.each_char do |char|` and each read is `char`

@@ -29,8 +29,9 @@ import sys.FileSystem;
 	  structure (the compiler keeps their values in instance variables);
 	- a class, enum or abstract used as a value, whose static fields or
 	  constructors are the fields;
-	- an object that the hxruby runtime makes: its `NativeIterator` for an
-	  `Iterator` and its `KeyValueEntry` for the entry of a key-value loop;
+	- an object that the hxruby runtime makes: its `NativeIterator` and
+	  `ArrayKeyValueIterator` for an `Iterator`, and its `KeyValueEntry` for
+	  the entry of a key-value loop;
 	- a value that Ruby code makes and that a Haxe declaration describes: an
 	  extern member, or a member of the Haxe or RubyHx standard library, which
 	  the compiler may lower to a Ruby call or to raw Ruby. Such a Hash can
@@ -68,8 +69,9 @@ class RubyStructureFieldAccess {
 
 	/**
 		The objects that the hxruby runtime gives to Haxe code for a structure
-		type: its `NativeIterator` (an `Iterator`) and its `KeyValueEntry` (the
-		entry of an Array key-value loop), both in `runtime/hxruby/core.rb`.
+		type: its `NativeIterator` and `ArrayKeyValueIterator` (an `Iterator`)
+		and its `KeyValueEntry` (the entry of an Array key-value loop), all in
+		`runtime/hxruby/core.rb`.
 		The standard library names these structures too; this list keeps the
 		rule when those modules are not typed.
 	**/

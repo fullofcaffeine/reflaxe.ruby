@@ -9,13 +9,13 @@ class RestShapes
   end
   attr_accessor :values
   def initialize(*values)
-    self.values = values.dup()
+    self.values = values.to_ary().dup()
   end
   def join_instance(prefix, *values)
-    return (((prefix || "null") + ":") + values.dup().join(","))
+    return (((prefix || "null") + ":") + values.to_ary().dup().join(","))
   end
   def self.join(prefix, *values)
-    return (((prefix || "null") + ":") + values.dup().join(","))
+    return (((prefix || "null") + ":") + values.to_ary().dup().join(","))
   end
   def self.forward(prefix, *values)
     return RestShapes.join(prefix, *values)
