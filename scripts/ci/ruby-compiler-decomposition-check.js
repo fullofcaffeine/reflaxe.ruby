@@ -415,7 +415,6 @@ for (const expected of [
   "import reflaxe.ruby.compiler.RubyDynamicMethods;",
   "import reflaxe.ruby.compiler.RubyDynamicMethods.dynamicMethodValueName;",
   "RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
-  "RubyReferenceLowering.iteratorFactory(iteratorExpr)",
   "RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access))",
   "RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType))",
   "import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;",
@@ -550,7 +549,6 @@ for (const expected of [
   "RubyMember(receiver, name)",
   'return path == "self" ? RubyLocal("self") : constant(path);',
   'RubyCall(resolvedOwner(ownerPath), "method", [RubySymbol(rubyName)])',
-  "RubyLambda([], [RubyExprStatement(iteratorExpr)])",
   "public static function knownStaticValue",
   "public static function mathConstant",
 ]) {

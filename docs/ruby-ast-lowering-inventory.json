@@ -1489,24 +1489,6 @@
       "snippet": "case RubyNoop | RubyComment(_) | RubyRawStatement(_):"
     },
     {
-      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileArrayCall::RubyRawExpr::9b7380eb85::1",
-      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
-      "function": "compileArrayCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "compatibility-semantic-boundary",
-      "snippet": "return RubyRawExpr(\"(\" + host.printInlineExpr(target) + \".reverse!; nil)\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileArrayCall::printInlineExpr::9b7380eb85::1",
-      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
-      "function": "compileArrayCall",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "return RubyRawExpr(\"(\" + host.printInlineExpr(target) + \".reverse!; nil)\");"
-    },
-    {
       "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStdStaticCall::RubyRawExpr::e4d8c0c4bd::1",
       "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
       "function": "compileStdStaticCall",
@@ -1570,13 +1552,31 @@
       "snippet": "RubyRawExpr(host.printParam(params, 0)"
     },
     {
-      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::compileStringStaticCall::RubyRawExpr::3e5fee974a::1",
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::lowerArrayMember::RubyRawExpr::481ef6f03d::1",
       "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
-      "function": "compileStringStaticCall",
+      "function": "lowerArrayMember",
       "token": "RubyRawExpr",
       "occurrence": 1,
       "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"(\" + host.printParam(params, 0) + \").chr(Encoding::UTF_8)\");"
+      "snippet": "return RubyRawExpr(\"(\" + operands.print(target) + \".reverse!; nil)\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::lowerStringStatic::RubyRawExpr::b8ed05f653::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "lowerStringStatic",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "compatibility-semantic-boundary",
+      "snippet": "RubyRawExpr(\"(\" + operands.print(params[0]) + \").chr(Encoding::UTF_8)\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::new::printInlineExpr::e62d3b314f::1",
+      "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
+      "function": "new",
+      "token": "printInlineExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "callOperands = {compile: host.compileExpr, print: expr -> host.printInlineExpr(expr)};"
     },
     {
       "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::rubyStringToolsHex::RubyRawExpr::0c72db01cc::1",

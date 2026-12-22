@@ -2406,21 +2406,18 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					if (constant != null) {
 						constant;
 					} else if (isMethodField(field)) {
-						RubyReferenceLowering.staticMethodValue(owner, rubyFieldName(field.name, field.meta, classType));
+						var coreValue = specialCalls.staticMethodValue(classType, field.name, expr.t);
+						coreValue ?? RubyReferenceLowering.staticMethodValue(owner, rubyFieldName(field.name, field.meta, classType));
 					} else {
 						RubyReferenceLowering.member(ownerExpr, rubyFieldName(field.name, field.meta, classType));
 					}
 				}
-			case TField(target, access) if (fieldAccessRawName(access) == "keyValueIterator"
-				&& isArrayReceiverFieldAccess(target, access)):
-				var iteratorExpr = hxrubyCall(RubyRuntimeHelper.KeyValueIterator, [compileExpr(target)]);
-				RubyReferenceLowering.iteratorFactory(iteratorExpr);
 			case TField(target, access) if (dynamicMethodFieldValueName(access) != null):
 				RubyCall(compileExpr(target), dynamicMethodFieldValueName(access), []);
-			case TField(target, access) if (methodFieldValueName(access) != null):
-				compileRubyInstanceMethodValue(target, access, expr.t, expr.pos);
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				RubyPlaceLowering.read(compilePlace(expr), hxrubyCall);
+			case TField(target, access) if (methodFieldValueName(access) != null):
+				compileRubyInstanceMethodValue(target, access, expr.t, expr.pos);
 			case TField(target, access) if (RubyPrivateFields.readNeedsSend(access)):
 				RubyPlaceLowering.read(SendPlace(compileExpr(target), fieldAccessName(access)), hxrubyCall);
 			case TField(target, access):
@@ -2869,6 +2866,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		hxrubyCall: hxrubyCall,
 		markCoreRuntimeUse: markCoreRuntimeUse,
 		allocateSyntheticLocalName: allocateSyntheticLocalName,
+		syntheticBlockParameters: (bases, build) -> RubyLocalNames.syntheticBlockParameters(currentLocalNames(), bases, build),
 		compileRubyBlockNode: compileRubyBlockNode,
 		isStringExpr: isStringExpr,
 		isArrayReceiverFieldAccess: isArrayReceiverFieldAccess,
@@ -4700,8 +4698,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			pos:haxe.macro.Expr.Position):RubyExpr {
 		var effective = RubyCallableHierarchy.resolveAccess(access, pos, functionArgumentTypes(functionType));
 		if (effective == null || !methodValueNeedsCallableAdapter(effective.contract)) {
-			var rubyName = RubySpecialCalls.methodValueName(access) ?? (effective == null ? methodFieldValueName(access) : effective.rubyName);
-			return RubyCall(compileExpr(target), "method", [RubySymbol(rubyName)]);
+			var rubyName = effective == null ? methodFieldValueName(access) : effective.rubyName;
+			return specialCalls.methodValue(target, access, functionType) ?? RubyCall(compileExpr(target), "method", [RubySymbol(rubyName)]);
 		}
 		var receiver = compileExpr(target);
 		return compileRubyMethodValueAdapter(receiver, effective.contract, effective.rubyName, target);

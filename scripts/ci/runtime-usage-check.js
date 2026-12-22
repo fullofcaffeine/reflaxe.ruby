@@ -36,6 +36,9 @@ const allowedHelpers = new Set([
   "math_binary",
   "math_divide",
   "math_remainder",
+  // A lambda method value of a String or Array member keeps its receiver and
+  // member, so Reflect.compareMethods finds two values of one member equal.
+  "method_value",
   "math_fceil",
   "math_ffloor",
   "math_fround",

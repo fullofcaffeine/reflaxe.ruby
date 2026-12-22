@@ -41,11 +41,6 @@ class RubyReferenceLowering {
 		return RubyCall(resolvedOwner(ownerPath), "method", [RubySymbol(rubyName)]);
 	}
 
-	/** Preserves the Haxe function value used for an array key/value iterator. **/
-	public static function iteratorFactory(iteratorExpr:RubyExpr):RubyExpr {
-		return RubyLambda([], [RubyExprStatement(iteratorExpr)]);
-	}
-
 	/** Returns a checked structural form for compiler-owned static values. **/
 	public static function knownStaticValue(typeName:String, fieldName:String):Null<RubyExpr> {
 		var math = mathConstant(typeName, fieldName);

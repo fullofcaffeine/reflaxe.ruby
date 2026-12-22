@@ -2,11 +2,15 @@ package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Expr.Position;
+import haxe.macro.Type;
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.TypedExpr;
+import haxe.macro.TypeTools;
 import reflaxe.ruby.ast.RubyAST.RubyBlock;
 import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyAST.RubyMethodParameter;
+import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
@@ -57,6 +61,9 @@ typedef RubySpecialCallHost = {
 
 	/** Allocates a synthetic local name in the method being lowered. **/
 	var allocateSyntheticLocalName:String->String;
+
+	/** Names the parameters of a compiler-made block or lambda while `build` lowers its body (`RubyLocalNames.syntheticBlockParameters`). **/
+	var syntheticBlockParameters:(bases:Array<String>, build:Array<String>->RubyExpr) -> RubyExpr;
 
 	/** The Ruby block of an inline function argument. **/
 	var compileRubyBlockNode:TypedExpr->RubyBlock;
@@ -155,6 +162,24 @@ private typedef RubySpecialCallEntry = {
 	var keys:Array<RubySpecialCallKey>;
 	var lower:RubySpecialCallSite->Null<RubyExpr>;
 }
+
+/**
+	How a core member lowering (String, Array, `String.fromCharCode`, `Reflect`)
+	reads its operands: the receiver and the arguments. A call lowers its typed
+	expressions through the `RubyCompiler` entry points. A method value passes
+	placeholders instead (see `RubySpecialCalls.methodValue`), so the same
+	lowering builds the body of its lambda.
+**/
+private typedef RubyMemberOperands = {
+	/** The Ruby value of an operand. **/
+	var compile:TypedExpr->RubyExpr;
+
+	/** The printed Ruby of an operand, for a raw Ruby template. **/
+	var print:TypedExpr->String;
+}
+
+/** A lowering of one core member: its receiver (null for a static function), its arguments, and how to read them. **/
+private typedef RubyMemberLowering = (receiver:Null<TypedExpr>, params:Array<TypedExpr>, operands:RubyMemberOperands) -> Null<RubyExpr>;
 
 /**
 	Owns the dispatch of special calls: the Haxe calls that lower to something
@@ -308,8 +333,17 @@ class RubySpecialCalls {
 	final buckets:Map<String, Array<Int>> = [];
 	final unindexed:Array<Int> = [];
 
+	/** The operands of a call: its typed expressions, lowered as `RubyCompiler` lowers them. **/
+	final callOperands:RubyMemberOperands;
+
+	/** The operands of a method value: each placeholder is the Ruby local that it names. **/
+	final localOperands:RubyMemberOperands;
+
 	public function new(host:RubySpecialCallHost, matchers:RubySpecialCallMatchers) {
 		this.host = host;
+		// A raw template of a call prints a lowered operand and embeds the text (`reverse`, `String.fromCharCode`).
+		callOperands = {compile: host.compileExpr, print: expr -> host.printInlineExpr(expr)};
+		localOperands = {compile: expr -> RubyLocal(placeholderName(expr)), print: placeholderName};
 		entries = table(matchers);
 		for (index in 0...entries.length) {
 			for (key in entries[index].keys) {
@@ -522,7 +556,7 @@ class RubySpecialCalls {
 			case ["Std", "parseFloat"]:
 				host.hxrubyCall(RubyRuntimeHelper.ParseFloat, [host.compileExpr(params[0])]);
 			case ["Reflect", name]:
-				compileReflectCall(name, params);
+				compileReflectCall(name, params, callOperands);
 			case ["Sys", "println"]:
 				RubyKernelCallLowering.println(params[0], host.compileRubyStringifyParam(params[0]), host.shadowedKernelNames(), host.isPortable());
 			case ["Sys", "print"]:
@@ -628,50 +662,39 @@ class RubySpecialCalls {
 	}
 
 	/** `Reflect` claims every name: a name without a lowering is `nil`. **/
-	function compileReflectCall(name:String, params:Array<TypedExpr>):RubyExpr {
+	function compileReflectCall(name:String, params:Array<TypedExpr>, operands:RubyMemberOperands):RubyExpr {
+		var param = index -> index < params.length ? operands.compile(params[index]) : RubyNil;
 		return switch name {
 			case "hasField":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectHasField, [host.compileParam(params, 0), host.compileParam(params, 1)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectHasField, [param(0), param(1)]);
 			case "field":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectField, [host.compileParam(params, 0), host.compileParam(params, 1)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectField, [param(0), param(1)]);
 			case "setField":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectSetField, [
-					host.compileParam(params, 0),
-					host.compileParam(params, 1),
-					host.compileParam(params, 2)
-				]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectSetField, [param(0), param(1), param(2)]);
 			case "getProperty":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectGetProperty, [host.compileParam(params, 0), host.compileParam(params, 1)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectGetProperty, [param(0), param(1)]);
 			case "setProperty":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectSetProperty, [
-					host.compileParam(params, 0),
-					host.compileParam(params, 1),
-					host.compileParam(params, 2)
-				]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectSetProperty, [param(0), param(1), param(2)]);
 			case "callMethod":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectCallMethod, [
-					host.compileParam(params, 0),
-					host.compileParam(params, 1),
-					host.compileParam(params, 2)
-				]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectCallMethod, [param(0), param(1), param(2)]);
 			case "fields":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectFields, [host.compileParam(params, 0)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectFields, [param(0)]);
 			case "isFunction":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectIsFunction, [host.compileParam(params, 0)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectIsFunction, [param(0)]);
 			case "compare":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectCompare, [host.compileParam(params, 0), host.compileParam(params, 1)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectCompare, [param(0), param(1)]);
 			case "compareMethods":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectCompareMethods, [host.compileParam(params, 0), host.compileParam(params, 1)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectCompareMethods, [param(0), param(1)]);
 			case "isObject":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectIsObject, [host.compileParam(params, 0)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectIsObject, [param(0)]);
 			case "isEnumValue":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectIsEnumValue, [host.compileParam(params, 0)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectIsEnumValue, [param(0)]);
 			case "deleteField":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectDeleteField, [host.compileParam(params, 0), host.compileParam(params, 1)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectDeleteField, [param(0), param(1)]);
 			case "copy":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectCopy, [host.compileParam(params, 0)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectCopy, [param(0)]);
 			case "makeVarArgs":
-				host.hxrubyCall(RubyRuntimeHelper.ReflectMakeVarArgs, [host.compileParam(params, 0)]);
+				host.hxrubyCall(RubyRuntimeHelper.ReflectMakeVarArgs, [param(0)]);
 			case _:
 				RubyNil;
 		}
@@ -683,68 +706,57 @@ class RubySpecialCalls {
 		it first.
 	**/
 	function compileArrayCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
-		var target:TypedExpr;
-		var name:String;
-		switch (callee.expr) {
+		return switch (callee.expr) {
 			case TField(fieldTarget, access) if (host.isArrayReceiverFieldAccess(fieldTarget, access)):
-				target = fieldTarget;
-				name = fieldAccessRawName(access);
+				lowerArrayMember(fieldAccessRawName(access), fieldTarget, params, callOperands);
 			case _:
-				return null;
+				null;
 		}
+	}
+
+	/** The Haxe `Array` member `name` of `target`, for a call and for the lambda of a method value. **/
+	function lowerArrayMember(name:String, target:TypedExpr, params:Array<TypedExpr>, operands:RubyMemberOperands):Null<RubyExpr> {
 		if (name == "reverse") {
-			return RubyRawExpr("(" + host.printInlineExpr(target) + ".reverse!; nil)");
+			return RubyRawExpr("(" + operands.print(target) + ".reverse!; nil)");
 		}
 		if (ARRAY_METHODS.indexOf(name) == -1) {
 			return null;
 		}
-		var receiver = host.compileExpr(target);
+		var receiver = operands.compile(target);
+		var param = index -> index < params.length ? operands.compile(params[index]) : RubyNil;
 		return switch (name) {
 			case "concat":
-				RubyBinary("+", receiver, host.compileParam(params, 0));
+				RubyBinary("+", receiver, param(0));
 			case "join": host.isPortable() || !RubyStringConcatSemantics.joinKeepsRubyText(target) ? host.hxrubyCall(RubyRuntimeHelper.ArrayJoin,
-					[receiver, host.compileParam(params, 0)]) : RubyCall(receiver, "join", [host.compileParam(params, 0)]);
+					[receiver, param(0)]) : RubyCall(receiver, "join", [param(0)]);
 			case "push":
-				RubyCall(RubyCall(receiver, "push", [host.compileParam(params, 0)]), "length", []);
+				RubyCall(RubyCall(receiver, "push", [param(0)]), "length", []);
 			case "slice":
-				host.hxrubyCall(RubyRuntimeHelper.ArraySlice, [
-					receiver,
-					host.compileParam(params, 0),
-					params.length > 1 ? host.compileExpr(params[1]) : RubyNil
-				]);
+				host.hxrubyCall(RubyRuntimeHelper.ArraySlice, [receiver, param(0), param(1)]);
 			case "sort":
-				host.hxrubyCall(RubyRuntimeHelper.ArraySort, [receiver, host.compileParam(params, 0)]);
+				host.hxrubyCall(RubyRuntimeHelper.ArraySort, [receiver, param(0)]);
 			case "splice":
-				host.hxrubyCall(RubyRuntimeHelper.ArraySplice, [receiver, host.compileParam(params, 0), host.compileParam(params, 1)]);
+				host.hxrubyCall(RubyRuntimeHelper.ArraySplice, [receiver, param(0), param(1)]);
 			case "toString":
 				host.hxrubyCall(RubyRuntimeHelper.Stringify, [receiver]);
 			case "insert":
-				host.hxrubyCall(RubyRuntimeHelper.ArrayInsert, [receiver, host.compileParam(params, 0), host.compileParam(params, 1)]);
+				host.hxrubyCall(RubyRuntimeHelper.ArrayInsert, [receiver, param(0), param(1)]);
 			case "remove":
-				host.hxrubyCall(RubyRuntimeHelper.ArrayRemove,
-					RubyEqualityLowering.searchArguments(target, params[0], [receiver, host.compileParam(params, 0)]));
+				host.hxrubyCall(RubyRuntimeHelper.ArrayRemove, RubyEqualityLowering.searchArguments(target, params[0], [receiver, param(0)]));
 			case "contains":
-				RubyEqualityLowering.contains(target, params[0], receiver, host.compileParam(params, 0), host.markCoreRuntimeUse);
+				RubyEqualityLowering.contains(target, params[0], receiver, param(0), host.markCoreRuntimeUse);
 			case "indexOf":
-				host.hxrubyCall(RubyRuntimeHelper.ArrayIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [
-					receiver,
-					host.compileParam(params, 0),
-					params.length > 1 ? host.compileExpr(params[1]) : RubyNil
-				]));
+				host.hxrubyCall(RubyRuntimeHelper.ArrayIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [receiver, param(0), param(1)]));
 			case "lastIndexOf":
-				host.hxrubyCall(RubyRuntimeHelper.ArrayLastIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [
-					receiver,
-					host.compileParam(params, 0),
-					params.length > 1 ? host.compileExpr(params[1]) : RubyNil
-				]));
+				host.hxrubyCall(RubyRuntimeHelper.ArrayLastIndexOf, RubyEqualityLowering.searchArguments(target, params[0], [receiver, param(0), param(1)]));
 			case "copy":
 				RubyCall(receiver, "dup", []);
 			case "map":
-				compileNativeArrayTransform(receiver, "map", params[0]);
+				compileNativeArrayTransform(receiver, "map", params[0], operands);
 			case "filter":
-				compileNativeArrayTransform(receiver, "select", params[0]);
+				compileNativeArrayTransform(receiver, "select", params[0], operands);
 			case "resize":
-				host.hxrubyCall(RubyRuntimeHelper.ArrayResize, [receiver, host.compileParam(params, 0)]);
+				host.hxrubyCall(RubyRuntimeHelper.ArrayResize, [receiver, param(0)]);
 			case "keyValueIterator":
 				host.hxrubyCall(RubyRuntimeHelper.KeyValueIterator, [receiver]);
 			case _:
@@ -762,77 +774,60 @@ class RubySpecialCalls {
 		Ruby lambdas passed with `&`; otherwise Ruby's block-local `return` rules
 		could incorrectly exit the enclosing generated method.
 	**/
-	function compileNativeArrayTransform(receiver:RubyExpr, method:String, callback:TypedExpr):RubyExpr {
+	function compileNativeArrayTransform(receiver:RubyExpr, method:String, callback:TypedExpr, operands:RubyMemberOperands):RubyExpr {
 		if (callback.expr.match(TFunction(_)) && !RubyBlockSemantics.inlineFunctionNeedsLambda(callback)) {
 			return RubyCallableCall(receiver, method, [], host.compileRubyBlockNode(callback));
 		}
-		return RubyCallableCall(receiver, method, [RubyBlockPassArgument(host.compileExpr(callback))]);
+		return RubyCallableCall(receiver, method, [RubyBlockPassArgument(operands.compile(callback))]);
 	}
 
 	function compileStringCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
 			// A character read in a loop that `RubyStringLoopLowering` lowers is its block parameter.
 			case TField(target, access) if (host.isStringExpr(target) || isStringFieldAccess(access)):
-				RubyStringLoopLowering.read(fieldAccessRawName(access), target, params) ?? switch (fieldAccessRawName(access)) {
-					case "substr" if (params.length == 1):
-						host.hxrubyCall(RubyRuntimeHelper.StringSubstr, [host.compileExpr(target), host.compileParam(params, 0)]);
-					case "substr" if (params.length == 2):
-						host.hxrubyCall(RubyRuntimeHelper.StringSubstr, [
-							host.compileExpr(target),
-							host.compileParam(params, 0),
-							host.compileParam(params, 1)
-						]);
-					case "charAt" if (params.length == 1):
-						host.hxrubyCall(RubyRuntimeHelper.StringCharAt, [host.compileExpr(target), host.compileParam(params, 0)]);
-					case "charCodeAt" if (params.length == 1):
-						host.hxrubyCall(RubyRuntimeHelper.StringCharCodeAt, [host.compileExpr(target), host.compileParam(params, 0)]);
-					case "indexOf" if (params.length == 1):
-						host.hxrubyCall(RubyRuntimeHelper.StringIndexOf, [host.compileExpr(target), host.compileParam(params, 0)]);
-					case "indexOf" if (params.length == 2):
-						host.hxrubyCall(RubyRuntimeHelper.StringIndexOf, [
-							host.compileExpr(target),
-							host.compileParam(params, 0),
-							host.compileParam(params, 1)
-						]);
-					case "lastIndexOf" if (params.length == 1):
-						host.hxrubyCall(RubyRuntimeHelper.StringLastIndexOf, [host.compileExpr(target), host.compileParam(params, 0)]);
-					case "lastIndexOf" if (params.length == 2):
-						host.hxrubyCall(RubyRuntimeHelper.StringLastIndexOf, [
-							host.compileExpr(target),
-							host.compileParam(params, 0),
-							host.compileParam(params, 1)
-						]);
-					case "split" if (params.length == 1):
-						host.hxrubyCall(RubyRuntimeHelper.StringSplit, [host.compileExpr(target), host.compileParam(params, 0)]);
-					case "substring" if (params.length == 1):
-						host.hxrubyCall(RubyRuntimeHelper.StringSubstring, [host.compileExpr(target), host.compileParam(params, 0)]);
-					case "substring" if (params.length == 2):
-						host.hxrubyCall(RubyRuntimeHelper.StringSubstring, [
-							host.compileExpr(target),
-							host.compileParam(params, 0),
-							host.compileParam(params, 1)
-						]);
-					case "toUpperCase" if (params.length == 0):
-						RubyCall(host.compileExpr(target), "upcase", []);
-					case "toLowerCase" if (params.length == 0):
-						RubyCall(host.compileExpr(target), "downcase", []);
-					case "toString" if (params.length == 0):
-						RubyCall(host.compileExpr(target), STRING_TO_STRING, []);
-					case _:
-						null;
-				}
+				RubyStringLoopLowering.read(fieldAccessRawName(access), target,
+					params) ?? lowerStringMember(fieldAccessRawName(access), target, params, callOperands);
 			case _:
 				null;
 		}
 	}
 
-	function compileStringStaticCall(info:RubyStaticCallInfo, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (info.owner != "String") {
-			return null;
+	/**
+		The Haxe `String` member `name` of `target`, for a call and for the lambda
+		of a method value. The text helpers take the receiver and then the
+		arguments of the call, an optional one included when it is given.
+	**/
+	function lowerStringMember(name:String, target:TypedExpr, params:Array<TypedExpr>, operands:RubyMemberOperands):Null<RubyExpr> {
+		var helper = switch [name, params.length] {
+			case ["substr", 1 | 2]: RubyRuntimeHelper.StringSubstr;
+			case ["charAt", 1]: RubyRuntimeHelper.StringCharAt;
+			case ["charCodeAt", 1]: RubyRuntimeHelper.StringCharCodeAt;
+			case ["indexOf", 1 | 2]: RubyRuntimeHelper.StringIndexOf;
+			case ["lastIndexOf", 1 | 2]: RubyRuntimeHelper.StringLastIndexOf;
+			case ["split", 1]: RubyRuntimeHelper.StringSplit;
+			case ["substring", 1 | 2]: RubyRuntimeHelper.StringSubstring;
+			case _: null;
 		}
-		return switch info.name {
+		if (helper != null) {
+			return host.hxrubyCall(helper, [operands.compile(target)].concat([for (param in params) operands.compile(param)]));
+		}
+		var method = switch [name, params.length] {
+			case ["toUpperCase", 0]: "upcase";
+			case ["toLowerCase", 0]: "downcase";
+			case ["toString", 0]: STRING_TO_STRING;
+			case _: null;
+		}
+		return method == null ? null : RubyCall(operands.compile(target), method, []);
+	}
+
+	function compileStringStaticCall(info:RubyStaticCallInfo, params:Array<TypedExpr>):Null<RubyExpr> {
+		return info.owner == "String" ? lowerStringStatic(info.name, params, callOperands) : null;
+	}
+
+	function lowerStringStatic(name:String, params:Array<TypedExpr>, operands:RubyMemberOperands):Null<RubyExpr> {
+		return switch name {
 			case "fromCharCode" if (params.length == 1):
-				RubyRawExpr("(" + host.printParam(params, 0) + ").chr(Encoding::UTF_8)");
+				RubyRawExpr("(" + operands.print(params[0]) + ").chr(Encoding::UTF_8)");
 			case _:
 				null;
 		}
@@ -850,31 +845,193 @@ class RubySpecialCalls {
 	**/
 	static inline final STRING_TO_STRING = "to_str";
 
+	/** The receiver placeholder of the lowering that `methodValue` reads to choose a shape. It is never printed. **/
+	static inline final RECEIVER_PROBE = "receiver";
+
+	/** The parameter placeholders of that lowering, `argument0` and on. **/
+	static inline final PARAMETER_PROBE = "argument";
+
 	/**
-		The Ruby name of a method value that the String lowering renames, or null
-		for every other member. `s.toString` is `s.method(:to_str)`, so its call
-		gives what the call `s.toString()` gives. A method value of an untyped
-		receiver keeps the reflective lowering.
+		The method value of a String or Array member that this table lowers, such
+		as `s.charAt` or `a.push`, or null for every other member (`a.pop` stays
+		`a.method(:pop)`).
+
+		Haxe binds the receiver when the value is taken, and calling the value
+		does what calling the member does. The value is therefore built from the
+		lowering of the call, with a placeholder for the receiver and one for each
+		parameter:
+
+		- When the lowering calls one Ruby method on the receiver with each
+		  parameter in order, and no parameter is optional, the value is that
+		  method bound to the receiver: `s.toUpperCase` is `s.method(:upcase)`,
+		  `s.toString` is `s.method(:to_str)`, `a.copy` is `a.method(:dup)`, and
+		  `a.contains` on an `Array<Int>` is `a.method(:include?)`. Ruby binds the
+		  receiver when the value is taken, and raises there for nil.
+		- Otherwise the value is a lambda around the lowering, made in a block
+		  that receives the receiver: `s.charAt` is
+		  `s.then { |string| HXRuby.method_value(string, :charAt, ->(index) { HXRuby.string_char_at(string, index) }) }`.
+		  The receiver is evaluated once, when the value is taken, and the block
+		  parameter is a new binding each time the block runs, so a later
+		  assignment to `s`, or the next turn of a loop, does not change a value
+		  already taken. `HXRuby.method_value` keeps the receiver and the member
+		  on the lambda, so `compareMethods` of `Reflect` finds two values of one
+		  member of one receiver equal, as Haxe and a Ruby Method do. On a null
+		  receiver, calling the value does what the call does on null: an Array
+		  lowering raises, and a text helper reads nil as empty text.
+
+		An optional parameter of the lambda defaults to nil: each lowering here
+		gives the same result for an omitted optional argument and for nil, as
+		the helpers in `runtime/hxruby/core.rb` do.
+
+		`iterator` is not in the table, because `RubyCompiler` lowers every
+		`x.iterator()` call to `HXRuby.iterator(x)`; the method value of an Array
+		calls the same helper.
 	**/
-	public static function methodValueName(access:FieldAccess):Null<String> {
-		return switch (access) {
-			case FClosure(owner, fieldRef) if (owner != null && fieldRef.get().name == "toString"):
-				var classType = owner.c.get();
-				fullTypeName(classType.pack, classType.name) == "String" ? STRING_TO_STRING : null;
+	public function methodValue(target:TypedExpr, access:FieldAccess, functionType:Type):Null<RubyExpr> {
+		var name = fieldAccessRawName(access);
+		var isString = host.isStringExpr(target) || isStringFieldAccess(access);
+		var lower:Null<RubyMemberLowering> = null;
+		if (isString && STRING_METHODS.contains(name)) {
+			lower = (receiver, params, operands) -> lowerStringMember(name, receiver, params, operands);
+		} else if (!isString && name == "iterator" && host.isArrayReceiverFieldAccess(target, access)) {
+			lower = (receiver, _, operands) -> host.hxrubyCall(RubyRuntimeHelper.Iterator, [operands.compile(receiver)]);
+		} else if (!isString && host.isArrayReceiverFieldAccess(target, access)) {
+			lower = (receiver, params, operands) -> lowerArrayMember(name, receiver, params, operands);
+		}
+		var args = functionArguments(functionType);
+		if (lower == null || args == null) {
+			return null;
+		}
+		var probe = lower(placeholder(RECEIVER_PROBE, target), placeholders([for (index in 0...args.length) PARAMETER_PROBE + index], args, target),
+			localOperands);
+		if (probe == null) {
+			return null;
+		}
+		var rubyMethod = boundRubyMethod(probe, args);
+		if (rubyMethod != null) {
+			return RubyCall(host.compileExpr(target), "method", [RubySymbol(rubyMethod)]);
+		}
+		var receiver = host.compileExpr(target);
+		return host.syntheticBlockParameters([isString ? "string" : "array"].concat([for (arg in args) parameterBase(arg)]), names -> {
+			var parameterNames = names.slice(1);
+			var body = lower(placeholder(names[0], target), placeholders(parameterNames, args, target), localOperands);
+			var value = host.hxrubyCall(RubyRuntimeHelper.MethodValue, [RubyLocal(names[0]), RubySymbol(name), lambda(parameterNames, args, body)]);
+			RubyCallableCall(receiver, "then", [], {args: [names[0]], body: [RubyExprStatement(value)]});
+		});
+	}
+
+	/**
+		The method value of a static function that this table lowers and whose
+		owner has no Ruby class to take it from, or null. `String` is Ruby's own
+		String, which has no `fromCharCode`, and `Reflect` is `@:rubyNoEmit`. The
+		value is a lambda around the lowering of the call, kept by
+		`HXRuby.method_value` under its full name with no receiver:
+		`String.fromCharCode` is
+		`HXRuby.method_value(nil, :"String.fromCharCode", ->(code) { (code).chr(Encoding::UTF_8) })`.
+		`Std`, `Sys`, and `StringTools` are std classes whose methods hold the
+		same lowerings, so `Std.string` stays `Std.method(:string)`.
+	**/
+	public function staticMethodValue(owner:ClassType, name:String, functionType:Type):Null<RubyExpr> {
+		var lower:Null<RubyMemberLowering> = switch (fullTypeName(owner.pack, owner.name)) {
+			case "String": (_, params, operands) -> lowerStringStatic(name, params, operands);
+			case "Reflect": (_, params, operands) -> compileReflectCall(name, params, operands);
+			case _: null;
+		}
+		var args = functionArguments(functionType);
+		if (lower == null
+			|| args == null
+			|| lower(null, placeholders([for (index in 0...args.length) PARAMETER_PROBE + index], args, null), localOperands) == null) {
+			return null;
+		}
+		var member = fullTypeName(owner.pack, owner.name) + "." + name;
+		return host.syntheticBlockParameters([for (arg in args) parameterBase(arg)], names -> host.hxrubyCall(RubyRuntimeHelper.MethodValue, [
+			RubyNil,
+			RubySymbol(member),
+			lambda(names, args, lower(null, placeholders(names, args, null), localOperands))
+		]));
+	}
+
+	static function functionArguments(functionType:Type):Null<Array<{name:String, opt:Bool, t:Type}>> {
+		return switch (TypeTools.follow(functionType)) {
+			case TFun(args, _): args;
+			case _: null;
+		}
+	}
+
+	/** The Ruby base name of a lambda parameter: the Haxe parameter name, or `value` for an unnamed one. **/
+	static function parameterBase(arg:{name:String, opt:Bool, t:Type}):String {
+		return arg.name == "" ? "value" : arg.name;
+	}
+
+	/**
+		A placeholder operand that names the Ruby local `name`. It has the static
+		type of the operand it stands for, so a lowering that reads that type
+		(the equality of `indexOf`, the Ruby `join` of `ruby_first`) decides as
+		it does for a call. `localOperands` reads it as the local.
+	**/
+	static function placeholder(name:String, typed:TypedExpr):TypedExpr {
+		return {expr: TIdent(name), t: typed.t, pos: typed.pos};
+	}
+
+	static function placeholders(names:Array<String>, args:Array<{name:String, opt:Bool, t:Type}>, context:Null<TypedExpr>):Array<TypedExpr> {
+		var pos = context == null ? haxe.macro.Context.currentPos() : context.pos;
+		return [
+			for (index in 0...names.length)
+				{expr: TIdent(names[index]), t: args[index].t, pos: pos}
+		];
+	}
+
+	/** The local that a placeholder names. Only `methodValue` and `staticMethodValue` read operands this way, and each operand there is a placeholder. **/
+	static function placeholderName(expr:TypedExpr):String {
+		return switch (expr.expr) {
+			case TIdent(name): name;
+			case _: haxe.macro.Context.error("Internal Ruby method-value lowering error: an operand is not a placeholder.", expr.pos);
+		}
+	}
+
+	/** The Ruby method that `probe` calls on the receiver placeholder with each parameter placeholder in order, or null. **/
+	static function boundRubyMethod(probe:RubyExpr, args:Array<{name:String, opt:Bool, t:Type}>):Null<String> {
+		return switch (probe) {
+			case RubyCall(RubyLocal(RECEIVER_PROBE), method, callArgs) if (callArgs.length == args.length && !Lambda.exists(args, arg -> arg.opt)):
+				for (index in 0...callArgs.length) {
+					if (!isLocalNamed(callArgs[index], PARAMETER_PROBE + index)) {
+						return null;
+					}
+				}
+				method;
 			case _:
 				null;
 		}
 	}
 
-	/** A member of the String class, as in a `Null<String>` receiver. An untyped receiver is not one: its value decides at run time. **/
-	static function isStringFieldAccess(access:FieldAccess):Bool {
-		return switch (access) {
-			case FInstance(classRef, _, _):
-				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) == "String";
-			case _:
-				false;
+	static function isLocalNamed(expr:RubyExpr, name:String):Bool {
+		return switch (expr) {
+			case RubyLocal(local): local == name;
+			case _: false;
 		}
+	}
+
+	static function lambda(names:Array<String>, args:Array<{name:String, opt:Bool, t:Type}>, body:RubyExpr):RubyExpr {
+		var parameters:Array<RubyMethodParameter> = [
+			for (index in 0...names.length)
+				args[index].opt ? RubyOptionalParameter(names[index], RubyNil) : RubyRequiredParameter(names[index])
+		];
+		var statements:Array<RubyStatement> = [RubyExprStatement(body)];
+		return RubyCallableLambda(parameters, statements);
+	}
+
+	/**
+		A member of the String class, as in a `Null<String>` receiver, called or
+		taken as a method value. An untyped receiver is not one: its value decides
+		at run time.
+	**/
+	static function isStringFieldAccess(access:FieldAccess):Bool {
+		var owner = switch (access) {
+			case FInstance(classRef, _, _): classRef.get();
+			case FClosure(closureOwner, _) if (closureOwner != null): closureOwner.c.get();
+			case _: null;
+		}
+		return owner != null && fullTypeName(owner.pack, owner.name) == "String";
 	}
 }
 #end
