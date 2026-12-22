@@ -1677,8 +1677,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body = rubyExtensionLines(classType.meta, classType).concat(RailsMailerLifecycle.lines(classType, varFields));
 		var lateInits = railsArtifactLateInits(classType);
-		body = body.concat(RailsActionVisibility.memberLines(
-			varFields.filter(field -> !RailsMailerLifecycle.isLifecycleField(field) && !hasMeta(field.field.meta, ":rubyExternStub")),
+		body = body.concat(RailsActionVisibility.memberLines(varFields.filter(field -> !RailsMailerLifecycle.isLifecycleField(field)
+			&& !hasMeta(field.field.meta, ":rubyExternStub")),
 			field -> compileVarField(field, lateInits), renderStatements, RailsReservedMethodNames.mailerMethods(classType, funcFields),
 			field -> renderStatements([compileMethod(field, classType)]), () -> railsArtifactLateInitLines(classType, lateInits)));
 		if (body.length == 0) {
