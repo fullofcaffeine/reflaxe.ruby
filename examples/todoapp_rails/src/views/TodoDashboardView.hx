@@ -7,7 +7,6 @@ import rails.action_view.Slot;
 import rails.action_view.Template;
 import routes.Routes;
 import shared.TodoHooks;
-import views.TodoCardView.TodoCardLocals;
 
 typedef TodoDashboardLocals = {
 	var todos:Array<Todo>;
@@ -17,12 +16,11 @@ typedef TodoDashboardLocals = {
 //
 // Demonstrates: RailsHx component composition with captured child content, route
 // helper links, typed locals, mixed route ownership, and nested typed partials.
-// Type safety: `RailsComponent.of(...)` does not read the view's locals type, so
-// the `RailsComponent<TodoCardLocals>` ascription is what checks the component
-// locals. `Slot.content()` supplies the captured child slot.
-// `Template.of(TodoSummaryView)` carries the locals type of the summary partial
-// and needs no ascription. Both Haxe-owned and Rails-owned route helpers are
-// regular typed `Routes.*` methods.
+// Type safety: `RailsComponent.of(TodoCardView, ...)` and
+// `Template.of(TodoSummaryView)` carry the locals type of their view, so the
+// locals objects below are checked without an ascription. `Slot.content()`
+// supplies the captured child slot. Both Haxe-owned and Rails-owned route
+// helpers are regular typed `Routes.*` methods.
 // IntelliSense: editors should complete `Routes`, `Template.of`, `Slot`, and
 // `locals.todos` as `Array<Todo>`.
 // Ruby/Rails output: Rails-native `link_to` and `render partial:` calls, not a
@@ -35,7 +33,7 @@ class TodoDashboardView {
 		// `legacy_health_path` is not authored in AppRoutes.hx; it comes from
 		// the Rails-owned route snippet under rails/config and is surfaced to
 		// Haxe by the generated `Routes.legacyHealthPath()` extern.
-		return <component component=${(RailsComponent.of(TodoCardView, TodoHooks.componentBodySlot) : RailsComponent<TodoCardLocals>)} locals=${{
+		return <component component=${RailsComponent.of(TodoCardView, TodoHooks.componentBodySlot)} locals=${{
 			eyebrow: "Composed typed component",
 			title: "One typed component, reused by Rails.",
 			body: Slot.content()

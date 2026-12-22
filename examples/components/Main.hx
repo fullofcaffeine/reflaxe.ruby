@@ -6,12 +6,12 @@ import views.ComponentShellView;
 // Demonstrates: `views/ComponentShellView.hx` renders
 // `views/ComponentCardView.hx` through `<component>`. The child markup is
 // captured and passed as the `body` local.
-// Mistake prevented: a component call that omits a local or passes the wrong
-// type.
+// Mistake prevented: a component call that omits or misspells a local.
 // In plain Rails (general knowledge): `render partial:` with a missing local
 // raises when the partial renders.
 // Try it: in `ComponentShellView`, delete the `title:` line
-// -> Object requires field title
+// -> [RHX2009] Component.of(ComponentCardView) locals do not match the
+//    Component<TLocals> contract. Missing: title.
 // Try it: in `ComponentShellView`, replace `Slot.content()` with `"text"`
 // -> Warning : (WDeprecated) A String is not a Slot (an error with
 //    -D reflaxe_ruby_strict_slots)

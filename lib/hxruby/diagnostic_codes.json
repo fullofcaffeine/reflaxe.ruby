@@ -137,7 +137,7 @@
       "code": "RHX2009",
       "name": "template-locals-mismatch",
       "origin": "compiler",
-      "summary": "The locals of a render do not match the Template<TLocals> contract of the view. The message names the missing and the undeclared locals."
+      "summary": "The locals of a render do not match the Template<TLocals> or Component<TLocals> contract of the view. The message names the missing and the undeclared locals. For a Component.of call it is an error only when the view always reads a missing local, and otherwise a warning; -D reflaxe_ruby_strict_component_locals makes it an error."
     },
     {
       "code": "RHX2010",

@@ -314,6 +314,115 @@ if (strictComponentSlot.status === 0
   fail("-D reflaxe_ruby_strict_slots should reject a <component> slot local other than Slot.content().");
 }
 
+// `Component.of(View, slot)` carries the locals type of the view, so a
+// <component> call needs no ascription (haxe_ruby-5ef1.51). A missing local
+// that the view always reads is an error, because Rails raises NameError.
+// Rails can render the other mismatches and earlier 1.x releases accepted
+// them, so they are warnings with unchanged ERB, and errors under
+// -D reflaxe_ruby_strict_component_locals. A snapshot cannot own diagnostics.
+const componentOf = 'RailsComponent.of(ComponentCardView, "body")';
+const sometimesOf = 'RailsComponent.of(SometimesView, "body")';
+const correctLocals = 'title: "Card", tone: "warm", body: Slot.content()';
+const correctErb = 'locals: {title: "Card", tone: "warm", body: railshx_component_body}';
+const localsMismatch = (view, rest) => new RegExp(`\\[RHX2009\\] Component\\.of\\(${view}\\) locals do not match the Component<TLocals> contract\\. ${rest}`);
+const localsCases = [
+  { name: "Inferred", component: componentOf, locals: correctLocals, erb: correctErb },
+  // Compatibility: the form that earlier releases needed.
+  { name: "Ascribed", component: `(${componentOf} : RailsComponent<ComponentCardLocals>)`, locals: correctLocals, erb: correctErb },
+  { name: "HelperCall", component: componentOf, locals: correctLocals, erb: correctErb, helper: true },
+  // The inferred type reaches the values: `[]` and an enum shorthand need it.
+  {
+    name: "Contextual",
+    component: 'RailsComponent.of(ContextualView, "body")',
+    locals: "tone: Warm, tags: [], body: Slot.content()",
+    erb: 'locals: {tone: "warm", tags: [], body: railshx_component_body}',
+  },
+  // A raw ERB view has no contract to read.
+  { name: "RawErb", component: 'RailsComponent.of(RawCardView, "body")', locals: "anything: 1, body: Slot.content()", erb: "locals: {anything: 1, body: railshx_component_body}" },
+  { name: "DynamicOptOut", component: `(${componentOf} : RailsComponent<Dynamic>)`, locals: "titel: 1, body: Slot.content()", erb: "locals: {titel: 1, body: railshx_component_body}" },
+  {
+    name: "Misspelled",
+    component: componentOf,
+    locals: 'titel: "Card", tone: "warm", body: Slot.content()',
+    error: localsMismatch("ComponentCardView", "Missing: title\\. Not declared by the template: titel\\."),
+  },
+  // `tone` is read only through the view-local helper `cardClass(locals.tone)`.
+  { name: "Missing", component: componentOf, locals: 'title: "Card", body: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
+  { name: "MissingInHelperCall", component: componentOf, locals: 'title: "Card", body: Slot.content()', helper: true, error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
+  { name: "WrongSlotName", component: 'RailsComponent.of(ComponentCardView, "content")', locals: 'title: "Card", tone: "warm", content: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: body\\.") },
+  { name: "SubsetAscription", component: `(${componentOf} : RailsComponent<{title:String, body:Slot}>)`, locals: 'title: "Card", body: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
+  { name: "MissingCondition", component: sometimesOf, locals: 'href: "/", unread: "", body: Slot.content()', error: localsMismatch("SometimesView", "Missing: linked\\.") },
+  {
+    name: "Undeclared",
+    component: componentOf,
+    locals: `note: "extra", ${correctLocals}`,
+    warning: localsMismatch("ComponentCardView", "Not declared by the template: note\\."),
+    erb: correctErb.replace("{", '{note: "extra", '),
+  },
+  {
+    name: "WrongType",
+    component: componentOf,
+    locals: 'title: 42, tone: "warm", body: Slot.content()',
+    warning: localsMismatch("ComponentCardView", "A local has the wrong type\\."),
+    erb: correctErb.replace('"Card"', "42"),
+  },
+  {
+    name: "MissingBranchLocal",
+    component: sometimesOf,
+    locals: 'linked: false, unread: "", body: Slot.content()',
+    warning: localsMismatch("SometimesView", "Missing: href\\."),
+    erb: 'locals: {linked: false, unread: "", body: railshx_component_body}',
+  },
+  {
+    name: "MissingUnreadLocal",
+    component: sometimesOf,
+    locals: 'linked: false, href: "/", body: Slot.content()',
+    warning: localsMismatch("SometimesView", "Missing: unread\\."),
+    erb: 'locals: {linked: false, href: "/", body: railshx_component_body}',
+  },
+  {
+    name: "SupersetAscription",
+    component: `(${componentOf} : RailsComponent<{title:String, tone:String, body:Slot, note:String}>)`,
+    locals: `note: "extra", ${correctLocals}`,
+    warning: localsMismatch("ComponentCardView", "Not declared by the template: note\\."),
+    erb: correctErb.replace("{", '{note: "extra", '),
+  },
+];
+writeLocalsFixtures(localsCases);
+const localsOutputDir = join(root, "test", ".generated", "components_locals_out");
+for (const fixture of localsCases) {
+  rmSync(localsOutputDir, { force: true, recursive: true });
+  const compile = (defines) => {
+    const result = compileComponents(localsOutputDir, { classPath: invalidSourceDir, main: `${fixture.name}LocalsMain`, defines, allowFailure: true });
+    return { ...result, output: result.stdout + result.stderr };
+  };
+  const reject = (result, message) => {
+    process.stdout.write(result.output);
+    fail(`Component.of locals, ${fixture.name}: ${message}`);
+  };
+  const result = compile([]);
+  if (fixture.error) {
+    if (result.status === 0 || !fixture.error.test(result.output) || /Warning/.test(result.output)) {
+      reject(result, "expected an RHX2009 error.");
+    }
+    continue;
+  }
+  if (result.status !== 0 || (fixture.warning ? !fixture.warning.test(result.output) : /Warning/.test(result.output))) {
+    reject(result, fixture.warning ? "expected an RHX2009 warning." : "expected a compile without a warning.");
+  }
+  const erb = readFileSync(join(localsOutputDir, "app", "views", "components", `${fixture.name.toLowerCase()}_locals.html.erb`), "utf8");
+  if (!erb.includes(fixture.erb)) {
+    process.stdout.write(erb);
+    fail(`Component.of locals, ${fixture.name}: the generated ERB should pass ${fixture.erb}`);
+  }
+  if (fixture.warning) {
+    const strict = compile(["reflaxe_ruby_strict_component_locals"]);
+    if (strict.status === 0 || !fixture.warning.test(strict.output)) {
+      reject(strict, "-D reflaxe_ruby_strict_component_locals should make the warning an error.");
+    }
+  }
+}
+
 console.log("[components] OK");
 
 function compileComponents(targetDir, options = {}) {
@@ -341,6 +450,57 @@ function compileComponents(targetDir, options = {}) {
     options.main ?? "Main",
   ];
   return run("haxe", args, { allowFailure: options.allowFailure });
+}
+
+function writeLocalsFixtures(fixtures) {
+  writeFileSync(join(invalidSourceDir, "views", "LocalsTargets.hx"), [
+    "package views;",
+    "import rails.action_view.HtmlNode;",
+    "import rails.action_view.Slot;",
+    "enum abstract Tone(String) to String { var Warm = \"warm\"; }",
+    "typedef ContextualLocals = {tone:Tone, tags:Array<String>, body:Slot};",
+    '@:railsTemplate("components/_contextual") @:railsTemplateAst("render")',
+    "class ContextualView {",
+    "\tpublic static function render(locals:ContextualLocals):HtmlNode {",
+    "\t\treturn <p class=${locals.tone}>${locals.tags.join(\" \")}${locals.body}</p>;",
+    "\t}",
+    "}",
+    "typedef SometimesLocals = {linked:Bool, href:String, unread:String, body:Slot};",
+    '@:railsTemplate("components/_sometimes") @:railsTemplateAst("render")',
+    "class SometimesView {",
+    "\tpublic static function render(locals:SometimesLocals):HtmlNode {",
+    "\t\treturn <div><if ${locals.linked}><p>${locals.href}</p></if>${locals.body}</div>;",
+    "\t}",
+    "}",
+    '@:railsTemplate("components/_raw_card") @:railsAllowRawErb',
+    "class RawCardView {",
+    "\tpublic static var body:String = \"<p><%= body %></p>\";",
+    "}",
+    "",
+  ].join("\n"));
+  for (const { name, component, locals, helper } of fixtures) {
+    const main = `${name}LocalsMain`;
+    const view = `${name}LocalsView`;
+    writeFileSync(join(invalidSourceDir, `${main}.hx`), `import views.${view};\nclass ${main} { static function main():Void {} }\n`);
+    writeFileSync(join(invalidSourceDir, "views", `${view}.hx`), [
+      "package views;",
+      "import rails.action_view.Component as RailsComponent;",
+      "import rails.action_view.H;",
+      "import rails.action_view.HtmlNode;",
+      "import rails.action_view.Slot;",
+      "import views.ComponentCardView;",
+      "import views.LocalsTargets;",
+      `@:railsTemplate("components/${name.toLowerCase()}_locals") @:railsTemplateAst("render")`,
+      `class ${view} {`,
+      "\tpublic static function render():HtmlNode {",
+      helper
+        ? `\t\treturn H.componentRef(${component}, {${locals}}, [H.text("Children")]);`
+        : `\t\treturn <component component=\${${component}} locals=\${{${locals}}}>Children</component>;`,
+      "\t}",
+      "}",
+      "",
+    ].join("\n"));
+  }
 }
 
 function writeInvalidFixtures() {

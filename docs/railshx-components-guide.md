@@ -66,7 +66,7 @@ class CardSlots {
 @:railsTemplateAst("render")
 class CardShellView {
 	public static function render():HtmlNode {
-		return <component component=${(RailsComponent.of(CardView, CardSlots.body) : RailsComponent<CardLocals>)} locals=${{
+		return <component component=${RailsComponent.of(CardView, CardSlots.body)} locals=${{
 			title: "Typed component",
 			body: Slot.content()
 		}}>
@@ -89,8 +89,9 @@ This lowers to Rails-native ERB:
 
 - `RailsComponent.of(CardView, ...)` checks that `CardView` exists and has
   `@:railsTemplate("...")`.
-- The cast to `RailsComponent<CardLocals>` makes the `locals={{...}}` object
-  type-check against the component locals contract.
+- `RailsComponent.of(CardView, ...)` has the type `Component<CardLocals>`, so
+  the `locals={{...}}` object is checked against the view without an
+  ascription. See [Locals Checks](#locals-checks).
 - `Slot.content()` may only be used as the matching component slot local.
 - `Slot` is opaque. Earlier releases declared it over `Dynamic`, so any value
   compiled in a slot local, and in a `<component>` call the compiler passed the
@@ -112,6 +113,38 @@ This lowers to Rails-native ERB:
   `"content"` without changing the locals contract fails during Haxe compile.
 - Editors should complete `RailsComponent.of`, `Slot.content()`, and the locals
   fields at the call site, and `locals.*` inside the component partial.
+
+### Locals Checks
+
+`Component.of` reads the locals type from the view by the same rules as
+[`Template.of`](railshx-typed-views.md#template-references-carry-the-locals-type).
+The check applies to a `Component.of(...)` call in a `<component>` tag or in
+`H.componentRef`:
+
+| Mistake in `locals` | Result |
+| --- | --- |
+| A local that the view always reads is missing or misspelled | Compile error `RHX2009`. Rails raises `NameError` when it renders the partial. |
+| A missing local that the view reads only sometimes, for example in one `<if>` branch, or never | Warning `RHX2009` |
+| A local that the view does not declare | Warning `RHX2009`. Rails ignores the local. |
+| A value of another type | Warning `RHX2009`. ERB prints an `Int` in place of a `String`; other uses can fail. |
+
+The warnings do not change the generated ERB. They keep calls compiling that
+earlier 1.x releases accepted and that Rails can render.
+`-D reflaxe_ruby_strict_component_locals` makes each one a compile error.
+
+The earlier form with an ascription,
+`(RailsComponent.of(CardView, "body") : RailsComponent<CardLocals>)`, still
+compiles to the same ERB. Haxe checks the locals against the ascribed type and
+rejects every mismatch. An ascribed type that differs from the view follows the
+table above. `RailsComponent<Dynamic>` is an explicit opt-out.
+
+Three forms take the locals type from the call site:
+
+- A view without `@:railsTemplateAst`, such as a raw ERB body.
+- `Component.existing(...)`, `Component.external(...)`, and
+  `Component.named(...)`, which name a file or a path.
+- The low-level `HtmlNode.ComponentRef(...)` constructor. Use `<component>` or
+  `H.componentRef`.
 
 ## Existing Rails Partials
 
@@ -142,5 +175,5 @@ npm run test:components
 ```
 
 It verifies generated Rails output, Ruby syntax for generated support files,
-wrong slot names, wrong local types, `Component.of` on non-template classes,
+wrong slot names, missing, undeclared, and wrongly typed locals, `Component.of` on non-template classes,
 missing `Component.existing(...)` files, and unsafe component slot identifiers.

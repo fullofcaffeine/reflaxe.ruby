@@ -262,6 +262,14 @@ source-checkout classpaths and macro wiring. See
   `Slot.content()` for a `<component>` slot. In a `<component>` call the
   compiler passes the captured children and ignores any other value; without
   the define such a value is a warning.
+- `reflaxe_ruby_strict_component_locals`: makes every mismatch between the
+  `locals` of a `Component.of(...)` call and the locals type of the view a
+  compile error (`RHX2009`). Without the define, only a missing local that the
+  view reads on every render is an error. A local that the view does not
+  declare, a value of another type, or a missing local that the view does not
+  always read is a warning, because Rails can render that call and earlier
+  releases accepted it. See
+  [Locals Checks](railshx-components-guide.md#locals-checks).
 - `reflaxe_ruby_strict_turbo_streams`: makes the two compatibility
   conversions of Turbo Stream actions compile errors: markup in
   `render({turboStream: "..."})`, which Rails sends unescaped (write

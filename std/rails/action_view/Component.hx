@@ -31,13 +31,35 @@ class Component<TLocals> {
 		The component still lowers to Rails-native `capture` plus
 		`render partial:`. This token only centralizes the reusable component's
 		template path and default slot name so call sites avoid repeated strings.
+
+		The result is `Component<TLocals>`, where `TLocals` is the locals type of
+		the view (see `rails.macros.ViewLocals`), so no caller ascription is
+		needed. A `<component>` tag and `H.componentRef` check their locals
+		against it. An ascription still sets the type, as in earlier 1.x
+		releases, and one that differs from the view is reported.
 	**/
 	public static macro function of(view:Expr, slotName:ExprOf<String>):Expr {
 		#if macro
-		var path = ownedTemplatePath(view);
+		var classType = ownedViewClass(view);
+		var path = ownedTemplatePath(classType, view.pos);
 		var slot = extractString(slotName, "Component.of expects a string literal slot name.");
 		validateComponentSlotName(slot, slotName.pos, "Component.of");
-		return macro rails.action_view.Component.named($v{path}, $v{slot});
+		var named = macro rails.action_view.Component.named($v{path}, $v{slot});
+		var contract = rails.macros.ViewLocals.contractOf(classType);
+		if (contract == null) {
+			return named;
+		}
+		var expected = rails.macros.ViewLocals.expectedLocals("Component");
+		if (expected == null) {
+			return rails.macros.ViewLocals.bind(named, contract, classType, "Component.of", view.pos);
+		}
+		// The call site sets the type. An unbound monomorph is a direct argument
+		// of a generic function, such as `HtmlNode.ComponentRef(...)`: binding it
+		// would make an undeclared local, which Rails ignores, a type error.
+		if (!rails.macros.ViewLocals.isUnbound(expected) && !rails.macros.ViewLocals.sameContract(contract, expected)) {
+			rails.macros.ViewLocals.checkComponentLocals(classType, contract, expected, Context.currentPos());
+		}
+		return named;
 		#else
 		return macro null;
 		#end
@@ -62,20 +84,22 @@ class Component<TLocals> {
 	}
 
 	#if macro
-	static function ownedTemplatePath(view:Expr):String {
-		var classType = switch (Context.typeExpr(view).expr) {
+	static function ownedViewClass(view:Expr):ClassType {
+		return switch (Context.typeExpr(view).expr) {
 			case TTypeExpr(TClassDecl(classRef)):
 				classRef.get();
 			case _:
 				Context.error(rails.macros.TemplateDiagnostics.notAViewClass("Component.of"), view.pos);
-				return "";
 		}
+	}
+
+	static function ownedTemplatePath(classType:ClassType, pos:Position):String {
 		var path = metaStringParam(classType.meta, ":railsTemplate", 0);
 		if (path == null) {
-			Context.error(rails.macros.TemplateDiagnostics.missingTemplatePath("Component.of", classType.name), view.pos);
+			Context.error(rails.macros.TemplateDiagnostics.missingTemplatePath("Component.of", classType.name), pos);
 			return "";
 		}
-		validateTemplatePath(path, view.pos, "@:railsTemplate");
+		validateTemplatePath(path, pos, "@:railsTemplate");
 		return normalizeRenderPath(path);
 	}
 

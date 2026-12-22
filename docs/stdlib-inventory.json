@@ -2015,6 +2015,14 @@
       "reason": "Macro-only message text shared by Template.of/layout, Component.of, ViewMacro, and MailerMacro: the rule, the fix, and the missing or unknown locals of a render."
     },
     {
+      "id": "std.rails.view_locals",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/ViewLocals.hx",
+      "surface": "rails.macros.ViewLocals",
+      "reason": "Macro-only locals contract of a RailsHx-owned view, shared by Template.of, Component.of, and H.componentRef: reads the contract from the @:railsTemplateAst method, binds it to the reference, and reports component locals that do not match it."
+    },
+    {
       "id": "std.rails.view_roots",
       "owner": "std",
       "status": "implemented",

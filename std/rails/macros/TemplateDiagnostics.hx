@@ -42,14 +42,20 @@ class TemplateDiagnostics {
 	}
 
 	/**
-		Explains a render whose locals do not unify with `Template<TLocals>`.
+		Explains a render whose locals do not match the contract of the view.
 
 		When both sides are anonymous objects, the message names the missing
 		and the unknown locals. That is the common case and the type names
 		alone do not show it. For any other pair it prints both types.
+		`reference` is the class that carries the contract: `Template` or
+		`Component`.
 	**/
-	public static function localsMismatch(context:String, expected:Type, actual:Type):String {
-		var rule = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEMPLATE_LOCALS_MISMATCH) + context + " locals do not match the Template<TLocals> contract.";
+	public static function localsMismatch(context:String, expected:Type, actual:Type, reference:String = "Template"):String {
+		var rule = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEMPLATE_LOCALS_MISMATCH)
+			+ context
+			+ " locals do not match the "
+			+ reference
+			+ "<TLocals> contract.";
 		var expectedFields = anonymousFields(expected);
 		var actualFields = anonymousFields(actual);
 		if (expectedFields == null || actualFields == null) {

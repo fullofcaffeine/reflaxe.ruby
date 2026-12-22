@@ -179,6 +179,7 @@
         "std/rails/macros/TemplateDiagnostics.hx",
         "std/rails/macros/RailsDiagnosticCodes.hx",
         "std/rails/macros/RailsViewRoots.hx",
+        "std/rails/macros/ViewLocals.hx",
         "examples/components",
         "examples/todoapp_rails/src/views"
       ],
