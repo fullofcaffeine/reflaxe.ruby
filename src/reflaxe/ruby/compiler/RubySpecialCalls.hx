@@ -168,14 +168,18 @@ private typedef RubySpecialCallEntry = {
 	reads its operands: the receiver and the arguments. A call lowers its typed
 	expressions through the `RubyCompiler` entry points. A method value passes
 	placeholders instead (see `RubySpecialCalls.methodValue`), so the same
-	lowering builds the body of its lambda.
+	lowering builds the body of its lambda. A call in an HHX template passes the
+	operands that the template printer writes (see `RubySpecialCalls.memberCall`).
 **/
-private typedef RubyMemberOperands = {
+typedef RubyMemberOperands = {
 	/** The Ruby value of an operand. **/
 	var compile:TypedExpr->RubyExpr;
 
 	/** The printed Ruby of an operand, for a raw Ruby template. **/
 	var print:TypedExpr->String;
+
+	/** The Ruby block of an inline callback, or null when a callback stays a lambda that is passed with `&`. **/
+	var block:Null<TypedExpr->RubyBlock>;
 }
 
 /** A lowering of one core member: its receiver (null for a static function), its arguments, and how to read them. **/
@@ -342,8 +346,8 @@ class RubySpecialCalls {
 	public function new(host:RubySpecialCallHost, matchers:RubySpecialCallMatchers) {
 		this.host = host;
 		// A raw template of a call prints a lowered operand and embeds the text (`reverse`, `String.fromCharCode`).
-		callOperands = {compile: host.compileExpr, print: expr -> host.printInlineExpr(expr)};
-		localOperands = {compile: expr -> RubyLocal(placeholderName(expr)), print: placeholderName};
+		callOperands = {compile: host.compileExpr, print: expr -> host.printInlineExpr(expr), block: host.compileRubyBlockNode};
+		localOperands = {compile: expr -> RubyLocal(placeholderName(expr)), print: placeholderName, block: null};
 		entries = table(matchers);
 		for (index in 0...entries.length) {
 			for (key in entries[index].keys) {
@@ -775,10 +779,32 @@ class RubySpecialCalls {
 		could incorrectly exit the enclosing generated method.
 	**/
 	function compileNativeArrayTransform(receiver:RubyExpr, method:String, callback:TypedExpr, operands:RubyMemberOperands):RubyExpr {
-		if (callback.expr.match(TFunction(_)) && !RubyBlockSemantics.inlineFunctionNeedsLambda(callback)) {
-			return RubyCallableCall(receiver, method, [], host.compileRubyBlockNode(callback));
+		if (operands.block != null && callback.expr.match(TFunction(_)) && !RubyBlockSemantics.inlineFunctionNeedsLambda(callback)) {
+			return RubyCallableCall(receiver, method, [], operands.block(callback));
 		}
 		return RubyCallableCall(receiver, method, [RubyBlockPassArgument(operands.compile(callback))]);
+	}
+
+	/**
+		The lowering of a String, Array, or `String.fromCharCode` call whose
+		operands the caller supplies, or null for every other call.
+
+		The HHX template printer writes the text of its operands itself (a partial
+		local, an inlined view helper), so it cannot send such a call through
+		`compileExpr`. It reads the member lowering here instead, and a template
+		and ordinary code give one call the same Ruby.
+	**/
+	public function memberCall(callee:TypedExpr, params:Array<TypedExpr>, operands:RubyMemberOperands):Null<RubyExpr> {
+		return switch (callee.expr) {
+			case TField(_, FStatic(ownerRef, field)):
+				ownerRef.toString() == "String" ? lowerStringStatic(field.get().name, params, operands) : null;
+			case TField(target, access) if (host.isStringExpr(target) || isStringFieldAccess(access)):
+				lowerStringMember(fieldAccessRawName(access), target, params, operands);
+			case TField(target, access) if (host.isArrayReceiverFieldAccess(target, access)):
+				lowerArrayMember(fieldAccessRawName(access), target, params, operands);
+			case _:
+				null;
+		}
 	}
 
 	function compileStringCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {

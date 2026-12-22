@@ -424,6 +424,7 @@ for (const fixture of localsCases) {
 }
 
 checkStructureLocals();
+checkViewCoreMembers();
 
 console.log("[components] OK");
 
@@ -486,6 +487,25 @@ function checkStructureLocals() {
   for (const mode of ["default", "string_keys"]) {
     process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), join(workDir, mode), mode]).stdout);
   }
+}
+
+// A String or Array member in a view uses the Ruby of ordinary code
+// (haxe_ruby-5ef1.56). The snapshot case `rails_view_core_members` owns the ERB.
+// This check compares each rendered value with the Haxe interpreter, and it
+// proves that text a member returns is still HTML-escaped. The render does not
+// load the hxruby gem, so the generated initializer must load the helpers.
+function checkViewCoreMembers() {
+  if (process.env.REQUIRE_RAILS !== "1") {
+    console.log("[components] Skipped the view core members render; npm run test:rails-component-runtime runs it.");
+    return;
+  }
+  const fixtureDir = join(root, "test", "fixtures", "rails_view_core_members");
+  const outputDir = join(root, "test", ".generated", "rails_view_core_members");
+  rmSync(outputDir, { force: true, recursive: true });
+  compileComponents(outputDir, { classPath: join(fixtureDir, "src_haxe"), includePackages: ["views"] });
+  const oracle = run("haxe", ["-cp", join(fixtureDir, "oracle"), "-main", "Oracle", "--interp"]).stdout;
+  writeFileSync(join(outputDir, "oracle.json"), oracle);
+  process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
 }
 
 function compileComponents(targetDir, options = {}) {

@@ -1454,10 +1454,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		needsDataDefine = needsDataDefine || plan.needs.dataDefine;
 		needsHxException = needsHxException || plan.needs.hxException;
 		requireRegistry.addAll(plan.needs.requires);
-		if (plan.kept.length > 0) {
+		// The legacy layout loads the whole runtime in `hxruby_autoload.rb`.
+		if (plan.kept.length > 0 || (plan.viewsUseRuntime && buildContext.usesRailsNativeLayout())) {
 			var runtime = RailsStdSupport.runtimeFiles(needsCoreRuntime, needsDataDefine, needsHxException);
 			setRailsExtraFile(RailsStdSupport.INITIALIZER_PATH,
-				RailsStdSupport.initializer(outputRelativeDir(null, false), [for (file in runtime) outputRelativePath(file, true)].concat(plan.kept),
+				RailsStdSupport.initializer(outputRelativeDir(null, false), [for (file in runtime) outputRelativePath(file, true)], plan.kept,
 					quoteRubyStringForCode),
 				Context.currentPos());
 		}
@@ -7671,6 +7672,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (abstractValue != null) {
 			return printTemplateExpr(abstractValue, scope);
 		}
+		var coreCall = RailsTemplateExpressionLowering.coreCall(unwrapped, operand -> printTemplateExpr(operand, scope), specialCalls.memberCall);
+		if (coreCall != null) {
+			return coreCall;
+		}
 		return switch (unwrapped.expr) {
 			case TLocal(v) if (scope.localNames.exists(v.id)):
 				scope.localNames.get(v.id);
@@ -7684,9 +7689,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TConst(TInt(value)): Std.string(value);
 			case TConst(TFloat(value)): value;
 			case TConst(TString(value)): quoteRubyStringForCode(value);
-			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (isDateNowCall(classRef.get(), fieldRef.get())):
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (RailsTemplateExpressionLowering.isDateNow(classRef, fieldRef)):
 				"Time.now";
-			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (isStdStringCall(classRef.get(), fieldRef.get())):
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (RailsTemplateExpressionLowering.isStdString(classRef, fieldRef)):
 				printTemplateExpr(value, scope) + ".to_s";
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
 				if (RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()) != null):
@@ -7915,16 +7920,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			"destroyAll",
 			"__ruby__"
 		].indexOf(name) != -1;
-	}
-
-	static function isStdStringCall(classType:ClassType, field:haxe.macro.Type.ClassField):Bool {
-		return classType.pack.length == 0 && classType.name == "Std" && field.name == "string";
-	}
-
-	static function isDateNowCall(classType:ClassType, field:haxe.macro.Type.ClassField):Bool {
-		// Rails DateHelper methods want Time-like Ruby values; template lowering
-		// keeps Haxe Date.now() typed while emitting the Rails-native Time.now.
-		return classType.pack.length == 0 && classType.name == "Date" && field.name == "now";
 	}
 
 	static function isSlotContentCall(classType:ClassType, field:haxe.macro.Type.ClassField):Bool {
