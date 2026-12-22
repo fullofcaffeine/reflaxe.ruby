@@ -458,6 +458,12 @@ module HXRuby
       File.join(Dir.pwd, "tmp", "hxruby", "deps", development_session.gsub(/[^A-Za-z0-9_-]/, "_"), name.to_s)
     end
 
+    # Where `hxruby:dev` leaves its source snapshot for the child watcher. It
+    # lies beside the dumps, so it belongs to one session and goes with them.
+    def watch_baseline_path
+      File.join(File.dirname(dependency_dump_dir(:server)), "baseline.json")
+    end
+
     # A watcher killed with SIGKILL leaves the dumps of its session. One
     # watcher runs for an app, so the dumps of every other session can go.
     def prune_dependency_dumps
@@ -723,6 +729,9 @@ module HXRuby
       prune_dependency_dumps
       hxml = ENV.fetch("HXRUBY_HXML", "build.hxml")
       server = managed_compile_server(hxml)
+      # Before the builds: the child watcher starts after them, and must find
+      # every edit that was saved since these builds began.
+      development_watcher(%i[server client], server).save_baseline(watch_baseline_path)
       server.start
       # The child watcher reads the dependency dumps of these two builds.
       HXRuby::DevelopmentWatcher.reset_dependency_dump(dependency_dump_dir(:server))
@@ -739,6 +748,8 @@ module HXRuby
         spawn_shell("HXRUBY_WATCH_SKIP_INITIAL=1 #{rake_command} hxruby:watch:all"),
       ]
       wait_for_processes(pids)
+    rescue HXRuby::DevelopmentWatcher::Error => error
+      abort("[hxruby:watch] #{error.message}")
     rescue Interrupt
       puts "\n[hxruby] Stopping Rails and the RailsHx watcher."
       pids&.each { |pid| stop_process_group(pid) }
@@ -758,14 +769,10 @@ module HXRuby
       development_session
       prune_dependency_dumps
       server = names.include?(:server) ? managed_compile_server(ENV.fetch("HXRUBY_HXML", "build.hxml")) : nil
-      targets = names.map { |name| development_watch_target(name, server) }
-      watcher = HXRuby::DevelopmentWatcher.new(
-        targets: targets,
-        interval: ENV.fetch("HXRUBY_WATCH_INTERVAL", HXRuby::DevelopmentWatcher::DEFAULT_INTERVAL),
-        debounce: ENV.fetch("HXRUBY_WATCH_DEBOUNCE", HXRuby::DevelopmentWatcher::DEFAULT_DEBOUNCE)
-      )
+      watcher = development_watcher(names, server)
       server&.start
-      watcher.run(initial_compile: !truthy?(ENV["HXRUBY_WATCH_SKIP_INITIAL"]))
+      # The runner that sets this variable built the targets and left its snapshot.
+      watcher.run(baseline: truthy?(ENV["HXRUBY_WATCH_SKIP_INITIAL"]) ? watch_baseline_path : nil)
     rescue HXRuby::DevelopmentWatcher::Error => error
       abort("[hxruby:watch] #{error.message}")
     rescue Interrupt
@@ -774,6 +781,14 @@ module HXRuby
       server&.stop
       remove_dependency_dumps
       previous_handlers&.each { |signal, handler| Signal.trap(signal, handler) }
+    end
+
+    def development_watcher(names, server)
+      HXRuby::DevelopmentWatcher.new(
+        targets: names.map { |name| development_watch_target(name, server) },
+        interval: ENV.fetch("HXRUBY_WATCH_INTERVAL", HXRuby::DevelopmentWatcher::DEFAULT_INTERVAL),
+        debounce: ENV.fetch("HXRUBY_WATCH_DEBOUNCE", HXRuby::DevelopmentWatcher::DEFAULT_DEBOUNCE)
+      )
     end
 
     # Each target writes its dependency dump, so an edit rebuilds only the

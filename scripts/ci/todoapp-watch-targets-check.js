@@ -14,10 +14,10 @@
  */
 
 const assert = require("node:assert/strict");
-const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { tmpdir } = require("node:os");
-const { affectedTargets, dependencyDumpArgs, diffSnapshots, readDependencyDump } = require("../rails/lib/watch-targets");
+const { affectedTargets, dependencyDumpArgs, diffSnapshots, readBaseline, readDependencyDump, saveBaseline } = require("../rails/lib/watch-targets");
 
 const app = "/repo/examples/todoapp_rails/src";
 const compiler = "/repo/src";
@@ -66,8 +66,21 @@ try {
   writeFileSync(join(dump, "macro", "dependencies.dump"), "/abs/Macro.hx:\n");
   assert.deepEqual([...readDependencyDump(dump, work)].sort(), ["/abs/Dep.hx", "/abs/Macro.hx", "/abs/Main.hx", join(work, "rel", "Other.hx")]);
   assert.deepEqual(dependencyDumpArgs(dump), ["-D", "dump-dependencies", "-D", `dump_path=${dump}`]);
+
+  // `rake todoapp:dev`: `prepare` saves the snapshot, the watcher reads it.
+  const baseline = join(work, "session", "baseline.json");
+  assert.equal(readBaseline(baseline), null, "no baseline");
+  saveBaseline(baseline, before);
+  assert.deepEqual(diffSnapshots(readBaseline(baseline), after), diffSnapshots(before, after), "the baseline survives the handoff");
+  for (const damaged of ["", '[["/a.hx",', "{}", '["/a.hx"]']) {
+    writeFileSync(baseline, damaged);
+    assert.equal(readBaseline(baseline), null, `damaged baseline ${JSON.stringify(damaged)}`);
+  }
+  // The dev session's `prepare` must save it before the first compile.
+  const todoapp = readFileSync(join(__dirname, "..", "rails", "todoapp.js"), "utf8");
+  assert.match(todoapp, /function compileAndMaterialize\(\) \{[^}]*saveBaseline\(watchBaselinePath\(\), snapshot\(\)\);\s*\}\s*compileHaxe\(\);/);
 } finally {
   rmSync(work, { force: true, recursive: true });
 }
 
-console.log(`[todoapp-watch-targets] ${cases.length} target cases, the snapshot diff and the dump reader passed.`);
+console.log(`[todoapp-watch-targets] ${cases.length} target cases, the snapshot diff, the dump reader and the baseline handoff passed.`);

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "fileutils"
+require "json"
 require "minitest/autorun"
 require "open3"
 require "rbconfig"
@@ -137,8 +138,11 @@ class DevelopmentWatcherTest < Minitest::Test
 
   def test_coordinated_runner_can_skip_duplicate_initial_build
     watcher = build_watcher
-    watcher.prime!(initial_compile: false)
+    watcher.save_baseline(baseline_path)
+    watcher.prime!(baseline: baseline_path)
     assert_empty(@events)
+    assert_empty(watcher.poll_once(now: 4.0))
+    assert_empty(watcher.poll_once(now: 4.11), "an unchanged tree must not rebuild")
 
     write("server_src/ServerMain.hx", "class ServerMain { static var afterStart = true; }\n")
     watcher.poll_once(now: 5.0)
@@ -235,13 +239,67 @@ class DevelopmentWatcherTest < Minitest::Test
     deps = { server: %w[app/server/Server.hx], client: %w[app/client/Client.hx] }
     server = dumping_target(:server, "build-app.hxml", deps)
     client = dumping_target(:client, "build-app-client.hxml", deps)
-    watcher_for([server, client]).prime!
+    runner = watcher_for([server, client])
+    runner.save_baseline(baseline_path)
+    runner.prime!
     @events.clear
 
     child = watcher_for([server, client])
-    child.prime!(initial_compile: false)
+    child.prime!(baseline: baseline_path)
     assert_empty(@events)
     assert_equal([:client], edit_and_poll(child, "app/client/Client.hx", 40.0))
+  end
+
+  # The runner saves its snapshot before its builds, so the child's first poll
+  # finds every change since then, and the dumps still pick the targets.
+  def test_a_child_watcher_finds_the_changes_since_the_runners_baseline
+    write_shared_app
+    deps = { server: %w[app/server/Server.hx], client: %w[app/client/Client.hx] }
+    changes = {
+      "an edited module" => [[:server], -> { write("app/server/Server.hx", "class Server { static var edited = 1; }\n") }],
+      "a removed module" => [[:client], -> { FileUtils.rm_f(File.join(@root, "app", "client", "Client.hx")) }],
+      "an added module" => [%i[server client], -> { write("app/added/Added.hx", "class Added {}\n") }],
+      "a module that no target reads" => [[], -> { write("app/tools/Tool.hx", "class Tool { static var edited = 1; }\n") }],
+    }
+    changes.each do |label, (expected, change)|
+      targets = [dumping_target(:server, "build-app.hxml", deps), dumping_target(:client, "build-app-client.hxml", deps)]
+      runner = watcher_for(targets)
+      runner.save_baseline(baseline_path)
+      runner.prime!
+      change.call
+
+      child = watcher_for(targets)
+      child.prime!(baseline: baseline_path)
+      assert_empty(child.poll_once(now: 1.0), label)
+      assert_equal(expected, child.poll_once(now: 1.11), label)
+    end
+  end
+
+  def test_a_child_watcher_builds_every_target_without_a_usable_baseline
+    build_watcher.save_baseline(baseline_path)
+    saved = File.read(baseline_path)
+    {
+      "missing" => nil,
+      "empty" => "",
+      "truncated" => saved[0, saved.length / 2],
+      "not an object" => "[]",
+      "without the client target" => JSON.generate(JSON.parse(saved).slice("server")),
+    }.each do |label, content|
+      FileUtils.rm_f(baseline_path)
+      File.write(baseline_path, content) if content
+      @events.clear
+      watcher = build_watcher
+      watcher.prime!(baseline: baseline_path)
+      assert_equal(%i[server client], @events, label)
+      assert_empty(watcher.poll_once(now: 1.0), label)
+    end
+    assert_includes(@out.string, "No usable source snapshot from the runner; building every target.")
+  end
+
+  def test_a_baseline_that_cannot_be_written_is_reported_and_not_fatal
+    write("blocked", "a file where the directory should be\n")
+    build_watcher.save_baseline(File.join(@root, "blocked", "baseline.json"))
+    assert_includes(@err.string, "Could not save the source snapshot")
   end
 
   def test_dependency_dump_reader_reads_module_and_dependency_lines_of_every_context
@@ -252,6 +310,31 @@ class DevelopmentWatcherTest < Minitest::Test
     files = HXRuby::DevelopmentWatcher.read_dependency_dump(dir, root: @root)
     assert_equal(["/abs/Dep.hx", "/abs/Macro.hx", "/abs/Main.hx", File.join(@root, "rel", "Other.hx")], files.to_a.sort)
     assert_equal(["-D", "dump-dependencies", "-D", "dump_path=#{dir}"], HXRuby::DevelopmentWatcher.dependency_dump_args(dir))
+  end
+
+  # A generated app compiles its Haxe-authored tests with `--macro
+  # include("test_haxe")`. Haxe looks for the package under every class path,
+  # and the project root is always one, so no `-cp` line names the directory.
+  def test_included_packages_under_the_project_root_are_watched
+    write("test_haxe/models/TodoTest.hx", "package test_haxe.models; class TodoTest {}\n")
+    write("app/Main.hx", "class Main {}\n")
+    write("tests.hxml", "--macro include(\"test_haxe\")\n--macro haxe.macro.Compiler.include('specs.models', true)\n# --macro include(\"disabled\")\n")
+    write("build-app.hxml", "-cp app\ntests.hxml\n--macro demo.Setup.run(\"test_other\")\n-main Main\n")
+    write("build-app-client.hxml", "-cp app\n-main Main\n")
+    deps = { server: %w[app/Main.hx test_haxe/models/TodoTest.hx], client: %w[app/Main.hx] }
+    server = dumping_target(:server, "build-app.hxml", deps, trusted_root: @root)
+    client = dumping_target(:client, "build-app-client.hxml", deps)
+    assert_equal(%w[.haxerc app build-app.hxml specs/models test_haxe tests.hxml], relative_paths(server))
+    assert_equal(%w[.haxerc app build-app-client.hxml], relative_paths(client))
+
+    watcher = watcher_for([server, client])
+    watcher.prime!
+    assert_equal([:server], edit_and_poll(watcher, "test_haxe/models/TodoTest.hx", 50.0), "an edited test")
+    assert_equal([:server], edit_and_poll(watcher, "test_haxe/models/UserTest.hx", 51.0), "an added test")
+    assert_equal([:server], edit_and_poll(watcher, "specs/models/FirstSpec.hx", 52.0), "a package directory created later")
+    FileUtils.rm_f(File.join(@root, "test_haxe", "models", "TodoTest.hx"))
+    watcher.poll_once(now: 53.0)
+    assert_equal([:server], watcher.poll_once(now: 53.11), "a removed test")
   end
 
   def test_missing_build_and_invalid_timing_fail_closed
@@ -369,7 +452,67 @@ class DevelopmentWatcherTest < Minitest::Test
     assert_includes(stdout, "hxruby:watch:all")
   end
 
+  # The runner builds the server, then the client, then starts the child
+  # watcher. The fake compiler saves an edit during the client build: the
+  # server build is done and the child has not started, so only the runner's
+  # snapshot can show the edit. The fake Rails server waits for the rebuild.
+  def test_hxruby_dev_rebuilds_an_edit_saved_before_the_child_watcher_starts
+    log, stdout, stderr, status = run_dev_with_client_build_hook(<<~RUBY)
+      File.write("server_src/ServerMain.hx", "class ServerMain { static var savedInTheWindow = true; }")
+    RUBY
+    assert(status.success?, "hxruby:dev failed:\n#{stdout}\n#{stderr}")
+    assert_equal(%w[build.hxml build-client.hxml build.hxml], log, "#{stdout}\n#{stderr}")
+  end
+
+  def test_hxruby_dev_builds_again_when_its_baseline_is_lost
+    log, stdout, stderr, status = run_dev_with_client_build_hook(<<~RUBY, builds: 4)
+      File.delete(*Dir.glob("tmp/hxruby/deps/*/baseline.json"))
+    RUBY
+    assert(status.success?, "hxruby:dev failed:\n#{stdout}\n#{stderr}")
+    assert_equal(%w[build.hxml build-client.hxml] * 2, log, "#{stdout}\n#{stderr}")
+  end
+
   private
+
+  # Runs `hxruby:dev` with a fake compiler that runs `hook` once, during the
+  # first client build, and a fake Rails server that exits after one more
+  # build. Returns the build files in compile order and the task result.
+  def run_dev_with_client_build_hook(hook, builds: 3)
+    task_log = File.join(@root, "dev-haxe.log")
+    write("Rakefile", "require \"hxruby/tasks\"\n")
+    write("fake-bin/haxe", <<~RUBY)
+      #!/usr/bin/env ruby
+      first_client_build = ARGV.first == "build-client.hxml" && !File.read("dev-haxe.log").include?("build-client.hxml")
+      File.open("dev-haxe.log", "a") { |file| file.puts(ARGV.join(" ")) }
+      if first_client_build
+        #{hook}
+      end
+    RUBY
+    write("bin/rails", <<~RUBY)
+      #!/usr/bin/env ruby
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
+      sleep 0.02 until File.readlines("dev-haxe.log").length >= #{builds} || Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+    RUBY
+    write("dev-haxe.log", "")
+    FileUtils.chmod(0o755, [File.join(@root, "fake-bin", "haxe"), File.join(@root, "bin", "rails")])
+    rake = Gem.bin_path("rake", "rake")
+    environment = {
+      "HXRUBY_NO_SERVER" => "1",
+      "PATH" => [File.join(@root, "fake-bin"), ENV.fetch("PATH", nil)].compact.join(File::PATH_SEPARATOR),
+      "RAKE" => Shellwords.join([RbConfig.ruby, rake]),
+      "RUBYLIB" => [LIB_ROOT, ENV.fetch("RUBYLIB", nil)].compact.join(File::PATH_SEPARATOR),
+    }
+    stdout, stderr, status = Open3.capture3(environment, RbConfig.ruby, rake, "hxruby:dev", chdir: @root)
+    [build_files(task_log), stdout, stderr, status]
+  end
+
+  def baseline_path
+    File.join(@root, "tmp", "deps", "baseline.json")
+  end
+
+  def relative_paths(target)
+    target.paths.map { |path| path.delete_prefix("#{@root}/") }
+  end
 
   def build_watcher
     watcher_for([

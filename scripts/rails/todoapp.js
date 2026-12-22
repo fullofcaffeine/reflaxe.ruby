@@ -15,7 +15,7 @@ const { dirname, join, relative, resolve } = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
 const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("../ci/lib/tracked-schema-guard");
 const { sourceMapProblems } = require("../ci/lib/source-map-evidence");
-const { dependencyDumpArgs, diffSnapshots, inside, readDependencyDump, rebuildReason } = require("./lib/watch-targets");
+const { dependencyDumpArgs, diffSnapshots, inside, readBaseline, readDependencyDump, rebuildReason, saveBaseline } = require("./lib/watch-targets");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -118,6 +118,11 @@ switch (command) {
 }
 
 function compileAndMaterialize() {
+  // In a dev session the watcher starts after this build (and after bundle,
+  // migrate and seed), so it needs the sources as they were before it.
+  if (usesCompileServer()) {
+    saveBaseline(watchBaselinePath(), snapshot());
+  }
   compileHaxe();
   compileClientHaxe();
   materializeRailsApp();
@@ -171,6 +176,12 @@ function compileServerSession() {
 
 function dependencyDumpDir(target) {
   return join(dependencyDumpRoot, compileServerSession().replace(/[^A-Za-z0-9_-]/g, "_"), target);
+}
+
+// Where the `prepare` of `rake todoapp:dev` leaves its source snapshot for the
+// watcher: beside the dumps of the session, which are removed together.
+function watchBaselinePath() {
+  return join(dirname(dependencyDumpDir("server")), "baseline.json");
 }
 
 // Empties the dump directory of `target` before its compile, so a failed
@@ -671,11 +682,15 @@ async function watch() {
   pruneOtherDependencyDumps();
   // The baseline comes before the initial build, so that an edit saved while
   // that build runs differs from it and gets its own rebuild.
-  let lastSnapshot = snapshot();
-  if (process.env.HXRUBY_WATCH_SKIP_INITIAL !== "1") {
+  // Under `rake todoapp:dev` the `prepare` step took it and built both targets,
+  // and the first poll finds every change since then. Without a usable snapshot
+  // from it, the watcher cannot know what changed, so it builds.
+  const handedOver = process.env.HXRUBY_WATCH_SKIP_INITIAL === "1" ? readBaseline(watchBaselinePath()) : null;
+  let lastSnapshot = handedOver ?? snapshot();
+  if (!handedOver) {
     await rebuild({ targets: watchTargets.map((target) => target.name), materialize: true });
   } else {
-    // `rake todoapp:dev` built both targets in its `prepare`, in this session.
+    // The dumps of the `prepare` step, in this session.
     for (const target of watchTargets) {
       recordCompile(target.name, true);
     }

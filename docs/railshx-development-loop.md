@@ -26,9 +26,11 @@ same loop.
 The watcher is change-aware rather than a compile timer:
 
 1. Discover each target's build HXML, included HXML files, `-cp` /
-   `--class-path` roots, `.haxerc`, and the transitively referenced local
-   `haxe_libraries/*.hxml` resolver files.
-2. Take the first source snapshot after the successful initial builds.
+   `--class-path` roots, packages that `--macro include("...")` compiles,
+   `.haxerc`, and the transitively referenced local `haxe_libraries/*.hxml`
+   resolver files.
+2. Take the first source snapshot before the initial builds, so that an edit
+   saved while they run gets its own rebuild.
 3. Stay idle while those inputs are unchanged.
 4. Coalesce an edit burst for the configured debounce window.
 5. Rebuild each affected target once. A target is affected only when it reads
@@ -40,10 +42,26 @@ The watcher is change-aware rather than a compile timer:
 7. Report a failed rebuild without terminating the watcher, so the next source
    edit can recover.
 
+The generated `build.hxml` compiles the Haxe-authored tests with
+`--macro include("test_haxe")`. Haxe finds that package in the app root, which
+is always a class path although no `-cp` line names it. The watcher follows
+the package directory, not the whole app root, so an edited, new or removed
+test rebuilds the server target. The client build has no such line, so a test
+does not rebuild it. The watcher reads a package name that is a string literal
+in an `include(...)` call. For a package that a macro computes, for a directory
+given as the `classPaths` argument of `include`, and for a module in the app
+root that you import without an `include` line, set `HXRUBY_WATCH_PATHS`.
+
 `hxruby:dev` tells its child watcher to skip its own initial compile because the
 runner has already built both targets before Rails starts. This removes the old
 duplicate initial server/client builds. It also replaces the old two-watcher
 process layout with one scheduler, so shared edits are coalesced consistently.
+
+The runner takes its source snapshot before these builds and leaves it in
+`tmp/hxruby/deps/<session>/baseline.json`. The child watcher compares its first
+poll with that file, so it rebuilds an edit that was saved during the builds or
+before it started. If the file is missing or damaged, the child cannot know
+what changed: it prints one line and builds every target.
 
 Standalone target loops remain available:
 
@@ -234,7 +252,9 @@ rake todoapp:dev
 
 It prepares the disposable Rails app once, starts Rails, skips the child
 watcher's duplicate initial compile, and debounces repository Haxe/HHX/client
-changes. Its polling controls are expressed in milliseconds because the
+changes. The preparation step hands its source snapshot to the watcher in the
+same way as `hxruby:dev`, so an edit saved during the bundle or database steps
+also gets a rebuild. Its polling controls are expressed in milliseconds because the
 watcher is Node-owned. The defaults are a 100 ms poll and a 50 ms debounce:
 
 ```bash
