@@ -27,13 +27,33 @@ enum RailsOwnershipManifestRead {
 
 	The rules, in the order that both readers apply them:
 
-	1. the text is JSON and its root is an object;
+	1. the bytes are UTF-8, the text is JSON, and its root is an object;
 	2. `version` is 1;
 	3. `outputs` is an array;
 	4. each entry is an object whose `output` is a string and a safe relative
-	   path (forward slashes, not absolute, no `//`, no `..`, no `.` segment),
-	   whose `output` is not listed twice, and whose `sha256` is 64 lowercase
-	   hex digits.
+	   path (no NUL, forward slashes, not absolute, no `//`, no `.` or `..`
+	   segment), whose `output` is not listed twice, and whose `sha256` is 64
+	   lowercase hex digits.
+
+	Two shapes that released versions wrote are accepted:
+
+	- A repeated output when both entries come from the compiler. Releases
+	  v1.26.1 to v1.43.4 recorded a path twice when a class compiled to a path
+	  that the compiler also writes itself, for example
+	  `config/initializers/hxruby_autoload.rb` with
+	  `-D reflaxe_ruby_rails_output_root=config`. Both entries prove the same
+	  ownership, so the first one is kept, and the next compile records the
+	  path once. A `db/migrate/` output is still refused, because there the
+	  checksum decides what a compile may write.
+	- A name that contains two dots (`src_haxe/a..b/Routes.hx`), which
+	  `hxruby:routes OUTPUT=...` records. Only a whole `..` segment leaves the
+	  root.
+
+	The JSON parsers themselves differ on text that no RailsHx version writes:
+	the Haxe parser accepts raw control characters and malformed `\u` escapes
+	in strings, and nesting deeper than 100; the `json` gem refuses these, and
+	refuses a repeated object key from version 3. The entry rules above apply
+	to the parsed value in every case.
 
 	Other keys are allowed and ignored, as in Ruby. `kind` and `source` are
 	copied when they are strings. The messages repeat the Ruby ones after the
@@ -62,11 +82,27 @@ class RailsOwnershipManifest {
 	public static inline final TRANSFER_MIGRATION_SOURCE_PREFIX = "@:railsMigration migrations.";
 	public static inline final MIGRATION_DIRECTORY = "db/migrate/";
 
+	/** Manifest `source` for compiler outputs that have no narrower Rails metadata source. **/
+	public static inline final COMPILER_SOURCE = "reflaxe.ruby:compile";
+
+	// Compiler lanes that used a metadata-specific `source` before every output
+	// was recorded.
+	static final COMPILER_SOURCE_PREFIXES = ["@:rails"];
+
 	static final SHA256 = ~/^[0-9a-f]{64}$/;
 	static final TRANSFER_CLASS = ~/^[A-Z][A-Za-z0-9]*$/;
 
-	/** Validates the manifest `text`. `path` only names the file in messages. **/
-	public static function parse(text:String, path:String):RailsOwnershipManifestRead {
+	/** Validates the manifest `bytes`. `path` only names the file in messages. **/
+	public static function parse(bytes:haxe.io.Bytes, path:String):RailsOwnershipManifestRead {
+		// Decode here: `Bytes.toString` raises a catchable error for invalid
+		// UTF-8, but a string operation on such text (`File.getContent` does not
+		// check) raises an OCaml exception that `catch` does not see.
+		var text:String;
+		try {
+			text = bytes.toString();
+		} catch (_:haxe.Exception) {
+			return invalid(path, "the file is not valid UTF-8");
+		}
 		// `haxe.Json.parse` is the external JSON boundary. Its untyped value
 		// stays inside this function: each field is read with `Reflect.field`,
 		// checked with `Type.typeof`/`Std.isOfType`, and only checked strings
@@ -90,7 +126,8 @@ class RailsOwnershipManifest {
 			return invalid(path, "outputs must be an array");
 		}
 		var entries:Array<Dynamic> = outputs;
-		var seen = new Map<String, Bool>();
+		// The entry that is kept for each output, for the repeated-output rule.
+		var seen = new Map<String, RailsOwnershipManifestOutput>();
 		var result:Array<RailsOwnershipManifestOutput> = [];
 		for (index in 0...entries.length) {
 			var entry:Dynamic = entries[index];
@@ -103,26 +140,59 @@ class RailsOwnershipManifest {
 			}
 			var pathProblem = relativePathProblem(output);
 			if (pathProblem != null) {
-				return invalid(path, "output entry " + index + ": manifest output " + pathProblem);
-			}
-			if (seen.exists(output)) {
-				return invalid(path, "duplicate output " + haxe.Json.stringify(output));
-			}
-			seen.set(output, true);
-			var sha256:Dynamic = Reflect.field(entry, "sha256");
-			if (!Std.isOfType(sha256, String) || !SHA256.match(sha256)) {
-				return invalid(path, "output entry " + index + " must contain a lowercase SHA-256");
+				return invalid(path, "output entry " + index + ": manifest output " + pathProblem + entryName(output));
 			}
 			var kind:Dynamic = Reflect.field(entry, "kind");
 			var source:Dynamic = Reflect.field(entry, "source");
-			result.push({
+			var sourceText = Std.isOfType(source, String) ? source : "";
+			var first = seen.get(output);
+			if (first != null && !isReleasedRepeat(first, sourceText)) {
+				return invalid(path, "duplicate output " + haxe.Json.stringify(output));
+			}
+			var sha256:Dynamic = Reflect.field(entry, "sha256");
+			if (!Std.isOfType(sha256, String) || !isSha256(sha256)) {
+				return invalid(path, "output entry " + index + " must contain a lowercase SHA-256" + entryName(output));
+			}
+			if (first != null) {
+				continue;
+			}
+			var kept:RailsOwnershipManifestOutput = {
 				output: output,
 				kind: Std.isOfType(kind, String) ? kind : "file",
-				source: Std.isOfType(source, String) ? source : "",
+				source: sourceText,
 				sha256: sha256
-			});
+			};
+			seen.set(output, kept);
+			result.push(kept);
 		}
 		return Valid(result);
+	}
+
+	/** True when the compiler wrote the entry (`manifest_role` `:output` in `common.rb`). **/
+	public static function isCompilerSource(source:String):Bool {
+		if (source == COMPILER_SOURCE) {
+			return true;
+		}
+		for (prefix in COMPILER_SOURCE_PREFIXES) {
+			if (StringTools.startsWith(source, prefix)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** The repeated output that released compilers wrote; see the class comment. **/
+	static function isReleasedRepeat(first:RailsOwnershipManifestOutput, source:String):Bool {
+		return isCompilerSource(first.source) && isCompilerSource(source) && !StringTools.startsWith(first.output, MIGRATION_DIRECTORY);
+	}
+
+	/** The length check is needed because `$` also matches before a last newline. **/
+	static function isSha256(value:String):Bool {
+		return value.length == 64 && SHA256.match(value);
+	}
+
+	static function entryName(output:String):String {
+		return " (output " + haxe.Json.stringify(output) + ")";
 	}
 
 	/**
@@ -169,10 +239,14 @@ class RailsOwnershipManifest {
 
 	/**
 		Why `value` is not a safe relative path, or null. The checks and their
-		order are those of `safe_relative_path` in `common.rb`: surrounding
-		white space and trailing slashes are ignored for the check only.
+		order are those of `safe_relative_path` in `common.rb` with
+		`dotted_names: true`: surrounding white space and trailing slashes are
+		ignored for the check only.
 	**/
 	public static function relativePathProblem(value:String):Null<String> {
+		if (value.indexOf(String.fromCharCode(0)) != -1) {
+			return "must be a safe relative path";
+		}
 		var raw = StringTools.trim(value);
 		if (raw.indexOf("\\") != -1) {
 			return "must use forward-slash relative paths";
@@ -184,15 +258,10 @@ class RailsOwnershipManifest {
 		if (normalized == ""
 			|| StringTools.startsWith(normalized, "/")
 			|| normalized.indexOf("//") != -1
-			|| normalized.indexOf("..") != -1) {
+			|| normalized.split("/").contains("..")) {
 			return "must be a safe relative path";
 		}
-		for (segment in normalized.split("/")) {
-			if (segment == "" || segment == "." || segment == "..") {
-				return "must not contain empty, '.', or '..' segments";
-			}
-		}
-		return null;
+		return normalized.split("/").contains(".") ? "must not contain empty, '.', or '..' segments" : null;
 	}
 
 	static function invalid(path:String, reason:String):RailsOwnershipManifestRead {

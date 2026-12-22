@@ -928,7 +928,8 @@ module HXRuby
       expanded = File.expand_path(path)
       return nil unless File.file?(expanded)
 
-      JSON.parse(File.read(expanded))
+      # JSON is UTF-8 in every locale, also in a container that has none.
+      JSON.parse(File.read(expanded, encoding: Encoding::UTF_8))
     end
 
     # Reports manifest problems as `[errors, warnings]`. `hxruby:check` treats

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "purpose": "One contract for .railshx/manifest.json. The compiler reader (src/reflaxe/ruby/rails/RailsOwnershipManifest.hx, run by test/RailsOwnershipManifestTestMain.hx) and the Ruby reader (read_manifest in lib/hxruby/generators/common.rb, run by test/generators/common_test.rb) must accept every valid case and reject every invalid case with a message that contains `message`. A case gives the file either as `text` or as the JSON value `manifest`. Each `transferredMigrations` case lists, in manifest order, the db/migrate outputs that both readers (`RailsOwnershipManifest.transferredMigrations` and `transferred_migration_outputs`) identify as moved by a migration ownership transfer.",
+  "purpose": "One contract for .railshx/manifest.json. The compiler reader (src/reflaxe/ruby/rails/RailsOwnershipManifest.hx, run by test/RailsOwnershipManifestTestMain.hx) and the Ruby reader (read_manifest in lib/hxruby/generators/common.rb, run by test/generators/common_test.rb) must accept every valid case and reject every invalid case with a message that contains `message`. A case gives the file as `text`, as the JSON value `manifest`, or as `bytesHex` when the bytes are not valid text. Each `transferredMigrations` case lists, in manifest order, the db/migrate outputs that both readers (`RailsOwnershipManifest.transferredMigrations` and `transferred_migration_outputs`) identify as moved by a migration ownership transfer.",
   "valid": [
     {
       "name": "the shape earlier releases wrote",
@@ -27,6 +27,28 @@
       "name": "version written as 1.0",
       "text": "{\"version\": 1.0, \"outputs\": []}\n",
       "outputs": []
+    },
+    {
+      "name": "the repeated compiler entry that v1.26.1 to v1.43.4 wrote when a class and a compiler-written file share a path",
+      "manifest": {
+        "version": 1,
+        "outputs": [
+          { "output": "config/initializers/hxruby_autoload.rb", "kind": "rails_config", "source": "reflaxe.ruby:compile", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" },
+          { "output": "config/initializers/hxruby_autoload.rb", "kind": "rails_config", "source": "reflaxe.ruby:compile", "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" },
+          { "output": "run.rb", "kind": "ruby_source", "source": "reflaxe.ruby:compile", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }
+        ]
+      },
+      "outputs": ["config/initializers/hxruby_autoload.rb", "run.rb"]
+    },
+    {
+      "name": "a directory name with two dots, which hxruby:routes OUTPUT=... records",
+      "manifest": { "version": 1, "outputs": [{ "output": "src_haxe/a..b/Routes.hx", "kind": "route_extern", "source": "hxruby:routes", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] },
+      "outputs": ["src_haxe/a..b/Routes.hx"]
+    },
+    {
+      "name": "a non-ASCII output",
+      "manifest": { "version": 1, "outputs": [{ "output": "app/views/café/_menu.html.erb", "kind": "rails_template", "source": "@:railsTemplate views.Menu", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] },
+      "outputs": ["app/views/café/_menu.html.erb"]
     }
   ],
   "invalid": [
@@ -50,7 +72,15 @@
     { "name": "a repeated output", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }, { "output": "app/a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": duplicate output \"app/a.rb\"" },
     { "name": "no checksum", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb" }] }, "message": ": output entry 0 must contain a lowercase SHA-256" },
     { "name": "an uppercase checksum", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "sha256": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855" }] }, "message": ": output entry 0 must contain a lowercase SHA-256" },
-    { "name": "a short checksum in the second entry", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }, { "output": "app/b.rb", "sha256": "e3b0c442" }] }, "message": ": output entry 1 must contain a lowercase SHA-256" }
+    { "name": "a short checksum in the second entry", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }, { "output": "app/b.rb", "sha256": "e3b0c442" }] }, "message": ": output entry 1 must contain a lowercase SHA-256 (output \"app/b.rb\")" },
+    { "name": "a checksum with a trailing newline", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n" }] }, "message": ": output entry 0 must contain a lowercase SHA-256 (output \"app/a.rb\")" },
+    { "name": "a parent segment in the middle", "manifest": { "version": 1, "outputs": [{ "output": "app/../a.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must be a safe relative path (output \"app/../a.rb\")" },
+    { "name": "a parent segment at the end", "manifest": { "version": 1, "outputs": [{ "output": "app/..", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must be a safe relative path" },
+    { "name": "a NUL before an absolute path", "manifest": { "version": 1, "outputs": [{ "output": "\u0000/etc/passwd", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must be a safe relative path" },
+    { "name": "a NUL inside the path", "manifest": { "version": 1, "outputs": [{ "output": "app/a\u0000.rb", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": output entry 0: manifest output must be a safe relative path" },
+    { "name": "an output repeated by the compiler and a generator", "manifest": { "version": 1, "outputs": [{ "output": "app/a.rb", "source": "reflaxe.ruby:compile", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }, { "output": "app/a.rb", "source": "hxruby:adopt", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }] }, "message": ": duplicate output \"app/a.rb\"" },
+    { "name": "a migration repeated by the compiler", "manifest": { "version": 1, "outputs": [{ "output": "db/migrate/20260101000000_create_todos.rb", "source": "@:railsMigration migrations.CreateTodos", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" }, { "output": "db/migrate/20260101000000_create_todos.rb", "source": "reflaxe.ruby:compile", "sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" }] }, "message": ": duplicate output \"db/migrate/20260101000000_create_todos.rb\"" },
+    { "name": "bytes that are not UTF-8", "bytesHex": "7b2276657273696f6e223a312c226f757470757473223a5b5d2c226e6f7465223a22ff227d", "message": ": the file is not valid UTF-8" }
   ],
   "transferredMigrations": [
     {"name": "a transfer: its migration and its reviewed Haxe source", "manifest": {"version": 1, "outputs": [{"output": "db/migrate/20260824000000_add_status_to_widgets.rb", "kind": "rails_migration", "source": "@:railsMigration migrations.AddStatusToWidgets", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}, {"output": "src_haxe/migrations/AddStatusToWidgets.hx", "kind": "haxe_migration_source", "source": "hxruby:adopt", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}, {"output": "db/migrate/20260101000000_create_todos.rb", "kind": "rails_migration", "source": "@:railsMigration migrations.CreateTodos", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}, {"output": "src_haxe/migrations/CreateTodos.hx", "kind": "haxe_migration_source", "source": "hxruby:migration", "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}]}, "transferred": ["db/migrate/20260824000000_add_status_to_widgets.rb"]},

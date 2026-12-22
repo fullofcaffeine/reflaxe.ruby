@@ -169,6 +169,27 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     end
   end
 
+  # The manifest is UTF-8 on every machine. A container without a locale gives
+  # Ruby the US-ASCII default encoding, and a non-ASCII view path then stopped
+  # every generator with an encoding exception.
+  def test_manifest_reader_does_not_depend_on_the_locale
+    manifest_path = File.join(@root, ".railshx", "manifest.json")
+    FileUtils.mkdir_p(File.dirname(manifest_path))
+    output = "app/views/caf\u00e9/_menu.html.erb"
+    File.write(manifest_path, JSON.generate("version" => 1, "outputs" => [{ "output" => output, "sha256" => "0" * 64 }]))
+    script = 'require "hxruby/tasks"; $stdout.binmode; ' \
+      'print HXRuby::Generators::Common.read_manifest(ARGV.fetch(0)).fetch("outputs").first.fetch("output"); ' \
+      'HXRuby::Tasks.diagnose_manifest_outputs(File.join(ARGV.fetch(0), ".railshx", "manifest.json"))'
+
+    stdout, stderr, status = Open3.capture3(
+      { "LC_ALL" => "C", "LANG" => "C", "RUBYOPT" => nil },
+      RbConfig.ruby, "-I", File.expand_path("../../lib", __dir__), "-e", script, @root
+    )
+
+    assert status.success?, stderr
+    assert_equal output, stdout.dup.force_encoding(Encoding::UTF_8)
+  end
+
   def test_rootless_writer_keeps_parent_creation_behavior
     output = File.join(@tmp, "rootless", "nested", "output.rb")
 
@@ -572,6 +593,8 @@ class HXRubyGeneratorCommonTest < Minitest::Test
 
   # A contract case gives the file as raw `text` or as the JSON value `manifest`.
   def manifest_contract_text(item)
+    return [item.fetch("bytesHex")].pack("H*") if item.key?("bytesHex")
+
     item.key?("text") ? item.fetch("text") : JSON.generate(item.fetch("manifest"))
   end
 end

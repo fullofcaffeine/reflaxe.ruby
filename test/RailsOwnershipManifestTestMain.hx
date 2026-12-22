@@ -3,7 +3,7 @@ import reflaxe.ruby.rails.RailsOwnershipManifest;
 /** A case of `test/rails_output_ownership/manifest_contract.json`, read field by field. **/
 private typedef ManifestCase = {
 	final name:String;
-	final text:String;
+	final bytes:haxe.io.Bytes;
 	final message:Null<String>;
 	final outputs:Null<Array<String>>;
 	final transferred:Null<Array<String>>;
@@ -26,7 +26,7 @@ class RailsOwnershipManifestTestMain {
 		var valid = cases("valid");
 		var invalid = cases("invalid");
 		for (item in valid) {
-			switch (RailsOwnershipManifest.parse(item.text, CASES)) {
+			switch (RailsOwnershipManifest.parse(item.bytes, CASES)) {
 				case Valid(outputs):
 					var actual = [for (entry in outputs) entry.output].join(",");
 					var expected = item.outputs == null ? "" : item.outputs.join(",");
@@ -38,7 +38,7 @@ class RailsOwnershipManifestTestMain {
 			}
 		}
 		for (item in invalid) {
-			switch (RailsOwnershipManifest.parse(item.text, CASES)) {
+			switch (RailsOwnershipManifest.parse(item.bytes, CASES)) {
 				case Valid(_):
 					throw item.name + ": an invalid manifest was accepted";
 				case Invalid(message):
@@ -49,7 +49,7 @@ class RailsOwnershipManifestTestMain {
 		}
 		var transfers = cases("transferredMigrations");
 		for (item in transfers) {
-			switch (RailsOwnershipManifest.parse(item.text, CASES)) {
+			switch (RailsOwnershipManifest.parse(item.bytes, CASES)) {
 				case Valid(outputs):
 					var actual = [
 						for (entry in RailsOwnershipManifest.transferredMigrations(outputs))
@@ -82,12 +82,17 @@ class RailsOwnershipManifestTestMain {
 		return [
 			for (item in list) {
 				var text:Dynamic = Reflect.field(item, "text");
+				var bytesHex:Dynamic = Reflect.field(item, "bytesHex");
 				var outputs:Dynamic = Reflect.field(item, "outputs");
 				var message:Dynamic = Reflect.field(item, "message");
 				var transferred:Dynamic = Reflect.field(item, "transferred");
 				{
 					name: Std.string(Reflect.field(item, "name")),
-					text: Std.isOfType(text, String) ? text : haxe.Json.stringify(Reflect.field(item, "manifest")),
+					bytes: if (Std.isOfType(bytesHex, String)) {
+						haxe.io.Bytes.ofHex(bytesHex);
+					} else {
+						haxe.io.Bytes.ofString(Std.isOfType(text, String) ? text : haxe.Json.stringify(Reflect.field(item, "manifest")));
+					},
 					message: Std.isOfType(message, String) ? message : null,
 					outputs: Std.isOfType(outputs, Array) ? [for (output in (outputs : Array<Dynamic>)) Std.string(output)] : null,
 					transferred: Std.isOfType(transferred, Array) ? [for (output in (transferred : Array<Dynamic>)) Std.string(output)] : null

@@ -61,6 +61,11 @@ and generators (`read_manifest` in `lib/hxruby/generators/common.rb`) apply the
 same rules and report the same reasons; both run the shared cases in
 `test/rails_output_ownership/manifest_contract.json`.
 
+Both readers accept one repeated path: two compiler entries for the same
+output, outside `db/migrate/`. Releases v1.26.1 to v1.43.4 wrote this shape when
+a class compiled to a path that the compiler also writes itself. The next
+compile records the path once. Any other repeated path is an error.
+
 ## Scaffolds And Generated Output
 
 Every manifest entry proves ownership for the [Write Policy](#write-policy).
