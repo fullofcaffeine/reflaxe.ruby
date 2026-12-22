@@ -127,6 +127,7 @@ The check applies to a `Component.of(...)` call in a `<component>` tag or in
 | A missing local that the view reads only sometimes, for example in one `<if>` branch, or never | Warning `RHX2009` |
 | A local that the view does not declare | Warning `RHX2009`. Rails ignores the local. |
 | A value of another type | Warning `RHX2009`. ERB prints an `Int` in place of a `String`; other uses can fail. |
+| An object literal for a local whose field the view always reads | Compile error `RHX2034`. See [Structure-Typed Locals](railshx-typed-views.md#structure-typed-locals). |
 
 The warnings do not change the generated ERB. They keep calls compiling that
 earlier 1.x releases accepted and that Rails can render.

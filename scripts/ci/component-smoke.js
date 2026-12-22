@@ -423,7 +423,70 @@ for (const fixture of localsCases) {
   }
 }
 
+checkStructureLocals();
+
 console.log("[components] OK");
+
+// A structure-typed local takes an object or an object literal, and a literal
+// is a Ruby Hash (haxe_ruby-5ef1.55). The view reads a field with a method
+// call, so a literal in the render call is error RHX2034 when the view reads
+// a field on every render. With -D reflaxe_ruby_string_key_structures the view
+// indexes a structure that only a literal can make, and the same calls render.
+// The snapshot cases `rails_structure_locals*` own the ERB. This check owns
+// the diagnostics and a real Rails render of both modes; the render runs in
+// test:rails-component-runtime, which sets REQUIRE_RAILS=1.
+function checkStructureLocals() {
+  const fixtureDir = join(root, "test", "fixtures", "rails_structure_locals");
+  const workDir = join(root, "test", ".generated", "rails_structure_locals");
+  rmSync(workDir, { force: true, recursive: true });
+  const compile = (name, literals, defines) => compileComponents(join(workDir, name), {
+    classPath: join(fixtureDir, "src_haxe"),
+    extraClassPaths: literals ? [join(fixtureDir, "literal")] : [],
+    includePackages: literals ? ["views", "support", "controllers", "mailers"] : ["views", "support"],
+    defines,
+    allowFailure: true,
+  });
+  const expect = (result, ok, message) => {
+    if (!ok) {
+      process.stdout.write(result.stdout);
+      process.stderr.write(result.stderr);
+      fail(`Structure locals: ${message}`);
+    }
+  };
+
+  const objects = compile("default", false, []);
+  expect(objects, objects.status === 0, "the views should compile when no render passes an object literal.");
+
+  const literals = compile("literal", true, []);
+  const literalOutput = literals.stdout + literals.stderr;
+  const errors = literalOutput.split("\n").filter((line) => line.includes("[RHX2034]"));
+  const expectedErrors = [
+    [/LiteralParentView\.hx:13: .*The local "trip" is an object literal, and the template "trips\/trip" reads trip\.routeCity each time it renders\./, "<partial>"],
+    [/LiteralParentView\.hx:14: .*"trips\/trip_slot" reads trip\.routeCity/, "<component>"],
+    [/TripsController\.hx:12: .*"trips\/page" reads trip\.routeCity/, "ViewMacro.renderTemplate, read through a view-local helper"],
+    [/TripMailer\.hx:11: .*"trips\/page" reads trip\.routeCity/, "MailerMacro.mailHtml"],
+    [/TripStreams\.hx:13: .*"trips\/trip" reads trip\.routeCity/, "TurboStreams.append"],
+    [/TripStreams\.hx:18: .*"trips\/trip" reads trip\.routeCity/, "TurboStreams.broadcastAppendTo"],
+  ];
+  expect(literals, literals.status !== 0 && !existsSync(join(workDir, "literal", "app")), "an object literal that the view cannot read should fail the compile and write nothing.");
+  for (const [pattern, entryPoint] of expectedErrors) {
+    expect(literals, errors.some((line) => pattern.test(line)), `expected RHX2034 for ${entryPoint}.`);
+  }
+  // UncertainView reads its locals in one branch or through Haxe code, so its literals are accepted.
+  expect(literals, errors.length === expectedErrors.length, `expected ${expectedErrors.length} RHX2034 errors, got ${errors.length}.`);
+
+  const indexed = compile("string_keys", true, ["reflaxe_ruby_string_key_structures"]);
+  expect(indexed, indexed.status === 0, "the literal renders should compile with -D reflaxe_ruby_string_key_structures.");
+
+  // The plain lane has no pinned bundle, so only the Rails lane renders.
+  if (process.env.REQUIRE_RAILS !== "1") {
+    console.log("[components] Skipped the structure locals render; npm run test:rails-component-runtime runs it.");
+    return;
+  }
+  for (const mode of ["default", "string_keys"]) {
+    process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), join(workDir, mode), mode]).stdout);
+  }
+}
 
 function compileComponents(targetDir, options = {}) {
   const args = [
@@ -440,12 +503,14 @@ function compileComponents(targetDir, options = {}) {
     join(root, "examples", "components"),
     "-cp",
     options.classPath ?? join(root, "examples", "components"),
+    ...(options.extraClassPaths ?? []).flatMap((path) => ["-cp", path]),
     "-cp",
     reflaxeSrc,
     "--macro",
     "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro",
     "reflaxe.ruby.CompilerInit.Start()",
+    ...(options.includePackages ?? []).flatMap((name) => ["--macro", `include("${name}")`]),
     "-main",
     options.main ?? "Main",
   ];

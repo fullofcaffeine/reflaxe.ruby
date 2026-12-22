@@ -36,6 +36,7 @@ if (bundleCheck.status !== 0) {
 
 for (const script of [
   "scripts/ci/active-support-facades-smoke.js",
+  "scripts/ci/component-smoke.js",
   "scripts/ci/instrumentation-smoke.js",
   "scripts/ci/rails-concern-smoke.js",
   "scripts/ci/rails-generators-smoke.js",
@@ -45,7 +46,7 @@ for (const script of [
 
 run("bundle", ["exec", "ruby", "-Ilib", "test/generators/migration_parser_test.rb"], { env });
 
-console.log(`[rails-component-runtime] Rails ${railsVersion} ActiveSupport/concern/generator/migration-parser paths OK`);
+console.log(`[rails-component-runtime] Rails ${railsVersion} ActiveSupport/component/concern/generator/migration-parser paths OK`);
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, {

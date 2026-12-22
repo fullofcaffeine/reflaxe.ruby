@@ -338,7 +338,9 @@ source-checkout classpaths and macro wiring. See
   writes the fields of a structure that only an object literal can make with
   a Hash index (`draft["title"]`). Without it every structure field goes
   through `HXRuby.reflect_field`, which also finds Symbol keys
-  (`{title: "x"}` from Ruby code) and reads a field of `nil` as null. See
+  (`{title: "x"}` from Ruby code) and reads a field of `nil` as null. A
+  RailsHx view reads a field with a method call without it, and with the same
+  index with it. See
   [Fields Of A Structure](profiles.md#fields-of-a-structure).
 - `reflaxe_ruby_private_field_accessors`: declares the accessor of a private
   Haxe instance variable as `protected attr_accessor`, so Ruby code outside
