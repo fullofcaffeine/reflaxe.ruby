@@ -136,11 +136,11 @@ All positions and lengths below are in code points.
 | `s.indexOf(v, from)` | `HXRuby.string_index_of(s, v, from)` | `-1` when not found. An empty `v` gives `from`, at most `s.length`. A negative `from` counts from the end, as on the interpreter (Haxe leaves it unspecified). |
 | `s.lastIndexOf(v, from)` | `HXRuby.string_last_index_of(s, v, from)` | `-1` when not found. A negative `from` gives `-1`, or `0` for an empty `v`, as on the interpreter. |
 | `s.split(d)` | `HXRuby.string_split(s, d)` | `split("")` gives one field for each code point. Empty fields are kept. |
-| `a < b`, `<=`, `>`, `>=` | `HXRuby.string_compare(a, b) < 0` | Code point order, which is Ruby `<=>`. `Reflect.compare` and `Array.sort` use the same order. |
+| `a < b`, `<=`, `>`, `>=` | `HXRuby.string_compare(a, b) < 0` | Code point order, which is Ruby `<=>`. `Reflect.compare` and `Array.sort` use the same order. A comparison with `null` on one side is false (see below). |
 | `String.fromCharCode(c)` | `c.chr(Encoding::UTF_8)` | One code point, also above U+FFFF. |
 | `StringTools.fastCodeAt(s, i)`, `unsafeCodeAt` | `HXRuby.string_tools_fast_code_at(s, i)` | As `charCodeAt`; `0` outside the string (Haxe leaves it unspecified), and `StringTools.isEof(0)` is true. |
 | `StringTools.isSpace(s, i)` | `HXRuby.string_tools_is_space(s, i)` | Reads the code at position `i`; `false` outside the string. |
-| `StringTools.lpad`, `rpad` | `HXRuby.string_tools_lpad`, `_rpad` | Adds the whole pad text until `length` is reached. |
+| `StringTools.lpad`, `rpad` | `HXRuby.string_tools_lpad`, `_rpad` | Adds the whole pad text until `length` is reached. An empty pad text gives the text back. |
 | `StringTools.iterator(s)` | `HXRuby.native_iterator(s.codepoints)` | One code for each code point. |
 | `StringTools.keyValueIterator(s)` | `HXRuby.key_value_iterator(s.codepoints)` | Keys are positions. |
 | `StringBuf.length`, `addSub` | `String#length`, `substr` | `length` equals `toString().length`. |
@@ -162,9 +162,29 @@ throws and as `toUpperCase` (`upcase`) does. Each helper of `charAt`,
 reads its receiver with Ruby `to_str` before it looks at a position, which
 for a String is the same method as `to_s` and returns the receiver. Ruby
 `to_s` would read nil as empty text. `StringTools.isSpace` and `fastCodeAt`
-read through the `charCodeAt` helper, so they fail too. `StringTools.lpad`,
-`rpad`, and the comparison below still read a null String as empty text. The
-differential fixture `null_core_receivers` checks the null receivers.
+read through the `charCodeAt` helper, so they fail too. The differential
+fixture `null_core_receivers` checks the null receivers.
+
+`StringTools.lpad` and `rpad` follow the Haxe code of `StringTools` in both
+profiles. They read the length of the pad text first, so a null pad text
+raises `NoMethodError`, and an empty pad text gives the text back, also a null
+one. `lpad` then reads the length of the text, so a null text raises. `rpad`
+adds the text to a `StringBuf`, which adds null as `null`:
+`StringTools.rpad(null, "*", 6)` is `"null**"`. A method value such as
+`var pad = StringTools.lpad` calls the same helper as a direct call. The
+differential fixture `null_string_pad` checks the calls and the values.
+
+An ordered comparison with `null` follows the interpreter in both profiles.
+The interpreter finds `null` and any other value unordered, so each of `<`,
+`<=`, `>`, and `>=` is false when one side is `null`: `null < "a"` and
+`null <= ""` are false. For two nulls, `<=` and `>=` are true. `string_compare`
+gives NaN when one side is nil, and each ordered operator with NaN is false.
+Two values that Ruby `<=>` orders keep that order, so two Ints behind a String
+type compare as numbers, as on the interpreter; other values, such as a Symbol
+from Ruby code, compare as their text. `Reflect.compare` gives `-1` when one
+side is `null`, whichever side it is, as on the interpreter, and `0` for two
+nulls. Haxe leaves both results unspecified. The differential fixture
+`null_compare` checks them.
 
 In a loop `for (i in 0...s.length)` over a local `s`, the reads `s.charAt(i)`,
 `s.substr(i, 1)`, `s.charCodeAt(i)`, and `StringTools.fastCodeAt(s, i)` do not
@@ -236,12 +256,6 @@ gives a String of length 1. Build a character above U+FFFF from its code point
 A binary Ruby String (for example bytes that a `ruby.*` facade returns) counts
 one position for each byte. A String that is tagged UTF-8 but holds invalid
 bytes raises `ArgumentError` from `charCodeAt`, as Ruby `String#ord` does.
-
-### Comparison with `null`
-
-`string_compare` reads a `null` operand as empty text, so `null < "a"` is true.
-The interpreter gives false for every ordered comparison with `null`. This is
-not part of the unit decision and did not change.
 
 ## Performance
 
@@ -336,6 +350,10 @@ of a loop that reads by position through the helpers.
   from the review) now match and are no longer listed as known differences.
 - `test/differential/string_case_mapping`: the intentional case-mapping
   difference.
+- `test/differential/null_core_receivers`, `null_string_pad`, and
+  `null_compare`: a null String as a receiver, as the text or the pad text of
+  `lpad` and `rpad`, and in a comparison, against the interpreter, in both
+  profiles.
 - `test/runtime/hxruby_test.rb`: the runtime helpers against a plain code
   point walk for ASCII, Basic Multilingual Plane, and other text, at negative
   and out-of-range positions; and that all helpers agree on one position.

@@ -297,6 +297,15 @@ interpreter evidence, the rule for each API, and the differences that stay
 The differential fixture `string_index_units` checks the rules against the
 interpreter.
 
+A null String also gives the interpreter result in both profiles. A member
+such as `charAt` raises `NoMethodError`. `StringTools.lpad` raises, and `rpad`
+pads the text `null`. Each ordered comparison (`<`, `<=`, `>`, `>=`) with
+`null` on one side is false, and `Reflect.compare` gives `-1` when one side is
+`null`. See
+[the rules for each API](string-index-units.md#the-rules-for-each-api); the
+fixtures `null_core_receivers`, `null_string_pad`, and `null_compare` check
+them.
+
 ## Dynamic Addition
 
 Haxe `+` on a `Dynamic` operand concatenates when either value is a String and

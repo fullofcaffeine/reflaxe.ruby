@@ -435,9 +435,14 @@ module HXRuby
     string[start_index...finish_index] || ""
   end
 
-  # Code point order. A nil operand compares as empty text.
+  # Code point order, for `a < b` and the other ordered operators, which the
+  # compiler emits as `string_compare(a, b) < 0`. The interpreter finds null
+  # and any other value unordered, so NaN is the result when one side is nil:
+  # each of `<`, `<=`, `>`, and `>=` with NaN is false. Two nils give 0.
+  # String#<=> answers two Strings in one call; `to_s` reads other values,
+  # such as a Symbol from Ruby code, as their text.
   def string_compare(value, other)
-    value.to_s <=> other.to_s
+    (value <=> other) || (value.nil? || other.nil? ? Float::NAN : value.to_s <=> other.to_s)
   end
 
   def native_iterator(values)
@@ -455,20 +460,28 @@ module HXRuby
     (code && code > 8 && code < 14) || code == 32
   end
 
+  # As the Haxe code of `StringTools.lpad`: it reads the length of the pad text
+  # first, so a nil pad fails, and an empty pad gives the text back, also nil.
+  # Then it reads the length of the text, so a nil text fails.
   def string_tools_lpad(value, pad, length)
-    out = value.to_s
-    fill = pad.to_s
-    return out if fill.empty?
+    fill = pad.to_str
+    return value if fill.empty?
 
+    out = value.to_str
     out = fill + out while out.length < length.to_i
     out
   end
 
+  # As the Haxe code of `StringTools.rpad`: the pad rules of lpad, but the text
+  # goes into a StringBuf, which adds nil as "null" and pads after it. It does
+  # not call the helper behind Std.string: a String parameter holds no class
+  # instance, and that helper can read the class metadata that
+  # RubyReflectionReach may prune.
   def string_tools_rpad(value, pad, length)
-    out = value.to_s
-    fill = pad.to_s
-    return out if fill.empty?
+    fill = pad.to_str
+    return value if fill.empty?
 
+    out = value.nil? ? "null" : value.to_s
     out += fill while out.length < length.to_i
     out
   end
@@ -1048,10 +1061,11 @@ module HXRuby
     value.is_a?(Proc) || value.is_a?(Method)
   end
 
+  # Haxe leaves a comparison with one null side unspecified. The interpreter
+  # gives -1 for it, whichever side is null, and so does this helper.
   def reflect_compare(left, right)
     return 0 if left.nil? && right.nil?
-    return 1 if left.nil?
-    return -1 if right.nil?
+    return -1 if left.nil? || right.nil?
     return 0 if left == right
 
     compared = left <=> right if left.respond_to?(:<=>)

@@ -447,8 +447,36 @@ class HXRubyRuntimeTest < Minitest::Test
       -> { HXRuby.string_substr(nil, 0) },
       -> { HXRuby.string_substring(nil, 0, 1) },
       -> { HXRuby.string_tools_is_space(nil, 0) },
-      -> { HXRuby.string_tools_fast_code_at(nil, 0) }
+      -> { HXRuby.string_tools_fast_code_at(nil, 0) },
+      -> { HXRuby.string_tools_lpad(nil, "*", 0) },
+      -> { HXRuby.string_tools_lpad("ab", nil, 0) },
+      -> { HXRuby.string_tools_rpad("ab", nil, 0) }
     ].each { |call| assert_raises(NoMethodError) { call.call } }
+  end
+
+  # As the Haxe code of StringTools: an empty pad gives the text back, also
+  # nil, and rpad adds a nil text to a StringBuf as "null".
+  def test_string_pad_helpers_follow_haxe_for_a_null_text
+    assert_nil HXRuby.string_tools_lpad(nil, "", 6)
+    assert_nil HXRuby.string_tools_rpad(nil, "", 6)
+    assert_equal "null**", HXRuby.string_tools_rpad(nil, "*", 6)
+    assert_equal "null", HXRuby.string_tools_rpad(nil, "*", 0)
+    assert_equal "123**", HXRuby.string_tools_rpad(123, "*", 5)
+  end
+
+  # The interpreter finds null and any other value unordered: each ordered
+  # operator is false, which NaN gives at the `string_compare(a, b) < 0` site.
+  def test_string_compare_with_nil_is_unordered
+    [[nil, "a"], ["a", nil], [nil, ""], ["", nil]].each do |left, right|
+      compared = HXRuby.string_compare(left, right)
+      refute compared < 0
+      refute compared <= 0
+      refute compared > 0
+      refute compared >= 0
+    end
+    assert_equal 0, HXRuby.string_compare(nil, nil)
+    assert_equal(-1, HXRuby.string_compare(:a, "b"))
+    assert_equal 1, HXRuby.string_compare(123, 9)
   end
 
   def test_string_tools_helpers
@@ -916,6 +944,11 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal 6, var_args.call(1, 2, 3)
     assert HXRuby.reflect_is_function(var_args)
     assert_operator HXRuby.reflect_compare(1, 2), :<, 0
+    # The interpreter gives -1 when one side is null, whichever side it is.
+    assert_equal(-1, HXRuby.reflect_compare(nil, "a"))
+    assert_equal(-1, HXRuby.reflect_compare("a", nil))
+    assert_equal(-1, HXRuby.reflect_compare(nil, 1))
+    assert_equal 0, HXRuby.reflect_compare(nil, nil)
     assert HXRuby.reflect_compare_methods(method, HXRuby.reflect_field(box, "describe"))
     assert HXRuby.reflect_is_object(box)
     assert HXRuby.reflect_is_object("yes")
