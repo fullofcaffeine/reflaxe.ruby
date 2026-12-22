@@ -196,6 +196,42 @@ class CompileServerTest < Minitest::Test
     refute(File.exist?(ownership_file("client")), "the ownership file must be removed on exit")
   end
 
+  # A shared module calls a route helper that does not exist, so one edit breaks
+  # both targets. Each server reports the error, and each block ends with its
+  # hint and the result of its target. A warning of a good compile is printed.
+  def test_served_errors_of_both_targets_get_hints_and_served_warnings_are_printed
+    write_client_build
+    write("src/routes/Routes.hx", "package routes;\n\nclass Routes {\n\tpublic static function todosPath():String\n\t\treturn \"/todos\";\n}\n")
+    write("src/shared/Links.hx", "package shared;\n\nclass Links {\n\tpublic static function todos():String\n\t\treturn routes.Routes.todosPath();\n}\n")
+    edit("src/client/Boot.hx", '"ready"', "shared.Links.todos()")
+    write("extra.hxml", "--macro include(\"shared\")\n")
+    write("build.hxml", "#{hxml('out')}extra.hxml\n")
+    start_watcher(task: "hxruby:watch:all")
+    wait_until("the watcher") { watcher_log.include?("[hxruby:watch] Watching server, client") }
+    pids = [ownership["pid"], ownership("client")["pid"]]
+
+    edit("src/shared/Links.hx", "todosPath", "missingPath")
+    {
+      "server" => "build.hxml", "client" => "build-client.hxml",
+    }.each do |target, build|
+      wait_for_lines(/#{target} rebuild failed/, 1, "the failed #{target} rebuild")
+      assert_match(
+        /^src\/shared\/Links\.hx:5: .*Routes> has no field missingPath.*\n(?:src.*\n)*\[hxruby\] hint: src\/shared\/Links\.hx:5: `missingPath` is not a route helper\..*\n\[hxruby:watch\] #{target} rebuild failed: haxe #{Regexp.escape(build)} failed with status 1$/,
+        watcher_log
+      )
+    end
+    assert_equal(2, watcher_log.scan("[hxruby] hint:").length)
+    refute_match(DIRECT_LINE, watcher_log)
+    assert_equal(pids, [ownership["pid"], ownership("client")["pid"]], "an error must not restart a server")
+
+    write("src/shared/Warn.hx", "package shared;\n\nclass Warn {\n\tpublic static macro function careful()\n\t\t{ haxe.macro.Context.warning(\"served warning\", haxe.macro.Context.currentPos()); return macro null; }\n}\n")
+    edit("src/shared/Links.hx", "return routes.Routes.missingPath();", "{ Warn.careful(); return routes.Routes.todosPath(); }")
+    wait_for_lines(SERVER_LINE, 2, "the server rebuild after the fix")
+    wait_for_lines(CLIENT_SERVER_LINE, 2, "the client rebuild after the fix")
+    assert_equal(2, watcher_log.scan(/Warning : served warning/).length, watcher_log)
+    stop_watcher
+  end
+
   # An app that an old release generated has a `railshx.client.hxml` without the
   # macro that makes Genes write every module. Its client build stays direct.
   def test_a_client_build_without_the_library_macro_is_not_served
@@ -256,6 +292,15 @@ class CompileServerTest < Minitest::Test
     assert(cli.call("compile", "--result", result_file))
     assert_equal("server", JSON.parse(File.read(result_file)).fetch("label"))
     assert_same_as_direct_compile("the command-line server build")
+
+    # The Node watcher reads these keys; a hint goes to the error stream.
+    write("src/routes/Routes.hx", "package routes;\n\nclass Routes {}\n")
+    edit("src/Greeter.hx", '"hello "', "routes.Routes.missingPath()")
+    errors = File.join(@app, "errors.log")
+    refute(system(RbConfig.ruby, File.join(LIB_ROOT, "hxruby", "compile_server.rb"), "compile", "--config", JSON.generate(config), "--result", result_file, chdir: @app, err: errors))
+    assert_equal({ "mode" => "server", "reason" => nil, "status" => 1, "label" => "server" }, JSON.parse(File.read(result_file)).except("elapsed_ms"))
+    assert_match(/has no field missingPath\n(?:.*\n)*\[hxruby\] hint: src\/Greeter\.hx:\d+: `missingPath`/, File.read(errors))
+    edit("src/Greeter.hx", "routes.Routes.missingPath()", '"hello "')
 
     # A changed compiler source changes the digest: direct now, a new server next.
     edit("compiler_stub/Stub.hx", "class Stub {}", "class Stub { static var changed = true; }")
@@ -393,6 +438,38 @@ class CompileServerTest < Minitest::Test
     server&.stop
   end
 
+  # The deadline of a served compile ends the whole process group (the lix shim
+  # starts the real compiler as a child). What the compile printed is kept.
+  def test_a_compile_that_does_not_end_is_stopped_with_its_children
+    write("fake-bin/haxe", <<~RUBY)
+      #!/usr/bin/env ruby
+      require "socket"
+      if ARGV.first == "--wait"
+        server = TCPServer.new("127.0.0.1", Integer(ARGV[1]))
+        loop { server.accept.close }
+      elsif ARGV.include?("-version")
+        puts "4.3.7"
+      elsif ARGV.include?("--connect")
+        warn "partial output"
+        File.write("compile.pids", [Process.pid, Process.spawn("sleep", "120")].join(" "))
+        sleep 120
+      end
+    RUBY
+    FileUtils.chmod(0o755, File.join(@app, "fake-bin", "haxe"))
+    err = StringIO.new
+    environment = ENV.to_h.merge("PATH" => [File.join(@app, "fake-bin"), ENV.fetch("PATH")].join(File::PATH_SEPARATOR), "HXRUBY_SERVER_COMPILE_TIMEOUT" => "3")
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: err, environment: environment)
+
+    assert(server.start)
+    result = server.compile
+    assert_equal([:direct, "the compile server did not finish in time", 0], [result.mode, result.reason, result.status])
+    assert_match(/\Apartial output\n\[hxruby\] Compile server unavailable/, err.string)
+    pids = File.read(File.join(@app, "compile.pids")).split.map(&:to_i)
+    wait_until("the stopped compile to be gone") { pids.none? { |pid| process_running?(pid) } }
+  ensure
+    server&.stop
+  end
+
   # With plain Haxe, haxelib resolves a `-lib` on each compile, so the library
   # classpaths are not in the arguments. The digest must still see an edit in
   # a library, as it sees one in the compiler sources.
@@ -503,7 +580,7 @@ class CompileServerTest < Minitest::Test
     }.merge(extra_environment)
     @watcher = Process.spawn(
       environment, RbConfig.ruby, Gem.bin_path("rake", "rake"), task,
-      chdir: @app, in: File::NULL, out: @watcher_log, err: @watcher_log, pgroup: true
+      chdir: @app, in: File::NULL, out: @watcher_log, err: %i[child out], pgroup: true
     )
   end
 

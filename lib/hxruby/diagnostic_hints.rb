@@ -10,11 +10,12 @@ module HXRuby
   # local is a missing field of an anonymous object. The Haxe typer writes those
   # messages, so they name no Rails concept and give no next step.
   #
-  # After a failed `haxe` run, the Rake tasks pass the compiler's error output
-  # to this module. It recognises a closed list of message shapes and returns
-  # one hint for each. The tasks print each hint as a `[hxruby] hint:` line
-  # after the compiler output. A hint never replaces or changes a compiler
-  # message, and output that matches no shape gets no hint.
+  # After a failed `haxe` run, the Rake tasks and the compiles of a watcher
+  # (HXRuby::CompileServer) pass the compiler's error output to this module. It
+  # recognises a closed list of message shapes and returns one hint for each.
+  # The callers print each hint as a `[hxruby] hint:` line after the compiler
+  # output. A hint never replaces or changes a compiler message, and output that
+  # matches no shape gets no hint.
   #
   # The shapes are matched as text because Haxe 4.3 has no hook that lets a
   # macro add to a typer error. Each shape has a stable code in

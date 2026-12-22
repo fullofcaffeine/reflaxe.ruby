@@ -308,8 +308,8 @@ function compileClientHaxe() {
 }
 
 // A successful compile can still print warnings (deprecations, RailsHx
-// diagnostics such as a duplicate foreign key). The direct `haxe` runs capture
-// stderr, so print it on success too; the compile-server path inherits stdio.
+// diagnostics such as a duplicate foreign key). The direct `haxe` runs and the
+// client compile of the watcher capture their output, so print it on success too.
 function writeCompilerWarnings(stderr) {
   if (stderr && stderr.trim() !== "") {
     process.stderr.write(stderr.endsWith("\n") ? stderr : `${stderr}\n`);
@@ -840,16 +840,14 @@ async function rebuild(plan) {
   const clientResult = client ? await client : null;
   if (clientResult) {
     recordCompile("client", clientResult.status === 0);
-  }
-  if (serverFailure) {
-    throw serverFailure;
-  }
-  if (clientResult && clientResult.status !== 0) {
-    process.stderr.write(clientResult.output);
-    throw new Error(`haxe build-client.hxml failed with status ${clientResult.status}`);
-  }
-  if (clientResult) {
     writeCompilerWarnings(clientResult.output);
+  }
+  const clientFailure = clientResult && clientResult.status !== 0 ? new Error(`haxe build-client.hxml failed with status ${clientResult.status}`) : null;
+  if (serverFailure && clientFailure) {
+    console.error(clientFailure.message);
+  }
+  if (serverFailure || clientFailure) {
+    throw serverFailure ?? clientFailure;
   }
   if (buildClient) {
     labels.push(clientResult.label);

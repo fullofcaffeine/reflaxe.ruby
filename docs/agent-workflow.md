@@ -181,10 +181,9 @@ The hints have these limits:
 
 - A hint is matched from the compiler text. An error with no known shape gets
   no hint, so no hint does not mean that the error is not about Rails.
-- The Rake tasks print hints for the one-shot builds: `hxruby:compile`,
-  `hxruby:check`, `hxruby:test`, and the other tasks that compile first. A
-  direct `haxe build.hxml` run prints no hints, and neither does a rebuild
-  through the compile server of `hxruby:watch` and `hxruby:dev`.
+- The Rake tasks print hints: `hxruby:compile`, `hxruby:check`, `hxruby:test`,
+  the other tasks that compile first, and each rebuild of `hxruby:watch` and
+  `hxruby:dev`. A direct `haxe build.hxml` run prints no hints.
 - One build prints at most eight hints. Fix the first error and build again.
 - The printed hint line shows no code. With `FORMAT=json`, each hint shape
   has a stable code (`RHX3001` to `RHX3008`) in the `code` of its diagnostic.

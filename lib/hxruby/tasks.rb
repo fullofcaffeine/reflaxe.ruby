@@ -357,11 +357,9 @@ module HXRuby
     # The compiler's error stream is copied to this process's error stream as
     # it arrives, and kept, so that a failed build can get Rails-level hints:
     # see HXRuby::DiagnosticHints. Standard output stays inherited.
-    # `extra_arguments` follow the build file; the watcher passes the define
-    # that writes the dependency dump.
-    def compile_haxe(hxml, extra_arguments = [])
+    def compile_haxe(hxml)
       env = { "HXRUBY_GEM_ROOT" => gem_root }
-      arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env)) + extra_arguments
+      arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env))
       command = env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", *arguments].map(&:shellescape)).join(" ")
       Rake.rake_output_message(command) if verbose == true
       status, errors = run_with_error_copy(env, ["haxe", *arguments])
@@ -417,14 +415,18 @@ module HXRuby
     # find and the command that installs it. The lix shim can stop with status
     # 244 and no other output, so this must not depend on the compiler output.
     def explain_missing_haxe_libraries(hxml, status)
-      environment = ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root)
-      HXRuby::HaxeLibraries.missing_library_help(hxml, root: Dir.pwd, environment: environment, status: status).each do |message|
+      missing_haxe_library_messages(hxml, status).each do |message|
         warn "[hxruby] #{message}"
         report_diagnostic(message)
       end
+    end
+
+    def missing_haxe_library_messages(hxml, status)
+      environment = ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root)
+      HXRuby::HaxeLibraries.missing_library_help(hxml, root: Dir.pwd, environment: environment, status: status)
     rescue StandardError
       # The help is an addition to the build failure and must not replace it.
-      nil
+      []
     end
 
     # The compile server of the watch/dev commands for one target, `:server`
@@ -487,16 +489,9 @@ module HXRuby
 
     # One client compile of a watch or dev command.
     def compile_client_haxe_through(server)
-      reason = client_direct_reason(server)
-      if reason
-        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        compile_client_haxe(target_hxml(:client), dependency_dump_args(:client))
-        elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
-        return HXRuby::CompileServer.direct_result(reason, elapsed_ms: elapsed)
-      end
       server.args = client_compile_arguments
-      result = compile_haxe_through(server, target_hxml(:client))
-      rewrite_client_module_imports
+      result = compile_haxe_through(server, target_hxml(:client), direct_reason: client_direct_reason(server))
+      rewrite_client_module_imports if result.success?
       result
     end
 
@@ -531,13 +526,11 @@ module HXRuby
       FileUtils.rm_rf(File.dirname(dependency_dump_dir(:server)))
     end
 
-    def compile_haxe_through(server, hxml)
-      result = server.compile
-      unless result.success?
-        explain_missing_haxe_libraries(hxml, result.status)
-        raise "haxe #{hxml} failed with status #{result.status}"
-      end
-
+    # One compile of a watch or dev command. The watcher prints the output that
+    # the result holds, because another target can compile at the same time.
+    def compile_haxe_through(server, hxml, direct_reason: nil)
+      result = server.compile(direct_reason: direct_reason, print: false)
+      result.err += missing_haxe_library_messages(hxml, result.status).map { |message| "[hxruby] #{message}\n" }.join unless result.success?
       result
     end
 
@@ -655,8 +648,8 @@ module HXRuby
       HXRuby::Generators::Common.record_manifest_entry(root, path, content, kind: "route_extern", source: "hxruby:routes")
     end
 
-    def compile_client_haxe(hxml, extra_arguments = [])
-      compile_haxe(hxml, extra_arguments)
+    def compile_client_haxe(hxml)
+      compile_haxe(hxml)
       rewrite_client_module_imports
     end
 
@@ -790,15 +783,11 @@ module HXRuby
       servers = %i[server client].to_h { |name| [name, managed_compile_server(name)] }
       # Before the builds: the child watcher starts after them, and must find
       # every edit that was saved since these builds began.
-      development_watcher(servers).save_baseline(watch_baseline_path)
+      watcher = development_watcher(servers)
+      watcher.save_baseline(watch_baseline_path)
       start_compile_servers(servers)
       # The child watcher reads the dependency dumps of these two builds.
-      HXRuby::DevelopmentWatcher.reset_dependency_dump(dependency_dump_dir(:server))
-      initial = compile_haxe_through(servers[:server], target_hxml(:server))
-      puts "[hxruby] built the server target in #{initial.elapsed_ms} ms (#{initial.label})"
-      HXRuby::DevelopmentWatcher.reset_dependency_dump(dependency_dump_dir(:client))
-      initial = compile_client_haxe_through(servers[:client])
-      puts "[hxruby] built the client target in #{initial.elapsed_ms} ms (#{initial.label})"
+      watcher.build(verb: "built")
       puts "[hxruby] Starting Rails and the change-aware RailsHx watcher. Press Ctrl-C to stop both."
       pids = [
         spawn_shell([rails_command, "server"].map(&:shellescape).join(" ")),
