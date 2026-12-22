@@ -31,6 +31,6 @@ class StaticCallables
     return yield(StaticCallables.label(prefix: prefix, **(optional_keywords.key?(:suffix) ? {suffix: optional_keywords[:suffix]} : {})))
   end
   def self.join(prefix, *values)
-    return ((prefix || "null") + values.dup().join(","))
+    return ((prefix || "null") + values.to_ary().dup().join(","))
   end
 end

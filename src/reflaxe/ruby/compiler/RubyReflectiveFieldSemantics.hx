@@ -68,10 +68,12 @@ class RubyReflectiveFieldSemantics {
 		Reports a field that is read through the hxruby reflection helpers.
 
 		A member of an untyped value (`FDynamic`) is always one. The Array
-		lowering claims a call of the two untyped members whose helpers take any
-		value (`toString`, `keyValueIterator`), and that call is lowered before
-		this question is asked; read as a value, such a member looks at the value
-		as every other untyped member does.
+		lowering claims a call of the one untyped member whose helper takes any
+		value (`keyValueIterator`), and that call is lowered before this question
+		is asked; read as a value, it looks at the value as every other untyped
+		member does. `toString()` is such a lookup too: its value decides, as on
+		the interpreter, so null, a number, a Bool, and an object or structure
+		without `toString` fail.
 	**/
 	public static function isReflective(target:TypedExpr, access:FieldAccess, isArrayReceiver:Bool):Bool {
 		return switch (access) {

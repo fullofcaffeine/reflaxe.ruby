@@ -8049,10 +8049,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return true;
 		}
 		// A receiver without a static Array type can hold any value, so its member
-		// name proves nothing: `HXRuby.reflect_field` looks at the value. Only these
-		// two names keep the Array lowering, because their helpers take any value.
+		// name proves nothing: `HXRuby.reflect_field` looks at the value. Only this
+		// name keeps the Array lowering, because its helper takes any value.
 		return switch (access) {
-			case FDynamic(name): name == "toString" || name == "keyValueIterator";
+			case FDynamic(name): name == "keyValueIterator";
 			case FAnon(_) | FClosure(_, _): fieldAccessRawName(access) == "keyValueIterator";
 			case FInstance(_, _, _) | FStatic(_, _) | FEnum(_, _): false;
 		}
