@@ -467,6 +467,27 @@ field, so it reads with `HXRuby.value_field` for every type of the field:
 `user.count += 1` on a `Dynamic` value that holds a Struct adds to its count. A
 plain read of `user.count` there still gives the method.
 
+Code that reaches into a member needs its value too. In `d.inner.name = x`,
+`d.inner.name`, `d.inner.greet()`, and `d.items[0]`, where `d` is a `Dynamic`
+value, `inner` and `items` read with `HXRuby.attribute_field`, at each level.
+Haxe values give the same result as before. For a Ruby object:
+
+- A member that Ruby declares as data gives its value, so the write reaches the
+  inner object. A Struct member, an `attr_accessor`, a column, and an
+  association of a model have a writer and are data.
+- A computed method and an action are not data, and they do not run.
+  `d.destroy.name = x` and `d.profile.name = x` raise `NoMethodError`. Write
+  `d.profile().name = x`, or give `d` a structure type.
+- The last member keeps the rule of a plain read: `d.inner.name` is the method
+  `name` of the inner object, and `d.inner.name()` gives the name.
+- `d.name.call()` calls the method `name`.
+
+A local keeps the plain read that its author wrote. After
+`var inner:Dynamic = d.inner;`, a write to `inner.name` can find a method and
+not the inner object. Such a write raises `NoMethodError`, also through
+`Reflect.setField`. Earlier 1.x releases lost it without an error. A field on a
+Haxe function value stays permitted, although the interpreter refuses it.
+
 A call such as `user.greet()` always uses the method. The three helpers give
 the same result for Haxe values, and a method of a Haxe object stays a
 function value.

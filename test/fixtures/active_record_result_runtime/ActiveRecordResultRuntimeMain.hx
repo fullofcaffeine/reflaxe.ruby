@@ -94,6 +94,22 @@ class StructureReads {
 		record.externalId ??= "not used";
 	}
 
+	/** Writes and reads through an association of an untyped model (haxe_ruby-jlqg.101). **/
+	public static function renameOwner(record:Dynamic):Array<Dynamic> {
+		record.user.name = "renamed";
+		record.user.name += "!";
+		return [record.user.name(), record.user.name.length];
+	}
+
+	/** Neither method is data, so each write is an error and `destroy` does not run. **/
+	public static function writeThroughAction(record:Dynamic):Void {
+		record.destroy.title = "lost";
+	}
+
+	public static function writeThroughComputed(record:Dynamic):Void {
+		record.priorityWeight.title = "lost";
+	}
+
 	public static function anyOwner(record:AnyOwner):Dynamic {
 		return record.userId;
 	}

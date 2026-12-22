@@ -95,6 +95,17 @@ class RubyPlaceLowering {
 		}
 	}
 
+	/**
+		The value of an untyped member that the source reaches into, from the
+		lowered read (RubyReflectiveFieldSemantics.receiver).
+	**/
+	public static function receiverValue(read:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
+		return switch (read) {
+			case RubyRuntimeCall(use, args) if (use.helper == RubyRuntimeHelper.ReflectField): runtime(RubyRuntimeHelper.AttributeField, args);
+			case _: read;
+		}
+	}
+
 	/** Stores a value in statement position. **/
 	public static function assign(place:RubyPlace, value:RubyExpr, runtime:RubyPlaceRuntime):RubyStatement {
 		return switch (place) {

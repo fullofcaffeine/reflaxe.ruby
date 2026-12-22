@@ -15,6 +15,11 @@
 // The `untyped writes` part locks a compound write through Dynamic
 // (haxe_ruby-jlqg.99): the read half gives the value, as a structure type does,
 // and a plain read still gives the method and does not run it.
+//
+// The `nested` part locks a member that untyped code reaches into
+// (haxe_ruby-jlqg.101): `d.inner.name = x`, `d.inner.greet()`, and `d.items[0]`
+// use the value of `inner` and `items` when Ruby declares them as data. A write
+// into any other Ruby method is an error, and the method does not run.
 
 /** One Ruby object behind a structure type, as a parameter of ordinary code. **/
 typedef User = {
@@ -113,6 +118,8 @@ extern class NativeObjects {
 	@:native("data_account") public static function dataAccount():Dynamic;
 	@:native("plain_account") public static function plainAccount():PlainAccount;
 	@:native("exact_account") public static function exactAccount():Dynamic;
+	@:native("tree") public static function tree():Dynamic;
+	@:native("tree_state") public static function treeState(tree:Dynamic):String;
 	@:native("members") public static function members(account:Dynamic):String;
 }
 
@@ -232,6 +239,68 @@ class Main {
 		Sys.println("untyped plain read: " + show(kept.destroy) + " " + show(read) + " runs=" + (cast kept : PlainUser).runs);
 	}
 
+	/** Runs one operation on a new tree, then shows what Ruby holds. **/
+	static function nested(label:String, operation:(tree:Dynamic) -> Dynamic):Void {
+		var tree = NativeObjects.tree();
+		// The text of Ruby's own errors depends on the Ruby version.
+		var result = try show(operation(tree)) catch (error:haxe.Exception) "raised"
+			+ (StringTools.startsWith(error.message, "Cannot set field") ? " " + error.message : "");
+		Sys.println("nested " + label + ": " + result + " | " + NativeObjects.treeState(tree));
+	}
+
+	static function nestedWrites():Void {
+		nested("write", (tree:Dynamic) -> tree.inner.name = "new");
+		nested("member name", (tree:Dynamic) -> tree.inner.userId = 2);
+		nested("three levels", (tree:Dynamic) -> tree.inner.inner.name = "new");
+		nested("append", (tree:Dynamic) -> tree.inner.name += "!");
+		nested("add", (tree:Dynamic) -> tree.inner.count += 4);
+		nested("step", (tree:Dynamic) -> tree.inner.count++);
+		nested("default", (tree:Dynamic) -> tree.inner.name ??= "not used");
+		nested("cast", (tree:Dynamic) -> (cast tree.inner : {name: String}).name = "new");
+		nested("statements", (tree:Dynamic) -> {
+			tree.inner.name = "new";
+			tree.inner.name += "!";
+			tree.inner.count += 4;
+			tree.inner.inner.count--;
+			tree.inner.items[0] = 7;
+			tree.items[1] += 5;
+			tree.items[0]++;
+			return null;
+		});
+		nested("index write", (tree:Dynamic) -> tree.inner.items[0] = 7);
+		nested("index add", (tree:Dynamic) -> tree.items[1] += 5);
+
+		// Ruby declares no writer for these methods. They do not run.
+		nested("computed", (tree:Dynamic) -> tree.profile.name = "lost");
+		nested("action", (tree:Dynamic) -> tree.destroy.name = "lost");
+		nested("action add", (tree:Dynamic) -> tree.destroy.count += 1);
+		nested("local", (tree:Dynamic) -> {
+			var inner:Dynamic = tree.inner;
+			return inner.name = "lost";
+		});
+		nested("local fh", (tree:Dynamic) -> {
+			var fh:Dynamic = tree.inner;
+			fh.name += "lost";
+			return null;
+		});
+		nested("reflected", (tree:Dynamic) -> {
+			Reflect.setField(tree.inner, "name", "lost");
+			return null;
+		});
+		nested("called", (tree:Dynamic) -> tree.profile().name = "new");
+	}
+
+	static function nestedReads():Void {
+		nested("read", (tree:Dynamic) -> tree.inner.name);
+		nested("read and call", (tree:Dynamic) -> tree.inner.name() + " " + tree.inner.inner.name());
+		nested("text length", (tree:Dynamic) -> tree.inner.name.length);
+		nested("method call", (tree:Dynamic) -> tree.inner.greet("Hello") + ", " + tree.inner.inner.name.toUpperCase());
+		nested("index", (tree:Dynamic) -> tree.items[0] + tree.inner.items[1]);
+		nested("array call", (tree:Dynamic) -> tree.inner.items.push(3));
+		nested("plain read", (tree:Dynamic) -> show(tree.inner) + " " + show(tree.destroy));
+		nested("ruby call", (tree:Dynamic) -> tree.name.call() + " " + tree.inner.name.call());
+	}
+
 	static function memberNames():Void {
 		var accounts = [
 			"struct" => NativeObjects.structAccount,
@@ -329,5 +398,7 @@ class Main {
 
 		memberNames();
 		untypedWriteCases();
+		nestedWrites();
+		nestedReads();
 	}
 }
