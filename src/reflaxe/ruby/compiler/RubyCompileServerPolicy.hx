@@ -1,17 +1,20 @@
 package reflaxe.ruby.compiler;
 
 #if macro
+import haxe.io.Path;
+import haxe.macro.Compiler as MacroCompiler;
 import haxe.macro.Context;
 import reflaxe.ReflectCompiler;
 
 /**
-	Decides what a compile through the Haxe compile server (`haxe --wait`,
-	`haxe --connect`) generates: always the whole program.
+	Two rules for a compile through the Haxe compile server (`haxe --wait`,
+	`haxe --connect`): it generates the whole program, and it reuses only the
+	modules of its own project.
 
-	Why this exists: the server keeps typed modules between compiles. Reflaxe
-	then remembers that an earlier compile ran in the same server process and
-	gives the target only the classes that Haxe typed again (its "build cache
-	check"). That is correct for a target whose files are independent. Ruby
+	Why the whole program: the server keeps typed modules between compiles.
+	Reflaxe then remembers that an earlier compile ran in the same server
+	process and gives the target only the classes that Haxe typed again (its
+	"build cache check"). That is correct for a target whose files are independent. Ruby
 	output is not: `hx_loader.rb` and `run.rb` list every file in static
 	initialization order, the runtime file set depends on every type's use of
 	it, `.railshx/manifest.json` lists every written file, and Reflaxe only
@@ -33,6 +36,15 @@ import reflaxe.ReflectCompiler;
 	Reflaxe; `@:privateAccess` keeps the vendored copy unpatched, and a rename
 	there stops this file from compiling.
 
+	Why only its own project: the server finds a kept module by its name and by
+	the defines of the compile. It does not compare the class paths (Haxe 4.3.7;
+	its JavaScript target does the same). Two projects with the same defines,
+	for example the same relative `ruby_output`, then share modules: the second
+	project got the `Main` of the first one. A class path that was added and shadows a class had
+	no effect either. `separateProjects` makes the class paths a define, so the
+	server keeps the modules of each class path list apart. The modules of the
+	compiler itself stay shared, so a second project still starts warm.
+
 	No other state needs a reset: Haxe initializes the static variables of
 	macro code again for each compile unless they are `@:persistent`, and
 	`npm run test:warm-server-parity` rejects `@:persistent` in this
@@ -47,6 +59,9 @@ class RubyCompileServerPolicy {
 	**/
 	public static inline final UNSAFE_PARTIAL_GENERATION_DEFINE = "reflaxe_ruby_unsafe_partial_server_generation";
 
+	/** Internal define that holds the absolute class paths of the compile. **/
+	static inline final PROJECT_DEFINE = "reflaxe_ruby_server_project";
+
 	/**
 		Call once for each compile, before `ReflectCompiler.Start`.
 	**/
@@ -59,6 +74,20 @@ class RubyCompileServerPolicy {
 		// from one compile to the next in a server process.
 		@:privateAccess ReflectCompiler.isCachedRun = false;
 		#end
+	}
+
+	/**
+		Call once for each compile, in an initialization macro, after the
+		compiler has added its class paths. A define of that phase still
+		belongs to the key under which the server keeps typed modules.
+	**/
+	public static function separateProjects():Void {
+		var workingDirectory = Path.normalize(Sys.getCwd());
+		var classPaths = [
+			for (path in Context.getClassPath())
+				Path.normalize(Path.isAbsolute(path) ? path : Path.join([workingDirectory, path]))
+		];
+		MacroCompiler.define(PROJECT_DEFINE, classPaths.join(";"));
 	}
 }
 #end

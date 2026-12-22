@@ -86,6 +86,18 @@
       "artifacts": ["test/differential/known-differences.json", "test/.generated/differential"]
     },
     {
+      "id": "compile-server",
+      "localCommand": "npm run test:warm-server-parity && npm run test:compile-server",
+      "localScripts": ["test:warm-server-parity", "test:compile-server"],
+      "remoteOwner": "Ruby full suite",
+      "ring": "R2",
+      "surfaces": ["compiler-conformance"],
+      "axes": ["compile-server", "generated-ruby", "diagnostics", "server-lifecycle"],
+      "profiles": ["ruby_first", "portable"],
+      "timeoutSeconds": 300,
+      "artifacts": ["test/.generated/warm_server_parity"]
+    },
+    {
       "id": "examples",
       "localCommand": "npm run test:examples-compile",
       "localScripts": ["test:examples-compile"],
@@ -242,6 +254,15 @@
       "reason": "The change touches the interpreter-versus-Ruby differential fixtures, their known-differences list, or their runner.",
       "prefixes": ["test/differential/", "scripts/ci/differential"],
       "select": ["differential"]
+    },
+    {
+      "id": "compile-server-owned",
+      "owners": ["compile-server-parity-and-lifecycle"],
+      "surfaces": ["compiler-conformance"],
+      "reason": "The change touches the gate that compares compile-server output with fresh output, its fixtures (the lifecycle test copies one of them), or the lifecycle test.",
+      "exact": ["test/compile_server_test.rb"],
+      "prefixes": ["scripts/ci/warm-server-parity", "test/warm_server_parity/"],
+      "select": ["compile-server"]
     },
     {
       "id": "railshx-owned",
