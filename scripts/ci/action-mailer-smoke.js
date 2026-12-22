@@ -13,6 +13,7 @@ const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
+const { compilePrivateStateFixture, copyPrivateStateArtifacts, expectPublicWriterRule } = require("./lib/rails-private-state");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_mailer");
@@ -20,6 +21,9 @@ const generatedMailerDir = join(root, "test", ".generated", "action_mailer_gener
 const runtimeAppDir = join(root, "test", ".generated", "action_mailer_runtime");
 const invalidSourceDir = join(root, "test", ".generated", "action_mailer_invalid_src");
 const invalidOutputDir = join(root, "test", ".generated", "action_mailer_invalid_out");
+// test/fixtures/rails_private_state: a mailer whose private Haxe variable has
+// private Ruby accessors (haxe_ruby-fj0j.43).
+const privateStateOutputDir = join(root, "test", ".generated", "action_mailer_private_state");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 let currentStage = "startup";
 
@@ -303,9 +307,14 @@ stage("mail render locals", checkMailRenderLocals);
 // haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
 stage("mailer constructor rules", () => expectArtifactConstructorRules("mailer", { workRoot: invalidOutputDir, label: "action-mailer" }));
 
+stage("private state fixture", () => compilePrivateStateFixture(privateStateOutputDir, "action-mailer"));
+// A public mailer variable keeps its public accessor and warns (RHX2033).
+stage("public mailer variable rule", () => expectPublicWriterRule("mailer", { workRoot: invalidOutputDir, label: "action-mailer" }));
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
   "app/mailers/user_mailer.rb",
+  "app/mailers/tally_mailer.rb",
+  "test/mailers/tally_mailer_test.rb",
   "config/application.rb",
   "config/environment.rb",
   "test/mailers/user_mailer_test.rb",
@@ -636,6 +645,7 @@ function materializeRuntimeRailsApp() {
   mkdirSync(runtimeAppDir, { recursive: true });
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
   copyTree(join(outputDir, "test", "mailers", "previews"), join(runtimeAppDir, "test", "mailers", "previews"));
+  copyPrivateStateArtifacts("mailer", privateStateOutputDir, runtimeAppDir);
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.
@@ -750,6 +760,30 @@ class UserMailerTest < ActiveSupport::TestCase
     assert_not UserMailer.respond_to?(:attach_welcome_files)
     assert_raises(NoMethodError) { UserMailer.attach_welcome_files("Ada", "Typed") }
     assert_equal %w[welcome], UserMailerPreview.emails
+  end
+end
+`);
+
+  writeFile("test/mailers/tally_mailer_test.rb", `require "test_helper"
+require Rails.root.join("app/mailers/tally_mailer")
+
+# The accessors of a private Haxe instance variable of a mailer are private
+# Ruby methods (haxe_ruby-fj0j.43). Earlier releases declared them public, so
+# ActionMailer listed product_name and product_name= as mail actions, and
+# TallyMailer.product_name = "forged" built a message for the setter.
+class TallyMailerTest < ActiveSupport::TestCase
+  test "the accessors of a private variable are not mail actions" do
+    assert_equal %w[receipt], TallyMailer.action_methods.to_a
+    assert_not TallyMailer.respond_to?(:product_name=)
+    assert_raises(NoMethodError) { TallyMailer.product_name = "forged" }
+  end
+
+  test "the mail action sets and reads the private variable on self" do
+    mail = TallyMailer.receipt("reader@example.test")
+
+    assert_equal "RailsHx receipt", mail.subject
+    assert_equal ["reader@example.test"], mail.to
+    assert_includes mail.body.decoded, "<p>Your RailsHx receipt.</p>"
   end
 end
 `);

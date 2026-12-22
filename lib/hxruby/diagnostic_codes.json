@@ -254,6 +254,12 @@
       "summary": "A Haxe-authored Rails test reaches two functions of its @:railsTest class and its Haxe base classes that would be private methods with the same Ruby name, or calls a base class function through super. The generated test class has one method for each name and does not extend the Haxe base classes: rename one function, and call base functions without super."
     },
     {
+      "code": "RHX2033",
+      "name": "artifact-variable-public-writer",
+      "origin": "compiler",
+      "summary": "A warning: an instance variable of a controller, mailer, or ActionCable channel is public and has a public writer. Rails runs each public method of these classes by name, so the writer (name=) is an action: a route, a call on the mailer class, or a client perform of a channel can replace the value. Declare the variable without public, or with (default, null), and its accessor is a private Ruby method. -D reflaxe_ruby_strict_public_artifact_variables makes it an error."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

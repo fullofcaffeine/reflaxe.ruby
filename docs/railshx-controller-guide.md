@@ -182,6 +182,47 @@ Ruby interface. The todoapp test
 `examples/todoapp_rails/src/rails/test/controllers/controller_actions_test.rb`
 and `npm run test:action-controller-params` check this in Rails.
 
+### Instance Variables
+
+The compiler declares each instance variable with `attr_accessor`, and the
+reader and the writer are methods, so they follow the same rule. The accessor
+of a private Haxe variable is below the Ruby `private` line, and a public
+variable that only the controller writes, `public var title(default, null)`,
+gets a public `attr_reader` and a private `attr_writer`:
+
+```ruby
+class TallyController < ApplicationController
+  before_action :load_heading
+  def index()
+    self.render(plain: self.heading)
+  end
+  def self.heading_of(controller)
+    return controller.__send__(:heading)
+  end
+  private
+  attr_accessor :heading
+  def load_heading()
+    self.heading = "Tally"
+  end
+end
+```
+
+A filter sets the variable and the action reads it on `self`, which Ruby
+allows for a private accessor. An access on another controller object, which
+Haxe allows in the class, a static method, and with `@:privateAccess`, uses
+`__send__`. Views still read `@heading`. Earlier releases declared every
+accessor public, so `action_methods` listed `heading` and `heading=`, and a
+route that named the reader ran it (`haxe_ruby-fj0j.43`). The same holds for
+mailers and channels. Jobs and ActionCable connections keep public accessors
+by default, because Rails runs none of their methods by name for a client and
+Ruby code may call the accessors; `-D reflaxe_ruby_private_members` applies the
+rule to them too. A variable that you
+declare `public` with a public writer stays public, and the compiler warns
+(`RHX2033`), because a route can name its writer;
+`-D reflaxe_ruby_strict_public_artifact_variables` makes the warning an
+error. `npm run test:action-controller-params` runs the `rails_private_state`
+fixture's controller in Rails.
+
 ### Namespaced Controllers
 
 The packages below `controllers` are the Rails namespace, as directories are

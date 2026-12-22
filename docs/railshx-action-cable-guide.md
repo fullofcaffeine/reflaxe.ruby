@@ -140,6 +140,51 @@ ActionCable connections are not changed. ActionCable calls `connect` and
 method, so a connection keeps its methods public. No client can call a
 connection method by name.
 
+### Channel State
+
+The compiler declares each instance variable with `attr_accessor`, and the
+reader and the writer are methods. Declare the state of a channel without
+`public`: the accessor of a private Haxe variable is below the Ruby `private`
+line, so a client cannot perform `count` or `count=`. A public variable that
+only the channel writes, `public var total(default, null)`, gets a public
+`attr_reader` and a private `attr_writer`:
+
+```ruby
+class TallyChannel < ActionCable::Channel::Base
+  attr_reader :total
+  def bump()
+    self.count = (self.count + 1)
+    ...
+  end
+  def self.copy_count(from, to)
+    to.__send__(:count=, from.__send__(:count))
+    ...
+  end
+  private
+  attr_accessor :count
+  attr_writer :total
+  ...
+end
+```
+
+`self.count` works because Ruby allows a call of a private accessor on `self`.
+Haxe also lets the class reach the variable of another channel object, in an
+instance method (`other.count`) or a static method; the compiler writes those
+accesses with `__send__`. A connection keeps public accessors by default,
+because no client can call a connection method by name and Ruby code may call
+them; under `-D reflaxe_ruby_private_members` their accessors are below
+`private` too, and `connect` stays public.
+
+Earlier releases declared every accessor public. ActionCable then listed
+`count` and `count=` as actions, and a client `perform("count=", ...)`
+replaced the value with the client's data Hash; the next `bump` raised
+`NoMethodError` (`haxe_ruby-fj0j.43`). A variable that you declare `public`
+with a public writer stays public, and the compiler warns (`RHX2033`) because
+a client can perform its writer; `-D reflaxe_ruby_strict_public_artifact_variables`
+makes the warning an error. `npm run test:action-cable` runs the
+`rails_private_state` fixture's channel, and its connection with and without
+the define, in Rails.
+
 ## Type Safety
 
 `SubscriptionParam<T>` keeps channel params typed at the Haxe boundary. A

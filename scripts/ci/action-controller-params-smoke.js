@@ -13,6 +13,7 @@ const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
+const { compilePrivateStateFixture, copyPrivateStateArtifacts, expectPublicWriterRule } = require("./lib/rails-private-state");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_controller_params");
@@ -24,6 +25,9 @@ const invalidOutputDir = join(root, "test", ".generated", "action_controller_par
 // snapshots pin its Ruby; the runtime app below runs it in Rails.
 const privateActionsSourceDir = join(root, "test", "fixtures", "rails_private_actions", "src_haxe");
 const privateActionsOutputDir = join(root, "test", ".generated", "action_controller_params_private_actions");
+// test/fixtures/rails_private_state: a controller whose private Haxe variable
+// has private Ruby accessors (haxe_ruby-fj0j.43).
+const privateStateOutputDir = join(root, "test", ".generated", "action_controller_params_private_state");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 
 function run(command, args, options = {}) {
@@ -483,6 +487,9 @@ checkTypedSessionKeys();
 expectArtifactConstructorRules("controller", { workRoot: invalidOutputDir, label: "action-controller-params" });
 
 compilePrivateActionsFixture();
+compilePrivateStateFixture(privateStateOutputDir, "action-controller-params");
+// A public controller variable keeps its public accessor and warns (RHX2033).
+expectPublicWriterRule("controller", { workRoot: invalidOutputDir, label: "action-controller-params" });
 materializeRuntimeRailsApp();
 syntaxCheckRuntimeRailsApp();
 const bundleProbe = run("bundle", ["check"], { cwd: runtimeAppDir, allowFailure: true });
@@ -1125,6 +1132,7 @@ function materializeRuntimeRailsApp() {
   copyFileSync(join(privateActionsOutputDir, "app", "controllers", "reports_controller.rb"), join(runtimeAppDir, "app", "controllers", "reports_controller.rb"));
   mkdirSync(join(runtimeAppDir, "test", "support"), { recursive: true });
   copyFileSync(join(privateActionsOutputDir, "app", "lib", "railshx", "generated", "support", "report_labels.rb"), join(runtimeAppDir, "test", "support", "report_labels.rb"));
+  copyPrivateStateArtifacts("controller", privateStateOutputDir, runtimeAppDir);
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.
@@ -1170,6 +1178,9 @@ Rails.application.initialize!
   get "/todos/load-tenant", to: "todos#load_tenant"
   get "/reports", to: "reports#index"
   get "/reports/summary", to: "reports#summary"
+  # A route that names the reader of a private Haxe variable (haxe_ruby-fj0j.43).
+  get "/tally", to: "tally#index"
+  get "/tally/heading", to: "tally#heading"
 end
 `);
 
@@ -1320,6 +1331,37 @@ class PrivateActionsRuntimeTest < ActionDispatch::IntegrationTest
   end
 end
 `);
+
+  writeFile("test/controllers/private_state_runtime_test.rb", `require "test_helper"
+
+# The accessors of a private Haxe instance variable of a controller are
+# private Ruby methods (haxe_ruby-fj0j.43). Earlier releases declared them
+# public, so action_methods listed heading and heading= and a route naming the
+# reader ran it as an action.
+class PrivateStateRuntimeTest < ActionDispatch::IntegrationTest
+  test "the accessors of a private variable are not actions" do
+    assert_equal ["index"], TallyController.action_methods.to_a
+    assert_includes TallyController.private_instance_methods(false), :heading
+    assert_includes TallyController.private_instance_methods(false), :heading=
+
+    get "/tally/heading"
+    assert_response :not_found
+
+    # The filter sets the variable and the action reads it, both on self.
+    get "/tally"
+    assert_response :success
+    assert_equal "Tally", response.body
+  end
+
+  test "Haxe code reaches the variable on another controller object" do
+    controller = TallyController.new
+    controller.instance_variable_set(:@heading, "Elsewhere")
+
+    assert_equal "Elsewhere", TallyController.heading_of(controller)
+    assert_raises(NoMethodError) { controller.heading }
+  end
+end
+`);
 }
 
 function syntaxCheckRuntimeRailsApp() {
@@ -1332,6 +1374,8 @@ function syntaxCheckRuntimeRailsApp() {
     "test/controllers/action_controller_params_runtime_test.rb",
     "test/controllers/private_actions_runtime_test.rb",
     "app/controllers/reports_controller.rb",
+    "test/controllers/private_state_runtime_test.rb",
+    "app/controllers/tally_controller.rb",
     "test/support/report_labels.rb",
     "test/generated/controllers/status_assertion_haxe_test.rb",
   ]) {

@@ -13,6 +13,7 @@ const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
+const { compilePrivateStateFixture, copyPrivateStateArtifacts } = require("./lib/rails-private-state");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "active_job");
@@ -31,6 +32,11 @@ const returnSourceDir = join(root, "test", ".generated", "active_job_return_src"
 const returnOutputDir = join(root, "test", ".generated", "active_job_return_out");
 const invalidReturnSourceDir = join(root, "test", ".generated", "active_job_invalid_return_src");
 const invalidReturnOutputDir = join(root, "test", ".generated", "active_job_invalid_return_out");
+// test/fixtures/rails_private_state: a job with a private Haxe variable
+// (haxe_ruby-fj0j.43). Its accessor stays public by default and is private
+// under -D reflaxe_ruby_private_members (the second compile).
+const privateStateOutputDir = join(root, "test", ".generated", "active_job_private_state");
+const privateMembersOutputDir = join(root, "test", ".generated", "active_job_private_members");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 let currentStage = "startup";
 
@@ -289,9 +295,16 @@ if (!/Rails job lifecycle must be a Haxe block/.test(nonBlockLifecycle.stderr + 
 // haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
 stage("job constructor rules", () => expectArtifactConstructorRules("job", { workRoot: invalidOutputDir, label: "active-job" }));
 
+stage("private state fixture", () => {
+  compilePrivateStateFixture(privateStateOutputDir, "active-job");
+  compilePrivateStateFixture(privateMembersOutputDir, "active-job", ["reflaxe_ruby_private_members"]);
+});
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
   "app/jobs/send_welcome_email_job.rb",
+  "app/jobs/tally_job.rb",
+  "test/jobs/tally_job_test.rb",
+  "test/support/tally_job_private_members.rb",
   "app/jobs/retry_probe_job.rb",
   "app/jobs/discard_probe_job.rb",
   "config/application.rb",
@@ -461,6 +474,8 @@ function materializeRuntimeRailsApp() {
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
   // The generated initializer loads the compiled Haxe std types (`Haxe::Log`).
   copyTree(join(outputDir, "config"), join(runtimeAppDir, "config"));
+  copyPrivateStateArtifacts("job", privateStateOutputDir, runtimeAppDir);
+  copyPrivateStateArtifacts("job", privateMembersOutputDir, runtimeAppDir, () => "test/support/tally_job_private_members.rb");
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.
@@ -578,6 +593,53 @@ class SendWelcomeEmailJobTest < ActiveSupport::TestCase
       perform_enqueued_jobs(only: DiscardProbeJob) { DiscardProbeJob.perform_later(0) }
     end
     assert_no_enqueued_jobs only: DiscardProbeJob
+  end
+end
+`);
+
+  writeFile("test/jobs/tally_job_test.rb", `require "test_helper"
+require Rails.root.join("app/jobs/tally_job")
+
+# A private Haxe instance variable of a job (haxe_ruby-fj0j.43). ActiveJob runs
+# no job method by name for a client, so by default the job keeps the public
+# accessors of earlier releases, which Ruby callers may use (1.x).
+class TallyJobTest < ActiveSupport::TestCase
+  test "by default the accessors stay public and perform works" do
+    assert_equal 4, TallyJob.perform_now(3)
+    assert_includes TallyJob.public_instance_methods(false), :total
+    assert_includes TallyJob.public_instance_methods(false), :total=
+    assert_includes TallyJob.public_instance_methods(false), :add_bonus
+
+    job = TallyJob.new(5)
+    assert_equal 6, job.perform_now
+    assert_equal 6, TallyJob.total_of(job)
+    assert_equal 6, job.total
+  end
+end
+
+# The same job compiled with -D reflaxe_ruby_private_members: its accessors are
+# private, and the Haxe access on another job object uses __send__. The class
+# has the constant TallyJob too, so the test loads it into a module of its own.
+module TallyJobsPrivateMembers
+  source = Rails.root.join("test/support/tally_job_private_members.rb")
+  module_eval(File.read(source), source.to_s)
+end
+
+class TallyJobPrivateMembersTest < ActiveSupport::TestCase
+  test "under the opt-in define the accessors are private" do
+    job_class = TallyJobsPrivateMembers::TallyJob
+
+    assert_equal 4, job_class.perform_now(3)
+    assert_not_includes job_class.public_instance_methods(false), :total
+    assert_not_includes job_class.public_instance_methods(false), :total=
+    assert_includes job_class.private_instance_methods(false), :total=
+    # The methods of a job keep their Ruby visibility.
+    assert_includes job_class.public_instance_methods(false), :add_bonus
+
+    job = job_class.new(5)
+    assert_equal 6, job.perform_now
+    assert_equal 6, job_class.total_of(job)
+    assert_raises(NoMethodError) { job.total }
   end
 end
 `);

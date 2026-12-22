@@ -13,6 +13,7 @@ import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyMemberVisibility;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.compiler.RubyPlaceLowering.RubyPlace;
 
 using reflaxe.helpers.ClassFieldHelper;
 
@@ -73,8 +74,12 @@ using reflaxe.helpers.ClassFieldHelper;
 	  others.
 	- Rails artifacts (models, controllers, mailers, jobs, channels, cable
 	  connections). A model declares no accessor for its attributes, and Rails
-	  calls artifact members by name. The other classes of a Rails build, such
-	  as the compiled std types, follow the defines.
+	  calls artifact members by name, so `RailsActionVisibility` decides their
+	  visibility: the private Haxe methods and variables of the classes that
+	  Rails dispatches by name (controllers, mailers, channels) are private
+	  Ruby members without a define, and under `MEMBERS_DEFINE` the private
+	  variables of jobs and cable connections too. The other classes of a
+	  Rails build, such as the compiled std types, follow the defines.
 	- Extern classes and interfaces, which the compiler does not declare.
 	- Constructors (Ruby `initialize` is private anyway) and `dynamic`
 	  methods, which are stored functions.
@@ -185,8 +190,18 @@ class RubyPrivateFields {
 		return result;
 	}
 
+	/**
+		The place of the instance variable that `access` reaches on `receiver`
+		(already lowered), whose Ruby name is `name`: `receiver.name`, or a
+		`SendPlace` where Ruby would refuse that for a read or, when `write`
+		is true, for an assignment.
+	**/
+	public static function place(access:FieldAccess, receiver:RubyExpr, name:String, write:Bool):RubyPlace {
+		return (write ? writeNeedsSend(access) : readNeedsSend(access)) ? SendPlace(receiver, name) : NativePlace(RubyReferenceLowering.member(receiver, name));
+	}
+
 	/** True when reading the instance variable of `access` here needs `__send__`. **/
-	public static function readNeedsSend(access:FieldAccess):Bool {
+	static function readNeedsSend(access:FieldAccess):Bool {
 		return switch (access) {
 			case FInstance(classRef, _, fieldRef) if (variablesEnabled): var field = fieldRef.get(); var owner = declaringClass(classRef.get(),
 					field.name); readerProtected(owner, field) && !insideClassOf(owner);
@@ -199,7 +214,7 @@ class RubyPrivateFields {
 		`__send__`. The place is written, and also read by `+=` and `++`, so
 		either protected accessor selects it.
 	**/
-	public static function writeNeedsSend(access:FieldAccess):Bool {
+	static function writeNeedsSend(access:FieldAccess):Bool {
 		return switch (access) {
 			case FInstance(classRef, _, fieldRef) if (variablesEnabled): var field = fieldRef.get(); var owner = declaringClass(classRef.get(),
 					field.name); (readerProtected(owner, field) || writerProtected(owner, field)) && !insideClassOf(owner);

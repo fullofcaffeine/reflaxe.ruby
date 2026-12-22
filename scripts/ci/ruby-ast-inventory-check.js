@@ -391,6 +391,7 @@ const switchLowering = readFileSync(join(sourceRoot, "compiler", "RubySwitchLowe
 const railsCallArgumentPlan = readFileSync(join(sourceRoot, "rails", "RailsCallArgumentPlan.hx"), "utf8");
 const railsStaticReferenceLowering = readFileSync(join(sourceRoot, "rails", "RailsStaticReferenceLowering.hx"), "utf8");
 const privateFields = readFileSync(join(sourceRoot, "compiler", "RubyPrivateFields.hx"), "utf8");
+const railsActionVisibility = readFileSync(join(sourceRoot, "rails", "RailsActionVisibility.hx"), "utf8");
 const memberNames = readFileSync(join(sourceRoot, "naming", "RubyMemberNames.hx"), "utf8");
 const staticInitOrder = readFileSync(join(sourceRoot, "compiler", "RubyStaticInitOrder.hx"), "utf8");
 const dynamicMethods = readFileSync(join(sourceRoot, "compiler", "RubyDynamicMethods.hx"), "utf8");
@@ -417,7 +418,7 @@ for (const expected of [
 	"RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),",
 	"RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
 	"RubyReferenceLowering.iteratorFactory(iteratorExpr);",
-	"RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access));",
+	"RubyPlaceLowering.read(RailsActionVisibility.reachVariable(access, place, false), hxrubyCall);",
 	"RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));",
 	"return RubyExprStatement(RubyBreak);",
 	"return RubyExprStatement(RubyNext);",
@@ -549,8 +550,13 @@ for (const expected of [
 	requireIncludes(arrayIndexLowering, expected, "RubyArrayIndexLowering");
 }
 requireIncludes(castLowering, "return raisingRuntime(RubyRuntimeHelper.CheckedCast, [value, typeReference()]);", "RubyCastLowering");
+// An instance variable place stays structural: `receiver.name` through
+// RubyReferenceLowering, or a SendPlace (haxe_ruby-fj0j.43).
+requireIncludes(privateFields, "SendPlace(receiver, name) : NativePlace(RubyReferenceLowering.member(receiver,", "RubyPrivateFields");
+requireIncludes(railsActionVisibility, "case NativePlace(RubyMember(receiver, name)) if (!isSelf(receiver) && isPrivateVariableAccess(access, write)):", "RailsActionVisibility");
 for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter."]) {
 	forbidIncludes(privateFields, forbidden, "RubyPrivateFields");
+	forbidIncludes(railsActionVisibility, forbidden, "RailsActionVisibility");
 	forbidIncludes(memberNames, forbidden, "RubyMemberNames");
 	forbidIncludes(exceptionLowering, forbidden, "RubyExceptionLowering");
 	forbidIncludes(arrayIndexLowering, forbidden, "RubyArrayIndexLowering");

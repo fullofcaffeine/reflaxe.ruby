@@ -415,7 +415,12 @@ for (const expected of [
   "import reflaxe.ruby.compiler.RubyDynamicMethods.dynamicMethodValueName;",
   "RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
   "RubyReferenceLowering.iteratorFactory(iteratorExpr)",
-  "RubyReferenceLowering.member(compileExpr(target), fieldAccessName(access))",
+  // An instance variable read or write: RubyPrivateFields builds the place
+  // (`receiver.name`, RubyReferenceLowering.member) and RailsActionVisibility
+  // turns it into `__send__` for a private accessor of a Rails artifact on
+  // another receiver (haxe_ruby-fj0j.43).
+  "RubyPrivateFields.place(access, compileExpr(target), fieldAccessName(access), false)",
+  "RailsActionVisibility.reachVariable(access, RubyPrivateFields.place(access, compileExpr(target), fieldAccessName(access), true), true)",
   "RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType))",
   "import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;",
   "import reflaxe.ruby.compiler.RubyStringConcatSemantics;",

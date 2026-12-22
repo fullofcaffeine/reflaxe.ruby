@@ -296,6 +296,16 @@ source-checkout classpaths and macro wiring. See
   warnings (`WDeprecated`), except the `<component>` slot value warning,
   which the compiler prints; the errors become the default in the next major
   release.
+- `reflaxe_ruby_strict_public_artifact_variables`: in Rails mode, makes a
+  public instance variable with a public writer of a controller, mailer, or
+  ActionCable channel a compile error (`RHX2033`). Rails runs each public
+  method of these classes by name, so the writer `name=` is an action: a
+  route, a call on the mailer class, or a client `perform` can replace the
+  value. Without the define the compiler prints a warning and keeps the
+  public `attr_accessor`, as in earlier releases. Declare the variable
+  without `public`, or with `(default, null)`, and its accessor is a private
+  Ruby method (see the
+  [controller guide](railshx-controller-guide.md#instance-variables)).
 - `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
   app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
   table in place.
@@ -330,7 +340,10 @@ source-checkout classpaths and macro wiring. See
   `reflaxe_ruby_private_field_accessors` does, and also declares private
   instance methods, the accessor methods of private properties, and the
   writer of a read-only public variable (`public var x(default, null)`) as
-  `protected`. Without it these are public Ruby methods. See
+  `protected`. Without it these are public Ruby methods. In Rails jobs and
+  cable connections it declares the accessors of private variables, and the
+  writer of a read-only public variable, below the Ruby `private` line, as
+  controllers, mailers, and channels do without a define. See
   [Private Methods](#private-methods).
 
 See [Ruby Profiles](profiles.md) before choosing a non-default profile and
@@ -512,8 +525,9 @@ the metadata.
 ## Private Variables
 
 By default the compiler declares every instance variable with a public
-`attr_accessor`, also a private one. Ruby code can then read and write state
-that the Haxe class keeps private: the Ruby `StringBuf` exposes its `buffer`.
+`attr_accessor`, also a private one, except in the Rails artifacts below.
+Ruby code can then read and write state that the Haxe class keeps private: the
+Ruby `StringBuf` exposes its `buffer`.
 `-D reflaxe_ruby_private_field_accessors` declares the accessor of a private
 instance variable `protected`:
 
@@ -542,9 +556,14 @@ What does not change:
   static through the class (`Account.serial`), and no Ruby visibility allows
   that call but refuses it from other code.
 - Rails models, controllers, mailers, jobs, channels, and cable connections
-  keep their current shape. A model declares no accessor for its attributes,
-  and Rails calls artifact members by name. The define applies to the other
-  classes of a Rails build, such as the compiled std types.
+  do not follow the define. A model declares no accessor for its attributes.
+  Controllers, mailers, and channels declare the accessor of a private
+  variable below the Ruby `private` line without a define, because Rails runs
+  their public methods by name (`haxe_ruby-fj0j.43`; see the
+  [controller guide](railshx-controller-guide.md#instance-variables)). Jobs
+  and cable connections keep public accessors; `-D reflaxe_ruby_private_members`
+  declares theirs below `private` too. The define applies to the other classes
+  of a Rails build, such as the compiled std types.
 - `Reflect.field`, `Reflect.setField`, `Reflect.fields`, and `Dynamic` access
   work as before. One answer changes: `Reflect.hasField` returns false for a
   private variable that was never assigned. Haxe guarantees `hasField` only
@@ -619,7 +638,10 @@ What stays public:
 
 - Static methods, for the reason given for static variables.
 - Constructors, `dynamic` methods, and the members of Rails models,
-  controllers, mailers, jobs, channels, and cable connections.
+  controllers, mailers, jobs, channels, and cable connections, which follow
+  their own rule (see [Private Variables](#private-variables)). The one
+  change there: the define declares the accessors of private variables of
+  jobs and cable connections below the Ruby `private` line.
 - `toString` and `iterator`, which the runtime calls for `Std.string` and
   `for` loops, and methods with a Ruby keyword or block signature
   (`@:rubyKwargs`, `@:rubyBlockArg`), which exist for Ruby callers.

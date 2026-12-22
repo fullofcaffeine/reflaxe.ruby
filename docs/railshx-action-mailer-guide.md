@@ -90,6 +90,17 @@ class UserMailer < ActionMailer::Base
 end
 ```
 
+The accessors of instance variables follow the same rule. The compiler
+declares a private Haxe variable with `attr_accessor` below the `private`
+line, so `TallyMailer.product_name = "x"` raises `NoMethodError`, and the mail
+action still sets and reads `self.product_name`; templates still read
+`@product_name`. Earlier releases declared the accessors public, and
+ActionMailer listed `product_name` and `product_name=` as mail actions
+(`haxe_ruby-fj0j.43`). A variable that you declare `public` with a public
+writer stays public, and the compiler warns (`RHX2033`);
+`-D reflaxe_ruby_strict_public_artifact_variables` makes the warning an
+error.
+
 A `@:railsMailerPreview` class follows the same rule: Rails lists each public
 instance method as a preview (`ActionMailer::Preview.emails`), and a private
 helper, which may take arguments, is not one. Earlier releases emitted every
