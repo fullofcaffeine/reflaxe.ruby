@@ -34,9 +34,7 @@ typedef RubyArrayIndexRuntime = (helper:RubyRuntimeHelper, args:Array<RubyExpr>)
 	Otherwise a read becomes `index < 0 ? nil : array[index]` when both parts
 	are plain names, or `HXRuby.array_get(array, index)`; a write guards its
 	index with `HXRuby.array_write_index(index)`. A Dynamic receiver can hold
-	a Ruby Hash, so it is passed to the helper too. A target that is a member of
-	an untyped value (`d.items[0]`) is read as a value first
-	(RubyReflectiveFieldSemantics.receiver).
+	a Ruby Hash, so it is passed to the helper too.
 
 	The proof needs every write to a local, so the compiler passes each class
 	body to `observeClass` before it lowers the class. A local or an access that
@@ -107,16 +105,15 @@ class RubyArrayIndexLowering {
 	/** Lowers a read of `target[index]`. **/
 	public static function read(target:TypedExpr, index:TypedExpr, compileExpr:TypedExpr->RubyExpr, runtime:RubyArrayIndexRuntime):RubyExpr {
 		var kind = receiverKind(target);
-		var lowerTarget = () -> compileExpr(RubyReflectiveFieldSemantics.receiver(target));
 		var followsGuardedWrite = guardedWrite != null && guardedWrite.target == target && guardedWrite.index == index;
 		guardedWrite = null;
 		if (kind == OtherReceiver || followsGuardedWrite || isSafeReadIndex(target, index)) {
-			return RubyIndex(lowerTarget(), compileExpr(index));
+			return RubyIndex(compileExpr(target), compileExpr(index));
 		}
 		if (kind == ArrayReceiver && isPlainName(target) && isPlainName(index)) {
-			return RubyConditional(RubyBinary("<", compileExpr(index), RubyInt("0")), RubyNil, RubyIndex(lowerTarget(), compileExpr(index)));
+			return RubyConditional(RubyBinary("<", compileExpr(index), RubyInt("0")), RubyNil, RubyIndex(compileExpr(target), compileExpr(index)));
 		}
-		return runtime(RubyRuntimeHelper.ArrayGet, [lowerTarget(), compileExpr(index)]);
+		return runtime(RubyRuntimeHelper.ArrayGet, [compileExpr(target), compileExpr(index)]);
 	}
 
 	/**
@@ -134,16 +131,15 @@ class RubyArrayIndexLowering {
 	**/
 	public static function write(target:TypedExpr, index:TypedExpr, compileExpr:TypedExpr->RubyExpr, raisingRuntime:RubyArrayIndexRuntime):RubyExpr {
 		var kind = receiverKind(target);
-		var lowerTarget = () -> compileExpr(RubyReflectiveFieldSemantics.receiver(target));
 		if (kind == OtherReceiver || isNonNegative(index)) {
 			guardedWrite = null;
-			return RubyIndex(lowerTarget(), compileExpr(index));
+			return RubyIndex(compileExpr(target), compileExpr(index));
 		}
-		var receiver = lowerTarget();
+		var receiver = compileExpr(target);
 		var arguments = [compileExpr(index)];
 		if (kind == DynamicReceiver) {
 			if (isRepeatable(target)) {
-				arguments.push(lowerTarget());
+				arguments.push(compileExpr(target));
 			} else {
 				if (allocateLocal == null) {
 					Context.error("Internal Ruby index lowering error: an index write was lowered before its class was observed.", target.pos);

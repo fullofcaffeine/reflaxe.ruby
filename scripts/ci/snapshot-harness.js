@@ -338,10 +338,19 @@ const cases = [
     // The three helpers that read a structure field, chosen from its static
     // type (RubyReflectiveFieldSemantics.reader): `value_field`,
     // `attribute_field` for Dynamic and type parameters, and `reflect_field`
-    // for a function and for an untyped member or a call. The source is the
+    // for a function, a call, and an untyped member that stays a function. The source is the
     // differential fixture.
     name: "structure_reads_of_objects",
     sourceRoot: "test/differential/structure_reads_of_objects",
+    files: ["main.rb"],
+  },
+  {
+    // Members of an untyped value (RubyValueReads): `attribute_field` where the
+    // code needs the value (an operator, a condition, a known type, text), and
+    // `reflect_field` where it keeps, passes on, or calls the member. The source
+    // is the differential fixture.
+    name: "untyped_value_reads",
+    sourceRoot: "test/differential/untyped_value_reads",
     files: ["main.rb"],
   },
   {

@@ -96,10 +96,11 @@ class RubyPlaceLowering {
 	}
 
 	/**
-		The value of an untyped member that the source reaches into, from the
-		lowered read (RubyReflectiveFieldSemantics.receiver).
+		The value of an untyped member, from its lowered read, where the code needs
+		the value (RubyValueReads). Only a member that Ruby declares as data gives
+		one: a comparison must not run `destroy`.
 	**/
-	public static function receiverValue(read:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
+	public static function neededValue(read:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
 		return switch (read) {
 			case RubyRuntimeCall(use, args) if (use.helper == RubyRuntimeHelper.ReflectField): runtime(RubyRuntimeHelper.AttributeField, args);
 			case _: read;

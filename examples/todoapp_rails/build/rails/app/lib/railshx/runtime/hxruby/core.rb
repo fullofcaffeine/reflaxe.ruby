@@ -929,7 +929,9 @@ module HXRuby
 
     name = reflect_member_name(object, source_name)
     ivar = :"@#{name}"
-    return object.instance_variable_get(ivar) if object.instance_variable_defined?(ivar)
+    # Most variables hold a value, so the second lookup is only for nil.
+    value = object.instance_variable_get(ivar)
+    return value if !value.nil? || object.instance_variable_defined?(ivar)
     unless reflect_method?(object, name)
       snake_name = snake_case_name(object, source_name)
       return snake_name && reflect_field(object, snake_name)
@@ -962,10 +964,11 @@ module HXRuby
   end
 
   # Reads a structure field that can hold any value, a function included: its
-  # static type is Dynamic or a type parameter. The type does not say that a
-  # Ruby method is a value, so only a member that Ruby declares as data is read:
-  # one with a writer (`name=`) or a Data member. Any other method is given
-  # back and not run.
+  # static type is Dynamic or a type parameter. A member of an untyped value is
+  # read here too where the code needs its value: `d.count == 2`, or a known
+  # type that receives `d.count`. Neither says that a Ruby method is a value, so
+  # only a member that Ruby declares as data is read: one with a writer
+  # (`name=`) or a Data member. Any other method is given back and not run.
   def attribute_field(object, field)
     return hash_field(object, field) if object.is_a?(Hash)
 
@@ -1285,7 +1288,11 @@ module HXRuby
     source_name = field.to_s
     return source_name unless haxe_reflection_receiver?(object)
 
-    reflect_renamed_members(object)[source_name] || reflect_ruby_method_name(source_name)
+    # Each access by name runs this, so it calls the two methods below only when
+    # a class renames a member and when a name is new.
+    owner = object.is_a?(Module) ? object : object.class
+    renamed = owner.respond_to?(:__hx_ruby_names) && reflect_renamed_members(object)[source_name]
+    renamed || HXRuby.instance_variable_get(:@ruby_method_names)[source_name] || reflect_ruby_method_name(source_name)
   end
 
   # A compiled class lists, in `__hx_ruby_names`, the members whose Ruby name
