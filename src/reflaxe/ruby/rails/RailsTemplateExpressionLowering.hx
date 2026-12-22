@@ -6,7 +6,11 @@ import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
+import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
+import reflaxe.ruby.compiler.RubySpecialCalls.RubyMemberOperands;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 
@@ -24,6 +28,9 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 	- Compile-time markup. `HtmlNode`/`HtmlAttr` values (also written as `H.*`
 	  calls) exist only in the compiler. `rejectMarkup` stops one from being
 	  printed as a Ruby call on a constant that Rails does not have.
+	- String and Array members. Haxe `toUpperCase` is Ruby `upcase`, and the
+	  snake_case name `to_upper_case` is no Ruby method. `coreCall` prints the
+	  lowering that ordinary code uses (`RubySpecialCalls.memberCall`).
 	- Static calls on a type that emits no Ruby. `rejectUnemittedCall` stops a
 	  call whose receiver constant would be missing at render time.
 
@@ -73,7 +80,7 @@ class RailsTemplateExpressionLowering {
 					visit(rhs);
 				// Haxe wraps some operands in `Std.string`; interpolation already
 				// gives the `to_s` text that the template prints for that call.
-				case TCall({expr: TField(_, FStatic(owner, field))}, [inner]) if (owner.toString() == "Std" && field.get().name == "string"):
+				case TCall({expr: TField(_, FStatic(owner, field))}, [inner]) if (isStdString(owner, field)):
 					visit(inner);
 				case _:
 					var code = print(value);
@@ -94,6 +101,71 @@ class RailsTemplateExpressionLowering {
 		visit(expr);
 		flushText();
 		return "\"" + out.toString() + "\"";
+	}
+
+	/**
+		Array and String members that keep the direct Ruby call in a template,
+		with the lowest argument count that keeps it.
+
+		Ruby has a method of the same name, so these calls render, and for many
+		values the text is right: `tags.slice(0, 2)`, `csv.split(",")`. They are
+		not the Haxe result for every value (`split` drops empty fields at the
+		end, and `concat` changes its receiver). The generated ERB of a working
+		1.x view stays as it is, so only a member whose Ruby name does not exist,
+		or whose Ruby result is never the Haxe one, is lowered. `slice` with one
+		argument is of the second kind: Ruby reads a single element there.
+	**/
+	static final DIRECT_MEMBERS = ["split" => 1, "join" => 1, "concat" => 1, "slice" => 2];
+
+	/**
+		Prints a String or Array member call, or `String.fromCharCode`, with the
+		lowering of ordinary code, or returns null for every other call.
+
+		`print` prints an operand as template Ruby, and `lower` is
+		`RubySpecialCalls.memberCall`. The result is a plain Ruby String, Array,
+		or number and never an `html_safe` buffer, so `<%= ... %>` escapes it as
+		it escapes the receiver.
+	**/
+	public static function coreCall(expr:TypedExpr, print:TypedExpr->String,
+			lower:(callee:TypedExpr, params:Array<TypedExpr>, operands:RubyMemberOperands) -> Null<RubyExpr>):Null<String> {
+		return switch (expr.expr) {
+			case TCall(callee = {expr: TField(target, access)}, params) if (!keepsDirectCall(access, params.length)):
+				var operand = value -> printedOperand(value, print(value), value == target);
+				var lowered = lower(callee, params, {compile: operand, print: print, block: null});
+				lowered == null ? null : RubyASTPrinter.printEmbeddedExpr(lowered);
+			case _: null;
+		}
+	}
+
+	static function keepsDirectCall(access:FieldAccess, argumentCount:Int):Bool {
+		var least = DIRECT_MEMBERS.get(fieldAccessRawName(access));
+		return least != null && argumentCount >= least;
+	}
+
+	/**
+		An operand of `coreCall` as an expression node. A template local is a
+		`RubyLocal`, which a lowering may read again inside a block. The template
+		printer writes an operator without parentheses, so a receiver gets them:
+		`(a + b).method`, not `a + b.method`.
+	**/
+	static function printedOperand(value:TypedExpr, code:String, isReceiver:Bool):RubyExpr {
+		var unwrapped = unwrap(value);
+		return switch (unwrapped.expr) {
+			case TLocal(_) | TField({expr: TLocal(_)}, _) if (~/^[a-z_][A-Za-z0-9_]*$/.match(code)): RubyLocal(code);
+			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)): RubyRawExpr(code);
+			case TBinop(_, _, _) | TUnop(_, _, _) if (isReceiver): RubyRawExpr("(" + code + ")");
+			case _: RubyRawExpr(code);
+		}
+	}
+
+	/** `Std.string(value)`, which a template prints as `value.to_s`. **/
+	public static function isStdString(owner:Ref<ClassType>, field:Ref<ClassField>):Bool {
+		return owner.toString() == "Std" && field.get().name == "string";
+	}
+
+	/** `Date.now()`, which a template prints as `Time.now`: the Rails date helpers want a Ruby time. **/
+	public static function isDateNow(owner:Ref<ClassType>, field:Ref<ClassField>):Bool {
+		return owner.toString() == "Date" && field.get().name == "now";
 	}
 
 	/**

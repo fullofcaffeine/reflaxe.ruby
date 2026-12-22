@@ -586,6 +586,13 @@ Ruby keeps its own text where Ruby owns the value or the call:
   `Float` prints as Ruby does. The `rails_literal_escaping` snapshot
   (`_expressions.html.erb`) and `npm run test:rails-literal-escaping` check
   this rule.
+- A String or Array member inside a template expression has the Ruby of
+  ordinary code: `name.toUpperCase()` is `name.upcase()`, and
+  `tags.contains("a")` is `tags.include?("a")`. Four members keep the direct
+  Ruby call that 1.x views have, with the Ruby result: `split` drops empty
+  fields at the end, `join` prints a null element as empty text, `concat` adds
+  to its receiver, and `slice` with two arguments reads a start and a length.
+  Compute such a value in the controller when the difference matters.
 
 The generated Ruby calls `HXRuby.stringify` for each operand that is not a
 `String`. The one exception is an `Int` that the compiler proves to hold a
