@@ -5,10 +5,23 @@
 // and locals whose every write is proven, closures included. Not proven: an Int that holds null
 // (Null<Int>, an optional argument, an unset field, an array read past the end) or a Float (a
 // Dynamic value). See docs/profiles.md "Text Of Values".
+// Bead haxe_ruby-xq5l.26: the proof also looks through an unchecked cast to Int, haxe.Int32, or
+// Dynamic (the argument of an inlined function with a Dynamic parameter, such as
+// ruby.Prelude.puts), and through a ternary whose static type is Dynamic. A literal there is its
+// text at compile time. A checked cast, an unchecked cast of a Float, a bare `cast`, and a cast of
+// an unproven value keep the helper.
 import haxe.Int32;
 
 class Main {
 	static var unset:Int;
+	static var flag = true;
+
+	// The shape of `ruby.Prelude.puts`: inlining wraps the argument in an unchecked TCast.
+	static inline function say(value:Dynamic):Void
+		Sys.println(value);
+
+	static inline function text(value:Dynamic):String
+		return Std.string(value);
 
 	static function int(value:Int):Int
 		return value;
@@ -30,6 +43,7 @@ class Main {
 		loops();
 		locals();
 		unproven();
+		casts();
 	}
 
 	static function literals() {
@@ -152,5 +166,30 @@ class Main {
 			default: 0;
 		}
 		Sys.println("chosen=" + chosen + " field=" + {count: 2}.count);
+	}
+
+	static function casts() {
+		say(7);
+		say(-12);
+		say(0x10);
+		var n = 4;
+		say(n * 2);
+		say(flag ? 1 : 2);
+		say(text(3) + text(n - 9));
+		Sys.println(flag ? 10 : 20);
+		Sys.println(!flag ? n : (flag ? n + 1 : -1));
+		var big:Int32 = 2147483647;
+		say((cast big + 1 : Int32));
+		// Not proven: a Float cast to Int, a bare `cast` (Haxe leaves its type open), a Dynamic
+		// Float, a checked cast, a null, and an unproven Int.
+		Sys.println("float " + (cast 2.5 : Int) + " " + text((cast 2.5 : Int)));
+		Sys.println("bare cast " + (cast 6 : Dynamic) + " " + Std.string((cast n : Dynamic)));
+		var loose:Dynamic = 3.0;
+		say(loose);
+		say(cast(loose, Float));
+		var maybe:Null<Int> = nothing();
+		say(maybe);
+		say(flag ? maybe : 1);
+		Sys.println(flag ? 1 : 2.5);
 	}
 }

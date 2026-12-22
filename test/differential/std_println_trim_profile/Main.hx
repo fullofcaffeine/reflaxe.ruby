@@ -2,7 +2,24 @@
 // puts and strip/lstrip/rstrip, which differ in these cases: an intentional difference, see docs/profiles.md "Text Output And Trimming".
 // The proven Strings (bead haxe_ruby-xq5l.25: a literal, a local, a concatenation, Std.string) print without HXRuby.stringify and keep the
 // same newline rule.
+// Bead haxe_ruby-xq5l.26: portable keeps `puts` for a ternary whose branches cannot end in a newline, also nested and in parentheses, and
+// writes the newline itself when a branch can end in one. `this` prints with its toString, which can end in a newline.
+class Line {
+	var text:String;
+
+	public function new(text:String)
+		this.text = text;
+
+	public function show():Void
+		Sys.println(this);
+
+	public function toString():String
+		return text;
+}
+
 class Main {
+	static var flag = true;
+
 	static function t(name:String, f:Void->Void) {
 		try {
 			f();
@@ -45,6 +62,22 @@ class Main {
 			Sys.println(StringTools.trim(" x ") + "\n");
 			Sys.println(local.length > 0 ? "yes\n" : "no");
 			Sys.println("ünï\n");
+			Sys.println("last");
+		});
+		t("ternary", () -> {
+			Sys.println(flag ? "a" : "b");
+			Sys.println((!flag ? "c" : "d"));
+			Sys.println(flag ? (flag ? "e" : "f") : "g");
+			Sys.println(flag ? 1 : 2);
+			Sys.println(flag ? "h\n" : "i");
+			Sys.println(!flag ? "j" : "k\n");
+			Sys.println(flag ? (flag ? "l\n" : "m") : "n");
+			Sys.println(flag ? s("o\n") : "p");
+			Sys.println("last");
+		});
+		t("this", () -> {
+			new Line("plain").show();
+			new Line("ends\n").show();
 			Sys.println("last");
 		});
 		t("trim", () -> {
