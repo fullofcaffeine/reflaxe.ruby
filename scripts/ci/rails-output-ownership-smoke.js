@@ -27,8 +27,13 @@
 //      compiler does not emit are allowed.
 //   8. The manifest checksum is the SHA-256 of the UTF-8 bytes on disk, so
 //      `rake hxruby:check` accepts a view with non-ASCII text.
-//   9. A path that a class and the compiler both write is recorded once, and
-//      the repeated entry of v1.26.1 to v1.43.4 does not stop a compile.
+//   9. A class at a path that the compiler also writes stops the compile, and
+//      the repeated entry that v1.26.1 to v1.43.4 recorded for such a path
+//      does not stop the next compile, which records the path once.
+//  10. A Rails-owned Ruby file in place of the output of a removed class is
+//      kept and leaves the manifest.
+//
+// `plain-output-ownership-smoke.js` proves the check for pure Ruby output.
 
 const { createHash } = require("node:crypto");
 const { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } = require("node:fs");
@@ -286,7 +291,7 @@ expectContainmentRefusal(staleLink, [
 ]);
 expectUnchanged(victims, "stale/gone.rb", generatedVictim);
 
-// Pure Ruby output has no ownership check but has the same containment check.
+// Pure Ruby output has the same containment check.
 const pureLink = freshOutput("contain_pure");
 seed(victims, "pure_main.rb", generatedVictim);
 link(join(victims, "pure_main.rb"), pureLink, "main.rb");
@@ -344,18 +349,41 @@ if (checked.error || checked.status !== 0 || !checked.stdout.includes("[hxruby:c
   reportAndFail(checked, "hxruby:check rejected a view with non-ASCII text.");
 }
 
-// 9. One path, two writers. Reflaxe leaves the compiler's own file on disk.
+// 9. One path, two writers.
 const collision = freshOutput("collision");
-const collisionPath = "config/initializers/hxruby_autoload.rb";
-const collisionCompile = () => compile(collision, "Main", ["reflaxe_ruby_rails_output_root=config"], false, { sources: collisionSourceDir });
-collisionCompile();
-expectRecordedOnce(collision, collisionPath);
-const releasedManifest = JSON.parse(read(collision, ".railshx/manifest.json"));
-const releasedEntry = releasedManifest.outputs.find((entry) => entry.output === collisionPath);
+const collided = compile(collision, "Main", ["reflaxe_ruby_rails_output_root=config"], true, { sources: collisionSourceDir });
+if (collided.status === 0 || !`${collided.stdout}\n${collided.stderr}`.includes("[RHX2039] Type `initializers.HxrubyAutoload` compiles to the Ruby file `config/initializers/hxruby_autoload.rb`")) {
+  reportAndFail(collided, "A class at the path of a compiler initializer did not stop the compile.");
+}
+if (readdirSync(collision).length !== 0) {
+  fail("The refused collision wrote files.");
+}
+const repeated = freshOutput("repeated_entry");
+compile(repeated, "Main");
+const releasedManifest = JSON.parse(read(repeated, ".railshx/manifest.json"));
+const releasedEntry = releasedManifest.outputs.find((entry) => entry.output === modelPath);
 releasedManifest.outputs.push({ ...releasedEntry, sha256: emptySha256 });
-seed(collision, ".railshx/manifest.json", `${JSON.stringify(releasedManifest, null, 2)}\n`);
-collisionCompile();
-expectRecordedOnce(collision, collisionPath);
+seed(repeated, ".railshx/manifest.json", `${JSON.stringify(releasedManifest, null, 2)}\n`);
+compile(repeated, "Main");
+expectRecordedOnce(repeated, modelPath);
+
+// 10. A person replaced the output of a removed class. The two mains are
+// written here because the shared fixture has no plain class to remove.
+const keptRoot = freshOutput("kept_stale");
+const smallSources = join(workRoot, "small_src");
+seed(smallSources, "WithLabel.hx", "import support.Label;\n\nclass WithLabel {\n\tstatic function main():Void {\n\t\tSys.println(Label.text());\n\t}\n}\n");
+seed(smallSources, "WithoutLabel.hx", 'class WithoutLabel {\n\tstatic function main():Void {\n\t\tSys.println("none");\n\t}\n}\n');
+seed(smallSources, "support/Label.hx", 'package support;\n\nclass Label {\n\tpublic static function text():String {\n\t\treturn "label";\n\t}\n}\n');
+compile(keptRoot, "WithLabel", [], false, { sources: smallSources });
+const labelPath = JSON.parse(read(keptRoot, ".railshx/manifest.json")).outputs.map((entry) => entry.output).find((path) => path.endsWith("support/label.rb"));
+seed(keptRoot, labelPath, "module Support\n  # hand-written\nend\n");
+const keptResult = compile(keptRoot, "WithoutLabel", [], false, { sources: smallSources });
+if (!`${keptResult.stdout}\n${keptResult.stderr}`.includes(`[RHX2040] reflaxe.ruby keeps ${labelPath} in `) || !read(keptRoot, labelPath).includes("# hand-written")) {
+  reportAndFail(keptResult, "The compile deleted a hand-written file in place of a removed class.");
+}
+if (expectManifestMatchesDisk(keptRoot).outputs.some((entry) => entry.output === labelPath)) {
+  fail(`The manifest still claims the kept file ${labelPath}.`);
+}
 
 console.log("[rails-output-ownership] OK");
 

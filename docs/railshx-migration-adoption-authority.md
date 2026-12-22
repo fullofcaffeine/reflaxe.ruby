@@ -654,8 +654,8 @@ old migrations into `db/schema.rb`, remove its two manifest entries in a
 reviewed change. Without them the migration is ordinary compiler output
 again. Delete the Haxe class and the migration file in the same change. To
 keep the file as a Rails-owned migration instead, also remove its generated
-header and its line in `_GeneratedFiles.json`, because Reflaxe deletes a
-listed file that a compile no longer emits.
+header. A listed file that a compile no longer emits is deleted while it has
+that header; without it, the compiler keeps the file (`RHX2040`).
 
 ### Cleanup and checks
 
