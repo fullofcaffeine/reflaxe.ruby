@@ -72,9 +72,9 @@ only after enough comparable local and hosted samples exist.
 | --- | --- | --- | --- |
 | R0 focused/editor | Every meaningful edit | `npm run test:<semantic-owner>`; advisory `npm run test:change-impact-explain -- --path <path>`; `hxruby:dev` for generated app rebuilding | Fastest localization. Explain mode recommends evidence but neither executes nor suppresses tests; the app watcher rebuilds affected HXML targets. |
 | R1 local canary | After a coherent edit burst and before widening | `npm run test:agent-smoke` | Fixed checkout canary with per-stage timings and real Ruby execution. Warm state is allowed; not public-package or full qualification evidence. |
-| R2 required PR | Clean primary merge evidence | Currently the complete `npm test` matrix plus independent jobs | Sound but not optimized: the same long aggregate runs on all three Ruby branches. No blocking affected-test selector exists yet. |
+| R2 required PR | Clean primary merge evidence | Every `npm test` lane, run as [CI test shards](#ci-test-shards), plus independent jobs | Lanes that start Ruby run on all three Ruby branches; the other lanes run once, on Ruby 3.4. No blocking affected-test selector exists yet. |
 | R3 affected extended | Framework, browser, production, package, capability, or secondary-profile risk | Focused Rails runtime, Playwright, production, package, security, and release-contract commands | Run when the changed contract needs them; canonical CI currently runs the major product lanes broadly. |
-| R4 main full | Full current repository backstop and selector audit | Canonical main workflow | All 15 jobs (including the observe-only correlator) and supported Ruby branches; the pre-observer baseline of 19 recent successful main samples has p50 40.2 minutes and p95 50.0 minutes. |
+| R4 main full | Full current repository backstop and selector audit | Canonical main workflow | All 21 jobs (including the observe-only correlator) and supported Ruby branches; the pre-observer, pre-shard baseline of 19 recent successful main samples has p50 40.2 minutes and p95 50.0 minutes. |
 | R5 release | Published compatibility and artifact proof | Gated final release job after every required dependency | Exact tested SHA, cold rebuild, reproducible artifacts, security, immutable hosted release; never derived from R1/R2 selection alone. |
 
 The cooperative `npm run test:queued` lease only prevents simultaneous local
@@ -194,6 +194,72 @@ versions, stage durations, exit results, selected stages, and the important
 omitted evidence. `npm run test:agent-smoke-contract` executes a synthetic
 failure and proves the runner returns nonzero and does not execute later stages.
 
+## CI Test Shards
+
+CI does not run `npm test` as one command. The `test` job of
+`.github/workflows/ci.yml` splits the same lanes into shards, and
+[`scripts/ci/test-shards.json`](../scripts/ci/test-shards.json) is the machine
+authority for the split. It lists every lane of `npm test` once, in the same
+order, with its Ruby sensitivity, its shard, and the reason for the
+classification. `npm test` stays the complete local chain.
+
+A lane is **Ruby-sensitive** when Ruby runs anything that the lane checks: it
+executes or syntax-checks generated Ruby, runs the `HXRuby` runtime, runs a Ruby
+test, or runs a Ruby generator or gem tool. Ruby parsing and behavior can differ
+between Ruby 3.3, 3.4, and 4.0, so these lanes run on every CI Ruby branch. A
+lane is **Ruby-insensitive** when it only compiles Haxe, runs Haxe on the
+interpreter, compares text, or reads files. These lanes run once. Reading the
+Ruby version for a report does not make a lane sensitive. `test:snapshots` is
+the one insensitive lane with a Ruby step: the route-extern generator, which
+`test:routes-generator` runs on every Ruby line with the same fixtures. When a
+lane is in doubt, it is sensitive. Most compile batteries also run their
+generated Ruby, so they are sensitive; the insensitive lanes are about one
+sixth of the suite time.
+
+| Shard | Ruby branches | Lanes | Hosted estimate |
+| --- | --- | --- | --- |
+| `compile-contracts` | 3.4 (one primary branch) | Haxe compiles and diagnostics, interpreter tests, snapshots, static checks | 3 to 4.5 minutes |
+| `ruby-compiler` | 3.3, 3.4, 4.0 | Ruby-sensitive compiler, runtime, std facade, Rails lowering, generator, migration, and package lanes | 7 to 11 minutes |
+| `ruby-rails` | 3.3, 3.4, 4.0 | Ruby-sensitive ActiveRecord, ActionController, ActionMailer, ActiveJob, ActiveStorage, todoapp, Rails integration and interop, and routes lanes | 7 to 10.5 minutes |
+
+The estimates are the per-lane times of main run
+[`50960609222`](https://github.com/fullofcaffeine/reflaxe.ruby/actions/runs/50960609222),
+summed per shard, plus about 35 seconds of setup per job. In that run one
+runner needed 15.4 to 23.4 minutes for the whole chain. The estimates are not a
+service objective. The 7 legs replace 3 legs of the whole chain and use
+slightly less runner time in total.
+
+The release job needs `test` as one dependency. GitHub reports one result for a
+matrix job, and that result is `success` only when every leg succeeded: in run
+[`48387932246`](https://github.com/fullofcaffeine/reflaxe.ruby/actions/runs/48387932246)
+only the Ruby 4.0 leg failed, and the change-impact observer recorded
+`test: failure` from the `needs` context.
+
+Run one shard locally exactly as CI does:
+
+```bash
+node scripts/ci/run-test-shard.js --list                       # shards and lanes
+node scripts/ci/run-test-shard.js --shard compile-contracts
+node scripts/ci/run-test-shard.js --shard ruby-rails --dry-run   # lanes only
+```
+
+The runner runs the lanes of the shard in `npm test` order, stops at the first
+failing lane with that lane's exit code, and writes
+`test/.generated/test-shards/<shard>.json` with each lane's duration. A lane that
+reads what an earlier lane wrote declares it with `requires`, and both must be
+in the same shard: `test:public-install-official:reuse` installs the ZIP that
+`test:haxelib-package` built. A shard on a fresh runner sees only the files of
+its own lanes, so a new dependency between lanes needs the same declaration.
+
+Before it runs a lane, the runner checks the manifest against `package.json`.
+A lane added to `npm test` without a manifest entry, a removed lane, a duplicate,
+a change of order, or a Ruby-sensitive lane in the one-branch shard stops every
+shard. `npm run test:test-shards` (part of `npm test`) runs the same check with
+negative cases, expands the `test` job matrix with GitHub's `include` rules, and
+proves that each shard runs on the Ruby branches its coverage names: every
+support-matrix CI branch, or one primary branch. To add a lane, add it to
+`npm test` and add its entry at the same position in the manifest.
+
 ## Interpreter-Versus-Ruby Differential Lane
 
 `npm run test:differential` runs each program in `test/differential/` on the
@@ -212,8 +278,8 @@ value.
 - The interpreter is one Haxe target, not the specification. Float text, Int
   width, and unspecified ordering are oracle caveats, not automatic defects.
 
-The lane is a local command today. It is not part of `npm test` or of the
-hosted workflow until its duration is measured. How to add a fixture, the oracle
+The lane is not part of `npm test`. The hosted workflow runs it in its own
+`differential` job on Ruby 3.4. How to add a fixture, the oracle
 caveats, and fixture provenance are in
 [`test/differential/README.md`](../test/differential/README.md).
 
@@ -311,7 +377,7 @@ Evidence labels mean: **Observed** was read or executed in this checkout;
 | Rails/framework | **Observed:** focused smokes, snapshots, three-version runtime matrix | Rails consumes supported generated seams | Separate axis is healthy; do not count it toward portable Haxe pass totals. |
 | Browser/production | **Observed:** Playwright and production dogfood | User-visible and deployable app paths | Expensive by design; select locally by affected product boundary while retaining canonical backstop. |
 | Package/install | **Observed:** Haxelib ZIP, gem, package consumers, public upgrade | Current artifact shape and selected consumer paths | R1 uses checkout paths and must not be described as package-install evidence. |
-| CI/release | **Observed:** 14-job exact-SHA workflow and immutable releases | Clean supported matrix and publication policy | PR and main currently share the expensive full shape; optimize only after selection observation data. |
+| CI/release | **Observed:** 21-job exact-SHA workflow with sharded `npm test` lanes, and immutable releases | Clean supported matrix and publication policy | PR and main share the full sharded shape; affected-only selection waits for selection observation data (`haxe_ruby-99t1.24`). |
 | Agent efficiency | **Observed:** app watcher, heavy-run lease, measured R1 canary, and explain-only change-impact reports | Faster app rebuilds, contention control, quick cross-boundary feedback, and reviewable selected/omitted reasons | Selection is not blocking (the decision is tracked in `haxe_ruby-99t1.24`); rolling p50/p95, automated cross-job miss history, and flake history remain future evidence. |
 
 ## Staged Consolidation
@@ -332,7 +398,7 @@ Evidence labels mean: **Observed** was read or executed in this checkout;
    axes, profiles, timeouts, artifacts, and safe broad/full fallbacks.
 5. **Observe impact selection.** Active in advisory mode: selected and omitted
    shards are emitted with reasons alongside the unchanged full gate. A final
-   read-only job correlates all eight hosted backstop conclusions and retains a
+   read-only job correlates all nine hosted backstop conclusions and retains a
    machine-readable per-run artifact for 30 days. Unknown or cross-cutting
    changes select every backstop, known omitted failures are recorded as
    selector misses, and cancelled/skipped lanes remain incomplete evidence.

@@ -75,7 +75,7 @@ or unknown results fail the observer closed.
 Each run retains
 `test/.generated/change-impact/observation.json` as a uniquely named GitHub
 Actions artifact for 30 days. The report binds the recommendation, changed
-paths, run identity, all eight hosted backstop conclusions, observed failures,
+paths, run identity, all nine hosted backstop conclusions, observed failures,
 incomplete evidence, selector misses, and selector runtime. The artifact is
 evidence for later portfolio review; it is not a required-test aggregator and
 does not advance any product-surface scorecard by itself.
