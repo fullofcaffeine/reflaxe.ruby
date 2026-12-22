@@ -62,6 +62,7 @@ const expectedStdFiles = [
   "haxe/json.rb",
   "hx_date.rb",
   "hx_math.rb",
+  "int.rb",
   "lambda.rb",
   "ruby/native_hash.rb",
   "ruby/native_hash_entry.rb",

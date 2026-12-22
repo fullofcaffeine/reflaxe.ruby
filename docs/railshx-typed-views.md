@@ -45,6 +45,7 @@ fails during Haxe compilation.
 | --- | --- |
 | Haxe and HHX syntax | Parser-valid Haxe, a balanced HHX tree, and valid embedded expression syntax. |
 | Embedded values | `${...}` expressions, conditions, loops, and view-local helper calls use normal Haxe type checking. A function, object literal, or block inside `${...}` is lowered as Ruby in the template's own scope: it reads template locals and `locals.field` by their ERB names, and its own locals never take the name of an ERB local. A view-local helper call in such a form is replaced by the helper's body, and each argument runs once. A helper that calls itself is the compile error `RHX2035`. |
+| View state | `++`, `--`, and assignments in `${...}` have the warning `RHX2037`. See [A View Does Not Change State](#a-view-does-not-change-state). |
 | Locals and assigns | Typedefs and model types provide required fields, nullability, completion, and refactorable member access. |
 | Rails helpers | Supported HHX tags such as forms, links, partials, content slots, Turbo helpers, and formatting helpers validate their known argument shapes. |
 | Templates and layouts | `Template.of(ViewClass)` and `Template.layout(ViewClass)` prove that a Haxe-owned view class exists and owns a template path. `Template.of(ViewClass)` also reads the locals type from the view, so each render call checks its locals against that view. |
@@ -138,6 +139,43 @@ an object literal can make. The view then reads `user["name"]`, and the literal
 is accepted. The rule compares field names over the whole program, so a common
 name such as `name` often stays a method call. See
 [Fields Of A Structure](profiles.md#fields-of-a-structure).
+
+## A View Does Not Change State
+
+A view shows data. An expression that changes a value makes the page depend on
+the order in which the view reads it, so the compiler reports `++`, `--`, and
+each assignment in a view or in a view-local helper as `RHX2037`:
+
+```haxe
+// RHX2037: the second read shows another number.
+<p>${locals.count++} of ${locals.count}</p>
+
+// Write the value that you want to show.
+<p>${locals.count} of ${locals.count + 1}</p>
+```
+
+It is a warning in major 1, and the generated Ruby does what Haxe does: the
+page shows `3 of 4`. Earlier releases printed the value and lost the change, so
+the page showed `3 of 3`. `-D reflaxe_ruby_strict_view_state` makes the warning
+an error, which becomes the default in the next major release. A change of a
+local that the expression itself declares, or of a helper's own argument, is
+not reported.
+
+The compiler does not report a call that changes a list (`tags.pop()`). When
+such a call is the argument of a view-local helper, it runs once, also when the
+helper reads the argument twice or never.
+
+A static variable of a view class has no Ruby constant. A template gets its
+initial value, for example `static final SIZES = ["S", "M"];`, also from another
+view class. A change of such a variable, and a value that contains a structure
+(except a field of it, `CONFIG.size`), raise `NameError` when Rails renders.
+
+## White Space In Labels
+
+A tag that takes a label, such as `<link_to>`, `<button_to>`, `<submit>`, or
+`<field_label>`, keeps the white space between two parts: `${first} ${last}` is
+`"#{first} #{last}"`. A line break between two parts is one space. White space
+before the first part and after the last part is layout, and it is dropped.
 
 ## Form Fields Belong To The Form Scope
 

@@ -7,8 +7,12 @@ import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyASTPrinter;
+import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.ast.RubyStringLiteral;
+import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
+import reflaxe.ruby.compiler.RubyPlaceLowering.RubyPlaceRuntime;
 import reflaxe.ruby.compiler.RubySpecialCalls.RubyMemberOperands;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
@@ -30,6 +34,9 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 	- String and Array members. Haxe `toUpperCase` is Ruby `upcase`, and the
 	  snake_case name `to_upper_case` is no Ruby method. `coreCall` prints the
 	  lowering that ordinary code uses (`RubySpecialCalls.memberCall`).
+	- Members of an untyped value whose Haxe name Ruby does not have. `untypedCall`
+	  prints the lookup by name that ordinary code uses.
+	- An object that has only Haxe text. `shown` prints that text.
 	- Static calls on a type that emits no Ruby. `rejectUnemittedCall` stops a
 	  call whose receiver constant would be missing at render time.
 
@@ -103,20 +110,6 @@ class RailsTemplateExpressionLowering {
 	}
 
 	/**
-		Array and String members that keep the direct Ruby call in a template,
-		with the lowest argument count that keeps it.
-
-		Ruby has a method of the same name, so these calls render, and for many
-		values the text is right: `tags.slice(0, 2)`, `csv.split(",")`. They are
-		not the Haxe result for every value (`split` drops empty fields at the
-		end, and `concat` changes its receiver). The generated ERB of a working
-		1.x view stays as it is, so only a member whose Ruby name does not exist,
-		or whose Ruby result is never the Haxe one, is lowered. `slice` with one
-		argument is of the second kind: Ruby reads a single element there.
-	**/
-	static final DIRECT_MEMBERS = ["split" => 1, "join" => 1, "concat" => 1, "slice" => 2];
-
-	/**
 		Prints a String or Array member call, or `String.fromCharCode`, with the
 		lowering of ordinary code, or returns null for every other call.
 
@@ -128,7 +121,7 @@ class RailsTemplateExpressionLowering {
 	public static function coreCall(expr:TypedExpr, print:TypedExpr->RailsTemplateCode,
 			lower:(callee:TypedExpr, params:Array<TypedExpr>, operands:RubyMemberOperands) -> Null<RubyExpr>):Null<RailsTemplateCode> {
 		return switch (expr.expr) {
-			case TCall(callee = {expr: TField(target, access)}, params) if (!keepsDirectCall(access, params.length)):
+			case TCall(callee = {expr: TField(target, access)}, params) if (!isPlainSlice(access, params)):
 				var operand = value -> printedOperand(value, print(value));
 				var lowered = lower(callee, params, {compile: operand, print: value -> print(value).argument(), block: null});
 				lowered == null ? null : RailsTemplateCode.ruby(lowered);
@@ -136,9 +129,63 @@ class RailsTemplateExpressionLowering {
 		}
 	}
 
-	static function keepsDirectCall(access:FieldAccess, argumentCount:Int):Bool {
-		var least = DIRECT_MEMBERS.get(fieldAccessRawName(access));
-		return least != null && argumentCount >= least;
+	/** `tags.slice(0, 3)`: Haxe reads a start and an end, Ruby a start and a length, and from 0 they are the same number. **/
+	static function isPlainSlice(access:FieldAccess, params:Array<TypedExpr>):Bool {
+		return fieldAccessRawName(access) == "slice" && switch ([for (param in params) unwrap(param).expr]) {
+			case [TConst(TInt(0)), TConst(TInt(end))]: end >= 0;
+			case _: false;
+		}}
+
+	/**
+		Members of a Haxe String or Array that no Ruby String, Array, or Hash has
+		under that name. On an untyped value, the direct Ruby call of any other
+		member can be right (`slice` of a Hash, `split` of a String), so it stays.
+	**/
+	static final MEMBERS_WITHOUT_RUBY_NAME = [
+		"charAt",
+		"charCodeAt",
+		"contains",
+		"copy",
+		"indexOf",
+		"lastIndexOf",
+		"resize",
+		"splice",
+		"substr",
+		"substring",
+		"toLowerCase",
+		"toString",
+		"toUpperCase"
+	];
+
+	/**
+		A call of a String or Array member on a value without a static type, with
+		the lookup by name of ordinary code, or null for every other call. The
+		value decides at run time, so a Ruby object with such a method keeps it.
+	**/
+	public static function untypedCall(target:TypedExpr, access:FieldAccess, params:Array<TypedExpr>, print:TypedExpr->RailsTemplateCode,
+			runtime:RubyPlaceRuntime):Null<RailsTemplateCode> {
+		var name = fieldAccessRawName(access);
+		if (!MEMBERS_WITHOUT_RUBY_NAME.contains(name)) {
+			return null;
+		}
+		var operand = value -> printedOperand(value, print(value));
+		return RailsTemplateCode.ruby(RubyCall(runtime(RubyRuntimeHelper.ReflectField, [operand(target), RubyString(name)]), "call",
+			[for (param in params) operand(param)]));
+	}
+
+	/**
+		`code` for a place that prints `expr`. An instance of a Haxe class and an
+		enum value have no Ruby text, only `#<Views::Name>`, so Haxe gives it. A
+		null value still prints nothing, as every nil does in a template.
+
+		The block parameter hides no local that the value reads: Ruby evaluates
+		the receiver first. A `Date` needs no such call, because `HxDate` has
+		`to_s`, and the value can be a Ruby time.
+	**/
+	public static function shown(expr:TypedExpr, code:RailsTemplateCode, runtime:RubyPlaceRuntime):RailsTemplateCode {
+		return RubyEqualityLowering.hasOnlyHaxeText(expr.t) ? code.followedBy("&.then { |value| "
+			+ RubyASTPrinter.printEmbeddedExpr(runtime(RubyRuntimeHelper.Stringify, [RubyLocal("value")]))
+			+ " }") : code;
 	}
 
 	/**
@@ -210,21 +257,14 @@ class RailsTemplateExpressionLowering {
 	}
 
 	/**
-		`rails.action_view.FlashMessages` is an extern authoring facade, not a
-		runtime Ruby class. Lowering it here keeps app HHX typed while emitting
-		the same `flash[:alert]` / `flash[:notice]` reads a Rails view would use.
+		A read of `rails.action_view.FlashMessages`, the Rails flash as a view uses
+		it. `RailsStaticReferenceLowering` owns the Ruby of each function.
 	**/
-	public static function flashExpr(classType:ClassType, field:ClassField):Null<String> {
-		if (classType.pack.join(".") != "rails.action_view" || classType.name != "FlashMessages") {
-			return null;
-		}
-		return switch (field.name) {
-			case "alert": "flash[:alert]";
-			case "notice": "flash[:notice]";
-			case "message": "flash[:alert] || flash[:notice]";
-			case "hasMessage": "flash[:alert].present? || flash[:notice].present?";
-			case "kind": "(flash[:alert].present? ? \"alert\" : \"notice\")";
-			case _: null;
+	public static function flash(typeName:String, field:String):RailsTemplateCode {
+		var read = RailsStaticReferenceLowering.token(typeName, field);
+		return switch (read) {
+			case RubyBinary(op, left, right): RailsTemplateCode.binary(op, RailsTemplateCode.ruby(left), RailsTemplateCode.ruby(right), false);
+			case _: RailsTemplateCode.ruby(read);
 		}
 	}
 

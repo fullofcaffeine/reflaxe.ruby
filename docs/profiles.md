@@ -760,12 +760,23 @@ Ruby keeps its own text where Ruby owns the value or the call:
   as a local is a `Float` there and prints as one. Use `Math.floor(a / b)` or
   `Std.int(a / b)` to show a whole number.
 - A String or Array member inside a template expression has the Ruby of
-  ordinary code: `name.toUpperCase()` is `name.upcase()`, and
-  `tags.contains("a")` is `tags.include?("a")`. Four members keep the direct
-  Ruby call that 1.x views have, with the Ruby result: `split` drops empty
-  fields at the end, `join` prints a null element as empty text, `concat` adds
-  to its receiver, and `slice` with two arguments reads a start and a length.
-  Compute such a value in the controller when the difference matters.
+  ordinary code: `name.toUpperCase()` is `name.upcase()`,
+  `tags.contains("a")` is `tags.include?("a")`, and `csv.split(",")` is
+  `HXRuby.string_split(csv, ",")`, which keeps the empty fields at the end.
+  `tags.slice(0, 3)` with literal numbers stays the Ruby call, because it gives
+  the same elements. On a `Dynamic` value, a member that Ruby does not have
+  under its Haxe name (`toUpperCase`, `indexOf`, `contains`) is found by name at
+  run time; every other call stays the direct Ruby call.
+- An instance of a Haxe class, an enum value, and a `Map` have no Ruby text but
+  `#<Pack::Name>`, so a template prints their Haxe text:
+  `value&.then { |value| HXRuby.stringify(value) }`. A null value prints empty
+  text. A Haxe `Date` has a Ruby `to_s` with its Haxe text, and a Ruby time in a
+  local of type `Date` prints as Ruby does. An array, a structure, and a value
+  of type `Dynamic` keep the Ruby text.
+- `==` and `!=` inside a template expression follow [Equality](#equality), with
+  one difference. A structure-typed local can be a Rails model, so a structure
+  uses `HXRuby.dynamic_equal?`: two copies of one record are equal, and two
+  object literals are not.
 
 The generated Ruby calls `HXRuby.stringify` for each operand that is not a
 `String`. The one exception is an `Int` that the compiler proves to hold a

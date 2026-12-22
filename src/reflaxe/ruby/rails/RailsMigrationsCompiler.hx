@@ -8,6 +8,7 @@ import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import reflaxe.data.ClassVarData;
+import reflaxe.ruby.ast.RubyFloatLiteral.rubyFloatLiteral;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
@@ -3783,7 +3784,7 @@ class RailsMigrationsCompiler {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TConst(TString(value)): quoteRubyStringForCode(value);
 			case TConst(TInt(value)): Std.string(value);
-			case TConst(TFloat(value)): value;
+			case TConst(TFloat(value)): rubyFloatLiteral(value);
 			case TConst(TBool(value)): value ? "true" : "false";
 			case _:
 				Context.error("@:railsMigration literal option value must be a String, Int, Float, or Bool literal.", expr.pos);
@@ -3856,7 +3857,7 @@ class RailsMigrationsCompiler {
 
 	static function typedFloatLiteral(expr:TypedExpr, label:String):String {
 		return switch (unwrapTypedExpr(expr).expr) {
-			case TConst(TFloat(value)): value;
+			case TConst(TFloat(value)): rubyFloatLiteral(value);
 			case TConst(TInt(value)): Std.string(value);
 			case _:
 				Context.error("@:railsMigration " + label + " must be a Float literal.", expr.pos);

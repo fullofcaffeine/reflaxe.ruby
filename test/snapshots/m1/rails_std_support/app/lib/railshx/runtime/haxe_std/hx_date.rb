@@ -5,7 +5,7 @@ class HxDate
     "Date"
   end
   def self.__hx_fields()
-    {instance: ["getDate", "getDay", "getFullYear", "getHours", "getMinutes", "getMonth", "getSeconds", "getTime", "getTimezoneOffset", "getUTCDate", "getUTCDay", "getUTCFullYear", "getUTCHours", "getUTCMinutes", "getUTCMonth", "getUTCSeconds", "toString"], static: ["fromRubyTime", "fromString", "fromTime", "now"]}
+    {instance: ["getDate", "getDay", "getFullYear", "getHours", "getMinutes", "getMonth", "getSeconds", "getTime", "getTimezoneOffset", "getUTCDate", "getUTCDay", "getUTCFullYear", "getUTCHours", "getUTCMinutes", "getUTCMonth", "getUTCSeconds", "rubyText", "toString"], static: ["fromRubyTime", "fromString", "fromTime", "now"]}
   end
   def initialize(year, month, day, hours, minutes, seconds)
     @native_time = Time.local(year, month + 1, day, hours, minutes, seconds)
@@ -60,6 +60,9 @@ class HxDate
   end
   def to_string()
     return @native_time.strftime('%Y-%m-%d %H:%M:%S')
+  end
+  def to_s()
+    return self.to_string()
   end
   def self.now()
     return HxDate.from_ruby_time(Time.now)

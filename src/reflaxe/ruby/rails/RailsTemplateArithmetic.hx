@@ -11,6 +11,7 @@ import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyArithmeticLowering;
+import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 import reflaxe.ruby.compiler.RubyOperators.binopToRuby;
@@ -40,6 +41,9 @@ class RailsTemplateArithmetic {
 	/** `lhs op rhs` for every operator except String `+`. `host` gives `RubyArithmeticLowering` its operands. **/
 	public static function binary(op:Binop, expr:TypedExpr, lhs:TypedExpr, rhs:TypedExpr, print:TypedExpr->RailsTemplateCode,
 			host:(compile:TypedExpr->RubyExpr)->RubyArithmeticHost):RailsTemplateCode {
+		if (op == OpEq || op == OpNotEq) {
+			return equality(op == OpNotEq, lhs, rhs, print, host);
+		}
 		var left = dropsFraction(op, lhs, rhs) ? plainQuotient(lhs, print) : print(lhs);
 		var right = dropsFraction(mirrored(op), rhs, lhs) ? plainQuotient(rhs, print) : print(rhs);
 		var plain = RailsTemplateCode.binary(binopToRuby(op), left, right, isInt(lhs.t) && isInt(rhs.t));
@@ -59,6 +63,29 @@ class RailsTemplateArithmetic {
 					numbers.contains(RubyFloat) ? RubyFloat : numbers.contains(ExactFloat) ? ExactFloat : NotFloat);
 			case _: code;
 		}
+	}
+
+	/**
+		`lhs == rhs`, or `lhs != rhs` with `negate`, with the comparison of
+		ordinary code: Haxe compares arrays and enum values with arguments by
+		identity, and Ruby `==` compares their contents.
+
+		A structure differs in one point. A view gets Rails models through
+		structure types, and two copies of one record are equal by primary key.
+		`HXRuby.dynamic_equal?` keeps that and compares an object literal by
+		identity.
+	**/
+	static function equality(negate:Bool, lhs:TypedExpr, rhs:TypedExpr, print:TypedExpr->RailsTemplateCode,
+			host:(compile:TypedExpr->RubyExpr)->RubyArithmeticHost):RailsTemplateCode {
+		var kind = RubyEqualityLowering.kindOf(lhs, rhs);
+		if (kind == RubyEquals) {
+			return RailsTemplateCode.binary(negate ? "!=" : "==", print(lhs), print(rhs), false);
+		}
+		var operands = host(operand -> RailsTemplateExpressionLowering.printedOperand(operand, print(operand)));
+		if (kind == Identity && (RubyEqualityLowering.isStructure(lhs.t) || RubyEqualityLowering.isStructure(rhs.t))) {
+			kind = Runtime;
+		}
+		return RailsTemplateCode.ruby(RubyEqualityLowering.compareAs(kind, negate, operands.compile(lhs), operands.compile(rhs), operands.markCoreRuntimeUse));
 	}
 
 	/** `!value`, `-value`, or `~value`. **/

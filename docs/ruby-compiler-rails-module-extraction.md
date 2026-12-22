@@ -33,6 +33,7 @@ snapshot-backed steps.
 | HHX printed-value rules: String `+` as one interpolated string, String and Array members through `RubySpecialCalls.memberCall`, fail-closed markup values and compile-time-only static calls, flash facade reads | Existing `rails.RailsTemplateExpressionLowering`; `printTemplateExpr` remains in `RubyCompiler` and delegates | `test:rails-literal-escaping` negative fixtures, the `_expressions` snapshot, and its Ruby render check; for members, the `rails_view_core_members` snapshot and its Rails render in `test:rails-component-runtime` |
 | Grouping of operators in HHX values: the text of a template expression carries the level of its outermost operator, and only `binary`, `unary`, `conditional`, and `followedBy` can join it to other text | `rails.RailsTemplateCode`, on the Ruby table of `ast.RubyPrecedence`; `templateCode` in `RubyCompiler` returns it for each expression form | The `rails_view_grouping` snapshot, the generated operator trees in `test:components`, its Rails render in `test:rails-component-runtime`, and the source guard in `test:ruby-compiler-decomposition` |
 | Operators in HHX values: the value of ordinary code from `compiler.RubyArithmeticLowering`, and the Haxe text of a quotient that was an Integer in 1.x | `rails.RailsTemplateArithmetic`, with the number class on `rails.RailsTemplateCode` | The `rails_view_arithmetic` snapshot, the generated operator trees in `test:components` (against ordinary Ruby and the interpreter), and the Rails render in `test:rails-component-runtime` |
+| State changes and other effects in HHX expressions: `RHX2037` for `++`, `--`, and assignments, and the test whether a helper argument may run more than once | `rails.RailsTemplateEffects`; `railsTemplateAstBody` in `RubyCompiler` calls `check`, and `RailsViewHelperInlining.runsInPlace` calls `hasEffect` | The `rails_view_values` snapshot (`_state`, `_helpers`), the warning and strict-define checks in `test:components`, and its Rails render in `test:rails-component-runtime` |
 | View-local helpers inside a subtree that the ordinary compiler lowers (nested ternary, inlined block, lambda, object literal): the body replaces the call, and each argument runs once; `RHX2035` for a recursive helper | `rails.RailsViewHelperInlining`; `templateRubyCode` in `RubyCompiler` calls it | The `rails_view_arithmetic` snapshot (`_helpers`) and its Rails render; a `test:rails-literal-escaping` negative fixture |
 | Object literals passed to a structure-typed template local: `RHX2034` when the view reads a field of the literal on every render | `rails.RailsObjectLiteralLocals`; `RubyCompiler` calls `checked` once in `filterTypes`, and `rails.macros.ViewLocals` proves the read | `test:components` negative fixtures, the `rails_structure_locals*` snapshots, and the Rails render in `test:rails-component-runtime` |
 | HHX form scope: a field or attachment ref in a form-builder tag must belong to the model of the typed `<form_with>` scope | Existing `rails.RailsFormScopePolicy`; form lowering remains in `RubyCompiler` and calls it from `expectTemplateFormFieldName` | `test:rails-literal-escaping` negative fixtures and the exact-ERB check of the valid form (`test/rails_literal_escaping/form_scope_src`) |
@@ -349,8 +350,8 @@ Run `npm run test:ruby-compiler-decomposition` to enforce the extraction
 boundary. The guard requires the documented service modules and typed root
 delegation, rejects any Rails service dependency back on `RubyCompiler`, blocks
 reintroduction of moved helpers, and caps both root lines and root function
-count at the post-extraction values. The current exact ceilings are 8,766
-lines and 534 functions. The same guard enforces the one-way, no-raw/no-printer
+count near the post-extraction values. The current ceilings are 8,740 lines
+and 534 functions. The same guard enforces the one-way, no-raw/no-printer
 contracts for target-neutral `RubyReferenceLowering` and Rails-owned
 `RailsActiveRecordResultLowering`. Those ceilings should
 move downward as later slices land; raising them requires an explicit reviewed
@@ -394,6 +395,7 @@ contract of each new module and blocks every moved function from the root.
 | Test declarations and helpers (`RailsTestDeclarations`, `RailsTestHelpers`) with the Int text proof | 8,816 | 535 |
 | Private artifact variables (`RailsActionVisibility.memberLines`) and typed mailer lifecycle | 8,768 | 534 |
 | Core method values from the call lowering (`RubySpecialCalls.methodValue`) | 8,766 | 534 |
+| The list of files to write (`RubyWritePlan.of`) | 8,740 | 534 |
 
 The guard also rejects a private copy of a shared helper in any Rails
 service, and it requires the shared helpers to stay pure: no diagnostics, no

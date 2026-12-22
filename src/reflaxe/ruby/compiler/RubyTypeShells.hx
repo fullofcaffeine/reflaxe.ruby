@@ -39,21 +39,32 @@ class RubyTypeShells {
 	public static inline final DEFINE = "reflaxe_ruby_prune_type_shells";
 
 	static var pruning:Bool = false;
+	static var tracking:Bool = false;
 	static var used:Map<String, Bool> = [];
 	static var shellPaths:Map<String, String> = [];
 
 	/** Forgets the last build and reads the define; called at the start of each build. **/
 	public static function reset(railsMode:Bool):Void {
 		pruning = !railsMode && Context.defined(DEFINE);
+		tracking = pruning || railsMode;
 		used = [];
 		shellPaths = [];
 	}
 
 	/** Records that generated code names the constant of abstract `pack.name`. **/
 	public static function use(pack:Array<String>, name:String):Void {
-		if (pruning) {
+		if (tracking) {
 			used.set(key(pack, name), true);
 		}
+	}
+
+	/**
+		True when generated code names the constant of abstract `pack.name`. Rails
+		mode writes the shell of a std abstract only then: `Std.isOfType(x, Int)`
+		needs `Int`, and no other application gets that constant.
+	**/
+	public static function isUsed(pack:Array<String>, name:String):Bool {
+		return used.exists(key(pack, name));
 	}
 
 	/** Records the shell file `path` of abstract `pack.name` as a candidate for `dropUnused`. **/

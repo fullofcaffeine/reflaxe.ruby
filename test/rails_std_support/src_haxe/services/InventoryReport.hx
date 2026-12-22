@@ -75,4 +75,9 @@ class InventoryReport {
 	public static function countedYear():Int {
 		return new Date(2024, 0, 15, 0, 0, 0).getFullYear();
 	}
+
+	/** The type `Int` as a value: Rails mode writes the module `Int` for it, and no module for an abstract that is only a static type. **/
+	public static function isCount<T>(value:T):Bool {
+		return Std.isOfType(value, Int);
+	}
 }

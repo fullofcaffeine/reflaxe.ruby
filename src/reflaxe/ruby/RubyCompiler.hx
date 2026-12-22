@@ -89,6 +89,8 @@ import reflaxe.ruby.compiler.RubySuperCallLowering;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.compiler.RubyValueReads;
+import reflaxe.ruby.compiler.RubyWritePlan;
+import reflaxe.ruby.compiler.RubyWritePlan.RailsOutputDetail;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
@@ -118,7 +120,6 @@ import reflaxe.ruby.rails.RailsColumnInfo;
 import reflaxe.ruby.rails.RailsDiagnosticText;
 import reflaxe.ruby.rails.RailsMigrationsCompiler;
 import reflaxe.ruby.rails.RailsOutputOwnership;
-import reflaxe.ruby.rails.RailsOutputOwnership.RailsPlannedOutput;
 import reflaxe.ruby.rails.RailsTestAdapter;
 import reflaxe.ruby.rails.RailsTestArtifacts;
 import reflaxe.ruby.rails.RailsTestAssertionLowering;
@@ -133,13 +134,6 @@ import sys.FileSystem;
 import sys.io.File;
 
 using reflaxe.helpers.ClassFieldHelper;
-
-/** Position and manifest labels recorded when a Rails extra file is planned. **/
-typedef RailsOutputDetail = {
-	pos:Position,
-	kind:Null<String>,
-	source:Null<String>
-}
 
 typedef RubyMetadataField = {
 	field:String,
@@ -215,6 +209,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static var needsHxException:Bool = false;
 	static var needsActiveRecordMaps:Bool = false;
 	static final railsStdSupport = new RailsStdSupport();
+	// True while `realizeRailsStdType` compiles a deferred std type.
+	static var realizingRailsStd:Bool = false;
 	static var hxrubyCallCount:Int = 0;
 	static var localNameScope:Null<LocalNameScope> = null;
 	static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;
@@ -274,6 +270,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		railsRoutes.reset();
 		railsStdSupport.reset();
 		requireRegistry = new RequireRegistry();
+		realizingRailsStd = false;
 		didEmitMain = false;
 		needsCoreRuntime = false;
 		needsDataDefine = false;
@@ -345,16 +342,22 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	function realizeRailsStdType(module:haxe.macro.Type.ModuleType):Array<DataAndFileInfo<StringOrBytes>> {
 		var classCount = classes.length;
 		var enumCount = enums.length;
+		realizingRailsStd = true;
 		setupModule(module);
 		switch (module) {
 			case TClassDecl(ref):
 				@:privateAccess reflaxe.ReflectCompiler.transpileClass(ref.get(), this);
 			case TEnumDecl(ref):
 				@:privateAccess reflaxe.ReflectCompiler.transpileEnum(ref.get(), this);
+			case TAbstract(ref) if (RubyTypeShells.isUsed(ref.get().pack, ref.get().name)):
+				compileAbstract(ref.get());
 			case _:
 		}
 		setupModule(null);
-		var files = classes.splice(classCount, classes.length - classCount).concat(enums.splice(enumCount, enums.length - enumCount));
+		realizingRailsStd = false;
+		var files = classes.splice(classCount, classes.length - classCount)
+			.concat(enums.splice(enumCount, enums.length - enumCount))
+			.concat(abstracts.splice(0, abstracts.length));
 		return [for (file in files) RubyOutputIterator.print(currentCompilationContext, file)];
 	}
 
@@ -661,7 +664,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			requireRegistry.collectMeta(abstractType.meta);
 			return null;
 		}
-		if (buildContext.railsMode) {
+		if (buildContext.railsMode && !railsStdSupport.isolating) {
+			var constantPath = rubyConstantPath(abstractType.pack, abstractType.name);
+			if (!railsStdSupport.isCandidate(abstractType.pack, abstractType.name, false)) {
+				return null;
+			}
+			// Written only for `Std.isOfType(x, Int)` and other uses of the type as a value; `realizeRailsStdType` compiles it then.
+			if (realizingRailsStd) {
+				return compileRailsStdType(abstractType.pack, abstractType.name, constantPath, () -> compileAbstractImpl(abstractType));
+			}
+			railsStdSupport.defer(rubyPathOf(abstractType.pack, abstractType.name), constantPath, currentModule, false, classes.length);
 			return null;
 		}
 		RubyTypeShells.declare(abstractType.pack, abstractType.name,
@@ -2447,6 +2459,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var keywordCarrierTarget = compileActiveRubyKeywordCarrierField(expr);
 		if (keywordCarrierTarget != null) {
 			return NativePlace(keywordCarrierTarget);
+		}
+		var templateObjectField = reflaxe.ruby.rails.RailsTemplateRubyScope.objectField(expr, localNameScope?.templateObjects);
+		if (templateObjectField != null) {
+			return NativePlace(RubyLocal(fieldAccessName(templateObjectField)));
 		}
 		return switch (expr.expr) {
 			case TLocal(v): NativePlace(RubyLocal(isCapturedSelfAlias(v) ? "self" : localName(v)));
@@ -5379,62 +5395,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		var fallbackPos = Context.currentPos();
-		var planned:Array<RailsPlannedOutput> = [];
-
-		// Mirror reflaxe.output.OutputManager.generateFilePerModule: outputs that
-		// share a file name are joined with a blank line.
-		var classPaths:Array<String> = [];
-		var classParts = new Map<String, Array<String>>();
-		var classTypes = new Map<String, BaseType>();
-		for (info in printed) {
-			var name = info.overrideFileName != null ? info.overrideFileName : reflaxe.helpers.BaseTypeHelper.moduleId(info.baseType);
-			var path = (info.overrideDirectory != null ? info.overrideDirectory + "/" : "") + name + options.fileOutputExtension;
-			var parts = classParts.get(path);
-			if (parts == null) {
-				parts = [];
-				classParts.set(path, parts);
-				classPaths.push(path);
-				classTypes.set(path, info.baseType);
-			}
-			switch (info.data.data()) {
-				case String(text):
-					parts.push(text);
-				case Bytes(_):
-					Context.fatalError("RailsHx output ownership expects text output for " + path + ".", info.baseType.pos);
-			}
-		}
-		for (path in classPaths) {
-			planned.push({
-				output: path,
-				content: classParts.get(path).join("\n\n"),
-				pos: classTypes.get(path).pos,
-				kind: RailsOutputOwnership.kindForPath(path),
-				source: RailsOutputOwnership.COMPILER_SOURCE
-			});
-		}
-
-		// Mirror OutputManager.generateFiles for extra files: non-blank priority
-		// chunks are joined with a blank line; a blank file is written empty.
-		for (path in extraFiles.keys()) {
-			var owner = classTypes.get(path);
-			if (owner != null) {
-				RubyOutputLayout.refuseGeneratedPath(path, fullTypeName(owner.pack, owner.name), owner.pos);
-			}
-			var chunks = extraFiles.get(path);
-			var priorities = [
-				for (priority in chunks.keys())
-					if (StringTools.trim(chunks.get(priority)).length > 0) priority
-			];
-			priorities.sort((a, b) -> a - b);
-			var detail = railsOutputDetails.get(path);
-			planned.push({
-				output: path,
-				content: [for (priority in priorities) chunks.get(priority)].join("\n\n"),
-				pos: detail == null ? fallbackPos : detail.pos,
-				kind: detail == null || detail.kind == null ? RailsOutputOwnership.kindForPath(path) : detail.kind,
-				source: detail == null || detail.source == null ? RailsOutputOwnership.COMPILER_SOURCE : detail.source});
-		}
-
+		var planned = RubyWritePlan.of(printed, options.fileOutputExtension, extraFiles, railsOutputDetails, fallbackPos);
 		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos,
 			buildContext.railsMode);
 		RailsOutputOwnership.keepReplacedStaleFiles(output, outputRoot, planned, fallbackPos);
@@ -5537,6 +5498,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				Context.error("@:railsTemplateAst method must return a rails.action_view.HtmlNode expression.", field.field.pos);
 				return null;
 			}
+			reflaxe.ruby.rails.RailsTemplateEffects.check(node, {find: (owner, field) -> templateViewHelper(owner, field, scope), check: (_, _, _) -> true});
 			return RubyStringLiteral.withErbTagSafety(() -> lowerTemplateNode(reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(node), scope));
 		}
 		Context.error('@:railsTemplateAst could not find static method "$methodName".', classType.pos);
@@ -5583,19 +5545,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				|| hasMeta(helper.field.meta, ":rubyExternStub")) {
 				continue;
 			}
-			var returned = reflaxe.ruby.rails.RailsTemplateStatementPolicy.helperReturn(helper.expr);
-			var body = reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(returned.body);
-			if (body == null) {
-				continue;
+			var found = RailsViewHelperInlining.helper(owner, helper.field, [for (arg in helper.args) arg.tvar], helper.expr, helper.ret);
+			if (found != null) {
+				helpers.set(templateViewHelperKey(owner, helper.field.name), found);
 			}
-			helpers.set(templateViewHelperKey(owner, helper.field.name), {
-				owner: owner,
-				field: helper.field,
-				args: helper.args,
-				body: body,
-				droppedStatement: returned.statement,
-				ret: helper.ret
-			});
 		}
 		return helpers;
 	}
@@ -5634,7 +5587,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							// An HtmlNode value is compile-time markup, so it is lowered as a
 							// child node (HHX tag, `H.*` call, or view helper), never printed.
-							isTemplateHtmlNodeType(params[0].t) ? lowerTemplateNode(params[0], scope) : "<%= " + printTemplateExpr(params[0], scope) + " %>";
+							isTemplateHtmlNodeType(params[0].t) ? lowerTemplateNode(params[0],
+								scope) : "<%= " + printTemplateExpr(params[0], scope, true) + " %>";
 						}
 					case "Fragment":
 						if (params.length != 1) {
@@ -6406,7 +6360,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							if (staticValue != null) {
 								" " + name + "=" + RubyStringLiteral.quoteHtmlAttr(staticValue, false);
 							} else {
-								" " + name + "=\"<%= " + printTemplateExpr(params[1], scope) + " %>\"";
+								" " + name + "=\"<%= " + printTemplateExpr(params[1], scope, true) + " %>\"";
 							}
 						}
 					case other:
@@ -7682,9 +7636,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return metaStringParam(meta, ":railsAttachment", 0);
 	}
 
-	/** The Ruby of a template expression for a place that prints it: an ERB tag, an interpolation, or an argument of a Rails helper. **/
-	static function printTemplateExpr(expr:TypedExpr, scope:RailsTemplateScope):String {
-		return templateCode(expr, scope).output();
+	/**
+		The Ruby of a template expression for a place that prints it: an ERB tag, an interpolation, or an argument of a Rails helper.
+		`asText` is false for the helper argument, which can need the object itself.
+	**/
+	static function printTemplateExpr(expr:TypedExpr, scope:RailsTemplateScope, asText:Bool = false):String {
+		var code = templateCode(expr, scope);
+		return (asText ? RailsTemplateExpressionLowering.shown(expr, code, hxrubyCall) : code).output();
 	}
 
 	static function templateCode(expr:TypedExpr, scope:RailsTemplateScope):RailsTemplateCode {
@@ -7696,6 +7654,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var abstractValue = RubyIdentityCarrier.value(unwrapped);
 		if (abstractValue != null) {
 			return templateCode(abstractValue, scope);
+		}
+		if (RailsViewHelperInlining.isStaticUse(unwrapped)) {
+			return templateRubyCode(unwrapped, scope);
 		}
 		var coreCall = RailsTemplateExpressionLowering.coreCall(unwrapped, operand -> templateCode(operand, scope), specialCalls.memberCall);
 		if (coreCall != null) {
@@ -7711,15 +7672,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TConst(TNull): primary("nil");
 			case TConst(TBool(value)): primary(value ? "true" : "false");
 			case TConst(TInt(value)): primary(Std.string(value));
-			case TConst(TFloat(value)): primary(value);
+			case TConst(TFloat(value)): RailsTemplateCode.ruby(RubyFloat(value));
 			case TConst(TString(value)): primary(quoteRubyStringForCode(value));
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))},
 				[]) if (RailsTemplateExpressionLowering.isDateNow(classRef, fieldRef)): primary("Time.now");
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (RailsTemplateExpressionLowering.isStdString(classRef, fieldRef)):
-				templateCode(value, scope).toText();
-			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
-				if (RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()) != null):
-				RailsTemplateCode.text(RailsTemplateExpressionLowering.flashExpr(classRef.get(), fieldRef.get()));
+				RailsTemplateExpressionLowering.shown(value, templateCode(value, scope), hxrubyCall).toText();
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (classRef.toString() == "rails.action_view.FlashMessages"):
+				RailsTemplateExpressionLowering.flash(classRef.toString(), fieldRef.get().name);
 			case TCall({expr: TField(_, FEnum(enumRef, ctor))}, _) | TField(_, FEnum(enumRef, ctor))
 				if (RailsTemplateExpressionLowering.rejectMarkup(enumRef, ctor, unwrapped.pos)):
 				primary("nil");
@@ -7731,7 +7691,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TArray(target, index): templateCode(target, scope).followedBy("[" + templateCode(index, scope).argument() + "]");
 			case TArrayDecl(values): primary("[" + printTemplateArgs(values, scope) + "]");
 			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
-				primary(RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope), templateStaticString));
+				primary(RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope, true), templateStaticString));
+			// These change a value: `RailsTemplateEffects` reports them, and the ordinary compiler lowers the change.
+			case TBinop(OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _):
+				templateRubyCode(unwrapped, scope);
 			case TBinop(op, lhs, rhs):
 				RailsTemplateArithmetic.binary(op, unwrapped, lhs, rhs, operand -> templateCode(operand, scope), arithmeticHost);
 			case TUnop(op, _, inner): RailsTemplateArithmetic.unary(op, inner, templateCode(inner, scope));
@@ -7743,7 +7706,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (extensionExpr != null) {
 					RailsTemplateCode.text(extensionExpr);
 				} else {
-					var helperExpr = templateViewHelperExpr(classRef.get(), fieldRef.get(), params, scope);
+					var helperExpr = templateViewHelperExpr(classRef.get(), fieldRef.get(), unwrapped, params, scope);
 					if (helperExpr != null) {
 						helperExpr;
 					} else {
@@ -7759,7 +7722,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					}
 				}
 			case TCall({expr: TField(target, access)}, params):
-				templateCode(target, scope).followedBy("." + fieldAccessName(access) + "(" + printTemplateArgs(params, scope) + ")");
+				(isReflectiveFieldAccess(target,
+					access) ? RailsTemplateExpressionLowering.untypedCall(target, access, params, operand -> templateCode(operand, scope),
+						hxrubyCall) : null) ?? templateCode(target,
+						scope).followedBy("." + fieldAccessName(access) + "(" + printTemplateArgs(params, scope) + ")");
 			case TCall(callee, params):
 				templateCode(callee, scope).followedBy(".call(" + printTemplateArgs(params, scope) + ")");
 			case TIf(cond, eThen, eElse):
@@ -7798,16 +7764,21 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function templateViewHelper(classType:ClassType, field:ClassField, scope:RailsTemplateScope):Null<RailsTemplateHelper> {
-		return scope.viewHelpers.get(templateViewHelperKey(fullTypeName(classType.pack, classType.name), field.name));
+		return scope.viewHelpers.get(templateViewHelperKey(fullTypeName(classType.pack, classType.name),
+			field.name)) ?? RailsViewHelperInlining.ofOtherView(classType, field);
 	}
 
-	static function templateViewHelperExpr(classType:ClassType, field:ClassField, params:Array<TypedExpr>, scope:RailsTemplateScope):Null<RailsTemplateCode> {
+	static function templateViewHelperExpr(classType:ClassType, field:ClassField, call:TypedExpr, params:Array<TypedExpr>,
+			scope:RailsTemplateScope):Null<RailsTemplateCode> {
 		var helper = templateViewHelper(classType, field, scope);
 		if (helper == null) {
 			return null;
 		}
 		if (!checkTemplateScalarHelper(helper, params.length, field.pos)) {
 			return primary("nil");
+		}
+		if (!RailsViewHelperInlining.runsInPlace(helper, params, (owner, name) -> templateViewHelper(owner, name, scope))) {
+			return templateRubyCode(call, scope).inParentheses();
 		}
 		var helperScope = templateViewHelperCallScope(helper, params, scope);
 		return RailsTemplateArithmetic.resolved(helper.body, templateCode(helper.body, helperScope)).inParentheses();
@@ -7848,23 +7819,34 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					// Markup helpers are compile-time HHX composition: their returned
 					// HtmlNode is lowered here, so generated ERB stays Rails-native and
 					// no helper runtime method leaks into app output.
-					lowerTemplateNode(helper.body, templateViewHelperCallScope(helper, params, scope));
+					var bindings:Null<Array<String>> = RailsViewHelperInlining.runsInPlace(helper, params,
+						(owner, name) -> templateViewHelper(owner, name, scope)) ? null : [];
+					var helperScope = templateViewHelperCallScope(helper, params, scope, bindings);
+					(bindings ?? []).join("") + lowerTemplateNode(helper.body, helperScope);
 				}
 			case _:
 				null;
 		}
 	}
 
-	static function templateViewHelperCallScope(helper:RailsTemplateHelper, params:Array<TypedExpr>, scope:RailsTemplateScope):RailsTemplateScope {
+	/** The scope for the body of `helper`. With `bindings`, each argument becomes an ERB local, and `bindings` gets the tags that assign them. **/
+	static function templateViewHelperCallScope(helper:RailsTemplateHelper, params:Array<TypedExpr>, scope:RailsTemplateScope,
+			?bindings:Array<String>):RailsTemplateScope {
 		RailsViewHelperInlining.rejectRecursion(helper, scope.activeHelpers, helper.field.pos);
 		var helperScope = cloneTemplateScope(scope);
 		helperScope.activeHelpers = scope.activeHelpers.concat([helper.owner + "." + helper.field.name]);
 		for (index in 0...helper.args.length) {
-			var arg = helper.args[index];
-			if (arg.tvar != null) {
+			var argument = helper.args[index];
+			if (argument != null) {
 				var code = RailsTemplateArithmetic.resolved(params[index], templateCode(params[index], scope)).inParentheses();
-				helperScope.localNames.set(arg.tvar.id, code.argument());
-				helperScope.substitutedLocals.set(arg.tvar.id, code);
+				if (bindings != null) {
+					var name = RailsViewHelperInlining.erbLocalName(argument, [for (used in helperScope.localNames) used].concat(scope.localObjectFields));
+					helperScope.localNames.set(argument.id, name);
+					bindings.push("<% " + name + " = " + code.output() + " %>");
+				} else {
+					helperScope.localNames.set(argument.id, code.argument());
+					helperScope.substitutedLocals.set(argument.id, code);
+				}
 			}
 		}
 		return helperScope;
@@ -7881,9 +7863,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function validateTemplateViewHelperBody(helper:RailsTemplateHelper):Void {
 		reflaxe.ruby.rails.RailsTemplateStatementPolicy.rejectHelperStatement(helper.owner, helper.field.name, helper.droppedStatement);
 		var allowedLocals:Map<Int, Bool> = [];
-		for (arg in helper.args) {
-			if (arg.tvar != null) {
-				allowedLocals.set(arg.tvar.id, true);
+		for (argument in helper.args) {
+			if (argument != null) {
+				allowedLocals.set(argument.id, true);
 			}
 		}
 		var invalidLocal:Null<TVar> = null;
@@ -8435,7 +8417,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case EConst(CIdent("null")): "nil";
 			case EConst(CString(value, _)): quoteRubyStringForCode(value);
 			case EConst(CInt(value, _)): value;
-			case EConst(CFloat(value, _)): value;
+			case EConst(CFloat(value, _)): reflaxe.ruby.ast.RubyFloatLiteral.rubyFloatLiteral(value);
 			case EConst(CRegexp(pattern, options)): rubyRegexLiteral(pattern, options, railsValidationRegex);
 			case EArrayDecl(values): "[" + [for (value in values) metadataValueCode(value, railsValidationRegex)].join(", ") + "]";
 			case EObjectDecl(fields): "{" + [

@@ -16,6 +16,7 @@ Rails.autoloaders.main.ignore(railshx_haxe_std_root) if defined?(Rails.autoloade
   "app/lib/railshx/runtime/haxe_std/haxe/json.rb",
   "app/lib/railshx/runtime/haxe_std/hx_date.rb",
   "app/lib/railshx/runtime/haxe_std/hx_math.rb",
+  "app/lib/railshx/runtime/haxe_std/int.rb",
   "app/lib/railshx/runtime/haxe_std/lambda.rb",
   "app/lib/railshx/runtime/haxe_std/ruby/native_hash.rb",
   "app/lib/railshx/runtime/haxe_std/ruby/native_hash_entry.rb",

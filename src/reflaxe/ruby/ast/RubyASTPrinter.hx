@@ -240,7 +240,7 @@ class RubyASTPrinter {
 			case RubyNil: "nil";
 			case RubyBool(value): value ? "true" : "false";
 			case RubyInt(value): value;
-			case RubyFloat(value): normalizeFloatLiteral(value);
+			case RubyFloat(value): RubyFloatLiteral.rubyFloatLiteral(value);
 			case RubyString(value): quoteRubyString(value);
 			case RubySymbol(value): rubySymbol(value);
 			case RubyRegexp(source): "/" + source + "/";
@@ -581,15 +581,6 @@ class RubyASTPrinter {
 
 	static function isRubyWriterName(value:String):Bool {
 		return value != null && ~/^[A-Za-z_][A-Za-z0-9_]*=$/.match(value);
-	}
-
-	static function normalizeFloatLiteral(value:String):String {
-		if (value == null || value.length == 0) {
-			return "0.0";
-		}
-		// Haxe accepts `.5` and `5.`; Ruby needs a digit on both sides of the point.
-		var literal = StringTools.startsWith(value, ".") ? "0" + value : value;
-		return StringTools.endsWith(literal, ".") ? literal + "0" : literal;
 	}
 
 	static function splitCodeLines(code:String):Array<String> {
