@@ -1307,9 +1307,10 @@ function freePort() {
 // Starts a server that this scenario owns. `freePort` closes its probe before
 // `haxe --wait` binds the port, so another process can take the port in
 // between. If that process is another compile server (a second gate on a
-// shared machine), `canConnect` succeeds against it, and its owner stops it
-// in the middle of our compile. A server that did not bind exits, so a start
-// counts only when our own process is still alive after a short wait.
+// shared machine), its owner stops it in the middle of our compile. If it is
+// any other program, `haxe --connect` accepts its answer and exits with 0. So a
+// start counts only when the port answers with the version of Haxe, and our own
+// process is still alive after that request: a server that did not bind exits.
 async function startOwnServer() {
   let lastError = null;
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -1339,7 +1340,11 @@ async function startServer(port) {
   const exited = () => server.exitCode != null || server.signalCode != null;
   while (Date.now() < deadline && startError == null && !exited()) {
     if (await canConnect(port)) {
-      await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
+      const [answer, expected] = await Promise.all([haxeVersion(["--connect", String(port)]), haxeVersion([])]);
+      if (answer !== expected) {
+        stopServer(server);
+        throw new Error(`port ${port} belongs to another program: it answered ${JSON.stringify(answer.slice(0, 200))} and not ${expected}.`);
+      }
       if (!exited() && startError == null) {
         return server;
       }
@@ -1352,6 +1357,13 @@ async function startServer(port) {
     throw new Error(`haxe --wait ${port} exited (${describeServer(server)}) before it served the port; another process owns that port.`);
   }
   throw new Error(startError ? `Unable to start haxe --wait: ${startError.message}` : `haxe --wait ${port} did not accept connections within 30s.`);
+}
+
+// What `haxe -version` prints, through the server that `connect` names. A program
+// that takes the request and never answers must not stop the gate.
+async function haxeVersion(connect) {
+  const { stdout, stderr } = await spawnBounded("haxe", [...connect, "-version"], { cwd: root, timeout: 30000 });
+  return `${stdout}${stderr}`.trim();
 }
 
 function canConnect(port) {
