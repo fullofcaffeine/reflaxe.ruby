@@ -697,7 +697,7 @@ const cases = [
   {
     // String and Array members in HHX expressions (haxe_ruby-5ef1.56): a view
     // prints the Ruby of ordinary code (`upcase`, not `to_upper_case`), and a
-    // member that Ruby has too keeps its direct call (`_direct`). Only views use
+    // member whose Ruby call is the same keeps it (`_direct`). Only views use
     // the HXRuby helpers here, so the initializer must load them.
     // scripts/ci/component-smoke.js renders these views in Rails.
     name: "rails_view_core_members",
@@ -745,6 +745,24 @@ const cases = [
       "app/views/arithmetic/_plain.html.erb",
       "app/views/arithmetic/_share.html.erb",
       "app/views/arithmetic/_values.html.erb",
+      "config/initializers/railshx_haxe_std.rb",
+    ],
+  },
+  {
+    // Views that printed a wrong value without an error (haxe_ruby-5ef1.60, .62,
+    // .63, and .64): core members, Float literals, objects, equality, white space
+    // in labels, helper arguments with an effect, static fields, and state
+    // changes (`_state`, with the warning RHX2037). `Std.isOfType(x, Int)` keeps
+    // the module `Int`. scripts/ci/component-smoke.js renders these views in Rails.
+    name: "rails_view_values",
+    sourceRoot: "test/fixtures/rails_view_values/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/values/_helpers.html.erb",
+      "app/views/values/_labels.html.erb",
+      "app/views/values/_state.html.erb",
+      "app/views/values/_values.html.erb",
       "config/initializers/railshx_haxe_std.rb",
     ],
   },
@@ -901,6 +919,7 @@ const cases = [
       "app/lib/railshx/runtime/haxe_std/haxe/json.rb",
       "app/lib/railshx/runtime/haxe_std/hx_date.rb",
       "app/lib/railshx/runtime/haxe_std/hx_math.rb",
+      "app/lib/railshx/runtime/haxe_std/int.rb",
       "app/lib/railshx/runtime/haxe_std/lambda.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash_entry.rb",

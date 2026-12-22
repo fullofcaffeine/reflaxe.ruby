@@ -428,6 +428,7 @@ checkStructureLocals();
 checkViewCoreMembers();
 checkViewGrouping();
 checkViewArithmetic();
+checkViewValues();
 
 console.log("[components] OK");
 
@@ -570,6 +571,38 @@ function checkViewArithmetic() {
     return;
   }
   writeFileSync(join(outputDir, "oracle.json"), run("haxe", ["-cp", join(fixtureDir, "oracle"), "-main", "Oracle", "--interp"]).stdout);
+  process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
+}
+
+// Views that printed a wrong value without an error (haxe_ruby-5ef1.60, .62, .63,
+// and .64). The snapshot case `rails_view_values` owns the ERB. A state change in a
+// view is a warning, and an error with its strict define.
+function checkViewValues() {
+  const fixtureDir = join(root, "test", "fixtures", "rails_view_values");
+  const outputDir = join(root, "test", ".generated", "rails_view_values");
+  const options = { classPath: join(fixtureDir, "src_haxe"), includePackages: ["views"] };
+  const reports = (stderr) => [...stderr.matchAll(/ValueViews\.hx:(\d+): .*\[RHX2037\]/g)].map((match) => Number(match[1]));
+  const lines = readFileSync(join(fixtureDir, "src_haxe", "views", "ValueViews.hx"), "utf8").split("\n");
+  const expected = lines.flatMap((line, index) => (/locals\.\w+(\+\+|--| \+?= )|--locals|value \+= 1/.test(line) ? [index + 1] : []));
+
+  rmSync(outputDir, { force: true, recursive: true });
+  const warned = reports(compileComponents(outputDir, options).stderr).sort((a, b) => a - b);
+  // The argument of `stepped` belongs to the helper, so its change is no state of the view.
+  const changes = expected.filter((line) => !lines[line - 1].includes("value += 1"));
+  if (changes.length !== 10 || JSON.stringify(warned) !== JSON.stringify(changes)) {
+    fail(`each state change in a view must have one RHX2037 warning, expected lines ${changes}, got ${warned}`);
+  }
+  const strictDir = join(root, "test", ".generated", "rails_view_values_strict");
+  const strict = compileComponents(strictDir, { ...options, defines: ["reflaxe_ruby_strict_view_state"], allowFailure: true });
+  if (strict.status === 0 || reports(strict.stderr).length === 0 || /next major release/.test(strict.stderr)) {
+    fail(`-D reflaxe_ruby_strict_view_state must make RHX2037 an error:\n${strict.stderr}`);
+  }
+  if (process.env.REQUIRE_RAILS !== "1") {
+    console.log("[components] Skipped the view values render; npm run test:rails-component-runtime runs it.");
+    return;
+  }
+  const oracle = run("haxe", ["-cp", join(fixtureDir, "oracle"), "-cp", options.classPath, "-main", "Oracle", "--interp"]).stdout;
+  writeFileSync(join(outputDir, "oracle.json"), oracle);
   process.stdout.write(run("ruby", [join(fixtureDir, "render.rb"), outputDir]).stdout);
 }
 

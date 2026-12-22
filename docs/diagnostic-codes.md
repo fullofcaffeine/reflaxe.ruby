@@ -182,6 +182,7 @@ Rules:
 | `RHX2034` | `object-literal-local-field` | Compiler or macro | A render passes an object literal as a local, and the view reads a field of that local on every render. In Rails the literal is a Ruby Hash with String keys, and the view reads the field with a method call (user.name), so the render fails. Pass each field as its own local, or pass an object of a class that declares the fields. |
 | `RHX2035` | `view-helper-recursion` | Compiler or macro | A static helper of a @:railsTemplate class calls itself, directly or through another helper. The compiler writes the body of a helper into the template, so it cannot inline one that has no end. |
 | `RHX2036` | `migration-date-default-invalid` | Compiler or macro | A migration gives a date, datetime, or time column a default that is not a date or time value, such as CURRENT_TIMESTAMP; Rails would drop the default without an error. |
+| `RHX2037` | `view-state-change` | Compiler or macro | An expression in a view changes a value with ++, --, or an assignment, so a later read in the view shows another value. A warning in major 1, an error with -D reflaxe_ruby_strict_view_state. |
 | `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
 | `RHX3002` | `route-param-missing` | Hint for a Haxe type error | A route helper call does not pass a path param. |
 | `RHX3003` | `route-helper-extra-argument` | Hint for a Haxe type error | A route helper call passes more arguments than the path has params. |

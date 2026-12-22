@@ -96,6 +96,11 @@ class Date {
 		return untyped __ruby__("@native_time.strftime('%Y-%m-%d %H:%M:%S')");
 	}
 
+	/** Ruby text of the date, for a view or a Ruby string that prints it: Ruby calls `to_s`, not the Haxe `toString`. **/
+	@:noCompletion @:keep @:native("to_s") public function rubyText():String {
+		return toString();
+	}
+
 	static function fromRubyTime(value:Dynamic):Date {
 		var date = new Date(1970, 0, 1, 0, 0, 0);
 		untyped __ruby__("{0}.instance_variable_set(:@native_time, {1})", date, value);
