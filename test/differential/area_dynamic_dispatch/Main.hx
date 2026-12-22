@@ -142,6 +142,12 @@ class Main {
 		var charAt:Dynamic = s.charAt;
 		t("bound charAt", () -> charAt(0));
 
+		// An iterator that an untyped call gives has both members of Iterator.
+		var items:Dynamic = (["x", "y"] : Dynamic).iterator();
+		t("untyped iterator", () -> [items.hasNext(), items.next(), items.hasNext(), items.next(), items.hasNext()]);
+		var entries:Dynamic = ["k" => 1].keyValueIterator();
+		t("untyped map entries", () -> [entries.hasNext(), entries.next().value, entries.hasNext()]);
+
 		// Reflect.field reads the same members.
 		var typed = [1, 2, 3];
 		t("Reflect arr length", () -> Reflect.field(typed, "length"));

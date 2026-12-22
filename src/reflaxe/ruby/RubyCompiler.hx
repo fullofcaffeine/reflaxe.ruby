@@ -2193,9 +2193,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TBinop(OpAssign, {expr: TField(target, access)}, rhs) if (fieldAccessRawName(access) == "length" && isArrayExpr(target)):
 				return RubyExprStatement(hxrubyCall(RubyRuntimeHelper.ArrayResize, [compileExpr(target), compileExpr(rhs)]));
 			case TBinop(OpAssign, lhs, rhs):
-				return RubyPlaceLowering.assign(compilePlace(lhs), compileExpr(rhs), hxrubyCall);
+				return RubyPlaceLowering.assign(compilePlace(lhs), compileExpr(RubyReflectiveFieldSemantics.compoundValue(lhs, rhs)), hxrubyCall);
 			case TBinop(OpAssignOp(op), lhs, rhs):
-				return RubyPlaceLowering.assign(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall);
+				return RubyPlaceLowering.assign(compilePlace(lhs), compileBinaryOp(op, RubyReflectiveFieldSemantics.compoundRead(lhs), rhs, lhs.t), hxrubyCall);
 			case TUnop(op = (OpIncrement | OpDecrement), _, inner):
 				return RubyPlaceLowering.stepStatement(compilePlace(inner), op == OpIncrement ? 1 : -1, clampInt32Result.bind(inner.t),
 					allocateSyntheticLocalName, hxrubyCall);
@@ -2271,11 +2271,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TArrayDecl(values): RubyArray([for (value in values) compileExpr(value)]);
 			case TObjectDecl(fields): RubyHash([for (field in fields) {key: field.name, value: compileExpr(field.expr)}]);
 			case TBinop(OpAssign, lhs = {expr: TField(target, access)}, rhs) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
-				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileExpr(rhs), hxrubyCall);
+				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileExpr(RubyReflectiveFieldSemantics.compoundValue(lhs, rhs)), hxrubyCall);
 			// An indexed target is lowered as a place, so its index keeps the write guard.
 			case TBinop(OpAssign, lhs = {expr: TArray(_, _)}, rhs): RubyBinary("=", RubyPlaceLowering.read(compilePlace(lhs), hxrubyCall), compileExpr(rhs));
 			case TBinop(OpAssignOp(op), lhs, rhs):
-				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, lhs, rhs, lhs.t), hxrubyCall);
+				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, RubyReflectiveFieldSemantics.compoundRead(lhs), rhs, lhs.t), hxrubyCall);
 			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)):
 				RubyBinary(binopToRuby(op), hxrubyCall(RubyRuntimeHelper.StringCompare, [compileExpr(lhs), compileExpr(rhs)]), RubyInt("0"));
 			case TBinop(op, lhs, rhs): compileBinaryOp(op, lhs, rhs, expr.t);
@@ -2290,6 +2290,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCast(inner, _) if (isInt32Type(expr.t)):
 				var value = compileExpr(inner);
 				isNormalizedInt32Expr(inner) ? value : RubyInt32Lowering.clamp(value);
+			case TMeta(meta, inner) if (RubyReflectiveFieldSemantics.isCompoundRead(meta)): RubyPlaceLowering.currentValue(compileExpr(inner), hxrubyCall);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compileExpr(inner);
 			case TFunction(fn):
 				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v],

@@ -439,7 +439,18 @@ These helpers accept every value that a structure type can hold: a Hash, an
 object of a class with those fields, and a class or enum value. A read also
 finds a Symbol key, so Ruby code can pass `{title: "x", priority: 2}` to a
 generated method that takes a structure. A read of a field of `nil` returns
-null, where Haxe raises. A write stores a String key.
+null, where Haxe raises.
+
+A write or a compound write in Haxe source, through a structure type or a
+`Dynamic` value, always stores the String key. If the Hash has the Symbol key
+too, the write also changes that value, so Ruby code that made the Hash with
+`{title: "x"}` reads the new value under `:title` and under `"title"`. Earlier
+1.x releases left the old value under `:title`.
+
+`Reflect.setField` and `setProperty` store the String key only: their name can
+come from input. `Reflect.deleteField` removes the field, so it removes both
+keys. The name is always the exact name: a write of `isAdmin` does not change
+`:is_admin`.
 
 A Ruby object can also stand for a structure: a Struct, a Data, an OpenStruct,
 an ActiveRecord model, or an object of an extern class. Each member of such an
@@ -450,6 +461,11 @@ object is a method, so the static type of the field selects the read helper:
 | Not a function, such as `String` | `HXRuby.value_field` | Its value. The method runs. A method that every Ruby object has, such as `freeze`, is no field and gives null. |
 | `Dynamic`, an abstract over `Dynamic`, or a type parameter | `HXRuby.attribute_field` | Its value if Ruby declares it as data: it has a writer (`name=`) or is a Data member. Else the method, not run. |
 | A function | `HXRuby.reflect_field` | The method, not run. |
+
+A compound write (`+=`, `++`, `??=`, and the others) needs the value of its
+field, so it reads with `HXRuby.value_field` for every type of the field:
+`user.count += 1` on a `Dynamic` value that holds a Struct adds to its count. A
+plain read of `user.count` there still gives the method.
 
 A call such as `user.greet()` always uses the method. The three helpers give
 the same result for Haxe values, and a method of a Haxe object stays a
@@ -488,7 +504,8 @@ promise that every structure that reaches generated code is a Hash with the
 String keys of an object literal, or a value that the compiler recognizes
 below. Then both profiles read and write the fields of a structure that only
 an object literal can make with a Hash index: `draft["title"]` and
-`draft["title"] = value`. The compiler keeps the helpers when:
+`draft["title"] = value`. Such a write changes the String key only. The
+compiler keeps the helpers when:
 
 - the receiver is `Dynamic`, or is a local initialized from a Dynamic value
   (`var draft:Draft = haxe.Json.parse(text)`);
@@ -521,7 +538,8 @@ interpreter (`npm run test:differential` and
 The snapshot cases `typedef_field_reads` and `typedef_field_reads_string_keys`
 show the two shapes. `test/fixtures/ruby_interop/structure_keys`, run by
 `npm run test:ruby-interop`, calls generated methods from Ruby with a
-Symbol-key Hash and with `nil` and checks the answer of each mode. The
+Symbol-key Hash and with `nil`, and checks the answer and the keys of the Hash
+in each mode. The
 differential fixture `structure_reads_of_objects` checks the read helpers with
 Haxe objects, and `test/fixtures/ruby_interop/structure_objects` with Ruby
 objects.

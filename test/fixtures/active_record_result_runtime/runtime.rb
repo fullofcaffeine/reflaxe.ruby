@@ -99,6 +99,8 @@ raise "camel-case write stored #{stored}" unless stored == [[reader.id, "moved-1
 raise "the association did not follow the write" unless moved.user == reader
 raise "postfix step gave the wrong value" unless StructureReads.step_owner(moved) == reader.id
 raise "stepped to #{moved.user_id}" unless moved.user_id == reader.id + 1
+StructureReads.step_untyped(moved)
+raise "untyped compound write gave #{moved.attributes}" unless [moved.user_id, moved.external_id] == [reader.id + 1, "moved-1-moved-untyped"]
 raise "a write left a stray variable" if moved.instance_variables.any? { |name| name.match?(/[A-Z]/) }
 raise "a named action ran" unless StructureReads.named_actions(moved).all?(Method) && moved.has_changes_to_save?
 

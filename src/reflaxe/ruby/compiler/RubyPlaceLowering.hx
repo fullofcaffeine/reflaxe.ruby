@@ -80,6 +80,21 @@ class RubyPlaceLowering {
 		}
 	}
 
+	/**
+		The read half of `place += value` or `place++`, from the lowered read.
+
+		The operation needs the value of the field, so an untyped field of a Ruby
+		object is read as a typed one is: `d.count += 1` on a Struct adds to its
+		count. A plain read of `d.count` gives the method and does not run it.
+		The readers agree on every value that Haxe code can make.
+	**/
+	public static function currentValue(read:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
+		return switch (read) {
+			case RubyRuntimeCall(use, args) if (READERS.contains(use.helper)): runtime(RubyRuntimeHelper.ValueField, args);
+			case _: read;
+		}
+	}
+
 	/** Stores a value in statement position. **/
 	public static function assign(place:RubyPlace, value:RubyExpr, runtime:RubyPlaceRuntime):RubyStatement {
 		return switch (place) {
@@ -111,7 +126,7 @@ class RubyPlaceLowering {
 			runtime:RubyPlaceRuntime):RubyStatement {
 		var prelude:Array<RubyStatement> = [];
 		var stable = stabilize(place, prelude, allocate);
-		var write = assign(stable, stepped(read(stable, runtime), delta, normalize), runtime);
+		var write = assign(stable, stepped(currentValue(read(stable, runtime), runtime), delta, normalize), runtime);
 		if (prelude.length == 0) {
 			return write;
 		}
@@ -140,7 +155,7 @@ class RubyPlaceLowering {
 		if (!postFix) {
 			// A Ruby assignment, the hxruby setter, and a `__send__` writer all
 			// yield the stored value, so the write is also the value of the block.
-			body.push(assign(stable, stepped(read(stable, runtime), delta, normalize), runtime));
+			body.push(assign(stable, stepped(currentValue(read(stable, runtime), runtime), delta, normalize), runtime));
 			return switch (body) {
 				case [RubyExprStatement(stored)]: stored;
 				case [RubyAssign(target, value)]: RubyBinary("=", target, value);
@@ -148,7 +163,7 @@ class RubyPlaceLowering {
 			}
 		}
 		var previous = RubyLocal(allocate("step_previous"));
-		body.push(RubyAssign(previous, read(stable, runtime)));
+		body.push(RubyAssign(previous, currentValue(read(stable, runtime), runtime)));
 		body.push(assign(stable, stepped(previous, delta, normalize), runtime));
 		body.push(RubyExprStatement(previous));
 		return RubyBegin(body);

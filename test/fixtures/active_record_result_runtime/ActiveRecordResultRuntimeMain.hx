@@ -86,6 +86,14 @@ class StructureReads {
 		return before;
 	}
 
+	/** Compound writes on an untyped model read the column, not its method. **/
+	public static function stepUntyped(record:Dynamic):Void {
+		record.userId += 1;
+		record.userId--;
+		record.externalId += "-untyped";
+		record.externalId ??= "not used";
+	}
+
 	public static function anyOwner(record:AnyOwner):Dynamic {
 		return record.userId;
 	}

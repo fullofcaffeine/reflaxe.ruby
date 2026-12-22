@@ -11,12 +11,22 @@
 // The `member names` part locks the Ruby name of a camel-case field
 // (haxe_ruby-jlqg.96): `userId` is the member `user_id` of a Ruby object, as it
 // is for a typed extern, unless the object has a member named `userId`.
+//
+// The `untyped writes` part locks a compound write through Dynamic
+// (haxe_ruby-jlqg.99): the read half gives the value, as a structure type does,
+// and a plain read still gives the method and does not run it.
 
 /** One Ruby object behind a structure type, as a parameter of ordinary code. **/
 typedef User = {
 	var name:String;
 	var count:Int;
 	var inner:{name:String};
+}
+
+typedef Written = {
+	var name:String;
+	var count:Int;
+	var unset:String;
 }
 
 typedef Loose = {
@@ -175,6 +185,53 @@ class Main {
 		].join(" ");
 	}
 
+	/** Haxe types `+= "!"` and `??=` as a plain assignment that reads the field again. **/
+	static function untypedWrites(user:Dynamic):String {
+		user.count += 4;
+		var before = user.count++;
+		var after = --user.count;
+		user.count *= 2;
+		user.name += "!";
+		user.name ??= "not used";
+		user.unset ??= "filled";
+		var written:Written = user;
+		return [
+			show(before),
+			show(after),
+			show(written.count),
+			show(written.name),
+			show(written.unset)
+		].join(" ");
+	}
+
+	/** An untyped field of a structure type. **/
+	static function looseWrites(user:Loose):String {
+		user.name += "!";
+		user.name ??= "not used";
+		return show(user.name);
+	}
+
+	static function untypedWriteCases():Void {
+		Sys.println("untyped struct writes: " + untypedWrites(NativeObjects.structUser()));
+		Sys.println("untyped open writes: " + untypedWrites(NativeObjects.openUser()));
+		var plain = NativeObjects.plainUser();
+		Sys.println("untyped plain writes: " + untypedWrites(plain) + " runs=" + plain.runs);
+		Sys.println("untyped data writes: " + (try untypedWrites(NativeObjects.dataUser()) catch (error:haxe.Exception) "raised"));
+		Sys.println("loose writes: " + looseWrites(NativeObjects.structUser()) + " " + looseWrites(cast NativeObjects.plainUser()));
+
+		var account = NativeObjects.plainAccount();
+		var untypedAccount:Dynamic = account;
+		untypedAccount.userId += 5;
+		untypedAccount.userId++;
+		Sys.println("untyped member name: " + account.userId + " " + NativeObjects.members(account));
+
+		// The author wrote this read, so it is a plain read of a method.
+		var kept:Dynamic = NativeObjects.plainUser();
+		kept.destroy = kept.destroy;
+		var read:Dynamic = kept.label;
+		Sys.println("untyped plain read: " + show(kept.destroy) + " " + show(read) + " runs=" + (cast kept : PlainUser).runs);
+	}
+
 	static function memberNames():Void {
 		var accounts = [
 			"struct" => NativeObjects.structAccount,
@@ -271,5 +328,6 @@ class Main {
 			+ user.runs);
 
 		memberNames();
+		untypedWriteCases();
 	}
 }
