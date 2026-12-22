@@ -2,6 +2,70 @@ import models.Todo;
 import rails.active_record.Group;
 import rails.active_record.Projection;
 
+/** What ordinary Haxe code sees of a model: a column and an association. **/
+typedef OwnedTitle = {
+	var title:String;
+	var user:{name:String};
+}
+
+/** A model method, under its Ruby name because only Ruby passes this structure. **/
+typedef Weighted = {
+	var priority_weight:Int;
+}
+
+typedef AnyTitle = {
+	var title:Dynamic;
+}
+
+typedef AnyAction = {
+	var destroy:Dynamic;
+}
+
+/**
+	Reads the fields of a model that arrives as a structure (haxe_ruby-jlqg.95).
+
+	ActiveRecord has a method for each column and association, so a lookup by
+	name alone gives a `Method`. `runtime.rb` calls these with real records.
+**/
+class StructureReads {
+	public static function title(record:{title:String}):String {
+		return record.title;
+	}
+
+	public static function titles(records:Array<{title:String}>):Array<String> {
+		return records.map(record -> record.title);
+	}
+
+	public static function ownerName(record:OwnedTitle):String {
+		return record.user.name;
+	}
+
+	public static function rename(record:{title:String}):String {
+		record.title += "!";
+		return record.title;
+	}
+
+	public static function weight(record:Weighted):Int {
+		return record.priority_weight;
+	}
+
+	public static function anyTitle(record:AnyTitle):Dynamic {
+		return record.title;
+	}
+
+	/** Each of these finds an action by name, and none of them runs it. **/
+	public static function actions(record:AnyAction):Array<Dynamic> {
+		return [
+			record.destroy,
+			(record : Dynamic)
+			.destroy,
+			Reflect.field(record, "destroy"),
+			Reflect.field(record, "save"),
+			Reflect.getProperty(record, "destroy")
+		];
+	}
+}
+
 /**
 	Executes the structural ActiveRecord result adapters against populated data.
 
@@ -11,6 +75,10 @@ import rails.active_record.Projection;
 **/
 class ActiveRecordResultRuntimeMain {
 	static function main() {
+		// A typed model is accepted where only its title is named.
+		var first = Todo.where({status: "open"}).toArray()[0];
+		Sys.println(StructureReads.title(first) == "alpha");
+
 		var sourceEvaluations = 0;
 		var openTodos = function() {
 			sourceEvaluations++;

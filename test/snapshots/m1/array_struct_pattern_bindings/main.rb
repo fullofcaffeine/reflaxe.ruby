@@ -113,8 +113,8 @@ class Main
   end
   def self.point(p)
     return begin
-      a = HXRuby.reflect_field(p, "x")
-      b = HXRuby.reflect_field(p, "y")
+      a = HXRuby.value_field(p, "x")
+      b = HXRuby.value_field(p, "y")
       if (a == 0)
         if (b == 0)
           "origin"
@@ -136,8 +136,8 @@ class Main
   end
   def self.partial(p)
     return begin
-      a = HXRuby.reflect_field(p, "x")
-      b = HXRuby.reflect_field(p, "y")
+      a = HXRuby.value_field(p, "x")
+      b = HXRuby.value_field(p, "y")
       if (b < 0)
         ("below " + HXRuby.stringify(b))
       else
@@ -147,41 +147,41 @@ class Main
   end
   def self.line(l)
     return begin
-      g = HXRuby.reflect_field(l, "from")
-      g1 = HXRuby.reflect_field(l, "to")
-      a = HXRuby.reflect_field(g, "x")
-      g3 = HXRuby.reflect_field(g, "y")
+      g = HXRuby.value_field(l, "from")
+      g1 = HXRuby.value_field(l, "to")
+      a = HXRuby.value_field(g, "x")
+      g3 = HXRuby.value_field(g, "y")
       if (a == 0)
         if (g3 == 0)
           end_ = g1
-          ((("from origin to " + HXRuby.stringify(HXRuby.reflect_field(end_, "x"))) + ",") + HXRuby.stringify(HXRuby.reflect_field(end_, "y")))
+          ((("from origin to " + HXRuby.stringify(HXRuby.value_field(end_, "x"))) + ",") + HXRuby.stringify(HXRuby.value_field(end_, "y")))
         else
-          a__hx1 = HXRuby.reflect_field(g1, "x")
-          b = HXRuby.reflect_field(g1, "y")
+          a__hx1 = HXRuby.value_field(g1, "x")
+          b = HXRuby.value_field(g1, "y")
           if (a > b)
             ((("falling " + HXRuby.stringify(a)) + ",") + HXRuby.stringify(b))
           else
             start = g
-            ((((("line " + HXRuby.stringify(HXRuby.reflect_field(start, "x"))) + " to ") + HXRuby.stringify(a__hx1)) + ",") + HXRuby.stringify(b))
+            ((((("line " + HXRuby.stringify(HXRuby.value_field(start, "x"))) + " to ") + HXRuby.stringify(a__hx1)) + ",") + HXRuby.stringify(b))
           end
         end
       else
-        a__hx2 = HXRuby.reflect_field(g1, "x")
-        b__hx1 = HXRuby.reflect_field(g1, "y")
+        a__hx2 = HXRuby.value_field(g1, "x")
+        b__hx1 = HXRuby.value_field(g1, "y")
         if (a > b__hx1)
           ((("falling " + HXRuby.stringify(a)) + ",") + HXRuby.stringify(b__hx1))
         else
           start__hx1 = g
-          ((((("line " + HXRuby.stringify(HXRuby.reflect_field(start__hx1, "x"))) + " to ") + HXRuby.stringify(a__hx2)) + ",") + HXRuby.stringify(b__hx1))
+          ((((("line " + HXRuby.stringify(HXRuby.value_field(start__hx1, "x"))) + " to ") + HXRuby.stringify(a__hx2)) + ",") + HXRuby.stringify(b__hx1))
         end
       end
     end
   end
   def self.named(n)
     return begin
-      name = HXRuby.reflect_field(n, "name")
-      size = HXRuby.reflect_field(n, "size")
-      tag = HXRuby.reflect_field(n, "tag")
+      name = HXRuby.value_field(n, "name")
+      size = HXRuby.value_field(n, "size")
+      tag = HXRuby.value_field(n, "tag")
       if (name == "")
         ("anonymous " + HXRuby.stringify(size))
       else
@@ -210,8 +210,8 @@ class Main
   end
   def self.either(p)
     return begin
-      v = HXRuby.reflect_field(p, "x")
-      v__hx1 = HXRuby.reflect_field(p, "y")
+      v = HXRuby.value_field(p, "x")
+      v__hx1 = HXRuby.value_field(p, "y")
       if (v == 1)
         ("beside one " + HXRuby.stringify(v__hx1))
       else
@@ -227,14 +227,14 @@ class Main
     return case a.length
     when 1
       g = a[0]
-      a__hx1 = HXRuby.reflect_field(g, "x")
+      a__hx1 = HXRuby.value_field(g, "x")
       ("single " + HXRuby.stringify(a__hx1))
     when 2
       g__hx1 = a[0]
       g1 = a[1]
-      a__hx2 = HXRuby.reflect_field(g__hx1, "x")
-      b = HXRuby.reflect_field(g__hx1, "y")
-      c = HXRuby.reflect_field(g1, "x")
+      a__hx2 = HXRuby.value_field(g__hx1, "x")
+      b = HXRuby.value_field(g__hx1, "y")
+      c = HXRuby.value_field(g1, "x")
       ((("points " + HXRuby.stringify(a__hx2)) + HXRuby.stringify(b)) + HXRuby.stringify(c))
     else
       "many"
@@ -259,8 +259,8 @@ class Main
     else
       total = -1
     end
-    a__hx1 = HXRuby.reflect_field(p, "x")
-    b = HXRuby.reflect_field(p, "y")
+    a__hx1 = HXRuby.value_field(p, "x")
+    b = HXRuby.value_field(p, "y")
     a__hx1 = (a__hx1 + 1)
     b = (b - a__hx1)
     total = (total + ((a__hx1 * 100) + b))
@@ -276,10 +276,10 @@ class Main
     else
       out = (out + "unchanged")
     end
-    x__hx1 = HXRuby.reflect_field(p, "x")
-    y__hx1 = HXRuby.reflect_field(p, "y")
+    x__hx1 = HXRuby.value_field(p, "x")
+    y__hx1 = HXRuby.value_field(p, "y")
     p = {"x" => y__hx1, "y" => x__hx1}
-    out = (out + ((((((("; was " + HXRuby.stringify(x__hx1)) + ",") + HXRuby.stringify(y__hx1)) + " now ") + HXRuby.stringify(HXRuby.reflect_field(p, "x"))) + ",") + HXRuby.stringify(HXRuby.reflect_field(p, "y"))))
+    out = (out + ((((((("; was " + HXRuby.stringify(x__hx1)) + ",") + HXRuby.stringify(y__hx1)) + " now ") + HXRuby.stringify(HXRuby.value_field(p, "x"))) + ",") + HXRuby.stringify(HXRuby.value_field(p, "y"))))
     return out
   end
   def self.make_array(n)
@@ -380,8 +380,8 @@ class Main
     end
     Main.make_array(3).each do |n|
       g = Main.make_point(n)
-      a__hx15 = HXRuby.reflect_field(g, "x")
-      b = HXRuby.reflect_field(g, "y")
+      a__hx15 = HXRuby.value_field(g, "x")
+      b = HXRuby.value_field(g, "y")
       getters.push(->() { ((("captured point " + HXRuby.stringify(a__hx15)) + ",") + HXRuby.stringify(b)) })
     end
     getters.each { |g__hx1| puts(HXRuby.stringify(g__hx1.call())) }
@@ -421,8 +421,8 @@ class Main
         seen.push(("len " + i.to_s))
       end
       g__hx4 = Main.make_point(i)
-      a__hx16 = HXRuby.reflect_field(g__hx4, "x")
-      b__hx1 = HXRuby.reflect_field(g__hx4, "y")
+      a__hx16 = HXRuby.value_field(g__hx4, "x")
+      b__hx1 = HXRuby.value_field(g__hx4, "y")
       if (a__hx16 > 1)
         later.push(->() { ((("later point " + HXRuby.stringify(a__hx16)) + ",") + HXRuby.stringify(b__hx1)) })
       else
@@ -443,8 +443,8 @@ class Main
     end)))
     sum = (begin
       g__hx7 = Main.make_point(4)
-      a__hx17 = HXRuby.reflect_field(g__hx7, "x")
-      b__hx2 = HXRuby.reflect_field(g__hx7, "y")
+      a__hx17 = HXRuby.value_field(g__hx7, "x")
+      b__hx2 = HXRuby.value_field(g__hx7, "y")
       (a__hx17 + b__hx2)
     end + 10)
     puts(HXRuby.stringify(sum))
@@ -471,7 +471,7 @@ class Main
       nil
     end
     g__hx10 = Main.make_point(7)
-    x__hx7 = HXRuby.reflect_field(g__hx10, "x")
+    x__hx7 = HXRuby.value_field(g__hx10, "x")
     puts(("inner field x " + HXRuby.stringify(x__hx7)))
     puts(("outer x " + x__hx5.to_s))
   end

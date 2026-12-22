@@ -337,7 +337,7 @@ source-checkout classpaths and macro wiring. See
   as an object of a class with those fields. The compiler then reads and
   writes the fields of a structure that only an object literal can make with
   a Hash index (`draft["title"]`). Without it every structure field goes
-  through `HXRuby.reflect_field`, which also finds Symbol keys
+  through a helper such as `HXRuby.value_field`, which also finds Symbol keys
   (`{title: "x"}` from Ruby code) and reads a field of `nil` as null. See
   [Fields Of A Structure](profiles.md#fields-of-a-structure).
 - `reflaxe_ruby_private_field_accessors`: declares the accessor of a private

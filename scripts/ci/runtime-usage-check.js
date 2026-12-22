@@ -20,6 +20,7 @@ const allowedHelpers = new Set([
   "array_sort",
   "array_splice",
   "array_write_index",
+  "attribute_field",
   "checked_cast",
   "dynamic_add",
   "dynamic_equal?",
@@ -97,6 +98,7 @@ const allowedHelpers = new Set([
   "type_resolve_class",
   "type_resolve_enum",
   "typeof",
+  "value_field",
 ]);
 
 const removedHelpers = new Set([
@@ -178,7 +180,10 @@ function checkMetadataHelperEmissions(readers) {
     // writes (RubyPlaceLowering), so RubyCompiler names no ReflectField.
     "src/reflaxe/ruby/RubyCompiler.hx": { DynamicAdd: 1, Stringify: 1 },
     "src/reflaxe/ruby/compiler/RubyExceptionLowering.hx": { ExceptionWrap: 1 },
-    "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": { ReflectField: 2, SetField: 1 },
+    "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": { AttributeField: 1, ReflectField: 2, SetField: 1, ValueField: 1 },
+    // The static type of a structure field selects one of three helpers that
+    // read the metadata alike, so RubyReflectionReach asks about the read only.
+    "src/reflaxe/ruby/compiler/RubyReflectiveFieldSemantics.hx": { AttributeField: 2, ReflectField: 2, ValueField: 1 },
     "src/reflaxe/ruby/compiler/RubySpecialCalls.hx": {
       ArrayJoin: 1,
       ReflectCopy: 1,

@@ -14,9 +14,9 @@ module Haxe
       if (infos == nil)
         return str
       end
-      pstr = (((HXRuby.reflect_field(infos, "fileName") || "null") + ":") + HXRuby.stringify(HXRuby.reflect_field(infos, "lineNumber")))
-      if (HXRuby.reflect_field(infos, "customParams") != nil)
-        HXRuby.reflect_field(infos, "customParams").each do |v__hx1|
+      pstr = (((HXRuby.value_field(infos, "fileName") || "null") + ":") + HXRuby.stringify(HXRuby.value_field(infos, "lineNumber")))
+      if (HXRuby.value_field(infos, "customParams") != nil)
+        HXRuby.value_field(infos, "customParams").each do |v__hx1|
           str = (str + (", " + HXRuby.stringify(v__hx1)))
         end
       end

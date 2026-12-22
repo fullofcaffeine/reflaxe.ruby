@@ -29,7 +29,7 @@ class PointHolder {
 	An anonymous structure is a Ruby Hash, but RubyHx emitted `point.x = value`
 	for writes, which raises NoMethodError. A structure type can also hold a class
 	instance, so writes use the same `HXRuby.reflect_set_field` contract that
-	reads use through `HXRuby.reflect_field`: it stores into a Hash and calls the
+	reads use through the hxruby field readers: it stores into a Hash and calls the
 	writer of an object.
 **/
 class AnonFieldCases {

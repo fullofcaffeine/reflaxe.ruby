@@ -59,10 +59,10 @@ class Main
       (((outer["name"] || "null") + ":") + HXRuby.stringify(outer["inner"]["amount"]))
     when 2
       at = payload.at
-      ((("at " + HXRuby.stringify(HXRuby.reflect_field(at, "lat"))) + ",") + HXRuby.stringify(HXRuby.reflect_field(at, "lon")))
+      ((("at " + HXRuby.stringify(HXRuby.value_field(at, "lat"))) + ",") + HXRuby.stringify(HXRuby.value_field(at, "lon")))
     when 3
       limits = payload.limits
-      ((("bounds " + HXRuby.stringify(HXRuby.reflect_field(limits, "lowest"))) + "..") + HXRuby.stringify(HXRuby.reflect_field(limits, "highest")))
+      ((("bounds " + HXRuby.stringify(HXRuby.value_field(limits, "lowest"))) + "..") + HXRuby.stringify(HXRuby.value_field(limits, "highest")))
     when 4
       ops = payload.ops
       (((ops["label"] || "null") + "=") + HXRuby.stringify(ops["step"].call(Main.ret(4))))
@@ -102,7 +102,7 @@ class Main
     spot = Spot.new(5, 6)
     located = spot
     HXRuby.set_field(located, "lat", Main.ret(50))
-    puts(((("spot " + HXRuby.stringify(spot.lat)) + " ") + HXRuby.stringify(HXRuby.reflect_field(located, "lon"))))
+    puts(((("spot " + HXRuby.stringify(spot.lat)) + " ") + HXRuby.stringify(HXRuby.value_field(located, "lon"))))
     puts(HXRuby.stringify(Main.describe(Payload.bounds(Range_))))
     puts(HXRuby.stringify(Main.describe(Payload.bounds({"lowest" => Main.ret(2), "highest" => 3}))))
     factor = Main.ret(3)
@@ -138,13 +138,13 @@ class Main
     g = by_title.key_value_iterator()
     while g.has_next()
       g__hx1 = g.next_()
-      key = HXRuby.reflect_field(g__hx1, "key")
-      value__hx1 = HXRuby.reflect_field(g__hx1, "value")
+      key = HXRuby.value_field(g__hx1, "key")
+      value__hx1 = HXRuby.value_field(g__hx1, "value")
       entries.push((((key || "null") + "=") + HXRuby.stringify(value__hx1)))
     end
     puts(entries.join(" "))
     parsed = Haxe::Json.parse("{\"title\":\"json\",\"priority\":4}")
-    puts((((HXRuby.reflect_field(parsed, "title") || "null") + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.reflect_field(parsed, "priority"), 1))))
+    puts((((HXRuby.value_field(parsed, "title") || "null") + " ") + HXRuby.stringify(HXRuby.dynamic_add(HXRuby.value_field(parsed, "priority"), 1))))
     loose = {"title" => "dyn", "priority" => 6}
     puts(((HXRuby.stringify(HXRuby.reflect_field(loose, "title")) + " ") + HXRuby.stringify(HXRuby.reflect_field(loose, "priority"))))
     loose_object = Spot.new(7, 8)

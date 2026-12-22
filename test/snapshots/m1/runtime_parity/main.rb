@@ -95,7 +95,7 @@ class Main
   end
   def self.describe_match(r)
     pos = r.matched_pos()
-    return (((((((((("[" + (r.matched_left() || "null")) + "~") + (r.matched(0) || "null")) + "~") + (r.matched_right() || "null")) + "@") + HXRuby.stringify(HXRuby.reflect_field(pos, "pos"))) + "+") + HXRuby.stringify(HXRuby.reflect_field(pos, "len"))) + "]")
+    return (((((((((("[" + (r.matched_left() || "null")) + "~") + (r.matched(0) || "null")) + "~") + (r.matched_right() || "null")) + "@") + HXRuby.stringify(HXRuby.value_field(pos, "pos"))) + "+") + HXRuby.stringify(HXRuby.value_field(pos, "len"))) + "]")
   end
   def self.regex_split_and_map()
     ascii = ["", "a", "banana", "aaa", "xaax", "one, two,,three"]

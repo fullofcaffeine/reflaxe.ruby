@@ -324,8 +324,9 @@ class RubyReflectionReach {
 	}
 
 	/**
-		A field of a structure read through `HXRuby.reflect_field`, which reads
-		the metadata of an object. Only an object of a created class that has the
+		A field of a structure read through `HXRuby.value_field` or one of its
+		relatives (RubyReflectiveFieldSemantics.reader), which read the metadata
+		of an object. Only an object of a created class that has the
 		required fields can be the value; any other value is a Hash, a String, or
 		an Array.
 	**/
@@ -555,7 +556,7 @@ class RubyReflectionReach {
 
 	/**
 		The required fields of a structure type, or null when the type is not a
-		plain structure. A field read of a structure is `HXRuby.reflect_field`
+		plain structure. A field read of a structure is `HXRuby.value_field`
 		(or a Hash index, see RubyStructureFieldAccess), which needs the
 		metadata when the value is an object; it can be one only if a created
 		class has every required field.

@@ -350,19 +350,23 @@ class RubyASTPrinterTestMain {
 		var bound = RubyAssign(RubyLocal("holder"), RubyCall(null, "build", []));
 		eq("value block splices a bound postfix step",
 			RubyASTPrinter.printExpr(RubyBegin(RubyPlaceLowering.blockValue([bound, RubyNoop],
-				RubyPlaceLowering.stepValue(ReflectivePlace(RubyLocal("holder"), "x"), 1, keep, true, allocate, runtime)))),
-			'begin\n  holder = build()\n  step_previous = HXRuby.reflect_field(holder, "x")\n  HXRuby.set_field(holder, "x", (step_previous + 1))\n  step_previous\nend');
+				RubyPlaceLowering.stepValue(ReflectivePlace(RubyLocal("holder"), "x", RubyRuntimeHelper.ValueField), 1, keep, true, allocate, runtime)))),
+			'begin\n  holder = build()\n  step_previous = HXRuby.value_field(holder, "x")\n  HXRuby.set_field(holder, "x", (step_previous + 1))\n  step_previous\nend');
 		var direct = NativePlace(RubyMember(RubyLocal("counter"), "count"));
 		eq("statement step keeps a direct target", printStatement(RubyPlaceLowering.stepStatement(direct, 1, keep, allocate, runtime)),
 			"counter.count = (counter.count + 1)\n");
 		eq("value step leaves a direct target to the compiler", Std.string(RubyPlaceLowering.stepValue(direct, 1, keep, true, allocate, runtime) == null),
 			"true");
-		var reflective = ReflectivePlace(RubyLocal("options"), "limit");
+		var reflective = ReflectivePlace(RubyLocal("options"), "limit", RubyRuntimeHelper.ValueField);
 		eq("reflective write", printStatement(RubyPlaceLowering.assign(reflective, RubyInt("3"), runtime)), 'HXRuby.set_field(options, "limit", 3)\n');
 		eq("reflective prefix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, false, allocate, runtime)),
-			'HXRuby.set_field(options, "limit", (HXRuby.reflect_field(options, "limit") + 1))');
+			'HXRuby.set_field(options, "limit", (HXRuby.value_field(options, "limit") + 1))');
+		eq("a called field is looked up as a member",
+			RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyPlaceLowering.read(reflective, runtime), runtime)),
+			'HXRuby.reflect_field(options, "limit")');
+		eq("a called local is not changed", RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyLocal("callback"), runtime)), "callback");
 		eq("reflective postfix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, true, allocate, runtime)),
-			'begin\n  step_previous = HXRuby.reflect_field(options, "limit")\n  HXRuby.set_field(options, "limit", (step_previous + 1))\n  step_previous\nend');
+			'begin\n  step_previous = HXRuby.value_field(options, "limit")\n  HXRuby.set_field(options, "limit", (step_previous + 1))\n  step_previous\nend');
 	}
 
 	/** The printer owns the punctuation of class-level declarations: `self.`, `:name`, `class << self`, and quoted require paths. **/

@@ -894,11 +894,62 @@ module HXRuby
     name = reflect_member_name(object, source_name)
     ivar = :"@#{name}"
     return object.instance_variable_get(ivar) if object.instance_variable_defined?(ivar)
-    return object.method(name) if reflect_method?(object, name)
+    return nil unless reflect_method?(object, name)
 
-    nil
+    method = object.method(name)
+    unassigned_variable?(method) ? nil : method
   rescue NameError
     nil
+  end
+
+  # Reads a structure field whose static type is known and is no function:
+  # `user.name` on a `{name:String}`. The value can be a Ruby object, and Ruby
+  # has no public variables: a Struct, an OpenStruct, and an ActiveRecord model
+  # give `name` with a method. `reflect_field` gives that method, as
+  # Reflect.field must, so this helper calls it. An error that the method raises
+  # is not a missing field and reaches the caller. A method of a compiled class
+  # stays a function value, as in Haxe. Only the compiler selects this helper,
+  # for a field name that the Haxe source reads: a name from data must never
+  # come here, because `destroy` would run.
+  def value_field(object, field)
+    return hash_field(object, field) if object.is_a?(Hash)
+
+    value = reflect_field(object, field)
+    ruby_member?(object, value) ? value.call : value
+  end
+
+  # Reads a structure field that can hold any value, a function included: its
+  # static type is Dynamic or a type parameter. The type does not say that a
+  # Ruby method is a value, so only a member that Ruby declares as data is read:
+  # one with a writer (`name=`) or a Data member. Any other method is given
+  # back and not run.
+  def attribute_field(object, field)
+    return hash_field(object, field) if object.is_a?(Hash)
+
+    value = reflect_field(object, field)
+    ruby_member?(object, value) && ruby_attribute?(object, value) ? value.call : value
+  end
+
+  # A Method that `reflect_field` took from a Ruby object. The method of a
+  # compiled class (or of a class value) and a Method that a variable holds are
+  # Haxe function values.
+  def ruby_member?(object, value)
+    return false unless value.is_a?(Method) && value.receiver.equal?(object)
+
+    !(object.is_a?(Module) ? object : value.owner).respond_to?(:__hx_name)
+  end
+
+  def ruby_attribute?(object, method)
+    return false unless method.arity.zero? || method.arity == -1
+
+    object.respond_to?(:"#{method.name}=") || (object.is_a?(Data) && object.class.members.include?(method.name))
+  end
+
+  # The accessor of a compiled variable that has no value yet: null in Haxe. A
+  # `dynamic function` also has a writer, but it always has a value.
+  def unassigned_variable?(method)
+    owner = method.owner
+    owner.respond_to?(:__hx_name) && owner.method_defined?(:"#{method.name}=") && !owner.method_defined?(:"__hx_dynamic_#{method.name}_value")
   end
 
   # A method that Haxe reflection finds: a public one, or a protected method

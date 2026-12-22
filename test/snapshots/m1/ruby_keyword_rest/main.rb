@@ -42,7 +42,7 @@ class Main
     puts(("factory-calls:" + HXRuby.stringify(Main.factory_calls)))
     explicit_null = KeywordShapes.passthrough(required_label: "echo", retry_count: 6, note_text: nil)
     absent = KeywordShapes.passthrough(required_label: "echo", retry_count: 7)
-    puts(((("echo-null:" + HXRuby.stringify(HXRuby.reflect_has_field(explicit_null, "note"))) + ":") + HXRuby.stringify(HXRuby.reflect_field(explicit_null, "note"))))
+    puts(((("echo-null:" + HXRuby.stringify(HXRuby.reflect_has_field(explicit_null, "note"))) + ":") + HXRuby.stringify(HXRuby.value_field(explicit_null, "note"))))
     puts(("echo-absent:" + HXRuby.stringify(HXRuby.reflect_has_field(absent, "note"))))
     puts(HXRuby.stringify(KeywordShapes.mutate(required_label: "mutated", retry_count: 8)))
     puts(HXRuby.stringify(KeywordShapes.transform(required_label: "block", retry_count: 8) { |value| value.upcase() }))

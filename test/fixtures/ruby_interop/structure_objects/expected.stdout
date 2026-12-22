@@ -1,0 +1,28 @@
+hash reads: strings 1 inner strings strings
+hash open types: strings strings
+hash reflection: strings strings true false
+hash writes: written! 5 6
+symbols reads: symbols 1 inner symbols symbols
+symbols open types: symbols symbols
+symbols reflection: symbols symbols true false
+struct reads: struct 1 inner struct struct
+struct open types: struct struct
+struct reflection: <function> <function> true false
+struct writes: written! 5 6
+open reads: open 1 inner open open
+open open types: open open
+open reflection: <function> <function> true false
+open writes: written! 5 6
+data reads: data 1 inner data data
+data open types: data data
+data reflection: <function> <function> true false
+plain reads: plain 1 inner plain plain
+plain open types: plain plain
+plain reflection: plain plain true false
+plain writes: written! 5 6
+extern: plain 1 inner plain plain
+computed: label of plain, cached plain, cached plain, null
+dynamic call: struct struct
+broken: raised
+actions: <function> <function> <function> <function> <function> <function> <function> runs=0
+called: destroyed destroyed destroyed runs=3
