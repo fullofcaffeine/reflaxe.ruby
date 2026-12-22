@@ -144,15 +144,24 @@ RailsHx supports every Rails 7.1 migration form.
 | Profile | Initial role | Publication state |
 | --- | --- | --- |
 | ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.4.1 and the `sqlite3` gem 2.10.2 | Static round trip and first behavioral oracle | Static dry-run qualified; database behavior qualified for the parity fixtures only |
-| ActiveRecord migration 7.1 with PostgreSQL | Later adapter oracle (`haxe_ruby-zsf.9`) | Disabled and unclaimed |
-| ActiveRecord migration 7.1 with MySQL | Later adapter oracle (`haxe_ruby-zsf.9`) | Disabled and unclaimed |
+| ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.4.1, PostgreSQL 17, and the `pg` gem 1.7.1 | Adapter oracle | Database behavior qualified for the parity fixtures only |
+| ActiveRecord migration 7.1 with Rails/ActiveRecord 8.1.4.1, MySQL 8.4, and the `trilogy` gem 2.13.3 | Adapter oracle | Database behavior qualified for the parity fixtures only |
 
 The SQLite profile separates source compatibility from execution. Rails 8.1.4.1
 executes a migration that declares the 7.1 compatibility API. The versions come
 from the reference bundle lock at `examples/todoapp_rails/build/rails`, which
 the parity gate uses. The gate stops if that bundle does not provide the Rails
-version in `lib/hxruby/support_matrix.json`. A portable claim requires separate
-PostgreSQL and MySQL proof with exact pins.
+version in `lib/hxruby/support_matrix.json`.
+
+The PostgreSQL and MySQL profiles come from
+`npm run test:migration-databases`. It takes the adopted migrations of the
+[SQLite parity gate](#sqlite-parity-gate), runs each original and the Ruby of
+its dry-run on SQLite, PostgreSQL, and MySQL, and compares schema, database
+catalog, rows, and versions after up, down, and up again. It calls the
+ActiveRecord migration runner in one process, not `bin/rails`, and it does not
+run the refused fixtures or `db:migrate:redo`. The same command compares
+Haxe-authored migrations; see
+[the generator workflows](railshx-generator-workflows.md#postgresql-mysql-and-sqlite).
 
 ## Dry-run contract
 
@@ -304,7 +313,8 @@ baseline schema, `db/schema.rb`, and rows after the full rollback.
 
 The gate does not prove these things:
 
-- behavior on PostgreSQL, MySQL, or another SQLite adapter version;
+- behavior on PostgreSQL or MySQL, which `npm run test:migration-databases`
+  owns, or on another SQLite adapter version;
 - behavior on large tables, under concurrent writes, or with locks;
 - failure parity, such as a required column without a default on a table that
   has rows;

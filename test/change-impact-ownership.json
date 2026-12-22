@@ -19,6 +19,7 @@
     "full-suite",
     "differential",
     "rails-runtime",
+    "migration-databases",
     "rails-browser",
     "rails-production",
     "release-contracts",
@@ -122,6 +123,18 @@
       "artifacts": ["examples/todoapp_rails/tmp"]
     },
     {
+      "id": "migration-databases",
+      "localCommand": "npm run test:migration-databases",
+      "localScripts": ["test:migration-databases"],
+      "remoteOwner": "RailsHx migrations on SQLite, PostgreSQL, and MySQL",
+      "ring": "R3",
+      "surfaces": ["ruby-native-gem-package"],
+      "axes": ["rails", "migration", "database"],
+      "profiles": ["ruby_first"],
+      "timeoutSeconds": 900,
+      "artifacts": ["test/.generated/migration_database_parity"]
+    },
+    {
       "id": "rails-generators",
       "localCommand": "npm run test:migration-inventory && npm run test:migration-parser && npm run test:migration-adoption-dry-run && npm run test:migration-ownership-transfer && npm run test:migration-rewrite-review && npm run test:rails-adopt-generator",
       "localScripts": ["test:migration-inventory", "test:migration-parser", "test:migration-adoption-dry-run", "test:migration-ownership-transfer", "test:migration-rewrite-review", "test:rails-adopt-generator"],
@@ -214,6 +227,22 @@
       "reason": "The change touches the browser-observed Todoapp contract.",
       "prefixes": ["examples/todoapp_rails/src/client/", "examples/todoapp_rails/src/e2e/", "examples/todoapp_rails/src/e2e_haxe/", "scripts/ci/haxe-playwright", "scripts/ci/todoapp-playwright"],
       "select": ["examples", "rails-runtime", "rails-browser"]
+    },
+    {
+      "id": "migration-databases-owned",
+      "owners": ["rails-migration-databases"],
+      "surfaces": ["ruby-native-gem-package"],
+      "reason": "The change touches the gate that compares generated migrations with hand-written ones on SQLite, PostgreSQL, and MySQL, or its scenario table.",
+      "prefixes": ["scripts/ci/migration-database-parity", "test/fixtures/migration_database_parity/"],
+      "select": ["migration-databases"]
+    },
+    {
+      "id": "migration-lowering-owned",
+      "owners": ["railshx-compiler-and-framework", "rails-migration-databases"],
+      "surfaces": ["ruby-native-gem-package", "examples-downstream"],
+      "reason": "The change touches the lowering or the typed operations of Haxe migrations, which the database gate runs on each database.",
+      "prefixes": ["src/reflaxe/ruby/rails/RailsMigration", "std/rails/migration/"],
+      "select": ["examples", "rails-generators", "rails-runtime", "migration-databases"]
     },
     {
       "id": "migration-adoption-parity-owned",

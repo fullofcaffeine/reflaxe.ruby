@@ -195,7 +195,7 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
 
 **Not yet:** Haxe positions in server backtraces (`haxe_ruby-5ef1.5`); stable codes for every diagnostic
 (`haxe_ruby-z3lb.10`; `hxruby:check FORMAT=json` has a first set); macOS in CI (`haxe_ruby-99t1.15`);
-PostgreSQL and MySQL at run time (`haxe_ruby-99t1.25`). Windows is unverified, and no bead tracks it.
+PostgreSQL and MySQL at run time, except migrations (`haxe_ruby-99t1.25`). Windows is unverified, and no bead tracks it.
 
 **Costs:** a build step (6 to 10 s for a direct compile of the reference app in one local sample); a second language;
 typed contracts to write for gems that have none; packages on GitHub Releases only, not RubyGems.org

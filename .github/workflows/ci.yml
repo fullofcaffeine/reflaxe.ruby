@@ -318,6 +318,65 @@ jobs:
       - name: Run mandatory Rails runtime lanes
         run: npm run test:rails-runtime
 
+  migration-databases:
+    name: RailsHx migrations on SQLite, PostgreSQL, and MySQL
+    runs-on: ubuntu-24.04
+    # Runs one migration scenario table on three databases, as hand-written Rails and as
+    # generated Ruby. The database is the only variable, so one Rails and Ruby pair owns it.
+    timeout-minutes: 15
+    services:
+      postgresql:
+        image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+        env:
+          POSTGRES_PASSWORD: parity
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready --username postgres --host 127.0.0.1"
+          --health-interval 5s --health-timeout 5s --health-retries 24
+      mysql:
+        image: mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+        env:
+          MYSQL_ROOT_PASSWORD: parity
+        ports:
+          - 3306
+        # The image starts a first server without a network, so the check uses TCP.
+        options: >-
+          --health-cmd "mysqladmin ping --host 127.0.0.1 --user root --password=parity"
+          --health-interval 5s --health-timeout 5s --health-retries 24
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+        with:
+          ruby-version: "3.4"
+
+      - name: Install npm dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Install Haxe (pinned via lix)
+        run: |
+          set -euo pipefail
+          npx lix download
+          npx lix download haxe "${{ env.HAXE_VERSION }}"
+          npx lix use haxe "${{ env.HAXE_VERSION }}"
+          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
+          export PATH="$(pwd)/node_modules/.bin:$PATH"
+          haxe -version
+
+      - name: Compare the migrations on every database
+        env:
+          HXRUBY_PARITY_POSTGRESQL_URL: postgresql://postgres:parity@127.0.0.1:${{ job.services.postgresql.ports['5432'] }}/postgres
+          HXRUBY_PARITY_MYSQL_URL: trilogy://root:parity@127.0.0.1:${{ job.services.mysql.ports['3306'] }}/mysql
+        run: npm run test:migration-databases
+
   rails-production:
     name: RailsHx production dogfood
     runs-on: ubuntu-24.04
@@ -409,6 +468,7 @@ jobs:
       - differential
       - rails-browser
       - rails-runtime
+      - migration-databases
       - rails-production
       - release-contracts
     # Run even when a backstop fails so the advisory report can distinguish an
@@ -456,6 +516,7 @@ jobs:
       - differential
       - rails-browser
       - rails-runtime
+      - migration-databases
       - rails-production
       - release-contracts
       - change-impact-observation
@@ -475,6 +536,7 @@ jobs:
         && needs.differential.result == 'success'
         && needs.rails-browser.result == 'success'
         && needs.rails-runtime.result == 'success'
+        && needs.migration-databases.result == 'success'
         && needs.rails-production.result == 'success'
         && needs.release-contracts.result == 'success'
         && needs.change-impact-observation.result == 'success'

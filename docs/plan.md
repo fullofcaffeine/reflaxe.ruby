@@ -135,9 +135,9 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    Table-driven smoke batteries (`99t1.9`), then browser coverage
    (`99t1.15`), release-consumer follow-ups (`99t1.19`), the npm audit policy
    (`99t1.10`) and compile hermeticity (`99t1.12`).
-5. **Migration adoption `haxe_ruby-w7fn` (P1).** Qualify adoption on
-   PostgreSQL and MySQL (`zsf.9`, scope waits on `99t1.25`), gate its security
-   and support claims (`zsf.10`), then `w7fn.1`.
+5. **Migration adoption `haxe_ruby-w7fn` (P1).** Gate its security and support
+   claims (`zsf.10`), then `w7fn.1`. Adoption is qualified on PostgreSQL and
+   MySQL (`zsf.9`).
 6. **RailsHx artifact safety `haxe_ruby-fj0j` (P0 epic, P3 items).** Output
    containment and manifest checks (`fj0j.23`, `fj0j.17`, `fj0j.24`,
    `fj0j.25`), HHX URL sinks (`fj0j.28`, `fj0j.29`, `fj0j.30`), and static
@@ -177,7 +177,8 @@ owner. Each has a bead with the options.
   type-shell pruning the default (`xq5l.17`).
 - Whether CI should block on affected-only lane selection from the
   change-impact observations (`99t1.24`).
-- Whether to qualify PostgreSQL and MySQL at runtime, and how far (`99t1.25`).
+- Whether to qualify PostgreSQL and MySQL at runtime beyond migrations, and how
+  far (`99t1.25`).
 
 ## Later
 
