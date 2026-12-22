@@ -617,13 +617,28 @@ exists. The existing runtime-use counter still owns per-file `require`
 placement; it is no longer the first observable record of why a helper was
 selected.
 
+## Grouping Of Raw Text
+
+A structural operator node prints its own parentheses. Raw text does not, so
+`RubyASTPrinter` reads the outermost operator of a `RubyRawExpr` next to an
+operator, as a receiver, or in `? :`, and adds parentheses when it binds too
+loosely: `!` before the raw text `a || b` prints `(!(a || b))`. Text that the
+printer cannot read as plain operators gets them too. A site that joins printed
+text to `.name` or `[...]` calls `printReceiver` in `RubyCompiler`, or
+`printEmbeddedReceiver`.
+
+`RubyPrecedence` holds the Ruby operator table. HHX expressions, which print
+without unneeded parentheses, use the same table through
+`rails.RailsTemplateCode`.
+
 ## Raw And Print-Reembed Inventory
 
 [ruby-ast-lowering-inventory.json](ruby-ast-lowering-inventory.json) is
 generated from every `RubyRawExpr`, `RubyRawStatement`,
 `RubyASTPrinter.printExpr`, `RubyASTPrinter.printFile`,
 `RubyASTPrinter.printEmbeddedExpr`, `RubyASTPrinter.printEmbeddedStatements`,
-`printInlineExpr`, and legacy inline-statement-renderer source site below
+`RubyASTPrinter.printEmbeddedReceiver`, `printInlineExpr`, `printReceiver`, and
+legacy inline-statement-renderer source site below
 `src/reflaxe/ruby`.
 
 Each category records an owner, executable evidence, and a disposition:

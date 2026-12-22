@@ -1,6 +1,7 @@
 package reflaxe.ruby.ast;
 
 import reflaxe.ruby.ast.RubyAST;
+import reflaxe.ruby.ast.RubyPrecedence.RubyLevel;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
 /**
@@ -36,6 +37,12 @@ class RubyASTPrinter {
 			lines.pop();
 		}
 		return lines;
+	}
+
+	/** `printEmbeddedExpr` for text that the caller follows with `.name` or `[...]`. **/
+	public static function printEmbeddedReceiver(expr:RubyExpr):String {
+		RubyASTValidator.deferExpr(expr);
+		return renderOperand(expr, Primary);
 	}
 
 	/** Prints an expression that the caller embeds in raw Ruby text. A print-reembed site: the expression is validated with the next file. **/
@@ -249,17 +256,17 @@ class RubyASTPrinter {
 					for (field in fields)
 						isSimpleRubyLabel(field.key) ? field.key + ": " + renderExpr(field.value) : rubySymbol(field.key) + " => " + renderExpr(field.value)
 				].join(", ") + "}";
-			case RubyIndex(receiver, index): renderExpr(receiver) + "[" + renderExpr(index) + "]";
-			case RubyMember(receiver, name): renderExpr(receiver) + "." + name;
-			case RubyBinary(op, left, right): "(" + renderExpr(left) + " " + op + " " + renderExpr(right) + ")";
-			case RubyUnary(op, value): "(" + op + renderExpr(value) + ")";
+			case RubyIndex(receiver, index): renderOperand(receiver, Primary) + "[" + renderExpr(index) + "]";
+			case RubyMember(receiver, name): renderOperand(receiver, Primary) + "." + name;
+			case RubyBinary(op, left, right): renderBinary(op, left, right);
+			case RubyUnary(op, value): "(" + RubyPrecedence.prefix(op, renderExpr(value), levelOf(value)) + ")";
 			case RubyConditional(cond, thenExpr, elseExpr):
 				"("
-				+ renderExpr(cond)
+				+ renderOperand(cond, LogicalOr)
 				+ " ? "
-				+ renderExpr(thenExpr)
+				+ renderOperand(thenExpr, LogicalOr)
 				+ " : "
-				+ renderExpr(elseExpr)
+				+ renderOperand(elseExpr, LogicalOr)
 				+ ")";
 			case RubyBegin(body): printBegin(body);
 			case RubyBeginRescue(body, rescues): printBeginRescue(body, rescues);
@@ -268,13 +275,17 @@ class RubyASTPrinter {
 			case RubyCall(receiver, name, args):
 				var printedArgs = args == null ? "" : [for (arg in args) renderExpr(arg)].join(", ");
 				if (receiver != null && isRubyBinaryOperatorName(name) && args != null && args.length == 1) {
-					printBinaryOperatorCall(receiver, name, args[0]);
+					renderBinary(name, receiver, args[0]);
 				} else if (receiver != null && isRubyWriterName(name) && args != null && args.length == 1) {
 					"(" + printWriterAssignment(receiver, name, args[0]) + ")";
 				} else if (receiver != null && name == "[]=" && args != null && args.length == 2) {
 					"(" + printIndexAssignment(receiver, args[0], args[1]) + ")";
-				} else {
-					receiver == null ? name + "(" + printedArgs + ")" : renderExpr(receiver) + "." + name + "(" + printedArgs + ")";
+				} else {receiver == null ? name + "(" + printedArgs + ")" : renderOperand(receiver, Primary)
+					+ "."
+					+ name
+					+ "("
+					+ printedArgs
+					+ ")";
 				}
 			case RubyCallableCall(receiver, name, args, block):
 				printCallableCall(receiver, name, args, block);
@@ -327,12 +338,12 @@ class RubyASTPrinter {
 	}
 
 	static function printWriterAssignment(receiver:RubyExpr, name:String, value:RubyExpr):String {
-		return renderExpr(receiver) + "." + name.substr(0, name.length - 1) + " = " + renderExpr(value);
+		return renderOperand(receiver, Primary) + "." + name.substr(0, name.length - 1) + " = " + renderExpr(value);
 	}
 
 	/** `receiver.[]=(index, value)`, the call that Ruby's index assignment makes, in its assignment form. **/
 	static function printIndexAssignment(receiver:RubyExpr, index:RubyExpr, value:RubyExpr):String {
-		return renderExpr(receiver) + "[" + renderExpr(index) + "] = " + renderExpr(value);
+		return renderOperand(receiver, Primary) + "[" + renderExpr(index) + "] = " + renderExpr(value);
 	}
 
 	static function printCallArgument(argument:RubyCallArgument):String {
@@ -349,12 +360,12 @@ class RubyASTPrinter {
 		if (receiver != null && block == null && isRubyBinaryOperatorName(name) && args != null && args.length == 1) {
 			switch (args[0]) {
 				case RubyPositionalArgument(value):
-					return printBinaryOperatorCall(receiver, name, value);
+					return renderBinary(name, receiver, value);
 				case _:
 			}
 		}
 		var printedArgs = args == null ? "" : [for (arg in args) printCallArgument(arg)].join(", ");
-		var callable = receiver == null ? name : renderExpr(receiver) + "." + name;
+		var callable = receiver == null ? name : renderOperand(receiver, Primary) + "." + name;
 		// Rubyists conventionally omit empty parentheses when a native block is
 		// attached (`items.each { ... }`). Keep parentheses for ordinary calls and
 		// calls with arguments, where they make precedence explicit.
@@ -383,9 +394,31 @@ class RubyASTPrinter {
 		return lines.join("\n");
 	}
 
-	/** Prints validated native binary methods in normal Ruby infix form. **/
-	static function printBinaryOperatorCall(receiver:RubyExpr, name:String, argument:RubyExpr):String {
-		return "(" + renderExpr(receiver) + " " + name + " " + renderExpr(argument) + ")";
+	/** Prints a binary operator, or a validated native binary method, in normal Ruby infix form. **/
+	static function renderBinary(op:String, left:RubyExpr, right:RubyExpr):String {
+		return "("
+			+ renderOperand(left, RubyPrecedence.leftOperand(op))
+			+ " "
+			+ op
+			+ " "
+			+ renderOperand(right, RubyPrecedence.rightOperand(op))
+			+ ")";
+	}
+
+	/**
+		Prints an expression next to an operator, as a receiver, or as a branch of
+		`? :`. Every structural node delimits itself. Raw text does not, so it gets
+		the parentheses that its outermost operator needs there.
+	**/
+	static function renderOperand(expr:RubyExpr, required:RubyLevel):String {
+		return RubyPrecedence.group(renderExpr(expr), levelOf(expr), required);
+	}
+
+	static function levelOf(expr:RubyExpr):RubyLevel {
+		return switch (expr) {
+			case RubyRawExpr(code): RubyPrecedence.ofText(code);
+			case _: Primary;
+		}
 	}
 
 	static function isRubyBinaryOperatorName(name:String):Bool {

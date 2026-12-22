@@ -704,6 +704,23 @@ const cases = [
     ],
   },
   {
+    // Operators in HHX expressions (haxe_ruby-5ef1.58): the ERB keeps the
+    // grouping of the Haxe tree in guards, values, attributes, loops, helper
+    // arguments, and partial locals. `_plain` has the shapes that need no
+    // parentheses in Ruby. scripts/ci/component-smoke.js renders these views in
+    // Rails and compares generated operator trees with the Haxe interpreter.
+    name: "rails_view_grouping",
+    sourceRoot: "test/fixtures/rails_view_grouping/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/grouping/_guards.html.erb",
+      "app/views/grouping/_notice.html.erb",
+      "app/views/grouping/_plain.html.erb",
+      "app/views/grouping/_values.html.erb",
+    ],
+  },
+  {
     name: "rails_routes_dsl",
     defines: ["reflaxe_ruby_rails"],
     files: [
