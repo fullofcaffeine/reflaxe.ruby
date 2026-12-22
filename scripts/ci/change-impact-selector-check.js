@@ -64,6 +64,20 @@ for (const remoteOwner of [
   assert(manifest.shards.some((shard) => shard.remoteOwner === remoteOwner), `hosted shard lacks local command: ${remoteOwner}`);
 }
 
+// The parity gate, its fixtures and the lifecycle test that copies a fixture
+// own the same two lanes and claim nothing about Rails or the examples.
+for (const path of [
+  "scripts/ci/warm-server-parity.js",
+  "test/warm_server_parity/pure/Main.hx",
+  "test/compile_server_test.rb",
+]) {
+  const compileServer = selectForPaths(manifest, [path]);
+  assert(
+    !compileServer.fullFallback && ids(compileServer).has("compile-server") && ids(compileServer).size === 3,
+    `${path} lost its compile-server owner, or borrowed evidence from another surface`
+  );
+}
+
 const documentation = selectForPaths(manifest, ["docs/development.md"]);
 assert(!documentation.fullFallback, "ordinary documentation unexpectedly selected full");
 assert(ids(documentation).has("agent-canary") && ids(documentation).has("selector-contract"), "central sentinels were omitted");

@@ -20,8 +20,10 @@
  * into one long-lived output directory, compiles it without the server into
  * an empty directory, and compares the two trees byte for byte. The only
  * field that may differ is the build counter `id` in `_GeneratedFiles.json`.
- * Steps with `run` also execute the warm output, and Rails scenarios check
- * the ownership manifest against the disk.
+ * The exit status and the printed diagnostics must be equal too, and a failed
+ * compile must leave the earlier output as it was. Steps with `run` also
+ * execute the warm output, and Rails scenarios check the ownership manifest
+ * against the disk.
  *
  * A compile that reports success without an output tree stops the run with
  * its own message: `haxe --connect` exits with 0 when its server goes away in
@@ -35,12 +37,16 @@
  * Scenarios:
  * - pure:   add, rename and delete a class; edit a method body; add and
  *           remove a static-initializer dependency; add and delete an enum.
+ * - session: make and correct a Haxe type error and a Ruby compiler error;
+ *           change a define and change it back; send completion requests.
+ * - rails-session: the same in Rails mode, with `RHX` codes. It also
+ *           references a Rails-owned ERB partial through `Template.existing`
+ *           and `StreamTarget.existing`, then removes its target id and
+ *           deletes it: the warm compile must fail like the fresh one, which
+ *           needs the file dependency that `RailsViewRoots` registers.
+ * - projects: two projects with their own `build.hxml` on one server.
  * - rails:  add and delete an `@:railsTemplate` view, a controller and a
- *           model; edit a controller body; reference a Rails-owned ERB
- *           partial through `Template.existing` and `StreamTarget.existing`,
- *           then remove its target id and delete it. Those steps set
- *           `expectError`: the warm compile must fail like the fresh one,
- *           which needs the file dependency that `RailsViewRoots` registers.
+ *           model; edit a controller body.
  * - cli:    `examples/rubyhx_cli`, the example where a body edit dropped
  *           about 50 requires from the loader.
  * - todoapp: `examples/todoapp_rails`; edit a controller body, add and
@@ -93,10 +99,18 @@ for (let index = 0; index < args.length; index += 1) {
   }
 }
 
-// Each step edits the source copy through `edit`, which has `write`, `remove`
-// and `replace`. `run` gives arguments for `ruby run.rb` and the expected
-// standard output of the warm build. `expectError` is a pattern that both the
-// warm and the fresh compile must fail with; no trees are compared then.
+// Fields of a step, all optional except `label`:
+// - edit(src): changes the source copy with `write`, `remove`, `replace` and
+//   `insertInto`.
+// - project: the source copy to use; each name gets its own.
+// - defines, classPaths, out: the options of this step only. The next step has
+//   the options of the scenario again.
+// - display: editor requests to send before the compile.
+// - run: arguments for `ruby run.rb`, and the expected status and output.
+// - expectError: the pattern of the error that must stop the compile.
+// - expectWarning, expectFiles, expectNoFiles: what a good compile must give.
+// - sameOutput: this step does not change the output. For every other step the
+//   gate checks that it does.
 const pureMain = (body) => `class Main {\n\tstatic function main():Void {\n${body.map((line) => `\t\t${line}\n`).join("")}\t}\n}\n`;
 const baseBody = ['Sys.println(Greeter.greet("warm"));', "Sys.println(Registry.describe());"];
 // A Rails-owned ERB partial inside the source copy (a view root between the
@@ -120,12 +134,16 @@ const legacyRefsSource = [
   "}",
   "",
 ].join("\n");
+// An editor buffer that a user has not saved and that does not parse.
+const incompleteCallText = "new Shapes(1, 2).";
+const incompleteCall = (saved) => saved.replace("Sys.println(", `${incompleteCallText}\n\t\tSys.println(`);
+const warmProbeReference = "var warmProbe:Class<views.WarmProbeView> = null;";
 const scenarios = [
   {
     name: "pure",
     fixture: join(fixtureRoot, "pure"),
     steps: [
-      { label: "first compile", edit: () => {}, run: { stdout: "hello warm\nbase\n" } },
+      { label: "first compile", run: { stdout: "hello warm\nbase\n" } },
       {
         label: "add a class",
         edit: (src) => {
@@ -184,12 +202,191 @@ const scenarios = [
     ],
   },
   {
+    // One editing session: errors, define changes and editor requests between
+    // compiles into one output directory.
+    name: "session",
+    fixture: join(fixtureRoot, "session"),
+    steps: [
+      { label: "first compile" },
+      {
+        label: "make a Haxe type error, and add a class",
+        edit: (src) => {
+          src.write("Extra.hx", "class Extra {\n\tpublic static var label:String = \"extra\";\n}\n");
+          src.replace("Shapes.hx", "return width * height;", "return Extra.label;");
+        },
+        expectError: /Shapes\.hx:\d+: .*String should be Int/,
+      },
+      {
+        label: "correct the type error",
+        edit: (src) => src.replace("Shapes.hx", "return Extra.label;", "return width * height + Extra.label.length;"),
+        expectFiles: ["extra.rb"],
+      },
+      {
+        // This error comes from the Ruby compiler when typing is complete and
+        // a part of the program is already lowered.
+        label: "make a Ruby compiler error",
+        edit: (src) => {
+          src.remove("Extra.hx");
+          src.write("Named_Shape.hx", "class Named_Shape {\n\tpublic static var label:String = \"clash\";\n}\n");
+          src.replace("Shapes.hx", "Extra.label.length", "Named_Shape.label.length");
+        },
+        expectError: /both compile to the Ruby file `named_shape\.rb`/,
+      },
+      {
+        // The correction gives a superclass method a new Ruby name and changes
+        // an enum. The failed compile had read both declarations into its
+        // per-build data (RubyTypeSnapshots, RubyFieldBodies).
+        label: "correct the compiler error, and change declarations",
+        edit: (src) => {
+          src.remove("Named_Shape.hx");
+          src.replace("Shapes.hx", "return width * height + Named_Shape.label.length;", "return width * height;");
+          src.replace("Shapes.hx", "public var width:Int;", "public var width:Int;\n\tpublic var depth:Int = 7;");
+          src.replace("Shapes.hx", "public function area", '@:native("surface") public function area');
+          src.replace("Shapes.hx", "Square(side:Int);", "Square(edge:Int, tag:String);");
+          src.replace("Main.hx", "Square(3)", "Square(3, \"t\")");
+        },
+        expectNoFiles: ["extra.rb"],
+      },
+      { label: "change the profile to portable", defines: ["reflaxe_ruby_profile=portable"] },
+      { label: "change the profile back" },
+      { label: "add reflaxe_ruby_string_key_structures", defines: ["reflaxe_ruby_string_key_structures"] },
+      { label: "remove reflaxe_ruby_string_key_structures" },
+      { label: "change to Rails mode", defines: ["reflaxe_ruby_rails"] },
+      { label: "change back from Rails mode" },
+      {
+        label: "answer completion in an unsaved, incomplete buffer",
+        sameOutput: true,
+        // An editor first tells the server that the buffer changed.
+        display: [
+          { method: "server/invalidate", file: "Main.hx", after: "", expect: /"result":/ },
+          { file: "Main.hx", contents: incompleteCall, after: incompleteCallText, expect: /"name":"depth"/ },
+        ],
+      },
+      {
+        label: "answer completion after an edit that no compile has seen",
+        // The override in `NamedShape.hx`, which is not edited, takes its
+        // keyword arguments from the new metadata of the superclass.
+        edit: (src) => {
+          src.replace("Shapes.hx", "public var depth:Int = 7;", "public var height3:Int = 9;");
+          src.replace("Shapes.hx", "public function scaled", "@:rubyKwargs public function scaled");
+        },
+        display: [{ file: "Main.hx", contents: incompleteCall, after: incompleteCallText, expect: /"name":"height3"/ }],
+      },
+    ],
+  },
+  {
+    // The same kind of session in Rails mode, where the diagnostics have codes
+    // and the HHX macro also runs for editor requests.
+    name: "rails-session",
+    fixture: join(fixtureRoot, "rails"),
+    rails: true,
+    defines: ["reflaxe_ruby_strict_examples", "reflaxe_ruby_rails"],
+    steps: [
+      { label: "first compile" },
+      {
+        label: "make an artifact variable public (a warning)",
+        edit: (src) => src.replace("controllers/NotesController.hx", "public function index", "public var note:String;\n\n\tpublic function index"),
+        expectWarning: /Warning : \[RHX2033\]/,
+      },
+      { label: "add the strict define that makes it an error", defines: ["reflaxe_ruby_strict_public_artifact_variables"], expectError: /\[RHX2033\]/ },
+      { label: "remove the strict define", sameOutput: true, expectWarning: /Warning : \[RHX2033\]/ },
+      {
+        label: "make a compiler error with a code, and add a model",
+        edit: (src) => {
+          src.write("models/Tag.hx", "package models;\n\n@:railsModel(\"tags\")\nclass Tag extends rails.active_record.Base<Tag> {\n\t@:railsColumn\n\tpublic var name:String;\n\n\tpublic function new() {\n\t\tsuper();\n\t\tname = \"x\";\n\t}\n}\n");
+          src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "models.Tag", "views.NoteView"]));
+        },
+        expectError: /\[RHX2028\]/,
+      },
+      {
+        label: "correct the compiler error",
+        edit: (src) => src.replace("models/Tag.hx", "\t\tname = \"x\";\n", ""),
+        expectFiles: ["app/models/tag.rb"],
+      },
+      {
+        label: "answer completion in an edited view",
+        edit: (src) => src.replace("views/NoteView.hx", 'class="note"', 'class="note wide"'),
+        display: [{ file: "views/NoteView.hx", contents: (saved) => saved.replace("${locals.title}", "${locals.}"), after: "${locals.", expect: /"name":"title"/ }],
+      },
+      // A Rails-owned ERB file is not a Haxe source, so only the dependency
+      // that `rails.macros.RailsViewRoots` registers makes the server type
+      // the referencing module again when the file changes.
+      {
+        label: "reference a Rails-owned ERB partial",
+        edit: (src) => {
+          src.write(legacyBadgePath, legacyBadgeErb);
+          src.write("LegacyRefs.hx", legacyRefsSource);
+          src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "views.NoteView", "LegacyRefs"]));
+        },
+      },
+      {
+        label: "remove the stream target id from the ERB partial",
+        edit: (src) => src.replace(legacyBadgePath, 'id="legacy-badge"', 'id="legacy-badge-renamed"'),
+        expectError: /StreamTarget\.existing could not find static id="legacy-badge" in Rails ERB template "legacy\/badge"/,
+      },
+      {
+        label: "delete the ERB partial",
+        edit: (src) => src.remove(legacyBadgePath),
+        expectError: /Template\.existing could not find a Rails ERB template for `legacy\/badge`/,
+      },
+      {
+        label: "restore the ERB partial",
+        sameOutput: true,
+        edit: (src) => src.write(legacyBadgePath, legacyBadgeErb),
+      },
+    ],
+  },
+  {
+    // Two user projects on one server, each with its own build.hxml, the same
+    // module names and the same relative output path.
+    name: "projects",
+    fixture: join(fixtureRoot, "pure"),
+    hxml: true,
+    steps: [
+      { label: "first project", project: "one", run: { stdout: "hello warm\nbase\n" } },
+      {
+        label: "second project",
+        project: "two",
+        edit: (src) => src.replace("Greeter.hx", '"hello " + name', '"second " + name'),
+        run: { stdout: "second warm\nbase\n" },
+      },
+      { label: "first project again", project: "one", sameOutput: true, run: { stdout: "hello warm\nbase\n" } },
+      {
+        label: "error in the first project",
+        project: "one",
+        edit: (src) => src.replace("Greeter.hx", '"hello " + name', "name.length"),
+        expectError: /Int should be String/,
+      },
+      {
+        label: "edit the second project",
+        project: "two",
+        edit: (src) => src.replace("Registry.hx", '["base"]', '["two"]'),
+        run: { stdout: "second warm\ntwo\n" },
+      },
+      {
+        label: "correct the first project",
+        project: "one",
+        edit: (src) => src.replace("Greeter.hx", "name.length", '"fixed " + name'),
+        run: { stdout: "fixed warm\nbase\n" },
+      },
+      { label: "change the output directory", project: "one", out: "out/moved", sameOutput: true, run: { stdout: "fixed warm\nbase\n" } },
+      {
+        label: "add a class path that shadows a class",
+        project: "one",
+        edit: (src) => src.write("../override/Greeter.hx", 'class Greeter {\n\tpublic static function greet(name:String):String {\n\t\treturn "shadow " + name;\n\t}\n}\n'),
+        classPaths: ["src", "override"],
+        run: { stdout: "shadow warm\nbase\n" },
+      },
+      { label: "remove the class path", project: "one", run: { stdout: "fixed warm\nbase\n" } },
+    ],
+  },
+  {
     name: "rails",
     fixture: join(fixtureRoot, "rails"),
     rails: true,
     defines: ["reflaxe_ruby_strict_examples", "reflaxe_ruby_rails"],
     steps: [
-      { label: "first compile", edit: () => {} },
+      { label: "first compile" },
       {
         label: "add a view",
         edit: (src) => {
@@ -259,31 +456,6 @@ const scenarios = [
         },
         expectNoFiles: ["app/models/tag.rb"],
       },
-      // A Rails-owned ERB file is not a Haxe source, so only the dependency
-      // that `rails.macros.RailsViewRoots` registers makes the server type
-      // the referencing module again when the file changes.
-      {
-        label: "reference a Rails-owned ERB partial",
-        edit: (src) => {
-          src.write(legacyBadgePath, legacyBadgeErb);
-          src.write("LegacyRefs.hx", legacyRefsSource);
-          src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "views.NoteView", "LegacyRefs"]));
-        },
-      },
-      {
-        label: "remove the stream target id from the ERB partial",
-        edit: (src) => src.replace(legacyBadgePath, 'id="legacy-badge"', 'id="legacy-badge-renamed"'),
-        expectError: /StreamTarget\.existing could not find static id="legacy-badge" in Rails ERB template "legacy\/badge"/,
-      },
-      {
-        label: "delete the ERB partial",
-        edit: (src) => src.remove(legacyBadgePath),
-        expectError: /Template\.existing could not find a Rails ERB template for `legacy\/badge`/,
-      },
-      {
-        label: "restore the ERB partial",
-        edit: (src) => src.write(legacyBadgePath, legacyBadgeErb),
-      },
     ],
   },
   {
@@ -291,16 +463,16 @@ const scenarios = [
     fixture: join(root, "examples", "rubyhx_cli"),
     skip: ["out", "README.md", "build.hxml"],
     steps: [
-      { label: "first compile", edit: () => {}, run: { args: ["__missing__.txt"], status: 66 } },
+      { label: "first compile", run: { args: ["__missing__.txt"], status: 66 } },
       {
         // The review reproduced the dropped requires with exactly this kind of edit.
         label: "edit a method body",
-        edit: (src) => src.replace("ReportCli.hx", '"Usage: rubyhx-report PATH"', '"Usage: rubyhx-report FILE"'),
+        edit: (src) => src.insertInto("ReportCli.hx", "run", 'Sys.println("warm probe in run");'),
         run: { args: ["__missing__.txt"], status: 66 },
       },
       {
         label: "edit a second file",
-        edit: (src) => src.replace("Main.hx", "ReportCli.execute(Sys.args());", "var cliArgs = Sys.args();\n\t\tReportCli.execute(cliArgs);"),
+        edit: (src) => src.insertInto("Main.hx", "main", 'Sys.println("warm probe in main");'),
         run: { args: ["__missing__.txt"], status: 66 },
       },
     ],
@@ -314,10 +486,10 @@ const scenarios = [
     rails: true,
     defines: ["reflaxe_ruby_rails"],
     steps: [
-      { label: "first compile", edit: () => {} },
+      { label: "first compile" },
       {
         label: "edit a controller body",
-        edit: (src) => src.replace("controllers/TodosController.hx", "var user = UserAuth.currentRequired(this);\n\t\tvar titles", "var user = UserAuth.currentRequired(this);\n\t\tvar warmProbe = user.id;\n\t\tSys.println(warmProbe);\n\t\tvar titles"),
+        edit: (src) => src.insertInto("controllers/TodosController.hx", "index", 'Sys.println("warm probe in index");'),
       },
       {
         label: "add a view",
@@ -340,8 +512,7 @@ const scenarios = [
             "}",
             "",
           ].join("\n"));
-          src.replace("Main.hx", "import views.UserManagementView;\n", "import views.UserManagementView;\nimport views.WarmProbeView;\n");
-          src.replace("Main.hx", "static function main() {\n", "static function main() {\n\t\tvar warmProbe:Class<WarmProbeView> = null;\n");
+          src.insertInto("Main.hx", "main", warmProbeReference);
         },
         expectFiles: ["app/views/todos/_warm_probe.html.erb"],
       },
@@ -349,8 +520,7 @@ const scenarios = [
         label: "delete the view",
         edit: (src) => {
           src.remove("views/WarmProbeView.hx");
-          src.replace("Main.hx", "import views.WarmProbeView;\n", "");
-          src.replace("Main.hx", "\t\tvar warmProbe:Class<WarmProbeView> = null;\n", "");
+          src.replace("Main.hx", `\n\t\t${warmProbeReference}`, "");
         },
         expectNoFiles: ["app/views/todos/_warm_probe.html.erb"],
       },
@@ -415,9 +585,8 @@ async function main() {
   if (selected.length === 0) {
     throw new Error(`No scenario is named ${only}.`);
   }
-  // Each scenario has its own server, because a server that alternates between
-  // projects types everything again and so hides the defect. The scenarios run
-  // at the same time to keep the gate short.
+  // Each scenario has its own server, so that no scenario depends on what
+  // another one left there. They run at the same time to keep the gate short.
   const runs = selected.map((scenario) => runScenario(scenario, { defines: extraDefines, work: join(workRoot, scenario.name), report: true }));
   if (only == null && extraDefines.length === 0) {
     runs.push(negativeControl());
@@ -490,54 +659,46 @@ function checkNoPersistentState() {
   }
 }
 
-// Returns the number of steps whose warm output differs from a fresh compile.
+// Returns the number of steps whose warm result differs from a fresh compile.
 async function runScenario(scenario, { defines, work, report }) {
-  const src = join(work, "src");
-  const warmOut = join(work, "warm");
-  const fixtureSkips = scenario.skip ?? [];
-  cpSync(scenario.fixture, src, { recursive: true, filter: (path) => !fixtureSkips.includes(relative(scenario.fixture, path)) });
-  touchTree(src);
-  const editor = sourceEditor(src);
+  const projects = new Map();
+  const projectOf = (name = "main") => {
+    if (!projects.has(name)) projects.set(name, createProject(scenario, name, join(work, name)));
+    return projects.get(name);
+  };
   const { server, port } = await startOwnServer();
+  const connect = ["--connect", String(port)];
   let differing = 0;
 
   try {
     for (const [index, step] of scenario.steps.entries()) {
       const label = `${scenario.name} ${index}: ${step.label}`;
-      step.edit(editor);
-      const coldOut = join(work, `cold_${index}`);
-      const [warm, cold] = await Promise.all([
-        compile(scenario, src, warmOut, ["--connect", String(port)], defines),
-        compile(scenario, src, coldOut, [], defines),
+      const project = projectOf(step.project);
+      const warmOut = join(project.dir, step.out ?? project.out);
+      step.edit?.(project.editor);
+      const before = readTree(warmOut);
+      const problems = [];
+      for (const request of step.display ?? []) {
+        problems.push(...(await displayProblems(scenario, project, step, request, warmOut, connect, defines)));
+      }
+      const [warm, fresh] = await Promise.all([
+        compile(scenario, project, step, warmOut, connect, defines),
+        freshCompile(scenario, project, step, index, defines),
       ]);
       if (timings && report) {
-        console.log(`[warm-server-parity] ${label}: warm ${warm.ms}ms, fresh ${cold.ms}ms`);
+        console.log(`[warm-server-parity] ${label}: warm ${warm.ms}ms, fresh ${fresh.reused ? "reused" : `${fresh.ms}ms`}`);
       }
-      if (step.expectError) {
-        // Both compiles must stop with the same diagnostic. A warm compile
-        // that passes here reused a module whose input file changed.
-        if (cold.status === 0 || !step.expectError.test(`${cold.stdout}${cold.stderr}`)) {
-          throw new Error(`${label}: the fresh compile did not fail with ${step.expectError}, so the step itself is wrong.\n${cold.stdout}${cold.stderr}`);
+      checkFreshCompile(label, step, project, fresh);
+
+      if (fresh.status !== 0) {
+        if (warm.status === 0) {
+          problems.push(`a fresh compile fails with ${step.expectError}, but the warm compile passed`);
+        } else {
+          // A compile that stops with an error writes nothing, so the output
+          // of the last good compile must still be there, complete.
+          problems.push(...compareTrees(readTree(warmOut), before, "the output before the failed compile"));
         }
-        rmSync(coldOut, { force: true, recursive: true });
-        if (warm.status !== 0 && step.expectError.test(`${warm.stdout}${warm.stderr}`)) {
-          if (report) console.log(`[warm-server-parity] ${label}: fails like a fresh compile`);
-          continue;
-        }
-        differing += 1;
-        if (report) {
-          const outcome = warm.status === 0 ? "passed" : `failed differently:\n${warm.stdout}${warm.stderr}`;
-          console.error(`[warm-server-parity] ${label}: a fresh compile fails with ${step.expectError}, but the warm compile ${outcome}`);
-        }
-        if (!keepGoing) return differing;
-        continue;
-      }
-      if (cold.status !== 0) {
-        throw new Error(`${label}: the fresh compile failed, so the step itself is wrong.\n${cold.stdout}${cold.stderr}`);
-      }
-      requireOutputRoot(`${label}: the fresh compile`, coldOut, cold);
-      const problems = [];
-      if (warm.status !== 0) {
+      } else if (warm.status !== 0) {
         problems.push(`the warm compile failed:\n${warm.stdout}${warm.stderr}`);
       } else {
         // `haxe --connect` exits with 0 when the server closes the connection
@@ -546,7 +707,7 @@ async function runScenario(scenario, { defines, work, report }) {
         // difference, so it must not count as one (the negative control
         // expects a difference).
         requireOutputRoot(`${label}: the warm compile through port ${port} (${describeServer(server)})`, warmOut, warm);
-        problems.push(...compareTrees(warmOut, coldOut));
+        problems.push(...compareTrees(readTree(warmOut), fresh.tree, "a fresh compile"));
         for (const path of step.expectFiles ?? []) {
           if (!existsSync(join(warmOut, path))) problems.push(`missing ${path}`);
         }
@@ -560,10 +721,22 @@ async function runScenario(scenario, { defines, work, report }) {
           problems.push(...runProblems(warmOut, step.run));
         }
       }
+      if (warm.status !== fresh.status) {
+        problems.push(`the warm compile exited with ${warm.status}, a fresh compile with ${fresh.status}`);
+      } else {
+        // Reflaxe reports a compile that found its output complete. The fresh
+        // compile starts without output, so it never does.
+        const upToDate = fresh.status === 0 && compareTrees(before, fresh.tree, "").length === 0;
+        const expected = fresh.diagnostics + (upToDate ? "No files updated.\n" : "");
+        if (warm.diagnostics !== expected) {
+          problems.push(`different diagnostics:\nwarm:\n${warm.diagnostics}\nfresh:\n${expected}`);
+        }
+      }
+
       if (problems.length > 0) {
         differing += 1;
         if (report) {
-          console.error(`[warm-server-parity] ${label}: warm output differs from a fresh compile:`);
+          console.error(`[warm-server-parity] ${label}: warm result differs from a fresh compile:`);
           for (const problem of problems.slice(0, 20)) {
             console.error(`  - ${problem.split("\n").join("\n    ")}`);
           }
@@ -574,18 +747,85 @@ async function runScenario(scenario, { defines, work, report }) {
         if (!keepGoing) {
           return differing;
         }
-        // Continue from the fresh output so that one failure does not hide the next step.
-        rmSync(warmOut, { force: true, recursive: true });
-        cpSync(coldOut, warmOut, { recursive: true });
+        // Continue from the expected output so that one failure does not hide the next step.
+        writeTree(warmOut, fresh.tree ?? before);
       } else if (report) {
-        console.log(`[warm-server-parity] ${label}: same as a fresh compile`);
+        console.log(`[warm-server-parity] ${label}: ${fresh.status === 0 ? "same as" : "fails like"} a fresh compile`);
       }
-      rmSync(coldOut, { force: true, recursive: true });
     }
   } finally {
     stopServer(server);
   }
   return differing;
+}
+
+// One source tree and its long-lived output. With `hxml` the project is a
+// directory with its own `build.hxml`, relative paths and a Haxelib repository,
+// as a user has it; otherwise it compiles from the repository root.
+function createProject(scenario, name, dir) {
+  const fixture = scenario.fixture;
+  const skips = scenario.skip ?? [];
+  const src = join(dir, "src");
+  cpSync(fixture, src, { recursive: true, filter: (path) => !skips.includes(relative(fixture, path)) });
+  touchTree(src);
+  if (scenario.hxml) {
+    // The files that `haxelib newrepo` and `haxelib dev reflaxe.ruby ROOT`
+    // write, and a lix scope that hands `-lib` to Haxelib. Plain Haxe reads
+    // the repository and has no use for `.haxerc`.
+    const library = join(dir, ".haxelib", "reflaxe,ruby");
+    mkdirSync(library, { recursive: true });
+    writeFileSync(join(library, ".dev"), root);
+    const { version } = JSON.parse(readFileSync(join(root, ".haxerc"), "utf8"));
+    writeFileSync(join(dir, ".haxerc"), `${JSON.stringify({ version, resolveLibs: "haxelib" })}\n`);
+  }
+  return { name, dir, src, editor: sourceEditor(src), out: scenario.hxml ? join("out", "ruby") : "warm", lastTree: null };
+}
+
+const freshResults = new Map();
+
+// The reference result. Two steps with the same sources and the same options
+// have the same reference, for example after an edit is undone, so it is
+// compiled once. The negative control shares the references of its scenario:
+// its define changes nothing in a fresh compile.
+async function freshCompile(scenario, project, step, index, defines) {
+  const options = defines.filter((define) => define !== unsafePartialGenerationDefine);
+  const hash = createHash("sha256").update(JSON.stringify([Boolean(scenario.hxml), compileOptions(scenario, step, options)]));
+  for (const [path, content] of readTree(project.src)) {
+    hash.update(`\0${path}\0${content.length}\0`).update(content);
+  }
+  const key = hash.digest("hex");
+  const known = freshResults.get(key);
+  if (known) return { ...(await known), reused: true };
+  const running = (async () => {
+    const out = join(project.dir, `cold_${index}`);
+    const result = await compile(scenario, project, step, out, [], options);
+    if (result.status === 0) {
+      requireOutputRoot(`${scenario.name} ${index}: the fresh compile`, out, result);
+    }
+    const tree = readTree(out);
+    rmSync(out, { force: true, recursive: true });
+    return { ...result, tree };
+  })();
+  freshResults.set(key, running);
+  return running;
+}
+
+// A step that does not do what its label says proves nothing.
+function checkFreshCompile(label, step, project, fresh) {
+  const output = `${fresh.stdout}${fresh.stderr}`;
+  const wrong = (reason) => new Error(`${label}: ${reason}, so the step itself is wrong.\n${output}`);
+  if (step.expectError) {
+    if (fresh.status === 0 || !step.expectError.test(output)) throw wrong(`the fresh compile did not fail with ${step.expectError}`);
+    if (fresh.tree.size > 0) throw wrong("the fresh compile failed but wrote output");
+    return;
+  }
+  if (fresh.status !== 0) throw wrong("the fresh compile failed");
+  if (step.expectWarning && !step.expectWarning.test(output)) throw wrong(`the fresh compile did not print ${step.expectWarning}`);
+  const changed = project.lastTree == null || compareTrees(project.lastTree, fresh.tree, "").length > 0;
+  if (changed === Boolean(step.sameOutput)) {
+    throw wrong(changed ? "the generated output changed" : "the generated output is the same as after the last good step");
+  }
+  project.lastTree = fresh.tree;
 }
 
 // Stops the run when a compile that reported success left no output tree.
@@ -604,69 +844,134 @@ function describeServer(server) {
   return `server process ${server.pid} is running`;
 }
 
-async function compile(scenario, src, out, serverArgs, defines) {
+// What a compile depends on besides the sources and the output directory.
+function compileOptions(scenario, step, defines) {
+  return {
+    defines: [...(scenario.defines ?? []), ...(step.defines ?? []), ...defines],
+    classPaths: step.classPaths ?? ["src"],
+  };
+}
+
+function compileArgs(scenario, project, step, out, defines) {
+  const options = compileOptions(scenario, step, defines);
+  const path = (value) => (scenario.hxml ? relative(project.dir, value) : value);
+  return [
+    ["-D", `ruby_output=${path(out)}`],
+    ["-D", "reflaxe_runtime"],
+    ...options.defines.map((define) => ["-D", define]),
+    ...(scenario.hxml ? [["-lib", "reflaxe.ruby"]] : [["-cp", join(root, "src")]]),
+    ...options.classPaths.map((classPath) => ["-cp", path(join(project.dir, classPath))]),
+    ...(scenario.hxml
+      ? []
+      : [
+          ["-cp", reflaxeSrc],
+          ["--macro", "reflaxe.ruby.CompilerBootstrap.Start()"],
+          ["--macro", "reflaxe.ruby.CompilerInit.Start()"],
+        ]),
+    ["-main", "Main"],
+  ];
+}
+
+async function compile(scenario, project, step, out, serverArgs, defines, extraArgs = []) {
+  let args = compileArgs(scenario, project, step, out, defines);
+  if (scenario.hxml) {
+    const hxml = serverArgs.length > 0 ? "build.hxml" : "fresh.hxml";
+    writeFileSync(join(project.dir, hxml), args.map((pair) => `${pair.join(" ")}\n`).join(""));
+    args = [hxml];
+  }
+  const cwd = scenario.hxml ? project.dir : root;
   const started = Date.now();
-  const result = await spawnBounded("haxe", [
-    ...serverArgs,
-    "-D",
-    `ruby_output=${out}`,
-    "-D",
-    "reflaxe_runtime",
-    ...[...(scenario.defines ?? []), ...defines].flatMap((define) => ["-D", define]),
-    "-cp",
-    join(root, "src"),
-    "-cp",
-    src,
-    "-cp",
-    reflaxeSrc,
-    "--macro",
-    "reflaxe.ruby.CompilerBootstrap.Start()",
-    "--macro",
-    "reflaxe.ruby.CompilerInit.Start()",
-    "-main",
-    "Main",
-  ], { cwd: root });
-  return { ...result, ms: Date.now() - started };
+  const result = await spawnBounded("haxe", [...serverArgs, ...args.flat(), ...extraArgs], { cwd });
+  // Both compiles must print the same text. Only the paths of the output
+  // directory and of the source copy may differ.
+  let diagnostics = `${result.stderr}${result.stdout}`;
+  for (const [dir, name] of [[out, "<output>"], [project.dir, "<project>"]]) {
+    for (const spelling of [dir, relative(cwd, dir)]) {
+      if (spelling !== "") diagnostics = diagnostics.replaceAll(spelling, name);
+    }
+  }
+  return { ...result, diagnostics, ms: Date.now() - started };
+}
+
+// Sends the completion request of an editor. It must answer, and it must not
+// touch the output. The compile of the same step then shows that the request
+// left the server in a good state.
+async function displayProblems(scenario, project, step, request, warmOut, connect, defines) {
+  const file = join(project.src, request.file);
+  const contents = request.contents?.(readFileSync(file, "utf8")) ?? readFileSync(file, "utf8");
+  const at = contents.indexOf(request.after);
+  if (at < 0) throw new Error(`${request.file} does not contain ${request.after}; the display request is wrong.`);
+  const call = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: request.method ?? "display/completion",
+    params: { file, contents, offset: at + request.after.length, wasAutoTriggered: true },
+  };
+  const before = readStamps(warmOut);
+  const result = await compile(scenario, project, step, warmOut, connect, defines, ["--display", JSON.stringify(call)]);
+  const problems = [];
+  if (JSON.stringify(before) !== JSON.stringify(readStamps(warmOut))) {
+    problems.push(`the ${call.method} request in ${request.file} wrote or deleted output`);
+  }
+  if (!request.expect.test(result.stderr)) {
+    problems.push(`the ${call.method} request in ${request.file} did not answer with ${request.expect}:\n${result.stdout}${result.stderr}`.slice(0, 2000));
+  }
+  return problems;
+}
+
+function readStamps(dir) {
+  return [...readTree(dir).keys()].map((path) => [path, statSync(join(dir, path)).mtimeMs]);
 }
 
 // Byte comparison of two output trees. Returns one line for each difference.
-function compareTrees(warmOut, coldOut) {
-  const warm = readTree(warmOut);
-  const cold = readTree(coldOut);
+function compareTrees(warm, expected, expectedName) {
   const problems = [];
-  for (const path of [...new Set([...warm.keys(), ...cold.keys()])].sort()) {
-    if (!cold.has(path)) {
-      problems.push(`stale file: ${path} (a fresh compile does not write it)`);
-    } else if (!warm.has(path)) {
+  for (const path of [...new Set([...warm.keys(), ...expected.keys()])].sort()) {
+    if (!expected.has(path)) {
+      problems.push(`stale file: ${path} (not in ${expectedName})`);
+      continue;
+    }
+    if (!warm.has(path)) {
       problems.push(`missing file: ${path}`);
-    } else if (!warm.get(path).equals(cold.get(path))) {
-      problems.push(`different content: ${path}${firstDifference(warm.get(path), cold.get(path))}`);
+      continue;
+    }
+    const [warmBytes, expectedBytes] = [warm, expected].map((tree) => (path === "_GeneratedFiles.json" ? normalizedFileList(tree.get(path)) : tree.get(path)));
+    if (!warmBytes.equals(expectedBytes)) {
+      problems.push(`different content: ${path}${firstDifference(warmBytes, expectedBytes)}`);
     }
   }
   return problems;
 }
 
+// Relative path to bytes for each file. Empty when `dir` does not exist.
 function readTree(dir) {
   const files = new Map();
   const walk = (current) => {
-    for (const name of readdirSync(current).sort()) {
-      const path = join(current, name);
-      if (statSync(path).isDirectory()) {
+    for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) {
         walk(path);
       } else {
-        const rel = relative(dir, path);
-        files.set(rel, rel === "_GeneratedFiles.json" ? normalizedFileList(path) : readFileSync(path));
+        files.set(relative(dir, path), readFileSync(path));
       }
     }
   };
-  walk(dir);
+  if (existsSync(dir)) walk(dir);
   return files;
+}
+
+function writeTree(dir, tree) {
+  rmSync(dir, { force: true, recursive: true });
+  for (const [path, content] of tree) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
 }
 
 // Reflaxe counts builds of one output directory in `id`. The warm directory
 // lives across steps and the fresh one does not, so the counter differs.
-function normalizedFileList(path) {
-  const data = JSON.parse(readFileSync(path, "utf8"));
+function normalizedFileList(content) {
+  const data = JSON.parse(content.toString("utf8"));
   data.id = 0;
   data.filesGenerated = [...data.filesGenerated].sort();
   return Buffer.from(JSON.stringify(data, null, 2));
@@ -734,6 +1039,18 @@ function sourceEditor(src) {
     },
     remove(path) {
       rmSync(join(src, path));
+    },
+    // Adds a statement at the start of a function. The examples change for
+    // their own reasons, so an edit there names a function and no source line.
+    insertInto(path, functionName, statement) {
+      const before = readFileSync(join(src, path), "utf8");
+      const head = new RegExp(`\\bfunction\\s+${functionName}\\b[^{;]*\\{`).exec(before);
+      if (!head) {
+        throw new Error(`${path} has no function ${functionName}; name another function in the scenario.`);
+      }
+      const at = head.index + head[0].length;
+      writeFileSync(join(src, path), `${before.slice(0, at)}\n\t\t${statement}${before.slice(at)}`);
+      stamp(join(src, path));
     },
     replace(path, from, to) {
       const before = readFileSync(join(src, path), "utf8");
