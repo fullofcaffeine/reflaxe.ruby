@@ -35,10 +35,11 @@ The watcher is change-aware rather than a compile timer:
 4. Coalesce an edit burst for the configured debounce window.
 5. Rebuild each affected target once. A target is affected only when it reads
    the edited file (see [Which Targets an Edit Rebuilds](#which-targets-an-edit-rebuilds)).
-   A shared file that both targets read rebuilds both once.
+   A shared file that both targets read rebuilds both once, side by side.
 6. Print one line for each rebuild with its time and how it compiled, for
    example `[hxruby] rebuilt the server target in 812 ms (server)` or
    `(direct: <reason>)`.
+   Each target prints its compiler output and its line together, when it ends.
 7. Report a failed rebuild without terminating the watcher, so the next source
    edit can recover.
 
@@ -72,6 +73,29 @@ bundle exec rake hxruby:watch:all      # coordinated server + client targets
 ```
 
 Each standalone task compiles its target once before watching.
+
+## Compiler Output
+
+When both targets must build, they compile at the same time. This includes the
+initial builds of `hxruby:dev` and of the watch tasks. The watcher keeps the
+output of each compile until that compile ends, then prints it as one block:
+errors, warnings, hints and the result line. So the lines of the two targets do
+not mix, and the target that ends first is reported first. An error in one
+target does not stop the other one or hide its result. When an initial build
+fails, the command stops after both builds ended.
+
+Haxe itself prints errors and warnings only at the end of a compile. Only text
+that a macro prints during the compile comes later than in a one-shot build.
+The `Building <target>` line comes at the start, and before a direct compile
+that replaces the server the watcher says why.
+
+A failed rebuild prints the same `[hxruby] hint:` lines as the one-shot tasks,
+both through a compile server and in a direct compile (see
+[What the hints mean](agent-workflow.md#what-the-hints-mean)). The todoapp
+watcher prints them too.
+
+Ctrl-C and `SIGTERM` stop a running compile. Each compile has its own process
+group, so a launcher such as the lix shim leaves no compiler behind.
 
 ## Which Targets an Edit Rebuilds
 

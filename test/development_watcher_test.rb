@@ -8,6 +8,8 @@ require "rbconfig"
 require "shellwords"
 require "stringio"
 require "tmpdir"
+require "timeout"
+require "hxruby/compile_server"
 require "hxruby/development_watcher"
 
 class DevelopmentWatcherTest < Minitest::Test
@@ -158,6 +160,52 @@ class DevelopmentWatcherTest < Minitest::Test
 
     assert_match(/^\[hxruby\] rebuilt the server target in \d+ ms \(direct: the server said no\)$/, @out.string)
     assert_match(/^\[hxruby\] rebuilt the client target in \d+ ms \(direct\)$/, @out.string)
+  end
+
+  # Each callback waits until the other one runs, so a watcher that compiles
+  # one target after the other cannot finish this edit.
+  def test_two_targets_of_one_edit_compile_at_the_same_time
+    started = { server: Queue.new, client: Queue.new }
+    targets = { server: "build.hxml", client: "build-client.hxml" }.map do |name, hxml|
+      other = name == :server ? :client : :server
+      build_target(name, hxml) do
+        started[name] << true
+        Timeout.timeout(5) { started[other].pop }
+      end
+    end
+    watcher = watcher_for(targets)
+    watcher.prime!
+    assert_equal(%i[server client], edit_and_poll(watcher, "shared/Shared.hx", 1.0))
+    assert_equal(4, @out.string.scan(/rebuilt the (?:server|client) target/).length, @err.string)
+  end
+
+  # The client ends first and is reported first. The output of a target and its
+  # result line are one block.
+  def test_an_error_in_one_or_both_targets_reports_both_results_without_mixing
+    client_reported = nil
+    client = build_target(:client, "build-client.hxml") { compile_result(1, "client error 1\nclient error 2\n") }
+    server_status = 0
+    server = build_target(:server, "build.hxml") do
+      wait_until("the client report") { client_reported.call }
+      compile_result(server_status, "server text 1\nserver text 2")
+    end
+    @err = @out
+    watcher = watcher_for([server, client])
+    label = ->(hxml) { Pathname.new(File.join(@root, hxml)).relative_path_from(Pathname.new(Dir.pwd)).to_s }
+    client_failure = "client error 1\nclient error 2\n[hxruby:watch] client rebuild failed: haxe #{label.call('build-client.hxml')} failed with status 1\n"
+    client_reported = -> { @out.string.include?("client rebuild failed") }
+
+    # The first build raises, but only after the slower target ended.
+    error = assert_raises(HXRuby::DevelopmentWatcher::Error) { watcher.prime! }
+    assert_equal("haxe #{label.call('build-client.hxml')} failed with status 1", error.message)
+    assert_match(/#{Regexp.escape(client_failure)}server text 1\nserver text 2\n\[hxruby\] rebuilt the server target in \d+ ms \(direct: test\)\n\z/, @out.string)
+
+    server_status = 2
+    watcher.save_baseline(baseline_path)
+    watcher.prime!(baseline: baseline_path)
+    @out.truncate(0)
+    assert_equal(%i[server client], edit_and_poll(watcher, "shared/Shared.hx", 1.0))
+    assert(@out.string.end_with?("#{client_failure}server text 1\nserver text 2\n[hxruby:watch] server rebuild failed: haxe #{label.call('build.hxml')} failed with status 2\n"), @out.string)
   end
 
   def test_non_haxe_files_under_classpaths_do_not_trigger_rebuilds
@@ -380,11 +428,11 @@ class DevelopmentWatcherTest < Minitest::Test
     pid = Process.spawn(environment, RbConfig.ruby, rake, "hxruby:watch:all", chdir: @root, out: process_log, err: process_log)
 
     wait_until("initial server/client watcher builds") { log_lines(task_log).length >= 2 }
-    assert_equal(["build.hxml", "build-client.hxml"], build_files(task_log))
+    assert_equal(["build-client.hxml", "build.hxml"], build_files(task_log).sort)
     # Each watcher compile asks Haxe for its dependency dump, in a directory of
     # its own session and target.
-    assert_match(%r{\Abuild\.hxml -D dump-dependencies -D dump_path=\S+/tmp/hxruby/deps/\w+/server\z}, log_lines(task_log)[0])
-    assert_match(%r{\Abuild-client\.hxml -D dump-dependencies -D dump_path=\S+/deps/\w+/client\z}, log_lines(task_log)[1])
+    assert_match(%r{\Abuild\.hxml -D dump-dependencies -D dump_path=\S+/tmp/hxruby/deps/\w+/server\z}, log_lines(task_log).max)
+    assert_match(%r{\Abuild-client\.hxml -D dump-dependencies -D dump_path=\S+/deps/\w+/client\z}, log_lines(task_log).min)
     sleep 0.2
     assert_equal(2, log_lines(task_log).length, "unchanged polling unexpectedly recompiled")
 
@@ -446,22 +494,22 @@ class DevelopmentWatcherTest < Minitest::Test
 
     stdout, stderr, status = Open3.capture3(environment, RbConfig.ruby, rake, "hxruby:dev", chdir: @root)
     assert(status.success?, "hxruby:dev failed:\n#{stdout}\n#{stderr}")
-    assert_equal(["build.hxml", "build-client.hxml"], build_files(task_log))
+    assert_equal(["build-client.hxml", "build.hxml"], build_files(task_log).sort)
     assert(log_lines(task_log).all? { |line| line.include?("-D dump-dependencies") }, "the initial builds must write the dumps that the child watcher reads")
     assert_includes(stdout, "HXRUBY_WATCH_SKIP_INITIAL=1")
     assert_includes(stdout, "hxruby:watch:all")
   end
 
-  # The runner builds the server, then the client, then starts the child
-  # watcher. The fake compiler saves an edit during the client build: the
-  # server build is done and the child has not started, so only the runner's
-  # snapshot can show the edit. The fake Rails server waits for the rebuild.
+  # The runner builds both targets, then starts the child watcher. The fake
+  # compiler saves an edit during the client build: the child has not started,
+  # so only the runner's snapshot can show the edit. The fake Rails server waits for the rebuild.
   def test_hxruby_dev_rebuilds_an_edit_saved_before_the_child_watcher_starts
     log, stdout, stderr, status = run_dev_with_client_build_hook(<<~RUBY)
       File.write("server_src/ServerMain.hx", "class ServerMain { static var savedInTheWindow = true; }")
     RUBY
     assert(status.success?, "hxruby:dev failed:\n#{stdout}\n#{stderr}")
-    assert_equal(%w[build.hxml build-client.hxml build.hxml], log, "#{stdout}\n#{stderr}")
+    assert_equal(%w[build-client.hxml build.hxml], log.first(2).sort, "#{stdout}\n#{stderr}")
+    assert_equal(%w[build.hxml], log.drop(2), "#{stdout}\n#{stderr}")
   end
 
   def test_hxruby_dev_builds_again_when_its_baseline_is_lost
@@ -469,10 +517,94 @@ class DevelopmentWatcherTest < Minitest::Test
       File.delete(*Dir.glob("tmp/hxruby/deps/*/baseline.json"))
     RUBY
     assert(status.success?, "hxruby:dev failed:\n#{stdout}\n#{stderr}")
-    assert_equal(%w[build.hxml build-client.hxml] * 2, log, "#{stdout}\n#{stderr}")
+    assert_equal(%w[build-client.hxml build.hxml] * 2, log.each_slice(2).flat_map(&:sort), "#{stdout}\n#{stderr}")
+  end
+
+  # Without a compile server both targets are direct. Their output still comes
+  # as one block for each target, with the hint after the compiler errors. The
+  # output is larger than a pipe holds.
+  def test_direct_rebuilds_print_whole_blocks_with_hints
+    log = run_fake_watcher(<<~RUBY) { |text| text.include?("server rebuild failed") && text.include?("client rebuild failed") }
+      name = ARGV.first == "build.hxml" ? "server" : "client"
+      if File.exist?("broken")
+        2000.times { |index| warn "\#{name} line \#{index} \#{'x' * 60}" }
+        warn "src/\#{name}.hx:4: characters 3-9 : Class<routes.Routes> has no field missingPath"
+        exit 1
+      end
+      warn "\#{name}.hx:1: Warning : careful"
+    RUBY
+    %w[server client].each do |name|
+      lines = log.lines(chomp: true)
+      assert_includes(lines, "#{name}.hx:1: Warning : careful", "a warning of a successful build must be printed")
+      first = lines.index("#{name} line 0 #{'x' * 60}")
+      block = lines[first, 2003]
+      assert(block.first(2000).all? { |line| line.start_with?("#{name} line ") }, "the output of the targets is mixed")
+      assert_match(/\Asrc\/#{name}\.hx:4: .*missingPath\z/, block[2000])
+      assert_match(/\A\[hxruby\] hint: src\/#{name}\.hx:4: `missingPath` is not a route helper\./, block[2001])
+      assert_match(/\A\[hxruby:watch\] #{name} rebuild failed: haxe build(-client)?\.hxml failed with status 1\z/, block[2002])
+    end
+  end
+
+  # The fake compiler starts a child, as the lix shim does. A signal that only
+  # the watcher gets must end both compiles and their children.
+  def test_a_stop_during_a_compile_leaves_no_compile_running
+    %w[INT TERM].each do |signal|
+      FileUtils.rm_f([File.join(@root, "pids"), File.join(@root, "broken")])
+      log = run_fake_watcher(<<~RUBY, signal: signal) { log_lines(File.join(@root, "pids")).length == 4 }
+        if File.exist?("broken")
+          child = Process.spawn("sleep", "60")
+          File.open("pids", "a") { |file| file.puts(Process.pid, child) }
+          sleep 60
+        end
+      RUBY
+      pids = log_lines(File.join(@root, "pids")).map(&:to_i)
+      wait_until("the compiles to end after #{signal}") { pids.none? { |pid| process_running?(pid) } }
+      refute_match(/rebuild failed/, log)
+    end
   end
 
   private
+
+  def compile_result(status, err)
+    HXRuby::CompileServer::Result.new(mode: :direct, reason: "test", status: status, elapsed_ms: 1, out: "", err: err)
+  end
+
+  # Runs `hxruby:watch:all` with a fake compiler, creates the file `broken` and
+  # edits the shared module, then stops the watcher when the block is true for
+  # its log. Returns the log.
+  def run_fake_watcher(script, signal: "TERM")
+    log = File.join(@root, "watcher.log")
+    write("Rakefile", "require \"hxruby/tasks\"\n")
+    write("fake-bin/haxe", "#!/usr/bin/env ruby\n#{script}")
+    write("build.hxml", "-cp server_src\nshared.hxml\n-main ServerMain\n")
+    FileUtils.chmod(0o755, File.join(@root, "fake-bin", "haxe"))
+    environment = {
+      "HXRUBY_NO_SERVER" => "1",
+      "PATH" => [File.join(@root, "fake-bin"), ENV.fetch("PATH", nil)].compact.join(File::PATH_SEPARATOR),
+      "RUBYLIB" => [LIB_ROOT, ENV.fetch("RUBYLIB", nil)].compact.join(File::PATH_SEPARATOR),
+    }
+    pid = Process.spawn(environment, RbConfig.ruby, Gem.bin_path("rake", "rake"), "hxruby:watch:all", chdir: @root, out: log, err: %i[child out])
+    wait_until("the first builds", timeout: 60) { File.read(log).include?("Watching server, client") }
+    write("broken", "")
+    write("shared/Shared.hx", "class Shared { static var signal = \"#{signal}\"; }\n")
+    wait_until("the fake compiles", timeout: 60) { yield(File.read(log)) }
+    Process.kill(signal, pid)
+    Timeout.timeout(30) { Process.wait(pid) }
+    pid = nil
+    File.read(log)
+  ensure
+    if pid
+      Process.kill("KILL", pid)
+      Process.wait(pid)
+    end
+  end
+
+  def process_running?(pid)
+    Process.kill(0, pid)
+    !`ps -o stat= -p #{pid}`.strip.start_with?("Z")
+  rescue Errno::ESRCH
+    false
+  end
 
   # Runs `hxruby:dev` with a fake compiler that runs `hook` once, during the
   # first client build, and a fake Rails server that exits after one more

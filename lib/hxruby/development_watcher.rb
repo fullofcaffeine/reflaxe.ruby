@@ -18,6 +18,13 @@ module HXRuby
   # callback may return an object with `label` (for example `server` or
   # `direct: <reason>`), which the rebuild line then shows.
   #
+  # The targets of one build or edit compile side by side, each in a thread.
+  # The main thread reports them one at a time, in the order in which they
+  # end. So that their output does not mix, a callback can return its output:
+  # an object with `print_output(out, err)`, `success?` and `status`, such as
+  # `HXRuby::CompileServer::Result`. A callback can also raise to report a
+  # failure.
+  #
   # Which targets an edit affects. A generated app's server and client builds
   # share the `src` classpath, so classpaths alone would rebuild both for every
   # edit. A target with a `dependency_dump` directory compiles with
@@ -271,10 +278,17 @@ module HXRuby
       else
         @out.puts("[hxruby:watch] No usable source snapshot from the runner; building every target.") if baseline
         @targets.each { |target| @snapshots[target.name] = snapshot(target.paths) }
-        compile_targets(@targets, fail_fast: true)
+        build
       end
       @primed = true
       self
+    end
+
+    # Builds every target once and reports each one. Raises the first failure,
+    # but only after the other targets ended. `verb` is for the build line.
+    def build(verb: "rebuilt")
+      failure = compile_targets(@targets, verb: verb)
+      raise failure if failure
     end
 
     # Writes the current snapshot of every target to `path` for the watcher
@@ -317,7 +331,7 @@ module HXRuby
       unless skipped.empty?
         @out.puts("[hxruby:watch] #{skipped.map(&:name).join(', ')} #{skipped.length == 1 ? 'does' : 'do'} not read the changed files; not rebuilt.")
       end
-      compile_targets(targets, fail_fast: false)
+      compile_targets(targets)
       targets.map(&:name)
     end
 
@@ -360,24 +374,51 @@ module HXRuby
 
     # Prints one line per rebuild with the elapsed time and how it compiled:
     # `[hxruby] rebuilt the server target in 812 ms (server)` or
-    # `(direct: <reason>)`.
-    def compile_targets(targets, fail_fast:)
+    # `(direct: <reason>)`. Returns the first failure in target order, or nil.
+    def compile_targets(targets, verb: "rebuilt")
+      finished = Queue.new
       targets.each do |target|
         @out.puts("[hxruby:watch] Building #{target.name} (#{display_path(target.hxml)})...")
-        started = @clock.call
         self.class.reset_dependency_dump(target.dependency_dump) if target.dependency_dump
-        succeeded = false
-        result = target.compile.call
-        succeeded = true
-        label = result.respond_to?(:label) ? result.label : "direct"
-        @out.puts("[hxruby] rebuilt the #{target.name} target in #{((@clock.call - started) * 1000).round} ms (#{label})")
-      rescue StandardError => error
-        raise if fail_fast
-
-        @err.puts("[hxruby:watch] #{target.name} rebuild failed: #{error.message}")
-      ensure
-        record_dependencies(target, succeeded)
       end
+      threads = targets.map { |target| Thread.new { finished << [target, *compile_target(target)] } }
+      failures = targets.to_h { |target| [target, nil] }
+      targets.length.times do
+        target, result, error, elapsed = finished.pop
+        failures[target] = report(target, result, error, elapsed, verb)
+      end
+      failures.values.compact.first
+    ensure
+      # Ctrl-C and SIGTERM arrive in this thread. A stopped compile thread
+      # stops its own Haxe process.
+      threads&.each(&:kill)&.each(&:join)
+    end
+
+    # Runs in a thread, so it must not print. It returns every error, because
+    # an error that ends the thread would leave `compile_targets` waiting.
+    def compile_target(target)
+      started = @clock.call
+      result = target.compile.call
+      [result, nil, @clock.call - started]
+    rescue Exception => error
+      [nil, error, nil]
+    end
+
+    def report(target, result, error, elapsed, verb)
+      result.print_output(@out, @err) if result.respond_to?(:print_output)
+      if error.nil? && result.respond_to?(:success?) && !result.success?
+        error = Error.new("haxe #{display_path(target.hxml)} failed with status #{result.status}")
+      end
+      raise error unless error.nil? || error.is_a?(StandardError)
+
+      record_dependencies(target, error.nil?)
+      if error
+        @err.puts("[hxruby:watch] #{target.name} rebuild failed: #{error.message}")
+      else
+        label = result.respond_to?(:label) ? result.label : "direct"
+        @out.puts("[hxruby] #{verb} the #{target.name} target in #{(elapsed * 1000).round} ms (#{label})")
+      end
+      error
     end
 
     # A successful compile adds the files of its dump to the target's set. A

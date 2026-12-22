@@ -6,9 +6,11 @@ require "json"
 require "rbconfig"
 require "securerandom"
 require "socket"
+require "tempfile"
 require "timeout"
 
 require_relative "development_watcher"
+require_relative "diagnostic_hints"
 require_relative "haxe_libraries"
 
 module HXRuby
@@ -47,6 +49,10 @@ module HXRuby
   #   the second in which a compile read it looks unchanged, so the server
   #   would keep the older text. `compile` names such files to the server first.
   # - `HXRUBY_NO_SERVER=1` keeps every compile direct.
+  # - The output of a compile is kept until the compile ends, then printed as
+  #   one block, so that the output of two targets does not mix. Haxe itself
+  #   prints its errors and warnings only at the end of a compile. The line
+  #   that says why the server was not used is printed before the direct compile.
   #
   # State lives in files, not in this object, so that the Node-owned todoapp
   # watcher can use the same implementation through the command line at the end
@@ -54,13 +60,24 @@ module HXRuby
   class CompileServer
     # The outcome of one compile. `mode` is `:server` or `:direct`; `reason`
     # says why a compile was direct. `label` is the text for the rebuild line.
-    Result = Struct.new(:mode, :reason, :status, :elapsed_ms, keyword_init: true) do
+    # `out` and `err` hold what the compile printed. After a failure, `err` ends
+    # with the hints for known errors (HXRuby::DiagnosticHints).
+    Result = Struct.new(:mode, :reason, :status, :elapsed_ms, :out, :err, keyword_init: true) do
       def success?
         status.zero?
       end
 
       def label
         mode == :server ? "server" : ["direct", reason].compact.join(": ")
+      end
+
+      def print_output(stdout, stderr)
+        [[stdout, out], [stderr, err]].each do |stream, text|
+          next if text.to_s.empty?
+
+          stream.write(text.end_with?("\n") ? text : "#{text}\n")
+          stream.flush
+        end
       end
 
       def to_h
@@ -195,28 +212,32 @@ module HXRuby
     end
 
     # Compiles the target once: through the server when it is healthy and its
-    # digest still matches, directly otherwise. Compiler output goes to the
-    # inherited standard streams in both modes.
-    def compile
+    # digest still matches, directly otherwise. `direct_reason` asks for a
+    # direct compile and says why. The compiler output is printed at the end;
+    # with `print: false` the caller prints it (`Result#print_output`).
+    def compile(direct_reason: nil, print: true)
       started = clock
-      reason = disabled_reason || gave_up_reason
-      return finish(:direct, reason, run_direct, started) if reason
+      reason = direct_reason || disabled_reason || gave_up_reason
+      return finish(:direct, reason, run_direct, started, print) if reason
 
       state = read_state
       reason = unusable_reason(state)
       reason = "the compile server could not reload quick edits" unless reason || reload_quick_edits(state)
       if reason.nil?
         served_from = Time.now.to_f
-        status = run(server_command(state) + state.fetch("resolved_args"), env: server_env(state), timeout: timeout_setting("HXRUBY_SERVER_COMPILE_TIMEOUT", DEFAULT_COMPILE_TIMEOUT))
+        outcome = run(server_command(state) + state.fetch("resolved_args"), env: server_env(state), timeout: timeout_setting("HXRUBY_SERVER_COMPILE_TIMEOUT", DEFAULT_COMPILE_TIMEOUT))
+        status = outcome.first
         # A compile error and a dead server both end with a failure status. The
         # probe tells them apart: a server that still answers reported an error
         # in the user's code, and a direct compile would only repeat it.
         if status&.zero? || (status && probe(state))
           reset_failures
           record_served_compile(state, served_from)
-          return finish(:server, nil, status, started)
+          return finish(:server, nil, outcome, started, print)
         end
 
+        # What the server said before it failed. The direct compile comes next.
+        Result.new(out: outcome[1], err: outcome[2]).print_output(@out, @err)
         reason = status ? "the compile server stopped during the compile" : "the compile server did not finish in time"
       end
 
@@ -234,9 +255,9 @@ module HXRuby
       restart = !starting && !gave_up?
       @err.puts("[hxruby] Compile server unavailable for the #{@name} target (#{reason}); compiling directly#{restart ? ' and restarting it in the background' : ''}.")
       gave_up_reason unless restart || starting
-      status = run_direct
+      outcome = run_direct
       restart_in_background if restart
-      finish(:direct, reason, status, started)
+      finish(:direct, reason, outcome, started, print)
     end
 
     # Kills the server's process group and marks this session stopped, so that
@@ -267,8 +288,22 @@ module HXRuby
 
     private
 
-    def finish(mode, reason, status, started)
-      Result.new(mode: mode, reason: reason, status: status || 1, elapsed_ms: ((clock - started) * 1000).round)
+    def finish(mode, reason, outcome, started, print)
+      status, out, err = outcome
+      result = Result.new(
+        mode: mode, reason: reason, status: status, elapsed_ms: ((clock - started) * 1000).round,
+        out: out, err: status.zero? ? err : with_hints(err)
+      )
+      result.print_output(@out, @err) if print
+      result
+    end
+
+    def with_hints(err)
+      hints = DiagnosticHints.messages(err.scrub, root: @root)
+      hints.empty? ? err : [err.chomp, *hints.map { |hint| "[hxruby] #{hint}" }, ""].join("\n")
+    rescue StandardError
+      # A hint is an addition to the compiler output and must not replace it.
+      err
     end
 
     def clock
@@ -779,44 +814,50 @@ module HXRuby
     def run_direct
       run([direct_haxe, *@args], env: process_env, timeout: nil)
     rescue Errno::ENOENT
-      @err.puts("[hxruby] #{direct_haxe} is not on PATH.")
-      127
+      [127, "", "[hxruby] #{direct_haxe} is not on PATH.\n"]
     end
 
-    # Runs with inherited standard streams. Returns the exit status, or nil
-    # when the deadline stopped the process.
+    # Runs `command` and returns its exit status, standard output and error
+    # output. The status is nil when the deadline stopped it. The output goes
+    # to files: a full pipe cannot block the compiler, and a process that the
+    # compiler left behind cannot keep a reader waiting.
     def run(command, env:, timeout:)
-      pid = Process.spawn(env, *command, chdir: @root, unsetenv_others: true)
-      wait(pid, timeout)
+      Tempfile.create("hxruby-out") do |out|
+        Tempfile.create("hxruby-err") do |err|
+          status = wait_for(timeout) do
+            Process.spawn(env, *command, chdir: @root, pgroup: true, in: File::NULL, out: out, err: err, unsetenv_others: true)
+          end
+          [status, *[out, err].map { |file| File.read(file.path, encoding: Encoding::UTF_8) }]
+        end
+      end
     end
 
+    # A short helper command: its status (nil after a problem) and its output.
     def capture(command, env: process_env, timeout: 30)
-      reader, writer = IO.pipe
-      pid = Process.spawn(env, *command, chdir: @root, in: File::NULL, out: writer, err: writer, unsetenv_others: true)
-      writer.close
-      output = Thread.new { reader.read }
-      output.report_on_exception = false
-      status = wait(pid, timeout)
-      # After a timeout a grandchild can still hold the pipe open; do not wait for it.
-      [status, status.nil? ? "" : output.value.to_s]
+      status, out, err = run(command, env: env, timeout: timeout)
+      [status, status.nil? ? "" : out + err]
     rescue SystemCallError, IOError
       [nil, ""]
-    ensure
-      writer.close if writer && !writer.closed?
-      reader.close if reader && !reader.closed?
     end
 
-    def wait(pid, timeout)
-      _, status = timeout ? Timeout.timeout(timeout) { Process.wait2(pid) } : Process.wait2(pid)
+    # Waits for the process that the block starts. Its process group is killed
+    # after the deadline, and also when this thread is stopped: Ctrl-C does not
+    # reach that group, and a stopped watcher must leave no compile running.
+    def wait_for(timeout)
+      pid = yield
+      _, status = Timeout.timeout(timeout) { Process.wait2(pid) }
       status.exitstatus || 1
     rescue Timeout::Error
-      begin
-        Process.kill("KILL", pid)
-        Process.wait(pid)
-      rescue SystemCallError
-        nil
-      end
       nil
+    ensure
+      if pid && status.nil?
+        signal_group("KILL", pid)
+        begin
+          Process.wait(pid)
+        rescue SystemCallError
+          nil
+        end
+      end
     end
 
     # Command line for callers that are not Ruby (the repository's Node-owned
