@@ -21,7 +21,8 @@
 //   test/fixtures/ruby_interop/structure_keys);
 // - Haxe code that takes a structure reads the values of a Struct, a
 //   Data, an object with singleton accessors, or another Ruby object, and never runs a method that it
-//   did not call (haxe_ruby-jlqg.95,
+//   did not call; a camel-case field is the snake-case member of that object
+//   for each read and write (haxe_ruby-jlqg.95, haxe_ruby-jlqg.96,
 //   test/fixtures/ruby_interop/structure_objects).
 
 const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");

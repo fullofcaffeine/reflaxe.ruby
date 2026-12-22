@@ -85,5 +85,22 @@ raise "an action was not a method value: #{actions.inspect}" unless actions.size
 raise "a reflective read destroyed the record" unless Todo.unscoped.exists?(urgent.id) && !urgent.destroyed?
 raise "a reflective read saved the record" unless urgent.has_changes_to_save?
 
+# Camel-case fields of a structure are the snake-case members of the model
+# (haxe_ruby-jlqg.96). The database shows that no write is lost.
+moved = Todo.create!(title: "moved", external_id: "moved-1", user_id: owner.id, priority: "high")
+raise "camel-case read gave #{StructureReads.owner(moved)}" unless StructureReads.owner(moved) == [owner.id, "moved-1"]
+raise "untyped camel-case read gave #{StructureReads.any_owner(moved).inspect}" unless StructureReads.any_owner(moved) == owner.id
+raise "camel-case call gave the wrong weight" unless StructureReads.call_weight(moved) == 3
+StructureReads.move_owner(moved, reader.id)
+raise "Rails sees no change: #{moved.changes}" unless moved.changes.keys.sort == %w[external_id user_id]
+moved.save!
+stored = Todo.connection.select_rows("SELECT user_id, external_id FROM todos WHERE id = #{moved.id}")
+raise "camel-case write stored #{stored}" unless stored == [[reader.id, "moved-1-moved"]]
+raise "the association did not follow the write" unless moved.user == reader
+raise "postfix step gave the wrong value" unless StructureReads.step_owner(moved) == reader.id
+raise "stepped to #{moved.user_id}" unless moved.user_id == reader.id + 1
+raise "a write left a stray variable" if moved.instance_variables.any? { |name| name.match?(/[A-Z]/) }
+raise "a named action ran" unless StructureReads.named_actions(moved).all?(Method) && moved.has_changes_to_save?
+
 # The ABI must not expose its Ruby implementation mixin as a Haxe superclass.
 puts(Haxe::Ds::StringMap.superclass == Object && Haxe::Ds::IntMap.superclass == Object)

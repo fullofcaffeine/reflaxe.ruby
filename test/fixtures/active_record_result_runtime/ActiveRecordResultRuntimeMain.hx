@@ -21,6 +21,21 @@ typedef AnyAction = {
 	var destroy:Dynamic;
 }
 
+/** Columns, an enum column, and a model method under their Haxe names. **/
+typedef Owned = {
+	var userId:Int;
+	var externalId:String;
+}
+
+typedef AnyOwner = {
+	var userId:Dynamic;
+}
+
+typedef NamedMembers = {
+	var clearChangesInformation:Void->Void;
+	function priorityWeight():Int;
+}
+
 /**
 	Reads the fields of a model that arrives as a structure (haxe_ruby-jlqg.95).
 
@@ -53,6 +68,43 @@ class StructureReads {
 		return record.title;
 	}
 
+	/** A camel-case field is the snake-case column of the record (haxe_ruby-jlqg.96). **/
+	public static function owner(record:Owned):Array<Dynamic> {
+		return [record.userId, record.externalId];
+	}
+
+	public static function moveOwner(record:Owned, userId:Int):Void {
+		record.userId = userId;
+		record.externalId += "-moved";
+	}
+
+	/** Two steps up and one down through three kinds of write. **/
+	public static function stepOwner(record:Owned):Int {
+		var before = record.userId++;
+		record.userId += 1;
+		(record : Dynamic).userId = record.userId - 1;
+		return before;
+	}
+
+	public static function anyOwner(record:AnyOwner):Dynamic {
+		return record.userId;
+	}
+
+	public static function callWeight(record:NamedMembers):Int {
+		return record.priorityWeight();
+	}
+
+	/** Actions under their Haxe names: found, and not run. **/
+	public static function namedActions(record:NamedMembers):Array<Dynamic> {
+		return [
+			record.clearChangesInformation,
+			(record : Dynamic)
+			.clearChangesInformation,
+			Reflect.field(record, "clearChangesInformation"),
+			Reflect.getProperty(record, "clearChangesInformation")
+		];
+	}
+
 	/** Each of these finds an action by name, and none of them runs it. **/
 	public static function actions(record:AnyAction):Array<Dynamic> {
 		return [
@@ -78,6 +130,9 @@ class ActiveRecordResultRuntimeMain {
 		// A typed model is accepted where only its title is named.
 		var first = Todo.where({status: "open"}).toArray()[0];
 		Sys.println(StructureReads.title(first) == "alpha");
+		// The structure and the typed model agree on a camel-case column.
+		StructureReads.moveOwner(first, 2);
+		Sys.println(first.userId == 2 && StructureReads.anyOwner(first) == 2 && first.externalId == "alpha-1-moved");
 
 		var sourceEvaluations = 0;
 		var openTodos = function() {

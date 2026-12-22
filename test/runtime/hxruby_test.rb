@@ -258,6 +258,32 @@ class TestRubyRecord
   end
 end
 
+# A Ruby object with snake-case members, the way Ruby and Rails name them.
+class TestSnakeRecord
+  attr_accessor :user_id
+  attr_reader :read_only, :unset_reader, :deleted
+
+  def initialize
+    @user_id = 1
+    @read_only = "set in Ruby"
+  end
+
+  def full_name = "Ada Lovelace"
+
+  def greet_with(word) = "#{word} Ada"
+
+  def delete_all
+    @deleted = true
+  end
+
+  # `Reflect.getProperty` must not find this accessor by the name `userId`.
+  def get_user_id = raise("a reflective read ran a method")
+
+  private
+
+  attr_writer :secret_code
+end
+
 class TestReflectStatics
   def self.answer
     42
@@ -1011,6 +1037,144 @@ class HXRubyRuntimeTest < Minitest::Test
     assert HXRuby.reflect_has_field(record, "destroy")
     HXRuby.reflect_copy(record)
     assert_nil record.destroyed
+  end
+
+  def test_a_camel_case_field_is_the_snake_case_member_of_a_ruby_object
+    open_record = Object.new.tap do |object|
+      value = 1
+      object.define_singleton_method(:user_id) { value }
+      object.define_singleton_method(:user_id=) { |other| value = other }
+    end
+    [TestSnakeRecord.new, Struct.new(:user_id).new(1), open_record].each do |record|
+      %i[value_field attribute_field].each { |reader| assert_equal 1, HXRuby.public_send(reader, record, "userId") }
+      assert HXRuby.reflect_has_field(record, "userId")
+      assert_equal 5, HXRuby.set_field(record, "userId", 5)
+      assert_equal 5, record.user_id
+      HXRuby.set_field(record, "userId", HXRuby.value_field(record, "userId") + 1)
+      assert_equal 6, record.user_id
+      refute_includes record.instance_variables, :@userId
+    end
+  end
+
+  def test_reflection_finds_the_snake_case_member_and_never_runs_it
+    record = TestSnakeRecord.new
+
+    assert_equal 1, HXRuby.reflect_field(record, "userId")
+    assert_equal 1, HXRuby.reflect_get_property(record, "userId")
+    assert_equal "Ada Lovelace", HXRuby.value_field(record, "fullName")
+    assert_equal "Hi Ada", HXRuby.reflect_field(record, "greetWith").call("Hi")
+    %i[reflect_field reflect_get_property attribute_field].each do |reader|
+      %w[fullName deleteAll].each { |field| assert_instance_of Method, HXRuby.public_send(reader, record, field) }
+      assert_nil HXRuby.public_send(reader, record, "toString")
+    end
+    assert HXRuby.reflect_has_field(record, "deleteAll")
+    refute HXRuby.reflect_has_field(record, "toString")
+    HXRuby.reflect_copy(record)
+    assert_nil record.deleted
+    # A method that every Ruby object has is no field, in either spelling.
+    assert_nil HXRuby.value_field(record, "objectId")
+    # A listed name is a name that Ruby has.
+    assert_includes HXRuby.reflect_fields(record), "user_id"
+    refute_includes HXRuby.reflect_fields(record), "userId"
+
+  end
+
+  # The name of a reflective write can come from input. An application that
+  # refuses `is_admin` must stay protected when the input says `isAdmin`.
+  def test_a_reflective_write_never_reaches_the_snake_case_member
+    record = TestSnakeRecord.new
+
+    HXRuby.reflect_set_field(record, "userId", 7)
+    HXRuby.reflect_set_property(record, "userId", 8)
+    assert_equal 1, record.user_id
+    assert HXRuby.reflect_delete_field(record, "userId")
+    refute HXRuby.reflect_delete_field(record, "userId")
+    assert_equal 1, record.user_id
+  end
+
+  def test_the_exact_member_wins_over_the_snake_case_member
+    record = Struct.new(:userId, :user_id).new("exact", "snake")
+    assert_equal "exact", HXRuby.value_field(record, "userId")
+    HXRuby.set_field(record, "userId", "written")
+    assert_equal %w[written snake], record.to_a
+
+    # An exact reader, or an exact instance variable, is a member too.
+    exact_reader = Class.new do
+      attr_reader :userId
+      attr_accessor :user_id
+    end.new
+    exact_reader.user_id = "snake"
+    refute HXRuby.reflect_delete_field(exact_reader, "userId")
+    HXRuby.set_field(exact_reader, "userId", "written")
+    assert_equal %w[written snake], [exact_reader.userId, exact_reader.user_id]
+    exact_variable = TestSnakeRecord.new
+    exact_variable.instance_variable_set(:@userId, "exact")
+    HXRuby.set_field(exact_variable, "userId", "written")
+    assert_equal ["written", 1], [HXRuby.value_field(exact_variable, "userId"), exact_variable.user_id]
+  end
+
+  # Without a public writer a snake-case member behaves as an exact one does:
+  # the value goes into its instance variable, and reads give it back.
+  def test_a_camel_case_write_without_a_writer
+    record = TestSnakeRecord.new
+    HXRuby.set_field(record, "readOnly", "written")
+    HXRuby.set_field(record, "unsetReader", "stored")
+    assert_equal %w[written stored], [record.read_only, record.unset_reader]
+
+    HXRuby.set_field(record, "secretCode", 1)
+    HXRuby.set_field(record, "noSuchMember", 2)
+    assert_equal [1, 2], [HXRuby.value_field(record, "secretCode"), HXRuby.value_field(record, "noSuchMember")]
+    refute_includes record.instance_variables, :@no_such_member
+
+    assert_raises(FrozenError) { HXRuby.set_field(TestSnakeRecord.new.freeze, "userId", 2) }
+    assert_raises(FrozenError) { HXRuby.set_field(Struct.new(:user_id).new(1).freeze, "userId", 2) }
+    data = Data.define(:user_id).new(user_id: 1)
+    assert_raises(FrozenError) { HXRuby.set_field(data, "userId", 2) }
+    assert_equal 1, HXRuby.value_field(data, "userId")
+    assert_equal 1, HXRuby.attribute_field(data, "userId")
+  end
+
+  # `_id` and `id` are two names here: Haxe code marks foreign objects with
+  # underscore names (`__id`), and a marker must not overwrite an attribute.
+  def test_a_name_with_an_edge_underscore_has_no_other_spelling
+    record = Struct.new(:id, :user_id).new(1, 2)
+    %w[_id __id id_ _userId userId_].each do |field|
+      assert_nil HXRuby.value_field(record, field), field
+      HXRuby.reflect_set_field(record, field, "marker")
+      assert_equal "marker", HXRuby.reflect_field(record, field), field
+    end
+    assert_equal [1, 2], record.to_a
+  end
+
+  def test_only_other_ruby_objects_have_the_snake_case_spelling
+    hash = {"user_id" => 1}
+    assert_nil HXRuby.value_field(hash, "userId")
+    HXRuby.set_field(hash, "userId", 2)
+    assert_equal({"user_id" => 1, "userId" => 2}, hash)
+    # Haxe gives these values their own members.
+    refute HXRuby.reflect_has_field([], "deleteAt")
+    refute HXRuby.reflect_has_field("text", "eachChar")
+    box = TestReflectBox.new("typed")
+    HXRuby.reflect_set_field(box, "addedLater", 1)
+    assert_equal 1, box.instance_variable_get(:@added_later)
+  end
+
+  def test_the_table_of_converted_names_is_bounded_and_safe_to_share
+    record = TestSnakeRecord.new
+    limit = HXRuby::RUBY_METHOD_NAME_LIMIT
+    (limit * 2 + 3).times { |index| HXRuby.reflect_field(record, "dataName#{index}") }
+    names = HXRuby.instance_variable_get(:@ruby_method_names)
+    assert_operator names.size, :<=, limit
+    assert_predicate names, :frozen?
+    # The caller can change its own String later.
+    field = +"userId"
+    assert_equal "user_id", HXRuby.reflect_ruby_method_name(field)
+    field << "s"
+    assert_equal "user_ids", HXRuby.reflect_ruby_method_name(field)
+    results = 8.times.map do
+      Thread.new { 300.times.all? { |index| HXRuby.reflect_ruby_method_name("sharedName#{index}") == "shared_name#{index}" } }
+    end
+    assert results.all?(&:value)
   end
 
   def test_reflect_fields_of_a_compiled_instance_lists_only_variables
