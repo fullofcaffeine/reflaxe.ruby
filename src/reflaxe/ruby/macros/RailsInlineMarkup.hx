@@ -1475,7 +1475,7 @@ private class RailsMarkupParser {
 				if (component != null) {
 					var locals = requireAttrValue(attrs, "locals", pos);
 					rejectAttrs(name, attrsExcept(attrs, ["component", "locals"]), pos);
-					macro @:pos(pos) rails.action_view.HtmlNode.ComponentRef($component, $locals, ${mkArray(children, pos)});
+					macro @:pos(pos) rails.action_view.H.componentRef($component, $locals, ${mkArray(children, pos)});
 				} else {
 					var template = requireAttrValue(attrs, "template", pos);
 					var locals = requireAttrValue(attrs, "locals", pos);

@@ -12,7 +12,7 @@ A Rails partial used as a component, with typed locals and one slot.
 
 ## The Mistake It Prevents
 
-A component call that omits a local or passes a value of the wrong type.
+A component call that omits or misspells a local.
 
 In a plain Rails app, `render partial:` with a missing local raises when the
 partial renders.
@@ -21,8 +21,14 @@ partial renders.
 Try it: in `ComponentShellView`, delete the `title:` line. The compile fails:
 
 ```text
-Object requires field title
+[RHX2009] Component.of(ComponentCardView) locals do not match the
+Component<TLocals> contract. Missing: title. Pass exactly the locals that the
+locals type of the view class declares.
 ```
+
+A local that the component does not declare, or a value of another type, is a
+warning: Rails can still render it. `-D reflaxe_ruby_strict_component_locals`
+makes it an error.
 
 ## Run It
 

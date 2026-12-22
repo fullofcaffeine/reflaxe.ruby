@@ -49,8 +49,12 @@ class H {
 		return macro rails.action_view.HtmlNode.Component($template, $locals, $slotName, $children);
 	}
 
+	/**
+		The node of `<component component=${...} locals=${...}>`. The locals of a
+		`Component.of(View, slot)` call are checked against the view.
+	**/
 	public static macro function componentRef(component:Expr, locals:Expr, children:Expr):Expr {
-		return macro rails.action_view.HtmlNode.ComponentRef($component, $locals, $children);
+		return rails.macros.ViewLocals.componentRef(component, locals, children);
 	}
 
 	public static macro function linkTo(label:Expr, url:Expr, attrs:Expr):Expr {
