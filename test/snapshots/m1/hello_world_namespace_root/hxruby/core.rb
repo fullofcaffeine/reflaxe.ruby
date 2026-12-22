@@ -1059,12 +1059,7 @@ module HXRuby
   end
 
   def reflect_set_field(object, field, value)
-    if object.is_a?(Hash)
-      # The usual write is checked first and without a call: it is a hot path.
-      return object[field] = value if object.key?(field)
-
-      return write_other_hash_field(object, field.to_s, value)
-    end
+    return object[field.to_s] = value if object.is_a?(Hash)
     return value if object.nil?
 
     name = reflect_member_name(object, field.to_s)
@@ -1075,11 +1070,17 @@ module HXRuby
 
   # A compiled `object.field = value` on a structure-typed value. A write through
   # null is an error on every Haxe target; only Reflect.setField ignores it.
+  #
+  # A Hash always gets the String key. When Ruby code made the Hash with a
+  # Symbol key for the field, that key gets the value too: else Ruby code would
+  # still read the old value there. Reflect.setField writes the String key only,
+  # because its name can come from input.
   def set_field(object, field, value)
     if object.is_a?(Hash)
-      return object[field] = value if object.key?(field)
-
-      return write_other_hash_field(object, field, value)
+      object[field] = value
+      symbol = field.to_sym
+      object[symbol] = value if object.key?(symbol)
+      return value
     end
     raise NoMethodError, "Null access: cannot set field #{field} of nil" if object.nil?
 
@@ -1134,7 +1135,7 @@ module HXRuby
 
   def reflect_fields(object)
     return [] if object.nil?
-    return object.keys.map(&:to_s).sort if object.is_a?(Hash)
+    return object.keys.map(&:to_s).uniq.sort if object.is_a?(Hash)
     # A compiled class lists its static members by Haxe name. Its Ruby methods
     # would add `new`, `superclass`, and each method of a reopened Ruby module.
     return type_class_fields(object).sort if object.is_a?(Module) && haxe_type_field_metadata?(object)
@@ -1332,14 +1333,6 @@ module HXRuby
 
     symbol = name.to_sym
     hash.key?(symbol) ? hash[symbol] : nil
-  end
-
-  # Writes a field of a Hash that has no String key `name`. A write changes the
-  # key that hash_field reads, so Ruby code and Haxe code see one value: a
-  # Symbol key that Ruby code made keeps its place. A new field gets a String
-  # key, as in an object literal.
-  def write_other_hash_field(hash, name, value)
-    hash[symbol_key(hash, name) || name] = value
   end
 
   # The Symbol key of a field, or null when the Hash does not have it. A name
