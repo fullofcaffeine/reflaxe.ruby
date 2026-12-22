@@ -335,10 +335,19 @@ This applies to a `Dynamic` receiver, to a structure-typed receiver (see
 the next section for an opt-in exception), and to a local with an inferred
 structure type such as `var list = haxe.Json.parse(text); list.length`.
 `Reflect.field` uses the same lookup. A receiver with a static `Array` or `String` type keeps the
-direct Ruby call. Two names keep one lowering for every Dynamic value because
-their helpers accept any value: `toString()` is `HXRuby.stringify(value)` and
-`keyValueIterator()` is `HXRuby.key_value_iterator(value)`. Read as a value
-(`var f = value.toString;`), each is looked up as every other member is.
+direct Ruby call. One name keeps one lowering for every Dynamic value because
+its helper accepts any value: `keyValueIterator()` is
+`HXRuby.key_value_iterator(value)`. Read as a value
+(`var f = value.keyValueIterator;`), it is looked up as every other member is.
+
+`toString()` of a Dynamic value is such a lookup, as on the interpreter. A
+String, an Array, a Map, an object of a class with `toString`, and a
+structure with a `toString` function give their text. Null, an `Int`, a
+`Float`, a `Bool`, an enum value, a function, a class or enum used as a value,
+and an object or structure without `toString` raise. A Ruby object that has no
+Haxe class has no Haxe `toString` either. `Std.string(value)` gives the text
+of every value, the Ruby `to_s` of a Ruby object included. The differential
+fixture `dynamic_to_string` checks the rule.
 
 A method that a structure type declares (`function size():Int;`) is a direct
 Ruby call on the value, because the value is usually an object of a class
@@ -358,10 +367,10 @@ build the value from the lowering of the call:
 
 - When that call is one Ruby method on the receiver with the same arguments,
   the value is that Ruby method: `s.toUpperCase` is `s.method(:upcase)`,
-  `s.toString` is `s.method(:to_str)`, `a.copy` is `a.method(:dup)`,
-  `a.contains` on an `Array<Int>` is `a.method(:include?)`, and `a.join` on an
-  `Array<String>` is `a.method(:join)` in `ruby_first`. A member that has no
-  special lowering keeps its Ruby method (`a.pop`, `a.shift`).
+  `s.toString` is `s.method(:to_str)`, `a.contains` on an `Array<Int>` is
+  `a.method(:include?)`, and `a.join` on an `Array<String>` is
+  `a.method(:join)` in `ruby_first`. A member that has no special lowering
+  keeps its Ruby method (`a.pop`, `a.shift`).
 - Otherwise the value is a lambda around the call. `a.push` is
   `a.then { |array| HXRuby.method_value(array, :push, ->(x) { array.push(x).length }) }`.
   `then` evaluates the receiver once, when the value is taken. Its block
@@ -376,11 +385,28 @@ build the value from the lowering of the call:
   `HXRuby.method_value(nil, :"String.fromCharCode", ->(code) { (code).chr(Encoding::UTF_8) })`.
   The std classes `Std`, `Sys`, and `StringTools` keep `Owner.method(:name)`.
 
-On a null receiver the value fails as the call fails: a Ruby method fails when
-the value is taken (`NameError`), and a lambda fails when it is called. The
-text helpers behind `charAt`, `indexOf`, and the other String members read a
-null String as empty text, and `copy()` and `toString()` of a null Array give
-null and `null`, as the calls do.
+On a null receiver the value fails as the call fails, as on the interpreter:
+a Ruby method fails when the value is taken (`NameError`), and a lambda fails
+when it is called. The text helpers behind `charAt`, `indexOf`, and the other
+String members read the receiver with `to_str`, so a null String raises
+`NoMethodError` (see
+[String index units](string-index-units.md#the-rules-for-each-api)). `copy()`
+and `toString()` of an Array read the receiver with `to_ary`, Ruby's implicit
+Array conversion, which nil does not have: `a.copy()` is `a.to_ary.dup`, and
+`a.toString()` is `HXRuby.stringify(a.to_ary)`. `nil.dup` would give nil,
+and `Std.string(a)` still gives `null` for a null Array. A value of another
+type that reaches a String or an Array through `Dynamic` fails the same way,
+as on the interpreter. The differential fixture `null_core_receivers` checks
+the calls and the values.
+
+The value of `a.keyValueIterator` has the class type
+`haxe.iterators.ArrayKeyValueIterator`, and Haxe inlines that class's
+`hasNext` and `next` into a loop over it. `HXRuby.key_value_iterator` gives an
+object with the fields that the loop reads (`current` and `array`), and with
+the Haxe name and members of the class for an untyped read. It reads the
+array as the loop runs, as the Haxe class does, so an element that the loop
+adds is visited. The differential fixture `array_key_value_iterator_values`
+checks it.
 
 The differential fixture `core_method_values` checks these values in both
 profiles. The snapshot cases `core_method_values` and
@@ -593,10 +619,10 @@ the output is the same. Both profiles prove these `String` values:
 A `String` that can be null (a parameter, a field, `Null<String>`, an array or
 map read, the result of a Haxe function) keeps `HXRuby.stringify`, so null
 prints `null`. `s.toString()` on a `String` is Ruby `s.to_str`, which returns
-the same String; a null String raises `NoMethodError`, as `toUpperCase` and
-`toLowerCase` do, where the interpreter throws. The text helpers behind the
-other `String` members read a null String as empty text. Ruby `to_s` would give empty text
-for nil. A method value `s.toString` is `s.method(:to_str)`. `Std.string` never gives null: a `toString` that returns null
+the same String; a null String raises `NoMethodError`, as `toUpperCase`,
+`toLowerCase`, and the text helpers behind the other `String` members do,
+where the interpreter throws. Ruby `to_s` would give empty text for nil. A
+method value `s.toString` is `s.method(:to_str)`. `Std.string` never gives null: a `toString` that returns null
 gives the text `null`, as on the interpreter. The newline rule of
 `Sys.println` does not change (see
 [Text Output And Trimming](#text-output-and-trimming)).

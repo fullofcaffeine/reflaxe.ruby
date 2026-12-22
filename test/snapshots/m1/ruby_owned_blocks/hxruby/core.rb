@@ -42,6 +42,42 @@ module HXRuby
     end
   end
 
+  # The iterator that `keyValueIterator()` of an Array gives when Haxe does
+  # not inline the call: a method value, an untyped receiver, a structure
+  # type. Its type is the Haxe class haxe.iterators.ArrayKeyValueIterator,
+  # and Haxe inlines that class's `hasNext` and `next` into a loop over such
+  # a value, so the loop reads and writes `current` and reads `array` here.
+  # It reads the array as the loop runs, as that class does: an element added
+  # during the loop is visited. It answers the Haxe name and fields of that
+  # class, so an untyped `hasNext()` finds `has_next` and its text is the
+  # class name, as on the interpreter.
+  class ArrayKeyValueIterator
+    attr_accessor :current, :array
+
+    def self.__hx_name
+      "haxe.iterators.ArrayKeyValueIterator"
+    end
+
+    def self.__hx_fields
+      {instance: %w[array current hasNext next], static: []}
+    end
+
+    def initialize(array)
+      @current = 0
+      @array = array
+    end
+
+    def has_next
+      @current < @array.length
+    end
+
+    def next_
+      key = @current
+      @current += 1
+      KeyValueEntry.new(key, @array[key])
+    end
+  end
+
   # A finite Float inside a value prepared for Ruby's JSON generator. The
   # generator calls `to_json`, which writes the Haxe text (`1` for 1.0) where
   # `Float#to_json` would write `1.0`.
@@ -300,9 +336,14 @@ module HXRuby
   # below exist for the Haxe rules that Ruby does not share: a negative or
   # out-of-range position, an empty search text, and the split rules. See
   # docs/string-index-units.md.
+  #
+  # Each helper reads its receiver with `to_str` before anything else, so a
+  # null String raises NoMethodError, as on the interpreter and as `upcase`
+  # does. `to_s` would read nil as empty text. For a String both names are the
+  # same method and return the receiver.
 
   def string_substr(value, position, count = nil)
-    string = value.to_s
+    string = value.to_str
     total = string.length
     start = position.to_i
     start = [total + start, 0].max if start.negative?
@@ -316,19 +357,19 @@ module HXRuby
   end
 
   def string_char_at(value, position)
+    string = value.to_str
     index = position.to_i
     return "" if index.negative?
 
-    value.to_s[index] || ""
+    string[index] || ""
   end
 
   # ASCII strings answer from the byte, in constant time. For other text Ruby
   # walks to the character.
   def string_char_code_at(value, position)
+    string = value.to_str
     index = position.to_i
     return nil if index.negative?
-
-    string = value.to_s
     return string.getbyte(index) if string.ascii_only?
 
     string[index]&.ord
@@ -337,7 +378,7 @@ module HXRuby
   # A negative start counts from the end, as on the Haxe interpreter; an empty
   # search text with a negative start gives 0 there.
   def string_index_of(value, search, start = 0)
-    string = value.to_s
+    string = value.to_str
     needle = search.to_s
     index = start.to_i
     if index.negative?
@@ -351,7 +392,7 @@ module HXRuby
   end
 
   def string_last_index_of(value, search, start = nil)
-    string = value.to_s
+    string = value.to_str
     needle = search.to_s
     index = start.nil? ? string.length : [start.to_i, string.length].min
     if index.negative?
@@ -364,7 +405,7 @@ module HXRuby
   end
 
   def string_split(value, delimiter)
-    string = value.to_s
+    string = value.to_str
     separator = delimiter.to_s
     return string.each_char.to_a if separator.empty?
     # Ruby returns [] for an empty receiver; Haxe returns one empty field.
@@ -378,7 +419,7 @@ module HXRuby
   end
 
   def string_substring(value, start_pos, end_pos = nil)
-    string = value.to_s
+    string = value.to_str
     length = string.length
     start_index = start_pos.to_i
     finish_index = end_pos.nil? ? length : end_pos.to_i
@@ -444,12 +485,8 @@ module HXRuby
     array.map { |entry| stringify(entry) }.join(separator.to_s)
   end
 
-  def array_key_value_entries(array)
-    array.each_with_index.map { |value, index| KeyValueEntry.new(index, value) }
-  end
-
   def key_value_iterator(value)
-    return NativeIterator.new(array_key_value_entries(value)) if value.is_a?(Array)
+    return ArrayKeyValueIterator.new(value) if value.is_a?(Array)
     return value.key_value_iterator if value.respond_to?(:key_value_iterator)
 
     raise NoMethodError, "undefined keyValueIterator for #{value.inspect}"

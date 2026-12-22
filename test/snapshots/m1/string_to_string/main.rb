@@ -50,7 +50,7 @@ class Main
     puts(maybe.to_str())
     puts(Main.make("made").to_str())
     loose = "dynamic"
-    puts(HXRuby.stringify(HXRuby.stringify(loose)))
+    puts(HXRuby.stringify(HXRuby.reflect_field(loose, "toString").call()))
     puts(s.to_str())
     puts((("in " + s.to_str()) + " text"))
     Haxe::Log.trace(s.to_str(), {"fileName" => "Main.hx", "lineNumber" => 50, "className" => "Main", "methodName" => "values"})

@@ -113,8 +113,8 @@ class Main {
 		var copy = a.copy;
 		var concat = a.concat;
 		var slice = a.slice;
-		// Iterator structure types: the interpreter returns a structure for ArrayIterator, and Haxe
-		// inlines the fields of ArrayKeyValueIterator into a loop over its own class type.
+		// Iterator structure types: the interpreter returns a structure for ArrayIterator. A
+		// keyValueIterator value of its own class type is in array_key_value_iterator_values.
 		var iterator:Void->Iterator<Int> = a.iterator;
 		var keyValueIterator:Void->KeyValueIterator<Int, Int> = a.keyValueIterator;
 		a = [9];
