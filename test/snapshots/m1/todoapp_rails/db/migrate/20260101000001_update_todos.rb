@@ -8,7 +8,7 @@ class UpdateTodos < ActiveRecord::Migration[7.1]
       end
       dir.down do
         remove_foreign_key :todos, name: "fk_todos_users", if_exists: true
-        change_column :todos, :title, :string
+        change_column :todos, :title, :string, null: true
       end
     end
     add_column :todos, :priority, :integer, null: false, default: 0, if_not_exists: true

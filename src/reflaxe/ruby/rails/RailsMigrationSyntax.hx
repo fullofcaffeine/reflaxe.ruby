@@ -20,6 +20,27 @@ typedef RailsMigrationOperationInfo = {
 	owns the structural indentation of explicit Rails `reversible` blocks.
 **/
 class RailsMigrationSyntax {
+	/**
+		Opens a guard on a named constraint. `kind` is `unique` or `exclusion`.
+
+		Rails 8.1 has `check_constraint_exists?` but no `unique_constraint_exists?`
+		or `exclusion_constraint_exists?`, so the guard reads the public list of
+		constraints. The call is on the migration, also inside `change_table`: the
+		table object has no such list.
+	**/
+	public static function constraintGuard(keyword:String, kind:String, table:String, name:String):String {
+		return keyword + " " + kind + "_constraints(:" + table + ").any? { |constraint| constraint.name == " + name + " }";
+	}
+
+	/** Ruby source of a JSON object or array default. `quoted` is `text` as a Ruby string literal. **/
+	public static function jsonDefault(text:String, quoted:String):String {
+		return switch (StringTools.replace(StringTools.trim(text), " ", "")) {
+			case "{}": "{}";
+			case "[]": "[]";
+			case _: "JSON.parse(" + quoted + ")";
+		}
+	}
+
 	/** Renders an index removal whose down branch recreates the complete definition. */
 	public static function exactIndexRemoval(table:String, columns:String, restoration:Array<String>, ifExists:Bool):RailsMigrationOperationInfo {
 		return exactRemoval("remove_index :"

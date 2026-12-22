@@ -595,11 +595,15 @@ class RailsMigrationsCompiler {
 			}
 			var assoc = belongsTo.get(info.rubyName);
 			if (assoc != null) {
-				var options = railsMigrationColumnOptions(info);
+				var options = railsMigrationColumnOptions(info, field.pos);
 				options.push("foreign_key: true");
 				lines.push("      t.references :" + assoc.rubyName + railsMigrationOptionSuffix(options));
 			} else {
-				lines.push("      t." + info.railsType + " :" + info.rubyName + railsMigrationOptionSuffix(railsMigrationColumnOptions(info)));
+				lines.push("      t."
+					+ info.railsType
+					+ " :"
+					+ info.rubyName
+					+ railsMigrationOptionSuffix(railsMigrationColumnOptions(info, field.pos)));
 			}
 		}
 		if (hasMeta(model.meta, ":railsTimestamps")) {
@@ -912,7 +916,7 @@ class RailsMigrationsCompiler {
 						var name = railsMigrationSymbolArg(args[1], "ChangeColumn name");
 						railsMigrationValidateTable(validation, table, "ChangeColumn table", args[0]);
 						railsMigrationValidateColumn(validation, table, name, "ChangeColumn name", args[1]);
-						var column = railsMigrationColumnDsl(args[2]);
+						var column = railsMigrationColumnDsl(args[2], "ChangeColumn", true);
 						railsMigrationOperation([
 							"change_column :" + table + ", :" + name + ", :" + column.type + railsMigrationOptionSuffix(column.options)
 						]);
@@ -922,7 +926,7 @@ class RailsMigrationsCompiler {
 						var name = railsMigrationSymbolArg(args[1], "ChangeColumnWithDdl name");
 						railsMigrationValidateTable(validation, table, "ChangeColumnWithDdl table", args[0]);
 						railsMigrationValidateColumn(validation, table, name, "ChangeColumnWithDdl name", args[1]);
-						var column = railsMigrationColumnDsl(args[2]);
+						var column = railsMigrationColumnDsl(args[2], "ChangeColumnWithDdl", true);
 						var ddlOptions = railsMigrationMysqlDdlOptions(args[3], "ChangeColumnWithDdl options");
 						railsMigrationOperation(["change_column :"
 							+ table
@@ -1331,7 +1335,7 @@ class RailsMigrationsCompiler {
 							railsMigrationValidateColumn(validation, table, columnName, "AddUniqueConstraintIfNotExists column", args[1]);
 						}
 						var info = railsMigrationUniqueConstraintDslInfo(args[2]);
-						railsMigrationOperation(["unless unique_constraint_exists?(:" + table + ", name: " + quoteRubyStringForCode(info.name) + ")",
+						railsMigrationOperation([RailsMigrationSyntax.constraintGuard("unless", "unique", table, quoteRubyStringForCode(info.name)),
 							"  add_unique_constraint :"
 							+ table
 							+ ", ["
@@ -1367,7 +1371,7 @@ class RailsMigrationsCompiler {
 							railsMigrationValidateColumn(validation, table, columnName, "RemoveUniqueConstraintIfExists column", args[1]);
 						}
 						var info = railsMigrationUniqueConstraintDslInfo(args[2]);
-						railsMigrationOperation(["if unique_constraint_exists?(:" + table + ", name: " + quoteRubyStringForCode(info.name) + ")",
+						railsMigrationOperation([RailsMigrationSyntax.constraintGuard("if", "unique", table, quoteRubyStringForCode(info.name)),
 							"  remove_unique_constraint :"
 							+ table
 							+ ", ["
@@ -1396,7 +1400,7 @@ class RailsMigrationsCompiler {
 						}
 						var info = railsMigrationExclusionConstraintDslInfo(args[2]);
 						railsMigrationValidateTable(validation, table, "AddExclusionConstraintIfNotExists table", args[0]);
-						railsMigrationOperation(["unless exclusion_constraint_exists?(:" + table + ", name: " + quoteRubyStringForCode(info.name) + ")",
+						railsMigrationOperation([RailsMigrationSyntax.constraintGuard("unless", "exclusion", table, quoteRubyStringForCode(info.name)),
 							"  add_exclusion_constraint :"
 							+ table
 							+ ", "
@@ -1427,7 +1431,7 @@ class RailsMigrationsCompiler {
 						}
 						var info = railsMigrationExclusionConstraintDslInfo(args[2]);
 						railsMigrationValidateTable(validation, table, "RemoveExclusionConstraintIfExists table", args[0]);
-						railsMigrationOperation(["if exclusion_constraint_exists?(:" + table + ", name: " + quoteRubyStringForCode(info.name) + ")",
+						railsMigrationOperation([RailsMigrationSyntax.constraintGuard("if", "exclusion", table, quoteRubyStringForCode(info.name)),
 							"  remove_exclusion_constraint :"
 							+ table
 							+ ", "
@@ -1621,7 +1625,7 @@ class RailsMigrationsCompiler {
 							}
 						case "exclusionConstraintsIfNotExists":
 							RailsMigrationSafety.requireExplicit("ChangeTable exclusionConstraintsIfNotExists", allowIrreversible, field.expr);
-							for (item in railsMigrationChangeTableGuardedExclusionConstraints(field.expr, "exclusionConstraintsIfNotExists", "unless",
+							for (item in railsMigrationChangeTableGuardedExclusionConstraints(field.expr, table, "exclusionConstraintsIfNotExists", "unless",
 								"t.exclusion_constraint")) {
 								bodyLines.push("  " + item);
 								hasBody = true;
@@ -1671,7 +1675,7 @@ class RailsMigrationsCompiler {
 							}
 						case "removeExclusionConstraintsIfExists":
 							RailsMigrationSafety.requireExplicit("ChangeTable removeExclusionConstraintsIfExists", allowIrreversible, field.expr);
-							for (item in railsMigrationChangeTableGuardedExclusionConstraints(field.expr, "removeExclusionConstraintsIfExists", "if",
+							for (item in railsMigrationChangeTableGuardedExclusionConstraints(field.expr, table, "removeExclusionConstraintsIfExists", "if",
 								"t.remove_exclusion_constraint")) {
 								bodyLines.push("  " + item);
 								hasBody = true;
@@ -1762,7 +1766,7 @@ class RailsMigrationsCompiler {
 		}
 		var name = railsMigrationSymbolArg(nameExpr, "ChangeTable changeColumns name");
 		railsMigrationValidateColumn(validation, table, name, "ChangeTable changeColumns name", nameExpr);
-		var column = railsMigrationColumnDsl(columnExpr, "ChangeTable changeColumns column");
+		var column = railsMigrationColumnDsl(columnExpr, "ChangeTable changeColumns column", true);
 		return "t.change :" + name + ", :" + column.type + railsMigrationOptionSuffix(column.options);
 	}
 
@@ -2165,7 +2169,7 @@ class RailsMigrationsCompiler {
 				var out:Array<String> = [];
 				for (value in values) {
 					var item = railsMigrationChangeTableUniqueConstraintInfo(value, table, validation, fieldName, command);
-					out.push(guard + " t.unique_constraint_exists?(name: " + quoteRubyStringForCode(item.name) + ")");
+					out.push(RailsMigrationSyntax.constraintGuard(guard, "unique", table, quoteRubyStringForCode(item.name)));
 					out.push("  " + item.line);
 					out.push("end");
 				}
@@ -2238,13 +2242,14 @@ class RailsMigrationsCompiler {
 			+ railsMigrationOptionSuffix(info.options)};
 	}
 
-	static function railsMigrationChangeTableGuardedExclusionConstraints(expr:TypedExpr, fieldName:String, guard:String, command:String):Array<String> {
+	static function railsMigrationChangeTableGuardedExclusionConstraints(expr:TypedExpr, table:String, fieldName:String, guard:String,
+			command:String):Array<String> {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TArrayDecl(values):
 				var out:Array<String> = [];
 				for (value in values) {
 					var item = railsMigrationChangeTableExclusionConstraintInfo(value, fieldName, command);
-					out.push(guard + " t.exclusion_constraint_exists?(name: " + quoteRubyStringForCode(item.name) + ")");
+					out.push(RailsMigrationSyntax.constraintGuard(guard, "exclusion", table, quoteRubyStringForCode(item.name)));
 					out.push("  " + item.line);
 					out.push("end");
 				}
@@ -2793,7 +2798,15 @@ class RailsMigrationsCompiler {
 		return RailsMigrationSyntax.reversible(up, down);
 	}
 
-	static function railsMigrationColumnDsl(expr:TypedExpr, ?label:String = "AddColumn"):{type:String, options:Array<String>} {
+	/**
+		Reads one `MigrationColumn` value.
+
+		`changing` is true when the options change an existing column. Rails then
+		keeps a rule that the call leaves out: PostgreSQL and MySQL keep `NOT
+		NULL`. An explicit `nullable: true` must reach the call in that case. In a
+		new column it is the Rails default and stays out of the Ruby.
+	**/
+	static function railsMigrationColumnDsl(expr:TypedExpr, ?label:String = "AddColumn", ?changing:Bool = false):{type:String, options:Array<String>} {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TCall({expr: TField(_, FEnum(_, field))}, args) if (args.length == 1):
 				var type = switch (field.name) {
@@ -2813,14 +2826,14 @@ class RailsMigrationsCompiler {
 						Context.error("@:railsMigration unsupported MigrationColumn " + field.name + ".", expr.pos);
 						"string";
 				}
-				{type: type, options: railsMigrationColumnDslOptions(args[0])};
+				{type: type, options: railsMigrationColumnDslOptions(args[0], type, changing)};
 			case _:
 				Context.error("@:railsMigration " + label + " expects a MigrationColumn enum value.", expr.pos);
 				{type: "string", options: []};
 		}
 	}
 
-	static function railsMigrationColumnDslOptions(expr:TypedExpr):Array<String> {
+	static function railsMigrationColumnDslOptions(expr:TypedExpr, type:String, changing:Bool):Array<String> {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TObjectDecl(fields):
 				var options:Array<String> = [];
@@ -2830,9 +2843,13 @@ class RailsMigrationsCompiler {
 							var value = typedBoolLiteral(field.expr, "MigrationColumn nullable");
 							if (!value) {
 								options.push("null: false");
+							} else if (changing) {
+								options.push("null: true");
 							}
 						case "defaultValue":
-							options.push("default: " + typedMigrationLiteralCode(field.expr));
+							var text = typedStringLiteral(field.expr);
+							options.push("default: "
+								+ (text == null ? typedMigrationLiteralCode(field.expr) : railsMigrationColumnDefaultCode(text, type, field.expr.pos)));
 						case "limit":
 							options.push("limit: " + typedPositiveIntLiteral(field.expr, "MigrationColumn limit"));
 						case "precision":
@@ -2850,6 +2867,25 @@ class RailsMigrationsCompiler {
 				Context.error("@:railsMigration MigrationColumn options must be an object literal.", expr.pos);
 				[];
 		}
+	}
+
+	/**
+		Ruby source of a text default.
+
+		Two column types need more than the literal. Rails encodes the default of
+		a JSON column, so the text `{}` would become the JSON string `"{}"`: the
+		text of an object or array is passed as that value. Rails replaces a date
+		or time default that it cannot read with NULL, so that text is an error.
+	**/
+	static function railsMigrationColumnDefaultCode(text:String, type:String, pos:Position):String {
+		switch (type) {
+			case "json" | "jsonb" if (RailsMigrationSafety.isJsonObjectOrArray(text)):
+				return RailsMigrationSyntax.jsonDefault(text, quoteRubyStringForCode(text));
+			case "date" | "datetime" | "time":
+				RailsMigrationSafety.requireDateDefault(text, type, pos);
+			case _:
+		}
+		return quoteRubyStringForCode(text);
 	}
 
 	static function railsMigrationMysqlDdlOptions(expr:TypedExpr, label:String):Array<String> {
@@ -3864,13 +3900,23 @@ class RailsMigrationsCompiler {
 		return value;
 	}
 
-	static function railsMigrationColumnOptions(info:RailsColumnInfo):Array<String> {
+	/** The options of one column of a model snapshot. `pos` is the model field. **/
+	static function railsMigrationColumnOptions(info:RailsColumnInfo, pos:Position):Array<String> {
 		var options:Array<String> = [];
 		if (!info.nullable) {
 			options.push("null: false");
 		}
 		if (info.defaultValue != null) {
-			options.push("default: " + info.defaultValue);
+			options.push("default: "
+				+ (info.defaultText == null ? info.defaultValue : railsMigrationColumnDefaultCode(info.defaultText, info.railsType, pos)));
+		}
+		// Without these, PostgreSQL stores any number of digits and MySQL stores
+		// `decimal(10,0)`, which rounds to a whole number. SQLite hides both.
+		if (info.precision != null) {
+			options.push("precision: " + info.precision);
+		}
+		if (info.scale != null) {
+			options.push("scale: " + info.scale);
 		}
 		return options;
 	}

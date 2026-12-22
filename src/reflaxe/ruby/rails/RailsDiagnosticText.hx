@@ -47,6 +47,18 @@ class RailsDiagnosticText {
 			+ "A variable, a concatenation or an empty string is rejected, because the rollback must be known at compile time.";
 	}
 
+	/** `text` is the refused default, `type` the Rails column type (`date`, `datetime`, or `time`). **/
+	public static function migrationDateDefault(text:String, type:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MIGRATION_DATE_DEFAULT_INVALID)
+			+ "@:railsMigration defaultValue \""
+			+ text
+			+ "\" is not a "
+			+ type
+			+ " value. Rails does not run it as SQL: it would create the column without this default and report nothing. "
+			+ "Write a value such as \"2026-01-31 10:20:30\". For a database expression, remove defaultValue and set the default "
+			+ "in an ExecuteSql operation, with the SQL of your database and its rollback.";
+	}
+
 	/** `path` is the Rails render path, `read` the field read of the view (`user.name`), `local` its local (`user`). **/
 	public static function objectLiteralLocal(path:String, local:String, read:String):String {
 		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OBJECT_LITERAL_LOCAL_FIELD)

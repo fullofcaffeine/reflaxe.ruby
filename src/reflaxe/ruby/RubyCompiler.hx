@@ -2056,6 +2056,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function railsColumnInfoFromField(field:haxe.macro.Type.ClassField):RailsColumnInfo {
 		var haxeType = railsColumnTypeLabel(field.type);
 		var explicitDbType = railsColumnStringOption(field.meta, "dbType");
+		var defaultExpr = railsColumnOption(field.meta, "defaultValue");
 		return {
 			haxeName: field.name,
 			rubyName: RubyNaming.toMethodName(field.name),
@@ -2063,6 +2064,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			railsType: explicitDbType != null ? explicitDbType : railsTypeName(haxeType),
 			nullable: railsColumnBoolOption(field.meta, "nullable", isNullableType(field.type)),
 			defaultValue: railsColumnValueOption(field.meta, "defaultValue"),
+			defaultText: defaultExpr == null ? null : metadataStringLiteral(defaultExpr),
 			primaryKey: railsColumnBoolOption(field.meta, "primaryKey", false),
 			index: railsColumnBoolOption(field.meta, "index", false),
 			unique: railsColumnBoolOption(field.meta, "unique", false),

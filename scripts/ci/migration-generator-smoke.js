@@ -23,7 +23,14 @@ writeFileSync(join(outputDir, "db", "schema.rb"), [
   '    t.boolean "completed"',
   '    t.decimal "price", precision: 10, scale: 2',
   '    t.bigint "user_id"',
+  // PostgreSQL column types without a Haxe type, and table rules whose first
+  // text is SQL. The generator needs only the names of the columns.
+  '    t.jsonb "settings", default: {}, null: false',
+  '    t.uuid "token"',
   '    t.index ["completed"], name: "index_todos_on_completed"',
+  '    t.index "lower((title)::text)", name: "index_todos_on_lower_title"',
+  '    t.check_constraint "char_length(title::text) > 0", name: "todos_title_present"',
+  '    t.exclusion_constraint "user_id WITH =", using: :gist, name: "todos_user_once"',
   "  end",
   "end",
   "",

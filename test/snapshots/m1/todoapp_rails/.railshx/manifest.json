@@ -153,7 +153,7 @@
     {
       "output": "db/migrate/20260101000001_update_todos.rb",
       "source": "@:railsMigration migrations.UpdateTodos",
-      "sha256": "a6f7709f06f39333ba14581b2fee6f0c06d7226311fb97ae1ba9d2dcc072a7af",
+      "sha256": "9ba83966737966791d7ce0af5e53c92355bafdef4d3c04ae73828e6d1e3315ba",
       "kind": "rails_migration"
     },
     {
