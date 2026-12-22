@@ -14,6 +14,7 @@ const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
+const { compilePrivateStateFixture, copyPrivateStateArtifacts, expectPublicWriterRule } = require("./lib/rails-private-state");
 const { tmpdir } = require("node:os");
 
 const root = resolve(__dirname, "..", "..");
@@ -35,6 +36,12 @@ const invalidChannelTestOutputDir = join(root, "test", ".generated", "action_cab
 // would clash with the example's on one class path, so it compiles alone.
 const callbacksSourceDir = join(root, "test", "fixtures", "rails_channel_callbacks", "src_haxe");
 const callbacksOutputDir = join(root, "test", ".generated", "action_cable_callbacks");
+// test/fixtures/rails_private_state: a channel and a connection with private
+// Haxe variables (haxe_ruby-fj0j.43). The channel's accessors are private; the
+// connection's stay public by default and are private under
+// -D reflaxe_ruby_private_members (the second compile).
+const privateStateOutputDir = join(root, "test", ".generated", "action_cable_private_state");
+const privateMembersOutputDir = join(root, "test", ".generated", "action_cable_private_members");
 const jsWorkDir = mkdtempSync(join(tmpdir(), "railshx-action-cable."));
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 let currentStage = "startup";
@@ -404,11 +411,22 @@ stage("channel and connection constructor rules", () => {
   expectArtifactConstructorRules("connection", { workRoot: invalidOutputDir, label: "action-cable" });
 });
 
+stage("private state fixture", () => {
+  compilePrivateStateFixture(privateStateOutputDir, "action-cable");
+  compilePrivateStateFixture(privateMembersOutputDir, "action-cable", ["reflaxe_ruby_private_members"]);
+});
+// A public channel variable keeps its public accessor and warns (RHX2033).
+stage("public channel variable rule", () => expectPublicWriterRule("channel", { workRoot: invalidOutputDir, label: "action-cable" }));
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
   "app/channels/todos_channel.rb",
   "app/channels/presence_channel.rb",
   "test/channels/presence_channel_test.rb",
+  "app/channels/tally_channel.rb",
+  "test/channels/tally_channel_test.rb",
+  "test/support/tally_connection.rb",
+  "test/support/tally_connection_private_members.rb",
+  "test/channels/tally_connection_test.rb",
   "app/channels/application_cable/connection.rb",
   "config/application.rb",
   "config/environment.rb",
@@ -1004,6 +1022,9 @@ function materializeRuntimeRailsApp() {
   mkdirSync(runtimeAppDir, { recursive: true });
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
   copyTree(join(callbacksOutputDir, "app"), join(runtimeAppDir, "app"));
+  copyPrivateStateArtifacts("channel", privateStateOutputDir, runtimeAppDir);
+  copyPrivateStateArtifacts("connection", privateStateOutputDir, runtimeAppDir, () => "test/support/tally_connection.rb");
+  copyPrivateStateArtifacts("connection", privateMembersOutputDir, runtimeAppDir, () => "test/support/tally_connection_private_members.rb");
   copyTree(join(outputDir, "test", "generated"), join(runtimeAppDir, "test", "generated"));
 
   writeFile("Gemfile", `source "https://rubygems.org"
@@ -1179,6 +1200,108 @@ class PresenceChannelTest < ActionCable::Channel::TestCase
 
     assert_equal [{"event" => "joined"}, {"event" => "joined"}], transmissions
     assert_raises(NoMethodError) { subscription.subscribed }
+  end
+end
+`);
+
+  // The rails_private_state fixture (haxe_ruby-fj0j.43): the accessors of a
+  // private Haxe variable are private Ruby methods. Earlier releases declared
+  // them public, so ActionCable listed count and count= as actions, and a
+  // client perform("count=", ...) replaced the value with the client's data
+  // Hash, after which the next bump raised NoMethodError.
+  writeFile("test/channels/tally_channel_test.rb", `require "test_helper"
+require Rails.root.join("app/channels/tally_channel")
+
+class TallyChannelTest < ActionCable::Channel::TestCase
+  tests TallyChannel
+
+  test "a client cannot perform the accessors of a private variable" do
+    subscribe
+
+    # total is public in Haxe with a private writer: its reader stays public.
+    assert_equal %w[bump total], TallyChannel.action_methods.to_a.sort
+    perform :bump
+    assert_equal({"count" => 1, "total" => 1}, transmissions.last)
+
+    performed = []
+    record = ->(*, payload) { performed << payload[:action].to_s }
+    ActiveSupport::Notifications.subscribed(record, "perform_action.action_cable") do
+      perform :"count=", count: 1000
+      perform :count
+      perform :"total=", total: 1000
+      perform :bump
+    end
+
+    assert_equal ["bump"], performed
+    assert_equal({"count" => 2, "total" => 2}, transmissions.last)
+    assert_equal 2, subscription.instance_variable_get(:@count)
+  end
+
+  test "Haxe code reaches the variable on another channel object" do
+    subscribe
+    perform :bump
+    other = TallyChannel.new(connection, "other", {})
+
+    assert TallyChannel.copy_count(subscription, other)
+    assert_equal 1, other.instance_variable_get(:@count)
+    assert_equal 1, subscription.total
+    assert_raises(NoMethodError) { subscription.count }
+    assert_raises(NoMethodError) { subscription.total = 5 }
+  end
+end
+`);
+
+  // RailsHx emits every cable connection as ApplicationCable::Connection, the
+  // constant of the example's connection, so the tests evaluate the fixture's
+  // connection inside a module of their own. ActionCable runs no connection
+  // method by name for a client, so by default the connection keeps the
+  // public accessors of earlier releases (1.x); under
+  // -D reflaxe_ruby_private_members they are private. connect sets and reads
+  // the variable on self in both forms.
+  writeFile("test/channels/tally_connection_test.rb", `require "test_helper"
+
+module TallyCable
+  source = Rails.root.join("test/support/tally_connection.rb")
+  module_eval(File.read(source), source.to_s)
+end
+
+module TallyCablePrivateMembers
+  source = Rails.root.join("test/support/tally_connection_private_members.rb")
+  module_eval(File.read(source), source.to_s)
+end
+
+class TallyConnectionTest < ActionCable::Connection::TestCase
+  tests TallyCable::ApplicationCable::Connection
+
+  test "by default connect uses the variable and its accessors stay public" do
+    connect params: {token: "abc"}
+
+    assert_equal "tally:abc", connection.current_tally
+    assert_equal "abc", connection.token
+    assert_includes connection.class.public_instance_methods(false), :token=
+    assert_reject_connection { connect params: {token: "reject"} }
+  end
+end
+
+class TallyConnectionPrivateMembersTest < ActionCable::Connection::TestCase
+  tests TallyCablePrivateMembers::ApplicationCable::Connection
+
+  test "under the opt-in define connect uses the private variable on self" do
+    connect params: {token: "abc"}
+
+    assert_equal "tally:abc", connection.current_tally
+    assert_equal "abc", connection.instance_variable_get(:@token)
+    assert_raises(NoMethodError) { connection.token }
+    assert_reject_connection { connect params: {token: "reject"} }
+  end
+
+  test "under the opt-in define the accessors are private" do
+    connection_class = TallyCablePrivateMembers::ApplicationCable::Connection
+
+    assert_includes connection_class.public_instance_methods(false), :connect
+    assert_not_includes connection_class.public_instance_methods(false), :token
+    assert_not_includes connection_class.public_instance_methods(false), :token=
+    assert_includes connection_class.private_instance_methods(false), :token=
   end
 end
 `);
