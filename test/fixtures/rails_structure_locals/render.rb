@@ -8,10 +8,17 @@
 # `scripts/ci/component-smoke.js` runs both modes.
 
 require "logger"
-require "ostruct"
 require "rails"
 require "action_controller/railtie"
 require "action_mailer/railtie"
+
+# Ruby 4.0 has no default `ostruct`, and an application need not bundle it.
+OSTRUCT = begin
+  require "ostruct"
+  true
+rescue LoadError
+  false
+end
 
 OUTPUT = File.expand_path(ARGV.fetch(0))
 MODE = ARGV.fetch(1)
@@ -65,7 +72,11 @@ when "default"
   stop = Struct.new(:stop_street)
   trip = Struct.new(:route_city, :route_stops, :route_end).new("Lima", [stop.new("Main")], stop.new("Last"))
   check("Ruby Struct", render("trip", trip: trip), TRIP_HTML)
-  check("OpenStruct", render("trip", trip: OpenStruct.new(route_city: "Lima", route_stops: trip.route_stops, route_end: trip.route_end)), TRIP_HTML)
+  if OSTRUCT
+    check("OpenStruct", render("trip", trip: OpenStruct.new(route_city: "Lima", route_stops: trip.route_stops, route_end: trip.route_end)), TRIP_HTML)
+  else
+    puts "[components] OpenStruct render skipped: this bundle has no ostruct"
+  end
   check("plain Ruby object", render("trip", trip: PlainTrip.new), TRIP_HTML)
   # The compiler cannot see that this value is a Hash. The define reads it.
   failure = begin
