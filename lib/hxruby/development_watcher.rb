@@ -13,10 +13,10 @@ module HXRuby
   # invocations. This watcher owns only the long-running developer loop: it
   # discovers checked HXML/classpath inputs, snapshots relevant files, debounces
   # edit bursts, and rebuilds each affected target at most once per burst.
-  # How a target compiles is the caller's business: the Rake tasks compile the
-  # server target through `HXRuby::CompileServer` and the client target
-  # directly. A compile callback may return an object with `label` (for example
-  # `server` or `direct: <reason>`), which the rebuild line then shows.
+  # How a target compiles is the caller's business: the Rake tasks compile each
+  # target through its own `HXRuby::CompileServer`. A compile
+  # callback may return an object with `label` (for example `server` or
+  # `direct: <reason>`), which the rebuild line then shows.
   #
   # Which targets an edit affects. A generated app's server and client builds
   # share the `src` classpath, so classpaths alone would rebuild both for every

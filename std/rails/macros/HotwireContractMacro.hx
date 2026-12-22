@@ -40,6 +40,11 @@ class HotwireContractMacro {
 		}
 		enabled = true;
 		Compiler.addGlobalMetadata("", "@:build(rails.macros.HotwireContractMacro.build())", true, true, false);
+		#if genes
+		// Not a part of the contract surface: this is the one macro that the
+		// client library of every generated app already calls.
+		reflaxe.js.GenesServerPolicy.requireFullGeneration();
+		#end
 	}
 
 	/**

@@ -13,9 +13,9 @@ bundle exec rake hxruby:dev
 ```
 
 The runner compiles the server and client HXML targets once, starts Rails, and
-starts one coordinated watcher. The server (Ruby) target compiles through a
-managed Haxe compile server, so a rebuild after an edit does not type the
-compiler and the whole app again (see
+starts one coordinated watcher. Each target compiles through its own managed
+Haxe compile server, so a rebuild after an edit does not type the compiler, the
+libraries and the whole app again (see
 [Managed Compile Server](#managed-compile-server)). `bundle exec rake hxruby:start:watch`,
 `WATCH=1 bundle exec rake hxruby:start`, and
 `bundle exec rake 'hxruby:start[watch]'` remain compatibility aliases for the
@@ -92,10 +92,10 @@ A target rebuilds after an edit burst when:
 - a changed or removed `.hx` file is one that its last compiles read;
 - its last compile failed, or it has no dump yet: then every change under its
   inputs rebuilds it, as before;
-- it is the served target and a changed `.hx` file is outside the app. A warm
-  server compile lists only the macro modules that it ran, so its dump can
-  miss a macro module of the compiler or a library. The server restarts for
-  those files anyway.
+- a changed `.hx` file is outside the app and in a class path of the target. A
+  warm server compile lists only the macro modules that it ran, so its dump can
+  miss a macro module of the compiler or a library. The server of the target
+  restarts for those files anyway.
 
 So an edit under `src/client/` rebuilds only the client, a controller, model
 or view rebuilds only the server, and a module that both builds import
@@ -152,11 +152,11 @@ so creating them later triggers a rebuild.
 
 ## Managed Compile Server
 
-`hxruby:dev`, `hxruby:watch`, `hxruby:watch:all` and the `hxruby:start` watch
-aliases compile the server target through a Haxe compile server
+`hxruby:dev`, the `hxruby:watch` tasks and the `hxruby:start` watch aliases
+compile the server target and the client target through Haxe compile servers
 (`haxe --wait`) that the watcher starts, checks and stops. A direct compile
-parses and types the Ruby compiler, the Haxe standard library and the whole
-app each time. The server keeps that work in memory.
+parses and types the Ruby compiler or Genes, the Haxe standard library and the
+whole app each time. The server keeps that work in memory.
 
 One-shot commands (`hxruby:compile`, `hxruby:check`, `hxruby:test`,
 `hxruby:db:migrate`), tests, CI and production builds still invoke the Haxe
@@ -166,7 +166,8 @@ The output of a server compile is the same as the output of a direct compile.
 The Ruby target generates the whole program on each compile, because
 `hx_loader.rb`, `run.rb`, the runtime file set, and `.railshx/manifest.json`
 depend on every type, and stale files are deleted only after a full
-generation. `npm run test:warm-server-parity` compares both outputs after adds,
+generation. Genes also writes every client module on each compile, with its
+source map. `npm run test:warm-server-parity` compares both outputs after adds,
 deletes, renames and body edits (see
 [`testing-strategy.md`](testing-strategy.md#warm-compile-server-parity)).
 Measured rebuild times are in [`performance.md`](performance.md).
@@ -182,12 +183,23 @@ How the watcher manages the server (`lib/hxruby/compile_server.rb`):
   With plain Haxe, which asks `haxelib path` for each `-lib` on every compile,
   the watcher asks `haxelib path` once when the server starts, so that the
   digest below can watch the library sources.
-- **One server for each target.** Only the server target is served. The Genes
-  client target always compiles directly: a server that had compiled a Genes
-  build failed later Ruby builds with `Type not found 'genes.Register'`, a
-  direct client build is short, and no parity gate covers warm Genes output.
+- **One server for each target.** The targets do not share a server. A server
+  that had compiled a Genes build fails later Ruby builds with
+  `Type not found 'genes.Register'`. A Haxe server also answers one compile at
+  a time, so one server would make the two compiles of a shared edit wait for
+  each other. The client server uses about 70 to 110 MB of memory for the
+  repository todoapp.
+- **Client builds that are served.** Genes on a server writes only the modules
+  that changed, which leaves out modules and keeps old ones. The
+  `railshx.client` library corrects that in
+  `--macro rails.macros.HotwireContractMacro.enable()`. The watcher serves a
+  client build only when its HXML files, or the `haxe_libraries` files that
+  they name, have that line. Other client builds are direct, and the rebuild
+  line says so. `bin/rails generate hxruby:install` writes the line; an app
+  that an old release generated can add it to
+  `haxe_libraries/railshx.client.hxml`.
 - **Port and ownership.** The OS picks a free loopback port. The watcher
-  writes `tmp/hxruby/compile-server-server.json` with the pid, the port and a
+  writes `tmp/hxruby/compile-server-<target>.json` with the pid, the port and a
   digest of the Haxe command and version, the build arguments, the content of
   the HXML, `.haxerc` and `haxe_libraries` files, the resolved arguments, and
   the size and time of every Haxe source outside the app (the Ruby compiler,
@@ -196,6 +208,10 @@ How the watcher manages the server (`lib/hxruby/compile_server.rb`):
 - **Restart on change.** When the digest changes (an edited `build.hxml`, a
   new Haxe version, an upgraded gem), that rebuild is direct and the server
   restarts. Edits to the app's own sources never restart it.
+- **Two saves in one second.** Haxe compares file times in whole seconds, so a
+  file that is saved again in the second in which a compile read it (format on
+  save, an agent that edits fast) looks unchanged to the server. Before each
+  rebuild the watcher finds those files and tells the server to read them again.
 - **Health check.** Before each rebuild the watcher runs
   `haxe --connect <port> -version` with a deadline (about 40 ms when healthy).
 - **Fallback.** If the server is missing, does not answer, answers for another
@@ -216,8 +232,8 @@ How the watcher manages the server (`lib/hxruby/compile_server.rb`):
   but only when the recorded pid still runs `--wait <recorded port>`, and
   removes the dependency dumps of the killed session.
 
-`hxruby:dev` runs its initial server build through the same server and hands
-it to the child watcher, so the first edit already gets a warm rebuild.
+`hxruby:dev` runs its initial builds through the same servers and hands them to
+the child watcher, so the first edit already gets a warm rebuild.
 
 ### Opt-Out
 
@@ -225,7 +241,7 @@ it to the child watcher, so the first edit already gets a warm rebuild.
 HXRUBY_NO_SERVER=1 bin/railshx-dev
 ```
 
-Every rebuild is then a direct `haxe build.hxml` run and each rebuild line
+Every rebuild is then a direct `haxe` run and each rebuild line
 ends with `(direct: HXRUBY_NO_SERVER is set)`. The compile server is not
 managed on Windows; rebuilds are direct there.
 
@@ -233,12 +249,12 @@ managed on Windows; rebuilds are direct there.
 
 | Symptom | What to do |
 | --- | --- |
-| Each rebuild says `(direct: ...)` | Read the reason in the line. `tmp/hxruby/compile-server-server.log` has the server's output and `compile-server-server.restart.log` has the output of the last background restart. |
+| Each rebuild says `(direct: ...)` | Read the reason in the line. `tmp/hxruby/compile-server-<target>.log` has the output of that target's server and `compile-server-<target>.restart.log` has the output of its last background restart. |
 | `Compile server ... did not start` | Run `haxe --wait 6000` by hand in the app directory. If that fails, the Haxe installation is the problem; rebuilds stay direct until it works. |
 | `The compile server ... failed 3 times in a row` | The session gave up on the server. Read the two log files that the line names, fix the cause, and start the watcher again. |
 | An edit did not rebuild a target that uses it | A macro read the file without telling Haxe. Add the path to `HXRUBY_SERVER_WATCH_PATHS` or `HXRUBY_CLIENT_WATCH_PATHS` if it is not a `.hx` file, or make the macro call `Context.registerModuleDependency`. Report it if the file is a `.hx` module. |
 | A rebuild looks wrong | Run `HXRUBY_NO_SERVER=1 bundle exec rake hxruby:compile` and compare. A difference is a compiler bug: report it with the edit that caused it. |
-| A server is left after a crash | Start the watcher again, or kill the pid in `tmp/hxruby/compile-server-server.json`. |
+| A server is left after a crash | Start the watcher again, or kill the pid in `tmp/hxruby/compile-server-<target>.json`. |
 | Two watchers run in one app | Each start replaces the other's server. Output stays correct, but both fall back to direct compiles. Run one watcher (`hxruby:dev` or `hxruby:watch:all`). |
 | A probe is too slow on a loaded machine | Raise `HXRUBY_SERVER_PROBE_TIMEOUT` (seconds, default `5`). `HXRUBY_SERVER_START_TIMEOUT` (default `20`) bounds a server start and `HXRUBY_SERVER_COMPILE_TIMEOUT` (default `600`) bounds one served compile. |
 
@@ -263,11 +279,13 @@ HXRUBY_WATCH_DEBOUNCE_MS=100 \
 rake todoapp:dev
 ```
 
-The todoapp watcher uses the same managed compile server for its Ruby target,
-through the command line of `lib/hxruby/compile_server.rb`. Its ownership file
-is `examples/todoapp_rails/tmp/hxruby/compile-server-server.json`. An edit
-under the repository's `src/` or `std/` changes the compiler itself, so that
-rebuild is direct and the server restarts.
+The todoapp watcher uses the same managed compile servers, one for the Ruby
+target and one for the Genes client, through the command line of
+`lib/hxruby/compile_server.rb`. Their ownership files are
+`examples/todoapp_rails/tmp/hxruby/compile-server-<target>.json`. An edit under
+the repository's `src/` changes the compiler itself, so that Ruby rebuild is
+direct and its server restarts. An edit under `std/` does the same for both
+targets, and an edit of Genes for the client.
 
 It applies the [target rule](#which-targets-an-edit-rebuilds) of the packaged
 watcher (`scripts/rails/lib/watch-targets.js`), with the inputs of each
@@ -280,12 +298,13 @@ rebuild copies only the client modules, so Rails does not reload its Ruby
 code.
 
 Each rebuild prints `[todoapp] rebuilt <targets> in <ms> ms (<how>)`, for
-example `rebuilt server in 2400 ms (server)`, `rebuilt client in 900 ms
-(direct)` or `rebuilt server, client in 3100 ms (direct: <reason>)`; the time
+example `rebuilt server in 2400 ms (server)` or `rebuilt client in 900 ms
+(server)`. When two targets compiled in different ways, it names both:
+`rebuilt server, client in 3100 ms (server server, client direct: <reason>)`. The time
 covers the compiles and the copy into the Rails app. An edit that only the
 materializer reads prints `refreshed the Rails app in <ms> ms (no compile)`.
 `HXRUBY_NO_SERVER=1 rake todoapp:dev` keeps every compile direct, and
-`node scripts/rails/todoapp.js stop-server` stops a server that a killed
+`node scripts/rails/todoapp.js stop-server` stops the servers that a killed
 watcher left behind.
 
 `rake todoapp:start:watch`, `WATCH=1 rake todoapp:start`, and

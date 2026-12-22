@@ -179,7 +179,7 @@ The standalone watcher builds once by default. Set
 `HXRUBY_WATCH_INTERVAL_MS` (default 100) and `HXRUBY_WATCH_DEBOUNCE_MS`
 (default 50) to tune its source scan and edit-burst windows.
 
-The watcher compiles the Ruby target through a managed Haxe compile server
+The watcher compiles each target through its own managed Haxe compile server
 and prints `[todoapp] rebuilt <targets> in <ms> ms (server)` for each rebuild.
 If the server has a problem, that rebuild runs as a direct compile and the line
 ends with `(direct: <reason>)`. `HXRUBY_NO_SERVER=1` keeps every rebuild direct.

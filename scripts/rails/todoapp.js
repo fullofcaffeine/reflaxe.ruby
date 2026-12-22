@@ -25,14 +25,14 @@ const buildDir = join(exampleDir, "build");
 const tmpDir = join(exampleDir, "tmp");
 const compiledDir = join(tmpDir, "compiler");
 const compiledClientDir = join(tmpDir, "client");
-// The dev loop compiles the Ruby target through a managed `haxe --wait` server.
-// The lifecycle lives in lib/hxruby/compile_server.rb, the same code that the
-// packaged `hxruby:watch` tasks use; this script calls its command line.
+// The dev loop compiles each target through its own managed `haxe --wait`
+// server, so that the two compiles can run side by side. The lifecycle
+// lives in lib/hxruby/compile_server.rb, the same code that the packaged
+// `hxruby:watch` tasks use; this script calls its command line.
 const compileServerScript = join(root, "lib", "hxruby", "compile_server.rb");
 const compileServerSessionEnv = "HXRUBY_COMPILE_SERVER_SESSION";
-let compileServerStarted = false;
-let compileServerStopped = false;
-let lastServerCompile = null;
+const startedCompileServers = new Set();
+let compileServersStopped = false;
 let clientCompileProcess = null;
 // Watcher and dev-session compiles write Haxe's dependency dump here, one
 // directory for each session and target (see scripts/rails/lib/watch-targets.js).
@@ -53,7 +53,7 @@ const reflaxeCandidates = [
 // builds: the server reads the compiler (`src/`, its `std/`, Reflaxe and the
 // runtime files that the compiler copies) and the app; the client reads the
 // app, `std/` (the `railshx.client` library), Genes and its own HXML.
-// `trustedRoot` marks the served target: its dump decides only for app files.
+// `trustedRoot` marks a served target: its dump decides only for app files.
 const watchTargets = [
   {
     name: "server",
@@ -63,7 +63,7 @@ const watchTargets = [
   {
     name: "client",
     roots: [sourceDir, join(root, "std"), join(root, "vendor", "genes", "src"), join(root, "haxe_libraries"), join(exampleDir, "build-client.hxml")],
-    trustedRoot: null,
+    trustedRoot: sourceDir,
   },
 ].map((target) => ({ ...target, known: null, unknown: true }));
 // The materializer copies these files into the Rails app; no compile reads them.
@@ -95,8 +95,8 @@ switch (command) {
     break;
   case "stop-server":
     // `rake todoapp:dev` calls this on exit, in case the watcher never started.
-    // By hand it stops a server that a killed watcher left behind.
-    compileServer("stop");
+    // By hand it stops the servers that a killed watcher left behind.
+    stopCompileServers();
     break;
   case "test":
     compileAndMaterialize();
@@ -158,9 +158,9 @@ function serverHaxeArgs(reflaxeSrc) {
   ];
 }
 
-// Only the dev loop uses the compile server: the watcher itself, and a command
+// Only the dev loop uses the compile servers: the watcher itself, and a command
 // that runs inside a dev session. `rake todoapp:dev` sets the session id before
-// its `prepare`, so the watcher adopts the server that the initial build
+// its `prepare`, so the watcher adopts the servers that the initial build
 // warmed. Without a session id, `compile`, `prepare`, `test` and
 // `production-smoke` stay direct.
 function usesCompileServer() {
@@ -193,64 +193,81 @@ function resetDependencyDump(target) {
   mkdirSync(dir, { recursive: true });
 }
 
-function compileServerConfig() {
+function compileServerConfig(target) {
   const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
   if (!reflaxeSrc) {
     console.error("Unable to find a Reflaxe source tree for todoapp_rails.");
     process.exit(1);
   }
   return JSON.stringify({
-    name: "server",
+    name: target,
     root,
-    args: serverHaxeArgs(reflaxeSrc),
+    args: target === "client" ? clientHaxeArgs() : serverHaxeArgs(reflaxeSrc),
     state_dir: join(tmpDir, "hxruby"),
-    // The app sources live inside the repository, so the compiler sources
-    // whose change must restart the server are named here.
+    // The app sources live inside the repository, so the compiler and library
+    // sources whose change must restart the server are named here.
     source_root: root,
-    identity_paths: [join(root, "src"), join(root, "std"), reflaxeSrc],
+    identity_paths: target === "client" ? [join(root, "std"), join(root, "vendor", "genes", "src")] : [join(root, "src"), join(root, "std"), reflaxeSrc],
     session: compileServerSession(),
     owner_pid: process.pid,
   });
 }
 
-function compileServer(action, extraArgs = []) {
-  return spawnSync("ruby", [compileServerScript, action, "--config", compileServerConfig(), ...extraArgs], { cwd: root, stdio: "inherit" });
+function compileServerCommand(action, target, extraArgs = []) {
+  return [compileServerScript, action, "--config", compileServerConfig(target), ...extraArgs];
 }
 
-function stopCompileServer() {
-  if (compileServerStopped) {
+function stopCompileServers() {
+  if (compileServersStopped) {
     return;
   }
-  compileServerStopped = true;
-  compileServer("stop");
+  compileServersStopped = true;
+  for (const target of watchTargets) {
+    spawnSync("ruby", compileServerCommand("stop", target.name), { cwd: root, stdio: "inherit" });
+  }
 }
 
-function compileHaxeThroughServer() {
-  if (!compileServerStarted) {
-    compileServerStarted = true;
-    compileServer("start");
-  }
-  resetDependencyDump("server");
-  const resultPath = join(tmpDir, "hxruby", `compile-result-${process.pid}.json`);
-  const result = compileServer("compile", ["--result", resultPath]);
-  lastServerCompile = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, "utf8")) : null;
+// Prepares one compile of `target` through its server: the command line, and a
+// reader for the result. The first compile of this process also starts the
+// server, or adopts the one that the `prepare` of the session warmed.
+function servedCompile(target) {
+  resetDependencyDump(target);
+  // Beside the dumps of the session, which are removed together.
+  const resultPath = join(dirname(dependencyDumpDir(target)), `compile-result-${target}.json`);
   rmSync(resultPath, { force: true });
-  if (result.status !== 0) {
-    const error = new Error(`haxe failed with status ${result.status ?? 1}`);
-    error.status = result.status ?? 1;
+  const start = startedCompileServers.has(target) ? [] : ["--start"];
+  startedCompileServers.add(target);
+  return {
+    args: compileServerCommand("compile", target, ["--result", resultPath, ...start]),
+    result() {
+      const result = existsSync(resultPath) ? JSON.parse(readFileSync(resultPath, "utf8")) : null;
+      return { elapsed: result?.elapsed_ms ?? "?", label: result?.label ?? "direct" };
+    },
+  };
+}
+
+// Compiles `target` through its server and waits. Returns how it compiled.
+function compileThroughServer(target) {
+  const compile = servedCompile(target);
+  const { status } = spawnSync("ruby", compile.args, { cwd: root, stdio: "inherit" });
+  const { elapsed, label } = compile.result();
+  if (status !== 0) {
+    const error = new Error(`haxe failed with status ${status ?? 1}`);
+    error.status = status ?? 1;
     if (command === "watch") {
       throw error;
     }
     process.exit(error.status);
   }
-  console.log(`[todoapp] Haxe compiled in ${lastServerCompile?.elapsed_ms ?? "?"} ms (${lastServerCompile?.label ?? "direct"})`);
+  console.log(`[todoapp] Haxe ${target === "client" ? "client JS " : ""}compiled in ${elapsed} ms (${label})`);
+  return label;
 }
 
+// Compiles the Ruby target. Returns how it compiled, for the rebuild line.
 function compileHaxe() {
   rmSync(compiledDir, { force: true, recursive: true });
   if (usesCompileServer()) {
-    compileHaxeThroughServer();
-    return;
+    return compileThroughServer("server");
   }
   for (const reflaxeSrc of reflaxeCandidates) {
     if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
@@ -262,7 +279,7 @@ function compileHaxe() {
     if (result.status === 0) {
       writeCompilerWarnings(result.stderr);
       console.log(`[todoapp] Haxe compiled with ${relative(root, reflaxeSrc)}`);
-      return;
+      return "direct";
     }
 
     process.stdout.write(result.stdout);
@@ -276,16 +293,16 @@ function compileHaxe() {
 // The client arguments. In a dev session the compile also writes its
 // dependency dump, as the server compile does.
 function clientHaxeArgs() {
-  if (!usesCompileServer()) {
-    return [join(exampleDir, "build-client.hxml")];
-  }
-  resetDependencyDump("client");
-  return [join(exampleDir, "build-client.hxml"), ...dependencyDumpArgs(dependencyDumpDir("client"))];
+  return [join(exampleDir, "build-client.hxml"), ...(usesCompileServer() ? dependencyDumpArgs(dependencyDumpDir("client")) : [])];
 }
 
 function compileClientHaxe() {
   rmSync(compiledClientDir, { force: true, recursive: true });
   mkdirSync(compiledClientDir, { recursive: true });
+  if (usesCompileServer()) {
+    compileThroughServer("client");
+    return;
+  }
   writeCompilerWarnings(run("haxe", clientHaxeArgs()).stderr);
   console.log("[todoapp] Haxe client JS compiled.");
 }
@@ -300,20 +317,21 @@ function writeCompilerWarnings(stderr) {
 }
 
 // Watcher only: starts the Genes client compile without waiting, so that it
-// runs beside the Ruby compile. The two targets share no output and the client
-// compile is always a direct `haxe` run. Resolves with `{ status, output }`.
+// runs beside the Ruby compile. The two targets share no output and no compile
+// server. Resolves with `{ status, output, label }`.
 function startClientCompile() {
   rmSync(compiledClientDir, { force: true, recursive: true });
   mkdirSync(compiledClientDir, { recursive: true });
   return new Promise((resolvePromise) => {
-    const child = spawn("haxe", clientHaxeArgs(), { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
+    const compile = servedCompile("client");
+    const child = spawn("ruby", compile.args, { cwd: root, stdio: ["ignore", "pipe", "pipe"] });
     clientCompileProcess = child;
     let output = "";
     child.stdout.on("data", (chunk) => (output += chunk));
     child.stderr.on("data", (chunk) => (output += chunk));
     const finish = (status) => {
       clientCompileProcess = null;
-      resolvePromise({ status, output });
+      resolvePromise({ status, output, label: compile.result().label });
     };
     child.on("error", (error) => {
       output += `${error.message}\n`;
@@ -665,18 +683,20 @@ function productionSmoke() {
 }
 
 async function watch() {
-  // The watcher owns the compile server: Ctrl-C, SIGTERM, SIGHUP and a normal
-  // exit all stop it. A signal that arrives during the Ruby compile is handled
+  // The watcher owns the compile servers: Ctrl-C, SIGTERM, SIGHUP and a normal
+  // exit all stop them. A signal that arrives during the Ruby compile is handled
   // when that synchronous step returns.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
     process.on(signal, () => {
+      // First the servers: a client compile that is starting one holds its lock,
+      // so `stop` waits for the new server and then finds it.
+      stopCompileServers();
       clientCompileProcess?.kill();
-      stopCompileServer();
       process.exit(signal === "SIGINT" ? 130 : 143);
     });
   }
   process.on("exit", () => {
-    stopCompileServer();
+    stopCompileServers();
     rmSync(dirname(dependencyDumpDir("server")), { force: true, recursive: true });
   });
   pruneOtherDependencyDumps();
@@ -801,16 +821,17 @@ function pruneOtherDependencyDumps() {
 // beside the Ruby compile, so the wall time is the longer of the two plus the
 // copy into the Rails app. A client-only rebuild copies only the client
 // modules, so Rails does not reload its Ruby code. It prints one line with the
-// targets, the total time and how the Ruby target compiled.
+// targets, the total time and how they compiled.
 async function rebuild(plan) {
   const started = Date.now();
   const buildServer = plan.targets.includes("server");
   const buildClient = plan.targets.includes("client");
   const client = buildClient ? startClientCompile() : null;
+  const labels = [];
   let serverFailure = null;
   if (buildServer) {
     try {
-      compileHaxe();
+      labels.push(compileHaxe());
     } catch (error) {
       serverFailure = error;
     }
@@ -831,6 +852,7 @@ async function rebuild(plan) {
     writeCompilerWarnings(clientResult.output);
   }
   if (buildClient) {
+    labels.push(clientResult.label);
     console.log("[todoapp] Haxe client JS compiled.");
   }
   if (buildServer || plan.materialize) {
@@ -843,8 +865,13 @@ async function rebuild(plan) {
   if (plan.targets.length === 0) {
     console.log(`[todoapp] refreshed the Rails app in ${elapsed} ms (no compile)`);
   } else {
-    console.log(`[todoapp] rebuilt ${plan.targets.join(", ")} in ${elapsed} ms (${buildServer ? lastServerCompile?.label ?? "direct" : "direct"})`);
+    console.log(`[todoapp] rebuilt ${plan.targets.join(", ")} in ${elapsed} ms (${compiledHow(plan.targets, labels)})`);
   }
+}
+
+// One label when the targets compiled the same way, otherwise one for each.
+function compiledHow(targets, labels) {
+  return new Set(labels).size === 1 ? labels[0] : targets.map((target, index) => `${target} ${labels[index]}`).join(", ");
 }
 
 function watchMilliseconds(name, fallback, allowZero) {
@@ -1144,9 +1171,9 @@ Commands:
   prepare   Compile, bundle, prepare the SQLite DB, and seed demo data.
   server    Start Rails at http://${bind}:${port}/.
   watch     Build once, then debounce Haxe/HHX rebuilds when sources change.
-            The Ruby target compiles through a managed haxe --wait server.
+            Each target compiles through a managed haxe --wait server.
   stop-server
-            Stop the watcher's compile server if one is still running.
+            Stop the watcher's compile servers if they are still running.
   test      Compile, materialize, and run the Rails test suite.
   production-smoke
            Compile, test, zeitwerk-check, precompile assets, and archive.

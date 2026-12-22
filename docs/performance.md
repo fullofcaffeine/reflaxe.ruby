@@ -41,7 +41,7 @@ rebuild time for any app.
 
 The RailsHx development watcher is a separate path. It stays idle on unchanged
 inputs, removes duplicate initial compiles, debounces each affected HXML
-target, and compiles the server target through a managed `haxe --wait` compile
+target, and compiles each target through its own managed `haxe --wait` compile
 server (see [Development Rebuild Latency](#development-rebuild-latency)).
 One-shot, test, CI and production compiles remain direct Haxe invocations.
 
@@ -173,7 +173,7 @@ not gate them.
 ## Development Rebuild Latency
 
 The watch and dev commands (`hxruby:dev`, `hxruby:watch`, `rake todoapp:dev`)
-own a compile server for the server target. The lifecycle, the opt-out
+own a compile server for each target. The lifecycle, the opt-out
 (`HXRUBY_NO_SERVER=1`) and troubleshooting are in
 [RailsHx Development Loop](railshx-development-loop.md#managed-compile-server).
 `npm run test:compile-server` proves the lifecycle without timing gates.
@@ -216,7 +216,29 @@ Costs that remain:
 - A rebuild after the server was replaced (a changed `build.hxml`, a new Haxe
   version, an edit to the compiler sources in this repository) is a direct
   compile, and the next one is the cold compile of the new server.
-- The Genes client target still compiles directly.
+- Each watch compile starts a few short processes (Ruby in the todoapp watcher,
+  a health probe, `haxe --connect`). For the client they cost about as much CPU
+  as the compile itself.
+
+### Client rebuilds
+
+Since 2026-12-22 the Genes client target has a compile server of its own. One
+local sample of the todoapp on the same machine (Apple M2 Pro, a load average
+of 50 to 85), before and after, in alternating runs. The first two rows are the
+client compile step of the watcher (median of 8), the others are the time from
+a save to the end of the rebuild (median of 12, three watcher sessions each):
+
+| Measurement | Direct client compile | Client compile server |
+| --- | --- | --- |
+| Client compile step, wall | 1.41 s | 0.77 s |
+| Client compile step, CPU | 0.98 s | 0.34 s |
+| Edit of `client/TodoClient.hx` | 1.39 s | 0.94 s |
+| Edit of `controllers/TodosController.hx` (Ruby only, no change expected) | 1.47 s | 1.29 s |
+| Edit of `shared/TodoHooks.hx` (both targets) | 1.82 s | 1.74 s |
+
+The Ruby compile is the longer part of a shared edit and runs beside the client
+compile, so that row does not improve beyond the noise. The third row shows how
+large the noise is.
 
 ### Target-aware rebuilds
 

@@ -150,6 +150,7 @@ try {
     "std/rails/active_support/TimeWithZone.hx",
     "std/rails/active_support/TimeZone.hx",
     "std/reflaxe/js/Async.hx",
+    "std/reflaxe/js/GenesServerPolicy.hx",
     "std/rails/turbo/StreamName.hx",
     "std/rails/turbo/StreamTarget.hx",
     "std/rails/turbo/Turbo.hx",
