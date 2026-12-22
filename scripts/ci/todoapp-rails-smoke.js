@@ -191,6 +191,8 @@ const migrationCascadeRebuildSourceDir = join(smokeTmpDir, "migration_cascade_re
 const migrationCascadeRebuildOutputDir = join(smokeTmpDir, "migration_cascade_rebuild_out");
 const migrationIrreversibleOperationSourceDir = join(smokeTmpDir, "migration_irreversible_operation_src");
 const migrationIrreversibleOperationOutputDir = join(smokeTmpDir, "migration_irreversible_operation_out");
+const migrationDateDefaultSourceDir = join(smokeTmpDir, "migration_date_default_src");
+const migrationDateDefaultOutputDir = join(smokeTmpDir, "migration_date_default_out");
 const migrationIrreversibleChangeTableSourceDir = join(smokeTmpDir, "migration_irreversible_change_table_src");
 const migrationIrreversibleChangeTableOutputDir = join(smokeTmpDir, "migration_irreversible_change_table_out");
 const migrationUnknownTableSourceDir = join(smokeTmpDir, "migration_unknown_table_src");
@@ -327,6 +329,7 @@ if (process.argv.includes("--migration-rollback-safety-only")) {
   expectMigrationNameOnlyRemovalFailures();
   expectMigrationMixedChangeTableValidationFailure();
   expectMigrationExactRemovalAndIrreversibleContracts();
+  expectMigrationDateDefaultContract();
   process.exit(0);
 }
 
@@ -509,6 +512,8 @@ rmSync(migrationCascadeRebuildSourceDir, { force: true, recursive: true });
 rmSync(migrationCascadeRebuildOutputDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleOperationSourceDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleOperationOutputDir, { force: true, recursive: true });
+rmSync(migrationDateDefaultSourceDir, { force: true, recursive: true });
+rmSync(migrationDateDefaultOutputDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleChangeTableSourceDir, { force: true, recursive: true });
 rmSync(migrationIrreversibleChangeTableOutputDir, { force: true, recursive: true });
 rmSync(migrationUnknownTableSourceDir, { force: true, recursive: true });
@@ -1003,7 +1008,7 @@ for (const expected of [
   'add_foreign_key :todos, :users, column: :user_id, name: "fk_todos_users", if_not_exists: true, validate: false, deferrable: :deferred',
   "dir.down do",
   'remove_foreign_key :todos, name: "fk_todos_users", if_exists: true',
-  "change_column :todos, :title, :string",
+  "change_column :todos, :title, :string, null: true",
   "add_column :todos, :priority, :integer, null: false, default: 0, if_not_exists: true",
   'add_index :todos, :priority, name: "index_todos_on_priority"',
   'add_check_constraint :todos, "priority >= 0", name: "chk_todos_priority_non_negative", if_not_exists: true, validate: false',
@@ -1701,6 +1706,7 @@ expectMigrationIrreversibleOperationFailure();
 expectMigrationIrreversibleChangeTableFailure();
 expectMigrationNameOnlyRemovalFailures();
 expectMigrationExactRemovalAndIrreversibleContracts();
+expectMigrationDateDefaultContract();
 expectMigrationMixedChangeTableValidationFailure();
 expectMigrationUnknownTableFailure();
 expectMigrationUnknownColumnFailure();
@@ -2697,6 +2703,40 @@ function expectMigrationIrreversibleOperationFailure() {
   );
 }
 
+/**
+ * Rails drops a date or time default that it cannot read, so the compiler
+ * refuses it. The databases themselves are covered by test:migration-databases.
+ */
+function expectMigrationDateDefaultContract() {
+  for (const [index, [constructor, type, text]] of [
+    ["DateTimeColumn", "datetime", "CURRENT_TIMESTAMP"],
+    ["DateColumn", "date", "now()"],
+    ["TimeColumn", "time", "CURRENT_TIMESTAMP(6)"],
+  ].entries()) {
+    const sourceDir = join(migrationDateDefaultSourceDir, String(index));
+    mkdirSync(sourceDir, { recursive: true });
+    writeFileSync(join(sourceDir, "BadDateDefault.hx"), [
+      "import rails.migration.Migration;",
+      "import rails.migration.MigrationOperation;",
+      "",
+      '@:railsMigration({timestamp: "20260101000009", className: "BadDateDefault", models: []})',
+      "class BadDateDefault extends Migration {",
+      `\tpublic static final operations:Array<MigrationOperation> = [AddColumn("todos", "seen", ${constructor}({defaultValue: "${text}"}))];`,
+      "",
+      "\tstatic function main() {}",
+      "}",
+      "",
+    ].join("\n"));
+    expectInvalidMigrationCompile(
+      sourceDir,
+      migrationDateDefaultOutputDir,
+      "BadDateDefault",
+      `RailsHx migration with the ${type} default ${text} compiled successfully.`,
+      `[RHX2036] @:railsMigration defaultValue "${text}" is not a ${type} value.`
+    );
+  }
+}
+
 function expectMigrationIrreversibleChangeTableFailure() {
   mkdirSync(join(migrationIrreversibleChangeTableSourceDir, "migrations"), { recursive: true });
   writeFileSync(join(migrationIrreversibleChangeTableSourceDir, "InvalidIrreversibleChangeTableMigrationMain.hx"), [
@@ -3661,7 +3701,7 @@ function expectMigrationSnapshotOperationsOutput() {
     "t.datetime :reviewed_at, precision: 6",
     "t.time :review_time, precision: 3",
     "t.json :payload",
-    't.jsonb :metadata, null: false, default: "{}"',
+    't.jsonb :metadata, null: false, default: {}',
     "t.binary :attachment, limit: 2048",
     't.references :user, null: false, type: :uuid, comment: "Actor reference", index: { name: "index_audit_events_on_actor" }, foreign_key: { to_table: :users, primary_key: :id, on_delete: :nullify, on_update: :cascade, deferrable: :immediate, validate: false }',
     't.index [:user_id, :title], unique: true, using: :btree, include: [:amount], nulls_not_distinct: true, comment: "User title lookup"',
@@ -3725,9 +3765,9 @@ function expectMigrationSnapshotOperationsOutput() {
     "remove_index :audit_events, column: [:account_id, :title], algorithm: :copy, lock: :shared, if_exists: true",
     "disable_index :audit_events, :index_audit_events_on_account_id_and_title",
     "enable_index :audit_events, :index_audit_events_on_account_id_and_title",
-    'unless unique_constraint_exists?(:audit_events, name: "unique_audit_events_account_title_guarded")',
+    'unless unique_constraints(:audit_events).any? { |constraint| constraint.name == "unique_audit_events_account_title_guarded" }',
     'add_unique_constraint :audit_events, [:account_id, :title], name: "unique_audit_events_account_title_guarded"',
-    'if unique_constraint_exists?(:audit_events, name: "unique_audit_events_account_title_guarded")',
+    'if unique_constraints(:audit_events).any? { |constraint| constraint.name == "unique_audit_events_account_title_guarded" }',
     'remove_unique_constraint :audit_events, [:account_id, :title], name: "unique_audit_events_account_title_guarded"',
     "add_unique_constraint :audit_events, [:account_id, :title], name: \"unique_audit_events_account_title\", deferrable: :deferred, nulls_not_distinct: true",
     "remove_unique_constraint :audit_events, [:account_id, :title], name: \"unique_audit_events_account_title\"",
@@ -3735,21 +3775,21 @@ function expectMigrationSnapshotOperationsOutput() {
     'remove_unique_constraint :audit_events, [:account_id, :title], name: "unique_audit_events_account_title_from_index"',
     't.unique_constraint [:bulk_status], name: "unique_audit_events_bulk_status", nulls_not_distinct: true',
     't.remove_unique_constraint [:bulk_status], name: "unique_audit_events_bulk_status"',
-    'unless t.unique_constraint_exists?(name: "unique_audit_events_guarded_bulk_status")',
+    'unless unique_constraints(:audit_events).any? { |constraint| constraint.name == "unique_audit_events_guarded_bulk_status" }',
     't.unique_constraint [:bulk_status], name: "unique_audit_events_guarded_bulk_status"',
-    'if t.unique_constraint_exists?(name: "unique_audit_events_guarded_bulk_status")',
+    'if unique_constraints(:audit_events).any? { |constraint| constraint.name == "unique_audit_events_guarded_bulk_status" }',
     't.remove_unique_constraint [:bulk_status], name: "unique_audit_events_guarded_bulk_status"',
-    'unless exclusion_constraint_exists?(:audit_events, name: "audit_events_account_guarded_exclusion")',
+    'unless exclusion_constraints(:audit_events).any? { |constraint| constraint.name == "audit_events_account_guarded_exclusion" }',
     'add_exclusion_constraint :audit_events, "account_id WITH =", name: "audit_events_account_guarded_exclusion", using: :gist',
-    'if exclusion_constraint_exists?(:audit_events, name: "audit_events_account_guarded_exclusion")',
+    'if exclusion_constraints(:audit_events).any? { |constraint| constraint.name == "audit_events_account_guarded_exclusion" }',
     'remove_exclusion_constraint :audit_events, "account_id WITH =", name: "audit_events_account_guarded_exclusion", using: :gist',
     'add_exclusion_constraint :audit_events, "daterange(reported_on, reviewed_at::date) WITH &&", name: "audit_events_reported_review_overlap", using: :gist, where: "reported_on IS NOT NULL"',
     'remove_exclusion_constraint :audit_events, "daterange(reported_on, reviewed_at::date) WITH &&", name: "audit_events_reported_review_overlap", using: :gist, where: "reported_on IS NOT NULL"',
     't.exclusion_constraint "account_id WITH =, daterange(reported_on, reviewed_at::date) WITH &&", name: "audit_events_account_reported_review_overlap", using: :gist, deferrable: :immediate',
     't.remove_exclusion_constraint "account_id WITH =, daterange(reported_on, reviewed_at::date) WITH &&", name: "audit_events_account_reported_review_overlap", using: :gist, deferrable: :immediate',
-    'unless t.exclusion_constraint_exists?(name: "audit_events_guarded_account_exclusion")',
+    'unless exclusion_constraints(:audit_events).any? { |constraint| constraint.name == "audit_events_guarded_account_exclusion" }',
     't.exclusion_constraint "account_id WITH =", name: "audit_events_guarded_account_exclusion", using: :gist',
-    'if t.exclusion_constraint_exists?(name: "audit_events_guarded_account_exclusion")',
+    'if exclusion_constraints(:audit_events).any? { |constraint| constraint.name == "audit_events_guarded_account_exclusion" }',
     't.remove_exclusion_constraint "account_id WITH =", name: "audit_events_guarded_account_exclusion", using: :gist',
     "change_column_null :audit_events, :title, false",
     'change_column_null :audit_events, :reported_on, false, "2026-01-01"',
@@ -3758,7 +3798,7 @@ function expectMigrationSnapshotOperationsOutput() {
     "change_column :audit_events, :title, :string, null: false, limit: 120, algorithm: :copy, lock: :exclusive",
     "rename_column :audit_events, :amount, :reviewed_amount, algorithm: :inplace, lock: :none",
     "rename_column :audit_events, :reviewed_amount, :amount, algorithm: :copy, lock: :shared",
-    "t.change :metadata, :jsonb, null: false, default: \"{}\"",
+    "t.change :metadata, :jsonb, null: false, default: {}",
     't.change_default :title, from: "untitled", to: "pending"',
     't.change_null :title, false, "pending"',
     "t.change :metadata, :json",

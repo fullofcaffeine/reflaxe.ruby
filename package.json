@@ -159,6 +159,7 @@
     "test:migration-ownership-transfer": "ruby -Ilib test/generators/migration_ownership_transfer_test.rb",
     "test:migration-rewrite-review": "ruby -Ilib test/generators/migration_rewrite_review_test.rb",
     "test:migration-adoption-parity": "node scripts/ci/migration-adoption-sqlite-parity.js",
+    "test:migration-databases": "node scripts/ci/migration-database-parity.js",
     "test:yard-adopt-generator": "node scripts/ci/yard-adopt-generator-smoke.js",
     "test:rails-generators": "node scripts/ci/rails-generators-smoke.js",
     "test:strict-boundaries": "node scripts/ci/strict-boundaries-smoke.js",

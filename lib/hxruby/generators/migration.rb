@@ -290,7 +290,9 @@ module HXRuby
       end
 
       def schema_inventory
-        @schema_inventory ||= Adopt::SchemaParser.new(@schema_path, allow_dynamic: false).inventory
+        # Only table and column names are read here, so a column type that Haxe
+        # does not model (jsonb, uuid, binary) is no reason to stop.
+        @schema_inventory ||= Adopt::SchemaParser.new(@schema_path, allow_dynamic: true).inventory
       rescue Error => error
         raise Error, "--from-schema #{error.message}"
       end

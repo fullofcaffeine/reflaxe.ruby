@@ -268,7 +268,8 @@ bundle exec rake hxruby:db:migrate
 Failure example: `--timestamp` fails if any existing migration already uses that
 timestamp, duplicate migration class names are rejected before Rails runs, and
 `--from-schema` fails closed for missing tables/columns or unsupported
-`structure.sql` input. `--from-schema` validates the current `db/schema.rb`
+`structure.sql` input. It reads names only, so a column type without a Haxe
+type (`jsonb`, `uuid`) is accepted. `--from-schema` validates the current `db/schema.rb`
 snapshot only. Schema-history inference and migration adoption were planned in
 the closed bead `haxe_ruby-zsf`; the remaining chain is tracked in
 `haxe_ruby-w7fn`.
@@ -331,6 +332,30 @@ migrations on SQLite can turn the check off with
 The check prefers silence to a false report: a removal clears every matching
 key of the table, `ExecuteSql` clears all keys, and a `Reference` whose target
 table Rails derives is matched only for a regular plural (`user` to `users`).
+
+### Defaults, And A Check On Other Databases
+
+- A date or time default must be a value. Rails does not run it as SQL and
+  would drop it, so the compiler stops text such as `CURRENT_TIMESTAMP` with
+  `RHX2036`. Use `ExecuteSql(up, down)` for a database expression.
+- The default of a `JsonColumn` or `JsonbColumn` is JSON text: `{}` is an empty
+  object.
+- The compiler does not know the column type in `ChangeDefault`. There,
+  `StringDefault("CURRENT_TIMESTAMP")` still becomes `NULL` on a date column,
+  and `StringDefault("{}")` still becomes a JSON string on a JSON column.
+
+`npm run test:migration-databases` runs one table of migrations as hand-written
+Rails and as generated Ruby, and compares the results. SQLite always runs. To add
+PostgreSQL and MySQL, start disposable servers and pass their URLs. The check
+creates and drops one database, `hxruby_migration_parity`, on each:
+
+```bash
+HXRUBY_PARITY_POSTGRESQL_URL=postgresql://postgres:secret@127.0.0.1:5432/postgres \
+HXRUBY_PARITY_MYSQL_URL=trilogy://root:secret@127.0.0.1:3306/mysql \
+  npm run test:migration-databases
+```
+
+CI does not run this check, so it is no support claim for those databases.
 
 ## Controller And HHX
 

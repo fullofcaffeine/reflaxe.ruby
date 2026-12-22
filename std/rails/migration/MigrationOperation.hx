@@ -15,12 +15,14 @@ typedef DecimalColumnOptions = {
 	@:optional var comment:String;
 }
 
+/** `defaultValue` is a date such as `2026-01-31`, never SQL (`RHX2036`). **/
 typedef DateColumnOptions = {
 	@:optional var nullable:Bool;
 	@:optional var defaultValue:String;
 	@:optional var comment:String;
 }
 
+/** `defaultValue` is a value such as `2026-01-31 10:20:30`, never SQL (`RHX2036`). **/
 typedef TemporalColumnOptions = {
 	@:optional var nullable:Bool;
 	@:optional var defaultValue:String;
@@ -28,6 +30,7 @@ typedef TemporalColumnOptions = {
 	@:optional var comment:String;
 }
 
+/** `defaultValue` is JSON text: `{}` is an empty object. Other text is a JSON string. **/
 typedef JsonColumnOptions = {
 	@:optional var nullable:Bool;
 	@:optional var defaultValue:String;

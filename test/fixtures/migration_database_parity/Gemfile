@@ -1,0 +1,13 @@
+# frozen_string_literal: true
+
+# The bundle of `npm run test:migration-databases`. It is separate from the
+# todoapp reference bundle because that application needs SQLite only. The
+# ActiveRecord version must be the verified Rails version of
+# lib/hxruby/support_matrix.json; the check stops when they differ.
+source "https://rubygems.org"
+
+gem "activerecord", "8.1.4.1"
+gem "pg", "1.7.1"
+gem "prism", "1.9.0"
+gem "sqlite3", "2.10.2"
+gem "trilogy", "2.13.3"

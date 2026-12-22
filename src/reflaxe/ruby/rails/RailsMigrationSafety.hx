@@ -73,6 +73,35 @@ class RailsMigrationSafety {
 		}
 	}
 
+	/** True for the text of a JSON object or array. Other text becomes a JSON string. **/
+	public static function isJsonObjectOrArray(text:String):Bool {
+		var trimmed = StringTools.trim(text);
+		if (!StringTools.startsWith(trimmed, "{") && !StringTools.startsWith(trimmed, "[")) {
+			return false;
+		}
+		return try {
+			haxe.Json.parse(trimmed);
+			true;
+		} catch (_:haxe.Exception) {
+			false;
+		}
+	}
+
+	/**
+		Rejects a date or time default that is not a date or time value.
+
+		Rails reads the default as a value and never as SQL. It turns text that it
+		cannot read, such as `CURRENT_TIMESTAMP` or `now()`, into NULL, or into
+		midnight for a `time` column, and it reports nothing. A value has a digit
+		and no parenthesis. PostgreSQL also has `infinity`.
+	**/
+	public static function requireDateDefault(text:String, type:String, pos:haxe.macro.Expr.Position):Void {
+		var isValue = ~/[0-9]/.match(text) && text.indexOf("(") == -1;
+		if (!isValue && text != "infinity" && text != "-infinity") {
+			Context.error(RailsDiagnosticText.migrationDateDefault(text, type), pos);
+		}
+	}
+
 	/**
 		Rejects ChangeTable blocks that would silently make schema changes up-only.
 

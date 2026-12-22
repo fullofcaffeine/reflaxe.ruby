@@ -1856,6 +1856,9 @@ module HXRuby
           "date" => ["Date", true],
           "time" => ["Date", true],
         }.freeze
+        # Lines of a table block whose first text is SQL, not a column name:
+        # `t.index "lower(email)"`, `t.check_constraint "price > 0"`.
+        TABLE_RULES = %w[index check_constraint exclusion_constraint unique_constraint foreign_key].freeze
 
         def initialize(path, allow_dynamic:)
           @path = path
@@ -1913,6 +1916,8 @@ module HXRuby
             next unless match
 
             rails_type = match[1]
+            next if TABLE_RULES.include?(rails_type)
+
             name = match[2]
             options = match[3]
             assert_safe_schema_identifier!(name, reference_type?(rails_type) ? "schema reference name" : "schema column name")
