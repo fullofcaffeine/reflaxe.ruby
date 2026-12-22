@@ -468,8 +468,22 @@ object is a method, so the static type of the field selects the read helper:
 
 A compound write (`+=`, `++`, `??=`, and the others) needs the value of its
 field, so it reads with `HXRuby.value_field` for every type of the field:
-`user.count += 1` on a `Dynamic` value that holds a Struct adds to its count. A
-plain read of `user.count` there still gives the method.
+`user.count += 1` on a `Dynamic` value that holds a Struct adds to its count.
+
+A structure type that Haxe infers follows the same table as one that you write.
+A lambda parameter, a function argument, or a `var x = null;` without a type
+gets its structure from the members that the code uses:
+
+```haxe
+var rename = u -> u.profile.name = "x";                // inferred: `profile` runs
+var renameLater = (u:Dynamic) -> u.profile.name = "x"; // Dynamic: only data is read
+```
+
+In the first line `profile` can be any method of a Ruby object, as in Ruby. So
+`u -> u.destroy.name = "x"` runs `destroy`. Haxe gives an inferred type and an
+inline `{profile:{name:String}}` the same form, so the compiler cannot treat them
+differently. Write `:Dynamic` when a member must not run, or a `typedef` to say
+which members are values.
 
 Code that reaches into a member needs its value too. In `d.inner.name = x`,
 `d.inner.name`, `d.inner.greet()`, and `d.items[0]`, where `d` is a `Dynamic`
