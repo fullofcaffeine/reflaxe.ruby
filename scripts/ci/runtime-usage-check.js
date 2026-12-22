@@ -182,8 +182,10 @@ function checkMetadataHelperEmissions(readers) {
     "src/reflaxe/ruby/compiler/RubyArithmeticLowering.hx": { DynamicAdd: 1 },
     "src/reflaxe/ruby/compiler/RubyExceptionLowering.hx": { ExceptionWrap: 1 },
     // The read half of a compound write uses ValueField in place of the reader
-    // of the same field, so the typed pattern is the one of a plain read.
-    "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": { AttributeField: 1, ReflectField: 2, SetField: 1, ValueField: 2 },
+    // of the same field, so the typed pattern is the one of a plain read. An
+    // untyped member that the source reaches into (`d.inner.name`) uses
+    // AttributeField in place of ReflectField for the same reason.
+    "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": { AttributeField: 2, ReflectField: 3, SetField: 1, ValueField: 2 },
     // The static type of a structure field selects one of three helpers that
     // read the metadata alike, so RubyReflectionReach asks about the read only.
     "src/reflaxe/ruby/compiler/RubyReflectiveFieldSemantics.hx": { AttributeField: 2, ReflectField: 2, ValueField: 1 },

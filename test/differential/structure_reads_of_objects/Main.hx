@@ -6,6 +6,8 @@
 // test/fixtures/ruby_interop/structure_objects owns them. From haxe_ruby-jlqg.95.
 // `untypedWrites` makes each compound write on a Dynamic value. Haxe types `+= "text"` and `??=` there as a plain assignment that reads the
 // field again, and the compiler reads all of them as a value (haxe_ruby-jlqg.99). `??=` on a method keeps the method and does not run it.
+// `nested` reaches into members of a Dynamic value (haxe_ruby-jlqg.101). A Haxe object, a literal, and a class value give the same results, a
+// null member is an error for a write and null for a read, and a method of a Haxe object is not run.
 typedef Named = {
 	var name:String;
 }
@@ -117,6 +119,24 @@ class Counter {
 	}
 }
 
+class Node {
+	public var name:String = "node";
+	public var count = 0;
+	public var inner:Node;
+	public var items:Array<Int>;
+	public var greeted = 0;
+	public var missing:Null<String>;
+
+	public function new(inner:Null<Node>) {
+		this.inner = inner;
+	}
+
+	public function greet():String {
+		greeted++;
+		return "hello " + name;
+	}
+}
+
 class Main {
 	static function show(value:Dynamic):String {
 		return Reflect.isFunction(value) ? "<function>" : Std.string(value);
@@ -158,6 +178,64 @@ class Main {
 			show(value.name),
 			show(value.amount)
 		].join(" ");
+	}
+
+	/** Writes, reads, and calls that go through a member of an untyped value. **/
+	static function nested(value:Dynamic):String {
+		value.inner.name = "a";
+		value.inner.name += "b";
+		value.inner.name ??= "not used";
+		value.inner.count = 1;
+		value.inner.count += 4;
+		var before = value.inner.count++;
+		value.inner.inner.name = "deep";
+		value.inner.items = [1, 2];
+		value.inner.items[0] = 5;
+		value.inner.items[1] += 5;
+		value.inner.items[0]++;
+		value.inner.items.push(3);
+		return [
+			value.inner.name,
+			show(before),
+			show(value.inner.count),
+			(cast value.inner : Named)
+			.name,
+			value.inner.inner.name.toUpperCase(),
+			show(value.inner.name.length),
+			show(value.inner.items),
+			show(value.inner.items[2]),
+			show(value.inner.missing),
+			value.inner.greet()
+		].join(" ");
+	}
+
+	static function attempt(label:String, operation:Void->Dynamic):Void {
+		Sys.println(label + ": " + (try show(operation()) catch (error:haxe.Exception) "raised"));
+	}
+
+	static function nestedCases():Void {
+		var node = new Node(new Node(new Node(null)));
+		Sys.println("nested object: " + nested(node) + " " + node.inner.count);
+		var literal = {inner: {name: "x", inner: {name: "y"}, greet: () -> "hello literal"}};
+		Sys.println("nested literal: " + nested(literal) + " " + literal.inner.inner.name);
+		Sys.println("nested mixed: " + nested({inner: node}) + " " + node.name);
+
+		var statics:Dynamic = {inner: Greeter};
+		statics.inner.name += "!";
+		Sys.println("nested class value: " + statics.inner.name + " " + Greeter.name);
+		Greeter.name = "static name";
+
+		var empty:Dynamic = new Node(null);
+		attempt("nested null read", () -> show(empty.inner));
+		attempt("nested null write", () -> empty.inner.name = "lost");
+		attempt("nested null add", () -> empty.inner.count += 1);
+		attempt("nested missing write", () -> empty.missing.name = "lost");
+		attempt("nested null call", () -> empty.inner.greet());
+
+		// The author wrote this local, so it holds a plain read.
+		var fh:Dynamic = (node : Dynamic).inner;
+		fh.name += "!";
+		Sys.println("nested local: " + node.inner.name + " " + show((node : Dynamic).inner.greet) + " ran " + node.inner.greeted);
 	}
 
 	static function main() {
@@ -237,5 +315,7 @@ class Main {
 		var runs = greeter.greeted;
 		untypedGreeting.answer ??= greeter.greet;
 		Sys.println("untyped method: " + show(untypedGreeting.answer) + " " + greeter.answer() + " ran " + (greeter.greeted - runs));
+
+		nestedCases();
 	}
 }

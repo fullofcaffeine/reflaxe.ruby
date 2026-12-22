@@ -543,8 +543,8 @@ for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter.",
 // closed runtime helper call.
 for (const expected of [
 	"class RubyArrayIndexLowering",
-	"return RubyIndex(compileExpr(target), compileExpr(index));",
-	"return runtime(RubyRuntimeHelper.ArrayGet, [compileExpr(target), compileExpr(index)]);",
+	"return RubyIndex(lowerTarget(), compileExpr(index));",
+	"return runtime(RubyRuntimeHelper.ArrayGet, [lowerTarget(), compileExpr(index)]);",
 	"RubyIndex(receiver, raisingRuntime(RubyRuntimeHelper.ArrayWriteIndex, arguments));",
 ]) {
 	requireIncludes(arrayIndexLowering, expected, "RubyArrayIndexLowering");

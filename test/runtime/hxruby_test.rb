@@ -995,6 +995,38 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_nil HXRuby.value_field(TestRubyRecord.new, "missing")
   end
 
+  # The write would stay on the Method object, and the member would not change.
+  def test_a_write_to_a_method_of_a_ruby_object_is_an_error
+    record = TestRubyRecord.new
+    struct = Struct.new(:inner).new(TestSnakeRecord.new)
+    writers = [:set_field, :reflect_set_field, :reflect_set_property]
+
+    writers.product([[record, "destroy"], [record, "label"], [struct, "inner"]]).each do |writer, (object, member)|
+      method = HXRuby.reflect_field(object, member)
+      error = assert_raises(NoMethodError) { HXRuby.public_send(writer, method, "name", "lost") }
+      assert_includes error.message, "field name of the Ruby method #{member}"
+      assert_empty method.instance_variables
+    end
+    assert_nil record.destroyed
+  end
+
+  # Haxe code can keep a field on a function value of its own.
+  def test_a_write_to_a_haxe_function_value_is_kept
+    functions = [
+      -> { 1 },
+      TestReflectBox.new("typed").method(:ping),
+      TestReflectRenamed.method(:name),
+      "text".method(:upcase),
+      [1].method(:pop),
+      HXRuby.method_value([1], :push, ->(item) { item })
+    ]
+
+    functions.each do |function|
+      assert_equal 2, HXRuby.set_field(function, "tag", 2)
+      assert_equal 2, HXRuby.reflect_field(function, "tag")
+    end
+  end
+
   # A read of an absent optional field must not freeze or print the object.
   def test_value_field_never_runs_a_method_that_every_ruby_object_has
     [TestReflectBox.new("typed"), TestRubyRecord.new, Struct.new(:name).new("Ada")].each do |object|

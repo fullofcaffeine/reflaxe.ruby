@@ -138,6 +138,10 @@ module HXRuby
   RUBY_METHOD_NAME_LIMIT = 512
   @ruby_method_names = {}.freeze
 
+  # The answer of `reflect_renamed_members` for most classes. Each access of a
+  # field by name asks, so the answer is no new Hash.
+  NO_RENAMED_MEMBERS = {}.freeze
+
   module_function
 
   # Haxe text of a value, for `Std.string`, String `+`, `trace`, and
@@ -966,6 +970,8 @@ module HXRuby
     return hash_field(object, field) if object.is_a?(Hash)
 
     value = reflect_field(object, field)
+    return value unless value.is_a?(Method)
+
     ruby_member?(object, value) && ruby_attribute?(object, value) ? value.call : value
   end
 
@@ -1061,8 +1067,28 @@ module HXRuby
 
     name = reflect_member_name(object, field.to_s)
     setter = :"#{name}="
-    object.respond_to?(setter) ? object.public_send(setter, value) : object.instance_variable_set(:"@#{name}", value)
+    if object.respond_to?(setter)
+      object.public_send(setter, value)
+    else
+      refuse_ruby_method_target(object, name) if object.is_a?(Method)
+      object.instance_variable_set(:"@#{name}", value)
+    end
     value
+  end
+
+  # A field write that reached a method of a Ruby object and not its value:
+  # `var i = d.inner; i.name = x`, where `d.inner` reads as a method, or
+  # `d.profile.name = x`, where Ruby computes `profile`. The variable would land
+  # on the Method and the write would be lost. The interpreter refuses a field
+  # of any function. Here a method of a Haxe object, a member of a String or an
+  # Array, and a lambda still keep such a field, because earlier 1.x releases
+  # stored it and gave it back.
+  def refuse_ruby_method_target(method, field)
+    owner = method.receiver
+    return if owner.is_a?(String) || owner.is_a?(Array) || !ruby_member?(owner, method)
+
+    raise NoMethodError, "Cannot set field #{field} of the Ruby method #{method.name}: the method did not run. " \
+      "Call it, or read it through a structure type, to get its value"
   end
 
   # A compiled `object.field = value` on a structure-typed value. A write through
@@ -1267,13 +1293,15 @@ module HXRuby
   # (`hash` is `hash_`) or two members that would share one name (`_x`, `x`).
   def reflect_renamed_members(object)
     owner = object.is_a?(Module) ? object : object.class
-    return {} unless owner.respond_to?(:__hx_ruby_names)
+    return NO_RENAMED_MEMBERS unless owner.respond_to?(:__hx_ruby_names)
 
     owner.__hx_ruby_names[object.is_a?(Module) ? :static : :instance]
   end
 
+  # The class answers first: most values that Haxe code reaches by name are
+  # objects, and only a class value answers itself.
   def haxe_reflection_receiver?(object)
-    object.respond_to?(:__hx_name) || object.class.respond_to?(:__hx_name)
+    object.class.respond_to?(:__hx_name) || object.respond_to?(:__hx_name)
   end
 
   # Mirrors RubyNaming.toMethodName for dynamic strings crossing Reflect's

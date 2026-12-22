@@ -2177,7 +2177,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					markCapturedSelfAlias(v);
 					return RubyNoop;
 				}
-				return RubyPatternBindings.assign(RubyLocal(localName(v)), init == null ? RubyNil : compileExpr(init));
+				return RubyPatternBindings.assign(RubyLocal(localName(v)),
+					init == null ? RubyNil : compileExpr(RubyReflectiveFieldSemantics.localValue(expr, v.name, init)));
 			// Portable haxe.ds.Vector grows its Array-backed storage with an
 			// intentionally untyped `array.length = size`. Haxe permits that internal
 			// fallback operation, but Ruby exposes no Array#length= method. Reuse the
@@ -2285,6 +2286,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var value = compileExpr(inner);
 				RubyArithmeticLowering.isNormalizedInt32(inner) ? value : RubyInt32Lowering.clamp(value);
 			case TMeta(meta, inner) if (RubyReflectiveFieldSemantics.isCompoundRead(meta)): RubyPlaceLowering.currentValue(compileExpr(inner), hxrubyCall);
+			case TMeta(meta, inner) if (RubyReflectiveFieldSemantics.isReceiverRead(meta)): RubyPlaceLowering.receiverValue(compileExpr(inner), hxrubyCall);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compileExpr(inner);
 			case TFunction(fn):
 				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v],
@@ -2446,7 +2448,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			// Reads and writes of a structure or Dynamic field share this place: a Hash index or the hxruby field
 			// helpers (RubyStructureFieldAccess), never `target.name = v`.
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
-				RubyStructureFieldAccess.place(target, access, compileExpr(target), expr.t);
+				RubyStructureFieldAccess.place(target, access, compileExpr(RubyReflectiveFieldSemantics.memberReceiver(target, access)), expr.t);
 			case TField(target, access):
 				RailsActionVisibility.reachVariable(access, RubyPrivateFields.place(access, compileExpr(target), fieldAccessName(access), true), true);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _): compilePlace(inner);
