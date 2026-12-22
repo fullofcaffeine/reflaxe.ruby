@@ -4,6 +4,8 @@
 // method gives a function value that has not run, and a property gives its stored value. Reads are made through a parameter, a nested structure, a
 // closure, a compound write and an increment, a type parameter, a Dynamic field, and Reflect. Ruby objects have no interpreter answer;
 // test/fixtures/ruby_interop/structure_objects owns them. From haxe_ruby-jlqg.95.
+// `untypedWrites` makes each compound write on a Dynamic value. Haxe types `+= "text"` and `??=` there as a plain assignment that reads the
+// field again, and the compiler reads all of them as a value (haxe_ruby-jlqg.99). `??=` on a method keeps the method and does not run it.
 typedef Named = {
 	var name:String;
 }
@@ -105,6 +107,16 @@ class Holder {
 	public function new() {}
 }
 
+class Counter {
+	public var count = 1;
+	public var name:String;
+	public var amount:Null<Int>;
+
+	public function new() {
+		name = "counter";
+	}
+}
+
 class Main {
 	static function show(value:Dynamic):String {
 		return Reflect.isFunction(value) ? "<function>" : Std.string(value);
@@ -128,6 +140,24 @@ class Main {
 		value.inner.name += "!";
 		var later = () -> value.inner.name;
 		return before + " " + value.count + " " + later();
+	}
+
+	static function untypedWrites(value:Dynamic):String {
+		value.count += 4;
+		var before = value.count++;
+		var after = --value.count;
+		value.count *= 2;
+		value.name += "!";
+		value.name ??= "not used";
+		value.amount ??= 3;
+		value.amount -= 1;
+		return [
+			show(before),
+			show(after),
+			show(value.count),
+			show(value.name),
+			show(value.amount)
+		].join(" ");
 	}
 
 	static function main() {
@@ -199,5 +229,13 @@ class Main {
 		Sys.println(absent.name);
 
 		Sys.println("class value: " + named(Greeter));
+
+		var counted = new Counter();
+		Sys.println("untyped writes: " + untypedWrites(counted) + " " + counted.count + " " + counted.name + " " + counted.amount);
+		Sys.println("untyped literal writes: " + untypedWrites({count: 1, name: "literal"}));
+		untypedGreeting.answer ??= () -> "not used";
+		var runs = greeter.greeted;
+		untypedGreeting.answer ??= greeter.greet;
+		Sys.println("untyped method: " + show(untypedGreeting.answer) + " " + greeter.answer() + " ran " + (greeter.greeted - runs));
 	}
 }

@@ -64,14 +64,14 @@ class AnonFieldCases
     end
     puts(((("postfix on call result: old=" + HXRuby.stringify(old)) + " builds=") + HXRuby.stringify(AnonFieldCases.builds)))
     loose = {"n" => 1}
-    HXRuby.set_field(loose, "n", (HXRuby.reflect_field(loose, "n") + 1))
-    HXRuby.set_field(loose, "n", HXRuby.dynamic_add(HXRuby.reflect_field(loose, "n"), 5))
+    HXRuby.set_field(loose, "n", (HXRuby.value_field(loose, "n") + 1))
+    HXRuby.set_field(loose, "n", HXRuby.dynamic_add(HXRuby.value_field(loose, "n"), 5))
     loose_old = begin
-      step_previous__hx2 = HXRuby.reflect_field(loose, "n")
+      step_previous__hx2 = HXRuby.value_field(loose, "n")
       HXRuby.set_field(loose, "n", (step_previous__hx2 + 1))
       step_previous__hx2
     end
-    loose_now = HXRuby.set_field(loose, "n", (HXRuby.reflect_field(loose, "n") + 1))
+    loose_now = HXRuby.set_field(loose, "n", (HXRuby.value_field(loose, "n") + 1))
     loose_end = HXRuby.reflect_field(loose, "n")
     puts(((((("dynamic field: old=" + HXRuby.stringify(loose_old)) + " now=") + HXRuby.stringify(loose_now)) + " n=") + HXRuby.stringify(loose_end)))
   end

@@ -3,3 +3,13 @@ null/null
 NoMethodError
 null/null
 NoMethodError
+symbols: NoMethodError :title=symbol,:priority=2,title=written!
+both: written!/4/5 :title=ruby,title=written!,priority=5
+subclass: written!/6/7 title=written!,priority=7
+nested: NoMethodError :title=nested,:priority=1
+frozen: FrozenError
+untyped: locked,owner,priority,title :title=symbol untyped,:priority=3,:locked=true,title=symbol untyped,priority=3,owner=nobody
+assign: true false true :title=symbol untyped,:priority=3,:locked=true,title=in+,priority=3,owner=nobody,isLocked=in+
+text: {title: t, priority: 1} {"title":"t","priority":1} copy
+delete: true false :priority=3,:locked=true,priority=3,owner=nobody,isLocked=in+
+delete both: true false other=3

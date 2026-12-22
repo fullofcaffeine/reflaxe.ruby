@@ -17,12 +17,14 @@
 //   Ruby as the declared class (test/fixtures/ruby_interop/implicit_symbol);
 // - a Ruby caller that passes a Symbol-key Hash to a generated method that
 //   takes a structure reads its fields by default, and reads them as absent
-//   under -D reflaxe_ruby_string_key_structures (haxe_ruby-d4ue.7,
+//   under -D reflaxe_ruby_string_key_structures; a default write also
+//   changes the Symbol key (haxe_ruby-d4ue.7, haxe_ruby-jlqg.98,
 //   test/fixtures/ruby_interop/structure_keys);
 // - Haxe code that takes a structure reads the values of a Struct, a
 //   Data, an object with singleton accessors, or another Ruby object, and never runs a method that it
 //   did not call; a camel-case field is the snake-case member of that object
-//   for each read and write (haxe_ruby-jlqg.95, haxe_ruby-jlqg.96,
+//   for each read and write, and a compound write through Dynamic reads the
+//   value (haxe_ruby-jlqg.95, haxe_ruby-jlqg.96, haxe_ruby-jlqg.99,
 //   test/fixtures/ruby_interop/structure_objects).
 
 const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");

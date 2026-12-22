@@ -34,6 +34,10 @@ module HXRuby
       @index += 1
       value
     end
+
+    # An untyped `iterator.next()` looks for the Haxe name, as it finds
+    # `has_next` for `hasNext`.
+    alias next next_
   end
 
   class KeyValueEntry
@@ -1055,14 +1059,15 @@ module HXRuby
   end
 
   def reflect_set_field(object, field, value)
-    source_name = field.to_s
     if object.is_a?(Hash)
-      object[source_name] = value
-      return value
+      # The usual write is checked first and without a call: it is a hot path.
+      return object[field] = value if object.key?(field)
+
+      return write_other_hash_field(object, field.to_s, value)
     end
     return value if object.nil?
 
-    name = reflect_member_name(object, source_name)
+    name = reflect_member_name(object, field.to_s)
     setter = :"#{name}="
     object.respond_to?(setter) ? object.public_send(setter, value) : object.instance_variable_set(:"@#{name}", value)
     value
@@ -1071,6 +1076,11 @@ module HXRuby
   # A compiled `object.field = value` on a structure-typed value. A write through
   # null is an error on every Haxe target; only Reflect.setField ignores it.
   def set_field(object, field, value)
+    if object.is_a?(Hash)
+      return object[field] = value if object.key?(field)
+
+      return write_other_hash_field(object, field, value)
+    end
     raise NoMethodError, "Null access: cannot set field #{field} of nil" if object.nil?
 
     reflect_set_field(object, written_name(object, field), value)
@@ -1081,8 +1091,6 @@ module HXRuby
   # Reflect.deleteField keep the exact name: their name can come from input, and
   # a check for `is_admin` must not miss `isAdmin`.
   def written_name(object, field)
-    return field if object.is_a?(Hash)
-
     snake_name = snake_case_name(object, field)
     return field if snake_name.nil? || reflect_member?(object, field) || !reflect_member?(object, snake_name)
 
@@ -1216,17 +1224,14 @@ module HXRuby
   def reflect_delete_field(object, field)
     source_name = field.to_s
     if object.is_a?(Hash)
-      if object.key?(source_name)
-        object.delete(source_name)
-        return true
-      end
-      symbol = source_name.to_sym
-      if object.key?(symbol)
-        object.delete(symbol)
-        return true
-      end
+      # A Hash from Ruby code can hold both keys. They are one Haxe field, so
+      # both go: the other value must not stay behind as the field.
+      symbol = symbol_key(object, source_name)
+      object.delete(symbol) if symbol
+      return !symbol.nil? unless object.key?(source_name)
 
-      return false
+      object.delete(source_name)
+      return true
     end
     return false if object.nil?
 
@@ -1327,6 +1332,23 @@ module HXRuby
 
     symbol = name.to_sym
     hash.key?(symbol) ? hash[symbol] : nil
+  end
+
+  # Writes a field of a Hash that has no String key `name`. A write changes the
+  # key that hash_field reads, so Ruby code and Haxe code see one value: a
+  # Symbol key that Ruby code made keeps its place. A new field gets a String
+  # key, as in an object literal.
+  def write_other_hash_field(hash, name, value)
+    hash[symbol_key(hash, name) || name] = value
+  end
+
+  # The Symbol key of a field, or null when the Hash does not have it. A name
+  # with invalid bytes has no Symbol: `to_sym` would raise.
+  def symbol_key(hash, name)
+    return nil unless name.valid_encoding?
+
+    symbol = name.to_sym
+    symbol if hash.key?(symbol)
   end
 
   def haxe_type?(type, name)

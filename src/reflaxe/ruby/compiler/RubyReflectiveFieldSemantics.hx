@@ -1,6 +1,7 @@
 package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Expr.MetadataEntry;
 import haxe.macro.Type;
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.TypedExpr;
@@ -137,6 +138,72 @@ class RubyReflectiveFieldSemantics {
 	**/
 	public static function reader(access:FieldAccess, type:Type):RubyRuntimeHelper {
 		return access.match(FAnon(_)) ? readerOf(type) : RubyRuntimeHelper.ReflectField;
+	}
+
+	/** Marks the read half of a compound assignment. Haxe source cannot spell a name with spaces. **/
+	static inline final COMPOUND_READ = "rubyhx compound read";
+
+	/**
+		The left operand of `lhs op= rhs`, marked when it is a field that `reader`
+		selects a helper for. The operand reaches the lowering of the operator as
+		an ordinary expression, and RubyCompiler reads the marked field with
+		`RubyPlaceLowering.currentValue`.
+	**/
+	public static function compoundRead(lhs:TypedExpr):TypedExpr {
+		return switch (lhs.expr) {
+			case TField(_, FAnon(_) | FDynamic(_)):
+				{expr: TMeta({name: COMPOUND_READ, params: [], pos: lhs.pos}, lhs), t: lhs.t, pos: lhs.pos};
+			case _: lhs;
+		}
+	}
+
+	/**
+		The right side of `lhs = rhs`, with the read half of a compound assignment
+		marked. Haxe types two compound forms on an untyped field as a plain
+		assignment: `d.name += "!"` is `d.name = Std.string(d.name) + "!"`, and
+		`d.name ??= value` is `d.name = if (d.name != null) d.name else value`.
+
+		The read that Haxe makes there has the source position of the target. A
+		read that the author wrote has another position and stays a plain read, so
+		`d.save = d.save` still keeps the method and does not run it.
+	**/
+	public static function compoundValue(lhs:TypedExpr, rhs:TypedExpr):TypedExpr {
+		return switch (lhs.expr) {
+			case TField(_, FAnon(_) | FDynamic(_)): markRepeatedRead(lhs, rhs);
+			case _: rhs;
+		}
+	}
+
+	/** Marks `target` where the two forms above read it, and nowhere else. **/
+	static function markRepeatedRead(target:TypedExpr, value:TypedExpr):TypedExpr {
+		function rebuilt(expr:TypedExprDef):TypedExpr {
+			return {expr: expr, t: value.t, pos: value.pos};
+		}
+		return switch (value.expr) {
+			case TField(_, _) if (Std.string(value.pos) == Std.string(target.pos)):
+				compoundRead(value);
+			case TBinop(op = (OpAdd | OpNotEq), left, right):
+				var marked = markRepeatedRead(target, left);
+				marked == left ? value : rebuilt(TBinop(op, marked, right));
+			case TCall(callee, [argument]):
+				var marked = markRepeatedRead(target, argument);
+				marked == argument ? value : rebuilt(TCall(callee, [marked]));
+			case TIf(condition, present, absent):
+				var marked = markRepeatedRead(target, condition);
+				marked == condition ? value : rebuilt(TIf(marked, markRepeatedRead(target, present), absent));
+			case TParenthesis(inner):
+				var marked = markRepeatedRead(target, inner);
+				marked == inner ? value : rebuilt(TParenthesis(marked));
+			case TCast(inner, null):
+				var marked = markRepeatedRead(target, inner);
+				marked == inner ? value : rebuilt(TCast(marked, null));
+			case _:
+				value;
+		}
+	}
+
+	public static function isCompoundRead(meta:MetadataEntry):Bool {
+		return meta.name == COMPOUND_READ;
 	}
 
 	static function readerOf(type:Type):RubyRuntimeHelper {

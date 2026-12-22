@@ -12,7 +12,7 @@ class Main
     "Main"
   end
   def self.__hx_fields()
-    {instance: [], static: ["count", "generic", "loose", "main", "named", "show"]}
+    {instance: [], static: ["count", "generic", "loose", "main", "named", "show", "untypedWrites"]}
   end
   def self.show(value)
     return (HXRuby.reflect_is_function(value) ? "<function>" : HXRuby.stringify(value))
@@ -37,6 +37,21 @@ class Main
     HXRuby.set_field(fh, "name", ((HXRuby.value_field(fh, "name") || "null") + "!"))
     later = ->() { HXRuby.value_field(HXRuby.value_field(value, "inner"), "name") }
     return ((((HXRuby.stringify(before) + " ") + HXRuby.stringify(HXRuby.value_field(value, "count"))) + " ") + (later.call() || "null"))
+  end
+  def self.untyped_writes(value)
+    HXRuby.set_field(value, "count", HXRuby.dynamic_add(HXRuby.value_field(value, "count"), 4))
+    before = begin
+      step_previous = HXRuby.value_field(value, "count")
+      HXRuby.set_field(value, "count", (step_previous + 1))
+      step_previous
+    end
+    after = HXRuby.set_field(value, "count", (HXRuby.value_field(value, "count") - 1))
+    HXRuby.set_field(value, "count", (HXRuby.value_field(value, "count") * 2))
+    HXRuby.set_field(value, "name", (HXRuby.stringify(HXRuby.value_field(value, "name")) + "!"))
+    HXRuby.set_field(value, "name", ((HXRuby.value_field(value, "name") != nil) ? HXRuby.value_field(value, "name") : "not used"))
+    HXRuby.set_field(value, "amount", ((HXRuby.value_field(value, "amount") != nil) ? HXRuby.value_field(value, "amount") : 3))
+    HXRuby.set_field(value, "amount", (HXRuby.value_field(value, "amount") - 1))
+    return [Main.show(before), Main.show(after), Main.show(HXRuby.reflect_field(value, "count")), Main.show(HXRuby.reflect_field(value, "name")), Main.show(HXRuby.reflect_field(value, "amount"))].join(" ")
   end
   def self.main()
     person = Person.new("Ada")
@@ -79,5 +94,12 @@ class Main
     person.name = "not frozen"
     puts(HXRuby.stringify(HXRuby.value_field(absent, "name")))
     puts(("class value: " + (Main.named(Greeter) || "null")))
+    counted = Counter.new()
+    puts(((((((("untyped writes: " + (Main.untyped_writes(counted) || "null")) + " ") + HXRuby.stringify(counted.count)) + " ") + (counted.name || "null")) + " ") + HXRuby.stringify(counted.amount)))
+    puts(("untyped literal writes: " + (Main.untyped_writes({"count" => 1, "name" => "literal"}) || "null")))
+    HXRuby.set_field(untyped_greeting, "answer", ((HXRuby.value_field(untyped_greeting, "answer") != nil) ? HXRuby.value_field(untyped_greeting, "answer") : ->() { "not used" }))
+    runs = greeter.greeted
+    HXRuby.set_field(untyped_greeting, "answer", ((HXRuby.value_field(untyped_greeting, "answer") != nil) ? HXRuby.value_field(untyped_greeting, "answer") : greeter.method(:greet)))
+    puts(((((("untyped method: " + (Main.show(HXRuby.reflect_field(untyped_greeting, "answer")) || "null")) + " ") + (greeter.answer() || "null")) + " ran ") + HXRuby.stringify((greeter.greeted - runs))))
   end
 end
