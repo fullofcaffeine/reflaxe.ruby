@@ -142,28 +142,18 @@ class RailsTemplateExpressionLowering {
 	}
 
 	/**
-		An operand of `coreCall` as an expression node. A template local is a
+		An operand of `coreCall` or of an operator as an expression node. A template local is a
 		`RubyLocal`, which a lowering may read again inside a block. For every
 		other node, `RubyASTPrinter` writes the parentheses that a receiver needs:
 		`(a + b).method`, not `a + b.method`.
 	**/
-	static function printedOperand(value:TypedExpr, code:RailsTemplateCode):RubyExpr {
+	public static function printedOperand(value:TypedExpr, code:RailsTemplateCode):RubyExpr {
 		var name = code.argument();
 		return switch (unwrap(value).expr) {
 			case TLocal(_) | TField({expr: TLocal(_)}, _) if (~/^[a-z_][A-Za-z0-9_]*$/.match(name)): RubyLocal(name);
+			// The shift lowering computes a literal count at compile time.
+			case TConst(TInt(value)): RubyInt(Std.string(value));
 			case _: code.node();
-		}
-	}
-
-	/** True when both operands are Haxe Ints, so `+` and `*` are associative (`RailsTemplateCode.binary`). **/
-	public static function areInts(lhs:TypedExpr, rhs:TypedExpr):Bool {
-		return isInt(lhs.t) && isInt(rhs.t);
-	}
-
-	static function isInt(type:Type):Bool {
-		return switch (Context.followWithAbstracts(type)) {
-			case TAbstract(ref, _): ref.toString() == "Int";
-			case _: false;
 		}
 	}
 

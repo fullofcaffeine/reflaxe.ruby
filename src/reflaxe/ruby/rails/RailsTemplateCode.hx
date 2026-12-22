@@ -6,6 +6,22 @@ import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyPrecedence;
 
 /**
+	The Ruby number that a template expression gives. The static type `Float`
+	does not tell: Haxe lets an Int into a Float, and Ruby keeps the Integer
+	(`Math.max(used, 1)` is an Integer when `used` is one).
+**/
+enum RailsTemplateNumber {
+	/** An Integer, a value that can be an Integer, or no number. Ruby `/` on two of these drops the fraction. **/
+	NotFloat;
+
+	/** A Ruby Float, also in 1.x. An ERB tag prints its Ruby text (`5.0`; docs/profiles.md, "Text Of Values"). **/
+	RubyFloat;
+
+	/** A Ruby Float where 1.x gave an Integer. An ERB tag prints its Haxe text, which is `5` as in 1.x, and not `5.0`. **/
+	ExactFloat;
+}
+
+/**
 	The Ruby text of one template expression, with the level of its outermost
 	operator.
 
@@ -36,11 +52,29 @@ class RailsTemplateCode {
 	/** The node that the text was printed from, when the ordinary lowering made it. **/
 	final printed:Null<RubyExpr>;
 
-	function new(code:String, level:RubyLevel, ?chain:String, ?printed:RubyExpr) {
+	/** The number of the value, or null when only the static type is known (`RailsTemplateArithmetic.numberOf`). **/
+	public final number:Null<RailsTemplateNumber>;
+
+	/** What an ERB tag prints for the value, when that is not the value itself. **/
+	final shown:Null<RailsTemplateCode>;
+
+	function new(code:String, level:RubyLevel, ?chain:String, ?printed:RubyExpr, ?number:RailsTemplateNumber, ?shown:RailsTemplateCode) {
 		this.code = code;
 		this.level = level;
 		this.chain = chain;
 		this.printed = printed;
+		this.number = number;
+		this.shown = shown;
+	}
+
+	/** The same code with a known number, and with `shown` as the text for an ERB tag. **/
+	public function numbered(number:RailsTemplateNumber, ?shown:RailsTemplateCode):RailsTemplateCode {
+		return new RailsTemplateCode(code, level, chain, printed, number, shown ?? this.shown);
+	}
+
+	/** The code in parentheses, as an inlined view-local helper and its arguments are printed. **/
+	public function inParentheses():RailsTemplateCode {
+		return new RailsTemplateCode("(" + code + ")", Primary, null, null, number, shown == null ? null : shown.inParentheses());
 	}
 
 	/** A name, a literal, a call with parentheses, or text in brackets. **/
@@ -110,7 +144,12 @@ class RailsTemplateCode {
 
 	/** `(cond ? then : else)`. **/
 	public static function conditional(cond:RailsTemplateCode, thenCode:RailsTemplateCode, elseCode:RailsTemplateCode):RailsTemplateCode {
-		return primary("(" + cond.operand(LogicalOr) + " ? " + thenCode.operand(LogicalOr) + " : " + elseCode.operand(LogicalOr) + ")");
+		var value = primary("(" + cond.operand(LogicalOr) + " ? " + thenCode.operand(LogicalOr) + " : " + elseCode.operand(LogicalOr) + ")");
+		return if (thenCode.shown == null && elseCode.shown == null) {
+			value;
+		} else {
+			new RailsTemplateCode(value.code, value.level, null, null, null, conditional(cond, thenCode.shown ?? thenCode, elseCode.shown ?? elseCode));
+		}
 	}
 
 	/** The value as the receiver of `suffix`: `.name`, `.call(...)`, or `[...]`. **/
@@ -123,9 +162,21 @@ class RailsTemplateCode {
 		return printed ?? RubyRawExpr(code);
 	}
 
-	/** The text for a place that is delimited on both sides. **/
+	/** The value as text for a place that is delimited on both sides: a call argument, an index, a partial local. **/
 	public function argument():String {
 		return code;
+	}
+
+	/** The text for an ERB tag, an interpolation, or an argument that a Rails helper prints. **/
+	public function output():String {
+		return shown == null ? code : shown.code;
+	}
+
+	/** `Std.string(value)`, as the text that an ERB tag prints for the value. **/
+	public function toText():RailsTemplateCode {
+		var text = shown ?? this;
+		// A `shown` node is the `HXRuby.stringify` call, which gives a String.
+		return shown?.printed != null ? text : text.followedBy(".to_s");
 	}
 
 	function operand(required:RubyLevel):String {

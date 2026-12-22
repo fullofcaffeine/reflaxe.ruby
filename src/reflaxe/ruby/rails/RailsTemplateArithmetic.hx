@@ -1,0 +1,200 @@
+package reflaxe.ruby.rails;
+
+#if (macro || reflaxe_runtime)
+import haxe.macro.Context;
+import haxe.macro.Expr.Binop;
+import haxe.macro.Expr.Unop;
+import haxe.macro.Type;
+import haxe.macro.Type.TypedExpr;
+import haxe.macro.TypeTools;
+import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.ast.RubyRuntimePlan;
+import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
+import reflaxe.ruby.compiler.RubyArithmeticLowering;
+import reflaxe.ruby.compiler.RubyInt32Lowering;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
+import reflaxe.ruby.compiler.RubyOperators.binopToRuby;
+import reflaxe.ruby.compiler.RubyOperators.unopToRuby;
+import reflaxe.ruby.rails.RailsTemplateCode.RailsTemplateNumber;
+
+/**
+	The operators of a view expression.
+
+	The value comes from the lowering of ordinary code
+	(`RubyArithmeticLowering`): 1.x views printed the Ruby operator, so `7 / 2`
+	was `3` (haxe_ruby-5ef1.59). This module adds the two things that only a view
+	needs.
+
+	**The text of a quotient.** `/` now gives a Ruby Float, whose Ruby text for
+	`10 / 2` is `5.0`, where 1.x printed `5`. `RailsTemplateNumber` follows each
+	Float that was an Integer in 1.x through arithmetic, ternaries, and view-local
+	helpers. Where such a value becomes text, `HXRuby.stringify` gives its Haxe
+	text, `5` or `3.5`. A Float that was a Float in 1.x keeps its Ruby text.
+
+	**Unchanged ERB.** A division that has a Ruby Float operand is right with the
+	Ruby operator and keeps it, and so does a quotient whose fraction cannot
+	change the result (`dropsFraction`). A local, field, or call result of type
+	`Float` counts as a Ruby Float.
+**/
+class RailsTemplateArithmetic {
+	/** `lhs op rhs` for every operator except String `+`. `host` gives `RubyArithmeticLowering` its operands. **/
+	public static function binary(op:Binop, expr:TypedExpr, lhs:TypedExpr, rhs:TypedExpr, print:TypedExpr->RailsTemplateCode,
+			host:(compile:TypedExpr->RubyExpr)->RubyArithmeticHost):RailsTemplateCode {
+		var left = dropsFraction(op, lhs, rhs) ? plainQuotient(lhs, print) : print(lhs);
+		var right = dropsFraction(mirrored(op), rhs, lhs) ? plainQuotient(rhs, print) : print(rhs);
+		var plain = RailsTemplateCode.binary(binopToRuby(op), left, right, isInt(lhs.t) && isInt(rhs.t));
+		var numbers = [numberOf(lhs, left), numberOf(rhs, right)];
+		if (op == OpDiv && numbers.contains(RubyFloat)) {
+			return plain.numbered(RubyFloat);
+		}
+		if (isPlainShift(op, lhs, rhs) || (RubyArithmeticLowering.isInt32(expr.t) && keepsInt32Range(expr))) {
+			return plain;
+		}
+		var lowered = RubyArithmeticLowering.binary(op, lhs, rhs, expr.t,
+			host(operand -> RailsTemplateExpressionLowering.printedOperand(operand, operand == lhs ? left : right)));
+		var code = lowered == null ? plain : RailsTemplateCode.ruby(lowered);
+		return switch (op) {
+			case OpDiv: withNumber(code, ExactFloat);
+			case OpAdd | OpSub | OpMult | OpMod: withNumber(code,
+					numbers.contains(RubyFloat) ? RubyFloat : numbers.contains(ExactFloat) ? ExactFloat : NotFloat);
+			case _: code;
+		}
+	}
+
+	/** `!value`, `-value`, or `~value`. **/
+	public static function unary(op:Unop, value:TypedExpr, code:RailsTemplateCode):RailsTemplateCode {
+		return withNumber(RailsTemplateCode.unary(unopToRuby(op), code), numberOf(value, code));
+	}
+
+	/** `cond ? whenTrue : whenFalse`. Each branch keeps its own text. **/
+	public static function conditional(cond:RailsTemplateCode, whenTrue:TypedExpr, whenFalse:TypedExpr, print:TypedExpr->RailsTemplateCode):RailsTemplateCode {
+		var thenCode = print(whenTrue);
+		var elseCode = print(whenFalse);
+		return RailsTemplateCode.conditional(cond, thenCode, elseCode).numbered(oneOf([numberOf(whenTrue, thenCode), numberOf(whenFalse, elseCode)]));
+	}
+
+	/** The arguments of a static call. `Math.floor` drops the fraction of a quotient itself. **/
+	public static function callArguments(owner:ClassType, field:ClassField, params:Array<TypedExpr>,
+			print:TypedExpr->RailsTemplateCode):Array<RailsTemplateCode> {
+		var floors = isMath(owner) && (field.name == "floor" || field.name == "ffloor");
+		return [
+			for (param in params)
+				floors && isIntQuotient(param) ? plainQuotient(param, print) : print(param)
+		];
+	}
+
+	/** The result `code` of a static call. `Math.abs`, `min`, and `max` give one of their arguments, so an Integer stays one. **/
+	public static function callResult(owner:ClassType, field:ClassField, params:Array<TypedExpr>, args:Array<RailsTemplateCode>,
+			code:RailsTemplateCode):RailsTemplateCode {
+		if (!isMath(owner) || ["abs", "min", "max"].indexOf(field.name) == -1) {
+			return code;
+		}
+		var number = oneOf([for (index in 0...params.length) numberOf(params[index], args[index])]);
+		return withNumber(code, number);
+	}
+
+	/** `code` for a cast of `value` to `haxe.Int32`: the value in the signed 32-bit range. **/
+	public static function int32(value:TypedExpr, code:RailsTemplateCode):RailsTemplateCode {
+		return keepsInt32Range(value) ? code : RailsTemplateCode.ruby(RubyInt32Lowering.clamp(RailsTemplateExpressionLowering.printedOperand(value, code)));
+	}
+
+	/** `code`, the Ruby of `expr`, with its number. An argument or the body of a view-local helper keeps it where it is used. **/
+	public static function resolved(expr:TypedExpr, code:RailsTemplateCode):RailsTemplateCode {
+		return code.number == null ? code.numbered(numberOf(expr, code)) : code;
+	}
+
+	/** The number of a value that is one of several values. It is a Float only when every one of them is. **/
+	static function oneOf(numbers:Array<RailsTemplateNumber>):RailsTemplateNumber {
+		return if (!numbers.contains(RubyFloat)) {
+			numbers.contains(ExactFloat) ? ExactFloat : NotFloat;
+		} else {
+			numbers.contains(NotFloat) ? NotFloat : RubyFloat;
+		}
+	}
+
+	static function numberOf(expr:TypedExpr, code:RailsTemplateCode):RailsTemplateNumber {
+		return code.number ?? (isCoreAbstract(Context.followWithAbstracts(unwrap(expr).t), "Float") ? RubyFloat : NotFloat);
+	}
+
+	/** An `ExactFloat` prints its Haxe text. `HXRuby` is loaded: the division that made it marked the runtime. **/
+	static function withNumber(code:RailsTemplateCode, number:RailsTemplateNumber):RailsTemplateCode {
+		return code.numbered(number,
+			number == ExactFloat ? RailsTemplateCode.ruby(RubyRuntimeCall(RubyRuntimePlan.select(RubyRuntimeHelper.Stringify), [code.node()])) : null);
+	}
+
+	/**
+		True when `quotient op other` has the same result with and without the
+		fraction of `quotient`, for every operand that the types allow: `a / 2 >= n`
+		and `a / 2 < n` with Ints. The divisor is a literal, because Ruby raises
+		for an Integer division by zero and Haxe does not.
+	**/
+	static function dropsFraction(op:Null<Binop>, quotient:TypedExpr, other:TypedExpr):Bool {
+		return (op == OpGte || op == OpLt) && isIntQuotient(quotient) && isPlainInt(other.t) && switch (unwrap(quotient).expr) {
+			case TBinop(_, _, divisor): unwrap(divisor).expr.match(TConst(TInt(_ != 0 => true)));
+			case _: false;
+		}}
+
+	/** `x % y`, `x & y`, `x | y`, `x ^ y`, and `~x` on `haxe.Int32` operands: Ruby gives a result in the signed 32-bit range. **/
+	static function keepsInt32Range(value:TypedExpr):Bool {
+		return switch (unwrap(value).expr) {
+			case TBinop(OpMod | OpAnd | OpOr | OpXor, lhs, rhs): isInInt32Range(lhs) && isInInt32Range(rhs);
+			case TUnop(OpNegBits, _, inner): isInInt32Range(inner);
+			case _: false;
+		}
+	}
+
+	/** `x >> 2` for a `haxe.Int32` and a literal count that needs no mask. **/
+	static function isPlainShift(op:Binop, lhs:TypedExpr, rhs:TypedExpr):Bool {
+		return op == OpShr && isInInt32Range(lhs) && switch (unwrap(rhs).expr) {
+			case TConst(TInt(count)): count >= 0 && count < 32;
+			case _: false;
+		}}
+
+	static function isInInt32Range(expr:TypedExpr):Bool {
+		return RubyArithmeticLowering.isNormalizedInt32(expr) || unwrap(expr).expr.match(TConst(TInt(_)));
+	}
+
+	static function mirrored(op:Binop):Null<Binop> {
+		return switch (op) {
+			case OpLte: OpGte;
+			case OpGt: OpLt;
+			case _: null;
+		}
+	}
+
+	static function isIntQuotient(expr:TypedExpr):Bool {
+		return switch (unwrap(expr).expr) {
+			case TBinop(OpDiv, lhs, rhs): isPlainInt(lhs.t) && isPlainInt(rhs.t);
+			case _: false;
+		}
+	}
+
+	/** The quotient of two Ints with the Ruby operator, which rounds down. **/
+	static function plainQuotient(expr:TypedExpr, print:TypedExpr->RailsTemplateCode):RailsTemplateCode {
+		return switch (unwrap(expr).expr) {
+			case TBinop(OpDiv, lhs, rhs): RailsTemplateCode.binary("/", print(lhs), print(rhs), true).numbered(NotFloat);
+			case _: print(expr);
+		}
+	}
+
+	static function isMath(owner:ClassType):Bool {
+		return owner.pack.length == 0 && owner.name == "Math";
+	}
+
+	/** An `Int`, also behind an abstract over it, and not `Null<Int>`: a null operand makes Ruby raise. **/
+	static function isPlainInt(type:Type):Bool {
+		return isInt(type) && !isCoreAbstract(TypeTools.follow(type), "Null");
+	}
+
+	static function isInt(type:Type):Bool {
+		return isCoreAbstract(Context.followWithAbstracts(type), "Int");
+	}
+
+	static function isCoreAbstract(type:Type, name:String):Bool {
+		return switch (type) {
+			case TAbstract(ref, _): ref.toString() == name;
+			case _: false;
+		}
+	}
+}
+#end

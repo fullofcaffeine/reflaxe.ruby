@@ -313,6 +313,24 @@ for (const pattern of looseTemplateText) {
     fail(`printed Ruby is joined to an operator or a receiver suffix without grouping: ${match[0].slice(0, 160)}. Use RailsTemplateCode (binary, unary, followedBy) for a template and printReceiver for ordinary code`);
   }
 }
+// Ordinary code and a view take the value of `/`, `%`, a shift, and an Int32
+// result from one service, so they cannot differ (haxe_ruby-5ef1.59).
+const arithmeticLowering = readFileSync(join(root, "src", "reflaxe", "ruby", "compiler", "RubyArithmeticLowering.hx"), "utf8");
+if (/reflaxe\.ruby\.(?:RubyCompiler|rails)\b/.test(arithmeticLowering) || /RubyRaw(?:Expr|Statement)|RubyASTPrinter/.test(arithmeticLowering)) {
+  fail("RubyArithmeticLowering depends on RubyCompiler or a Rails service, or uses a raw/print boundary");
+}
+for (const expected of [
+  "RubyRuntimeHelper.MathDivide",
+  "RubyNumericLowering.remainder(host.compile(lhs), host.compile(rhs))",
+  "RubyInt32Lowering.shiftLeft(host.compile(lhs), host.compile(rhs))",
+  "RubyInt32Lowering.shiftRight(host.compile(lhs), host.compile(rhs))",
+  "RubyInt32Lowering.shiftRightUnsigned(host.compile(lhs), host.compile(rhs))",
+]) {
+  if (!arithmeticLowering.includes(expected)) fail(`RubyArithmeticLowering is missing its operator: ${expected}`);
+}
+if (!readFileSync(join(root, "src", "reflaxe", "ruby", "rails", "RailsTemplateArithmetic.hx"), "utf8").includes("RubyArithmeticLowering.binary(op, lhs, rhs, expr.t,")) {
+  fail("RailsTemplateArithmetic must take the value of an operator from RubyArithmeticLowering");
+}
 const stringLowering = readFileSync(stringLoweringPath, "utf8");
 if (stringLowering.includes("reflaxe.ruby.RubyCompiler")) {
   fail("RubyStringLowering depends back on RubyCompiler; compiler services must remain one-way dependencies");
@@ -414,9 +432,9 @@ for (const expected of [
   "RubyExceptionLowering.compileThrow(thrown, compileExpr)",
   "applyExceptionLowering(result:RubyExceptionLoweringResult)",
   "import reflaxe.ruby.compiler.RubyInt32Lowering;",
-  "RubyInt32Lowering.shiftLeft(compileExpr(lhs), compileExpr(rhs))",
-  "RubyInt32Lowering.shiftRight(compileExpr(lhs), compileExpr(rhs))",
-  "RubyInt32Lowering.shiftRightUnsigned(compileExpr(lhs), compileExpr(rhs))",
+  "import reflaxe.ruby.compiler.RubyArithmeticLowering;",
+  "RubyArithmeticLowering.binary(op, lhs, rhs, resultType,",
+  "RailsTemplateArithmetic.binary(op, unwrapped, lhs, rhs, operand -> templateCode(operand, scope), arithmeticHost);",
   "RubyInt32Lowering.clamp(value)",
   "import reflaxe.ruby.compiler.RubyLoopLowering;",
   "return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body),",

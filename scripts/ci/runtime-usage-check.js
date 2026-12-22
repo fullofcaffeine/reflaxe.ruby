@@ -178,7 +178,8 @@ function checkMetadataHelperEmissions(readers) {
   const expected = {
     // Field reads of a structure or a Dynamic value use the same place as
     // writes (RubyPlaceLowering), so RubyCompiler names no ReflectField.
-    "src/reflaxe/ruby/RubyCompiler.hx": { DynamicAdd: 1, Stringify: 1 },
+    "src/reflaxe/ruby/RubyCompiler.hx": { Stringify: 1 },
+    "src/reflaxe/ruby/compiler/RubyArithmeticLowering.hx": { DynamicAdd: 1 },
     "src/reflaxe/ruby/compiler/RubyExceptionLowering.hx": { ExceptionWrap: 1 },
     "src/reflaxe/ruby/compiler/RubyPlaceLowering.hx": { AttributeField: 1, ReflectField: 2, SetField: 1, ValueField: 1 },
     // The static type of a structure field selects one of three helpers that
@@ -196,6 +197,8 @@ function checkMetadataHelperEmissions(readers) {
       ReflectSetProperty: 1,
       Stringify: 1,
     },
+    // The text of a quotient in a view: a Float, whose text reads no metadata.
+    "src/reflaxe/ruby/rails/RailsTemplateArithmetic.hx": { Stringify: 1 },
   };
   const planPath = join("src", "reflaxe", "ruby", "ast", "RubyRuntimePlan.hx");
   const helpers = [...readFileSync(join(root, planPath), "utf8").matchAll(/var ([A-Za-z]+) = "([^"]+)";/g)]

@@ -278,6 +278,12 @@
       "summary": "A render passes an object literal as a local, and the view reads a field of that local on every render. In Rails the literal is a Ruby Hash with String keys, and the view reads the field with a method call (user.name), so the render fails. Pass each field as its own local, or pass an object of a class that declares the fields."
     },
     {
+      "code": "RHX2035",
+      "name": "view-helper-recursion",
+      "origin": "compiler",
+      "summary": "A static helper of a @:railsTemplate class calls itself, directly or through another helper. The compiler writes the body of a helper into the template, so it cannot inline one that has no end."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

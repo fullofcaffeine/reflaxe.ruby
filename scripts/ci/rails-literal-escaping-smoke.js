@@ -402,6 +402,16 @@ for (const negative of [
     what: "a view-local helper argument read inside an object literal",
   },
   {
+    main: "InvalidRecursiveHelperMain",
+    diagnostic: /\[RHX2035\] View-local helper views\.RecursiveHelperView\.stars calls itself\./,
+    what: "a recursive view-local helper that the template printer inlines",
+  },
+  {
+    main: "InvalidNestedRecursiveHelperMain",
+    diagnostic: /\[RHX2035\] View-local helper views\.NestedRecursiveHelperView\.dots calls itself\./,
+    what: "a recursive view-local helper in a nested ternary",
+  },
+  {
     main: "InvalidAttributeNameMain",
     diagnostic: /HtmlAttr\.Static name must be a non-empty HTML name without whitespace/,
     what: "an unsafe hand-built attribute name",

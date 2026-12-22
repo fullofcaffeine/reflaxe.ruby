@@ -1,6 +1,8 @@
 package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
+import rails.macros.RailsDiagnosticCodes;
+
 /**
 	Compile-error text for view-local helpers of a `@:railsTemplateAst` class.
 
@@ -43,6 +45,14 @@ class RailsViewHelperDiagnostics {
 			+ method
 			+
 			"\". View-local helpers must stay pure presentation logic; load data or mutate state in controllers/models/services and pass typed locals into the view.";
+	}
+
+	public static function recursive(helper:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.VIEW_HELPER_RECURSION)
+			+ "View-local helper "
+			+ helper
+			+ " calls itself. RailsHx writes the body of a helper into the template in place of each call, so a recursive helper has no end. "
+			+ "Compute the value in the controller, or in a class that is not a template, and pass it as a typed local.";
 	}
 }
 #end

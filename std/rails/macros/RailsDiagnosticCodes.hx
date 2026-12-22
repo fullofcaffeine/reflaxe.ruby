@@ -46,6 +46,7 @@ class RailsDiagnosticCodes {
 	public static inline final MAILER_DEFAULT_INVALID:String = "RHX2032";
 	public static inline final ARTIFACT_VARIABLE_PUBLIC_WRITER:String = "RHX2033";
 	public static inline final OBJECT_LITERAL_LOCAL_FIELD:String = "RHX2034";
+	public static inline final VIEW_HELPER_RECURSION:String = "RHX2035";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

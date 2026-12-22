@@ -640,6 +640,16 @@ Ruby keeps its own text where Ruby owns the value or the call:
   `Float` prints as Ruby does. The `rails_literal_escaping` snapshot
   (`_expressions.html.erb`) and `npm run test:rails-literal-escaping` check
   this rule.
+- An operator inside a template expression has the value of ordinary code: `/`
+  gives a `Float`, a shift works on 32 bits, and `%` follows the profile (see
+  [Int Arithmetic](#int-arithmetic)). A quotient of two `Int` values prints its
+  Haxe text, so `total / 2` shows `5` or `3.5`, never `5.0`:
+  `HXRuby.stringify(HXRuby.math_divide(total, 2))`. This is also true after
+  more arithmetic (`total / 2 + 1`), in a branch of a ternary, and through a
+  view-local helper. A division with a `Float` operand keeps the Ruby operator
+  and the Ruby text (`price / 2` shows `5.0`). A quotient that a partial gets
+  as a local is a `Float` there and prints as one. Use `Math.floor(a / b)` or
+  `Std.int(a / b)` to show a whole number.
 - A String or Array member inside a template expression has the Ruby of
   ordinary code: `name.toUpperCase()` is `name.upcase()`, and
   `tags.contains("a")` is `tags.include?("a")`. Four members keep the direct
