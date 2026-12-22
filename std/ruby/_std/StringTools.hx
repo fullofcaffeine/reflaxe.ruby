@@ -48,26 +48,16 @@ class StringTools {
 		return StringTools.trim(s);
 	}
 
+	// The compiler lowering replaces the direct calls below, so a method value
+	// and a direct call share one runtime helper. As on the interpreter, a null
+	// pad text fails and an empty one gives the text back; lpad fails on a null
+	// text, and rpad pads the text "null".
 	public static function lpad(s:String, c:String, length:Int):String {
-		var out = s;
-		if (c == "") {
-			return out;
-		}
-		while (out.length < length) {
-			out = c + out;
-		}
-		return out;
+		return StringTools.lpad(s, c, length);
 	}
 
 	public static function rpad(s:String, c:String, length:Int):String {
-		var out = s;
-		if (c == "") {
-			return out;
-		}
-		while (out.length < length) {
-			out += c;
-		}
-		return out;
+		return StringTools.rpad(s, c, length);
 	}
 
 	public static function replace(s:String, sub:String, by:String):String {
