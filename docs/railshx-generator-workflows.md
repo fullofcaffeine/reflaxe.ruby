@@ -333,21 +333,71 @@ The check prefers silence to a false report: a removal clears every matching
 key of the table, `ExecuteSql` clears all keys, and a `Reference` whose target
 table Rails derives is matched only for a regular plural (`user` to `users`).
 
-### Defaults, And A Check On Other Databases
+### PostgreSQL, MySQL, and SQLite
 
+`npm run test:migration-databases` runs one table of migrations on SQLite,
+PostgreSQL 17, and MySQL 8.4 with Rails 8.1.4.1 and Ruby 3.4. For each row it
+runs a hand-written Rails migration and the Ruby that RailsHx generates from
+Haxe, each from the same baseline: up, a second up, a new row, down, and up
+again. Both must leave the same dumped schema, database catalog, rows, and
+recorded versions, or stop with the same error. The table is
+`test/fixtures/migration_database_parity/scenarios.rb`.
+
+"Proven" means equal to hand-written Rails on that database. "Refused" means
+that Rails or the database stops both files with an error.
+
+| Operation | SQLite | PostgreSQL | MySQL |
+| --- | --- | --- | --- |
+| Column types, limits, precision, literal defaults, comments on columns, `bigint` (`limit: 8` or a model `dbType`) | Proven, without comments | Proven | Proven |
+| `JsonColumn` | Proven | Proven | Proven without a default; a literal default is refused |
+| `JsonbColumn` | Refused in `CreateTable`; `AddColumn` runs | Proven | Refused |
+| UUID primary key and reference | Proven | Proven | Refused |
+| Change of type, `null`, or default; renames; exact removals; `Reversible`; bulk `ChangeTable` | Proven | Proven | Proven; a `text` column cannot keep a default |
+| Plain, unique, and multi-column indexes; generated long index names | Proven | Proven | Proven |
+| An explicit index name over the limit of the database | Refused | Refused | Refused |
+| `using: gin`, `include`, `nullsNotDistinct` | Rails ignores them | Proven | Not covered |
+| Concurrent index with `disableDdlTransaction` | Refused | Proven | Refused |
+| Fulltext index and index prefix length | Refused | Refused | Proven |
+| Invisible index | Refused | Refused | Proven |
+| Foreign keys with `onDelete`/`onUpdate`; join tables | Proven | Proven | Proven |
+| `deferrable`, `validate: false` on a foreign key | Rails ignores `validate` | Proven | Rails ignores both |
+| Check constraints | Proven | Proven | Proven |
+| `ValidateForeignKey`, `ValidateCheckConstraint` | Refused | Proven | Refused |
+| Unique and exclusion constraints, with their guarded forms | Refused | Proven | Refused |
+| Database enum types | Rails ignores them | Proven | Rails ignores them |
+| Database schemas | Refused | Proven | Refused |
+| `EnableExtension` | Not covered | Proven | Not covered |
+| Table comments | Refused | Proven | Proven |
+| A migration that stops part-way | Leaves nothing | Leaves nothing | Leaves the earlier operations |
+
+Limits to know:
+
+- MySQL has no DDL transaction. When a migration stops part-way, repair the
+  schema by hand before you run it again.
+- When a foreign key needs an index, MySQL creates one and keeps it after the
+  key is removed. Add your own index on the column first.
+- The `...WithDdl` operations and `indexLock` need a Rails version later than
+  8.1.4.1. On 8.1.4.1, adding, changing, or renaming a column with DDL
+  options stops with an `ArgumentError`. `RemoveColumnWithDdl` and
+  `RemoveIndexWithDdl` are worse on some databases: Rails removes the object,
+  ignores the option, and then stops the rollback with an `ArgumentError`.
+- The default of a `JsonColumn` or `JsonbColumn` is JSON text: `{}` is an empty
+  object.
 - A date or time default must be a value. Rails does not run it as SQL and
   would drop it, so the compiler stops text such as `CURRENT_TIMESTAMP` with
   `RHX2036`. Use `ExecuteSql(up, down)` for a database expression.
-- The default of a `JsonColumn` or `JsonbColumn` is JSON text: `{}` is an empty
-  object.
 - The compiler does not know the column type in `ChangeDefault`. There,
   `StringDefault("CURRENT_TIMESTAMP")` still becomes `NULL` on a date column,
   and `StringDefault("{}")` still becomes a JSON string on a JSON column.
+- The DSL has no partial or expression index, array column, generated column,
+  enum-typed column, or expression default. Use `ExecuteSql(up, down)`.
 
-`npm run test:migration-databases` runs one table of migrations as hand-written
-Rails and as generated Ruby, and compares the results. SQLite always runs. To add
-PostgreSQL and MySQL, start disposable servers and pass their URLs. The check
-creates and drops one database, `hxruby_migration_parity`, on each:
+The run does not cover MariaDB, other database or Rails versions, large
+tables, locks, concurrent writes, or `structure.sql`. It does not prove models
+or queries on PostgreSQL and MySQL.
+
+To run it on your machine, start disposable servers and pass their URLs. The
+check creates and drops one database, `hxruby_migration_parity`, on each:
 
 ```bash
 HXRUBY_PARITY_POSTGRESQL_URL=postgresql://postgres:secret@127.0.0.1:5432/postgres \
@@ -355,7 +405,8 @@ HXRUBY_PARITY_MYSQL_URL=trilogy://root:secret@127.0.0.1:3306/mysql \
   npm run test:migration-databases
 ```
 
-CI does not run this check, so it is no support claim for those databases.
+Without a URL the check says that it skipped that database. In CI, or with
+`REQUIRE_MIGRATION_DATABASES=1`, a missing URL is a failure.
 
 ## Controller And HHX
 

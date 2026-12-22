@@ -142,6 +142,12 @@ assert.equal(
   step(repair.jobs.repair, "Setup exact Ruby and RubyGems").with.rubygems,
   matrix.ruby.releaseRubyGemsVersion,
 );
+// The versions that the migration claim names are the service images of its job.
+for (const [database, version] of Object.entries(matrix.runtimeEvidence.databases.migrationsOnly)) {
+  const { image } = ci.jobs["migration-databases"].services[database];
+  assert.match(image, /^[a-z]+:[0-9.]+@sha256:[0-9a-f]{64}$/, `${database} image must be pinned by digest`);
+  assert.equal(image.slice(image.indexOf(":") + 1, image.indexOf("@")), version, `${database} image and support matrix differ`);
+}
 const representativeRuby = matrix.railsHx.verifiedRuntime.browserAndProductionRepresentativeRubyBranch;
 // The browser and production lanes run on one Ruby branch only. A transitional
 // branch must not own them, or its retirement would leave both lanes untested.

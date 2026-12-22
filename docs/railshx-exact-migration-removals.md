@@ -27,4 +27,4 @@ SQLite does not expose a custom foreign-key constraint name through its schema i
 
 The separate high-risk review found that ActiveRecord carried `if_exists` into an automatic foreign-key restore call. RailsHx now emits explicit up and down branches, which remove that ambiguity. The generated-shape test rejects a restore call that contains `if_exists`.
 
-The review also checked top-level, up-branch, mixed down-branch, and empty-reason failures. The runtime test uses real ActiveRecord and SQLite without a mocked migration boundary. Adapter-specific option parity remains outside this SQLite proof and is not a portable adoption claim.
+The review also checked top-level, up-branch, mixed down-branch, and empty-reason failures. The runtime test uses real ActiveRecord and SQLite without a mocked migration boundary. Adapter-specific option parity remains outside this SQLite proof. `npm run test:migration-databases` now runs the exact column, index, and foreign-key removals on SQLite, PostgreSQL 17, and MySQL 8.4 next to hand-written Rails; see [the generator workflows](railshx-generator-workflows.md#postgresql-mysql-and-sqlite).
