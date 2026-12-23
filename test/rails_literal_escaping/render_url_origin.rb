@@ -30,6 +30,11 @@ class UrlOriginContext
   def todos_path = "/todos"
   def todo_path(id) = "/todos/#{id}"
   def notes_path = "/notes"
+  # A path that starts with an optional segment takes its arguments by name.
+  def entry_path(id:) = "/entries/#{CGI.escape(id.to_s)}"
+  # Rails does not escape a glob.
+  def page_path(page) = "/#{page}"
+  def page_url(page) = "https://app.test/#{page}"
 
   def template_binding = binding
 end

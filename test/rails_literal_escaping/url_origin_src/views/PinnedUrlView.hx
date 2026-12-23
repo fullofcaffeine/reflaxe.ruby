@@ -32,6 +32,12 @@ class PinnedUrlView {
 			<a data-expected-host="app.test" href=${OriginRoutes.todosPath() + "/" + locals.value}>helper, slash, value</a>
 			<a data-expected-host="app.test" href=${OriginRoutes.todosPath() + locals.value}>helper and value</a>
 			<a data-expected-host="app.test" href=${OriginRoutes.todoPath(locals.port) + "/" + locals.value}>helper with a parameter</a>
+			<a data-expected-host="app.test" href=${OriginRoutes.entryPath(locals.port) + "/" + locals.value}>helper with an optional first segment</a>
+			<a data-expected-host="app.test" href=${OriginRoutes.entryPath(locals.value) + locals.value}>helper with an optional first segment and a value</a>
+			<a data-expected-host="app.test" href=${OriginRoutes.pagePath("docs/" + locals.value)}>glob after a literal</a>
+			<a data-expected-host="app.test" href=${OriginRoutes.pagePath(locals.archived ? "a" : "b/" + locals.value)}>glob after a conditional literal</a>
+			<a data-expected-host="app.test" href=${OriginRoutes.pagePath(locals.port)}>number as a glob</a>
+			<a data-expected-host="app.test" href=${OriginRoutes.pageUrl(locals.value)}>url helper of a glob</a>
 			<a data-expected-host="app.test" href=${OriginRoutes.homeUrl() + locals.value}>url helper and value</a>
 			<a data-expected-host="app.test" href=${OriginRoutes.rootPath() + "notes/" + locals.value}>root without a second slash</a>
 			<a data-expected-host="app.test" href=${OldOriginRoutes.rootPath() + "notes/" + locals.value}>old root</a>

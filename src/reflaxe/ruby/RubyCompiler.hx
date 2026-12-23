@@ -7715,7 +7715,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						var hasRubyReceiver = native != null || classType.isExtern || !hasRubyNoEmit(classType.meta);
 						RailsTemplateExpressionLowering.rejectUnemittedCall(classType, fieldRef.get(), unwrapped.t, hasRubyReceiver,
 							unwrapped.pos) ? primary("nil") : RailsTemplateArithmetic.callResult(classType, fieldRef.get(), params, args,
-								primary((receiver == "self" ? method : receiver + "." + method) + "(" + [for (arg in args) arg.argument()].join(", ") + ")"));
+								primary((receiver == "self" ? method : receiver + "." + method)
+									+ "("
+									+ reflaxe.ruby.rails.RailsRoutePattern.templateArguments(fieldRef.get(), [for (arg in args) arg.argument()])
+									+ ")"));
 					}
 				}
 			case TCall({expr: TField(target, access)}, params):

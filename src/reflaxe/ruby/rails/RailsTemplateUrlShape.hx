@@ -29,6 +29,9 @@ enum UrlFinding {
 	/** A `SafeUrl`, which can name any host. `checked` is true when the source shows `SafeUrl.checked(...)`. **/
 	AnyHost(checked:Bool, pos:Position);
 
+	/** A route helper whose path starts with a glob, such as `/*page`, and a String value for the glob. **/
+	OpenGlob(pos:Position);
+
 	/** A route helper that returns `/`, joined to a literal that starts with `/`. The literal becomes the host. **/
 	DoubleSlash(pos:Position);
 }
@@ -70,9 +73,6 @@ private enum UrlHead {
 class RailsTemplateUrlShape {
 	public static final SCRIPT_SCHEMES = ["javascript:", "vbscript:"];
 	static final DYNAMIC_DENIED_SCHEMES = ["javascript:", "vbscript:", "data:"];
-
-	/** The path pattern of a Rails route, written by the routes generator. **/
-	static inline final ROUTE_PATH_META = ":railsRoutePath";
 
 	// A scheme whose URL has a host. Browsers skip any number of slashes before it.
 	static final HOST_SCHEME = ~/^(https?|wss?|ftp):\/*/;
@@ -187,9 +187,16 @@ class RailsTemplateUrlShape {
 		if (path != null && StringTools.endsWith(helper.name, "_url")) {
 			// Rails always writes a path after the host, at least "/".
 			read(rest, "https://route.example/", Known, false);
-		} else if (path != null && ~/^\/[^\/:*(]/.match(path)) {
-			read(rest, path.substr(0, 2), Known, false);
+		} else if (path != null && RailsRoutePattern.hasKnownStart(path)) {
+			// One letter stands for the first segment of the path.
+			read(rest, "/a", Known, false);
 		} else {
+			if (path != null
+				&& RailsRoutePattern.startsWithGlob(path)
+				&& helper.params.length > 0
+				&& canStartWithSlash(helper.params[0])) {
+				add(OpenGlob(head.pos));
+			}
 			var isRoot = path == "/" || (path == null && helper.name == "root_path");
 			read(rest, "/", isRoot ? RootRoute : Unknown(path == null), false);
 		}
@@ -261,7 +268,7 @@ class RailsTemplateUrlShape {
 
 	static function positionOf(finding:UrlFinding):String {
 		return Std.string(switch (finding) {
-			case OpenScheme(pos) | OpenOrigin(_, _, pos) | OpenHost(pos) | OpenWord(pos) | AnyHost(_, pos) | DoubleSlash(pos): pos;
+			case OpenScheme(pos) | OpenOrigin(_, _, pos) | OpenHost(pos) | OpenWord(pos) | AnyHost(_, pos) | OpenGlob(pos) | DoubleSlash(pos): pos;
 		});
 	}
 
@@ -292,9 +299,11 @@ class RailsTemplateUrlShape {
 		(`@:rubyExtensionExpr`) carry it as their constant Ruby template.
 		`path` is the recorded path pattern, or null when the source has none.
 	**/
-	static function routeHelper(expr:TypedExpr):Null<{name:String, path:Null<String>}> {
+	static function routeHelper(expr:TypedExpr):Null<{name:String, path:Null<String>, params:Array<TypedExpr>}> {
+		var arguments:Array<TypedExpr> = [];
 		var field = switch (unwrap(expr).expr) {
 			case TCall(fn, params):
+				arguments = params;
 				switch (unwrap(fn).expr) {
 					case TField(_, FStatic(classRef, fieldRef)):
 						var found = fieldRef.get();
@@ -303,7 +312,7 @@ class RailsTemplateUrlShape {
 								var template = staticString(param);
 								var name = ~/^([a-z_][a-z0-9_]*_(path|url))(\(|$)/;
 								if (template != null && name.match(template)) {
-									return {name: name.matched(1), path: null};
+									return {name: name.matched(1), path: null, params: params};
 								}
 							}
 							null;
@@ -318,7 +327,25 @@ class RailsTemplateUrlShape {
 			return null;
 		}
 		var name = metadataText(field, ":native") ?? field.name;
-		return ~/_(path|url)$/.match(name) ? {name: name, path: metadataText(field, ROUTE_PATH_META)} : null;
+		return ~/_(path|url)$/.match(name) ? {name: name, path: RailsRoutePattern.recorded(field), params: arguments} : null;
+	}
+
+	/** True for a String value whose first character the source does not fix. **/
+	static function canStartWithSlash(value:TypedExpr):Bool {
+		var first = concatParts(value)[0];
+		// `RouteParam` converts its value through inline functions, which leave a block around it.
+		var carried = reflaxe.ruby.compiler.RubyIdentityCarrier.value(first);
+		if (carried != null) {
+			return canStartWithSlash(carried);
+		}
+		switch (unwrap(first).expr) {
+			case TIf(_, whenTrue, whenFalse) if (whenFalse != null):
+				return canStartWithSlash(whenTrue) || canStartWithSlash(whenFalse);
+			case _:
+		}
+		var literal = staticString(first);
+		// An empty literal fixes nothing: the next part can start the value.
+		return literal == null || literal == "" ? isStringLike(unwrap(first).t) : ~/^[\/\\]/.match(literal);
 	}
 
 	static function isPathHelper(expr:TypedExpr):Bool {

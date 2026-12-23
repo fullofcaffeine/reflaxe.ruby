@@ -196,7 +196,9 @@ module HXRuby
               "table" => operation.table,
               "column" => operation.column,
               "default" => operation.default_value,
-              "nullable" => operation.nullable,
+              # `null: true` is what Rails does without the option, and the
+              # compiler does not write it, so both forms are one operation.
+              "nullable" => operation.nullable == false ? false : nil,
             }
           when MigrationAdoptedAddIndex
             {

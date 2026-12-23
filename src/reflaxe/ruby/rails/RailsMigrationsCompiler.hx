@@ -15,6 +15,8 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsMigrationDefaultTypes.RailsMigrationDefaultEntry;
+import reflaxe.ruby.rails.RailsMigrationDefaultTypes.RailsMigrationModelTypes;
 import reflaxe.ruby.rails.RailsMigrationForeignKeyLedger.RailsForeignKeyEvent;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationForeignKeyRef;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationOperationInfo;
@@ -95,7 +97,10 @@ typedef RailsEmittedMigration = {
 	externalTables:Array<String>,
 
 	/** The table names of the operations, for `RailsMigrationTableNames`. **/
-	tableNames:RailsMigrationTableNameFacts
+	tableNames:RailsMigrationTableNameFacts,
+
+	/** The models and the operations, for `RailsMigrationDefaultTypes`. **/
+	defaults:RailsMigrationDefaultEntry
 }
 
 /** One `name: value` entry of a metadata object literal, as the Haxe parser gives it. **/
@@ -126,10 +131,11 @@ private typedef RubyMetadataField = {
 	  `RailsMigrationModelMetadata`. The module never imports `RubyCompiler`.
 	- Every diagnostic is a `Context.error` at the position of the offending
 	  Haxe value. The functions then return a placeholder so that one compile
-	  reports all the errors it can. Three cross-migration reports are
+	  reports all the errors it can. Four cross-migration reports are
 	  warnings unless their strict define is set: the duplicate foreign key of
 	  `RailsMigrationForeignKeyLedger`, the SQLite table rebuild that fires an
-	  `ON DELETE` action of `RailsMigrationSqliteRebuilds`, and the misspelled
+	  `ON DELETE` action of `RailsMigrationSqliteRebuilds`, the default that
+	  does not fit its column of `RailsMigrationDefaultTypes`, and the misspelled
 	  table name of `RailsMigrationTableNames` in a migration without `models`
 	  or `knownModels`. The last one reads the tables of all `@:railsModel`
 	  classes of the compilation, in `finish` only.
@@ -177,7 +183,7 @@ class RailsMigrationsCompiler {
 			return null;
 		}
 		registerRailsMigration(config, source, classType.pos, railsMigrationForeignKeyEvents(config, varFields, classType.pos),
-			RailsMigrationTableNames.facts(railsMigrationOperationsLiteral(varFields)));
+			railsMigrationOperationsLiteral(varFields));
 		emittedRailsMigrationPaths.set(outputPath, source);
 		return {outputPath: outputPath, body: body, source: source};
 	}
@@ -196,7 +202,8 @@ class RailsMigrationsCompiler {
 
 	/** Records the ordering facts of one migration, then rechecks the whole registry. **/
 	function registerRailsMigration(config:RailsMigrationConfig, source:String, pos:Position, foreignKeyEvents:Array<RailsForeignKeyEvent>,
-			tableNames:RailsMigrationTableNameFacts):Void {
+			operations:Null<TypedExpr>):Void {
+		var tableNames = RailsMigrationTableNames.facts(operations);
 		var createdTables = [for (model in config.models) railsModelTableName(model)];
 		emittedRailsMigrations.push({
 			timestamp: config.timestamp,
@@ -212,6 +219,14 @@ class RailsMigrationsCompiler {
 			tableNames: {
 				references: tableNames.references,
 				created: tableNames.created.concat(createdTables)
+			},
+			defaults: {
+				timestamp: config.timestamp,
+				source: source,
+				models: config.models,
+				knownModels: config.knownModels,
+				externalTables: config.externalTables,
+				operations: operations
 			}
 		});
 		validateRailsMigrationRegistry();
@@ -286,6 +301,23 @@ class RailsMigrationsCompiler {
 					facts: migration.tableNames
 				}
 		], railsModelTables);
+		RailsMigrationDefaultTypes.check([for (migration in emittedRailsMigrations) migration.defaults], railsMigrationModelTypes);
+	}
+
+	/** The table of a model and the types of its columns, for the check of the defaults. **/
+	function railsMigrationModelTypes(model:ClassType):RailsMigrationModelTypes {
+		var types:Map<String, String> = [];
+		for (field in model.fields.get()) {
+			if (hasMeta(field.meta, ":railsColumn")) {
+				var info = railsColumnInfoFromField(field);
+				types.set(info.rubyName, info.railsType);
+			}
+		}
+		if (hasMeta(model.meta, ":railsTimestamps")) {
+			types.set("created_at", "datetime");
+			types.set("updated_at", "datetime");
+		}
+		return {table: railsModelTableName(model), types: types};
 	}
 
 	/**
@@ -1220,6 +1252,7 @@ class RailsMigrationsCompiler {
 						var table = railsMigrationSymbolArg(args[0], "ChangeNullWithDefault table");
 						var name = railsMigrationSymbolArg(args[1], "ChangeNullWithDefault name");
 						var nullable = typedBoolLiteral(args[2], "ChangeNullWithDefault nullable");
+						RailsMigrationDefaults.rejectRowValue(args[3], "ChangeNullWithDefault defaultValue");
 						var defaultValue = railsMigrationDefaultValue(args[3], "ChangeNullWithDefault defaultValue");
 						railsMigrationValidateTable(validation, table, "ChangeNullWithDefault table", args[0]);
 						railsMigrationValidateColumn(validation, table, name, "ChangeNullWithDefault name", args[1]);
@@ -1879,6 +1912,7 @@ class RailsMigrationsCompiler {
 		var nullable = typedBoolLiteral(nullableExpr, "ChangeTable changeNulls nullable");
 		var line = "t.change_null :" + name + ", " + (nullable ? "true" : "false");
 		if (defaultValueExpr != null) {
+			RailsMigrationDefaults.rejectRowValue(defaultValueExpr, "ChangeTable changeNulls defaultValue");
 			line += ", " + railsMigrationDefaultValue(defaultValueExpr, "ChangeTable changeNulls defaultValue");
 		}
 		return line;
@@ -2810,22 +2844,10 @@ class RailsMigrationsCompiler {
 	static function railsMigrationColumnDsl(expr:TypedExpr, ?label:String = "AddColumn", ?changing:Bool = false):{type:String, options:Array<String>} {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TCall({expr: TField(_, FEnum(_, field))}, args) if (args.length == 1):
-				var type = switch (field.name) {
-					case "StringColumn": "string";
-					case "TextColumn": "text";
-					case "IntegerColumn": "integer";
-					case "BooleanColumn": "boolean";
-					case "FloatColumn": "float";
-					case "DecimalColumn": "decimal";
-					case "DateColumn": "date";
-					case "DateTimeColumn": "datetime";
-					case "TimeColumn": "time";
-					case "BinaryColumn": "binary";
-					case "JsonColumn": "json";
-					case "JsonbColumn": "jsonb";
-					case _:
-						Context.error("@:railsMigration unsupported MigrationColumn " + field.name + ".", expr.pos);
-						"string";
+				var type = RailsMigrationDefaults.columnType(field.name);
+				if (type == null) {
+					Context.error("@:railsMigration unsupported MigrationColumn " + field.name + ".", expr.pos);
+					type = "string";
 				}
 				{type: type, options: railsMigrationColumnDslOptions(args[0], type, changing)};
 			case _:
@@ -2851,6 +2873,9 @@ class RailsMigrationsCompiler {
 							var text = typedStringLiteral(field.expr);
 							options.push("default: "
 								+ (text == null ? typedMigrationLiteralCode(field.expr) : railsMigrationColumnDefaultCode(text, type, field.expr.pos)));
+						case "defaultSql":
+							RailsMigrationDefaults.requireOneDefault(fields, field.expr.pos);
+							options.push("default: " + RailsMigrationDefaults.sqlCode(field.expr, "MigrationColumn defaultSql"));
 						case "limit":
 							options.push("limit: " + typedPositiveIntLiteral(field.expr, "MigrationColumn limit"));
 						case "precision":
@@ -2878,12 +2903,12 @@ class RailsMigrationsCompiler {
 		text of an object or array is passed as that value. Rails replaces a date
 		or time default that it cannot read with NULL, so that text is an error.
 	**/
-	static function railsMigrationColumnDefaultCode(text:String, type:String, pos:Position):String {
+	static function railsMigrationColumnDefaultCode(text:String, type:String, pos:Position, ofModel:Bool = false):String {
 		switch (type) {
 			case "json" | "jsonb" if (RailsMigrationSafety.isJsonObjectOrArray(text)):
 				return RailsMigrationSyntax.jsonDefault(text, quoteRubyStringForCode(text));
 			case "date" | "datetime" | "time":
-				RailsMigrationSafety.requireDateDefault(text, type, pos);
+				RailsMigrationSafety.requireDateDefault(text, type, pos, ofModel);
 			case _:
 		}
 		return quoteRubyStringForCode(text);
@@ -3814,6 +3839,10 @@ class RailsMigrationsCompiler {
 				typedFloatLiteral(args[0], label);
 			case "BoolDefault" if (args.length == 1):
 				typedBoolLiteral(args[0], label) ? "true" : "false";
+			case "JsonDefault" if (args.length == 1):
+				RailsMigrationDefaults.jsonCode(typedStringDefaultLiteral(args[0], label), quoteRubyStringForCode, args[0].pos);
+			case "SqlDefault" if (args.length == 1):
+				RailsMigrationDefaults.sqlCode(args[0], label);
 			case "NullDefault" if (args.length == 0):
 				"nil";
 			case _:
@@ -3909,7 +3938,7 @@ class RailsMigrationsCompiler {
 		}
 		if (info.defaultValue != null) {
 			options.push("default: "
-				+ (info.defaultText == null ? info.defaultValue : railsMigrationColumnDefaultCode(info.defaultText, info.railsType, pos)));
+				+ (info.defaultText == null ? info.defaultValue : railsMigrationColumnDefaultCode(info.defaultText, info.railsType, pos, true)));
 		}
 		// Without these, PostgreSQL stores any number of digits and MySQL stores
 		// `decimal(10,0)`, which rounds to a whole number. SQLite hides both.

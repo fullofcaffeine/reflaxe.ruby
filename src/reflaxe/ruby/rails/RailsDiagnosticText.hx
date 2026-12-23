@@ -47,16 +47,31 @@ class RailsDiagnosticText {
 			+ "A variable, a concatenation or an empty string is rejected, because the rollback must be known at compile time.";
 	}
 
-	/** `text` is the refused default, `type` the Rails column type (`date`, `datetime`, or `time`). **/
-	public static function migrationDateDefault(text:String, type:String):String {
+	/** `text` is the refused default, `type` the Rails column type (`date`, `datetime`, or `time`), and `ofModel` is true for a column of `models`, which has no `defaultSql`. **/
+	public static function migrationDateDefault(text:String, type:String, ofModel:Bool):String {
 		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MIGRATION_DATE_DEFAULT_INVALID)
 			+ "@:railsMigration defaultValue \""
 			+ text
 			+ "\" is not a "
 			+ type
 			+ " value. Rails does not run it as SQL: it would create the column without this default and report nothing. "
-			+ "Write a value such as \"2026-01-31 10:20:30\". For a database expression, remove defaultValue and set the default "
-			+ "in an ExecuteSql operation, with the SQL of your database and its rollback.";
+			+ (ofModel ? migrationSqlDefault(type, modelSqlDefault("CurrentTimestamp"),
+				modelSqlDefault("CurrentDate")) : migrationSqlDefault(type, "defaultSql: CurrentTimestamp", "defaultSql: CurrentDate"));
+	}
+
+	static function modelSqlDefault(expression:String):String {
+		return "remove defaultValue from @:railsColumn and add ChangeDefault(table, column, NullDefault, SqlDefault("
+			+ expression
+			+ ")) to the operations of the migration";
+	}
+
+	/** What to write instead of SQL text as the default of a `type` column. `timestamp` and `date` are the two typed forms. **/
+	public static function migrationSqlDefault(type:String, timestamp:String, date:String):String {
+		return switch (type) {
+			case "time": "Write a value such as \"10:20:30\". For a database expression, set the default in an ExecuteSql operation, with the SQL of your database and its rollback.";
+			case "date": "Write a value such as \"2026-01-31\", or " + date + " for the date of the insert.";
+			case _: "Write a value such as \"2026-01-31 10:20:30\", or " + timestamp + " for the time of the insert.";
+		}
 	}
 
 	/** `path` is the Rails render path, `read` the field read of the view (`user.name`), `local` its local (`user`). **/

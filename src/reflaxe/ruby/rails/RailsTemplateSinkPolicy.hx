@@ -446,6 +446,11 @@ class RailsTemplateSinkPolicy {
 						text: '$sink joins a route helper that returns "/" to a literal that starts with "/". The URL then starts with "//", and the browser reads the next part as a host. Remove the first "/" of the literal, such as Routes.rootPath() + "notes/".',
 						pos: pos
 					});
+				case OpenGlob(pos):
+					warnings.push({
+						text: '$sink gives a String value to a route whose path starts with a glob, such as "/*page". Rails does not escape a glob, so the value "/evil.example" gives "//evil.example" and the browser reads it as a host. Join the value to a literal, such as Routes.pagePath("docs/" + value), or give the route a first segment, such as "/pages/*page", $reviewed.',
+						pos: pos
+					});
 				case AnyHost(true, pos) if (use.match(Content(_))):
 					Context.error('Rails HHX $sink selects $content. SafeUrl.checked(...) accepts every host, so a user could select it. Write the host in the source: a string literal, a Rails route helper (*_path/*_url), or a literal prefix such as "/themes/" + value. For a URL that you reviewed, write SafeUrl.unchecked(SafeUrl.checked(value)).',
 						pos);

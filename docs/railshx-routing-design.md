@@ -284,7 +284,14 @@ extern class Routes {
 `@:railsRoutePath` records the path pattern of the route. The HHX URL check
 uses it: a value after `Routes.todosPath() + "/"` is safe, and the same value
 after `Routes.rootPath() + "/"` is not. A `Routes.hx` without the metadata still
-compiles.
+compiles. The compiler also reads the names of the arguments from a path that
+starts with an optional segment: `Routes.notePath(id)` for
+`(/:locale)/notes/:id` is `note_path(id: id)` in Ruby. For every other path the
+arguments stay positional.
+
+`rails routes` does not list every helper, and not every helper fits in one
+extern class. The generator prints a line for each route that it skips; see
+[Routes](railshx-generator-workflows.md#routes).
 
 First-slice behavior should keep the existing safe route-param rule: required
 segments become required `RouteParam` arguments; optional segments are not

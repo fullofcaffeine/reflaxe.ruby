@@ -203,7 +203,7 @@ class ParityCore {
 
 		var uri = tokens[verbIndex + 1];
 		var target = tokens[verbIndex + 2];
-		if (uri == null || target == null || !StringTools.startsWith(uri, "/")) {
+		if (uri == null || target == null || !isPath(uri)) {
 			return [];
 		}
 
@@ -221,7 +221,7 @@ class ParityCore {
 	}
 
 	static function parseMountLine(tokens:Array<String>):Array<RailsRoute> {
-		if (tokens.length < 2 || !StringTools.startsWith(tokens[1], "/")) {
+		if (tokens.length < 2 || !isPath(tokens[1])) {
 			return [];
 		}
 		return [new RailsRoute(tokens[0], null, normalizeRailsUri(tokens[1]), null)];
@@ -266,7 +266,20 @@ class ParityCore {
 	}
 
 	static function normalizeRailsUri(uri:String):String {
-		return StringTools.replace(uri, "(.:format)", "");
+		return leadingSlashFirst(StringTools.replace(uri, "(.:format)", ""));
+	}
+
+	/** Rails prints a path that starts with an optional segment as `(/:locale)/notes`. **/
+	static function isPath(uri:String):Bool {
+		return StringTools.startsWith(uri, "/") || StringTools.startsWith(uri, "(/");
+	}
+
+	/** One spelling for the three forms of an optional first segment: `(/:a)/b`, `/(/:a)/b`, and `/(:a)/b` give `/(:a)/b`. **/
+	static function leadingSlashFirst(path:String):String {
+		if (StringTools.startsWith(path, "/(/")) {
+			return "/(" + path.substr(3);
+		}
+		return StringTools.startsWith(path, "(/") ? "/(" + path.substr(2) : path;
 	}
 
 	static function flattenManifest(declarations:Array<Dynamic>, prefix:String):Array<ManifestRoute> {
@@ -324,7 +337,7 @@ class ParityCore {
 		var joined:Array<String> = [];
 		appendPathPiece(joined, prefix);
 		appendPathPiece(joined, path == null ? "" : path);
-		return joined.length == 0 ? "/" : "/" + joined.join("/");
+		return joined.length == 0 ? "/" : leadingSlashFirst("/" + joined.join("/"));
 	}
 
 	static function appendPathPiece(out:Array<String>, value:String):Void {

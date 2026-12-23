@@ -25,6 +25,18 @@ extern class OriginRoutes {
 	@:railsRoutePath("/todos/:id")
 	public static function todoPath(id:RouteParam):String;
 
+	@:native("entry_path")
+	@:railsRoutePath("(/:locale)/entries/:id")
+	public static function entryPath(id:RouteParam):String;
+
+	@:native("page_path")
+	@:railsRoutePath("/*page")
+	public static function pagePath(page:RouteParam):String;
+
+	@:native("page_url")
+	@:railsRoutePath("/*page")
+	public static function pageUrl(page:RouteParam):String;
+
 	// As in a Routes.hx of an earlier release: no recorded path.
 	@:native("notes_path")
 	public static function notesPath():String;

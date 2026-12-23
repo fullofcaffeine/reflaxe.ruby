@@ -2,6 +2,7 @@ package views;
 
 import rails.action_view.HtmlNode;
 import rails.action_view.SafeUrl;
+import rails.routing.RouteParam;
 import views.OriginRoutes;
 
 typedef OpenHostLocals = {
@@ -34,6 +35,8 @@ class OpenHostView {
 			<a id="root" href=${OriginRoutes.rootPath() + "/notes/" + locals.value}>root</a>
 			<a id="root-number" href=${OriginRoutes.rootPath() + "/" + locals.port + "-" + locals.value}>root and number</a>
 			<a id="root-literal" href=${OldOriginRoutes.rootPath() + "/notes"}>old root</a>
+			<a id="glob" href=${OriginRoutes.pagePath(locals.value)}>glob</a>
+			<a id="glob-model" href=${OriginRoutes.pagePath(RouteParam.model(locals.value))}>glob of a model value</a>
 			<link id="rel" rel=${locals.rel} href=${SafeUrl.checked(locals.value)} />
 			<link id="theme" rel="alternate Stylesheet" href=${locals.theme} />
 			<meta id="refresh" http-equiv="refresh" content=${"0;url=" + locals.value} />
