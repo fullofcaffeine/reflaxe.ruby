@@ -121,10 +121,11 @@ the message. Open that file at that line. The file is always Haxe or HHX
 source, not generated Ruby. The examples in this guide come from the reference
 app in this repository; in a generated app the path starts with `src_haxe/`.
 
-Four patterns need a second look:
+Three patterns need a second look:
 
-- **Overload context.** A typo in a `where` or `create` argument prints about
-  eight lines. Most of them describe overloads. Find the line that names the
+- **Overload context.** A wrong name or value in a `where` or `create`
+  argument prints about eight lines. Haxe itself prints them, one block for each
+  overload, and a library cannot change them. Find the line that names the
   problem, for example:
 
   <!-- error: where-column-typo -->
@@ -132,10 +133,9 @@ Four patterns need a second look:
   { isCompletd : Bool } has extra field isCompletd
   ```
 
-  In a method that a controller `lifecycle` names, for example in
-  `beforeAction(loadTodo)`, Haxe prints only the first line,
-  `Could not find a suitable overload, reasons follow`<!-- error: callback-query-typo -->.
-  Compare the field names and value types on that line with the model.
+  The Rake tasks do this for you. The hint line names the cause and a close
+  column name, and `FORMAT=json` gives the whole report as one diagnostic that
+  starts with the cause.
 
 - **Plain Haxe type errors.** Some checks are ordinary Haxe typing, so the
   message has no Rails word in it. The Rake tasks add a hint line to the
@@ -151,15 +151,11 @@ Four patterns need a second look:
   | `{ … } has no field titel`<!-- error: permit-field-typo --> | No such model column. The braces list the real field names. |
   | `String should be Int`<!-- error: job-argument-type --> … `For function argument 'userId'` | Wrong argument type, here for a job's `performLater`. |
 
-- **A trailing `Build failure` line.** An HHX markup error is followed by a
-  line that points into `RailsInlineMarkup.hx`. Ignore that line. The line
-  before it has your file and the real message.
 - **Model metadata errors.** Errors in model metadata (`@:validates`,
   `@:belongsTo` options) point at the metadata entry, its argument, or the
   field, and suggest a close name. For example, a misspelled validation option
   prints `@:validates unknown option presense. Did you mean "presence"?`<!-- error: validates-option-typo --> at the
-  option. Haxe may add a `Build failure` line at the model class; the line
-  before it is the real message.
+  option.
 
 ### What the hints mean
 
@@ -185,7 +181,8 @@ Each hint starts with the file and line of the error that it explains.
 | `The render passes` | `has extra field name` for the argument `locals` | Remove the local, or declare it in the locals type of the view class. |
 | `The template reads` | `views.SomeLocals has no field name` | Correct the name, or declare the field in the locals type. |
 | `` `name` is not a column of `` | `models.Todo has no field name`, or `{ … } has no field name` on `Todo.f` | Use a declared model field. For a new column, add a `@:railsColumn` field and a migration. |
-| `` `name` is not a model column `` | `has extra field name` in a typed `where` or `create` | Use the camelCase name of a declared model field. |
+| `` `name` is not a model column `` | `has extra field name` in a typed `where` or `create` | Use the camelCase name of a declared model field. The hint gives a close name when there is one. |
+| `The value of` | `String should be Null<Bool>` in a typed `where` or `create` | Pass a value of the type that the model field declares. |
 
 The hints have these limits:
 
@@ -196,7 +193,7 @@ The hints have these limits:
   `hxruby:dev`. A direct `haxe build.hxml` run prints no hints.
 - One build prints at most eight hints. Fix the first error and build again.
 - The printed hint line shows no code. With `FORMAT=json`, each hint shape
-  has a stable code (`RHX3001` to `RHX3009`) in the `code` of its diagnostic.
+  has a stable code (`RHX3001` to `RHX3010`) in the `code` of its diagnostic.
 
 Errors that RailsHx reports itself need no hint. Each one states the rule and
 then the fix in the same message, as in the form-field example under

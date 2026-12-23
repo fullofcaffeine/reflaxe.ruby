@@ -6,6 +6,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.UserCode;
 
 /**
 	Builds the declarative RailsHx Hotwire contract and browser-hook surfaces.
@@ -65,21 +66,21 @@ class HotwireContractMacro {
 		}
 		var fields = Context.getBuildFields();
 		if (contractMetadata.length > 0 && hooksMetadata.length > 0) {
-			Context.error("@:hotwireContract and @:hotwireHooks own different server/browser declarations and cannot annotate the same class.", classType.pos);
+			UserCode.fail("@:hotwireContract and @:hotwireHooks own different server/browser declarations and cannot annotate the same class.", classType.pos);
 		}
 		if (hooksMetadata.length > 0) {
 			return buildHooks(fields, classType, hooksMetadata);
 		}
 		if (contractMetadata.length != 1 || (contractMetadata[0].params != null && contractMetadata[0].params.length != 0)) {
-			Context.error("@:hotwireContract does not accept arguments; declare static final stream, target, and row fields.", classType.pos);
+			UserCode.fail("@:hotwireContract does not accept arguments; declare static final stream, target, and row fields.", classType.pos);
 		}
 		if (classType.isExtern || classType.isInterface) {
-			Context.error("@:hotwireContract must annotate a concrete declaration class.", classType.pos);
+			UserCode.fail("@:hotwireContract must annotate a concrete declaration class.", classType.pos);
 		}
 
-		var stream = requiredDeclaration(fields, "stream");
-		var target = requiredDeclaration(fields, "target");
-		var row = requiredDeclaration(fields, "row");
+		var stream = requiredDeclaration(fields, "stream", classType);
+		var target = requiredDeclaration(fields, "target", classType);
+		var row = requiredDeclaration(fields, "row", classType);
 		var localsType = templateLocalsType(row);
 		var streamSource = fieldInitializer(stream);
 		var targetSource = fieldInitializer(target);
@@ -110,15 +111,15 @@ class HotwireContractMacro {
 	**/
 	static function buildHooks(fields:Array<Field>, classType:ClassType, metadata:Array<MetadataEntry>):Array<Field> {
 		if (metadata.length != 1 || (metadata[0].params != null && metadata[0].params.length != 0)) {
-			Context.error("@:hotwireHooks does not accept arguments; declare static final stream, target, and ready fields.", classType.pos);
+			UserCode.fail("@:hotwireHooks does not accept arguments; declare static final stream, target, and ready fields.", classType.pos);
 		}
 		if (classType.isExtern || classType.isInterface) {
-			Context.error("@:hotwireHooks must annotate a concrete declaration class.", classType.pos);
+			UserCode.fail("@:hotwireHooks must annotate a concrete declaration class.", classType.pos);
 		}
 
-		var stream = requiredHooksDeclaration(fields, "stream");
-		var target = requiredHooksDeclaration(fields, "target");
-		var ready = requiredHooksDeclaration(fields, "ready");
+		var stream = requiredHooksDeclaration(fields, "stream", classType);
+		var target = requiredHooksDeclaration(fields, "target", classType);
+		var ready = requiredHooksDeclaration(fields, "ready", classType);
 		var streamSource = fieldInitializer(stream);
 		var targetSource = fieldInitializer(target);
 		var readySource = fieldInitializer(ready);
@@ -133,7 +134,7 @@ class HotwireContractMacro {
 		var targetValue = requiredHookToken(target, "target");
 		requiredHookToken(ready, "ready");
 		if (!~/^[A-Za-z_][A-Za-z0-9_-]*$/.match(targetValue)) {
-			Context.error("@:hotwireHooks `target` must be a selector-safe DOM id containing only letters, digits, `_`, or `-` and starting with a letter or `_`.",
+			UserCode.fail("@:hotwireHooks `target` must be a selector-safe DOM id containing only letters, digits, `_`, or `-` and starting with a letter or `_`.",
 				target.pos);
 		}
 		reserveHooksGeneratedNames(fields);
@@ -149,50 +150,50 @@ class HotwireContractMacro {
 		return retained;
 	}
 
-	static function requiredDeclaration(fields:Array<Field>, name:String):Field {
+	static function requiredDeclaration(fields:Array<Field>, name:String, owner:ClassType):Field {
 		var found:Null<Field> = null;
 		for (field in fields) {
 			if (field.name == name) {
 				if (found != null) {
-					Context.error("@:hotwireContract declares `" + name + "` more than once.", field.pos);
+					UserCode.fail("@:hotwireContract declares `" + name + "` more than once.", field.pos);
 				}
 				found = field;
 			}
 		}
 		if (found == null) {
-			return Context.error("@:hotwireContract requires a private static final `" + name + "` declaration.", Context.currentPos());
+			return UserCode.fail("@:hotwireContract requires a private static final `" + name + "` declaration.", owner.pos);
 		}
 		if (!hasAccess(found, AStatic) || !hasAccess(found, AFinal) || hasAccess(found, APublic)) {
-			Context.error("@:hotwireContract `" + name + "` must be private static final because the macro replaces it with a typed accessor.", found.pos);
+			UserCode.fail("@:hotwireContract `" + name + "` must be private static final because the macro replaces it with a typed accessor.", found.pos);
 		}
 		switch (found.kind) {
 			case FVar(_, initializer) if (initializer != null):
 			case _:
-				Context.error("@:hotwireContract `" + name + "` must have a value initializer.", found.pos);
+				UserCode.fail("@:hotwireContract `" + name + "` must have a value initializer.", found.pos);
 		}
 		return found;
 	}
 
-	static function requiredHooksDeclaration(fields:Array<Field>, name:String):Field {
+	static function requiredHooksDeclaration(fields:Array<Field>, name:String, owner:ClassType):Field {
 		var found:Null<Field> = null;
 		for (field in fields) {
 			if (field.name == name) {
 				if (found != null) {
-					Context.error("@:hotwireHooks declares `" + name + "` more than once.", field.pos);
+					UserCode.fail("@:hotwireHooks declares `" + name + "` more than once.", field.pos);
 				}
 				found = field;
 			}
 		}
 		if (found == null) {
-			return Context.error("@:hotwireHooks requires a private static final `" + name + "` declaration.", Context.currentPos());
+			return UserCode.fail("@:hotwireHooks requires a private static final `" + name + "` declaration.", owner.pos);
 		}
 		if (!hasAccess(found, AStatic) || !hasAccess(found, AFinal) || hasAccess(found, APublic)) {
-			Context.error("@:hotwireHooks `" + name + "` must be private static final because the macro replaces it with a typed accessor.", found.pos);
+			UserCode.fail("@:hotwireHooks `" + name + "` must be private static final because the macro replaces it with a typed accessor.", found.pos);
 		}
 		switch (found.kind) {
 			case FVar(type, initializer) if (type != null && initializer != null):
 			case _:
-				Context.error("@:hotwireHooks `" + name + "` must have an explicit type and value initializer.", found.pos);
+				UserCode.fail("@:hotwireHooks `" + name + "` must have an explicit type and value initializer.", found.pos);
 		}
 		return found;
 	}
@@ -208,25 +209,25 @@ class HotwireContractMacro {
 			case _: null;
 		}
 		if (declaredType == null) {
-			return Context.error("@:hotwireContract `row` must declare Template<TLocals> explicitly.", row.pos);
+			return UserCode.fail("@:hotwireContract `row` must declare Template<TLocals> explicitly.", row.pos);
 		}
 		var resolved = TypeTools.follow(Context.resolveType(declaredType, row.pos));
 		return switch (resolved) {
 			case TInst(ref, [locals]) if (ref.get().pack.join(".") == "rails.action_view" && ref.get().name == "Template"):
 				rejectUnsafeLocalsType(locals, row.pos);
 				var complex = TypeTools.toComplexType(locals);
-				complex == null ? Context.error("@:hotwireContract could not preserve the row Template<TLocals> type.", row.pos) : complex;
+				complex == null ? UserCode.fail("@:hotwireContract could not preserve the row Template<TLocals> type.", row.pos) : complex;
 			case _:
-				Context.error("@:hotwireContract `row` must be declared as rails.action_view.Template<TLocals>.", row.pos);
+				UserCode.fail("@:hotwireContract `row` must be declared as rails.action_view.Template<TLocals>.", row.pos);
 		}
 	}
 
 	static function rejectUnsafeLocalsType(locals:Type, pos:Position):Void {
 		switch (TypeTools.follow(locals)) {
 			case TDynamic(_):
-				Context.error("@:hotwireContract row locals must be a precise type, not Dynamic.", pos);
+				UserCode.fail("@:hotwireContract row locals must be a precise type, not Dynamic.", pos);
 			case TAbstract(ref, _) if (ref.get().pack.length == 0 && ref.get().name == "Any"):
-				Context.error("@:hotwireContract row locals must be a precise type, not Any.", pos);
+				UserCode.fail("@:hotwireContract row locals must be a precise type, not Any.", pos);
 			case _:
 		}
 	}
@@ -235,11 +236,11 @@ class HotwireContractMacro {
 		var sourceType = TypeTools.follow(Context.typeof(fieldInitializer(field)));
 		switch (sourceType) {
 			case TDynamic(_):
-				Context.error("@:hotwireContract `" + role + "` must be a checked String-compatible token, not Dynamic.", field.pos);
+				UserCode.fail("@:hotwireContract `" + role + "` must be a checked String-compatible token, not Dynamic.", field.pos);
 			case _:
 		}
 		if (!Context.unify(sourceType, Context.getType("String"))) {
-			Context.error("@:hotwireContract `" + role + "` must be String-compatible.", field.pos);
+			UserCode.fail("@:hotwireContract `" + role + "` must be String-compatible.", field.pos);
 		}
 	}
 
@@ -247,21 +248,21 @@ class HotwireContractMacro {
 		var sourceType = TypeTools.follow(Context.typeof(fieldInitializer(field)));
 		switch (sourceType) {
 			case TDynamic(_):
-				Context.error(owner + " `" + role + "` must be a checked String-compatible token, not Dynamic.", field.pos);
+				UserCode.fail(owner + " `" + role + "` must be a checked String-compatible token, not Dynamic.", field.pos);
 			case _:
 		}
 		if (!Context.unify(sourceType, Context.getType("String"))) {
-			Context.error(owner + " `" + role + "` must be String-compatible.", field.pos);
+			UserCode.fail(owner + " `" + role + "` must be String-compatible.", field.pos);
 		}
 	}
 
 	static function requiredHookToken(field:Field, role:String):String {
 		var value = staticString(fieldInitializer(field));
 		if (value == null) {
-			return Context.error("@:hotwireHooks `" + role + "` must be a compile-time String token.", field.pos);
+			return UserCode.fail("@:hotwireHooks `" + role + "` must be a compile-time String token.", field.pos);
 		}
 		if (value.length == 0) {
-			Context.error("@:hotwireHooks `" + role + "` must not be empty.", field.pos);
+			UserCode.fail("@:hotwireHooks `" + role + "` must not be empty.", field.pos);
 		}
 		return value;
 	}
@@ -270,7 +271,7 @@ class HotwireContractMacro {
 		for (name in ["streamName", "streamTarget", "rowTemplate"]) {
 			for (field in fields) {
 				if (field.name == name) {
-					Context.error("@:hotwireContract reserves `" + name + "` for its generated typed accessor.", field.pos);
+					UserCode.fail("@:hotwireContract reserves `" + name + "` for its generated typed accessor.", field.pos);
 				}
 			}
 		}
@@ -280,7 +281,7 @@ class HotwireContractMacro {
 		for (name in ["streamName", "targetId", "targetSelector", "readySelector"]) {
 			for (field in fields) {
 				if (field.name == name) {
-					Context.error("@:hotwireHooks reserves `" + name + "` for its generated typed accessor.", field.pos);
+					UserCode.fail("@:hotwireHooks reserves `" + name + "` for its generated typed accessor.", field.pos);
 				}
 			}
 		}
@@ -325,14 +326,14 @@ class HotwireContractMacro {
 	static function declaredFieldType(field:Field, owner:String):ComplexType {
 		return switch (field.kind) {
 			case FVar(type, _) if (type != null): type;
-			case _: Context.error(owner + " declaration is missing its required explicit type.", field.pos);
+			case _: UserCode.fail(owner + " declaration is missing its required explicit type.", field.pos);
 		}
 	}
 
 	static function fieldInitializer(field:Field):Expr {
 		return switch (field.kind) {
 			case FVar(_, initializer) if (initializer != null): initializer;
-			case _: Context.error("@:hotwireContract declaration is missing its required initializer.", field.pos);
+			case _: UserCode.fail("@:hotwireContract declaration is missing its required initializer.", field.pos);
 		}
 	}
 

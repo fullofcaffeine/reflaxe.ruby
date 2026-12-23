@@ -205,12 +205,52 @@ class DiagnosticsTest < Minitest::Test
       messages.zip(sources).each do |message, source|
         # The page has no positions, so the example becomes one line of a file.
         write("Example.hx", source.lines.map(&:strip).join(" "))
-        # Haxe prints this one in a list of overloads, which the page leaves out.
-        message = "Overload resolution failed for rails.active_record.Relation\n#{message}" if code == "RHX3006"
+        # Haxe prints these in a list of overloads, which the page leaves out.
+        message = "Overload resolution failed for rails.active_record.Relation\n#{message}" if %w[RHX3006 RHX3010].include?(code)
         output = message.lines.map { |line| "Example.hx:1: characters 1-2 : #{line}" }.join
         assert_equal([code], parse(output).filter_map { |entry| entry["code"] }, message)
       end
     end
+  end
+
+  # Haxe prints one column typo in `where` as many errors. The document has one
+  # diagnostic: the position and the text of the cause, and then all other
+  # lines of the report.
+  def test_an_overload_report_with_a_known_cause_is_one_diagnostic
+    report = <<~TEXT
+      src_haxe/A.hx:3: characters 10-34 : Could not find a suitable overload, reasons follow
+      src_haxe/A.hx:3: characters 10-34 : Overload resolution failed for (attrs : { ?title : Null<String> }) -> rails.active_record.Relation<models.Todo>
+      src_haxe/A.hx:3: characters 22-27 : { titel : String } has extra field titel
+      src_haxe/A.hx:3: characters 22-27 : ... For function argument 'attrs'
+      src_haxe/A.hx:3: characters 10-34 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo>
+      src_haxe/A.hx:3: characters 21-33 : { titel : String } should be rails.active_record.Predicate<models.Todo>
+      src_haxe/A.hx:3: characters 21-33 : ... For function argument 'predicate'
+      src_haxe/A.hx:3: characters 10-34 : End of overload failure reasons
+    TEXT
+    before = "src_haxe/A.hx:2: characters 1-2 : String should be Int\n"
+    after = "src_haxe/A.hx:4: characters 1-2 : Unknown identifier : x\n"
+
+    found = parse(before + report + after)
+
+    assert_equal([[nil, 2], ["RHX3006", 3], [nil, 4]], found.map { |entry| entry.values_at("code", "line") })
+    typo = found[1]
+    assert_equal([22, 27], typo.values_at("column", "endColumn"))
+    assert_match(/\A\{ titel : String \} has extra field titel\nFor function argument 'attrs'\n/, typo["message"])
+    assert_match(/\A`titel` is not a model column\. Did you mean `title`\?/, typo["hint"])
+    report.lines.each { |line| assert_includes(typo["message"], line.chomp.sub(/\A.*?characters \d+-\d+ : (?:\.\.\. )?/, "")) }
+  end
+
+  def test_an_overload_report_without_a_known_cause_stays_as_haxe_wrote_it
+    found = parse(<<~TEXT)
+      src_haxe/A.hx:3: characters 10-34 : Could not find a suitable overload, reasons follow
+      src_haxe/A.hx:3: characters 10-34 : Overload resolution failed for (value : Int) -> Void
+      src_haxe/A.hx:3: characters 22-27 : String should be Int
+      src_haxe/A.hx:3: characters 22-27 : ... For function argument 'value'
+      src_haxe/A.hx:3: characters 10-34 : End of overload failure reasons
+    TEXT
+
+    assert_equal(4, found.length)
+    assert_equal([nil], found.map { |entry| entry["code"] }.uniq)
   end
 
   # The two guides show one build as text and as a JSON document.

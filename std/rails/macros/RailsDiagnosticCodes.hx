@@ -55,6 +55,7 @@ class RailsDiagnosticCodes {
 	public static inline final URL_HOST_OPEN:String = "RHX2041";
 	public static inline final MIGRATION_DEFAULT_MISMATCH:String = "RHX2042";
 	public static inline final FORM_MODEL_SCOPE:String = "RHX2043";
+	public static inline final ATTRIBUTE_NAME_NOT_CONSTANT:String = "RHX2044";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

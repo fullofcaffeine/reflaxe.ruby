@@ -101,7 +101,46 @@ class DiagnosticHintsTest < Minitest::Test
       src_haxe/A.hx:15: characters 11-35 : End of overload failure reasons
     OUTPUT
 
-    assert_equal("src_haxe/A.hx:15: `titel` is not a model column. Use the camelCase name of a field that the model declares.", hint)
+    assert_equal("src_haxe/A.hx:15: `titel` is not a model column. Did you mean `title`? Use the camelCase name of a field that the model declares.", hint)
+  end
+
+  def test_close_column_of_the_model_comes_before_one_of_an_association
+    type = "{ ?user : Null<{ ?mail : Null<String>, ?tags : Null<{ ?mailed : Null<Bool> }> }>, ?email : Null<String> }"
+    report = lambda do |name|
+      only_hint(<<~OUTPUT)
+        src_haxe/A.hx:15: characters 11-35 : Overload resolution failed for (attrs : #{type}) -> models.Todo
+        src_haxe/A.hx:15: characters 23-28 : { #{name} : String } has extra field #{name}
+        src_haxe/A.hx:15: characters 23-28 : ... For function argument 'attrs'
+      OUTPUT
+    end
+
+    assert_includes(report.call("emaill"), "Did you mean `email`?")
+    assert_includes(report.call("maled"), "Did you mean `mailed`?")
+    refute_includes(report.call("zzzzzz"), "Did you mean")
+  end
+
+  def test_value_of_another_type_than_its_column
+    write("A.hx", "class A {\n\tvar a = Todo.where({completed: \"no\"});\n}\n")
+    text = <<~OUTPUT
+      A.hx:2: characters 10-39 : Overload resolution failed for (attrs : { ?completed : Null<Bool> }) -> rails.active_record.Relation<models.Todo>
+      A.hx:2: characters 33-37 : String should be Null<Bool>
+      A.hx:2: characters 33-37 : ... For function argument 'attrs'
+      A.hx:2: characters 10-39 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo>
+      A.hx:2: characters 21-38 : { completed : String } should be rails.active_record.Predicate<models.Todo>
+      A.hx:2: characters 21-38 : ... For function argument 'predicate'
+    OUTPUT
+
+    assert_equal("A.hx:2: The value of `completed` does not have the type of its model column. " \
+      "The column takes `Bool`, and the value is `String`. Pass or convert to a `Bool`.", only_hint(text))
+    # Without the source line, the hint gives the types.
+    assert_includes(only_hint(text.gsub("A.hx", "Gone.hx")), "The value does not have the type of its model column.")
+  end
+
+  def test_value_of_a_plain_haxe_call_gets_no_hint
+    assert_empty(hints(<<~OUTPUT))
+      src_haxe/A.hx:15: characters 23-28 : String should be Int
+      src_haxe/A.hx:15: characters 23-28 : ... For function argument 'attrs'
+    OUTPUT
   end
 
   def test_unknown_column_in_a_query_on_a_relation

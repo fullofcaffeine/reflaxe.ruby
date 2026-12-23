@@ -314,6 +314,11 @@ source-checkout classpaths and macro wiring. See
   converts with a deprecation warning that names `MailerMacro.mailHtml`,
   `mailText`, and `mailMultipart`. Write `MailRenderLocals.unchecked({...})` to
   keep the unchecked render explicitly.
+- `reflaxe_ruby_strict_event_names`: makes a `String` used as a
+  `rails.active_support.EventName` a compile error. Such a name has no payload
+  type, so a misspelled event name compiles. Without the define it converts, as
+  in earlier releases. Declare each event once, for example
+  `static inline final shipped:EventName<Payload> = EventName.named("todo.shipped");`.
 - `reflaxe_ruby_strict_session_values`: makes the `String` keys of
   `session()` (`session().get("userId")`, `set`, `delete`) compile errors, and
   the session no longer a `KeyValueStore<Dynamic>`. Earlier releases typed the

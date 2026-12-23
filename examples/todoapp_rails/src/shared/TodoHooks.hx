@@ -8,11 +8,10 @@ package shared;
 	is a cross-layer contract: a slot name, selector, data attribute, storage key,
 	or class/id used by browser behavior or tests.
 
-	Known limit: HHX can splice a typed value (`class=${TodoHooks.formClass}`,
-	`id=${TodoHooks.todoListId}`) but not a typed attribute name. The views
-	therefore still write `data-railshx-scroll`, `data-railshx-session`, and
-	`data-railshx-flash` as literals, while the client and Playwright read
-	`scrollAttr`, `sessionAttr`, and `flashAttr` from here.
+	HHX takes a constant as a value (`class=${TodoHooks.formClass}`) and as an
+	attribute name (`<button_to ${TodoHooks.sessionAttr} ...>`). So the views, the
+	client and Playwright read each data attribute from here, and a rename that
+	misses one of them does not compile.
 **/
 class TodoHooks {
 	public static inline var headSlot:ContentSlot = "head";

@@ -198,6 +198,35 @@ A tag that takes a label, such as `<link_to>`, `<button_to>`, `<submit>`, or
 `"#{first} #{last}"`. A line break between two parts is one space. White space
 before the first part and after the last part is layout, and it is dropped.
 
+## Typed Attribute Names
+
+A constant can also be the name of an attribute. The view, the browser code, and
+the browser tests then share one name, and a rename that misses a place does not
+compile:
+
+<!-- source: examples/todoapp_rails/src/views/TodoIndexView.hx -->
+```haxe
+<div class=${TodoHooks.flashClass} ${TodoHooks.flashAttr} role="status" aria-live="polite" hidden></div>
+```
+
+The three forms are `${TodoHooks.name}`, `${TodoHooks.name}="text"`, and
+`${TodoHooks.name}=${value}`. RailsHx puts the text of the constant into the tag
+before it checks the tag. The ERB is the same as for a written name, and each
+rule for a written name applies, for example the rules for
+[event handlers and URLs](#script-and-url-sinks).
+
+- The name must be a String constant of a class: a `static inline` variable, a
+  `static final` variable, or a value of an `enum abstract` over `String`.
+- Write the class name, also for a constant of the view class itself.
+- A value that is known only when the page renders cannot be a name:
+
+  <!-- error: attribute-name-not-constant -->
+  ```text
+  [RHX2044] The attribute name in ${...} must be a String constant of a class
+  ```
+
+- A typed name that repeats another attribute of its tag is an error.
+
 ## Form Fields Belong To The Form Scope
 
 A Rails form builder posts every field under the form scope. `form_with scope:

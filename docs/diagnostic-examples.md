@@ -219,28 +219,6 @@ Correct:
 todoCount: todos.length,
 ```
 
-A component does not get a required local.
-
-Source: `examples/components`
-
-The mistake, in `views/ComponentShellView.hx`:
-
-```haxe
-// (the line is missing)
-```
-
-The message:
-
-```text
-[RHX2009] Component.of(ComponentCardView) locals do not match the Component<TLocals> contract. Missing: title. Pass exactly the locals that the locals type of the view class declares.
-```
-
-Correct:
-
-```haxe
-title: "Typed components, Rails output",
-```
-
 ### RHX2010: controller-method-missing
 
 `beforeAction` names a method that the controller does not have.
@@ -1015,6 +993,26 @@ Correct:
 ChangeDefault("todos", "data", NullDefault, JsonDefault("{}"))
 ```
 
+### RHX2044: attribute-name-not-constant
+
+A typed attribute name is not a constant.
+
+Source: `test/docs_diagnostics/app`
+
+The mistake, in `views/TodoListView.hx`:
+
+```haxe
+return <section ${locals.heading}>
+```
+
+The message:
+
+```text
+[RHX2044] The attribute name in ${...} must be a String constant of a class, for example `<div ${TodoHooks.flashAttr}>` with `static inline final flashAttr = "data-flash"` in TodoHooks. For a value that changes, write the name and splice the value: `name=${...}`.
+```
+
+Correct: name a constant of a class, for example `<section ${TodoHooks.listAttr}>`, or write the attribute name.
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.
@@ -1110,6 +1108,29 @@ Correct:
 
 ```haxe
 <partial template=${Template.of(TodoListView)} locals=${{todos: locals.todos}} />
+```
+
+A component does not get a required local.
+
+Source: `examples/components`
+
+The mistake, in `views/ComponentShellView.hx`:
+
+```haxe
+// (the line is missing)
+```
+
+The message:
+
+```text
+Object requires field title
+... For function argument 'locals'
+```
+
+Correct:
+
+```haxe
+title: "Typed components, Rails output",
 ```
 
 ### RHX3005: render-local-undeclared
@@ -1256,29 +1277,9 @@ Correct:
 return <div><p>snippet</p></div>;
 ```
 
-### Codes Without An Example
+### RHX3010: model-attribute-type
 
-These codes need more than one compile to show, or come from a Rake task:
-
-- `RHX1001` (`compiled-output-edited`)
-- `RHX1002` (`generated-file-edited`)
-- `RHX1003` (`manifest-output-missing`)
-- `RHX1004` (`manifest-invalid`)
-- `RHX1010` (`unowned-file-refused`)
-- `RHX1011` (`modified-output-refused`)
-- `RHX1012` (`unowned-migration-refused`)
-- `RHX1020` (`haxe-library-missing`)
-- `RHX1021` (`lix-shim-failed`)
-- `RHX1022` (`haxe-not-on-path`)
-- `RHX1023` (`build-file-missing`)
-- `RHX1030` (`generated-ruby-syntax-error`)
-- `RHX2015` (`view-root-outside-project`)
-- `RHX2040` (`replaced-stale-output-kept`)
-- `RHX2043` (`form-model-scope`)
-
-## Errors Without A Code
-
-### `where` gets a value of another type
+`where` gets a value of another type.
 
 Source: `examples/todoapp_rails/src`
 
@@ -1300,6 +1301,28 @@ Correct:
 ```haxe
 var titles = user.todos.where({isCompleted: true}).order(Todo.f.title.asc()).pluck(Todo.f.title);
 ```
+
+### Codes Without An Example
+
+These codes need more than one compile to show, or come from a Rake task:
+
+- `RHX1001` (`compiled-output-edited`)
+- `RHX1002` (`generated-file-edited`)
+- `RHX1003` (`manifest-output-missing`)
+- `RHX1004` (`manifest-invalid`)
+- `RHX1010` (`unowned-file-refused`)
+- `RHX1011` (`modified-output-refused`)
+- `RHX1012` (`unowned-migration-refused`)
+- `RHX1020` (`haxe-library-missing`)
+- `RHX1021` (`lix-shim-failed`)
+- `RHX1022` (`haxe-not-on-path`)
+- `RHX1023` (`build-file-missing`)
+- `RHX1030` (`generated-ruby-syntax-error`)
+- `RHX2015` (`view-root-outside-project`)
+- `RHX2040` (`replaced-stale-output-kept`)
+- `RHX2043` (`form-model-scope`)
+
+## Errors Without A Code
 
 ### `order` gets a field of another model
 

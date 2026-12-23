@@ -25,6 +25,7 @@ missing file. The tone is general CSS knowledge, which no test checks.)
 | `views/HaxeShellView.hx`: rename the local `tone:` to `tine:` in the `legacy/badge` partial call. | `Object requires field tone`<!-- error: badge-local-name --> |
 | `views/HaxeShellView.hx`: change `tone: Warm` to `tone: Wram`. | `Identifier 'Wram' is not part of views.BadgeTone`<!-- error: badge-tone-typo --> |
 | `views/HaxeShellView.hx`: change `Template.existing("legacy/badge")` to `Template.existing("legacy/badges")`. | ``Template.existing could not find a Rails ERB template for `legacy/badges` under app/views or rails/app/views.``<!-- error: existing-partial-missing --> |
+| `views/HaxeShellView.hx`: change `Routes.legacyShellPath()` to `Routes.legacyShelPath()`. | `Class<routes.Routes> has no field legacyShelPath`<!-- error: interop-route-typo --> |
 | `controllers/MixedController.hx`: change `LegacyPriceFormatter.call(1299)` to `LegacyPriceFormatter.call("12.99")`. | `String should be Int ... For function argument 'cents'`<!-- error: ruby-service-type --> |
 | `controllers/MixedController.hx`: delete the `typedSummary:` local from the render call. | `ViewMacro.renderTemplate locals do not match the Template<TLocals> contract. Missing: typedSummary.`<!-- error: summary-local-missing --> |
 | `views/HaxeShellView.hx`: change `count: 3` to `count: "3"` in the `TypedWidgetView` partial call. | `String should be Int`<!-- error: widget-local-type --> |

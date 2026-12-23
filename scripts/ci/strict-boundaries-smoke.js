@@ -27,6 +27,26 @@ expectFailure({
 });
 
 checkTypingWarnings();
+checkBuildMacroErrors();
+
+/**
+ * After a `Context.error` in a build macro, Haxe adds "Build failure" at the
+ * metadata of the framework. `UserCode.fail` prints only the real message.
+ */
+function checkBuildMacroErrors() {
+  const macros = [
+    ...["ChannelMacro", "ConnectionMacro", "HotwireContractMacro", "JobMacro", "ModelEnumMacro", "ModelMacro"].map((name) => join("std", "rails", "macros", `${name}.hx`)),
+    join("std", "devisehx", "macros", "DeviseModelMacro.hx"),
+    join("src", "reflaxe", "ruby", "macros", "RailsAttributeName.hx"),
+    join("src", "reflaxe", "ruby", "macros", "RailsInlineMarkup.hx"),
+    join("src", "reflaxe", "ruby", "macros", "RubyExtensionMacro.hx"),
+  ];
+  const problems = macros.filter((path) => /\bContext\s*\.\s*error\b/.test(readFileSync(join(root, path), "utf8")));
+  if (problems.length > 0) {
+    console.error(`Use reflaxe.macros.UserCode.fail in a build macro, not Context.error:\n  ${problems.join("\n  ")}`);
+    process.exit(1);
+  }
+}
 
 /**
  * Macros that run while Haxe types a module must warn with

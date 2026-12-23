@@ -3,9 +3,15 @@ package views;
 import rails.action_view.HtmlNode;
 import rails.action_view.Slot;
 
+// The card styles that exist in the CSS. A tone with another name does not compile.
+enum abstract CardTone(String) to String {
+	final Warm = "warm";
+	final Cool = "cool";
+}
+
 typedef ComponentCardLocals = {
 	var title:String;
-	var tone:String;
+	var tone:CardTone;
 	var body:Slot;
 }
 
@@ -44,7 +50,7 @@ class ComponentCardView {
 		return <span class="component-eyebrow">${"RailsHx " + kind}</span>;
 	}
 
-	static function cardClass(tone:String):String {
+	static function cardClass(tone:CardTone):String {
 		return "component-card component-card--" + tone;
 	}
 

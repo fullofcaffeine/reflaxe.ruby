@@ -10,7 +10,11 @@ response helpers.
 - The `static final lifecycle = { ... }` block emits `before_action`,
   `after_action`, `rescue_from`, `protect_from_forgery` and the other Rails
   class macros.
-- `ParamsMacro.requirePermit(...)` emits `params.require(...).permit(...)`.
+- `ParamsMacro.requirePermit(params(), Todo.railsParamKey, [Todo.f.title, ...])`
+  emits `params.require("todo").permit([:title, ...])`. The names come from
+  `models/Todo.hx`.
+- `redirectTo(Routes.todosPath())` emits `redirect_to(todos_path())`. In a Rails
+  app, `rake hxruby:gen:routes` writes `routes/Routes.hx`.
 - The response helpers (`render`, `redirectTo`, `head`, `sendFile`,
   `sendData`, `freshWhen`, `respondTo`) and the `flash`, `session` and
   `cookies` stores emit the Rails calls of the same name.
@@ -22,7 +26,9 @@ response helpers.
 ## The Mistake It Prevents
 
 A filter that names a method that does not exist, or an `only:`/`except:` list
-that names an action that does not exist.
+that names an action that does not exist. A permitted field that is not a column
+of the model, and a redirect to a route that does not exist, do not compile
+either.
 
 In a plain Rails app, `before_action :authenticate_usr` raises `NoMethodError`
 on the first request that runs the filter.
@@ -35,6 +41,17 @@ Try it: in `TodosController`, change `beforeAction(authenticateUser, ...)` to
 ```text
 before_action references missing controller method "authenticateUsr".
 ```
+
+A misspelled column in the permit list fails too. Change `Todo.f.title` to
+`Todo.f.titel`:
+
+<!-- error: example-permit-typo -->
+```text
+has no field titel
+```
+
+In Rails, a misspelled name in `permit` drops the value without an error. (In
+development and test, Rails can log it.)
 
 ## Run It
 
@@ -55,6 +72,7 @@ in [`examples/README.md`](../README.md#compile-one-example) with
 The reviewed output is in `test/snapshots/m1/action_controller_params`:
 
 - `app/controllers/todos_controller.rb`
+- `app/models/todo.rb`
 - `test/generated/controllers/status_assertion_haxe_test.rb`, from the
   Haxe-authored request test `test_haxe/controllers/StatusAssertionHaxeTest.hx`.
   A runtime `Status` reaches `assert_response` as a Symbol.
@@ -65,7 +83,6 @@ The reviewed output is in `test/snapshots/m1/action_controller_params`:
 
 - This controller shows many features in one file. It is a compiler example,
   not a model for app code.
-- It permits params with string field names, which is the lower-level API. App
-  code should pass model field refs such as `Todo.f.title`, so that a renamed
-  column fails the compile. See `examples/todoapp_rails`.
+- The nested keys `metadata` and `tags` are written as strings, because they are
+  not columns of the model.
 - This example does not send a request. The Rails runtime tests own that.

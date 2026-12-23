@@ -65,7 +65,5 @@ The reviewed output is in `test/snapshots/m1/turbo_streams`:
 
 ## Limits
 
-- One call passes a `Dynamic` locals value, which is not checked. That line
-  pins compiler output. Do not copy it into app code.
 - This example does not start Rails or a browser. `examples/todoapp_rails`
   shows Turbo Streams in a running app.

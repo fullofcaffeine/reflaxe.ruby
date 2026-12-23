@@ -587,6 +587,7 @@ const cases = [
 	      "app/controllers/todos_controller.rb",
 	      "app/lib/railshx/generated/main.rb",
 	      "app/lib/railshx/runtime/hxruby/core.rb",
+	      "app/models/todo.rb",
 	      "test/generated/controllers/status_assertion_haxe_test.rb",
 	      "run.rb",
 	    ],
@@ -894,6 +895,15 @@ const cases = [
     sourceRoot: "test/fixtures/rails_private_actions/src_haxe",
     defines: ["reflaxe_ruby_rails"],
     files: ["app/controllers/reports_controller.rb", "app/lib/railshx/generated/support/report_labels.rb"],
+  },
+  {
+    // The controller calls that take String names: `PermitSpec.nested` with a
+    // runtime key and `redirectToOptions`. The example uses typed names.
+    // test:action-controller-params runs it in Rails.
+    name: "rails_low_level_controller",
+    sourceRoot: "test/fixtures/rails_low_level_controller/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/controllers/low_level_controller.rb"],
   },
   {
     // A channel whose public Haxe lifecycle callbacks `subscribed` and

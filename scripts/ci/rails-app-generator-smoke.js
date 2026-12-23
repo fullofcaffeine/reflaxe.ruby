@@ -184,7 +184,7 @@ try {
     "generated Ruby in `engines/blog/app/haxe_gen/**`",
     "## Reading A Compile Error",
     "app_haxe/controllers/HomeController.hx:12: characters 5-20 : message",
-    "Ignore a trailing `Build failure` line",
+    "Read the `[hxruby] hint:` line after them",
     "-D message.reporting=pretty",
     "## Common Slips",
     "bundle exec rake hxruby:gen:routes",

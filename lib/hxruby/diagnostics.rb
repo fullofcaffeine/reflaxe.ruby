@@ -70,6 +70,9 @@ module HXRuby
       # The default format repeats the position for each following line of
       # one message and starts the text with `... `.
       CONTINUATION = /\A\.\.\. /
+      # The first and the last error of the report for a failed overload.
+      OVERLOAD_START = "Could not find a suitable overload, reasons follow"
+      OVERLOAD_END = "End of overload failure reasons"
 
       module_function
 
@@ -88,7 +91,7 @@ module HXRuby
         lines = output.to_s.gsub(ANSI, "").lines.map(&:chomp)
         found = scan(lines)
         attach_hints(found, output, root)
-        diagnostics = found.map { |entry| finish(entry) }
+        diagnostics = fold_overloads(found).map { |entry| finish(entry) }
         if failed && diagnostics.none? { |entry| entry["severity"] == "error" }
           text = lines.map(&:strip).reject(&:empty?).join("\n")
           diagnostics << Diagnostics.diagnostic(severity: "error", source: "haxe", message: text) unless text.empty?
@@ -171,6 +174,40 @@ module HXRuby
       rescue StandardError
         # A hint is an addition and must not stop the report.
         nil
+      end
+
+      # Haxe reports one wrong argument of an overloaded function, such as a
+      # column typo in `where`, as many errors: one for each overload, with the
+      # cause between them. When a hint knows the cause, the report becomes one
+      # diagnostic at the position of the cause. Its message starts with the
+      # cause and keeps the rest of the report after it.
+      def fold_overloads(found)
+        folded = []
+        rest = found.dup
+        until rest.empty?
+          report = overload_report(rest)
+          rest = rest.drop(report.length)
+          cause = report.find { |entry| entry[:hint] }
+          if cause && report.length > 1
+            others = report.reject { |entry| entry.equal?(cause) }
+            folded << cause.merge(text: cause[:text] + others.flat_map { |entry| entry[:text] })
+          else
+            folded.concat(report)
+          end
+        end
+        folded
+      end
+
+      # The entries of the overload report that `entries` starts with, or only
+      # the first entry. A report can contain the report of an inner call.
+      def overload_report(entries)
+        depth = 0
+        entries.each_with_index do |entry, index|
+          depth += 1 if entry[:text].first == OVERLOAD_START
+          depth -= 1 if entry[:text].first == OVERLOAD_END
+          return entries.first(index + 1) if depth <= 0
+        end
+        entries.first(1)
       end
 
       def finish(entry)

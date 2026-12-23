@@ -11,6 +11,7 @@ import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
 import reflaxe.macros.TypeNames;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
 class RubyExtensionMacro {
@@ -67,24 +68,24 @@ class RubyExtensionMacro {
 			return;
 		}
 		if (!cls.isExtern) {
-			Context.error("@:rubyPatch is a typed contract for existing Ruby receiver methods and must be used on an extern class.", cls.pos);
+			UserCode.fail("@:rubyPatch is a typed contract for existing Ruby receiver methods and must be used on an extern class.", cls.pos);
 		}
 		for (field in fields) {
 			if (!isPublic(field.access) || field.name == "new") {
 				continue;
 			}
 			if (!isStatic(field.access)) {
-				Context.error("@:rubyPatch contract field " + field.name + " must be static so Haxe `using` can type-check it as an extension method.",
+				UserCode.fail("@:rubyPatch contract field " + field.name + " must be static so Haxe `using` can type-check it as an extension method.",
 					field.pos);
 				continue;
 			}
 			switch (field.kind) {
 				case FFun(fn):
 					if (fn.args.length == 0) {
-						Context.error("@:rubyPatch contract method " + field.name + " must declare the patched receiver as its first argument.", field.pos);
+						UserCode.fail("@:rubyPatch contract method " + field.name + " must declare the patched receiver as its first argument.", field.pos);
 					}
 				case _:
-					Context.error("@:rubyPatch contract field " + field.name + " must be a static function.", field.pos);
+					UserCode.fail("@:rubyPatch contract field " + field.name + " must be a static function.", field.pos);
 			}
 		}
 	}
@@ -93,7 +94,7 @@ class RubyExtensionMacro {
 			pos:Position):Void {
 		for (entry in entries) {
 			if (entry.params == null || entry.params.length == 0) {
-				Context.error(entry.name + " expects an extension contract type.", entry.pos);
+				UserCode.fail(entry.name + " expects an extension contract type.", entry.pos);
 				continue;
 			}
 			var contract = contractType(entry.params[0], owner, entry.name);
@@ -113,18 +114,18 @@ class RubyExtensionMacro {
 	static function contractType(expr:Expr, owner:ClassType, metaName:String):Null<ClassType> {
 		var path = TypeNames.pathOf(expr);
 		if (path == null) {
-			Context.error(metaName + " expects a type path such as SluggableMethods.", expr.pos);
+			UserCode.fail(metaName + " expects a type path such as SluggableMethods.", expr.pos);
 			return null;
 		}
 		var resolved = TypeNames.metadataType(path, owner);
 		if (resolved == null) {
-			Context.error(metaName + " contract " + path + " could not be resolved.", expr.pos);
+			UserCode.fail(metaName + " contract " + path + " could not be resolved.", expr.pos);
 			return null;
 		}
 		return switch (Context.follow(resolved)) {
 			case TInst(ref, _): ref.get();
 			case _:
-				Context.error(metaName + " contract " + path + " must resolve to a class or interface.", expr.pos);
+				UserCode.fail(metaName + " contract " + path + " must resolve to a class or interface.", expr.pos);
 				null;
 		}
 	}
@@ -133,7 +134,7 @@ class RubyExtensionMacro {
 		var existing = findField(fields, source.name);
 		if (existing != null) {
 			if (!hasMeta(existing.meta, ":rubyExtensionOverride") && !hasMeta(existing.meta, ":rubyInjectedExtension")) {
-				Context.error(metaName
+				UserCode.fail(metaName
 					+ " cannot inject "
 					+ source.name
 					+ " because the target already defines it. Add @:rubyExtensionOverride to the target field if this is intentional.",

@@ -43,6 +43,16 @@ module HXRuby
     LOCALS_FIELD_MISSING = /(?:\A|[\s:])([\w.]*Locals) has no field (\w+)/
     MARKUP_UNTERMINATED = /Unterminated markup literal/
     ACTIVE_RECORD = /rails\.active_record\./
+    # The arguments of `where`, `create` and `update` that name columns. A
+    # generated model method such as `Todo.where` names its argument `attrs`;
+    # the methods of a relation such as `user.todos.where` name it `criteria`.
+    COLUMN_ARGUMENTS = %w[attrs criteria].freeze
+    # The overload of a generated model method. The first group is the object
+    # type that lists the columns, which are all optional.
+    COLUMN_OVERLOAD = /Overload resolution failed for \(attrs : (\{ \?.*?\})\) ->/
+    # A value of the wrong type. An object on one of the sides is not a value
+    # of a column: Haxe prints that for the overload that takes a predicate.
+    VALUE_TYPE = /: ([\w.<>]+) should be (?!rails\.)([\w.<>]+)\z/
 
     # One hint: the index of the output line that it explains, the stable
     # code of its shape, the source location when one is known, and the text.
@@ -106,6 +116,8 @@ module HXRuby
           "The locals type of the view class declares the required names."]
       elsif (match = EXTRA_FIELD.match(line))
         extra_field_hint(match[1], lines, index)
+      elsif (match = VALUE_TYPE.match(line)) && column_argument?(lines, index)
+        column_value_hint(match[1], match[2], lines, index, root)
       elsif (match = FIELD_REF_MISSING.match(line) || MODEL_FIELD_MISSING.match(line))
         ["model-column-unknown", "`#{match[2]}` is not a column of #{match[1]}. Use a field that the model declares. " \
           "For a new column, add a `@:railsColumn` field to the model and a migration."]
@@ -126,13 +138,56 @@ module HXRuby
       when "locals"
         ["render-local-undeclared", "The render passes `#{name}`, which the template's locals type does not declare. " \
           "Remove it, or add the field to the locals type of the view class."]
-      # A generated model method such as `Todo.where` names its argument `attrs`;
-      # the methods of a relation such as `user.todos.where` name it `criteria`.
-      when "attrs", "criteria"
-        return nil unless same_position_block(lines, index).any? { |other| ACTIVE_RECORD.match?(other) }
+      when *COLUMN_ARGUMENTS
+        return nil unless column_argument?(lines, index)
 
-        ["model-attribute-unknown", "`#{name}` is not a model column. Use the camelCase name of a field that the model declares."]
+        close = closest_column(name, lines, index)
+        ["model-attribute-unknown", "`#{name}` is not a model column. #{"Did you mean `#{close}`? " if close}" \
+          "Use the camelCase name of a field that the model declares."]
       end
+    end
+
+    def column_value_hint(actual, expected, lines, index, root)
+      column = attribute_before(lines, index, root)
+      expected = expected[/\ANull<(.+)>\z/, 1] || expected
+      ["model-attribute-type", "The value#{" of `#{column}`" if column} does not have the type of its model column. " \
+        "The column takes `#{expected}`, and the value is `#{actual}`. Pass or convert to a `#{expected}`."]
+    end
+
+    # True for a message about an argument that holds model columns.
+    def column_argument?(lines, index)
+      COLUMN_ARGUMENTS.include?(argument(lines, index)) &&
+        same_position_block(lines, index).any? { |other| ACTIVE_RECORD.match?(other) || COLUMN_OVERLOAD.match?(other) }
+    end
+
+    # The declared column with a name close to `name`, or nil. Haxe prints the
+    # columns in the overload that failed. The columns of the model itself come
+    # before those of an association, which are in an inner object.
+    def closest_column(name, lines, index)
+      return nil unless defined?(DidYouMean::SpellChecker)
+
+      type = same_position_block(lines, index).filter_map { |line| line[COLUMN_OVERLOAD, 1] }.last
+      return nil if type.nil?
+
+      own = type[1..-2]
+      nil while own.gsub!(/\{[^{}]*\}/, "")
+      [own, type].each do |part|
+        close = DidYouMean::SpellChecker.new(dictionary: part.scan(/\?(\w+) :/).flatten).correct(name).first
+        return close if close
+      end
+      nil
+    end
+
+    # The attribute name before the value at the reported position:
+    # `completed` for the value in `{completed: "no"}`.
+    def attribute_before(lines, index, root)
+      location = lines[index][/#{LOCATION}(\d+)/o] && Regexp.last_match
+      return nil if location.nil?
+
+      source = File.foreach(File.expand_path(location[1], root)).lazy.drop(location[2].to_i - 1).first
+      source&.scrub&.slice(0, location[3].to_i - 1)&.[](/(\w+)\s*:\s*\z/, 1)
+    rescue SystemCallError, ArgumentError
+      nil
     end
 
     # Haxe prints `... For function argument 'name'` on the line after the

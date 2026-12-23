@@ -61,8 +61,12 @@
 //      stylesheet, base, or Turbo source (views.ContentSinkView) must
 //      fail to compile. In a frame or an embedded document it is a warning
 //      that the define makes an error.
+//  10. Typed attribute names (`<div ${Hooks.flash}>`, haxe_ruby-5ef1.69): a
+//      view with typed names must compile to the ERB of the view with the
+//      names written out, and a refused name must give the message of the
+//      written one. A name that is not a constant is RHX2044.
 
-const { existsSync, readFileSync, rmSync } = require("node:fs");
+const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 
@@ -74,12 +78,14 @@ const formScopeSourceDir = join(fixtureDir, "form_scope_src");
 const formScopeOutputDir = join(root, "test", ".generated", "rails_literal_escaping_form_scope_out");
 const urlOriginSourceDir = join(fixtureDir, "url_origin_src");
 const urlOriginOutputDir = join(root, "test", ".generated", "rails_literal_escaping_url_origin_out");
+const typedNameDir = join(root, "test", ".generated", "rails_literal_escaping_typed_names");
 const modelRefApiOutputDir = join(root, "test", ".generated", "rails_literal_escaping_model_ref_api_out");
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
 rmSync(formScopeOutputDir, { force: true, recursive: true });
 rmSync(urlOriginOutputDir, { force: true, recursive: true });
+rmSync(typedNameDir, { force: true, recursive: true });
 rmSync(modelRefApiOutputDir, { force: true, recursive: true });
 
 const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
@@ -649,7 +655,103 @@ for (const negative of [
   }
 }
 
+checkTypedAttributeNames();
+
 console.log("[rails-literal-escaping] OK");
+
+// Compiles one view that returns `markup` and gives its ERB or its message,
+// without the position, which the two spellings do not share.
+function compileMarkup(markup) {
+  writeFileSync(join(typedNameDir, "src", "NameView.hx"), `import rails.action_view.HtmlNode;
+
+@:railsTemplate("names/_view")
+@:railsTemplateAst("render")
+class NameView {
+	static inline final own = "data-own";
+
+	static function main() {}
+
+	public static function render(locals:{value:String}):HtmlNode {
+		return ${markup};
+	}
+}
+`);
+  const outputRoot = join(typedNameDir, "out");
+  rmSync(outputRoot, { force: true, recursive: true });
+  const result = compile(outputRoot, { classPath: join(typedNameDir, "src"), main: "NameView", allowFailure: true });
+  if (result.status === 0) return { erb: readFileSync(join(outputRoot, "app", "views", "names", "_view.html.erb"), "utf8") };
+  const lines = result.stderr.trim().split("\n");
+  if (lines.length !== 1 || !/NameView\.hx:11: /.test(lines[0])) {
+    fail(`Expected one message at the view for ${markup}, got:\n${result.stderr}`);
+  }
+  return { message: lines[0].replace(/^.*?NameView\.hx:11: characters \d+-\d+ : /, "") };
+}
+
+function checkTypedAttributeNames() {
+  mkdirSync(join(typedNameDir, "src"), { recursive: true });
+  writeFileSync(join(typedNameDir, "src", "Hooks.hx"), `class Hooks {
+	public static inline final flash = "data-flash";
+	public static inline var typed:HookName = "data-typed";
+	public static final slow = "data-slow";
+	public static final alias = slow;
+	public static inline final click = "onclick";
+	public static inline final href = "href";
+	public static inline final style = "style";
+	public static inline final url = "url";
+	public static inline final other = "other";
+	public static inline final spaced = "data x";
+	public static inline final count = 3;
+	public static var changing = "data-changing";
+}
+
+abstract HookName(String) from String to String {}
+
+enum abstract HookToken(String) to String {
+	var Scroll = "data-scroll";
+}
+`);
+  const accepted = [
+    [
+      '<div ${Hooks.flash} ${Hooks.typed}="v" ${Hooks.alias}=${locals.value} ${Hooks.HookToken.Scroll} ${NameView.own}><link_to ${Hooks.url}="/x" ${Hooks.flash}>a</link_to></div>',
+      '<div data-flash data-typed="v" data-slow=${locals.value} data-scroll data-own><link_to url="/x" data-flash>a</link_to></div>',
+    ],
+  ];
+  // The rules of a literal name: script, URL and style sinks, and the
+  // attributes that a helper tag knows.
+  const refused = [
+    ["<div ${Hooks.click}=${locals.value}></div>", "<div onclick=${locals.value}></div>", /event-handler attribute "onclick"/],
+    ['<a ${Hooks.href}="javascript:x">a</a>', '<a href="javascript:x">a</a>', /must not use the "javascript:" scheme/],
+    ["<a ${Hooks.href}=${locals.value}>a</a>", "<a href=${locals.value}>a</a>", /URL attribute "href" cannot take an arbitrary String/],
+    ["<p ${Hooks.style}=${locals.value}></p>", "<p style=${locals.value}></p>", /attribute "style"/],
+    ["<strip_tags html=${locals.value} ${Hooks.other} />", "<strip_tags html=${locals.value} other />", /does not accept attribute "other"/],
+  ];
+  for (const [typed, literal] of accepted) {
+    const [left, right] = [compileMarkup(typed), compileMarkup(literal)];
+    if (left.erb === undefined || left.erb !== right.erb) {
+      fail(`A typed attribute name must give the ERB of the written name.\n${JSON.stringify(left)}\n${JSON.stringify(right)}`);
+    }
+  }
+  for (const [typed, literal, pattern] of refused) {
+    const [left, right] = [compileMarkup(typed), compileMarkup(literal)];
+    if (left.message === undefined || left.message !== right.message || !pattern.test(left.message)) {
+      fail(`A typed attribute name must get the rule of the written name.\n${JSON.stringify(left)}\n${JSON.stringify(right)}`);
+    }
+  }
+  const notConstant = /^\[RHX2044\] The attribute name in \$\{\.\.\.\} must be a String constant of a class/;
+  for (const [markup, pattern] of [
+    ["<div ${locals.value}></div>", notConstant],
+    ["<div ${own}></div>", notConstant],
+    ["<div ${Hooks.changing}></div>", notConstant],
+    ["<div ${Hooks.count}></div>", notConstant],
+    ['<div ${"data-x"}></div>', notConstant],
+    ["<div ${Hooks.spaced}></div>", /^\[RHX2044\] The attribute name in \$\{\.\.\.\} is "data x", which is not an attribute name/],
+    ["<div ${Hooks.flsh}></div>", /^Class<Hooks> has no field flsh \(Suggestion: flash\)$/],
+    ["<div ${Hooks.flash} data-flash></div>", /attribute "data-flash" is on this tag twice/],
+  ]) {
+    const { message } = compileMarkup(markup);
+    if (message === undefined || !pattern.test(message)) fail(`${markup} gave ${JSON.stringify(message)}, expected ${pattern}.`);
+  }
+}
 
 function checkUrlOrigins() {
   const pinned = compile(join(urlOriginOutputDir, "pinned"), {

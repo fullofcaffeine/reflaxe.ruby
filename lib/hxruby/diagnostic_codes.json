@@ -332,6 +332,12 @@
       "summary": "A record-bound <form_with model=...> has no usable params scope: its scope is the param key of another model, or it has no scope and the type of its record is not a RailsHx model."
     },
     {
+      "code": "RHX2044",
+      "name": "attribute-name-not-constant",
+      "origin": "compiler",
+      "summary": "The attribute name of an HHX tag is a splice, as in <div ${TodoHooks.flashAttr}>, and it is not a String constant of a class, or its text is not an attribute name. Use a static inline final with a literal value."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",
@@ -384,6 +390,12 @@
       "name": "markup-literal-unterminated",
       "origin": "hint",
       "summary": "Haxe did not find the end of the markup of a view. A self-closing outer tag with a < in an attribute, as in Template<Locals>, needs a closing tag or a fragment around it."
+    },
+    {
+      "code": "RHX3010",
+      "name": "model-attribute-type",
+      "origin": "hint",
+      "summary": "An attributes object (where, create, update) gives a column a value of another type."
     }
   ]
 }

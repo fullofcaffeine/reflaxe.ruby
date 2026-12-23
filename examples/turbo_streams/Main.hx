@@ -33,8 +33,6 @@ import views.TodoRowView.TodoRowLocals;
 // Try it: change the return type of `refreshTag` to `String`
 // -> Warning : (WDeprecated) A TurboStream action is not a String (an error
 //    with -D reflaxe_ruby_strict_turbo_streams)
-// Limit: `dynamicLocals` below is a `Dynamic` value, which Haxe lets through
-// any locals type unchecked.
 class TodoStreams {
 	// Demonstrates: central typed stream targets instead of repeating app-level
 	// string literals. `StreamTarget.named(...)` is an explicit boundary: the
@@ -112,7 +110,6 @@ class Main {
 			title: "Ship typed Turbo Streams, but polished",
 			completed: true
 		};
-		var dynamicLocals:Dynamic = appendLocals;
 
 		// Demonstrates: Rails view/controller-context stream rendering. The output
 		// is `turbo_stream.append(...)`, not a RailsHx runtime helper. Prebuilt
@@ -131,9 +128,8 @@ class Main {
 			completed: false
 		});
 
-		// Compiler fixture: a `Dynamic` locals value passes through with no
-		// check. This call pins that output. Do not copy it into app code.
-		TurboStreams.prepend(TodoStreams.listTarget(), Template.of(TodoRowView), dynamicLocals);
+		// Demonstrates: `prepend` takes the same partial and locals as `append`.
+		TurboStreams.prepend(TodoStreams.listTarget(), Template.of(TodoRowView), appendLocals);
 
 		// Demonstrates: positional insert actions map to normal
 		// `turbo_stream.before/after(...)` helpers.

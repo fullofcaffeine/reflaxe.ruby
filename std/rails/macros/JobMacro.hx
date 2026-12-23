@@ -3,6 +3,7 @@ package rails.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import reflaxe.macros.UserCode;
 
 class JobMacro {
 	public static function build():Array<Field> {
@@ -10,7 +11,7 @@ class JobMacro {
 		var pos = Context.currentPos();
 		var perform = findPerform(fields);
 		if (perform == null) {
-			Context.error("@:railsJob classes must define an instance perform(...) method. Add `public function perform(...):Void` to this class.",
+			UserCode.fail("@:railsJob classes must define an instance perform(...) method. Add `public function perform(...):Void` to this class.",
 				Context.getLocalClass().get().pos);
 		}
 		addEnqueueStub(fields, "performLater", "perform_later", perform, macro :rails.active_job.Base, false, pos);

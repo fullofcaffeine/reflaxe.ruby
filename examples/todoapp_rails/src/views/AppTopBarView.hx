@@ -42,7 +42,7 @@ class AppTopBarView {
 						<span>Users</span>
 					</link_to>
 				</if>
-				<link_to url=${TodoHooks.openWorkHref} class="typed-route-link topbar-link" data-railshx-scroll>
+				<link_to url=${TodoHooks.openWorkHref} class="typed-route-link topbar-link" ${TodoHooks.scrollAttr}>
 					<span>Open work</span>
 				</link_to>
 			</nav>
@@ -52,7 +52,7 @@ class AppTopBarView {
 					<strong>${locals.currentUser.name}</strong>
 					<em>${locals.currentUser.roleLabel()} · ${locals.currentUser.email}</em>
 				</span>
-				<button_to url=${AuthLinks.signOutPath(UserAuth.scope)} method="delete" class="session-clear-form topbar-logout" data-railshx-session>
+				<button_to url=${AuthLinks.signOutPath(UserAuth.scope)} method="delete" class="session-clear-form topbar-logout" ${TodoHooks.sessionAttr}>
 					Log out
 				</button_to>
 			</div>

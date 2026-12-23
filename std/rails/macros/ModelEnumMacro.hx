@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 
 /**
@@ -56,7 +57,7 @@ class ModelEnumMacro {
 
 		var params = meta.params == null ? [] : meta.params;
 		if (params.length > 1) {
-			Context.error("@:railsEnum on an enum abstract field expects no arguments or one options object, for example @:railsEnum({validate: true}).",
+			UserCode.fail("@:railsEnum on an enum abstract field expects no arguments or one options object, for example @:railsEnum({validate: true}).",
 				params[1].pos);
 		}
 		if (params.length == 1) {
@@ -68,14 +69,14 @@ class ModelEnumMacro {
 								explicitValues = option.expr;
 							case "validate":
 								if (!ModelMacro.isBoolExpr(option.expr)) {
-									Context.error("@:railsEnum option validate must be a Bool literal.", option.expr.pos);
+									UserCode.fail("@:railsEnum option validate must be a Bool literal.", option.expr.pos);
 								}
 								validate = ModelMacro.isTrueExpr(option.expr);
 							case _:
 								// The 1.x form puts the mapping directly in this object. On an
 								// enum abstract field the names come from the type, so a stray
 								// name here is most likely that old shape.
-								Context.error("@:railsEnum unknown option "
+								UserCode.fail("@:railsEnum unknown option "
 									+ option.field
 									+ "."
 									+ RubyNameSuggestions.hint(option.field, optionNames)
@@ -89,7 +90,7 @@ class ModelEnumMacro {
 						}
 					}
 				case _:
-					Context.error("@:railsEnum on an enum abstract field expects no arguments or one options object, for example @:railsEnum({validate: true}).",
+					UserCode.fail("@:railsEnum on an enum abstract field expects no arguments or one options object, for example @:railsEnum({validate: true}).",
 						params[0].pos);
 			}
 		}
@@ -124,13 +125,13 @@ class ModelEnumMacro {
 		var resolved = try {
 			Context.resolveType(inner == null ? complexType : inner, field.pos);
 		} catch (error:haxe.macro.Expr.Error) {
-			Context.error(shape + " The type could not be resolved: " + error.message, field.pos);
+			UserCode.fail(shape + " The type could not be resolved: " + error.message, field.pos);
 		}
 		return switch (resolved) {
 			case TAbstract(ref, _):
 				var abstractType = ref.get();
 				if (!abstractType.meta.has(":enum")) {
-					Context.error(shape + " " + abstractType.name + " is an abstract, but not an `enum abstract`.", field.pos);
+					UserCode.fail(shape + " " + abstractType.name + " is an abstract, but not an `enum abstract`.", field.pos);
 				}
 				switch (Context.follow(abstractType.type)) {
 					case TInst(underlying, _) if (underlying.get().name == "String" && underlying.get().pack.length == 0):
@@ -138,7 +139,7 @@ class ModelEnumMacro {
 						// Rails returns the enum name, a String, when it reads an
 						// integer enum column. An Int-backed Haxe value could never
 						// equal that attribute, so this fails closed.
-						Context.error("@:railsEnum "
+						UserCode.fail("@:railsEnum "
 							+ field.name
 							+ ": "
 							+ abstractType.name
@@ -147,11 +148,11 @@ class ModelEnumMacro {
 							+ " with String, one value per Rails enum name, and keep the integer column with @:railsEnum({values: {name: 0, ...}}).",
 							field.pos);
 					case _:
-						Context.error(shape + " " + abstractType.name + " is not backed by String.", field.pos);
+						UserCode.fail(shape + " " + abstractType.name + " is not backed by String.", field.pos);
 				}
 				abstractType;
 			case _:
-				Context.error(shape, field.pos);
+				UserCode.fail(shape, field.pos);
 		}
 	}
 
@@ -176,10 +177,10 @@ class ModelEnumMacro {
 				var label = enumType.name + "." + value.name;
 				var name = constantString(value.expr());
 				if (name == null) {
-					Context.error("@:railsEnum " + field.name + ": " + label + " must have a String literal value.", value.pos);
+					UserCode.fail("@:railsEnum " + field.name + ": " + label + " must have a String literal value.", value.pos);
 				}
 				if (!~/^[a-z_][a-z0-9_]*$/.match(name)) {
-					Context.error("@:railsEnum "
+					UserCode.fail("@:railsEnum "
 						+ field.name
 						+ ": "
 						+ label
@@ -190,7 +191,7 @@ class ModelEnumMacro {
 						value.pos);
 				}
 				if (owners.exists(name)) {
-					Context.error("@:railsEnum "
+					UserCode.fail("@:railsEnum "
 						+ field.name
 						+ ": "
 						+ enumType.name
@@ -208,7 +209,7 @@ class ModelEnumMacro {
 			}
 		}
 		if (names.length == 0) {
-			Context.error("@:railsEnum "
+			UserCode.fail("@:railsEnum "
 				+ field.name
 				+ ": "
 				+ enumType.name
@@ -245,7 +246,7 @@ class ModelEnumMacro {
 		var entries = switch (valuesExpr.expr) {
 			case EObjectDecl(entries): entries;
 			case _:
-				Context.error("@:railsEnum option values must be an object that maps each "
+				UserCode.fail("@:railsEnum option values must be an object that maps each "
 					+ typeName
 					+ " value to its stored value, for example {low: 0, high: 1}.",
 					valuesExpr.pos);
@@ -255,27 +256,27 @@ class ModelEnumMacro {
 		var kind = "";
 		for (entry in entries) {
 			if (names.indexOf(entry.field) < 0) {
-				Context.error("@:railsEnum values names " + entry.field + ", which is not a value of " + typeName + "."
+				UserCode.fail("@:railsEnum values names " + entry.field + ", which is not a value of " + typeName + "."
 					+ RubyNameSuggestions.hint(entry.field, names) + " " + typeName + " has: " + names.join(", ") + ".",
 					entry.expr.pos);
 			}
 			if (byName.exists(entry.field)) {
-				Context.error("@:railsEnum values lists " + entry.field + " twice.", entry.expr.pos);
+				UserCode.fail("@:railsEnum values lists " + entry.field + " twice.", entry.expr.pos);
 			}
 			var stored = switch (entry.expr.expr) {
 				case EConst(CString(value, _)): "String:" + value;
 				case EConst(CInt(value, _)): "Int:" + value;
 				case _:
-					Context.error("@:railsEnum values entry " + entry.field + " must be a String or Int literal.", entry.expr.pos);
+					UserCode.fail("@:railsEnum values entry " + entry.field + " must be a String or Int literal.", entry.expr.pos);
 			}
 			var entryKind = stored.substr(0, stored.indexOf(":"));
 			if (kind == "") {
 				kind = entryKind;
 			} else if (kind != entryKind) {
-				Context.error("@:railsEnum values must all use the same literal type.", entry.expr.pos);
+				UserCode.fail("@:railsEnum values must all use the same literal type.", entry.expr.pos);
 			}
 			if (nameByStored.exists(stored)) {
-				Context.error("@:railsEnum values stores " + nameByStored.get(stored) + " and " + entry.field
+				UserCode.fail("@:railsEnum values stores " + nameByStored.get(stored) + " and " + entry.field
 					+ " as the same value. Each name needs its own stored value.",
 					entry.expr.pos);
 			}
@@ -284,7 +285,7 @@ class ModelEnumMacro {
 		}
 		var missing = [for (name in names) if (!byName.exists(name)) name];
 		if (missing.length > 0) {
-			Context.error("@:railsEnum values has no entry for "
+			UserCode.fail("@:railsEnum values has no entry for "
 				+ missing.join(", ")
 				+ ". Every value of "
 				+ typeName
@@ -340,7 +341,7 @@ class ModelEnumMacro {
 		var stored = [for (entry in mapping) literalText(entry.expr)];
 		var isRightKind = storedKind == "Int" ? ModelMacro.isIntExpr(expr) : ModelMacro.isStringExpr(expr);
 		if (!isRightKind || stored.indexOf(literalText(expr)) < 0) {
-			Context.error("@:railsColumn defaultValue for "
+			UserCode.fail("@:railsColumn defaultValue for "
 				+ field.name
 				+ " must be one of the stored "
 				+ typeName
