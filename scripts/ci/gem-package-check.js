@@ -95,6 +95,7 @@ try {
     "lib/hxruby/compile_server.rb",
     "lib/hxruby/development_watcher.rb",
     "lib/hxruby/haxe_libraries.rb",
+    "lib/hxruby/importmap_imports.rb",
     "lib/hxruby/diagnostic_hints.rb",
     "lib/hxruby/diagnostic_codes.json",
     "lib/hxruby/diagnostic_codes.rb",
@@ -499,7 +500,7 @@ function smokeClientLibrary(unpackedRoot) {
     fail("railshx.client gem smoke did not emit client.js");
   }
   const clientJs = readFileSync(clientOut, "utf8");
-  if (!clientJs.includes('channel: "PackagedChannel"') || !clientJs.includes("payload.title")) {
+  if (!clientJs.includes('channel : "PackagedChannel"') || !clientJs.includes("payload.title")) {
     fail("railshx.client gem smoke did not preserve the packaged typed ActionCable channel contract");
   }
   if (clientJs.includes("ChannelRef") || clientJs.includes("PackagedChannel = function")) {

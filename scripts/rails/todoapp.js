@@ -141,6 +141,10 @@ function serverHaxeArgs(reflaxeSrc) {
     // matching `beforeAction` guard covers is a compile error instead of a nil user at run time.
     "-D",
     "railshx_strict_required_filters",
+    // The app source has no Dynamic, unchecked cast, untyped or Reflect access (docs/strict-types.md).
+    // build-client.hxml and build-e2e.hxml set the same define.
+    "-D",
+    "reflaxe_ruby_strict_types",
     "-cp",
     join(root, "src"),
     "-cp",
@@ -1066,7 +1070,7 @@ function copyClientModuleGraph() {
   rmSync(writeTargetPath("app/javascript/railshx/_todo_client_tmp.js"), { force: true });
   rmSync(writeTargetPath("app/javascript/railshx/_todo_client_tmp.js.map"), { force: true });
 
-  rewriteImportmapModuleImports(dirname(targetRoot), "railshx");
+  rewriteImportmapModuleImports();
   requireClientSourceMaps(dirname(targetRoot));
 }
 
@@ -1085,18 +1089,15 @@ function requireClientSourceMaps(moduleRoot) {
   }
 }
 
-function rewriteImportmapModuleImports(moduleRoot, importRoot) {
-  for (const file of collectJsFiles(moduleRoot)) {
-    const original = readFileSync(file, "utf8");
-    const rewritten = original.replace(/(from\s+["']|import\s+["']|import\s*\(\s*["'])(\.[^"']+\.js)(["'])/g, (_match, prefix, specifier, suffix) => {
-      const target = resolve(dirname(file), specifier);
-      const modulePath = relative(moduleRoot, target).replace(/\\/g, "/").replace(/\.js$/, "");
-      return `${prefix}${importRoot}/${modulePath}${suffix}`;
-    });
-    if (rewritten !== original) {
-      writeFileSync(file, rewritten);
-    }
-  }
+// The todoapp uses the code that `hxruby:compile:client` runs in a shipped app,
+// so its browser and production tests cover that code.
+function rewriteImportmapModuleImports() {
+  run("ruby", [
+    "-I",
+    join(root, "lib"),
+    "-e",
+    "require 'hxruby/importmap_imports'; HXRuby::ImportmapImports.rewrite_tree('app/javascript/railshx', 'railshx')",
+  ], { cwd: appDir });
 }
 
 function collectJsFiles(path) {

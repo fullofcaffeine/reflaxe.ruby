@@ -35,6 +35,8 @@ design records.
 - [Working With Coding Agents](agent-workflow.md): the edit-check-fix loop,
   how to read a compile error, common slips, escape hatches to avoid, and
   current limits.
+- [Strict Types For App Code](strict-types.md): the opt-in rule that rejects
+  `Dynamic`, `cast`, `untyped` and `Reflect` in app source.
 - [Machine-Readable Diagnostics And Codes](diagnostic-codes.md): the
   `FORMAT=json` document of `hxruby:check`, its JSON Schema, and the stable
   `RHX` codes.

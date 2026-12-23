@@ -308,6 +308,8 @@ The rows above describe the current Rails MVP. The deeper typed Rails compiler l
 | --- | --- | --- |
 | `reflaxe_ruby_strict_examples` | Implemented | Rejects raw `__ruby__` injection in examples and tests/snapshots. |
 | `reflaxe_ruby_strict` | Implemented | Rejects raw `__ruby__` injection in project sources. |
+| `reflaxe_ruby_strict_types` | Implemented | Rejects `Dynamic`, `Any`, an unchecked `cast`, `untyped`, `Reflect` access by name, and `js.Syntax.code` in app sources (`RHX2048`). See [Strict Types For App Code](strict-types.md). |
+| `@:rubyAllowUntyped("reason")` | Implemented | Allows one place under `reflaxe_ruby_strict_types`. |
 | `@:rubyAllowRaw` | Implemented | Narrow module/type escape hatch for policy-specific tests or framework-owned islands. |
 
 See [RailsHx Escape Hatch And Security Audit](railshx-escape-hatch-security-audit.md)

@@ -313,6 +313,7 @@ haxe -D ruby_output=examples/todoapp_rails/tmp/compiler \
   -D reflaxe_runtime \
   -D reflaxe_ruby_rails \
   -D railshx_strict_required_filters \
+  -D reflaxe_ruby_strict_types \
   -cp src \
   -cp examples/todoapp_rails/src \
   -cp vendor/reflaxe/src \
@@ -321,7 +322,7 @@ haxe -D ruby_output=examples/todoapp_rails/tmp/compiler \
   -main Main
 ```
 
-`-D railshx_strict_required_filters` makes `UserAuth.currentRequired(this)` a compile error in any action that no `beforeAction(UserAuth.authenticate)` covers. `rake todoapp:compile` and the snapshot gate use the same define.
+`-D railshx_strict_required_filters` makes `UserAuth.currentRequired(this)` a compile error in any action that no `beforeAction(UserAuth.authenticate)` covers. `-D reflaxe_ruby_strict_types` makes `Dynamic`, an unchecked `cast`, `untyped` and `Reflect` access a compile error in the app source; `build-client.hxml` and `build-e2e.hxml` set it too (see [Strict Types For App Code](../../docs/strict-types.md)). `rake todoapp:compile` and the snapshot gate use the same defines.
 
 Generated app-owned Rails Ruby lands where a hand-written Rails app would put it: controllers in `app/controllers/**`, models in `app/models/**`, templates in `app/views/**`, and migrations in `db/migrate/**`. RailsHx should not generate a generic `app/haxe_gen/**` tree for Rails-owned artifacts.
 

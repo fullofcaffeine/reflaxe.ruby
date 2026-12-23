@@ -5,7 +5,6 @@ require "fileutils"
 require "json"
 require "open3"
 require "shellwords"
-require "pathname"
 require "tempfile"
 require "digest"
 require "hxruby/compile_server"
@@ -24,6 +23,7 @@ require "hxruby/generators/scaffold"
 require "hxruby/generators/template"
 require "hxruby/generators/test"
 require "hxruby/generators/test_adapter"
+require "hxruby/importmap_imports"
 require "hxruby/support_matrix"
 require "hxruby/version"
 
@@ -912,26 +912,7 @@ module HXRuby
     end
 
     def rewrite_importmap_module_imports(module_root, import_root)
-      root = File.expand_path(module_root)
-      return unless Dir.exist?(root)
-
-      app_root = Dir.pwd
-      HXRuby::Generators::Common.assert_canonical_inside_root!(root, app_root, reject_leaf_symlink: true)
-
-      Dir.glob(File.join(root, "**", "*.js")).each do |path|
-        HXRuby::Generators::Common.assert_canonical_inside_root!(path, app_root, reject_leaf_symlink: true)
-        original = File.read(path)
-        rewritten = original.gsub(/(from\s+["']|import\s+["']|import\s*\(\s*["'])(\.[^"']+\.js)(["'])/) do
-          match = Regexp.last_match
-          prefix = match[1]
-          specifier = match[2]
-          suffix = match[3]
-          target = File.expand_path(specifier, File.dirname(path))
-          relative_target = Pathname.new(target).relative_path_from(Pathname.new(root)).to_s.sub(/\.js\z/, "")
-          "#{prefix}#{import_root}/#{relative_target}#{suffix}"
-        end
-        HXRuby::Generators::Common.write_without_following_symlinks(path, rewritten) if rewritten != original
-      end
+      HXRuby::ImportmapImports.rewrite_tree(module_root, import_root)
     end
 
     def executable_available?(command)

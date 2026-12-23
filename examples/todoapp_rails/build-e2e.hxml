@@ -10,6 +10,9 @@
 --macro reflaxe.js.Async.enable()
 --macro addMetadata('@:genes.disableNativeAccessors', 'haxe.Exception')
 
+# App code may not leave the type system: docs/strict-types.md.
+-D reflaxe_ruby_strict_types
+
 -main e2e_haxe.TodoappBrowserSpec
 -js examples/todoapp_rails/tmp/e2e/generated/haxe_todoapp/spec.js
 # Genes 0.4.14 reads `js-source-map`, not the generic `-D source-map`.

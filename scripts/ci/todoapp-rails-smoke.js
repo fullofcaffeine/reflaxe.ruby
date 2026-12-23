@@ -1777,9 +1777,11 @@ function compileWithFirstAvailableReflaxe() {
       "reflaxe_runtime",
       "-D",
       "reflaxe_ruby_rails",
-      // Same define as `scripts/rails/todoapp.js compile`.
+      // Same defines as `scripts/rails/todoapp.js compile`.
       "-D",
       "railshx_strict_required_filters",
+      "-D",
+      "reflaxe_ruby_strict_types",
       // The todoapp migrations hold a duplicate foreign key (CreateTodos and
       // UpdateTodos) and its repair (DeduplicateTodosUserForeignKey). The
       // strict define proves that the repair ends the duplicate report.

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-const { existsSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { sourceMapProblems } = require("./lib/source-map-evidence");
@@ -58,7 +59,42 @@ if (sourceMapFailures.length > 0) {
   fail(`the Haxe spec has no usable source map:\n  ${sourceMapFailures.join("\n  ")}`);
 }
 
+checkLocatorOptions();
+
 console.log("[haxe-playwright] OK");
+
+// 1.x accepted every option. That code still compiles, and strict types reject a wrong name or type.
+function checkLocatorOptions() {
+  const probe = mkdtempSync(join(tmpdir(), "haxe-playwright-options-"));
+  try {
+    writeFileSync(join(probe, "Options.hx"), [
+      "import rails.test.playwright.Types;",
+      "class Options {",
+      "\tstatic function main() {}",
+      "\tstatic function use(page:Page) {",
+      "\t\tvar saved = {timeout: 5};",
+      "\t\tpage.getByText(\"a\", {exact: true}).click(saved);",
+      "\t\tpage.locator(\"a\").click({timeout: 5, position: {x: 1, y: 2}, modifiers: [\"Alt\"]});",
+      "\t\tpage.locator(\"a\").click({newer: true});",
+      "\t\tpage.locator(\"a\").click({timeout: \"5\"});",
+      "\t\tpage.getByLabel(\"a\", {exct: true});",
+      "\t}",
+      "}",
+    ].join("\n"));
+    const compile = (defines) => spawnSync("haxe", ["-cp", "std", "-cp", probe, "-main", "Options", "-js", join(probe, "out.js"), ...defines], { cwd: root, encoding: "utf8" });
+    const open = compile([]);
+    if (open.status !== 0) {
+      fail(`Playwright options of 1.x no longer compile:\n${open.stderr}`);
+    }
+    const strict = compile(["-D", "reflaxe_ruby_strict_types"]);
+    const lines = [...new Set([...strict.stderr.matchAll(/Options\.hx:(\d+):/g)].map((match) => match[1]))].join(",");
+    if (strict.status === 0 || lines !== "8,9,10") {
+      fail(`strict types must reject the options on lines 8, 9 and 10, not "${lines}":\n${strict.stderr}`);
+    }
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
 
 function run(command, args) {
   const result = spawnSync(command, args, {

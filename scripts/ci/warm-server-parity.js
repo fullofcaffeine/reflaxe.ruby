@@ -37,8 +37,9 @@
  * Scenarios:
  * - pure:   add, rename and delete a class; edit a method body; add and
  *           remove a static-initializer dependency; add and delete an enum.
- * - session: make and correct a Haxe type error and a Ruby compiler error;
- *           change a define and change it back; send completion requests.
+ * - session: make and correct a Haxe type error, a Ruby compiler error and
+ *           an error of `reflaxe_ruby_strict_types`; change a define and
+ *           change it back; send completion requests.
  * - rails-session: the same in Rails mode, with `RHX` codes. It also
  *           references a Rails-owned ERB partial through `Template.existing`
  *           and `StreamTarget.existing`, then removes its target id and
@@ -356,6 +357,29 @@ const scenarios = [
       { label: "remove reflaxe_ruby_string_key_structures" },
       { label: "change to Rails mode", defines: ["reflaxe_ruby_rails"] },
       { label: "change back from Rails mode" },
+      {
+        // The rule reads the typed program, so it must also see a module that
+        // the server does not type again.
+        label: "add an untyped variable, with reflaxe_ruby_strict_types",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => {
+          src.write("Loose.hx", "class Loose {\n\tpublic static var value:Dynamic = 1;\n}\n");
+          src.replace("Main.hx", "static function main():Void {", "static function main():Void {\n\t\tSys.println(Loose.value);");
+        },
+        expectError: /Loose\.hx:2: .*\[RHX2048\] value has the type Dynamic/,
+      },
+      {
+        label: "edit another file, and keep the untyped variable",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => src.replace("Main.hx", "Sys.println(Loose.value);", "Sys.println(\"loose\");\n\t\tSys.println(Loose.value);"),
+        expectError: /Loose\.hx:2: .*\[RHX2048\] value has the type Dynamic/,
+      },
+      {
+        label: "give the variable a type",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => src.replace("Loose.hx", "value:Dynamic", "value:Int"),
+        expectFiles: ["loose.rb"],
+      },
       {
         label: "answer completion in an unsaved, incomplete buffer",
         sameOutput: true,

@@ -4,6 +4,8 @@ import js.Browser;
 import js.html.Element;
 import js.html.Event;
 import js.html.EventTarget;
+import js.html.ScrollBehavior;
+import js.html.ScrollLogicalPosition;
 import rails.hotwire.TextAreaComposer;
 import rails.turbo.Turbo;
 import reflaxe.js.Async;
@@ -78,7 +80,7 @@ class TodoClient {
 	static function bindScrollLinks():Void {
 		var links = Browser.document.querySelectorAll(TodoHooks.attrSelector(TodoHooks.scrollAttr));
 		for (i in 0...links.length) {
-			var link:Element = cast links.item(i);
+			var link = Std.downcast(links.item(i), Element);
 			if (link == null || link.getAttribute(TodoHooks.boundAttr) == "true") {
 				continue;
 			}
@@ -101,7 +103,7 @@ class TodoClient {
 	static function bindSessionForms():Void {
 		var forms = Browser.document.querySelectorAll(TodoHooks.attrSelector(TodoHooks.sessionAttr));
 		for (i in 0...forms.length) {
-			var form:Element = cast forms.item(i);
+			var form = Std.downcast(forms.item(i), Element);
 			if (form == null || form.getAttribute(TodoHooks.boundAttr) == "true") {
 				continue;
 			}
@@ -117,7 +119,7 @@ class TodoClient {
 	static function bindChatForms():Void {
 		var forms = Browser.document.querySelectorAll(TodoHooks.classSelector(TodoHooks.chatFormClass));
 		for (i in 0...forms.length) {
-			var form:Element = cast forms.item(i);
+			var form = Std.downcast(forms.item(i), Element);
 			if (form == null || form.getAttribute(TodoHooks.boundAttr) == "true") {
 				continue;
 			}
@@ -261,18 +263,18 @@ class TodoClient {
 		try {
 			target.focus();
 		} catch (_:js.lib.Error) {}
-		js.Syntax.code("{0}.scrollIntoView({ behavior: 'smooth', block: 'start' })", target);
+		target.scrollIntoView({behavior: ScrollBehavior.SMOOTH, block: ScrollLogicalPosition.START});
 	}
 
 	static function elementTarget(target:Null<EventTarget>):Null<Element> {
-		return target == null ? null : (Std.isOfType(target, Element) ? cast target : null);
+		return Std.downcast(target, Element);
 	}
 
 	static function currentScrollY():Float {
-		return js.Syntax.code("window.scrollY || window.pageYOffset || 0");
+		return Browser.window.scrollY;
 	}
 
 	static function restoreScroll(scrollY:Float):Void {
-		js.Syntax.code("window.scrollTo(0, {0})", scrollY);
+		Browser.window.scrollTo(0, scrollY);
 	}
 }

@@ -195,6 +195,10 @@ source-checkout classpaths and macro wiring. See
   examples and snapshots.
 - `reflaxe_ruby_strict`: rejects raw `__ruby__` injection in user/project
   sources.
+- `reflaxe_ruby_strict_types`: makes `Dynamic`, `Any`, an unchecked `cast`,
+  `untyped`, `Reflect` access by name, and `js.Syntax.code` a compile error
+  (`RHX2048`) in the source of the app, for Ruby and for browser code. See
+  [Strict Types For App Code](strict-types.md).
 - `reflaxe_ruby_strict_policy=auto|on|off`: controls the strict boundary policy.
 - `reflaxe_ruby_strict_erased_values`: in Rails mode, makes a runtime use of a
   class that has no Ruby constant (a view, routes, migration, test, or mailer

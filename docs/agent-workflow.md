@@ -104,6 +104,14 @@ The fields, the JSON Schema, the codes and the limits are in
 diagnostics has a code. The others have `code` `null`, with the position and
 the message still in the document.
 
+### Reject Untyped Code
+
+An agent can hide a type error behind `Dynamic`, `cast` or `untyped`, and the
+check then says `ok`. Add `-D reflaxe_ruby_strict_types` to `build.hxml` and
+`build-client.hxml` to make each of them an error in the app source. An exception
+needs `@:rubyAllowUntyped("reason")`, which a reviewer can search for. See
+[Strict Types For App Code](strict-types.md).
+
 ## How To Read A Diagnostic
 
 The rest of this section is about the text output, which a person reads and

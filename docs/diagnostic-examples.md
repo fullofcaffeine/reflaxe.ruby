@@ -1470,6 +1470,7 @@ These codes need more than one compile to show, or come from a Rake task:
 - `RHX2015` (`view-root-outside-project`)
 - `RHX2040` (`replaced-stale-output-kept`)
 - `RHX2043` (`form-model-scope`)
+- `RHX2048` (`strict-types-escape`)
 
 ## Errors Without A Code
 
@@ -1813,6 +1814,28 @@ The message:
 
 ```text
 Controller action "createGuest" calls a value requiring filter "authenticate_user!" and requires a matching beforeAction guard, but none covers the action. Add the guard, narrow the lifecycle only/except options, or use the nullable companion API.
+```
+
+Correct:
+
+```haxe
+var guest:Null<User> = User.findBy({email: "guest@example.test"});
+```
+
+### With `-D reflaxe_ruby_strict_types`, app code gives a value the type Dynamic
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `controllers/SessionsController.hx`:
+
+```haxe
+var guest:Dynamic = User.findBy({email: "guest@example.test"});
+```
+
+The message:
+
+```text
+[RHX2048] guest has the type Dynamic. Use a precise type: a typedef, an enum, a type parameter, or a typed extern. To allow this one place, write @:rubyAllowUntyped("reason") before it.
 ```
 
 Correct:

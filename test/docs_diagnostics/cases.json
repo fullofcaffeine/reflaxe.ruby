@@ -526,6 +526,21 @@
       ]
     },
     {
+      "id": "strict-types-dynamic",
+      "title": "With `-D reflaxe_ruby_strict_types`, app code gives a value the type Dynamic.",
+      "base": "examples/todoapp_rails/src",
+      "defines": [
+        "reflaxe_ruby_strict_types"
+      ],
+      "edits": [
+        {
+          "file": "controllers/SessionsController.hx",
+          "replace": "\t\tvar guest:Null<User> =",
+          "with": "\t\tvar guest:Dynamic ="
+        }
+      ]
+    },
+    {
       "id": "migration-table-typo",
       "title": "A migration names a table that does not exist.",
       "base": "examples/todoapp_rails/src",
