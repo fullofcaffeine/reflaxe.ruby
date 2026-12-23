@@ -4,7 +4,7 @@ require "fileutils"
 require "json"
 require "pathname"
 require "set"
-require "shellwords"
+require_relative "haxe_libraries"
 
 module HXRuby
   # Coordinates change-aware Haxe rebuilds for RailsHx development tasks.
@@ -43,13 +43,31 @@ module HXRuby
   # The dependency set is the union of the dumps of the target's compiles in
   # one session, so a warm dump never makes it smaller. The Node todoapp
   # watcher (`scripts/rails/lib/watch-targets.js`) uses the same rule.
+  #
+  # Which files a target watches. `BuildInputs` finds them from the HXML files,
+  # and the watcher asks again after each HXML change (`current_snapshot`).
+  # Haxe also searches the project root, which no HXML line names. To walk the
+  # whole Rails app would be slow, so the watcher takes the packages there from
+  # the dependency dumps (`follow_read_directories`).
   class DevelopmentWatcher
     class Error < StandardError; end
 
-    Target = Struct.new(:name, :hxml, :paths, :compile, :dependency_dump, :trusted_root, keyword_init: true)
+    # `paths` are the inputs at the start; `discover` finds them again.
+    # `follow` gets the directories that the watcher adds from the dumps.
+    Target = Struct.new(:name, :hxml, :paths, :compile, :dependency_dump, :trusted_root, :root, :discover, :follow, keyword_init: true)
 
     WATCHED_EXTENSIONS = %w[.hx .hhx .hxml .json].freeze
     IGNORED_DIRECTORIES = %w[.git .generated build log node_modules tmp].freeze
+    # A package directory in the project root that the watcher may add from a
+    # dump: every part is a Haxe package name, so `.haxelib` is not one, and it
+    # is not a directory for dependencies or output.
+    PACKAGE_NAME = /\A[A-Za-z_]\w*\z/
+    NEVER_FOLLOWED = [*IGNORED_DIRECTORIES, "vendor"].freeze
+    CHANGED_DURING_COMPILE = "changed during the compile"
+    # Linux takes file times from a clock that is a few milliseconds behind
+    # `Time.now`, so a file saved just after the start of a compile can look
+    # older than it. A file too many costs one more rebuild.
+    FILE_CLOCK_LAG = 0.05
     # One poll is a `stat` walk of the watched roots (about 10 ms for the
     # repository todoapp's roots on the reference machine). A rebuild starts on
     # the first poll that sees no new change after the debounce, so an edit burst
@@ -64,18 +82,21 @@ module HXRuby
       # `dependency_dump` is the directory that the target's compile callback
       # passes to `dependency_dump_args`; without it every change under the
       # target's paths rebuilds it. `trusted_root` marks a served target.
-      def target(name:, hxml:, compile:, root: Dir.pwd, extra_paths: [], environment: ENV.to_h, dependency_dump: nil, trusted_root: nil)
+      # `follow` is called with the package directories of the project root
+      # that the target reads, each time that list changes.
+      def target(name:, hxml:, compile:, root: Dir.pwd, extra_paths: [], environment: ENV.to_h, dependency_dump: nil, trusted_root: nil, follow: nil)
         project_root = File.expand_path(root)
         build_file = File.expand_path(hxml, project_root)
         raise Error, "Haxe build file does not exist: #{relative_label(build_file, project_root)}" unless File.file?(build_file)
         raise Error, "watch target #{name.inspect} needs a compile callback" unless compile.respond_to?(:call)
 
-        paths = discover_build_inputs(build_file, root: project_root, environment: environment)
-        paths.concat(Array(extra_paths).map { |path| File.expand_path(path, project_root) })
+        extra = Array(extra_paths).map { |path| File.expand_path(path, project_root) }
+        discover = -> { (discover_build_inputs(build_file, root: project_root, environment: environment) + extra).uniq.sort.freeze }
         Target.new(
-          name: name.to_sym, hxml: build_file, paths: paths.uniq.sort.freeze, compile: compile,
+          name: name.to_sym, hxml: build_file, paths: discover.call, compile: compile,
           dependency_dump: dependency_dump && File.expand_path(dependency_dump, project_root),
-          trusted_root: trusted_root && File.expand_path(trusted_root, project_root)
+          trusted_root: trusted_root && File.expand_path(trusted_root, project_root),
+          root: project_root, discover: discover, follow: follow
         ).freeze
       end
 
@@ -111,116 +132,170 @@ module HXRuby
         nil
       end
 
-      # Returns HXML files, classpaths, packages that `--macro include("...")`
-      # compiles, and local Haxe resolver configuration.
-      def discover_build_inputs(hxml, root:, environment: ENV.to_h)
-        project_root = File.expand_path(root)
-        queue = [File.expand_path(hxml, project_root)]
-        resolver_root = File.join(project_root, "haxe_libraries")
-        paths = [File.join(project_root, ".haxerc")]
-        visited = {}
-
-        until queue.empty?
-          build_file = queue.shift
-          next if visited[build_file]
-
-          visited[build_file] = true
-          paths << build_file
-          next unless File.file?(build_file)
-
-          tokens = hxml_tokens(File.read(build_file))
-          index = 0
-          while index < tokens.length
-            token = tokens[index]
-            if %w[-cp --class-path].include?(token)
-              index += 1
-              add_input_path(paths, tokens[index], project_root, environment)
-            elsif (match = token.match(/\A(?:-cp|--class-path)=(.+)\z/))
-              add_input_path(paths, match[1], project_root, environment)
-            elsif token == "--macro"
-              index += 1
-              paths.concat(included_package_directories(tokens[index], project_root))
-            elsif %w[-lib -L].include?(token)
-              index += 1
-              add_library_resolver(queue, tokens[index], resolver_root)
-            elsif (match = token.match(/\A(?:-lib|-L)=(.+)\z/))
-              add_library_resolver(queue, match[1], resolver_root)
-            elsif token.end_with?(".hxml") && !token.start_with?("-")
-              included = expanded_input_path(token, project_root, environment)
-              queue << included if included
-            end
-            index += 1
-          end
-        end
-
-        paths.uniq.sort
+      # Returns HXML files, classpaths, resource files, packages that
+      # `--macro include("...")` compiles, and local Haxe resolver
+      # configuration. See BuildInputs.
+      def discover_build_inputs(hxml, root:, environment: ENV.to_h, resources: true)
+        BuildInputs.new(root: root, environment: environment, resources: resources).paths(hxml)
       end
 
       private
-
-      def hxml_tokens(content)
-        content.each_line.flat_map do |line|
-          stripped = line.strip
-          next [] if stripped.empty? || stripped.start_with?("#")
-          # The whole rest of a `--macro` line is one Haxe expression. Shell
-          # splitting would drop its string quotes.
-          next ["--macro", Regexp.last_match(1)] if stripped =~ /\A--macro[\s=]\s*(.+)\z/
-
-          tokens = Shellwords.split(line)
-          comment = tokens.index { |token| token.start_with?("#") }
-          comment ? tokens.take(comment) : tokens
-        rescue ArgumentError => error
-          raise Error, "invalid HXML shell quoting: #{error.message}"
-        end
-      end
-
-      # Haxe looks for an included package under every class path. The project
-      # root is always a class path, although no `-cp` line names it, and
-      # `hxruby:install` relies on that for `include("test_haxe")`. The packages
-      # under the `-cp` roots are watched already, so only the root is added:
-      # the package directory, not the whole Rails app. A package that does not
-      # exist yet stays an explicit entry, so creating it triggers the target.
-      def included_package_directories(expression, root)
-        expression.scan(/\binclude\(\s*(["'])([A-Za-z_][\w.]*)\1/).map do |_quote, package|
-          File.join(root, *package.split("."))
-        end
-      end
-
-      def add_input_path(paths, raw_path, root, environment)
-        path = expanded_input_path(raw_path, root, environment)
-        paths << path if path
-      end
-
-      # Lix's scoped resolver maps `-lib foo[:version]` to
-      # `haxe_libraries/foo.hxml`. Following only referenced resolvers keeps a
-      # client-only library from making an unrelated server target rebuild.
-      # Missing resolver files remain explicit snapshot entries, so creating a
-      # checked local resolver later still triggers the target.
-      def add_library_resolver(queue, raw_library, resolver_root)
-        name = raw_library.to_s.split(":", 2).first
-        return if name.empty? || name.include?("\0") || name.include?("/") || name.include?("\\") || name == "." || name == ".."
-
-        queue << File.join(resolver_root, "#{name}.hxml")
-      end
-
-      def expanded_input_path(raw_path, root, environment)
-        return nil if raw_path.nil? || raw_path.empty? || raw_path.start_with?("haxelib:")
-
-        unresolved = false
-        expanded = raw_path.gsub(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/) do
-          value = environment[Regexp.last_match(1)]
-          unresolved = true if value.nil? || value.empty?
-          value.to_s
-        end
-        return nil if unresolved || expanded.include?("\0")
-
-        File.expand_path(expanded, root)
-      end
 
       def relative_label(path, root)
         Pathname.new(path).relative_path_from(Pathname.new(root)).to_s
       rescue ArgumentError
         path
+      end
+    end
+
+    # Finds the files and directories that one HXML build names, with the rules
+    # of Haxe 4.3.7 (the spellings were checked against the compiler and the lix
+    # shim; test_hxml_spellings_match_haxe runs them):
+    #
+    # - Each line holds one option and its value. The rest of the line is the
+    #   value, so a path can hold spaces, and `#` starts a comment only at the
+    #   start of a line (`HaxeLibraries.hxml_lines`).
+    # - `-lib=name` is accepted but does nothing, so it is not followed. All
+    #   other options can have `=`.
+    # - A `.hxml` name is replaced by the content of that file, except as the
+    #   value of `--cmd`.
+    # - `--cwd` holds for all class paths and resources of its compilation, also
+    #   for those above it, and for the compilations after it. For a nested HXML
+    #   file it counts only when it comes first and has no `=`.
+    # - Arguments before `--each` belong to every compilation.
+    class BuildInputs
+      CLASSPATH_FLAGS = HaxeLibraries::CLASSPATH_FLAGS
+      # Only the lix shim accepts `--lib`.
+      LIBRARY_FLAGS = [*HaxeLibraries::LIBRARY_FLAGS, "--lib"].freeze
+      RESOURCE_FLAGS = %w[-r -resource --resource].freeze
+      DIRECTORY_FLAGS = %w[-C --cwd].freeze
+      COMMAND_FLAGS = %w[-cmd --cmd].freeze
+      VALUE_FLAGS = [*CLASSPATH_FLAGS, *RESOURCE_FLAGS, *DIRECTORY_FLAGS, "--macro"].freeze
+
+      def initialize(root:, environment:, resources: true)
+        @root = File.expand_path(root)
+        @environment = environment
+        @resources = resources
+      end
+
+      # All inputs of `hxml`, sorted. A file or directory that does not exist
+      # yet is in the list too, so creating it triggers the target.
+      def paths(hxml)
+        @paths = [File.join(@root, ".haxerc")]
+        @directory = @root
+        add_compilations(read(File.expand_path(hxml, @root), []))
+        @paths.uniq.sort
+      end
+
+      private
+
+      # The arguments in `file`, with the arguments of nested HXML files and of
+      # library resolver files in their place.
+      def read(file, parents)
+        @paths << file
+        return [] if parents.include?(file) || !File.file?(file)
+
+        parents += [file]
+        values = HaxeLibraries.hxml_lines(File.read(file, encoding: Encoding::UTF_8).scrub).flatten
+        arguments = []
+        until values.empty?
+          value = values.shift
+          if LIBRARY_FLAGS.include?(value)
+            resolver = library_resolver(values.shift)
+            arguments.concat(read(resolver, parents)) if resolver
+          elsif COMMAND_FLAGS.include?(value)
+            values.shift
+          elsif value.end_with?(".hxml") && !value.start_with?("-")
+            nested = expand(value, @directory)
+            arguments.concat(read(nested, parents)) if nested
+          else
+            arguments << value
+            @directory = expand(values.first, @directory) || @directory if DIRECTORY_FLAGS.include?(value)
+          end
+        end
+        arguments
+      end
+
+      # Lix's scoped resolver maps `-lib foo[:version]` to
+      # `haxe_libraries/foo.hxml`. Following only referenced resolvers keeps a
+      # client-only library from making an unrelated server target rebuild.
+      def library_resolver(library)
+        name = library.to_s.split(":", 2).first.to_s
+        return if name.empty? || name.match?(%r{[\0/\\]}) || name == "." || name == ".."
+
+        File.join(@root, HaxeLibraries::RESOLVER_DIRECTORY, "#{name}.hxml")
+      end
+
+      def add_compilations(arguments)
+        directory = @root
+        shared = []
+        options = []
+        until arguments.empty?
+          flag, value = next_option(arguments)
+          if flag == "--next"
+            add_compilation(shared + options, directory)
+            options = []
+          elsif flag == "--each"
+            shared += options
+            options = []
+          elsif DIRECTORY_FLAGS.include?(flag)
+            directory = expand(value, directory) || directory
+          else
+            options << [flag, value]
+          end
+        end
+        add_compilation(shared + options, directory)
+      end
+
+      def next_option(arguments)
+        argument = arguments.shift
+        return [argument, arguments.shift] if VALUE_FLAGS.include?(argument)
+
+        flag, value = argument.split("=", 2)
+        VALUE_FLAGS.include?(flag) ? [flag, value] : [argument, nil]
+      end
+
+      def add_compilation(options, directory)
+        values = ->(flags) { options.filter_map { |flag, value| value if flags.include?(flag) } }
+        classpaths = values.call(CLASSPATH_FLAGS).filter_map { |path| expand(path, directory) }
+        @paths.concat(classpaths)
+        values.call(["--macro"]).each { |expression| @paths.concat(included_packages(expression, directory)) }
+        values.call(RESOURCE_FLAGS).each { |resource| @paths.concat(resource_files(resource, directory, classpaths)) } if @resources
+      end
+
+      # Haxe looks for an included package under every class path. The working
+      # directory is always a class path, although no `-cp` line names it, and
+      # `hxruby:install` relies on that for `include("test_haxe")`. The packages
+      # under the `-cp` roots are watched already, so only the package directory
+      # is added here, not the whole Rails app.
+      def included_packages(expression, directory)
+        expression.scan(/\binclude\(\s*(["'])([A-Za-z_][\w.]*)\1/).map do |_quote, package|
+          File.join(directory, *package.split("."))
+        end
+      end
+
+      # `file@name` or `file`. Haxe also looks for the file in the class paths.
+      def resource_files(resource, directory, classpaths)
+        file = resource.split("@", 2).first
+        candidates = [directory, *classpaths].filter_map { |base| expand(file, base) }.uniq
+        found = candidates.select { |path| File.file?(path) }
+        found.empty? ? candidates.first(1) : found
+      end
+
+      # `raw_path` as an absolute path, with `${NAME}` replaced as lix does, or
+      # nil when a variable is not set.
+      def expand(raw_path, directory)
+        return nil if raw_path.nil? || raw_path.empty? || raw_path.start_with?("haxelib:")
+
+        unresolved = false
+        expanded = raw_path.gsub(HaxeLibraries::VARIABLE) do
+          value = @environment[Regexp.last_match(1)]
+          unresolved = true if value.nil? || value.empty?
+          value.to_s
+        end
+        return nil if unresolved || expanded.include?("\0")
+
+        File.expand_path(expanded, directory)
       end
     end
 
@@ -238,6 +313,8 @@ module HXRuby
       @err = err
       @clock = clock
       @sleeper = sleeper
+      @paths = @targets.to_h { |target| [target.name, target.paths] }
+      @read_directories = {}
       @snapshots = {}
       @pending = {}
       @dependencies = {}
@@ -273,11 +350,13 @@ module HXRuby
       handed_over = baseline && read_baseline(baseline)
       if handed_over
         @snapshots = handed_over
-        # The owning runner built the targets in this session; read its dumps.
-        @targets.each { |target| record_dependencies(target, true) }
+        # The owning runner built the targets in this session, after it wrote
+        # the baseline; read its dumps.
+        written = File.mtime(baseline)
+        @targets.each { |target| record_dependencies(target, true, written) }
       else
         @out.puts("[hxruby:watch] No usable source snapshot from the runner; building every target.") if baseline
-        @targets.each { |target| @snapshots[target.name] = snapshot(target.paths) }
+        @targets.each { |target| @snapshots[target.name] = current_snapshot(target, {}) }
         build
       end
       @primed = true
@@ -296,7 +375,7 @@ module HXRuby
     # builds. A failed write is not an error: the watcher then builds again.
     def save_baseline(path)
       FileUtils.mkdir_p(File.dirname(path))
-      File.write(path, JSON.generate(@targets.to_h { |target| [target.name, snapshot(target.paths)] }))
+      File.write(path, JSON.generate(@targets.to_h { |target| [target.name, current_snapshot(target, {})] }))
     rescue SystemCallError, JSON::JSONError, EncodingError => error
       @err.puts("[hxruby:watch] Could not save the source snapshot: #{error.message}")
     end
@@ -308,10 +387,11 @@ module HXRuby
 
       changed = []
       @targets.each do |target|
-        current = snapshot(target.paths)
+        current = snapshot(target)
         previous = @snapshots[target.name]
         next if current == previous
 
+        current = current_snapshot(target, previous, current)
         @snapshots[target.name] = current
         merge_changes(target.name, previous, current)
         changed << target.name
@@ -381,11 +461,12 @@ module HXRuby
         @out.puts("[hxruby:watch] Building #{target.name} (#{display_path(target.hxml)})...")
         self.class.reset_dependency_dump(target.dependency_dump) if target.dependency_dump
       end
+      started = Time.now
       threads = targets.map { |target| Thread.new { finished << [target, *compile_target(target)] } }
       failures = targets.to_h { |target| [target, nil] }
       targets.length.times do
         target, result, error, elapsed = finished.pop
-        failures[target] = report(target, result, error, elapsed, verb)
+        failures[target] = report(target, result, error, elapsed, verb, started)
       end
       failures.values.compact.first
     ensure
@@ -404,14 +485,14 @@ module HXRuby
       [nil, error, nil]
     end
 
-    def report(target, result, error, elapsed, verb)
+    def report(target, result, error, elapsed, verb, started)
       result.print_output(@out, @err) if result.respond_to?(:print_output)
       if error.nil? && result.respond_to?(:success?) && !result.success?
         error = Error.new("haxe #{display_path(target.hxml)} failed with status #{result.status}")
       end
       raise error unless error.nil? || error.is_a?(StandardError)
 
-      record_dependencies(target, error.nil?)
+      record_dependencies(target, error.nil?, started)
       if error
         @err.puts("[hxruby:watch] #{target.name} rebuild failed: #{error.message}")
       else
@@ -425,10 +506,63 @@ module HXRuby
     # failure, or a compile without a dump, marks the set unknown, so every
     # change rebuilds the target until a later compile succeeds. The set itself
     # stays: the next dump can be a warm one that lists fewer macro modules.
-    def record_dependencies(target, succeeded)
+    # `started` is a time before the compile read its first file.
+    def record_dependencies(target, succeeded, started)
       dump = succeeded && target.dependency_dump ? self.class.read_dependency_dump(target.dependency_dump) : nil
       @unknown[target.name] = dump.nil?
-      @dependencies[target.name] = (@dependencies[target.name] || Set.new) | dump if dump
+      return unless dump
+
+      @dependencies[target.name] = (@dependencies[target.name] || Set.new) | dump
+      follow_read_directories(target, started)
+    end
+
+    # Watches the packages in the project root that the compile read and that no
+    # watched path covers. Haxe finds them without a `-cp` line. Only the `.hx`
+    # files directly in these directories are watched, so the cost of a poll
+    # grows with the packages that the build reads and not with the Rails app.
+    #
+    # The watcher sees such a file for the first time after the compile. A file
+    # that was saved while the compile ran gets an entry that differs from every
+    # snapshot, so the next poll rebuilds it.
+    def follow_read_directories(target, started)
+      before = @read_directories.fetch(target.name, [])
+      files = files_outside_watched_paths(target)
+      directories = files.map { |path| File.dirname(path) }.uniq.sort
+      return if directories == before
+
+      @read_directories[target.name] = directories
+      target.follow&.call(directories)
+      known = (@snapshots[target.name] ||= {})
+      dropped = before - directories
+      known.delete_if { |path, _signature| dropped.include?(File.dirname(path)) && !watched?(target, path) }
+      added = directories - before
+      found = {}
+      added.each { |directory| collect_modules(directory, found) }
+      found.each { |path, signature| known[path] = changed_since?(path, started) ? CHANGED_DURING_COMPILE : signature }
+      files.each { |path| known[path] = CHANGED_DURING_COMPILE if added.include?(File.dirname(path)) && !found.key?(path) }
+    end
+
+    # The dump also names each `import.hx` that Haxe looked for and did not find.
+    def files_outside_watched_paths(target)
+      root = target.root + File::SEPARATOR
+      follow = Hash.new do |known, directory|
+        packages = directory.delete_prefix(target.root).split(File::SEPARATOR).reject(&:empty?)
+        known[directory] = packages.all? { |name| name.match?(PACKAGE_NAME) && !NEVER_FOLLOWED.include?(name) } && !watched?(target, directory)
+      end
+      @dependencies[target.name].select do |path|
+        path.start_with?(root) && path.end_with?(".hx") && follow[File.dirname(path)] && (File.basename(path) != "import.hx" || File.file?(path))
+      end
+    end
+
+    def watched?(target, path)
+      @paths[target.name].any? { |watched| inside?(path, watched) }
+    end
+
+    def changed_since?(path, time)
+      stat = File.stat(path)
+      [stat.mtime, stat.ctime].max >= time - FILE_CLOCK_LAG
+    rescue SystemCallError
+      true
     end
 
     def merge_changes(name, previous, current)
@@ -447,12 +581,69 @@ module HXRuby
       path == directory || path.start_with?(directory.end_with?(File::SEPARATOR) ? directory : directory + File::SEPARATOR)
     end
 
+    # The snapshot of `target` for the inputs that its HXML files name now. When
+    # an HXML file differs from `previous`, the inputs are found again, and the
+    # new snapshot belongs to the same edit, so new files do not cause a second
+    # rebuild. The loop ends when no HXML file changed while they were read;
+    # otherwise the next poll would compare with a state that nobody read.
+    def current_snapshot(target, previous, current = snapshot(target))
+      until hxml_entries(previous) == hxml_entries(current)
+        find_inputs(target)
+        previous = current
+        current = snapshot(target)
+      end
+      current
+    end
+
+    def hxml_entries(entries)
+      entries.select { |path, _signature| path.end_with?(".hxml") }
+    end
+
+    # New inputs also reset the dependency set, so that it does not keep files
+    # of a class path that is gone. That is safe: the changed HXML restarts the
+    # compile server, and a compile without a warm server writes a full dump.
+    def find_inputs(target)
+      before = @paths[target.name]
+      after = target.discover.call
+      return if after == before
+
+      @paths[target.name] = after
+      @dependencies.delete(target.name)
+      changes = { "now watching" => after - before, "no longer watching" => before - after }.reject { |_label, paths| paths.empty? }
+      text = changes.map { |label, paths| "#{label} #{paths.map { |path| display_path(path) }.join(', ')}" }.join("; ")
+      @out.puts("[hxruby:watch] The HXML inputs of #{target.name} changed: #{text}.")
+    rescue SystemCallError
+      # An HXML file went away or cannot be read now. Haxe reports that in the
+      # rebuild, and the next HXML change looks again.
+      nil
+    end
+
     # Every watched file with its size, modification time and inode.
-    def snapshot(paths)
+    def snapshot(target)
       entries = {}
       seen_directories = {}
-      paths.each { |path| collect_snapshot(path, entries, seen_directories, explicit: true) }
+      @paths[target.name].each { |path| collect_snapshot(path, entries, seen_directories, explicit: true) }
+      @read_directories[target.name]&.each { |directory| collect_modules(directory, entries) }
       entries
+    end
+
+    # The Haxe modules directly in `directory`.
+    def collect_modules(directory, entries)
+      Dir.each_child(directory) do |entry|
+        next unless entry.end_with?(".hx")
+
+        path = File.join(directory, entry)
+        stat = File.stat(path)
+        entries[path] = signature(stat) if stat.file?
+      rescue SystemCallError
+        next
+      end
+    rescue SystemCallError
+      nil
+    end
+
+    def signature(stat)
+      [stat.size, stat.mtime.to_i, stat.mtime.nsec, stat.ino].join(":")
     end
 
     def collect_snapshot(path, entries, seen_directories, explicit:)
@@ -468,7 +659,7 @@ module HXRuby
           collect_snapshot(File.join(path, entry), entries, seen_directories, explicit: false)
         end
       elsif explicit || WATCHED_EXTENSIONS.include?(File.extname(path))
-        entries[path] = [stat.size, stat.mtime.to_i, stat.mtime.nsec, stat.ino].join(":")
+        entries[path] = signature(stat)
       end
     rescue Errno::ENOENT, Errno::ENOTDIR
       entries[path] = "missing" if explicit

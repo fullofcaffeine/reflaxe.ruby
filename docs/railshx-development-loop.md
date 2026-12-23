@@ -25,10 +25,8 @@ same loop.
 
 The watcher is change-aware rather than a compile timer:
 
-1. Discover each target's build HXML, included HXML files, `-cp` /
-   `--class-path` roots, packages that `--macro include("...")` compiles,
-   `.haxerc`, and the transitively referenced local `haxe_libraries/*.hxml`
-   resolver files.
+1. Find the input files of each target from its build HXML, and again after
+   each change of an HXML file (see [Which Files Are Watched](#which-files-are-watched)).
 2. Take the first source snapshot before the initial builds, so that an edit
    saved while they run gets its own rebuild.
 3. Stay idle while those inputs are unchanged.
@@ -42,16 +40,6 @@ The watcher is change-aware rather than a compile timer:
    Each target prints its compiler output and its line together, when it ends.
 7. Report a failed rebuild without terminating the watcher, so the next source
    edit can recover.
-
-The generated `build.hxml` compiles the Haxe-authored tests with
-`--macro include("test_haxe")`. Haxe finds that package in the app root, which
-is always a class path although no `-cp` line names it. The watcher follows
-the package directory, not the whole app root, so an edited, new or removed
-test rebuilds the server target. The client build has no such line, so a test
-does not rebuild it. The watcher reads a package name that is a string literal
-in an `include(...)` call. For a package that a macro computes, for a directory
-given as the `classPaths` argument of `include`, and for a module in the app
-root that you import without an `include` line, set `HXRUBY_WATCH_PATHS`.
 
 `hxruby:dev` tells its child watcher to skip its own initial compile because the
 runner has already built both targets before Rails starts. This removes the old
@@ -73,6 +61,55 @@ bundle exec rake hxruby:watch:all      # coordinated server + client targets
 ```
 
 Each standalone task compiles its target once before watching.
+
+## Which Files Are Watched
+
+The watcher reads the build HXML file of each target and follows what it names:
+
+- included HXML files, `.haxerc`, and the `haxe_libraries/*.hxml` files of the
+  libraries that the build uses;
+- class paths, with the `.hx`, `.hhx`, `.hxml` and `.json` files in them;
+- resource files;
+- packages that `--macro include("...")` compiles, when the package name is a
+  string literal.
+
+It knows each spelling that Haxe 4.3.7 accepts:
+
+| Option | Spellings |
+| --- | --- |
+| Class path | `-cp`, `-p`, `--class-path`; also with `=` |
+| Library | `-lib`, `-L`, `--library` (Haxe accepts `-lib=name` but does not load the library) |
+| Resource | `-r`, `-resource`, `--resource`; also with `=` |
+| Working directory | `-C`, `--cwd`; also with `=` |
+| Several builds | `--next`, `--each` |
+
+As in Haxe, the rest of a line is the value. So a path can contain spaces, and
+a `#` after a value does not start a comment.
+
+You do not need to restart the watcher after you edit an HXML file. The edit
+rebuilds the target once. The watcher then follows new class paths and other new
+inputs, stops following the removed ones, and prints one line that names them.
+The paths in the environment variables below are read only at the start.
+
+**Packages in the app root.** The app root is always a class path, although no
+`-cp` line names it. The watcher does not search the whole Rails app for Haxe
+files on each poll. It reads the dependency list that Haxe writes in each
+compile, and follows the directories of the root packages that the build used.
+An edited, removed or added module in such a directory rebuilds the target.
+The generated `build.hxml` compiles the Haxe-authored tests with
+`--macro include("test_haxe")`, so a new test there rebuilds the server target
+even in a new directory. The client build has no such line.
+
+**When you must set `HXRUBY_WATCH_PATHS`.** The watcher cannot find these files:
+
+- a file that is not a Haxe module and that a macro reads outside the class
+  paths, for example a schema;
+- a root package that no successful compile has read yet. This occurs when you
+  save the `import` first, the build fails, and you then create the package. Save
+  the importing file again, or set the variable;
+- a root package in `build`, `log`, `node_modules`, `tmp`, `vendor` or a
+  directory whose name starts with a dot. These hold dependencies or output, so
+  the watcher does not follow them by itself.
 
 ## Compiler Output
 
@@ -144,13 +181,11 @@ Overmind, or a native filesystem-watcher gem.
 | `HXRUBY_WATCH_DEBOUNCE` | `0.05` | Edit-burst debounce in seconds; may be zero |
 | `HXRUBY_NO_SERVER` | unset | Set to `1` to compile every rebuild directly, without the compile server |
 | `HXRUBY_HAXE` | unset | Haxe command for the compile server and its fallback, instead of `haxe` on `PATH` |
-| `HXRUBY_WATCH_PATHS` | empty | Extra paths shared by all targets |
+| `HXRUBY_WATCH_PATHS` | empty | Extra paths shared by all targets, for files that the watcher cannot find (see [Which Files Are Watched](#which-files-are-watched)) |
 | `HXRUBY_SERVER_WATCH_PATHS` | empty | Extra server-only paths |
 | `HXRUBY_CLIENT_WATCH_PATHS` | empty | Extra client-only paths |
 
-Extra path lists accept the platform path separator or commas. They exist for
-macros that deliberately read app-local files which cannot be inferred from
-HXML. Keep generated output roots out of these lists, or an output rewrite may
+Extra path lists accept the platform path separator or commas. Keep generated output roots out of these lists, or an output rewrite may
 correctly look like another input edit.
 
 A rebuild starts on the first poll that sees no new change after the debounce.

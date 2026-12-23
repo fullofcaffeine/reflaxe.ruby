@@ -28,7 +28,7 @@
       "name": "manifest-invalid",
       "origin": "hxruby",
       "summary": "The generated-file manifest is not valid: bad JSON, an unsupported version, or an entry with an unsafe path or a bad checksum.",
-      "pattern": "manifest \\S+ (?:root must be an object|uses unsupported version|must contain an outputs array)|manifest output entry \\d+ must be an object|manifest output path is unsafe|manifest output \\S+ must contain a lowercase SHA-256|invalid JSON in "
+      "pattern": "Invalid RailsHx manifest |Unsupported RailsHx manifest version |invalid JSON in "
     },
     {
       "code": "RHX1010",

@@ -344,9 +344,27 @@ if (!read(accented, accentedPath).includes("Café · 日本語 😀")) {
 if (!expectManifestMatchesDisk(accented).outputs.some((entry) => entry.output === accentedPath)) {
   fail(`The manifest does not record ${accentedPath}.`);
 }
-const checked = spawnSync("ruby", ["-I", join(root, "lib"), "-S", "rake", "hxruby:check"], { cwd: accented, encoding: "utf8" });
+const railsCheck = () => spawnSync("ruby", ["-I", join(root, "lib"), "-S", "rake", "hxruby:check"], { cwd: accented, encoding: "utf8" });
+const checked = railsCheck();
 if (checked.error || checked.status !== 0 || !checked.stdout.includes("[hxruby:check] OK")) {
   reportAndFail(checked, "hxruby:check rejected a view with non-ASCII text.");
+}
+// The repeat that v1.26.1 to v1.43.4 wrote, with the checksum of the file in
+// the second entry: the check passes, and its compile records the path once.
+const accentedManifest = JSON.parse(read(accented, ".railshx/manifest.json"));
+const accentedEntry = accentedManifest.outputs.find((entry) => entry.output === accentedPath);
+const withRepeat = (repeat) => seed(accented, ".railshx/manifest.json", `${JSON.stringify({ ...accentedManifest, outputs: [repeat, ...accentedManifest.outputs] }, null, 2)}\n`);
+withRepeat({ ...accentedEntry, sha256: emptySha256 });
+const repeated = railsCheck();
+if (repeated.error || repeated.status !== 0 || !repeated.stdout.includes("[hxruby:check] OK")) {
+  reportAndFail(repeated, "hxruby:check rejected the repeated entry that earlier releases wrote.");
+}
+expectRecordedOnce(accented, accentedPath);
+// Any other repeat stops the check before the compile, with the next step.
+withRepeat({ ...accentedEntry, source: "hxruby:routes", sha256: emptySha256 });
+const refused = railsCheck();
+if (refused.status === 0 || refused.stdout.includes("haxe build.hxml") || !refused.stderr.includes(`duplicate output "${accentedPath}"`) || !refused.stderr.includes("Keep one entry for that output")) {
+  reportAndFail(refused, "hxruby:check did not explain a repeated manifest entry before it compiled.");
 }
 
 // 9. One path, two writers.
@@ -358,14 +376,14 @@ if (collided.status === 0 || !`${collided.stdout}\n${collided.stderr}`.includes(
 if (readdirSync(collision).length !== 0) {
   fail("The refused collision wrote files.");
 }
-const repeated = freshOutput("repeated_entry");
-compile(repeated, "Main");
-const releasedManifest = JSON.parse(read(repeated, ".railshx/manifest.json"));
+const releasedRepeat = freshOutput("repeated_entry");
+compile(releasedRepeat, "Main");
+const releasedManifest = JSON.parse(read(releasedRepeat, ".railshx/manifest.json"));
 const releasedEntry = releasedManifest.outputs.find((entry) => entry.output === modelPath);
 releasedManifest.outputs.push({ ...releasedEntry, sha256: emptySha256 });
-seed(repeated, ".railshx/manifest.json", `${JSON.stringify(releasedManifest, null, 2)}\n`);
-compile(repeated, "Main");
-expectRecordedOnce(repeated, modelPath);
+seed(releasedRepeat, ".railshx/manifest.json", `${JSON.stringify(releasedManifest, null, 2)}\n`);
+compile(releasedRepeat, "Main");
+expectRecordedOnce(releasedRepeat, modelPath);
 
 // 10. A person replaced the output of a removed class. The two mains are
 // written here because the shared fixture has no plain class to remove.

@@ -121,6 +121,58 @@ class CompileServerTest < Minitest::Test
     assert(Dir[File.join(@app, "out", "**", "*.rb")].any? { |path| File.read(path).include?('"two"') }, "the edit must reach the output")
   end
 
+  # Haxe finds `words` in the app root without a class path line. The watcher
+  # learns about it from the dependency dump, and about `added` from the edit
+  # of the build file.
+  def test_inputs_that_the_watcher_finds_while_it_runs_reach_the_server
+    write("words/Word.hx", "package words;\n\nclass Word {\n\tpublic static function hello():String\n\t\treturn \"hello \";\n}\n")
+    write("src/Greeter.hx", File.read(File.join(@app, "src", "Greeter.hx")).sub('"hello " + name', "words.Word.hello() + name"))
+    start_watcher
+    wait_for_lines(SERVER_LINE, 1, "the first rebuild through the server")
+    first = ownership
+    edit("words/Word.hx", '"hello "', '"hey "')
+    wait_for_lines(SERVER_LINE, 2, "the rebuild of the imported root package")
+    assert_equal("hey warm\nbase\n", run_output)
+    assert_equal(first["pid"], ownership["pid"], "an app package must not restart the server")
+
+    write("added/Registry.hx", File.read(File.join(@app, "src", "Registry.hx")).sub('"base"', '"added"'))
+    %w[build.hxml build-direct.hxml].each { |build| write(build, "#{File.read(File.join(@app, build))}-cp added\n") }
+    wait_for_lines(DIRECT_LINE, 1, "a direct rebuild after the build file changed")
+    assert_equal("hey warm\nadded\n", run_output)
+    wait_until("the restart for the new configuration") { ownership && ownership["ready"] && ownership["pid"] != first["pid"] }
+    edit("added/Registry.hx", '"added"', '"edited"')
+    wait_for_lines(SERVER_LINE, 3, "the rebuild of the added class path")
+    assert_equal("hey warm\nedited\n", run_output)
+    assert_same_as_direct_compile("the server build with the added class path")
+    assert_equal([3, 1], [SERVER_LINE, DIRECT_LINE].map { |line| watcher_log.scan(line).length }, "each edit must rebuild once:\n#{watcher_log}")
+  end
+
+  # A watcher that rebuilds for a resource must get its new text from the
+  # running server.
+  def test_a_changed_resource_reaches_the_server_and_keeps_it
+    write("banner.txt", "one")
+    write("build.hxml", "#{hxml('out')}-r banner.txt@banner\n--macro Show.banner()\n")
+    write("src/Show.hx", <<~HAXE)
+      class Show {
+        public static function banner() {
+          haxe.macro.Context.onAfterTyping(_ -> Sys.println("banner: " + haxe.macro.Context.getResources()["banner"].toString()));
+        }
+      }
+    HAXE
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new)
+    assert(server.start)
+    pid = ownership["pid"]
+    %w[one two].each do |text|
+      write("banner.txt", text)
+      result = server.compile
+      assert_equal([:server, 0], [result.mode, result.status], result.err)
+      assert_includes(result.out + result.err, "banner: #{text}")
+    end
+    assert_equal(pid, ownership["pid"])
+  ensure
+    server&.stop
+  end
+
   def test_opt_out_keeps_every_rebuild_direct_and_starts_no_server
     start_watcher({ "HXRUBY_NO_SERVER" => "1" })
     wait_for_lines(DIRECT_LINE, 1, "the first direct rebuild")
@@ -252,18 +304,24 @@ class CompileServerTest < Minitest::Test
   # server read, as with an editor that formats on save.
   def test_a_second_save_in_the_same_second_reaches_the_server
     server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new)
-    source = File.join(@app, "src", "Greeter.hx")
+    write("words/Word.hx", "package words;\n\nclass Word {\n\tpublic static function hello():String\n\t\treturn \"hello \";\n}\n")
+    write("src/Greeter.hx", File.read(File.join(@app, "src", "Greeter.hx")).sub('"hello " + name', 'words.Word.hello() + name + ""'))
+    # What the watcher tells the server about a package in the app root.
+    server.read_directories = [File.join(@app, "words")]
     second = Time.now.to_i - 100
-    File.utime(second, second, source)
+    sources = %w[src/Greeter.hx words/Word.hx].map { |path| File.join(@app, path) }
+    sources.each { |source| File.utime(second, second, source) }
     assert(server.start)
     assert_equal(:server, server.compile.mode)
 
-    File.write(source, File.read(source).sub('"hello " + name', '"again " + name'))
-    File.utime(second + 0.9, second + 0.9, source)
-    # As if that compile had run in the second of the two saves.
-    File.write(ownership_file, JSON.generate(ownership.merge("served_from" => second + 0.1, "served_until" => second + 0.5)))
-    assert_equal(:server, server.compile.mode)
-    assert_equal("again warm\nbase\n", run_output)
+    { sources[0] => ['name + ""', 'name + "!"', "hello warm!\nbase\n"], sources[1] => ['"hello "', '"again "', "again warm!\nbase\n"] }.each do |source, (from, to, output)|
+      File.write(source, File.read(source).sub(from, to))
+      File.utime(second + 0.9, second + 0.9, source)
+      # As if the last compile had run in the second of the two saves.
+      File.write(ownership_file, JSON.generate(ownership.merge("served_from" => second + 0.1, "served_until" => second + 0.5)))
+      assert_equal(:server, server.compile.mode)
+      assert_equal(output, run_output)
+    end
     assert_same_as_direct_compile("the second save")
   ensure
     server&.stop

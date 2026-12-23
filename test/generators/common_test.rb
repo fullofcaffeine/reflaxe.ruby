@@ -169,6 +169,92 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     end
   end
 
+  # `hxruby:doctor` and `hxruby:check` name each problem in the same words.
+  def test_diagnosis_matches_the_shared_manifest_contract
+    contract = JSON.parse(File.read(MANIFEST_CONTRACT))
+    contract.fetch("valid").each do |item|
+      errors, _warnings, harmless = diagnose(manifest_contract_text(item))
+      assert_equal [[], []], [errors, harmless], item.fetch("name")
+      assert_match(/tracks #{item.fetch("outputs").length} outputs/, provenance, item.fetch("name"))
+    end
+    contract.fetch("invalid").each do |item|
+      errors, _warnings, harmless = diagnose(manifest_contract_text(item))
+      problems = errors + harmless
+      assert_equal 1, problems.length, item.fetch("name")
+      assert_includes problems.first, item.fetch("message"), item.fetch("name")
+      assert_match(/Restore the file|Keep one entry|Correct or remove/, problems.first, "#{item.fetch("name")}: a next step")
+      # The summary must not raise for a file that another line reports.
+      provenance
+    end
+  end
+
+  # `hxruby:check` was green for these with a build that does not read the
+  # manifest, so they are warnings. The other shapes were errors, or can hide
+  # an edited file.
+  def test_check_fails_only_for_manifest_problems_that_are_not_harmless
+    File.write(File.join(@root, "a.rb"), "a\n")
+    sha256 = Digest::SHA256.hexdigest("a\n")
+    generated = { "output" => "a.rb", "kind" => "route_extern", "source" => "hxruby:routes", "sha256" => sha256 }
+    scaffold = { "output" => "gone.hx", "source" => "hxruby:install", "sha256" => "0" * 64 }
+    {
+      "an equal repeat" => [[generated, generated], :harmless],
+      "a scaffold listed twice" => [[scaffold, scaffold.merge("sha256" => "1" * 64)], :harmless],
+      "a deleted scaffold without a checksum" => [[scaffold.merge("sha256" => nil)], :harmless],
+      "a repeat with another checksum" => [[generated, generated.merge("sha256" => "0" * 64)], :error],
+      "a present file without a checksum" => [[generated.merge("sha256" => nil)], :error],
+      "a missing output without a checksum" => [[generated.merge("output" => "gone.rb", "sha256" => nil)], :error],
+      "a backslash" => [[generated.merge("output" => "src_haxe\\Routes.hx")], :error],
+    }.each do |name, (entries, expected)|
+      errors, warnings, harmless = diagnose(JSON.generate("version" => 1, "outputs" => entries))
+      assert_equal expected == :error ? [1, 0, 0] : [0, 0, 1], [errors, warnings, harmless].map(&:length), name
+
+      _stdout, stderr = capture_io do
+        Dir.chdir(@root) do
+          if expected == :error
+            assert_raises(SystemExit, name) { HXRuby::Tasks.refuse_invalid_manifest }
+          else
+            HXRuby::Tasks.refuse_invalid_manifest
+            HXRuby::Tasks.validate_generated_artifacts_for_check
+          end
+        end
+      end
+      assert_match(/\A\[hxruby:check\] #{expected == :error ? "ERROR" : "WARN"}: Invalid RailsHx manifest /, stderr, name)
+    end
+  end
+
+  # Releases v1.26.1 to v1.43.4 listed such a file twice. The file has the
+  # second checksum, and the check stopped with "edited outside RailsHx".
+  def test_a_released_repeat_is_not_an_edited_file
+    entry = { "output" => "a.rb", "kind" => "ruby_source", "source" => COMPILER_SOURCE }
+    text = JSON.generate("version" => 1, "outputs" => ["first\n", "second\n"].map { |content| entry.merge("sha256" => Digest::SHA256.hexdigest(content)) })
+    ["first\n", "second\n"].each do |content|
+      File.write(File.join(@root, "a.rb"), content)
+      errors, warnings, harmless, notes = diagnose(text)
+      assert_equal [[], [], []], [errors, warnings, harmless]
+      assert_equal ["manifest .railshx/manifest.json lists a.rb more than once, as releases v1.26.1 to v1.43.4 wrote it; the next compile (bundle exec rake hxruby:compile) records it once"], notes
+      Dir.chdir(@root) { assert_empty HXRuby::Tasks.hand_edited_outputs(".railshx/manifest.json") }
+    end
+
+    File.write(File.join(@root, "a.rb"), "edited\n")
+    assert_match(/checksum drifted: a\.rb/, diagnose(text)[1].join)
+    Dir.chdir(@root) { assert_equal ["a.rb"], HXRuby::Tasks.hand_edited_outputs(".railshx/manifest.json") }
+  end
+
+  # On Unix a file name can hold a backslash. The entry of such a file made
+  # every later command refuse the manifest.
+  def test_an_output_path_that_the_manifest_cannot_hold_is_refused_before_the_write
+    path = File.join(@root, "src_haxe", "a\\b", "Routes.hx")
+    writers = {
+      "a generator" => -> { HXRuby::Generators::Common.write_file(path, "class Routes {}\n", root: @root, source: "hxruby:routes") },
+      "hxruby:routes" => -> { HXRuby::Tasks.write_route_extern_atomically(path, "class Routes {}\n") },
+    }
+    writers.each do |name, write|
+      error = assert_raises(HXRuby::Generators::Error, name) { write.call }
+      assert_includes error.message, "the output path must use forward-slash relative paths. No file was written", name
+      assert_empty Dir.children(@root), name
+    end
+  end
+
   # The manifest is UTF-8 on every machine. A container without a locale gives
   # Ruby the US-ASCII default encoding, and a non-ASCII view path then stopped
   # every generator with an encoding exception.
@@ -318,7 +404,8 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     end
 
     assert_empty warnings
-    assert_equal ["manifest .railshx/manifest.json uses unsupported version 2; expected 1"], errors
+    assert_equal 1, errors.length
+    assert_match(/\AUnsupported RailsHx manifest version 2 in \.railshx\/manifest\.json; .*Restore the file from version control/, errors.first)
   end
 
   def test_doctor_warns_when_the_lockfile_pairs_json3_with_an_activesupport_that_cannot_decode
@@ -527,6 +614,20 @@ class HXRubyGeneratorCommonTest < Minitest::Test
   end
 
   private
+
+  # The errors, warnings, harmless problems and notes for this manifest text.
+  def diagnose(text)
+    FileUtils.mkdir_p(File.join(@root, ".railshx"))
+    File.binwrite(File.join(@root, ".railshx", "manifest.json"), text)
+    harmless = []
+    notes = []
+    errors, warnings = Dir.chdir(@root) { HXRuby::Tasks.diagnose_manifest_outputs(".railshx/manifest.json", notes: notes, harmless: harmless) }
+    [errors, warnings, harmless, notes]
+  end
+
+  def provenance
+    Dir.chdir(@root) { HXRuby::Tasks.describe_manifest_provenance(".railshx/manifest.json").to_s }
+  end
 
   # A manifest in the exact shape that earlier releases wrote: generator,
   # route-task and compiler entries with `output`, `kind`, `source`, `sha256`.
