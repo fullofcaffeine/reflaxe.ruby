@@ -1,0 +1,2 @@
+compile fails
+migrations/BadNonModelMigration.hx:10: characters 1-48 : @:railsMigration model "invalid.Plain" must be annotated with @:railsModel.

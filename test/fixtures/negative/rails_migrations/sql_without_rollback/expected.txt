@@ -1,0 +1,2 @@
+compile fails
+Main.hx:10: characters 62-108 : [RHX2004] @:railsMigration ExecuteSql expects non-empty literal up and rollback SQL strings. Write both arguments as string literals: first the SQL to run, then the SQL that undoes it, for example ExecuteSql("UPDATE todos SET priority = 0", "UPDATE todos SET priority = NULL"). A variable, a concatenation or an empty string is rejected, because the rollback must be known at compile time.

@@ -14,8 +14,8 @@
     {
       "name": "counter column missing on a Rails-owned contract",
       "file": "models/Author.hx",
-      "replace": "class Author extends rails.active_record.Base<Author> {\n\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})\n\tpublic var id:Int;\n\n\t@:railsColumn({unique: true})\n\tpublic var handle:String;\n\n\t@:railsColumn({defaultValue: 0})\n\tpublic var postsCount:Int;\n",
-      "with": "extern class Author extends rails.active_record.Base<Author> {\n\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})\n\tpublic var id:Int;\n\n\t@:railsColumn({unique: true})\n\tpublic var handle:String;\n\n",
+      "replace": "class Author extends rails.active_record.Base<Author> {\n\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})\n\tpublic var id:Int;\n\n\t@:railsColumn({index: true, unique: true})\n\tpublic var handle:String;\n\n\t@:railsColumn({defaultValue: 0})\n\tpublic var postsCount:Int;\n",
+      "with": "extern class Author extends rails.active_record.Base<Author> {\n\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})\n\tpublic var id:Int;\n\n\t@:railsColumn({index: true, unique: true})\n\tpublic var handle:String;\n\n",
       "at": [
         "models/Post.hx",
         "true,\n\t\ttouch"

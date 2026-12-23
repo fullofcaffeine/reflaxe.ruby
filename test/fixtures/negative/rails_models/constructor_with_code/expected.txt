@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 3-21 : [RHX2028] The constructor of @:railsModel BadTodo has code of its own, which RailsHx cannot emit. Active Record creates model objects itself and builds a loaded row without `initialize`, so the code would not run for every record. Move it into an instance method marked @:railsCallback("after_initialize"), which Rails runs for new and loaded records, or give the column a default with @:railsColumn({defaultValue: ...}). A constructor may only call super with its own arguments.

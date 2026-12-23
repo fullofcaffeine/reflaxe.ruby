@@ -1,0 +1,2 @@
+compile fails
+Main.hx:17: characters 22-29 : @:railsMigration AddColumn name references column "title" already emitted by this migration snapshot on table "todos". Use ChangeColumn for existing same-snapshot columns.

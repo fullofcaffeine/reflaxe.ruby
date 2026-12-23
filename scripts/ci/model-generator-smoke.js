@@ -65,7 +65,7 @@ assertIncludes("src_haxe/models/Todo.hx", [
   "public var title:String;",
   "@:railsColumn({index: true})",
   "public var completed:Null<Bool>;",
-  "@:railsColumn({dbType: \"decimal\"})",
+  "@:railsColumn({dbType: \"decimal\", precision: 10, scale: 2})",
   "public var price:Null<Float>;",
   "@:railsColumn({nullable: false})",
   "public var userId:Int;",
@@ -124,6 +124,62 @@ assertIncludes("ruby/db/migrate/20260101020101_create_todos.rb", [
   "t.references :user, null: false, foreign_key: true",
 ]);
 
+// Every accepted type in one model. It compiles with precise types, and the
+// migration has the same columns.
+const typesDir = join(root, "test", ".generated", "model_generator_types");
+rmSync(typesDir, { force: true, recursive: true });
+run("ruby", [
+  "-I",
+  join(root, "lib"),
+  join(root, "scripts", "rails", "model.rb"),
+  "Event",
+  ...["name", "code:string{8}!:uniq", "body:text", "count:integer", "total:bigint", "ratio:float", "price:decimal{10,2}"],
+  ...["open:boolean", "heldOn:date", "startsAt:datetime!", "opensAt:time", "settings:json", "place:String", "subject:references{polymorphic}:index"],
+  "--timestamp",
+  "20260101020102",
+  "--output",
+  typesDir,
+]);
+writeFileSync(join(typesDir, "src_haxe", "Main.hx"), "import migrations.CreateEvents;\nimport models.Event;\n\nclass Main {\n\tstatic function main() {}\n}\n");
+if (!compileWithFirstAvailableReflaxe(join(typesDir, "ruby"), { project: typesDir, defines: ["reflaxe_ruby_strict_types"] })) {
+  console.error("Unable to compile a generated model with every field type.");
+  process.exit(1);
+}
+const eventModel = readFileSync(join(typesDir, "src_haxe", "models", "Event.hx"), "utf8");
+for (const expected of [
+  "public var heldOn:Null<ruby.Date>;",
+  "public var startsAt:rails.active_support.TimeWithZone;",
+  "public var settings:Null<EventSettings>;",
+  "typedef EventSettings = {}",
+  '@:belongsTo({polymorphic: true, foreignKey: "subjectId", optional: true})',
+  "public var subject:rails.ActiveRecord.BelongsTo<Subject>;",
+]) {
+  if (!eventModel.includes(expected)) {
+    console.error(`models/Event.hx missing expected line: ${expected}\n${eventModel}`);
+    process.exit(1);
+  }
+}
+const eventMigration = readFileSync(join(typesDir, "ruby", "db", "migrate", "20260101020102_create_events.rb"), "utf8");
+for (const expected of [
+  "t.string :code, null: false, limit: 8",
+  "t.index [:code], unique: true",
+  "t.integer :total, limit: 8",
+  "t.date :held_on",
+  "t.datetime :starts_at, null: false",
+  "t.json :settings",
+  "t.string :place, null: false",
+  "t.references :subject, polymorphic: true",
+]) {
+  if (!eventMigration.includes(expected)) {
+    console.error(`The migration of Event missing expected line: ${expected}\n${eventMigration}`);
+    process.exit(1);
+  }
+}
+if (!readFileSync(join(typesDir, "ruby", "app", "models", "event.rb"), "utf8").includes("belongs_to :subject, polymorphic: true, optional: true")) {
+  console.error("The generated Event model lost its polymorphic association.");
+  process.exit(1);
+}
+
 const pretend = run("ruby", [
   "-I",
   join(root, "lib"),
@@ -178,7 +234,7 @@ function assertExcludes(relativeFile, unexpectedLines) {
   }
 }
 
-function compileWithFirstAvailableReflaxe(rubyOutput) {
+function compileWithFirstAvailableReflaxe(rubyOutput, { project = outputDir, defines = [] } = {}) {
   for (const reflaxeSrc of reflaxeCandidates) {
     if (!existsSync(join(reflaxeSrc, "reflaxe", "ReflectCompiler.hx"))) {
       continue;
@@ -190,10 +246,11 @@ function compileWithFirstAvailableReflaxe(rubyOutput) {
       "reflaxe_runtime",
       "-D",
       "reflaxe_ruby_rails",
+      ...defines.flatMap((define) => ["-D", define]),
       "-cp",
       join(root, "src"),
       "-cp",
-      join(outputDir, "src_haxe"),
+      join(project, "src_haxe"),
       "-cp",
       reflaxeSrc,
       "--macro",

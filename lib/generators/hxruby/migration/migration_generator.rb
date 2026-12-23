@@ -9,7 +9,7 @@ if defined?(Rails::Generators::Base)
       include GeneratorSupport
 
       desc "Generate a RailsHx Haxe migration snapshot"
-      argument :attributes, type: :array, default: [], banner: "field:type field:type"
+      argument :attributes, type: :array, default: [], banner: "field:type[!][:index|:uniq] field:type[!][:index|:uniq]"
       class_option :output, type: :string, default: ".", desc: "Output root"
       class_option :haxe_dir, type: :string, default: "src_haxe/migrations", desc: "Haxe migration source directory"
       class_option :package, type: :string, default: "migrations", desc: "Haxe package for migration classes"
@@ -38,7 +38,7 @@ if defined?(Rails::Generators::Base)
         args += ["--from-schema", hxruby_option(:from_schema)] unless hxruby_option(:from_schema).to_s.empty?
         args << "--pretend" if hxruby_flag?(:pretend)
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::Migration.run(args)
+        hxruby_generate { HXRuby::Generators::Migration.run(args) }
       end
     end
   end

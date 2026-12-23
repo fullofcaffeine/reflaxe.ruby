@@ -1,0 +1,2 @@
+compile fails
+Main.hx:12: characters 24-119 : @:railsMigration ChangeTable cannot mix validation and schema-change members. Put validation members in a separate ChangeTable operation so reversible schema changes are not made up-only.

@@ -1,0 +1,10 @@
+package migrations;
+
+import rails.migration.Migration;
+
+@:railsMigration({
+	timestamp: "20260101000003",
+	className: "BadNonModelMigration",
+	models: ["Plain"]
+})
+class BadNonModelMigration extends Migration {}

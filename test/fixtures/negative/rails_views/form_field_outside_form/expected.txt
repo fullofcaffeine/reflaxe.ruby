@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 22-34 : [RHX2003] Rails form field helpers must be used inside <form_with> or H.formWith(...). A form field tag needs the form builder of its form. Move the tag inside <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey}>...</form_with>. For a field without a form builder, use a *_tag helper such as <text_field_tag>.

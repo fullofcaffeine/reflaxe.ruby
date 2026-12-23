@@ -2411,6 +2411,8 @@ class ModelMacro {
 		var permittedType:ComplexType = TPath({
 			pack: ["rails", "action_controller"],
 			name: "PermittedParams",
+			// The alias, because the class can already have its Ruby name.
+			sub: "PermittedModelParams",
 			params: [TPType(modelType)]
 		});
 		return {

@@ -22,6 +22,7 @@ console.log("[rails-generators] OK");
 function noRailsSmokeSource() {
   return String.raw`
 require "fileutils"
+require "stringio"
 require "tmpdir"
 require "stringio"
 
@@ -282,6 +283,41 @@ expected = {
 expected.each do |klass, namespace|
   actual = klass.namespace
   abort("[rails-generators] ERROR: #{klass} namespace #{actual.inspect} != #{namespace.inspect}") unless actual == namespace
+end
+
+# Rails has a list of its own for the types in name:type. It refused the Haxe
+# spelling of the guides, title:String, and it split decimal{10,2}. So the
+# generators get the arguments as the user wrote them.
+require "stringio"
+require "tmpdir"
+fields = ["title:String", "price:decimal{10,2}", "total:bigint", "user:references"]
+{
+  Hxruby::ModelGenerator => "Todo",
+  Hxruby::ScaffoldGenerator => "Todo",
+  Hxruby::MigrationGenerator => "CreateTodos"
+}.each do |klass, name|
+  Dir.mktmpdir do |dir|
+    capture = lambda do |arguments|
+      original = [$stdout, $stderr]
+      $stdout = $stderr = StringIO.new
+      klass.start([name, *arguments], destination_root: dir)
+      0
+    rescue SystemExit => error
+      error.status
+    ensure
+      $stdout, $stderr = original
+    end
+
+    status = capture.call([*fields, "done:strng"])
+    abort("[rails-generators] ERROR: #{klass} accepted an unknown type") if status == 0
+    abort("[rails-generators] ERROR: #{klass} wrote files for an unknown type") unless Dir.empty?(dir)
+    status = capture.call(fields)
+    abort("[rails-generators] ERROR: #{klass} refused #{fields.join(" ")}") unless status == 0
+    migration = File.read(File.join(dir, "src_haxe", "migrations", "CreateTodos.hx"))
+    ["StringColumn({nullable: false})", "DecimalColumn({precision: 10, scale: 2})", "IntegerColumn({limit: 8})"].each do |column|
+      abort("[rails-generators] ERROR: #{klass} did not write #{column}") unless migration.include?(column)
+    end
+  end
 end
 `;
 }

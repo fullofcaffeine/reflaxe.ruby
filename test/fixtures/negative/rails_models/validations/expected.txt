@@ -1,0 +1,9 @@
+compile fails
+UnknownTarget.hx:5: characters 2-69 : @:validates target missing must match a @:railsColumn field. The target comes from the field name missingValidation: name the field <column>Validation, or pass the column explicitly as @:validates("column", {...}).
+MisspelledTarget.hx:6: characters 2-67 : @:validates target titel must match a @:railsColumn field. Did you mean "title"? The target comes from the field name titelValidation: name the field <column>Validation, or pass the column explicitly as @:validates("column", {...}).
+MisspelledNamedTarget.hx:5: characters 14-21 : @:validates target titel must match a @:railsColumn field. Did you mean "title"? Pass the name of a @:railsColumn field of this model.
+UnknownValidation.hx:4: characters 24-28 : @:validates unknown option present. Did you mean "presence"? Supported options: presence, uniqueness, absence, acceptance, confirmation, length, format, inclusion, exclusion, numericality, allowBlank, allowNil, message, on, if, unless, strict.
+MisspelledValidation.hx:5: characters 25-29 : @:validates unknown option presense. Did you mean "presence"? Supported options: presence, uniqueness, absence, acceptance, confirmation, length, format, inclusion, exclusion, numericality, allowBlank, allowNil, message, on, if, unless, strict.
+OptionShape.hx:4: characters 23-27 : @:validates option length must be an options object.
+ValidationOfOtherType.hx:5: characters 2-64 : @:validates field titleValidation must use Validation<String> for target title.
+RegexFlag.hx:4: characters 30-41 : @:validates option format.with regex literal only supports the Ruby-compatible i flag.

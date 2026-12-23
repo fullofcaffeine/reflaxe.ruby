@@ -368,6 +368,24 @@
       "summary": "An ActiveRecord query filters or sorts by a column of an association that it does not join. The database would report an unknown column each time the query runs."
     },
     {
+      "code": "RHX2060",
+      "name": "migration-unique-without-index",
+      "origin": "compiler",
+      "summary": "A model column has unique: true without index: true, a migration creates the table with models, and no migration adds a unique index. The database accepts two rows with the same value. A warning; -D reflaxe_ruby_strict_migration_models makes it an error."
+    },
+    {
+      "code": "RHX2061",
+      "name": "migration-model-column-missing",
+      "origin": "compiler",
+      "summary": "A migration removes or renames a column that a new database never gets, because an earlier migration creates the table with models and the model of today does not have the column. A warning; -D reflaxe_ruby_strict_migration_models makes it an error."
+    },
+    {
+      "code": "RHX2062",
+      "name": "migration-sqlite-existence-ignored",
+      "origin": "compiler",
+      "summary": "A migration adds a foreign key or a check constraint with ifNotExists. Rails before 8.2 ignores that option on SQLite and can add a second one. A warning; -D reflaxe_ruby_strict_sqlite_existence makes it an error, and -D reflaxe_ruby_no_sqlite_migrations turns it off."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

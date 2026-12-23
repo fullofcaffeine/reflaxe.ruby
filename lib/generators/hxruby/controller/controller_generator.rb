@@ -36,7 +36,7 @@ if defined?(Rails::Generators::Base)
         args += ["--fields", hxruby_option(:fields, "")] unless hxruby_option(:fields, "").to_s.empty?
         args << "--templates" if hxruby_flag?(:templates)
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::Controller.run(args)
+        hxruby_generate { HXRuby::Generators::Controller.run(args) }
       end
     end
   end

@@ -1,0 +1,35 @@
+compile fails
+Main.hx:9: characters 17-29 : error: models.User should be models.Todo
+Main.hx:9: characters 17-29 : ... have: rails.active_record.Association<models.User, ...>
+Main.hx:9: characters 17-29 : ... want: rails.active_record.Association<models.Todo, ...>
+Main.hx:10: characters 49-60 : error: models.Todo should be models.User
+Main.hx:10: characters 49-60 : ... have: rails.active_record.Association<models.Todo, ...>
+Main.hx:10: characters 49-60 : ... want: rails.active_record.Association<models.User, ...>
+Main.hx:11: characters 35-62 : error: models.User should be models.Todo
+Main.hx:11: characters 35-62 : ... have: rails.active_record.Relation<models.User, ...>
+Main.hx:11: characters 35-62 : ... want: rails.active_record.Relation<models.Todo, ...>
+Main.hx:12: characters 38-65 : error: models.User should be models.Todo
+Main.hx:12: characters 38-65 : ... have: rails.active_record.Relation<models.User, ...>
+Main.hx:12: characters 38-65 : ... want: rails.active_record.Relation<models.Todo, ...>
+Main.hx:13: characters 48-65 : error: models.User should be models.Todo
+Main.hx:13: characters 48-65 : ... have: rails.active_record.Order<models.User>
+Main.hx:13: characters 48-65 : ... want: rails.active_record.Order<models.Todo>
+Main.hx:14: characters 15-26 : error: models.User should be models.Todo
+Main.hx:14: characters 15-26 : ... have: rails.active_record.Field<models.User, ...>
+Main.hx:14: characters 15-26 : ... want: rails.active_record.Field<models.Todo, ...>
+Main.hx:15: characters 14-25 : error: models.User should be models.Todo
+Main.hx:15: characters 14-25 : ... have: rails.active_record.Field<models.User, ...>
+Main.hx:15: characters 14-25 : ... want: rails.active_record.Field<models.Todo, ...>
+Main.hx:16: characters 16-27 : error: models.User should be models.Todo
+Main.hx:16: characters 16-27 : ... have: rails.active_record.Field<models.User, ...>
+Main.hx:16: characters 16-27 : ... want: rails.active_record.Field<models.Todo, ...>
+Main.hx:17: characters 3-25 : Could not find a suitable overload, reasons follow
+Main.hx:17: characters 3-25 : Overload resolution failed for (field : rails.active_record.Field<models.Todo, Int>) -> Int
+Main.hx:17: characters 12-24 : error: String should be Int
+Main.hx:17: characters 12-24 : ... have: rails.active_record.Field<..., String>
+Main.hx:17: characters 12-24 : ... want: rails.active_record.Field<..., Int>
+Main.hx:17: characters 3-25 : Overload resolution failed for (field : rails.active_record.Field<models.Todo, Float>) -> Float
+Main.hx:17: characters 12-24 : error: String should be Float
+Main.hx:17: characters 12-24 : ... have: rails.active_record.Field<..., String>
+Main.hx:17: characters 12-24 : ... want: rails.active_record.Field<..., Float>
+Main.hx:17: characters 3-25 : End of overload failure reasons

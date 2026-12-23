@@ -1,0 +1,2 @@
+compile fails
+test/fixtures/negative/rails_migrations/model_tables/Main.hx : [RHX2061] @:railsMigration RemoveColumnWithType of notes.old_title in ChangeNotes fails in a new database. CreateNotes creates "notes" with models, so from the model of today, which has no old_title. Write RemoveColumnIfExistsWithType, which does nothing in a new database, or replace models in CreateNotes with CreateTable and the columns that the table had when that migration ran.

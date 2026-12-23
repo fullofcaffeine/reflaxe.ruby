@@ -225,6 +225,12 @@
       "reason": "Static check of the diagnostic code table."
     },
     {
+      "script": "test:negative",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Compiles the wrong programs of test/fixtures/negative and compares the diagnostics with committed text; starts no Ruby process."
+    },
+    {
       "script": "test:docs-diagnostics",
       "sensitivity": "insensitive",
       "shard": "compile-contracts",
@@ -558,7 +564,7 @@
       "script": "test:active-record-model",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
-      "reason": "Syntax-checks generated models and runs ActiveRecord result and association probes under Ruby."
+      "reason": "Runs ActiveRecord model, result, and association probes under Ruby."
     },
     {
       "script": "test:action-controller-params",
@@ -588,7 +594,7 @@
       "script": "test:todoapp-rails",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
-      "reason": "Builds the todoapp and runs the Ruby rake compile task."
+      "reason": "Runs the Ruby rake compile task, which adds a hint to a real compiler error."
     },
     {
       "script": "test:haxe-playwright",

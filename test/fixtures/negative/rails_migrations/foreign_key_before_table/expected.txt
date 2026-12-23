@@ -1,0 +1,2 @@
+compile fails
+migrations/BadCreateTodosFirst.hx:10: characters 1-47 : @:railsMigration foreign key target table "users" is created by migrations.BadCreateUsersLater at 20260101000008, after migrations.BadCreateTodosFirst at 20260101000007. Move the foreign key to a later migration or adjust timestamps.

@@ -1,0 +1,3 @@
+compile fails
+Main.hx:7: characters 103-105 : Int should be String
+Main.hx:7: characters 103-105 : ... For function argument 'options'

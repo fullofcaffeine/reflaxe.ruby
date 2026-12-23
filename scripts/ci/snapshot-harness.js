@@ -567,8 +567,31 @@ const cases = [
 	      "app/lib/railshx/runtime/hxruby/maps.rb",
 	      "config/initializers/hxruby_active_record_maps.rb",
 	      "run.rb",
+	      // The list of all files, so an extra file (an autoload initializer, a legacy app/haxe_gen tree) fails.
+	      "_GeneratedFiles.json",
 	    ],
 	  },
+  {
+    // Models that compile next to the mistakes in test/fixtures/negative/rails_models:
+    // associations to a Rails-owned extern model, a model with query_constraints
+    // (Rails then derives a composite key, so an explicit foreign_key stays), static
+    // variables with free names, a constructor that only calls super (no `initialize`
+    // in Ruby) and one that only holds an initial value, the after_*_commit callbacks,
+    // and a model without columns.
+    name: "rails_model_shapes",
+    sourceRoot: "test/fixtures/rails_model_shapes/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/models/columnless_note.rb",
+      "app/models/draft.rb",
+      "app/models/guarded_note.rb",
+      "app/models/note.rb",
+      "app/models/report.rb",
+      "app/models/tier.rb",
+      "app/lib/railshx/generated/main.rb",
+      "_GeneratedFiles.json",
+    ],
+  },
   {
     // Rails scopes with default and optional arguments, and scope bodies of
     // more than one statement (haxe_ruby-jlqg.36). `test:active-record-model`
@@ -770,6 +793,31 @@ const cases = [
       "db/migrate/20260401000004_add_body_to_notes.rb",
       "db/migrate/20260401000005_name_owner_foreign_key.rb",
     ],
+  },
+  {
+    // Every migration operation, and the migrations that compile next to the
+    // mistakes in test/fixtures/negative/rails_migrations. test:rails-integration
+    // runs the two files with exact removals and an irreversible step in Rails.
+    name: "rails_migration_operations",
+    sourceRoot: "test/fixtures/rails_migration_operations/src_haxe",
+    extraClassPaths: ["examples/todoapp_rails/src"],
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "db/migrate/20260101000009_create_visits.rb",
+      "db/migrate/20260101000012_external_table_migration.rb",
+      "db/migrate/20260101000013_drop_table_migration.rb",
+      "db/migrate/20260101000014_snapshot_operations_migration.rb",
+      "db/migrate/20260101000016_historical_add_column_migration.rb",
+      "db/migrate/20260101000044_exact_removal_contract_migration.rb",
+      "db/migrate/20260101000045_irreversible_contract_migration.rb",
+    ],
+  },
+  {
+    // The typed Action View helpers: each one as a call and as an HHX tag.
+    name: "rails_view_helpers",
+    sourceRoot: "test/fixtures/rails_view_helpers/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/views/todos/checked_attrs.html.erb"],
   },
   {
     // Fields of structure-typed locals (haxe_ruby-5ef1.55): each read in ERB is
@@ -1003,7 +1051,9 @@ const cases = [
   {
     name: "todoapp_rails",
     // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
-    defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters", "reflaxe_ruby_strict_types"],
+    // One more define: the migrations hold a duplicate foreign key (CreateTodos, UpdateTodos) and its
+    // repair (DeduplicateTodosUserForeignKey). The strict define proves that the repair ends the report.
+    defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters", "reflaxe_ruby_strict_types", "reflaxe_ruby_strict_duplicate_foreign_keys"],
 	    extraClassPaths: ["examples/todoapp_rails/src"],
 	    files: [
 	      "app/models/todo.rb",

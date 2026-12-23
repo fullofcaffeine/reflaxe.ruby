@@ -374,9 +374,11 @@ class RailsMigrationForeignKeyLedger {
 
 		Call it once, when every migration of the compilation is known: Reflaxe
 		gives the classes in no fixed order, and a removal in a migration that
-		arrives late must still count.
+		arrives late must still count. Returns the places that it reports, so
+		that `RailsMigrationSqliteExistence` does not report them again.
 	**/
-	public static function check(migrations:Array<RailsForeignKeyHistory>):Void {
+	public static function check(migrations:Array<RailsForeignKeyHistory>):Array<Position> {
+		var reported:Array<Position> = [];
 		var ordered = migrations.copy();
 		ordered.sort((a, b) -> a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0);
 		var live:Array<LiveForeignKey> = [];
@@ -399,10 +401,12 @@ class RailsMigrationForeignKeyLedger {
 			for (first in live.slice(0, index)) {
 				if (sameForeignKey(first.key, second.key)) {
 					report(first, second);
+					reported.push(second.key.pos);
 					break;
 				}
 			}
 		}
+		return reported;
 	}
 
 	static function sameForeignKey(a:RailsForeignKeyAddition, b:RailsForeignKeyAddition):Bool {

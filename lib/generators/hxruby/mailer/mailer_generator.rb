@@ -42,7 +42,7 @@ if defined?(Rails::Generators::Base)
         args << "--skip-preview" if hxruby_flag?(:skip_preview)
         args << "--skip-test" if hxruby_flag?(:skip_test)
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::Mailer.run(args)
+        hxruby_generate { HXRuby::Generators::Mailer.run(args) }
       end
     end
   end

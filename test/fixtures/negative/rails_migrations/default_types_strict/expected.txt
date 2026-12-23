@@ -1,0 +1,2 @@
+compile fails
+test/fixtures/negative/rails_migrations/default_types/Main.hx : [RHX2036] @:railsMigration ChangeDefault of the date column visits.seen_on gives StringDefault("CURRENT_DATE"), which is not a date value. Rails does not run it as SQL: the column gets no default, and Rails reports nothing. Write a value such as "2026-01-31", or SqlDefault(CurrentDate) for the date of the insert. CreateVisits gives the column this type.

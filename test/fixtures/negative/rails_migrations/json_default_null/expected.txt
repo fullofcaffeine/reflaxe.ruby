@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 119-125 : [RHX2042] @:railsMigration JsonDefault "null" gives no default. Write NullDefault.

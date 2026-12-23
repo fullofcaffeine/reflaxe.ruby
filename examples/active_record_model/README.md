@@ -122,9 +122,13 @@ or `orderSql(Sql.unsafeOrder(...))`. A plain String passed to `where` or
 npm run test:active-record-model
 ```
 
-The smoke test compiles the example, checks the generated Ruby, and compiles
-about 80 invalid fixtures (the `expectInvalid*Failure` functions in
-`scripts/ci/active-record-model-smoke.js`). Each one must fail.
+This runs typed queries against ActiveRecord. The mistakes that must not compile,
+with the text of each error, are in `test/fixtures/negative/rails_queries` and
+`test/fixtures/negative/rails_models`. Run them with:
+
+```bash
+npm run test:negative -- rails_queries rails_models
+```
 
 The reviewed output is in `test/snapshots/m1/active_record_model`
 (`app/models/todo.rb`, `app/lib/railshx/generated/main.rb`).

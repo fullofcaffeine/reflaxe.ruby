@@ -1,0 +1,2 @@
+compile fails
+Main.hx:15: characters 90-102 : @:railsMigration IndexAlgorithm.Concurrently requires @:railsMigration disableDdlTransaction: true and a standalone index operation.

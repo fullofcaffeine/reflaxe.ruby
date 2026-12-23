@@ -61,6 +61,9 @@ class RailsDiagnosticCodes {
 	public static inline final MIGRATION_KEY_MISMATCH:String = "RHX2047";
 	public static inline final STRICT_TYPES_ESCAPE:String = "RHX2048";
 	public static inline final QUERY_JOIN_MISSING:String = "RHX2049";
+	public static inline final MIGRATION_UNIQUE_WITHOUT_INDEX:String = "RHX2060";
+	public static inline final MIGRATION_MODEL_COLUMN_MISSING:String = "RHX2061";
+	public static inline final MIGRATION_SQLITE_EXISTENCE_IGNORED:String = "RHX2062";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

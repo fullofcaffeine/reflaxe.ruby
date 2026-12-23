@@ -1,0 +1,15 @@
+compile fails
+Main.hx:6: characters 20-24 : Int should be Date
+Main.hx:6: characters 20-24 : ... For function argument 'fromTime'
+Main.hx:7: characters 39-43 : Int should be Date
+Main.hx:7: characters 39-43 : ... For function argument 'toTime'
+Main.hx:8: characters 13-18 : String should be Date
+Main.hx:8: characters 13-18 : ... For function argument 'time'
+Main.hx:9: characters 19-26 : Int should be String
+Main.hx:9: characters 19-26 : ... For function argument 'number'
+Main.hx:10: characters 23-30 : String should be Float
+Main.hx:10: characters 23-30 : ... For function argument 'number'
+Main.hx:11: characters 25-32 : String should be Float
+Main.hx:11: characters 25-32 : ... For function argument 'number'
+Main.hx:12: characters 25-32 : String should be Float
+Main.hx:12: characters 25-32 : ... For function argument 'number'

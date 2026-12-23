@@ -38,7 +38,7 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:railsColumn({defaultValue: false})
 	public var completed:Bool;
 
-	@:railsColumn({unique: true})
+	@:railsColumn({index: true, unique: true})
 	public var externalId:String;
 
 	@:railsColumn({index: true})
@@ -1560,12 +1560,14 @@ usage with `toArray()`.
 Run:
 
 ```bash
+npm run test:negative -- rails_queries rails_models
+npm run test:snapshots
 npm run test:active-record-model
 REQUIRE_RAILS=1 npm run test:active-record-result-runtime
-npm run test:todoapp-rails
 ```
 
-The ordinary model command always owns compiler shape and negative diagnostics;
-it executes the populated SQLite adapter fixture when ActiveRecord is already
-available. The `REQUIRE_RAILS=1` command is the fail-closed runtime contract used
-by canonical Rails CI and installs the verified dependencies when needed.
+`test:negative` owns the queries that must not compile, and `test:snapshots`
+owns the generated Ruby. The model command executes the populated SQLite adapter
+fixture when ActiveRecord is already available. The `REQUIRE_RAILS=1` command is
+the fail-closed runtime contract used by canonical Rails CI and installs the
+verified dependencies when needed.

@@ -4,8 +4,8 @@
 # `haxe` run (`npm run test:diagnostic-hints`). The compiler messages below
 # are copies of real Haxe 4.3.7 output for the todoapp example. The last tests
 # run the Rake task helper with a fake `haxe` command, so the test needs no
-# Haxe installation. `npm run test:todoapp-rails` proves the same shapes
-# against the real compiler.
+# Haxe installation. `npm run test:todoapp-rails` runs the task with the
+# real compiler, and `npm run test:negative` pins the text of the real messages.
 
 require "fileutils"
 require "minitest/autorun"

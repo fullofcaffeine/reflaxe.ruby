@@ -492,8 +492,10 @@
         "browser-e2e",
         "production-build"
       ],
-      "command": "test:todoapp-rails",
+      "command": "test:rails-integration",
       "extendedCommands": [
+        "test:snapshots",
+        "test:todoapp-rails",
         "test:todoapp-playwright",
         "test:todoapp-production"
       ]

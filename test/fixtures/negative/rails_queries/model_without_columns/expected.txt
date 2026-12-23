@@ -1,0 +1,2 @@
+compile passes
+undeclared/ColumnlessNote.hx:4: characters 1-73 : Warning : [RHX2017] ColumnlessNote declares no @:railsColumn, so its query criteria (where, whereNot, rewhere, findBy, exists) accept any field, and Rails reports a misspelled column only when the query runs. Declare the columns that Haxe code queries. Define reflaxe_ruby_strict_model_criteria to make a criteria call on such a model a compile error.

@@ -184,7 +184,7 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
 - **Generated shape.** Ruby, ERB, routes, and migrations are compared with committed snapshots, and two
   full compiler runs must match: `npm run test:snapshots`.
 - **Compile-time checks.** Negative fixtures must fail with the expected message:
-  `npm run test:todoapp-rails`, `test:routes-dsl`, `test:hotwire-contract`, `test:rails-literal-escaping`.
+  `npm run test:negative`, `test:routes-dsl`, `test:hotwire-contract`, `test:rails-literal-escaping`.
 - **Rails runs the output.** `npm run test:rails-integration` builds the reference app and runs its Rails
   tests. `npm run test:todoapp-playwright` drives it in Chromium.
 - **Production build.** `npm run test:todoapp-production` precompiles assets and checks the release

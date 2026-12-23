@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 60-66 : RequestParams.model field "missing" is not a @:railsColumn field on Todo.

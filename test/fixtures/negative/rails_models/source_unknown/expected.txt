@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 39-44 : @:hasMany option source on BadTodo.owners names "usr", but Todo has no association with that name. Did you mean "user"? Todo declares: user. source names the association on the through model Todo that leads to the target.

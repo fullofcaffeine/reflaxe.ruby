@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 36-47 : Class<routes.Routes> has no field missingPath
