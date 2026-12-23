@@ -38,7 +38,7 @@ class FileSystem {
 	}
 
 	public static inline function isDirectory(path:String):Bool {
-		return untyped __ruby__("(raise Errno::ENOENT, {0} unless (::File.exist?({0}) || ::File.symlink?({0})); ::File.directory?({0}))", path);
+		return untyped __ruby__("({Kernel#raise} Errno::ENOENT, {0} unless (::File.exist?({0}) || ::File.symlink?({0})); ::File.directory?({0}))", path);
 	}
 
 	public static inline function createDirectory(path:String):Void {
@@ -54,7 +54,7 @@ class FileSystem {
 	}
 
 	public static inline function readDirectory(path:String):Array<String> {
-		return untyped __ruby__("(raise Errno::ENOENT, {0} unless ::File.directory?({0}); ::Dir.children({0}))", path);
+		return untyped __ruby__("({Kernel#raise} Errno::ENOENT, {0} unless ::File.directory?({0}); ::Dir.children({0}))", path);
 	}
 
 	static inline function rubyTimeToDate(value:RubyTime):Date {

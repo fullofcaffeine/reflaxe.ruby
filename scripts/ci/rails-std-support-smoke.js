@@ -34,6 +34,8 @@
 //      program runs in Rails mode, in both layouts and both profiles; a view
 //      that is the only user renders; and a program that uses other `Type`
 //      functions gets no enum file.
+//   8. Std classes with static initializers (haxe_ruby-jlqg.107): see
+//      verifyStaticInitializers.
 
 const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { join, relative, resolve } = require("node:path");
@@ -44,6 +46,7 @@ const fixtureDir = join(root, "test", "rails_std_support");
 const outputDir = join(root, "test", ".generated", "rails_std_support");
 const invalidOutputDir = join(root, "test", ".generated", "rails_std_support_invalid_out");
 const typeofOutputDir = join(root, "test", ".generated", "rails_std_support_typeof");
+const staticInitOutputDir = join(root, "test", ".generated", "rails_std_support_static_init");
 const bundleDir = join(root, "test", ".generated", "rails_std_support_bundle");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 const stdRoot = "app/lib/railshx/runtime/haxe_std";
@@ -135,8 +138,9 @@ if (stub.status !== 0) {
   fail("The generated initializer did not load the std types.");
 }
 
-verifyWithRails();
+verifyWithRails(outputDir, []);
 verifyTypeof();
+verifyStaticInitializers();
 
 const negative = compile(invalidOutputDir, {
   classPath: join(fixtureDir, "invalid_src"),
@@ -245,7 +249,51 @@ function expectStdFiles(label, directory, files) {
   }
 }
 
-function verifyWithRails() {
+// Std classes with static initializers (haxe_ruby-jlqg.107). Before the fix,
+// loading haxe/unserializer.rb raised NameError, because its initializer needs
+// a private class whose file loads later. The value must be the same through
+// run.rb, through the initializer without Rails, and in a booted application
+// with eager loading and with autoloading.
+function verifyStaticInitializers() {
+  const source = join(fixtureDir, "static_init_src");
+  const oracle = spawnSync("haxe", ["-main", "Main", "--interp"], { cwd: source, encoding: "utf8" });
+  if (oracle.status !== 0) {
+    process.stderr.write(oracle.stderr);
+    fail("The Haxe interpreter could not run test/rails_std_support/static_init_src.");
+  }
+  const variants = [
+    { name: "legacy layout", defines: ["reflaxe_ruby_rails_output_root=app/haxe_gen"] },
+    { name: "portable", defines: ["reflaxe_ruby_profile=portable"] },
+    // Dead code elimination removes the private `Mutex` of haxe.EntryPoint.
+    { name: "native layout", defines: [], keep: "haxe.EntryPoint" },
+  ];
+  for (const variant of variants) {
+    rmSync(staticInitOutputDir, { force: true, recursive: true });
+    compile(staticInitOutputDir, { classPath: source, main: "Main", defines: variant.defines, keep: variant.keep });
+    const ruby = run("ruby", [join(staticInitOutputDir, "run.rb")]);
+    if (ruby.status !== 0 || ruby.stdout !== oracle.stdout) {
+      process.stderr.write(ruby.stderr);
+      console.error(`expected: ${JSON.stringify(oracle.stdout)}`);
+      console.error(`actual:   ${JSON.stringify(ruby.stdout)}`);
+      fail(`Std classes with static initializers in Rails output (${variant.name}) differ from the Haxe interpreter.`);
+    }
+  }
+  const initializer = readFileSync(join(staticInitOutputDir, "config", "initializers", "railshx_haxe_std.rb"), "utf8");
+  if (!initializer.endsWith("# These static initializers need more than one of the files above.\nHaxe::EntryPoint.__hx_static_init\nHaxe::Unserializer.__hx_static_init\n")) {
+    fail(`The initializer must run the static initializers that wait for other files, after the last file:\n${initializer}`);
+  }
+  const stubbed = run("ruby", [join(fixtureDir, "verify_static_init.rb"), staticInitOutputDir]);
+  if (stubbed.status !== 0 || stubbed.stdout !== oracle.stdout) {
+    process.stdout.write(stubbed.stdout);
+    process.stderr.write(stubbed.stderr);
+    fail("The generated initializer did not load the std classes with static initializers.");
+  }
+  for (const mode of ["eager", "autoload"]) {
+    verifyWithRails(staticInitOutputDir, [mode], "verify_static_init.rb", oracle.stdout);
+  }
+}
+
+function verifyWithRails(appDir, modes, script = "verify.rb", expectedOutput = null) {
   const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
   const railsVersion = supportMatrix.railsHx.verifiedRuntime.railsVersion;
   mkdirSync(bundleDir, { recursive: true });
@@ -266,11 +314,14 @@ function verifyWithRails() {
       fail("bundle install failed for the Rails boot check.");
     }
   }
-  const boot = run("bundle", ["exec", "ruby", join(fixtureDir, "verify.rb"), outputDir, "--rails"], { env });
-  process.stdout.write(boot.stdout);
-  if (boot.status !== 0) {
+  const boot = run("bundle", ["exec", "ruby", join(fixtureDir, script), appDir, "--rails", ...modes], { env });
+  if (expectedOutput === null) {
+    process.stdout.write(boot.stdout);
+  }
+  if (boot.status !== 0 || (expectedOutput !== null && boot.stdout !== expectedOutput)) {
+    process.stdout.write(boot.stdout);
     process.stderr.write(boot.stderr);
-    fail("A Rails application with eager loading could not use the generated std types.");
+    fail(`A Rails application (${script} ${modes.join(" ")}) could not use the generated std types.`);
   }
 }
 
@@ -318,6 +369,9 @@ function compile(targetDir, options) {
   }
   for (const includePackage of options.includePackages ?? []) {
     args.push("--macro", `include("${includePackage}")`);
+  }
+  if (options.keep) {
+    args.push("--macro", `keep("${options.keep}")`);
   }
   args.push("-main", options.main);
   const result = run("haxe", args);

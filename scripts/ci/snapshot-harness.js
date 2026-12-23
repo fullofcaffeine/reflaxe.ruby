@@ -764,12 +764,14 @@ const cases = [
     // .63, and .64): core members, Float literals, objects, equality, white space
     // in labels, helper arguments with an effect, static fields, and state
     // changes (`_state`, with the warning RHX2037). `Std.isOfType(x, Int)` keeps
-    // the module `Int`. scripts/ci/component-smoke.js renders these views in Rails.
+    // the module `Int`. `_defaults` shows the default arguments of view helpers
+    // (haxe_ruby-5ef1.67): an argument that cannot be null gets no check. scripts/ci/component-smoke.js renders these views in Rails.
     name: "rails_view_values",
     sourceRoot: "test/fixtures/rails_view_values/src_haxe",
     defines: ["reflaxe_ruby_rails"],
     includePackages: ["views"],
     files: [
+      "app/views/values/_defaults.html.erb",
       "app/views/values/_helpers.html.erb",
       "app/views/values/_labels.html.erb",
       "app/views/values/_state.html.erb",

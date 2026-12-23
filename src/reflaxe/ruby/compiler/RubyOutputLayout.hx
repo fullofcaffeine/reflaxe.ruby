@@ -145,6 +145,84 @@ class RubyOutputLayout {
 		"zlib"
 	];
 
+	/**
+		Files of the standard library and bundled gems of Ruby 3.3 and 3.4 that a
+		generated file can also be, by directory (`""` is the root). A root name of
+		`RUBY_STDLIB_FEATURES` is not repeated, because `outputFileName` avoids it.
+
+		A packaged type keeps such a path for all of 1.x: `net.Http` is written to
+		`net/http.rb`, and Ruby code can require it by that name. `hidesLibraryFile`
+		finds it, and the loader then puts the output directory last on the load
+		path, not first. The files of tools (irb, rdoc, bundler) are not listed.
+	**/
+	static final RUBY_LIBRARY_FILES = ["" => "continuation date_core kconv mutex_m optionparser rexml",
+		"bigdecimal" => "jacobian ludcmp math math/erf math/gamma newton util",
+		"cgi" => "cookie core escape html session session/pstore util",
+		"csv" => "core_ext/array core_ext/string fields_converter input_record_separator parser row table version writer",
+		"digest" => "bubblebabble loader md5 rmd160 sha1 sha2 sha2/loader version",
+		"drb" => "acl drb eq extserv extservm gw invokemethod observer ssl timeridconv unix version weakidconv",
+		"erb" => "compiler def_method escape util version",
+		"fiddle" => "closure cparser ffi_backend function import pack struct types value version",
+		"forwardable" => "impl",
+		"io" => "console console/size nonblock wait",
+		"json" => "add/bigdecimal add/complex add/core add/date add/date_time add/exception add/ostruct add/range add/rational add/regexp " +
+		"add/set add/struct add/symbol add/time common ext ext/generator ext/generator/state ext/parser generic_object version",
+		"logger" => "errors formatter log_device period severity version",
+		"matrix" => "eigenvalue_decomposition lup_decomposition version",
+		"minitest" => "assertions autorun benchmark bisect complete compress error_on_warning expectations find_minimal_combination hell " +
+		"manual_plugins mock parallel path_expander pride pride_plugin server server_plugin spec sprint sprint_plugin test " + "test_task unit",
+		"net" => "ftp http http/backward http/exceptions http/generic_request http/header http/proxy_delta http/request http/requests "
+		+ "http/response http/responses http/status https imap imap/authenticators imap/command_data imap/config "
+		+ "imap/config/attr_accessors imap/config/attr_inheritance imap/config/attr_type_coercion "
+		+ "imap/config/attr_version_defaults imap/connection_state imap/data_encoding imap/data_lite "
+		+ "imap/deprecated_client_options imap/errors imap/esearch_result imap/fetch_data imap/flags imap/response_data "
+		+ "imap/response_parser imap/response_parser/parser_utils imap/response_reader imap/sasl imap/sasl/anonymous_authenticator "
+		+ "imap/sasl/authentication_exchange imap/sasl/authenticators imap/sasl/client_adapter imap/sasl/cram_md5_authenticator "
+		+ "imap/sasl/digest_md5_authenticator imap/sasl/external_authenticator imap/sasl/gs2_header imap/sasl/login_authenticator "
+		+ "imap/sasl/oauthbearer_authenticator imap/sasl/plain_authenticator imap/sasl/protocol_adapters imap/sasl/scram_algorithm "
+		+ "imap/sasl/scram_authenticator imap/sasl/stringprep imap/sasl/xoauth2_authenticator imap/sasl_adapter imap/search_result "
+		+ "imap/sequence_set imap/stringprep imap/stringprep/nameprep imap/stringprep/saslprep imap/stringprep/saslprep_tables "
+		+ "imap/stringprep/tables imap/stringprep/trace imap/uidplus_data imap/utils imap/vanished_data pop protocol smtp "
+		+ "smtp/auth_cram_md5 smtp/auth_login smtp/auth_plain smtp/auth_xoauth2 smtp/authenticator",
+		"objspace" => "trace",
+		"open3" => "version",
+		"openssl" => "asn1 bn buffering cipher digest hmac marshal pkcs5 pkey ssl version x509",
+		"optparse" => "ac date kwargs shellwords time uri version",
+		"psych" => "class_loader coder core_ext exception handler handlers/document_stream handlers/recorder json/ruby_events json/stream "
+		+ "json/tree_builder json/yaml_events nodes nodes/alias nodes/document nodes/mapping nodes/node nodes/scalar "
+		+ "nodes/sequence nodes/stream omap parser scalar_scanner set stream streaming syntax_error tree_builder versions visitors "
+		+ "visitors/depth_first visitors/emitter visitors/json_tree visitors/to_ruby visitors/visitor visitors/yaml_tree y",
+		"racc" => "compat debugflags exception grammar grammarfileparser info iset logfilegenerator parser parserfilegenerator sourcetext " +
+		"state statetransitiontable static",
+		"rake" => "application backtrace clean cloneable cpu_counter default_loader dsl_definition early_time ext/core ext/string "
+		+ "file_creation_task file_list file_task file_utils file_utils_ext invocation_chain invocation_exception_mixin late_time "
+		+ "linked_list loaders/makefile multi_task name_space options packagetask phony private_reader promise pseudo_status "
+		+ "rake_module rake_test_loader rule_recursion_overflow_error scope task task_argument_error task_arguments task_manager "
+		+ "tasklib testtask thread_history_display thread_pool trace_output version win32",
+		"random" => "formatter",
+		"rbconfig" => "sizeof",
+		"rexml" => "attlistdecl attribute cdata child comment doctype document dtd/attlistdecl dtd/dtd dtd/elementdecl dtd/entitydecl "
+		+ "dtd/notationdecl element encoding entity formatters/default formatters/pretty formatters/transitive functions "
+		+ "instruction light/node namespace node output parent parseexception parsers/baseparser parsers/lightparser "
+		+ "parsers/pullparser parsers/sax2parser parsers/streamparser parsers/treeparser parsers/ultralightparser "
+		+ "parsers/xpathparser quickpath rexml sax2listener security source streamlistener text undefinednamespaceexception "
+		+ "validation/relaxng validation/validation validation/validationexception xmldecl xmltokens xpath xpath_parser",
+		"rinda" => "rinda ring tuplespace",
+		"ripper" => "core filter lexer sexp",
+		"set" => "sorted_set",
+		"strscan" => "strscan",
+		"syslog" => "logger",
+		"test" => "unit unit/assertions unit/attribute unit/autorunner unit/collector unit/collector/descendant unit/collector/dir "
+		+ "unit/collector/load unit/collector/objectspace unit/collector/xml unit/color unit/data unit/diff unit/error "
+		+ "unit/failure unit/fixture unit/notification unit/omission unit/pending unit/priority unit/runner/console "
+		+ "unit/runner/emacs unit/runner/xml unit/testcase unit/testresult unit/testsuite unit/ui/console/outputlevel "
+		+ "unit/ui/console/testrunner unit/ui/emacs/testrunner unit/ui/testrunner unit/ui/testrunnermediator "
+		+ "unit/ui/testrunnerutilities unit/ui/xml/testrunner unit/util/backtracefilter unit/util/observable unit/util/output "
+		+ "unit/util/procwrapper unit/version unit/warning",
+		"uri" => "common file ftp generic http https ldap ldaps mailto rfc2396_parser rfc3986_parser version ws wss",
+		"yaml" => "dbm store"
+	];
+
 	#if (macro || reflaxe_runtime)
 	static var claimedPaths:Map<String, String> = [];
 	static var claimedConstants:Map<String, String> = [];
@@ -245,6 +323,16 @@ class RubyOutputLayout {
 	}
 	#end
 
+	/** The first of the output files `paths` that Ruby code would load in place of a file of Ruby's own libraries, or null. **/
+	static function hidesLibraryFile(paths:Array<String>):Null<String> {
+		return Lambda.find(paths, path -> {
+			var slash = path.indexOf("/");
+			var names = RUBY_LIBRARY_FILES.get(slash == -1 ? "" : path.substr(0, slash));
+			names != null
+			&& names.split(" ").contains(path.substring(slash + 1, path.length - 3));
+		});
+	}
+
 	/**
 		Returns the first lines of the loader (or of a Rails `run.rb`): the
 		generated-file comment, the load path line, and `require` of each gem
@@ -255,11 +343,20 @@ class RubyOutputLayout {
 		rooted output (`-D reflaxe_ruby_namespace_root`): a library must not
 		put generically named files (`std.rb`, `type.rb`) in front of the
 		host's own features, or of another output's.
+
+		The directory goes first on the load path. When one of the output files
+		`paths` has the name of a Ruby library file (`net/http.rb`), it goes last,
+		so `require "net/http"` in the runtime, in a gem, or in the host still
+		loads Ruby's library.
 	**/
-	public static function runnerPrelude(requires:Array<String>, quote:String->String, onLoadPath:Bool):Array<String> {
+	public static function runnerPrelude(requires:Array<String>, quote:String->String, onLoadPath:Bool, paths:Array<String>):Array<String> {
 		var lines = ["# Generated by reflaxe.ruby"];
 		if (onLoadPath) {
-			lines.push("$LOAD_PATH.unshift(__dir__)");
+			var hidden = hidesLibraryFile(paths);
+			if (hidden != null) {
+				lines.push("# Ruby has a library file named " + hidden + " too. This directory is last on the load path, so `require` finds Ruby's file.");
+			}
+			lines.push(hidden == null ? "$LOAD_PATH.unshift(__dir__)" : "$LOAD_PATH.push(__dir__)");
 		}
 		for (value in requires) {
 			lines.push("require " + quote(value));

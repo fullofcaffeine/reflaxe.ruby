@@ -16,6 +16,8 @@ typedef RailsTemplateHelper = {
 	owner:String,
 	field:ClassField,
 	args:Array<Null<TVar>>,
+	// For each argument: what replaces null, or null for no default value.
+	defaults:Array<Null<TypedExpr>>,
 	body:TypedExpr,
 	// First helper statement that `body` does not include; an error at a call.
 	droppedStatement:Null<Position>,
@@ -64,6 +66,10 @@ class RailsViewHelperInlining {
 			owner: owner,
 			field: field,
 			args: args,
+			defaults: switch (field.expr()?.expr) {
+				case TFunction(fn): [for (arg in fn.args) arg.value];
+				case _: [];
+			},
 			body: body,
 			droppedStatement: returned.statement,
 			ret: ret
@@ -84,6 +90,60 @@ class RailsViewHelperInlining {
 					fn.t); found != null && returnsScalar(found) ? found : null;
 			case _: null;
 		}
+	}
+
+	/**
+		The arguments of a call of `helper` as the body sees them.
+
+		Haxe uses the default value of an argument when the call leaves the
+		argument out and when it passes null. A call that leaves out an argument
+		without a default value passes null. An inlined body has no parameter list
+		that could do this, so the value itself does it: `value == null ? 5 :
+		value`. A value that cannot be null stays as it is. A value that is more
+		than a read of a variable gets a local first, so it runs once.
+	**/
+	public static function withDefaults(helper:RailsTemplateHelper, params:Array<TypedExpr>, pos:Position):Array<TypedExpr> {
+		var values = params.copy();
+		var optional = switch (TypeTools.follow(helper.field.type)) {
+			case TFun(args, _): [for (arg in args) arg.opt];
+			case _: [];
+		}
+		while (values.length < helper.args.length && optional[values.length] == true) {
+			values.push({expr: TConst(TNull), pos: pos, t: helper.args[values.length]?.t ?? helper.ret});
+		}
+		return [
+			for (index => value in values) {
+				var fallback = helper.defaults[index];
+				var argument = helper.args[index];
+				fallback == null
+			|| argument == null || fallback.expr.match(TConst(TNull)) ? value : withDefault(value, fallback, argument);
+			}
+		];
+	}
+
+	static function withDefault(value:TypedExpr, fallback:TypedExpr, argument:TVar):TypedExpr {
+		if (unwrapTypedExpr(value).expr.match(TConst(TNull))) {
+			return fallback;
+		}
+		if (!RailsViewNullability.canBeNull(value)) {
+			return value;
+		}
+		function choose(read:TypedExpr):TypedExpr {
+			var isNull = {expr: TBinop(OpEq, read, {expr: TConst(TNull), pos: value.pos, t: read.t}), pos: value.pos, t: Context.getType("Bool")};
+			return {expr: TIf(isNull, fallback, read), pos: value.pos, t: argument.t};
+		}
+		if (RailsViewNullability.isVariableRead(value)) {
+			return choose(value);
+		}
+		var local = localFor(argument);
+		return {
+			expr: TBlock([
+				{expr: TVar(local, value), pos: value.pos, t: Context.getType("Void")},
+				choose({expr: TLocal(local), pos: value.pos, t: argument.t})
+			]),
+			pos: value.pos,
+			t: argument.t
+		};
 	}
 
 	/**
@@ -125,7 +185,8 @@ class RailsViewHelperInlining {
 						}
 					}
 				case TCall({expr: TField(_, FStatic(owner, field))}, values) if (find(owner.get(), field.get()) != null):
-					inPlace = inPlace && runsInPlace(find(owner.get(), field.get()), values, find, inside);
+					var called = find(owner.get(), field.get());
+					inPlace = inPlace && runsInPlace(called, withDefaults(called, values, expr.pos), find, inside);
 					for (value in values) {
 						visit(value, false);
 					}
@@ -178,8 +239,11 @@ class RailsViewHelperInlining {
 		return switch (expr.expr) {
 			case TCall(callee, params) if (helperOf(callee, source) != null):
 				var helper = helperOf(callee, source);
-				var values = [for (param in params) inlined(param, source, active)];
-				source.check(helper, params.length, expr.pos) ? call(helper, values, expr, source, active) : expr;
+				var values = [
+					for (param in withDefaults(helper, params, expr.pos))
+						inlined(param, source, active)
+				];
+				source.check(helper, values.length, expr.pos) ? call(helper, values, expr, source, active) : expr;
 			// The helper as a function value: `names.map(label)`.
 			case TField(_, _) if (helperOf(expr, source) != null):
 				var helper = helperOf(expr, source);
@@ -258,10 +322,10 @@ class RailsViewHelperInlining {
 		}
 		var replacements:Map<Int, TypedExpr> = [];
 		var args:Array<{v:TVar, value:Null<TypedExpr>}> = [];
-		for (argument in helper.args) {
+		for (index => argument in helper.args) {
 			if (argument != null) {
 				var local = localFor(argument);
-				args.push({v: local, value: null});
+				args.push({v: local, value: helper.defaults[index]});
 				replacements.set(argument.id, {expr: TLocal(local), pos: expr.pos, t: argument.t});
 			}
 		}

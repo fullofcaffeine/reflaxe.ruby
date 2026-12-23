@@ -6,6 +6,7 @@ import reflaxe.output.DataAndFileInfo;
 import reflaxe.output.StringOrBytes;
 import reflaxe.ruby.ast.RubyAST.RubyFile;
 import reflaxe.ruby.ast.RubyASTPrinter;
+import reflaxe.ruby.compiler.RubyConstantScope;
 
 @:access(reflaxe.ruby.RubyCompiler)
 class RubyOutputIterator {
@@ -44,6 +45,7 @@ class RubyOutputIterator {
 
 	/** Prints one compiled file. Rails mode also calls this for a std type that it compiles late. **/
 	public static function print(context:CompilationContext, astData:DataAndFileInfo<RubyFile>):DataAndFileInfo<StringOrBytes> {
+		RubyConstantScope.leave();
 		context.setCurrentModule(moduleLabel(astData.baseType), astData.baseType == null ? null : astData.baseType.pos);
 		return astData.withOutput(StringOrBytes.fromString(RubyASTPrinter.printFile(astData.data)));
 	}

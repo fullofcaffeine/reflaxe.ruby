@@ -171,6 +171,30 @@ loader of default output puts the output directory first on `$LOAD_PATH` and
 (`-D reflaxe_ruby_namespace_root`) leaves the load path alone and keeps the
 same file names.
 
+A type in a package can have the path of a library file too: `net.Http` is
+written to `net/http.rb`. Ruby code can require that path, so it does not
+change in 1.x. For such a build the loader puts the output directory last on
+`$LOAD_PATH`, with a comment that names the file. `require "net/http"` then
+loads Ruby's library. To load the generated class by name, use the loader or
+`require_relative`. `RubyOutputLayout.RUBY_LIBRARY_FILES` lists the files of
+the standard library and the bundled gems. It does not list other gems.
+
+A Haxe type can hide a root constant from the code around it. In a class of
+package `app`, `Std` means `App::Std` when a type `app.Std` exists. A private
+type of a module and an inherited nested type hide names in the same way.
+`RubyConstantScope` finds such names from the types of the build and writes
+the reference as `::Std` (`::MyLib::Std` in a rooted output). Every other
+reference keeps its short form.
+
+### Ruby Methods That The Compiler Calls
+
+The compiler calls some `Kernel` methods without a receiver: `raise`, `puts`,
+`print`, `exit`, and the `require_relative` of a nested type in a class body.
+A Haxe member with such a name hides the Ruby method.
+`RubyKernelCallLowering` then writes `Kernel.raise(...)`. A local named
+`raise` hides only a `raise` without an argument, which becomes `raise()`. A
+std `__ruby__` template marks such a call as `{Kernel#raise}`.
+
 ## Static Initialization Order
 
 Haxe initializes the static variables of every class before `main`. A class
@@ -201,6 +225,12 @@ keeps the Haxe order in pure Ruby output:
   them, move into `def self.__hx_static_init`. The loader calls that method
   at the position of the class in the Haxe order. The method has a comment
   that gives the cause. All other classes keep plain class-level assignments.
+- **Rails output.** The generated initializer `railshx_haxe_std.rb` loads the
+  std files in the order of their paths, before the application code. The same
+  search for cycles runs on the std classes. Such a class, for example
+  `haxe.Unserializer`, gets `__hx_static_init`, and the initializer (and
+  `run.rb`) calls it after the last std file. Application classes load through
+  Zeitwerk, which finds their order itself.
 
 Entry files of pure Ruby output:
 

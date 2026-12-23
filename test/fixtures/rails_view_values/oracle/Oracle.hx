@@ -6,7 +6,8 @@ class Oracle {
 		Sys.println(haxe.Json.stringify({
 			values: object(values()),
 			helpers: object(helpers()),
-			state: object(state())
+			state: object(state()),
+			defaults: object(defaults())
 		}));
 	}
 
@@ -124,6 +125,55 @@ class Oracle {
 			out["condition"] = Std.string(count);
 		}
 		out["loop"] = [for (tag in ["a", "b", "c"]) tag + count++].join(" ");
+		return out;
+	}
+
+	static function defaults():Map<String, String> {
+		function label(n:Null<Int> = 5):String
+			return "L" + n;
+		function name(prefix:String, ?suffix:String, times:Int = 2):String
+			return prefix + (suffix == null ? "-" : suffix) + times;
+		function shout(text:String = "none", loud:Bool = true):String
+			return loud ? text.toUpperCase() : text;
+		function nested(n:Null<Int> = 3):String
+			return label(n) + label();
+		function twice(n:Null<Int> = 8):String
+			return n + "," + n;
+		function doubled(n:Int = 4):Int
+			return n * 2;
+		function tagged(kind:String = "x"):String
+			return "[" + kind + "]";
+		var size = 6;
+		var none:Null<Int> = null;
+		var some:Null<Int> = 2;
+		var title:String = null;
+		var counts:Array<Null<Int>> = [1, null, 4, null, 9];
+		var out:Map<String, String> = [];
+		out["null"] = label(null);
+		out["omitted"] = label();
+		out["null-local"] = label(none);
+		out["local"] = label(some);
+		out["literal"] = label(3);
+		out["int"] = label(size);
+		out["sum"] = label(size + 1);
+		out["first-only"] = name("a");
+		out["two"] = name("a", "b");
+		out["skipped"] = name("a", 9);
+		out["all"] = name("a", null, 9);
+		out["text"] = shout(title);
+		out["text-literal"] = shout("low", false);
+		out["value"] = counts.map(n -> label(n)).join(",");
+		out["closure"] = counts.map(n -> label(n)).join(",");
+		out["outside"] = label(counts[9]);
+		out["nested"] = nested(none);
+		out["branch"] = label(none);
+		out["doubled"] = Std.string(doubled(size));
+		out["doubled-omitted"] = Std.string(doubled());
+		out["once"] = twice(counts.pop());
+		out["once-null"] = twice(counts.pop());
+		out["once-after"] = Std.string(counts.length);
+		out["other-view"] = tagged(null);
+		out["other-view-omitted"] = tagged();
 		return out;
 	}
 

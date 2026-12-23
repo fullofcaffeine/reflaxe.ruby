@@ -412,7 +412,9 @@ With `reflaxe_ruby_namespace_root=MyLib`:
   (`require_relative "vendor/my_lib/hx_loader"`), or adds the directory to
   the load path itself. Without the define, the loader puts the directory
   first on `$LOAD_PATH`, so a generated `std.rb` or `report.rb` answers
-  `require "std"` or `require "report"` of the host.
+  `require "std"` or `require "report"` of the host. It puts the directory
+  last when a generated file has the path of a Ruby library file, such as
+  `net/http.rb` for a class `net.Http`.
 - Haxe names do not change. `Type.getClassName` still answers `"app.Report"`,
   and `Type.resolveClass("app.Report")` finds `MyLib::App::Report`.
   Ruby's own reflection shows the Ruby name: `Module#name` answers
@@ -494,7 +496,7 @@ Without the define, both outputs declare the same top-level constants:
   replaced Ruby class, so `Type.enumEq` no longer finds it equal to the same
   value made after.
 - Two of your own types with the same Haxe name are one Ruby class.
-- Both loaders put their directory first on `$LOAD_PATH`.
+- Both loaders put their directory on `$LOAD_PATH`, normally first.
 
 Two outputs with the same root are one namespace, as two outputs without a
 root are. The runtime check above then works the same way, below the root.

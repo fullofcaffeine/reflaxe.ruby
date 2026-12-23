@@ -11,7 +11,9 @@ import reflaxe.ruby.naming.RubyNaming;
 
 /**
 	Owns the receiver decision for the `Kernel` methods the compiler emits on
-	its own: `puts`, `print`, `exit`, and `raise`.
+	its own: `puts`, `print`, `exit`, `raise`, and the `require_relative` in a
+	class body. A Haxe function is `->(x) { ... }`, which is syntax, and the
+	Rails lowerings emit no other `Kernel` call.
 
 	Ruby resolves a receiverless call on `self` first. A Haxe class that declares
 	a member with one of those names therefore captures the compiler's bare
@@ -28,6 +30,7 @@ import reflaxe.ruby.naming.RubyNaming;
 **/
 class RubyKernelCallLowering {
 	static final KERNEL_NAMES = ["puts", "print", "exit", "raise"];
+	static inline final REQUIRE_RELATIVE = "require_relative";
 	static final RUBY_MIXIN_META = [":rubyInclude", ":rubyPrepend", ":rubyExtend"];
 
 	/**
@@ -36,10 +39,48 @@ class RubyKernelCallLowering {
 		Most classes that Reflaxe visits emit no `Kernel` call, and Rails mode
 		drops most of them, but the answer reads every member of the class and
 		of its superclasses.
+
+		With `declaredOnly` the answer has only the names that a Haxe
+		declaration lists. The lowerings that emitted a bare `raise` in Rails
+		classes use it: such a class always has an extern superclass, and its
+		output must stay the same when no member is named `raise`.
 	**/
-	public static function shadowedNamesOnUse(classType:ClassType):() -> Array<String> {
+	public static function shadowedNamesOnUse(classType:ClassType):(?declaredOnly:Bool) -> Array<String> {
 		var names:Null<Array<String>> = null;
-		return () -> names ?? (names = shadowedNames(classType));
+		return (?declaredOnly) -> declaredOnly == true ? declaredNames(classType) : names ?? (names = shadowedNames(classType));
+	}
+
+	/** The `Kernel` names that `classType` or a superclass declares in Haxe, an extern superclass included. **/
+	static function declaredNames(classType:ClassType):Array<String> {
+		var declared:Array<String> = [];
+		var current:Null<ClassType> = classType;
+		while (current != null) {
+			for (field in current.fields.get().concat(current.statics.get())) {
+				var name = rubyMemberName(field);
+				if (name == REQUIRE_RELATIVE || KERNEL_NAMES.contains(name)) {
+					declared.push(name);
+				}
+			}
+			current = current.superClass == null ? null : current.superClass.t.get();
+		}
+		return declared;
+	}
+
+	/** The `require_relative` line of `path` for the body of `classType`, where an inherited class method can have that name. **/
+	public static function requireInClassBody(classType:ClassType, path:String):RubyStatement {
+		return declaredNames(classType).contains(REQUIRE_RELATIVE) ? RubyExprStatement(RubyCall(RubyConstantPath("Kernel"), REQUIRE_RELATIVE,
+			[RubyString(path)])) : RubyRequireDecl(RubyRequireRelativePath, path);
+	}
+
+	/**
+		Writes each `{Kernel#name}` of a std `__ruby__` template as `name`, or as
+		`Kernel.name` when the class that the inline function is written into
+		declares that name. The marker is not valid Ruby, so it cannot be a part
+		of a template that an application wrote.
+	**/
+	public static function template(code:String, declared:() -> Array<String>):String {
+		return code.indexOf("{Kernel#") == -1 ? code : ~/{Kernel#(\w+)}/g.map(code,
+			marker -> (declared().contains(marker.matched(1)) ? "Kernel." : "") + marker.matched(1));
 	}
 
 	/**
@@ -134,21 +175,26 @@ class RubyKernelCallLowering {
 		the enclosing class shadows `raise`. A bare re-raise becomes
 		`Kernel.raise()`, which also re-raises `$!`. Lambdas and blocks keep the
 		enclosing `self`, so the rewrite descends into them.
+
+		With a Haxe local named `raise` (`localRaise`), Ruby reads a bare `raise`
+		as that local, and the exception of an unmatched `catch` is lost. The
+		empty parentheses of `raise()` make it a call again.
 	**/
-	public static function qualifyRaise(expr:RubyExpr, shadowed:Array<String>):RubyExpr {
-		return shadowed.indexOf("raise") == -1 ? expr : mapRaise(expr);
+	public static function qualifyRaise(expr:RubyExpr, shadowed:Array<String>, localRaise:Bool):RubyExpr {
+		return shadowed.contains("raise") ? mapRaise(expr, RubyConstantPath("Kernel"), true) : localRaise ? mapRaise(expr, null, false) : expr;
 	}
 
-	static function mapRaise(expr:RubyExpr):RubyExpr {
-		var mapped = RubyASTChildren.mapExprImmediate(expr, mapRaise, (statement, _) -> mapRaiseStatement(statement));
+	static function mapRaise(expr:RubyExpr, receiver:Null<RubyExpr>, all:Bool):RubyExpr {
+		var mapped = RubyASTChildren.mapExprImmediate(expr, child -> mapRaise(child, receiver, all),
+			(statement, _) -> mapRaiseStatement(statement, receiver, all));
 		return switch (mapped) {
-			case RubyRaise(exception): RubyCall(RubyConstantPath("Kernel"), "raise", exception == null ? [] : [exception]);
+			case RubyRaise(exception) if (all || exception == null): RubyCall(receiver, "raise", exception == null ? [] : [exception]);
 			case _: mapped;
 		}
 	}
 
-	static function mapRaiseStatement(statement:RubyStatement):RubyStatement {
-		return RubyASTChildren.mapStatementImmediate(statement, mapRaise, (child, _) -> mapRaiseStatement(child));
+	static function mapRaiseStatement(statement:RubyStatement, receiver:Null<RubyExpr>, all:Bool):RubyStatement {
+		return RubyASTChildren.mapStatementImmediate(statement, child -> mapRaise(child, receiver, all), (child, _) -> mapRaiseStatement(child, receiver, all));
 	}
 
 	static function hasRubyMixin(classType:ClassType):Bool {

@@ -191,6 +191,11 @@ class RubyLocalNames {
 		return result;
 	}
 
+	/** True when a local that is visible now has the Ruby name `name`. **/
+	public static function hasLocal(scope:Null<LocalNameScope>, name:String):Bool {
+		return scope != null && !plainAvailable(scope, name);
+	}
+
 	/** Whether a block parameter or block local may take the plain name `base`: no local has it, or only one of an ended block. **/
 	static function plainAvailable(scope:LocalNameScope, base:String):Bool {
 		var ended = scope.endedBlockNames;
