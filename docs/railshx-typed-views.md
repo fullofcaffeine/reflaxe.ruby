@@ -52,7 +52,7 @@ fails during Haxe compilation.
 | Partials and components | Typed locals objects and `Component<TLocals>` contracts catch missing or wrongly typed composition inputs and invalid slot names. `Component.of(ViewClass, slot)` reads the locals type from the view; see [Locals Checks](railshx-components-guide.md#locals-checks). |
 | Routes and model/form fields | Generated route helpers and model field refs replace many repeated strings and catch supported rename or schema drift. |
 | Form scope | Inside `<form_with scope=${Model.railsParamKey}>`, a field tag rejects a field or attachment ref of another model. See [Form Fields Belong To The Form Scope](#form-fields-belong-to-the-form-scope). |
-| Script, URL, and CSS sinks | A `String` expression is rejected in `<script>`/`<style>` bodies, `javascript_tag` content, `on*` handlers, URL positions such as `href` or `<link_to url=...>`, script and asset-helper sources, and `style`, `srcdoc`, and `srcset` attributes. Literals, route helpers, `SafeUrl`, `TrustedScript`, `SafeCss`, and `SafeSrcset` are accepted where they apply. |
+| Script, URL, and CSS sinks | A URL must also fix its host; see [The Host Of A URL](#the-host-of-a-url). A `String` expression is rejected in `<script>`/`<style>` bodies, `javascript_tag` content, `on*` handlers, URL positions such as `href` or `<link_to url=...>`, script and asset-helper sources, and `style`, `srcdoc`, and `srcset` attributes. Literals, route helpers, `SafeUrl`, `TrustedScript`, `SafeCss`, and `SafeSrcset` are accepted where they apply. |
 | Existing ERB | `Template.existing(...)` and `Component.existing(...)` check discoverable Rails-owned files while keeping their Haxe locals boundary typed. |
 
 The compiler then emits recognizable Rails constructs such as `render partial:`,
@@ -357,18 +357,70 @@ The text `# locals: (...)` is a compile error everywhere in a view. Rails reads
 it as a strict-locals comment in every place of a template, and runs the part in
 the parentheses. Write `#locals: (...)` or `&#35; locals: (...)`.
 
-A literal prefix must also fix the origin. `"/" + locals.next` is rejected for
-a `String` value, because `/evil.example` would make the URL
-`//evil.example`, a link to another host. The same applies to
-`"//cdn.example" + value` and to `Routes.rootPath() + value`. Keep a literal
-path segment before the value (`"/todos/" + locals.slug`), pass the value to a
-route helper, or use `SafeUrl.checked(...)` when a link to another host is
-intended. A number after `"/"` is accepted.
-
 `SafeUrl.checked(value)` adds a runtime scheme allow-list and renders `"#"` for
 anything else, such as a `javascript:` URL. `SafeUrl.unchecked(value)` and
 `TrustedScript.unchecked(value)` are the named escape hatches; the compiler
 erases them.
+
+### The Host Of A URL
+
+The source of a view must also fix the host of a URL. The compiler reads a
+concatenation from left to right, and the text before the first `String` value
+must end the host:
+
+```haxe
+// Rejected: "/evil.example" makes the URL "//evil.example", another host.
+<a href=${"/" + locals.next}>Next</a>
+
+// RHX2041: ".evil.example" makes the host "example.com.evil.example".
+<a href=${"https://example.com" + locals.path}>Docs</a>
+// RHX2041: rootPath() returns "/", so the URL is "//notes/..." on the host "notes".
+<a href=${Routes.rootPath() + "/notes/" + locals.slug}>Note</a>
+
+// Accepted.
+<a href=${"/todos/" + locals.slug}>Todo</a>
+<a href=${"https://example.com/" + locals.path}>Docs</a>
+<a href=${"https://example.com" + Routes.todosPath()}>Todos</a>
+<a href=${Routes.rootPath() + "notes/" + locals.slug}>Note</a>
+<a href=${Routes.todosPath() + "/" + locals.slug}>Todo</a>
+<a href=${(locals.archived ? "/archive/" : "/todos/") + locals.slug}>Todo</a>
+```
+
+A number after `"/"` or as a port is accepted. When a link to another host is
+intended, use `SafeUrl.checked(...)` on the whole URL.
+
+`Routes.todosPath() + "/" + value` needs the path of the route.
+`bundle exec rake hxruby:gen:routes` records it in `Routes.hx`. In a `Routes.hx`
+of an earlier release the path is missing, and the compiler rejects the value,
+because the helper could return `/`. Run the task again.
+
+Some URLs load content into the page: a stylesheet `<link>`, `<iframe>`,
+`<frame>`, `<object>`, `<embed>`, `<base>`, `<turbo_frame>`, and
+`<turbo-stream-source>`. `SafeUrl.checked(...)` accepts every host. In a
+stylesheet, `<base>`, or a Turbo element that URL can change your page, so the
+compiler rejects it. A frame or an embedded document cannot change your page, so
+the compiler gives the warning `RHX2041`:
+
+```haxe
+// Rejected: a user could select the stylesheet.
+<link rel="stylesheet" href=${SafeUrl.checked(locals.themeUrl)} />
+// RHX2041: a user could select the page in the frame.
+<iframe src=${SafeUrl.checked(locals.videoUrl)}></iframe>
+
+// Accepted.
+<link rel="stylesheet" href=${"/themes/" + locals.themeName + ".css"} />
+<iframe src=${"https://player.example/embed/" + locals.videoId}></iframe>
+// The host was reviewed, for example against a list. The scheme check stays.
+<iframe src=${SafeUrl.unchecked(SafeUrl.checked(locals.videoUrl))}></iframe>
+```
+
+The target of `<meta http-equiv="refresh">` follows the link rule:
+`"0;url=" + Routes.todosPath()` or `"0;url=" + SafeUrl.checked(locals.next)`.
+A plain `String` there is the warning `RHX2041`.
+
+`-D reflaxe_ruby_strict_url_origins` makes each `RHX2041` warning an error.
+
+### Styles, Documents, And Asset Sources
 
 The same rule covers a `style` attribute, `srcdoc`, `srcset`, and the sources
 of script and asset helpers:

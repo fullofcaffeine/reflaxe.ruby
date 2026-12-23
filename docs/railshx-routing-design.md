@@ -252,27 +252,39 @@ import rails.routing.RouteParam;
 @:native("self")
 extern class Routes {
 	@:native("root_path")
+	@:railsRoutePath("/")
 	public static function rootPath():String;
 
 	@:native("todos_path")
+	@:railsRoutePath("/todos")
 	public static function todosPath():String;
 
 	@:native("todo_path")
+	@:railsRoutePath("/todos/:slug")
 	public static function todoPath(slug:RouteParam):String;
 
 	@:native("completed_todos_path")
+	@:railsRoutePath("/todos/completed")
 	public static function completedTodosPath():String;
 
 	@:native("complete_todo_path")
+	@:railsRoutePath("/todos/:slug/complete")
 	public static function completeTodoPath(slug:RouteParam):String;
 
 	@:native("admin_users_path")
+	@:railsRoutePath("/admin/users")
 	public static function adminUsersPath():String;
 
 	@:native("health_path")
+	@:railsRoutePath("/up")
 	public static function healthPath():String;
 }
 ```
+
+`@:railsRoutePath` records the path pattern of the route. The HHX URL check
+uses it: a value after `Routes.todosPath() + "/"` is safe, and the same value
+after `Routes.rootPath() + "/"` is not. A `Routes.hx` without the metadata still
+compiles.
 
 First-slice behavior should keep the existing safe route-param rule: required
 segments become required `RouteParam` arguments; optional segments are not

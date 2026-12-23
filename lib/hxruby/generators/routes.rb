@@ -95,7 +95,7 @@ module HXRuby
           next if seen[prefix]
 
           seen[prefix] = true
-          helpers << { prefix: prefix, params: route_params(uri) }
+          helpers << { prefix: prefix, params: route_params(uri), path: route_path(uri) }
         end
 
         helpers
@@ -147,6 +147,15 @@ module HXRuby
         params.uniq
       end
 
+      # The path pattern of the route without its format suffix, for
+      # `@:railsRoutePath`. The compiler reads it to decide whether a helper can
+      # return exactly "/". Nil when the pattern has a character that the Haxe
+      # string would have to escape; the compiler then makes no assumption.
+      def route_path(uri)
+        path = uri.sub(/\(\.:format\)\z/, "")
+        path if path.match?(%r{\A/[\w\-.~/:*()%+@!,;=&]*\z})
+      end
+
       def render_routes(helpers)
         lines = [
           "package #{@package_name};",
@@ -165,8 +174,8 @@ module HXRuby
         ]
 
         helpers.each do |helper|
-          append_helper(lines, "#{helper.fetch(:prefix)}_path", helper.fetch(:params))
-          append_helper(lines, "#{helper.fetch(:prefix)}_url", helper.fetch(:params))
+          append_helper(lines, "#{helper.fetch(:prefix)}_path", helper)
+          append_helper(lines, "#{helper.fetch(:prefix)}_url", helper)
         end
 
         lines.pop if lines.last == ""
@@ -176,9 +185,10 @@ module HXRuby
         lines.join("\n")
       end
 
-      def append_helper(lines, ruby_name, params)
+      def append_helper(lines, ruby_name, helper)
         lines << "\t@:native(\"#{ruby_name}\")"
-        lines << "\tpublic static function #{Common.haxe_method_name(ruby_name)}(#{params.map { |param| param_arg(param) }.join(", ")}):String;"
+        lines << "\t@:railsRoutePath(\"#{helper.fetch(:path)}\")" if helper.fetch(:path)
+        lines << "\tpublic static function #{Common.haxe_method_name(ruby_name)}(#{helper.fetch(:params).map { |param| param_arg(param) }.join(", ")}):String;"
         lines << ""
       end
 

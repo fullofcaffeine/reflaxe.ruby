@@ -15,6 +15,10 @@ import haxe.macro.Expr;
 	literal prefix that a value can turn into `//host`, such as `"/" + value`,
 	is not accepted directly either.
 
+	A URL that loads page content (a stylesheet, `<base>`, a Turbo frame) must
+	name its host in the source, so `checked` is not accepted there. In a frame
+	or an embedded document it is a warning.
+
 	There is no implicit conversion from `String`. Both constructors are macros
 	that expand in place to one compiler-erased carrier call typed as `SafeUrl`
 	(an inline function would wrap the value in a temporary block that ERB
@@ -26,6 +30,7 @@ abstract SafeUrl(String) to String {
 		Runtime scheme allow-list. The generated Ruby keeps `value` when it is an
 		`http:`, `https:`, `mailto:`, or `tel:` URL, an absolute path (`/...`), a
 		fragment (`#...`), or a query (`?...`), and renders `"#"` otherwise.
+		The value can still name any host.
 	**/
 	public static macro function checked(value:ExprOf<String>):Expr {
 		return macro @:pos(value.pos) rails.action_view.TrustedValueFragments.allowListedUrl($value);
