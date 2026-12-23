@@ -259,16 +259,16 @@ require "test_helper"
 
 class TodoTest < ActiveSupport::TestCase
   test "incomplete returns incomplete todos" do
-    user = Models::User.create!(name: "owner")
-    Models::Todo.create!(title: "ship ruby", is_completed: false, user: user)
-    Models::Todo.create!(title: "done", is_completed: true, user: user)
+    user = User.create!(name: "owner")
+    Todo.create!(title: "ship ruby", is_completed: false, user: user)
+    Todo.create!(title: "done", is_completed: true, user: user)
 
-    assert_equal ["ship ruby"], Models::Todo.incomplete.pluck(:title)
+    assert_equal ["ship ruby"], Todo.incomplete.pluck(:title)
   end
 
   test "validates required title" do
-    user = Models::User.create!(name: "owner")
-    todo = Models::Todo.new(user: user, notes: "missing title", is_completed: false)
+    user = User.create!(name: "owner")
+    todo = Todo.new(user: user, notes: "missing title", is_completed: false)
 
     assert_not todo.valid?
     assert_includes todo.errors[:title], "can't be blank"
@@ -426,9 +426,9 @@ Possible generated Minitest:
 ```ruby
 class TodosControllerTest < ActionDispatch::IntegrationTest
   test "create permits typed params and redirects" do
-    user = Models::User.create!(name: "owner")
+    user = User.create!(name: "owner")
 
-    assert_difference "Models::Todo.count", 1 do
+    assert_difference "Todo.count", 1 do
       post "/todos", params: {
         todo: {
           title: "from params",
@@ -440,7 +440,7 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to "/todos"
-    todo = Models::Todo.order(id: :asc).last
+    todo = Todo.order(id: :asc).last
     assert_equal "from params", todo.title
     assert_not todo.is_completed
   end

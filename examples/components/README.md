@@ -16,10 +16,11 @@ A component call that omits or misspells a local.
 
 In a plain Rails app, `render partial:` with a missing local raises when the
 partial renders.
-(This is general Rails knowledge. This repository does not test it.)
+(`npm run test:plain-rails-claims` checks this.)
 
 Try it: in `ComponentShellView`, delete the `title:` line. The compile fails:
 
+<!-- error: component-local-missing -->
 ```text
 [RHX2009] Component.of(ComponentCardView) locals do not match the
 Component<TLocals> contract. Missing: title. Pass exactly the locals that the

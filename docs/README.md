@@ -38,6 +38,9 @@ design records.
 - [Machine-Readable Diagnostics And Codes](diagnostic-codes.md): the
   `FORMAT=json` document of `hxruby:check`, its JSON Schema, and the stable
   `RHX` codes.
+- [Diagnostic Examples](diagnostic-examples.md): one mistake, its compiler
+  message, and the correct code, for each code that one compile can show and
+  for common Haxe type errors. The page is generated from real compiles.
 - [Packages And Installation](packages-and-installation.md): verified release
   ZIP/gem consumption, Haxelib and Ruby package contracts, and client/DeviseHx
   packaging boundaries.

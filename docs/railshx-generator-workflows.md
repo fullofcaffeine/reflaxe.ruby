@@ -329,6 +329,7 @@ The compiler replays the foreign keys of all `@:railsMigration` classes in
 timestamp order and reports such a rebuild as warning `RHX2014`, at the
 operation that rebuilds the table:
 
+<!-- error: sqlite-cascade-todoapp -->
 ```text
 [RHX2014] @:railsMigration ChangeNull rebuilds table "users" on SQLite when it runs and when it is rolled back, and the foreign key todos.user_id (ON DELETE CASCADE, added by migrations.UpdateTodos) deletes every row of todos. ...
 ```

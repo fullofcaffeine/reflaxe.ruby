@@ -104,6 +104,17 @@ class DiagnosticHintsTest < Minitest::Test
     assert_equal("src_haxe/A.hx:15: `titel` is not a model column. Use the camelCase name of a field that the model declares.", hint)
   end
 
+  def test_unknown_column_in_a_query_on_a_relation
+    hint = only_hint(<<~OUTPUT)
+      src_haxe/A.hx:15: characters 11-40 : Could not find a suitable overload, reasons follow
+      src_haxe/A.hx:15: characters 11-40 : Overload resolution failed for (criteria : rails.active_record.Relation.TCriteria) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+      src_haxe/A.hx:15: characters 28-33 : { titel : String } has extra field titel
+      src_haxe/A.hx:15: characters 28-33 : ... For function argument 'criteria'
+    OUTPUT
+
+    assert_equal("src_haxe/A.hx:15: `titel` is not a model column. Use the camelCase name of a field that the model declares.", hint)
+  end
+
   def test_extra_field_of_a_plain_haxe_call_gets_no_hint
     assert_empty(hints(<<~OUTPUT))
       src_haxe/A.hx:15: characters 23-28 : { titel : String } has extra field titel

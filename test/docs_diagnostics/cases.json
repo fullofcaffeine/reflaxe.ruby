@@ -1,0 +1,2239 @@
+{
+  "slots": {
+    "markup": {
+      "base": "test/docs_diagnostics/app",
+      "file": "views/SnippetView.hx",
+      "replace": "<p>snippet</p>"
+    },
+    "view": {
+      "base": "test/docs_diagnostics/app",
+      "file": "views/SnippetView.hx",
+      "replace": "return <div><p>snippet</p></div>;",
+      "separate": true
+    },
+    "action": {
+      "base": "test/docs_diagnostics/app",
+      "file": "controllers/SnippetController.hx",
+      "replace": "\t\tsnippet();\n"
+    },
+    "query": {
+      "base": "examples/active_record_model",
+      "file": "Main.hx",
+      "replace": "\t\tvar found = Todo.includes(Todo.associations.user)\n"
+    }
+  },
+  "cases": [
+    {
+      "id": "where-column-typo",
+      "title": "`where` names a column that the model does not have.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX3006",
+      "show": "has extra field",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "user.todos.where({isCompleted: true})",
+          "with": "user.todos.where({isCompletd: true})"
+        }
+      ]
+    },
+    {
+      "id": "where-value-type",
+      "title": "`where` gets a value of another type.",
+      "base": "examples/todoapp_rails/src",
+      "show": "should be Null<Bool>",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "user.todos.where({isCompleted: true})",
+          "with": "user.todos.where({isCompleted: \"yes\"})"
+        }
+      ]
+    },
+    {
+      "id": "order-other-model",
+      "title": "`order` gets a field of another model.",
+      "base": "examples/todoapp_rails/src",
+      "show": "should be models.Todo",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": ".order(Todo.f.title.asc())",
+          "with": ".order(User.f.name.asc())"
+        }
+      ]
+    },
+    {
+      "id": "permit-other-model",
+      "title": "The permit list has a field of another model.",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "[Todo.f.title, Todo.f.notes]",
+          "with": "[Todo.f.title, User.f.name]"
+        }
+      ]
+    },
+    {
+      "id": "permit-other-model-email",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/controllers/TodosController.hx",
+          "text": "requirePermit field refs must belong to the same model as the typed params root"
+        }
+      ],
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "[Todo.f.title, Todo.f.notes]",
+          "with": "[Todo.f.title, User.f.email]"
+        }
+      ]
+    },
+    {
+      "id": "permit-other-model-pretty",
+      "base": "examples/todoapp_rails/src",
+      "defines": [
+        "message.reporting=pretty"
+      ],
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "[Todo.f.title, Todo.f.notes]",
+          "with": "[Todo.f.title, User.f.name]"
+        }
+      ]
+    },
+    {
+      "id": "permit-field-typo",
+      "title": "The permit list has a field that the model does not have.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX3007",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "[Todo.f.title, Todo.f.notes]",
+          "with": "[Todo.f.titel, Todo.f.notes]"
+        }
+      ]
+    },
+    {
+      "id": "where-unknown-attribute",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/controllers/TodosController.hx",
+          "text": "`user.todos.where({isDone: true})` fails the compile",
+          "prints": "{ isDone : Bool } has extra field isDone"
+        }
+      ],
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "user.todos.where({isCompleted: true})",
+          "with": "user.todos.where({isDone: true})"
+        }
+      ]
+    },
+    {
+      "id": "form-field-typo",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "<text_field name=${Todo.f.title} ",
+          "with": "<text_field name=${Todo.f.titel} "
+        }
+      ]
+    },
+    {
+      "id": "form-field-other-model",
+      "title": "A form for one model has a field of another model.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/views/TodoFormView.hx",
+          "text": "Rails form field refs must belong to the same model as the typed <form_with> scope"
+        }
+      ],
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "<text_area name=${Todo.f.notes} ",
+          "with": "<text_area name=${User.f.email} "
+        },
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "import models.Todo;",
+          "with": "import models.Todo;\nimport models.User;"
+        }
+      ]
+    },
+    {
+      "id": "template-local-typo",
+      "title": "A view reads a local that its locals type does not declare.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX3008",
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "${locals.currentUserName}",
+          "with": "${locals.currentUserNam}"
+        }
+      ]
+    },
+    {
+      "id": "closing-tag",
+      "title": "A closing tag does not match.",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "${locals.currentUserName}.</p>",
+          "with": "${locals.currentUserName}.</div>"
+        }
+      ]
+    },
+    {
+      "id": "partial-local-missing",
+      "title": "A partial does not get a required local.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX3004",
+      "edits": [
+        {
+          "file": "views/TodoIndexView.hx",
+          "replace": "${Template.of(TodoListView)} locals=${{todos: locals.todos}}",
+          "with": "${Template.of(TodoListView)} locals=${{items: locals.todos}}"
+        }
+      ]
+    },
+    {
+      "id": "render-local-missing",
+      "title": "A render does not pass a required local.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2009",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/controllers/TodosController.hx",
+          "text": "renderTemplate locals do not match the Template<TLocals> contract"
+        }
+      ],
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "\t\t\ttodoCount: todos.length,\n",
+          "with": ""
+        }
+      ]
+    },
+    {
+      "id": "route-action-missing",
+      "title": "A route names an action that the controller does not have.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2011",
+      "edits": [
+        {
+          "file": "routes/AppRoutes.hx",
+          "replace": "patch(\"complete\", to(TodosController, complete));",
+          "with": "patch(\"complete\", to(TodosController, completeAll));"
+        }
+      ]
+    },
+    {
+      "id": "route-action-typo",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/routes/AppRoutes.hx",
+          "text": "to references missing controller action \"completd\""
+        }
+      ],
+      "edits": [
+        {
+          "file": "routes/AppRoutes.hx",
+          "replace": "get(\"completed\", to(TodosController, completed));",
+          "with": "get(\"completed\", to(TodosController, completd));"
+        }
+      ]
+    },
+    {
+      "id": "resources-only-missing",
+      "title": "`only:` names an action that the controller does not have.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2011",
+      "edits": [
+        {
+          "file": "routes/AppRoutes.hx",
+          "replace": "resources(Todo, TodosController, {only: [index, create]}",
+          "with": "resources(Todo, TodosController, {only: [index, destroy]}"
+        }
+      ]
+    },
+    {
+      "id": "route-helper-missing",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "redirectToLocation(Routes.todosPath(), {status: Status.seeOther});\n\t}\n\n\tpublic function optionalReport",
+          "with": "redirectToLocation(Routes.missingPath(), {status: Status.seeOther});\n\t}\n\n\tpublic function optionalReport"
+        }
+      ]
+    },
+    {
+      "id": "route-helper-id",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "redirectToLocation(Routes.todosPath(), {status: Status.seeOther});\n\t}\n\n\tpublic function optionalReport",
+          "with": "redirectToLocation(Routes.completeTodoPath(), {status: Status.seeOther});\n\t}\n\n\tpublic function optionalReport"
+        }
+      ]
+    },
+    {
+      "id": "before-action-missing",
+      "title": "`beforeAction` names a method that the controller does not have.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2010",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "beforeAction(UserAuth.authenticate);",
+          "with": "beforeAction(UserAuth.authenticate);\n\t\tbeforeAction(loadTodoo, {});"
+        }
+      ]
+    },
+    {
+      "id": "status-typo",
+      "title": "A status name has a typo.",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "status: Status.notFound",
+          "with": "status: Status.notFund"
+        }
+      ]
+    },
+    {
+      "id": "index-column-missing",
+      "title": "A migration adds an index on a column that the table does not have.",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "migrations/UpdateTodos.hx",
+          "replace": "AddIndex(\"todos\", \"priority\", {unique: false, name: \"index_todos_on_priority\"})",
+          "with": "AddIndex(\"todos\", \"missing_title\", {unique: false, name: \"index_todos_on_priority\"})"
+        }
+      ]
+    },
+    {
+      "id": "foreign-key-order",
+      "title": "A foreign key names a table that a later migration creates.",
+      "base": "test/docs_diagnostics/app",
+      "main": "ForeignKeyMain",
+      "files": {
+        "ForeignKeyMain.hx": [
+          "import migrations.BadCreateTodosFirst;",
+          "import migrations.BadCreateUsersLater;",
+          "",
+          "class ForeignKeyMain {",
+          "\tstatic function main():Void {}",
+          "}"
+        ],
+        "migrations/BadCreateTodosFirst.hx": [
+          "package migrations;",
+          "",
+          "import rails.migration.Migration;",
+          "",
+          "@:railsMigration({timestamp: \"20260101000007\", className: \"BadCreateTodosFirst\", models: [\"models.Todo\"]})",
+          "class BadCreateTodosFirst extends Migration {}"
+        ],
+        "migrations/BadCreateUsersLater.hx": [
+          "package migrations;",
+          "",
+          "import rails.migration.Migration;",
+          "",
+          "@:railsMigration({timestamp: \"20260101000008\", className: \"BadCreateUsersLater\", models: [\"models.User\"]})",
+          "class BadCreateUsersLater extends Migration {}"
+        ]
+      },
+      "fix": "give the migration that creates `users` the earlier timestamp."
+    },
+    {
+      "id": "request-params-field",
+      "title": "A request test posts a field that the model does not have.",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "test_haxe/controllers/TodosHaxeRequestTest.hx",
+          "replace": "title: \"from haxe request\",",
+          "with": "missing: \"from haxe request\","
+        }
+      ]
+    },
+    {
+      "id": "model-inverse-typo",
+      "title": "An association option names an association that the other model does not have.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/models/Todo.hx",
+          "text": "@:belongsTo option inverseOf on Todo.user names \"todoz\", but User has no association with that name. Did you mean \"todos\"?"
+        }
+      ],
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "@:belongsTo({optional: false, foreignKey: \"userId\", inverseOf: \"todos\"})",
+          "with": "@:belongsTo({optional: false, foreignKey: \"userId\", inverseOf: \"todoz\"})"
+        }
+      ]
+    },
+    {
+      "id": "column-renamed-model",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/models/Todo.hx",
+          "text": "@:validates target title must match a @:railsColumn field"
+        }
+      ],
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "\tpublic var title:String;",
+          "with": "\tpublic var name:String;"
+        }
+      ]
+    },
+    {
+      "id": "column-renamed-fields",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "\tpublic var title:String;",
+          "with": "\tpublic var name:String;"
+        },
+        {
+          "file": "models/Todo.hx",
+          "replace": "\tpublic var titleValidation",
+          "with": "\tpublic var nameValidation"
+        },
+        {
+          "file": "models/Todo.hx",
+          "replace": "if (title != null) {\n\t\t\ttitle = StringTools.trim(title);",
+          "with": "if (name != null) {\n\t\t\tname = StringTools.trim(name);"
+        }
+      ]
+    },
+    {
+      "id": "chat-local-name",
+      "title": "A function that makes locals returns a wrong field name.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/shared/ChatRoomContract.hx",
+          "text": "Object requires field message"
+        }
+      ],
+      "edits": [
+        {
+          "file": "shared/ChatRoomContract.hx",
+          "replace": "return {message: message};",
+          "with": "return {msg: message};"
+        }
+      ]
+    },
+    {
+      "id": "dom-target-literal",
+      "title": "A view does not have the element id that its Turbo Streams use.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/views/ChatPanelView.hx",
+          "text": "@:railsDomTargets could not find static id=\"railshx-chat-list\""
+        }
+      ],
+      "edits": [
+        {
+          "file": "views/ChatPanelView.hx",
+          "replace": "<ul id=${TodoHooks.chatListId} ",
+          "with": "<ul id=\"railshx-chat-lst\" "
+        }
+      ]
+    },
+    {
+      "id": "current-user-without-filter",
+      "title": "An action reads the signed-in user, but no filter signs the user in.",
+      "base": "examples/todoapp_rails/src",
+      "defines": [
+        "railshx_strict_required_filters"
+      ],
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/app/auth/UserAuth.hx",
+          "text": "Controller action \"createGuest\" calls a value requiring filter"
+        }
+      ],
+      "edits": [
+        {
+          "file": "controllers/SessionsController.hx",
+          "replace": "\t\tvar guest:Null<User> =",
+          "with": "\t\tUserAuth.currentRequired(this);\n\t\tvar guest:Null<User> ="
+        }
+      ]
+    },
+    {
+      "id": "migration-table-typo",
+      "title": "A migration names a table that does not exist.",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "migrations/UpdateUsers.hx",
+          "replace": "AddColumn(\"users\", \"email\"",
+          "with": "AddColumn(\"userz\", \"email\""
+        }
+      ]
+    },
+    {
+      "id": "association-field-typo",
+      "title": "A view reads a column through an association, with a typo.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX3007",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/views/ChatMessageView.hx",
+          "text": "models.User has no field nmae"
+        }
+      ],
+      "edits": [
+        {
+          "file": "views/ChatMessageView.hx",
+          "replace": "<strong>${locals.message.user.name}</strong>",
+          "with": "<strong>${locals.message.user.nmae}</strong>"
+        }
+      ]
+    },
+    {
+      "id": "enum-value-unknown",
+      "title": "A comparison names an enum value that does not exist.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/models/User.hx",
+          "text": "Abstract<models.Role> has no field Owner"
+        }
+      ],
+      "edits": [
+        {
+          "file": "models/User.hx",
+          "replace": "return role == Admin;",
+          "with": "return role == Role.Owner;"
+        }
+      ]
+    },
+    {
+      "id": "enum-value-added",
+      "title": "A new enum value has no case in a `switch`.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/models/Role.hx",
+          "text": "Unmatched patterns: Owner"
+        }
+      ],
+      "edits": [
+        {
+          "file": "models/Role.hx",
+          "replace": "\tvar Guest = \"guest\";",
+          "with": "\tvar Guest = \"guest\";\n\tvar Owner = \"owner\";"
+        }
+      ]
+    },
+    {
+      "id": "include-other-model",
+      "title": "`includes` gets an association of another model.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/models/ChatMessage.hx",
+          "text": "`includes(User.a.todos)` fails the compile, because that association belongs to another model",
+          "prints": "models.User should be models.ChatMessage"
+        }
+      ],
+      "edits": [
+        {
+          "file": "models/ChatMessage.hx",
+          "replace": "return ChatMessage.includes(ChatMessage.a.user)",
+          "with": "return ChatMessage.includes(User.a.todos)"
+        }
+      ]
+    },
+    {
+      "id": "hook-kind",
+      "title": "A DOM id is used where a CSS class is expected.",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "render({plain: \"Todo not found\"",
+          "with": "render({plain: TodoHooks.classSelector(TodoHooks.todoListId)"
+        }
+      ]
+    },
+    {
+      "id": "hook-typo",
+      "title": "A view uses a CSS hook that does not exist.",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "class=${TodoHooks.formClass}",
+          "with": "class=${TodoHooks.nopeClass}"
+        }
+      ]
+    },
+    {
+      "id": "puts-typo",
+      "title": "A function name has a typo.",
+      "base": "examples/hello_world",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/hello_world/Main.hx",
+          "text": "Unknown identifier : putz"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\t\tputs(",
+          "with": "\t\tputz("
+        }
+      ]
+    },
+    {
+      "id": "enum-payload-type",
+      "title": "An enum constructor gets a value of another type.",
+      "base": "examples/enum_adt",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/enum_adt/Main.hx",
+          "text": "String should be Int"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "[Some(41),",
+          "with": "[Some(\"41\"),"
+        }
+      ]
+    },
+    {
+      "id": "switch-none",
+      "title": "A `switch` does not handle every enum constructor.",
+      "base": "examples/enum_adt",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/enum_adt/Main.hx",
+          "text": "Unmatched patterns: None"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\t\t\tcase None: \"none\";\n",
+          "with": ""
+        }
+      ]
+    },
+    {
+      "id": "switch-blue",
+      "base": "examples/switch_cases",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/switch_cases/Main.hx",
+          "text": "Unmatched patterns: Blue"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\t\t\tcase Blue:\n\t\t\t\tSys.println(\"blue\");\n",
+          "with": ""
+        }
+      ]
+    },
+    {
+      "id": "lambda-argument",
+      "title": "A function value gets an argument of another type.",
+      "base": "examples/lambda_values",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/lambda_values/Main.hx",
+          "text": "String should be Int"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "Sys.println(addOne(2));",
+          "with": "Sys.println(addOne(\"2\"));"
+        }
+      ]
+    },
+    {
+      "id": "null-access",
+      "title": "A value that can be null is used without a check.",
+      "base": "examples/null_safety",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/null_safety/Main.hx",
+          "text": "Null safety: Cannot access \"length\" of a nullable value."
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\t\tvar name = find(2);\n",
+          "with": "\t\tvar name = find(2);\n\t\tSys.println(name.length);\n"
+        }
+      ]
+    },
+    {
+      "id": "error-field-typo",
+      "title": "A typed error has no such field.",
+      "base": "examples/exception_flow",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/exception_flow/Main.hx",
+          "text": "FlowError has no field kode (Suggestion: code)"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\":\" + error.code + \":\"",
+          "with": "\":\" + error.kode + \":\""
+        }
+      ]
+    },
+    {
+      "id": "extern-keyword-typo",
+      "base": "examples/ruby_interop",
+      "rails": false,
+      "main": "negative.KeywordTypo"
+    },
+    {
+      "id": "extern-method-typo",
+      "base": "examples/ruby_interop",
+      "rails": false,
+      "main": "negative.MethodTypo"
+    },
+    {
+      "id": "block-result-type",
+      "title": "A Ruby block returns a value of another type.",
+      "base": "examples/ruby_callable_abi",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/ruby_callable_abi/Main.hx",
+          "text": "String should be Int"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "CallableApi.direct(3, value -> value * 2)",
+          "with": "CallableApi.direct(3, value -> \"x\")"
+        }
+      ]
+    },
+    {
+      "id": "keyword-missing",
+      "title": "A call does not pass a required Ruby keyword.",
+      "base": "examples/ruby_callable_abi",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/ruby_callable_abi/Main.hx",
+          "text": "Object requires field suffix"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "CallableApi.decorate(\"ruby\", {prefix: \"typed-\", suffix: \"!\"},",
+          "with": "CallableApi.decorate(\"ruby\", {prefix: \"typed-\"},"
+        }
+      ]
+    },
+    {
+      "id": "mixin-method-typo",
+      "title": "A call names a mixed-in method that the class does not have.",
+      "base": "examples/ruby_extensions",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/ruby_extensions/Main.hx",
+          "text": "LegacyPost has no field slugg (Suggestion: slug)"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "Sys.println(legacy.slug());",
+          "with": "Sys.println(legacy.slugg());"
+        }
+      ]
+    },
+    {
+      "id": "patch-method-typo",
+      "base": "examples/ruby_extensions",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/ruby_extensions/Main.hx",
+          "text": "String has no field headlin"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "Sys.println(\"typed patch\".headline());",
+          "with": "Sys.println(\"typed patch\".headlin());"
+        }
+      ]
+    },
+    {
+      "id": "cli-argument-type",
+      "base": "examples/rubyhx_cli",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/rubyhx_cli/Main.hx",
+          "text": "String should be Array<String>"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\t\tReportCli.execute(Sys.args());",
+          "with": "\t\tReportCli.execute(\"README.md\");"
+        }
+      ]
+    },
+    {
+      "id": "shared-error-case",
+      "base": "examples/shared_domain",
+      "rails": false,
+      "main": "negative.UnhandledErrorKind",
+      "tryIt": []
+    },
+    {
+      "id": "shared-encode-case",
+      "base": "examples/shared_domain",
+      "rails": false,
+      "tryIt": [
+        {
+          "file": "examples/shared_domain/Main.hx",
+          "text": "Unmatched patterns: PriorityOutOfRange"
+        }
+      ],
+      "edits": [
+        {
+          "file": "domain/TodoDraftContract.hx",
+          "replace": "\t\t\tcase PriorityOutOfRange(actual, minimum, maximum):\n\t\t\t\t'{\"field\":\"priority\",\"code\":\"out_of_range\",\"actual\":${actual},\"minimum\":${minimum},\"maximum\":${maximum}}';\n",
+          "with": ""
+        }
+      ]
+    },
+    {
+      "id": "autoload-class-typo",
+      "base": "examples/rails_autoload",
+      "tryIt": [
+        {
+          "file": "examples/rails_autoload/Main.hx",
+          "text": "Type not found : admin.TodoItm"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "var todo:admin.TodoItem = null;",
+          "with": "var todo:admin.TodoItm = null;"
+        }
+      ]
+    },
+    {
+      "id": "engine-argument-type",
+      "base": "examples/engine_plugin",
+      "defines": [
+        "reflaxe_ruby_rails_output_root=engines/blog/app/haxe_gen"
+      ],
+      "tryIt": [
+        {
+          "file": "examples/engine_plugin/Main.hx",
+          "text": "Int should be String"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "EngineGreeting.message(\"host app\")",
+          "with": "EngineGreeting.message(42)"
+        }
+      ]
+    },
+    {
+      "id": "squish-on-int",
+      "title": "An ActiveSupport method is called on a value of another type.",
+      "base": "examples/active_support_facades",
+      "tryIt": [
+        {
+          "file": "examples/active_support_facades/Main.hx",
+          "text": "Int has no field squish"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\n\t\tSys.println(normalized);",
+          "with": "\n\t\tSys.println((42).squish());"
+        }
+      ]
+    },
+    {
+      "id": "payload-type",
+      "title": "A broadcast payload has a value of another type.",
+      "base": "examples/action_cable",
+      "tryIt": [
+        {
+          "file": "examples/action_cable/Main.hx",
+          "text": "String should be Bool"
+        }
+      ],
+      "edits": [
+        {
+          "file": "channels/TodosChannel.hx",
+          "replace": "\t\t\tcompleted: false\n",
+          "with": "\t\t\tcompleted: \"no\"\n"
+        }
+      ]
+    },
+    {
+      "id": "filter-typo",
+      "base": "examples/action_controller_params",
+      "tryIt": [
+        {
+          "file": "examples/action_controller_params/Main.hx",
+          "text": "before_action references missing controller method \"authenticateUsr\"."
+        }
+      ],
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "beforeAction(authenticateUser, ",
+          "with": "beforeAction(authenticateUsr, "
+        }
+      ]
+    },
+    {
+      "id": "mail-local-missing",
+      "title": "A mail does not pass a local that its template needs.",
+      "base": "examples/action_mailer",
+      "tryIt": [
+        {
+          "file": "examples/action_mailer/Main.hx",
+          "text": "Object requires field productName"
+        }
+      ],
+      "edits": [
+        {
+          "file": "mailers/UserMailer.hx",
+          "replace": "\tpublic function welcome(email:String, name:String, message:String):Void {\n\t\tattachWelcomeFiles(name, message);\n\t\tvar locals:WelcomeEmailLocals = {\n\t\t\tname: name,\n\t\t\tmessage: message,\n\t\t\tproductName: \"RailsHx\"\n\t\t};",
+          "with": "\tpublic function welcome(email:String, name:String, message:String):Void {\n\t\tattachWelcomeFiles(name, message);\n\t\tvar locals:WelcomeEmailLocals = {\n\t\t\tname: name,\n\t\t\tmessage: message\n\t\t};"
+        }
+      ]
+    },
+    {
+      "id": "mail-header-typo",
+      "title": "A mailer default has a header name with a typo.",
+      "base": "examples/action_mailer",
+      "code": "RHX2032",
+      "tryIt": [
+        {
+          "file": "examples/action_mailer/Main.hx",
+          "text": "[RHX2032] defaults has no header option \"replyToo\"."
+        }
+      ],
+      "edits": [
+        {
+          "file": "mailers/UserMailer.hx",
+          "replace": "replyTo: \"reply@example.test\"",
+          "with": "replyToo: \"reply@example.test\""
+        }
+      ]
+    },
+    {
+      "id": "job-argument-type",
+      "title": "A job gets an argument of another type.",
+      "base": "examples/active_job",
+      "tryIt": [
+        {
+          "file": "examples/active_job/Main.hx",
+          "text": "String should be Int"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "SendWelcomeEmailJob.performLater(42, ",
+          "with": "SendWelcomeEmailJob.performLater(\"42\", "
+        }
+      ]
+    },
+    {
+      "id": "query-column-typo",
+      "base": "examples/active_record_model",
+      "tryIt": [
+        {
+          "file": "examples/active_record_model/Main.hx",
+          "text": "{ titel : String, status : String } has extra field titel"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\t\tvar found = Todo.includes(Todo.associations.user)\n\t\t\t.where({title: ",
+          "with": "\t\tvar found = Todo.includes(Todo.associations.user)\n\t\t\t.where({titel: "
+        }
+      ]
+    },
+    {
+      "id": "query-value-type",
+      "base": "examples/active_record_model",
+      "tryIt": [
+        {
+          "file": "examples/active_record_model/Main.hx",
+          "text": "String should be Null<Bool>"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\t\t\t.where({completed: false})",
+          "with": "\t\t\t.where({completed: \"no\"})"
+        }
+      ]
+    },
+    {
+      "id": "component-local-missing",
+      "title": "A component does not get a required local.",
+      "base": "examples/components",
+      "code": "RHX2009",
+      "tryIt": [
+        {
+          "file": "examples/components/Main.hx",
+          "text": "[RHX2009] Component.of(ComponentCardView) locals do not match the Component<TLocals> contract. Missing: title."
+        }
+      ],
+      "edits": [
+        {
+          "file": "views/ComponentShellView.hx",
+          "replace": "\t\t\ttitle: \"Typed components, Rails output\",\n",
+          "with": ""
+        }
+      ]
+    },
+    {
+      "id": "component-slot-text",
+      "base": "examples/components",
+      "warning": true,
+      "tryIt": [
+        {
+          "file": "examples/components/Main.hx",
+          "text": "Warning : (WDeprecated) A String is not a Slot"
+        }
+      ],
+      "edits": [
+        {
+          "file": "views/ComponentShellView.hx",
+          "replace": "body: Slot.content()",
+          "with": "body: \"text\""
+        }
+      ]
+    },
+    {
+      "id": "stream-local-missing",
+      "title": "A Turbo Stream does not pass a local that its partial needs.",
+      "base": "examples/turbo_streams",
+      "tryIt": [
+        {
+          "file": "examples/turbo_streams/Main.hx",
+          "text": "Object requires field completed"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "\t\t\ttitle: \"Ship typed Turbo Streams\",\n\t\t\tcompleted: false\n",
+          "with": "\t\t\ttitle: \"Ship typed Turbo Streams\"\n"
+        }
+      ]
+    },
+    {
+      "id": "stream-target-text",
+      "title": "A Turbo Stream target is a loose String.",
+      "base": "examples/turbo_streams",
+      "tryIt": [
+        {
+          "file": "examples/turbo_streams/Main.hx",
+          "text": "String should be rails.turbo.StreamTarget"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "TurboStreams.append(TodoStreams.listTarget(), ",
+          "with": "TurboStreams.append(\"todos\", "
+        }
+      ]
+    },
+    {
+      "id": "stream-return-text",
+      "base": "examples/turbo_streams",
+      "warning": true,
+      "tryIt": [
+        {
+          "file": "examples/turbo_streams/Main.hx",
+          "text": "Warning : (WDeprecated) A TurboStream action is not a String"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "function refreshTag():TurboStream",
+          "with": "function refreshTag():String"
+        }
+      ]
+    },
+    {
+      "id": "attachment-typo",
+      "title": "A model has no attachment with this name.",
+      "base": "examples/active_storage",
+      "tryIt": [
+        {
+          "file": "examples/active_storage/Main.hx",
+          "text": "... has no field avatr (Suggestion: avatar)"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "Profile.attachments.avatar.attached(profile)",
+          "with": "Profile.attachments.avatr.attached(profile)"
+        }
+      ]
+    },
+    {
+      "id": "instrumentation-payload",
+      "title": "An instrumentation payload has a value of another type.",
+      "base": "examples/instrumentation",
+      "tryIt": [
+        {
+          "file": "examples/instrumentation/Main.hx",
+          "text": "String should be Int"
+        }
+      ],
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "{listId: \"open\", count: 2}",
+          "with": "{listId: \"open\", count: \"2\"}"
+        }
+      ]
+    },
+    {
+      "id": "route-root-typo",
+      "base": "examples/rails_routes_dsl",
+      "tryIt": [
+        {
+          "file": "examples/rails_routes_dsl/Main.hx",
+          "text": "to references missing controller action \"indx\"."
+        }
+      ],
+      "edits": [
+        {
+          "file": "routes/AppRoutes.hx",
+          "replace": "root(to(PostsController, index))",
+          "with": "root(to(PostsController, indx))"
+        }
+      ]
+    },
+    {
+      "id": "badge-local-name",
+      "base": "examples/rails_interop_app",
+      "at": "views/HaxeShellView.hx",
+      "tryIt": [
+        {
+          "file": "examples/rails_interop_app/views/HaxeShellView.hx",
+          "text": "Object requires field tone"
+        }
+      ],
+      "edits": [
+        {
+          "file": "views/HaxeShellView.hx",
+          "replace": "\t\t\t\t\t\t\ttone: Warm\n",
+          "with": "\t\t\t\t\t\t\ttine: Warm\n"
+        }
+      ]
+    },
+    {
+      "id": "badge-tone-typo",
+      "title": "A closed set of values has no such name.",
+      "base": "examples/rails_interop_app",
+      "at": "views/HaxeShellView.hx",
+      "tryIt": [
+        {
+          "file": "examples/rails_interop_app/views/HaxeShellView.hx",
+          "text": "Identifier 'Wram' is not part of views.BadgeTone"
+        }
+      ],
+      "edits": [
+        {
+          "file": "views/HaxeShellView.hx",
+          "replace": "\t\t\t\t\t\t\ttone: Warm\n",
+          "with": "\t\t\t\t\t\t\ttone: Wram\n"
+        }
+      ]
+    },
+    {
+      "id": "existing-partial-missing",
+      "title": "A Rails-owned ERB file does not exist.",
+      "base": "examples/rails_interop_app",
+      "at": "views/HaxeShellView.hx",
+      "tryIt": [
+        {
+          "file": "examples/rails_interop_app/views/HaxeShellView.hx",
+          "text": "Template.existing could not find a Rails ERB template for `legacy/badges` under app/views or rails/app/views."
+        }
+      ],
+      "edits": [
+        {
+          "file": "views/HaxeShellView.hx",
+          "replace": "<partial template=${(Template.existing(\"legacy/badge\")",
+          "with": "<partial template=${(Template.existing(\"legacy/badges\")"
+        }
+      ]
+    },
+    {
+      "id": "ruby-service-type",
+      "title": "A Ruby service gets an argument of another type.",
+      "base": "examples/rails_interop_app",
+      "tryIt": [],
+      "edits": [
+        {
+          "file": "controllers/MixedController.hx",
+          "replace": "LegacyPriceFormatter.call(1299)",
+          "with": "LegacyPriceFormatter.call(\"12.99\")"
+        }
+      ]
+    },
+    {
+      "id": "summary-local-missing",
+      "base": "examples/rails_interop_app",
+      "tryIt": [],
+      "edits": [
+        {
+          "file": "controllers/MixedController.hx",
+          "replace": ",\n\t\t\ttypedSummary: TypedStats.summary(surfaces)\n",
+          "with": "\n"
+        }
+      ]
+    },
+    {
+      "id": "widget-local-type",
+      "title": "A partial local has a value of another type.",
+      "base": "examples/rails_interop_app",
+      "tryIt": [],
+      "edits": [
+        {
+          "file": "views/HaxeShellView.hx",
+          "replace": "count: 3,",
+          "with": "count: \"3\","
+        }
+      ]
+    },
+    {
+      "id": "fixture-badge-tone-typo",
+      "base": "examples/rails_interop_app",
+      "main": "negative.BadgeToneTypo"
+    },
+    {
+      "id": "fixture-price-as-string",
+      "base": "examples/rails_interop_app",
+      "main": "negative.PriceAsString"
+    },
+    {
+      "id": "fixture-external-partial-missing-local",
+      "base": "examples/rails_interop_app",
+      "main": "negative.ExternalPartialMissingLocal"
+    },
+    {
+      "id": "fixture-missing-existing-template",
+      "base": "examples/rails_interop_app",
+      "main": "negative.MissingExistingTemplate"
+    },
+    {
+      "id": "stream-target-not-in-view",
+      "base": "test/hotwire_contract/invalid/hhx_missing",
+      "main": "InvalidHhxMissingMain"
+    },
+    {
+      "id": "stream-erb-missing",
+      "base": "test/hotwire_contract/invalid/erb_missing",
+      "main": "InvalidErbMissingMain"
+    },
+    {
+      "id": "order-state-missing",
+      "base": "test/docs_diagnostics/app",
+      "rails": false,
+      "main": "OrderState",
+      "files": {
+        "OrderState.hx": [
+          "enum OrderStatus {",
+          "\tDraft;",
+          "\tPaid;",
+          "\tRefunded;",
+          "}",
+          "",
+          "class OrderState {",
+          "\tstatic function label(status:OrderStatus):String {",
+          "\t\treturn switch (status) {",
+          "\t\t\tcase Draft: \"draft\";",
+          "\t\t\tcase Paid: \"paid\";",
+          "\t\t}",
+          "\t}",
+          "",
+          "\tstatic function main():Void {",
+          "\t\tSys.println(label(Refunded));",
+          "\t}",
+          "}"
+        ]
+      }
+    },
+    {
+      "id": "view-route-missing",
+      "title": "A view uses a route helper that does not exist.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX3001",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "<a href=${Routes.todosPath()}>",
+          "with": "<a href=${Routes.missingPath()}>"
+        }
+      ]
+    },
+    {
+      "id": "view-route-id-missing",
+      "title": "A route helper does not get its `id`.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX3002",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "Routes.todoPath(todo.id)",
+          "with": "Routes.todoPath()"
+        }
+      ]
+    },
+    {
+      "id": "view-route-extra-argument",
+      "title": "A route helper gets an argument that its path does not have.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX3003",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "Routes.todosPath()",
+          "with": "Routes.todosPath(1)"
+        }
+      ]
+    },
+    {
+      "id": "partial-local-undeclared",
+      "title": "A partial gets a local that its view does not declare.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX3005",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "locals=${{eyebrow: \"Todos\", title: locals.heading}}",
+          "with": "locals=${{eyebrow: \"Todos\", title: locals.heading, tone: \"warm\"}}"
+        }
+      ]
+    },
+    {
+      "id": "markup-unterminated",
+      "title": "A self-closing outer tag has a `<` in an attribute.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX3009",
+      "edits": [
+        {
+          "file": "views/SnippetView.hx",
+          "replace": "return <div><p>snippet</p></div>;",
+          "with": "return <partial template=${(Template.of(CardView) : Template<CardLocals>)} locals=${{eyebrow: \"New\", title: \"Saved\"}} />;"
+        }
+      ]
+    },
+    {
+      "id": "no-rails-mode",
+      "title": "The build is not in Rails mode.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2001",
+      "rails": false,
+      "fix": "add `-D reflaxe_ruby_rails` to the build file."
+    },
+    {
+      "id": "template-path-missing",
+      "title": "A view class gives no template path.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2002",
+      "edits": [
+        {
+          "file": "views/WelcomeView.hx",
+          "replace": "@:railsTemplate(\"user_mailer/welcome\")",
+          "with": "@:railsTemplate"
+        }
+      ]
+    },
+    {
+      "id": "field-outside-form",
+      "title": "A form field is outside a form.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2003",
+      "fix": "put the field inside the `<form_with>` of the view.",
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "<p>${locals.hint}</p>",
+          "with": "<text_field name=${Todo.f.title} />"
+        }
+      ]
+    },
+    {
+      "id": "migration-sql-empty",
+      "title": "A migration statement has no rollback.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2004",
+      "fix": "write the statement that undoes the change as the second text, `\"UPDATE users SET email = NULL WHERE email = 'none'\"`.",
+      "edits": [
+        {
+          "file": "migrations/UpdateUsers.hx",
+          "replace": "\t\tChangeNull(\"users\", \"email\", false),\n",
+          "with": "\t\tExecuteSql(\"UPDATE users SET email = 'none' WHERE email IS NULL\", \"\"),\n\t\tChangeNull(\"users\", \"email\", false),\n"
+        }
+      ]
+    },
+    {
+      "id": "routes-empty",
+      "title": "The routes block is empty.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2005",
+      "edits": [
+        {
+          "file": "routes/AppRoutes.hx",
+          "replace": "static final routes = {\n\t\troot(to(HomeController, index));\n\t};",
+          "with": "static final routes = [];"
+        }
+      ]
+    },
+    {
+      "id": "channel-test-owner",
+      "title": "A channel test names a class that is not a channel.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2006",
+      "main": "ChannelTestMain",
+      "files": {
+        "ChannelTestMain.hx": [
+          "import models.Todo;",
+          "import rails.test.ChannelTestCase;",
+          "",
+          "@:railsTest(\"channels/todo_haxe_test\")",
+          "@:railsChannelTest(models.Todo)",
+          "class ChannelTestMain extends ChannelTestCase<Int, Int> {",
+          "\tstatic function main():Void {}",
+          "}"
+        ]
+      },
+      "fix": "name the `@:railsChannel` class."
+    },
+    {
+      "id": "template-of-text",
+      "title": "`Template.of` gets a text.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2007",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "Template.of(CardView)",
+          "with": "Template.of(\"cards/card\")"
+        }
+      ]
+    },
+    {
+      "id": "template-of-plain-class",
+      "title": "`Template.of` gets a class that is not a view.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2008",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "Template.of(CardView)",
+          "with": "Template.of(Todo)"
+        }
+      ]
+    },
+    {
+      "id": "queue-name-empty",
+      "title": "A job has an empty queue name.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2012",
+      "edits": [
+        {
+          "file": "jobs/ReminderJob.hx",
+          "replace": "queueAs(\"mailers\")",
+          "with": "queueAs(\"\")"
+        }
+      ]
+    },
+    {
+      "id": "migration-table-near",
+      "title": "A migration table name is one letter away from a known table.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2013",
+      "warning": true,
+      "edits": [
+        {
+          "file": "migrations/UpdateUsers.hx",
+          "replace": "ChangeNull(\"users\", \"email\", false)",
+          "with": "ChangeNull(\"userz\", \"email\", false)"
+        }
+      ]
+    },
+    {
+      "id": "sqlite-cascade",
+      "title": "A later migration rebuilds a table that a cascading foreign key points at.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2014",
+      "warning": true,
+      "edits": [
+        {
+          "file": "migrations/CreateTodos.hx",
+          "replace": "{column: \"user_id\"}",
+          "with": "{column: \"user_id\", onDelete: Cascade}"
+        }
+      ]
+    },
+    {
+      "id": "column-without-type",
+      "title": "A column has no type.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2016",
+      "warning": true,
+      "edits": [
+        {
+          "file": "models/User.hx",
+          "replace": "\tpublic var email:String;",
+          "with": "\tpublic var email = Std.string(\"\");"
+        }
+      ]
+    },
+    {
+      "id": "model-without-columns",
+      "title": "A model declares no column.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2017",
+      "warning": true,
+      "files": {
+        "models/AuditLog.hx": [
+          "package models;",
+          "",
+          "@:railsModel(\"audit_logs\")",
+          "class AuditLog extends rails.active_record.Base<AuditLog> {}"
+        ],
+        "models/AuditLogMain.hx": [
+          "package models;",
+          "",
+          "class AuditLogMain {",
+          "\tstatic function main():Void {",
+          "\t\tAuditLog.where({evnt: \"login\"});",
+          "\t}",
+          "}"
+        ]
+      },
+      "main": "models.AuditLogMain",
+      "fix": "declare each column that a query uses with `@:railsColumn`."
+    },
+    {
+      "id": "controller-file-owned",
+      "title": "The Rails app already has the controller file.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2020",
+      "output": {
+        "app/controllers/home_controller.rb": [
+          "class HomeController < ApplicationController",
+          "end"
+        ]
+      },
+      "fix": "keep the Rails file and rename the Haxe class, or read [Generated Artifact Ownership](railshx-generated-artifact-ownership.md)."
+    },
+    {
+      "id": "todos-controller-file-owned",
+      "base": "examples/todoapp_rails/src",
+      "output": {
+        "app/controllers/todos_controller.rb": [
+          "class TodosController < ApplicationController",
+          "end"
+        ]
+      }
+    },
+    {
+      "id": "ownership-summary",
+      "title": "One or more files stopped the compile.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2021",
+      "output": {
+        "app/controllers/home_controller.rb": [
+          "class HomeController < ApplicationController",
+          "end"
+        ]
+      },
+      "fix": "correct each file that the messages before this one name."
+    },
+    {
+      "id": "mailer-action-new",
+      "title": "A mail action has the Ruby name `new`.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2022",
+      "edits": [
+        {
+          "file": "mailers/UserMailer.hx",
+          "replace": "\tpublic function welcome(",
+          "with": "\t@:native(\"new\")\n\tpublic function welcome("
+        }
+      ]
+    },
+    {
+      "id": "scope-name-reserved",
+      "title": "A scope has a name that Active Record uses.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2023",
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "function incomplete()",
+          "with": "function allocate()"
+        }
+      ]
+    },
+    {
+      "id": "route-action-private",
+      "title": "A route names a private method.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2024",
+      "edits": [
+        {
+          "file": "routes/AppRoutes.hx",
+          "replace": "to(HomeController, index)",
+          "with": "to(HomeController, loadPrice)"
+        }
+      ]
+    },
+    {
+      "id": "transferred-migration-changed",
+      "title": "The Haxe source of a transferred migration changed.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2025",
+      "main": "TransferMain",
+      "files": {
+        "TransferMain.hx": [
+          "import migrations.AddStatusToWidgets;",
+          "",
+          "class TransferMain {",
+          "\tstatic function main():Void {}",
+          "}"
+        ],
+        "migrations/AddStatusToWidgets.hx": [
+          "package migrations;",
+          "",
+          "import rails.migration.Migration;",
+          "import rails.migration.MigrationOperation;",
+          "",
+          "@:railsMigration({timestamp: \"20260824000000\", className: \"AddStatusToWidgets\", version: \"7.1\", externalTables: [\"widgets\"]})",
+          "class AddStatusToWidgets extends Migration {",
+          "\tpublic static final operations:Array<MigrationOperation> = [",
+          "\t\tAddColumn(\"widgets\", \"status\", StringColumn({defaultValue: \"queued\", nullable: false})),",
+          "\t\tAddIndex(\"widgets\", \"status\", {name: \"index_widgets_on_status\"})",
+          "\t];",
+          "}"
+        ]
+      },
+      "output": {
+        "db/migrate/20260824000000_add_status_to_widgets.rb": [
+          "# Generated by RailsHx from @:railsMigration.",
+          "class AddStatusToWidgets < ActiveRecord::Migration[7.1]",
+          "  def change",
+          "    add_column :widgets, :status, :string, default: \"pending\", null: false",
+          "    add_index :widgets, :status, name: \"index_widgets_on_status\"",
+          "  end",
+          "end"
+        ],
+        ".railshx/manifest.json": [
+          "{",
+          "  \"version\": 1,",
+          "  \"outputs\": [",
+          "    {",
+          "      \"output\": \"db/migrate/20260824000000_add_status_to_widgets.rb\",",
+          "      \"kind\": \"rails_migration\",",
+          "      \"source\": \"@:railsMigration migrations.AddStatusToWidgets\",",
+          "      \"sha256\": \"f14439b8c6c409da53c4c16387f1af97b093857f2ec9d7ec00f0aaf2b4563482\"",
+          "    },",
+          "    {",
+          "      \"output\": \"src_haxe/migrations/AddStatusToWidgets.hx\",",
+          "      \"kind\": \"haxe_migration_source\",",
+          "      \"source\": \"hxruby:adopt\",",
+          "      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"",
+          "    }",
+          "  ]",
+          "}"
+        ]
+      },
+      "fix": "restore the default `\"pending\"`, and add a new migration for the change."
+    },
+    {
+      "id": "test-variable",
+      "title": "A Rails test uses a variable of its class.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2026",
+      "edits": [
+        {
+          "file": "test_haxe/TodoHaxeTest.hx",
+          "replace": "static inline final EXPECTED = 2;",
+          "with": "static var EXPECTED = 2;"
+        }
+      ]
+    },
+    {
+      "id": "test-helper-other-class",
+      "title": "A Rails test uses a helper of another test class.",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "test_haxe/TodoHaxeTest.hx",
+          "replace": "equal(EXPECTED, double(1))",
+          "with": "equal(EXPECTED, OtherHaxeTest.double(1))"
+        }
+      ],
+      "code": "RHX2027",
+      "files": {
+        "test_haxe/OtherHaxeTest.hx": [
+          "package test_haxe;",
+          "",
+          "import rails.test.Assert.*;",
+          "import rails.test.Dsl.*;",
+          "import rails.test.ModelTestCase;",
+          "",
+          "@:railsTest(\"models/other_haxe_test\")",
+          "class OtherHaxeTest extends ModelTestCase {",
+          "\tpublic static function double(value:Int):Int {",
+          "\t\treturn value * 2;",
+          "\t}",
+          "",
+          "\t@:railsTests",
+          "\tstatic function define():Void {",
+          "\t\ttest(\"doubles\", () -> equal(4, double(2)));",
+          "\t}",
+          "}"
+        ]
+      }
+    },
+    {
+      "id": "model-constructor",
+      "title": "A model constructor sets a value.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2028",
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "\t@:railsScope\n",
+          "with": "\tpublic function new() {\n\t\tsuper();\n\t\ttitle = \"Untitled\";\n\t}\n\n\t@:railsScope\n"
+        }
+      ]
+    },
+    {
+      "id": "controller-initial-value",
+      "title": "A controller variable has an initial value.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2029",
+      "edits": [
+        {
+          "file": "controllers/HomeController.hx",
+          "replace": "\tvar price:String;",
+          "with": "\tvar price:String = \"\";"
+        }
+      ]
+    },
+    {
+      "id": "mailer-filter-missing",
+      "title": "A mailer callback names a method that does not exist.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2031",
+      "edits": [
+        {
+          "file": "mailers/UserMailer.hx",
+          "replace": "beforeAction(prepare, ",
+          "with": "beforeAction(prepair, "
+        }
+      ]
+    },
+    {
+      "id": "controller-public-variable",
+      "title": "A controller variable is public.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2033",
+      "warning": true,
+      "edits": [
+        {
+          "file": "controllers/HomeController.hx",
+          "replace": "\tvar price:String;",
+          "with": "\tpublic var price:String;"
+        }
+      ]
+    },
+    {
+      "id": "literal-local",
+      "title": "A render passes an object literal, and the view reads its field.",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "controllers/SnippetController.hx",
+          "replace": "\t\tsnippet();\n",
+          "with": "\t\tViewMacro.renderTemplate(this, Template.of(BadgeView), {user: {name: \"Ada\"}});\n"
+        }
+      ],
+      "code": "RHX2034"
+    },
+    {
+      "id": "view-helper-recursion",
+      "title": "A view helper calls itself.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2035",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "return title.toUpperCase();",
+          "with": "return title == \"\" ? \"\" : label(title.substr(1));"
+        }
+      ]
+    },
+    {
+      "id": "date-default-text",
+      "title": "A date column gets a default that is not a date.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2036",
+      "warning": true,
+      "edits": [
+        {
+          "file": "migrations/UpdateUsers.hx",
+          "replace": "StringDefault(\"2026-01-01\")",
+          "with": "StringDefault(\"CURRENT_DATE\")"
+        }
+      ]
+    },
+    {
+      "id": "view-counter",
+      "title": "A view changes a value.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2037",
+      "warning": true,
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "<h2>${label(locals.heading)}</h2>",
+          "with": "<h2>${label(locals.heading)} ${locals.heading += \"!\"}</h2>"
+        }
+      ]
+    },
+    {
+      "id": "plain-file-owned",
+      "title": "The output directory has a file that the compiler did not write.",
+      "base": "examples/hello_world",
+      "code": "RHX2038",
+      "rails": false,
+      "output": {
+        "main.rb": [
+          "puts \"mine\""
+        ]
+      },
+      "fix": "compile into another directory, or rename your file."
+    },
+    {
+      "id": "two-templates-one-path",
+      "title": "Two views have one template path.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2039",
+      "edits": [
+        {
+          "file": "views/BadgeView.hx",
+          "replace": "@:railsTemplate(\"badges/_badge\")",
+          "with": "@:railsTemplate(\"cards/_card\")"
+        }
+      ]
+    },
+    {
+      "id": "url-host-open",
+      "title": "A link lets a value change the host.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2041",
+      "warning": true,
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "<a href=${Routes.todosPath()}>",
+          "with": "<a href=${\"https://example.com\" + locals.heading}>"
+        }
+      ]
+    },
+    {
+      "id": "json-default-text",
+      "title": "A JSON column gets a text default.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2042",
+      "warning": true,
+      "edits": [
+        {
+          "file": "migrations/UpdateUsers.hx",
+          "replace": "JsonDefault(\"{}\")",
+          "with": "StringDefault(\"{}\")"
+        }
+      ]
+    },
+    {
+      "id": "session-value-type",
+      "title": "A session value has another type than its key.",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "controllers/SnippetController.hx",
+          "replace": "\t\tsnippet();\n",
+          "with": "\t\tsession().set(rails.action_controller.SessionKey.int(\"visit_count\"), \"three\");\n"
+        }
+      ]
+    },
+    {
+      "id": "view-statement",
+      "title": "A view method has a statement before its markup.",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "views/WelcomeView.hx",
+          "replace": "\t\treturn <p>Welcome</p>;",
+          "with": "\t\tvar name = \"Ada\";\n\t\treturn <p>Welcome ${name}</p>;"
+        }
+      ]
+    },
+    {
+      "id": "service-argument-type",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "controllers/HomeController.hx",
+          "replace": "PriceFormatter.call(1299)",
+          "with": "PriceFormatter.call(\"12.99\")"
+        }
+      ]
+    },
+    {
+      "id": "validates-option-typo",
+      "title": "A validation option has a typo.",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "@:validates({presence: true})",
+          "with": "@:validates({presense: true})"
+        }
+      ]
+    },
+    {
+      "id": "foreign-key-typo",
+      "title": "An association names a foreign key that the model does not have.",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "foreignKey: \"userId\"",
+          "with": "foreignKey: \"usrId\""
+        }
+      ]
+    },
+    {
+      "id": "inverse-typo",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "inverseOf: \"todos\"",
+          "with": "inverseOf: \"todoz\""
+        }
+      ]
+    },
+    {
+      "id": "relation-column-typo",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "controllers/SnippetController.hx",
+          "replace": "\t\tsnippet();\n",
+          "with": "\t\tuser.todos.where({titel: \"ship\"});\n"
+        }
+      ]
+    },
+    {
+      "id": "callback-query-typo",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "controllers/HomeController.hx",
+          "replace": "price = PriceFormatter.call(1299);",
+          "with": "price = models.Todo.where({titel: \"ship\"}).first().title;"
+        }
+      ]
+    },
+    {
+      "id": "nullable-association",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "@:belongsTo({optional: false,",
+          "with": "@:belongsTo({optional: true,"
+        }
+      ],
+      "main": "NullableMain",
+      "files": {
+        "NullableMain.hx": [
+          "import models.Todo;",
+          "",
+          "@:nullSafety(Strict)",
+          "class NullableMain {",
+          "\tstatic function main():Void {",
+          "\t\tvar todo = Todo.find(1);",
+          "\t\tSys.println(todo.user.name);",
+          "\t}",
+          "}"
+        ]
+      }
+    },
+    {
+      "id": "ascription-mismatch",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "${Template.of(CardView)}",
+          "with": "${(Template.of(CardView) : Template<views.RowLocals>)}"
+        }
+      ]
+    },
+    {
+      "id": "form-model-mismatch",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "views/SnippetView.hx",
+          "replace": "<div><p>snippet</p></div>",
+          "with": "<form_with model=${locals.user} url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>\n\t\t\t<text_field name=${Todo.f.title} />\n\t\t</form_with>"
+        }
+      ]
+    },
+    {
+      "id": "form-text-area-other-model",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "views/SnippetView.hx",
+          "replace": "<div><p>snippet</p></div>",
+          "with": "<form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>\n\t\t\t<text_field name=${Todo.f.title} />\n\t\t\t<text_area name=${User.f.email} />\n\t\t</form_with>"
+        }
+      ]
+    },
+    {
+      "id": "member-names-collide",
+      "title": "Two members get one Ruby name.",
+      "base": "test/docs_diagnostics/names",
+      "rails": false,
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "function other():",
+          "with": "function foo_bar():"
+        },
+        {
+          "file": "Main.hx",
+          "replace": "Labels.other()",
+          "with": "Labels.foo_bar()"
+        }
+      ]
+    },
+    {
+      "id": "type-names-collide",
+      "title": "Two types get one Ruby file.",
+      "base": "test/docs_diagnostics/names",
+      "rails": false,
+      "edits": [
+        {
+          "file": "Main.hx",
+          "replace": "class Other {",
+          "with": "class Foo_Bar {"
+        },
+        {
+          "file": "Main.hx",
+          "replace": "Other.label",
+          "with": "Foo_Bar.label"
+        }
+      ]
+    },
+    {
+      "id": "test-helper-name",
+      "title": "A test class and its base class have a helper with one name.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2030",
+      "files": {
+        "test_haxe/HelperBase.hx": [
+          "package test_haxe;",
+          "",
+          "class HelperBase extends rails.test.ModelTestCase {",
+          "\tpublic static function double(value:Int):Int {",
+          "\t\treturn value + value;",
+          "\t}",
+          "}"
+        ]
+      },
+      "fix": "rename one of the two functions.",
+      "edits": [
+        {
+          "file": "test_haxe/TodoHaxeTest.hx",
+          "replace": "class TodoHaxeTest extends ModelTestCase",
+          "with": "class TodoHaxeTest extends HelperBase"
+        },
+        {
+          "file": "test_haxe/TodoHaxeTest.hx",
+          "replace": "equal(EXPECTED, double(1))",
+          "with": "equal(HelperBase.double(1), double(1))"
+        }
+      ]
+    },
+    {
+      "id": "migration-file-owned",
+      "base": "test/docs_diagnostics/app",
+      "output": {
+        "db/migrate/20260101000000_create_todos.rb": [
+          "class CreateTodos < ActiveRecord::Migration[7.1]",
+          "end"
+        ]
+      }
+    },
+    {
+      "id": "starter-controller-owned",
+      "base": "test/docs_diagnostics/app",
+      "output": {
+        "app/controllers/home_controller.rb": [
+          "class HomeController < ApplicationController",
+          "end"
+        ]
+      },
+      "main": "StarterMain",
+      "files": {
+        "StarterMain.hx": [
+          "import controllers.HomeController;",
+          "",
+          "class StarterMain {",
+          "\tstatic function main():Void {}",
+          "}"
+        ],
+        "views/HomeIndexView.hx": [
+          "package views;",
+          "",
+          "import controllers.HomeController.HomeIndexLocals;",
+          "import rails.action_view.HtmlNode;",
+          "",
+          "@:railsTemplate(\"controllers/home/index\")",
+          "@:railsTemplateAst(\"render\")",
+          "class HomeIndexView {",
+          "\tpublic static function render(locals:HomeIndexLocals):HtmlNode {",
+          "\t\treturn <h1>${locals.appName}</h1>;",
+          "\t}",
+          "}"
+        ],
+        "controllers/HomeController.hx": [
+          "package controllers;",
+          "",
+          "import rails.action_view.Template;",
+          "import rails.macros.ViewMacro;",
+          "import views.HomeIndexView;",
+          "",
+          "typedef HomeIndexLocals = {",
+          "\tvar appName:String;",
+          "}",
+          "",
+          "// Generated RailsHx home controller.",
+          "//",
+          "// Demonstrates: typed ActionController authoring and typed template",
+          "// locals. Rails receives normal controller Ruby, and the view renders",
+          "// inside the Rails-owned application layout.",
+          "// Type safety: renaming `HomeIndexView`, changing `HomeIndexLocals`, or",
+          "// removing the `index` action breaks Haxe compilation before routes/render",
+          "// calls can drift.",
+          "@:railsController",
+          "class HomeController extends rails.action_controller.Base {",
+          "\tstatic final lifecycle = [];",
+          "",
+          "\tpublic function index():Void {",
+          "\t\tViewMacro.renderTemplate(this, Template.of(HomeIndexView), {",
+          "\t\t\tappName: \"MyApp\"",
+          "\t\t});",
+          "\t}",
+          "}"
+        ]
+      }
+    },
+    {
+      "id": "sqlite-cascade-todoapp",
+      "base": "examples/todoapp_rails/src",
+      "warning": true,
+      "edits": [
+        {
+          "file": "migrations/UpdateTodos.hx",
+          "replace": "AddForeignKey(\"todos\", \"users\", {\n\t\t\t\tcolumn: \"user_id\",",
+          "with": "AddForeignKey(\"todos\", \"users\", {\n\t\t\t\tcolumn: \"user_id\",\n\t\t\t\tonDelete: Cascade,"
+        }
+      ]
+    }
+  ]
+}

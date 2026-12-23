@@ -26,11 +26,12 @@ that names an action that does not exist.
 
 In a plain Rails app, `before_action :authenticate_usr` raises `NoMethodError`
 on the first request that runs the filter.
-(This is general Rails knowledge. This repository does not test it.)
+(`npm run test:plain-rails-claims` checks this.)
 
 Try it: in `TodosController`, change `beforeAction(authenticateUser, ...)` to
 `beforeAction(authenticateUsr, ...)`. The compile fails:
 
+<!-- error: filter-typo -->
 ```text
 before_action references missing controller method "authenticateUsr".
 ```

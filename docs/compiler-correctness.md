@@ -91,8 +91,9 @@ compiled class. Extern classes are not changed.
 
 The error names both members and the Ruby name:
 
+<!-- error: member-names-collide -->
 ```text
-Main.hx:3: characters 3-26 : Members `fooBar` and `foo_bar` of CC both compile to the Ruby method name `foo_bar`. Rename one of them, or give one an explicit Ruby name with @:native("...").
+Main.hx:7: lines 7-9 : Static members `fooBar` and `foo_bar` of Labels both compile to the Ruby method name `foo_bar`. Rename one of them, or give one an explicit Ruby name with @:native("...").
 ```
 
 A Haxe `toString` method is `to_string` in Ruby and is not affected. To define
@@ -164,8 +165,9 @@ Each Ruby file and each Ruby constant belongs to one Haxe type
 (`RubyOutputLayout.claim`). Two types that map to one file or one constant
 stop the compile:
 
+<!-- error: type-names-collide -->
 ```text
-Main.hx:4: lines 4-6 : Types `Foo_Bar` and `FooBar` both compile to the Ruby file `foo_bar.rb`. Rename one of them, or give one a different Ruby name with @:native("...").
+Main.hx:16: lines 16-18 : Types `FooBar` and `Foo_Bar` both compile to the Ruby file `foo_bar.rb`. Rename one of them, or give one a different Ruby name with @:native("...").
 ```
 
 Rails-native classes under `app/` (models, controllers, mailers, jobs,

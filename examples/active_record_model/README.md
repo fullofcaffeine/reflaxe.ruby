@@ -14,18 +14,20 @@ an association that belongs to another model.
 
 In a plain Rails app, an unknown column raises `ActiveRecord::StatementInvalid`
 when the query runs, and Rails casts a value of the wrong type without an
-error. (This is general Rails knowledge. This repository does not test it.)
+error. (`npm run test:plain-rails-claims` checks this.)
 
 Try it: in `Main.hx`, change `.where({completed: false})` to
 `.where({completed: "no"})`. The compile fails. The useful line is inside a
 "Could not find a suitable overload" list:
 
+<!-- error: query-value-type -->
 ```text
 String should be Null<Bool>
 ```
 
 These calls also fail to compile:
 
+<!-- compile: query rejected -->
 ```haxe
 Todo.where({missing: "nope"});
 Todo.where({status: "open"}).or(User.where({name: "owner"}));
@@ -104,7 +106,6 @@ Todo.joins(:user).where(user: {name: "owner"})
 The model constant is `Todo` in `app/models/todo.rb`. A build that sets
 `reflaxe_ruby_rails_output_root` uses the legacy single-root layout, where the
 constant keeps its Haxe package: `Models::Todo.where.not(status: "done")`.
-`docs/railshx-query-guide.md` still prints the `Models::` form.
 
 Raw SQL needs an explicit, searchable call: `whereSql(Sql.unsafeWhere(...))`
 or `orderSql(Sql.unsafeOrder(...))`. A plain String passed to `where` or

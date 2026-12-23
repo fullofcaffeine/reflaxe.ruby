@@ -227,6 +227,7 @@ helper method associated with the generated template support, not as a random
 
 Good beginner diagnostics matter more than clever lowering. Examples:
 
+<!-- unchecked: the design proposes these texts; the compiler has other messages for these cases -->
 - `TodoCardView.cardClass returns Dynamic; view-local helpers must return a known display type such as String or HtmlNode.`
 - `TodoCardView.loadTodos calls Todo.where(...). View-local helpers must not query the database; load data in the controller and pass it through typed locals.`
 - `TodoCardView.saveLabel mutates locals.todo. View-local helpers must be pure presentation logic.`

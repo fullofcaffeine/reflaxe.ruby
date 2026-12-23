@@ -190,6 +190,42 @@ class DiagnosticsTest < Minitest::Test
     assert_match(/\AThe render does not pass the template local `todos`\./, found[2]["hint"])
   end
 
+  # `npm run test:docs-diagnostics` proves that the compiler prints the messages
+  # on the page. This test proves that each message gets the hint code under
+  # which the page lists it.
+  def test_the_examples_page_lists_each_message_under_its_hint_code
+    page = File.read(File.join(ROOT, "docs/diagnostic-examples.md"))
+    sections = page.scan(/^### (RHX3\d{3}): .*?\n(.*?)(?=^\#{2,3} )/m)
+
+    assert_equal(HXRuby::DiagnosticCodes.all.map(&:code).grep(/\ARHX3/), sections.map(&:first))
+    sections.each do |code, body|
+      sources = body.scan(/^The mistake, in .*?```haxe\n(.*?)```/m).flatten
+      messages = body.scan(/^The message:\n\n```text\n(.*?)```/m).flatten
+      refute_empty(messages)
+      messages.zip(sources).each do |message, source|
+        # The page has no positions, so the example becomes one line of a file.
+        write("Example.hx", source.lines.map(&:strip).join(" "))
+        # Haxe prints this one in a list of overloads, which the page leaves out.
+        message = "Overload resolution failed for rails.active_record.Relation\n#{message}" if code == "RHX3006"
+        output = message.lines.map { |line| "Example.hx:1: characters 1-2 : #{line}" }.join
+        assert_equal([code], parse(output).filter_map { |entry| entry["code"] }, message)
+      end
+    end
+  end
+
+  # The two guides show one build as text and as a JSON document.
+  def test_the_documents_in_the_guides_are_what_the_parser_gives
+    guide = File.read(File.join(ROOT, "docs/agent-workflow.md"))
+    compiler, hint = guide[/^```text\n(src_haxe.*?)```/m, 1].lines(chomp: true)
+
+    [guide, File.read(File.join(ROOT, "docs/diagnostic-codes.md"))].each do |text|
+      shown = JSON.parse(text[/^```json\n(\{\n  "schemaVersion".*?)```/m, 1])
+      assert_empty(JsonSchemaSubset.errors(SCHEMA, shown))
+      assert_equal(parse(compiler), shown.fetch("diagnostics"))
+    end
+    assert_equal("[hxruby] #{HXRuby::DiagnosticHints.messages(compiler).fetch(0)}", hint)
+  end
+
   def test_hint_attaches_in_the_pretty_format
     found = parse(<<~TEXT)
       [ERROR] src_haxe/views/TodoListView.hx:9: characters 36-47

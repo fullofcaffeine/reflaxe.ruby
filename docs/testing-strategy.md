@@ -226,7 +226,8 @@ The estimates are the per-lane times of main run
 [`50960609222`](https://github.com/fullofcaffeine/reflaxe.ruby/actions/runs/50960609222),
 summed per shard, plus about 35 seconds of setup per job. In that run one
 runner needed 15.4 to 23.4 minutes for the whole chain. The estimates are not a
-service objective. The 7 legs replace 3 legs of the whole chain and use
+service objective. They do not include `test:docs-diagnostics`, which is newer
+and adds one to two and a half minutes to `compile-contracts`. The 7 legs replace 3 legs of the whole chain and use
 slightly less runner time in total.
 
 The release job needs `test` as one dependency. GitHub reports one result for a
@@ -259,6 +260,62 @@ negative cases, expands the `test` job matrix with GitHub's `include` rules, and
 proves that each shard runs on the Ruby branches its coverage names: every
 support-matrix CI branch, or one primary branch. To add a lane, add it to
 `npm test` and add its entry at the same position in the manifest.
+
+## Compiler Messages In The Docs
+
+README.md, `docs/**` and `examples/**/README.md` show mistakes together with the
+compile error that each one causes. `npm run test:docs-diagnostics` makes each
+mistake in a copy of its source, compiles it, and fails when the text is not
+what the compiler prints. It also compiles the correct snippets next to them.
+Historical records (`docs/reviews/`, `docs/plan.md`, dated review documents) are
+not checked.
+
+The mistakes are in
+[`test/docs_diagnostics/cases.json`](../test/docs_diagnostics/cases.json). A case
+has an `id`, a `base` directory (an example, or the small app in
+`test/docs_diagnostics/app`), and `edits`: the text to replace and the new text.
+The text must be in the file exactly once. A case with a `title` is also on the
+page [Diagnostic Examples](diagnostic-examples.md); with `"warning": true` the
+compile must pass.
+
+A mark in an HTML comment connects the Markdown to a compile. Readers do not see
+it. Put it on the line before a fenced block, or directly after an inline code
+span:
+
+| Mark | Meaning |
+| --- | --- |
+| `<!-- error: ID -->` | The compile of the case `ID` prints this text. With more than one ID, each line of the block is one message. On a `haxe` block: the case compiles these lines. |
+| `<!-- compile: SLOT -->` | The snippet compiles. A slot is a place in a source tree; `cases.json` names the slots. The lines after a comment `// Rejected`, `// RHX2041`, `// Compile error: "..."` or `// Error: "..."` must fail, with that code or text. `<!-- compile: SLOT rejected -->`: each line must fail. |
+| `<!-- source: PATH -->` | Each line of the snippet is in the file, in this order. |
+| `<!-- unchecked: REASON -->` | Nothing checks the text. It can also stand before a table or a paragraph. |
+
+In a quotation, `…` or `...` stands for text that you leave out, and white space
+is free. When you quote a position (file, line, and characters), the check
+compares it too.
+
+If you quote a message and forget the mark, the check fails and names the file
+and the line. The same is true for a Haxe snippet with rejected lines, and for a
+Haxe snippet in a section that quotes a message. The check finds messages by
+their text: the fixed parts of the messages in `src/` and `std/`, and the usual
+Haxe errors. A message that it does not know, or a paraphrase, is not found. A
+`Try it:` comment in an example needs a `tryIt` entry in a case.
+
+To add a message: add a case, run
+`node scripts/ci/docs-diagnostics-check.js --only ID` to see the compiler output,
+copy the text, and add the mark. After a change of a message, a case, or a
+source, run `node scripts/ci/docs-diagnostics-check.js --write` to update the
+page. `--list` prints every mark.
+
+The other half of each claim is what plain Rails does with the same mistake.
+[`test/plain_rails_claims_test.rb`](../test/plain_rails_claims_test.rb) shows it
+in one small Rails app without Haxe (`npm run test:plain-rails-claims`, part of
+`npm run test:rails-runtime`). When you write that Rails raises an error, or that
+it says nothing, add a test there.
+
+Each case is a cold compile, because a compile stops at its first error, and four
+run at once. The check starts no compile server. A server does not repeat a macro
+warning for a module that it kept, and it answers with success and no output
+when the directory of its last compile was deleted.
 
 ## Interpreter-Versus-Ruby Differential Lane
 

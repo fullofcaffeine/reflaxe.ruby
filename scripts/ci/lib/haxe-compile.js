@@ -71,6 +71,9 @@ function spawnSyncBounded(command, args, options = {}) {
   return result;
 }
 
+// The processes that `spawnBounded` started and that still run.
+const running = new Set();
+
 // Asynchronous form for harnesses that run several processes at once. It captures output as UTF-8 text
 // and always resolves: `{ status, signal, stdout, stderr, timedOut }`. The caller owns reporting, so a
 // worker pool can keep its output in a fixed order. `timedOut` is true when the process was stopped at its timeout.
@@ -81,6 +84,7 @@ function spawnBounded(command, args, options = {}) {
     // shim leaves the compiler running with the pipes open, so `close` never fires. Start the child
     // in its own process group and stop the whole group on timeout.
     const child = spawn(command, args, { ...options, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+    running.add(child);
     let stdout = "";
     let stderr = "";
     let timedOut = false;
@@ -92,6 +96,7 @@ function spawnBounded(command, args, options = {}) {
     const settle = (status, signal) => {
       if (settled) return;
       settled = true;
+      running.delete(child);
       if (timer != null) clearTimeout(timer);
       if (timedOut) {
         stderr += `[haxe-compile] ${command} did not finish within ${timeout / 1000}s and was stopped. Set ${haxeTimeoutEnv} to change the limit.\n`;
@@ -108,6 +113,12 @@ function spawnBounded(command, args, options = {}) {
     });
     child.on("close", settle);
   });
+}
+
+// A signal to the harness does not reach the children, because each one has its own process group.
+// A harness calls this function when it is interrupted.
+function stopRunningProcesses() {
+  for (const child of running) killProcessGroup(child);
 }
 
 function killProcessGroup(child) {
@@ -129,5 +140,6 @@ module.exports = {
   reportHaxeFailure,
   spawnBounded,
   spawnSyncBounded,
+  stopRunningProcesses,
   vendoredReflaxeSrc,
 };

@@ -58,12 +58,12 @@ that error at that file.
 
 | Example | What it shows | Try it |
 |---|---|---|
-| [`hello_world`](hello_world/Main.hx) | The smallest program. | Misspell `puts` as `putz`: `Unknown identifier : putz`. |
-| [`enum_adt`](enum_adt/Main.hx) | Enums whose constructors carry typed values, read through a `switch` with no catch-all case. | `Some("41")`: `String should be Int`. Delete `case None:`: `Unmatched patterns: None`. |
-| [`switch_cases`](switch_cases/Main.hx) | A `switch` must handle every enum constructor. | Delete `case Blue:`: `Unmatched patterns: Blue`. |
-| [`lambda_values`](lambda_values/Main.hx) | Function values whose types the compiler infers. | `addOne("2")`: `String should be Int`. |
-| [`null_safety`](null_safety/Main.hx) | `@:nullSafety(Strict)`: a value that can be null must be checked before use. | Add `Sys.println(name.length);`: `Null safety: Cannot access "length" of a nullable value.` |
-| [`exception_flow`](exception_flow/Main.hx) | A typed error class, `FlowError`, with its own field. | `error.kode`: `FlowError has no field kode (Suggestion: code)`. |
+| [`hello_world`](hello_world/Main.hx) | The smallest program. | Misspell `puts` as `putz`: `Unknown identifier : putz`<!-- error: puts-typo -->. |
+| [`enum_adt`](enum_adt/Main.hx) | Enums whose constructors carry typed values, read through a `switch` with no catch-all case. | `Some("41")`: `String should be Int`<!-- error: enum-payload-type -->. Delete `case None:`: `Unmatched patterns: None`<!-- error: switch-none -->. |
+| [`switch_cases`](switch_cases/Main.hx) | A `switch` must handle every enum constructor. | Delete `case Blue:`: `Unmatched patterns: Blue`<!-- error: switch-blue -->. |
+| [`lambda_values`](lambda_values/Main.hx) | Function values whose types the compiler infers. | `addOne("2")`: `String should be Int`<!-- error: lambda-argument -->. |
+| [`null_safety`](null_safety/Main.hx) | `@:nullSafety(Strict)`: a value that can be null must be checked before use. | Add `Sys.println(name.length);`: `Null safety: Cannot access "length" of a nullable value.`<!-- error: null-access --> |
+| [`exception_flow`](exception_flow/Main.hx) | A typed error class, `FlowError`, with its own field. | `error.kode`: `FlowError has no field kode (Suggestion: code)`<!-- error: error-field-typo -->. |
 
 Each tour test (`npm run test:hello-world`, `test:enum-adt`,
 `test:switch-cases`, `test:lambda-values`, `test:null-safety`,
@@ -95,10 +95,11 @@ and `npm run test:require-registry` runs it.
 The canonical application is [`todoapp_rails`](todoapp_rails/README.md). Start
 there for a full app with a developer loop, Rails tests and browser tests.
 
-Each example below shows one Rails feature. The "Rails behavior" column is
-general Rails knowledge. This repository does not test it. It says what
-happens in a plain Rails app, where the same mistake is found only when the
-code runs.
+Each example below shows one Rails feature. The "Rails behavior" column says
+what happens in a plain Rails app, where the same mistake is found only when
+the code runs. `npm run test:plain-rails-claims` checks that column with the
+verified Rails version, except three claims: what a browser does with a bad
+payload, with a wrong Turbo target id, and with a badge that has no style.
 
 | Example | What it shows | Mistake caught at compile time | Rails behavior without the check |
 |---|---|---|---|
@@ -122,11 +123,11 @@ These do not use Rails.
 
 | Example | What it shows | Mistake caught at compile time |
 |---|---|---|
-| [`ruby_interop`](ruby_interop/Main.hx) | A std facade (`ruby.Json`), an extern for a Ruby library (`Shellwords`), and an extern for app-owned Ruby with keywords, optional keywords, blocks, symbols and method values. | A misspelled keyword: `Object requires field name`. A misspelled Ruby method: `Class<ShellWords> has no field splitt (Suggestion: split)` (`negative/`). |
-| [`ruby_callable_abi`](ruby_callable_abi/README.md) | Haxe functions that become Ruby `yield` and `&block`. | A block that returns the wrong type: `String should be Int`. |
-| [`ruby_extensions`](ruby_extensions/README.md) | `include`, `extend` and monkey patches as typed contracts. | A misspelled mixed-in method: `LegacyPost has no field slugg (Suggestion: slug)`. |
+| [`ruby_interop`](ruby_interop/Main.hx) | A std facade (`ruby.Json`), an extern for a Ruby library (`Shellwords`), and an extern for app-owned Ruby with keywords, optional keywords, blocks, symbols and method values. | A misspelled keyword: `Object requires field name`<!-- error: extern-keyword-typo -->. A misspelled Ruby method: `Class<ShellWords> has no field splitt (Suggestion: split)`<!-- error: extern-method-typo --> (`negative/`). |
+| [`ruby_callable_abi`](ruby_callable_abi/README.md) | Haxe functions that become Ruby `yield` and `&block`. | A block that returns the wrong type: `String should be Int`<!-- error: block-result-type -->. |
+| [`ruby_extensions`](ruby_extensions/README.md) | `include`, `extend` and monkey patches as typed contracts. | A misspelled mixed-in method: `LegacyPost has no field slugg (Suggestion: slug)`<!-- error: mixin-method-typo -->. |
 | [`rubyhx_cli`](rubyhx_cli/README.md) | A library and a command-line tool with no Rails. | A wrong argument to the library API. |
-| [`shared_domain`](shared_domain/README.md) | One validation contract compiled to Ruby and JavaScript. | A `switch` that omits an error constructor: `Unmatched patterns: PriorityOutOfRange`, on both targets (`negative/`). |
+| [`shared_domain`](shared_domain/README.md) | One validation contract compiled to Ruby and JavaScript. | A `switch` that omits an error constructor: `Unmatched patterns: PriorityOutOfRange`<!-- error: shared-error-case -->, on both targets (`negative/`). |
 
 ## Limits To Know
 

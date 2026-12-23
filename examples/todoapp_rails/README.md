@@ -52,22 +52,24 @@ template/controller changes.
 Each edit below is a mistake that plain Rails reports at request time, in a
 background job, or not at all. Make the edit, run `rake todoapp:compile`, and
 read the Haxe error. The same notes sit beside the code as `Try it` comments.
+`npm run test:plain-rails-claims` checks the "Plain Rails" column, except the
+background broadcast, the browser, and the nil `current_user`.
 
 | Edit | Haxe compile error | Plain Rails |
 | --- | --- | --- |
-| `src/routes/AppRoutes.hx`: `to(TodosController, completd)` | `to references missing controller action "completd"` | `ActionNotFound` when the URL is requested |
-| `src/controllers/TodosController.hx`: permit `[Todo.f.title, User.f.email]` | `requirePermit field refs must belong to the same model as the typed params root` | The param is silently dropped |
-| `src/views/TodoFormView.hx`: add `<text_area name=${User.f.email}>` | `Rails form field refs must belong to the same model as the typed <form_with> scope` | Posted as `todo[email]`; strong params drop it |
-| `src/controllers/TodosController.hx`: delete the `todoCount:` render local | `renderTemplate locals do not match the Template<TLocals> contract` | `undefined local variable` when the view renders |
-| `src/shared/ChatRoomContract.hx`: return `{msg: message}` | `Object requires field message` | An error inside a background broadcast |
-| `src/views/ChatPanelView.hx`: change the `<ul id>` to `"railshx-chat-lst"` | `@:railsDomTargets could not find static id="railshx-chat-list"` | The Turbo Stream silently does nothing |
-| `src/controllers/SessionsController.hx`: call `UserAuth.currentRequired(this)` | `Controller action "createGuest" calls a value requiring filter "authenticate_user!"` | A nil `current_user` at run time |
-| `src/migrations/UpdateUsers.hx`: `AddColumn("userz", ...)` | `references unknown table "userz"` | The migration fails on deploy |
-| `src/models/Todo.hx`: change `inverseOf: "todos"` to `inverseOf: "todoz"` on `user` | `@:belongsTo option inverseOf on Todo.user names "todoz", but User has no association with that name. Did you mean "todos"?` | `InverseOfAssociationNotFoundError` when the association is first used |
-| `src/views/ChatMessageView.hx`: change `message.user.name` to `message.user.nmae` | `models.User has no field nmae` | `NoMethodError` when the row renders |
-| `src/models/User.hx`: change `role == Admin` to `role == Role.Owner` | `Abstract<models.Role> has no field Owner` | `role == "owner"` is always false, and `where(role: "owner")` finds nothing, with no error |
-| `src/models/Role.hx`: add `var Owner = "owner";` | `Unmatched patterns: Owner` at the `switch` in `User.roleLabel` | The label helper falls through to its default branch |
-| `src/models/Todo.hx`: rename `title` to `name` | First `@:validates target title must match a @:railsColumn field`; then `has no field title` at each `Todo.f.title` and `todo.title`; then `references unknown column "title" on table "todos"` in `UpdateTodos` | `NoMethodError` or a dropped param, one request at a time |
+| `src/routes/AppRoutes.hx`: `to(TodosController, completd)` | `to references missing controller action "completd"`<!-- error: route-action-typo --> | `ActionNotFound` when the URL is requested |
+| `src/controllers/TodosController.hx`: permit `[Todo.f.title, User.f.email]` | `requirePermit field refs must belong to the same model as the typed params root`<!-- error: permit-other-model-email --> | The param is silently dropped |
+| `src/views/TodoFormView.hx`: add `<text_area name=${User.f.email}>` | `Rails form field refs must belong to the same model as the typed <form_with> scope`<!-- error: form-field-other-model --> | Posted as `todo[email]`; strong params drop it |
+| `src/controllers/TodosController.hx`: delete the `todoCount:` render local | `renderTemplate locals do not match the Template<TLocals> contract`<!-- error: render-local-missing --> | `undefined local variable` when the view renders |
+| `src/shared/ChatRoomContract.hx`: return `{msg: message}` | `Object requires field message`<!-- error: chat-local-name --> | An error inside a background broadcast |
+| `src/views/ChatPanelView.hx`: change the `<ul id>` to `"railshx-chat-lst"` | `@:railsDomTargets could not find static id="railshx-chat-list"`<!-- error: dom-target-literal --> | The Turbo Stream silently does nothing |
+| `src/controllers/SessionsController.hx`: call `UserAuth.currentRequired(this)` | `Controller action "createGuest" calls a value requiring filter "authenticate_user!"`<!-- error: current-user-without-filter --> | A nil `current_user` at run time |
+| `src/migrations/UpdateUsers.hx`: `AddColumn("userz", ...)` | `references unknown table "userz"`<!-- error: migration-table-typo --> | The migration fails on deploy |
+| `src/models/Todo.hx`: change `inverseOf: "todos"` to `inverseOf: "todoz"` on `user` | `@:belongsTo option inverseOf on Todo.user names "todoz", but User has no association with that name. Did you mean "todos"?`<!-- error: model-inverse-typo --> | `InverseOfAssociationNotFoundError` when the association is first used |
+| `src/views/ChatMessageView.hx`: change `message.user.name` to `message.user.nmae` | `models.User has no field nmae`<!-- error: association-field-typo --> | `NoMethodError` when the row renders |
+| `src/models/User.hx`: change `role == Admin` to `role == Role.Owner` | `Abstract<models.Role> has no field Owner`<!-- error: enum-value-unknown --> | `role == "owner"` is always false, and `where(role: "owner")` finds nothing, with no error |
+| `src/models/Role.hx`: add `var Owner = "owner";` | `Unmatched patterns: Owner`<!-- error: enum-value-added --> at the `switch` in `User.roleLabel` | The label helper falls through to its default branch |
+| `src/models/Todo.hx`: rename `title` to `name` | First `@:validates target title must match a @:railsColumn field`<!-- error: column-renamed-model -->; then `has no field title`<!-- error: column-renamed-fields --> at each `Todo.f.title` and `todo.title`; then `references unknown column "title" on table "todos"`<!-- unchecked: it comes after about ten more edits; the case index-column-missing checks this message --> in `UpdateTodos` | `NoMethodError` or a dropped param, one request at a time |
 
 Known limits, also noted beside the code:
 

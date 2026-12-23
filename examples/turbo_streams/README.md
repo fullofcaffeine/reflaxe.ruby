@@ -21,11 +21,13 @@ target or stream name written as a loose String at each call.
 In a plain Rails app, a missing local raises when the partial renders. A
 misspelled target id matches no element, so the page does not change and
 nothing reports it.
-(This is general Rails and Turbo knowledge. This repository does not test it.)
+(`npm run test:plain-rails-claims` checks the missing local. The target id is
+general Turbo knowledge, which no test checks.)
 
 Try it: in `main`, delete `completed: false` from `appendLocals`. The compile
 fails:
 
+<!-- error: stream-local-missing -->
 ```text
 Object requires field completed
 ```
@@ -33,6 +35,7 @@ Object requires field completed
 Try it: change the first argument of `TurboStreams.append(...)` to `"todos"`.
 The compile fails:
 
+<!-- error: stream-target-text -->
 ```text
 String should be rails.turbo.StreamTarget
 ```
