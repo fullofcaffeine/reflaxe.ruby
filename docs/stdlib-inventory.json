@@ -2159,6 +2159,14 @@
       "reason": "Upstream serialization format with typed Array and Type enum reads; the upstream fallback branch reads arrays and enum values as JavaScript-like objects, which Ruby values do not answer."
     },
     {
+      "id": "std.haxe.resource",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/haxe/Resource.hx",
+      "surface": "haxe.Resource",
+      "reason": "The upstream class fills its list in __init__, which Ruby output does not have; the compiler writes the embedded files as a static array."
+    },
+    {
       "id": "std.haxe.utf8",
       "owner": "std/ruby/_std",
       "status": "implemented",

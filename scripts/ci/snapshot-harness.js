@@ -386,6 +386,21 @@ const cases = [
     files: ["cyc_a.rb", "cyc_b.rb", "deep.rb", "early.rb", "hx_loader.rb", "machine.rb", "main.rb", "nested/helper.rb", "pair.rb", "pkg/gear.rb", "pkg/util.rb", "run.rb", "selfie.rb", "shapes.rb", "z_base.rb"],
   },
   {
+    // Private types whose class has a superclass: a private base class and its
+    // siblings in a module beside the class (zoo/dog_private), a private
+    // interface that the class body requires (kennel.rb), and a class file that
+    // hands over to the loader (station.rb). test:ruby-loader requires them first.
+    name: "private_type_loading",
+    sourceRoot: "test/differential/private_type_loading",
+    files: ["hx_loader.rb", "main.rb", "station.rb", "taken.rb", "zoo/dog.rb", "zoo/dog_private/animal.rb", "zoo/kennel.rb"],
+  },
+  {
+    name: "private_type_loading_rails",
+    sourceRoot: "test/differential/private_type_loading",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/lib/railshx/generated/station.rb", "app/lib/railshx/generated/zoo/dog.rb", "app/lib/railshx/generated/zoo/kennel.rb", "run.rb"],
+  },
+  {
     // Forty chained String calls. Lowering the receiver more than once per
     // link makes this case exponential, so a regression stops the lane with a
     // CI timeout. The lane has no wall-clock assertion on purpose.

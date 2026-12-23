@@ -31,6 +31,8 @@
  *   one warning that names both files and the namespace root define, and
  *   then replaces the runtime in use, as before;
  * - a Main with deferred initializers still runs through run.rb and main.rb;
+ * - a class file loads first when it extends a deferred class, has private
+ *   types in nested files, or extends a private class of its own module;
  * - a Haxe type whose file would be hx_loader.rb, or run.rb in a build with
  *   Main.main, stops the compile;
  * - an output with a file named like a Ruby library file (net/http.rb) leaves
@@ -89,7 +91,10 @@ function writeSources(name, files) {
 }
 
 function compile(name, files, entry) {
-  const sourceRoot = writeSources(name, files);
+  return compileSources(name, writeSources(name, files), entry);
+}
+
+function compileSources(name, sourceRoot, entry) {
   return spawnSync("haxe", [
     "-D", `ruby_output=${join(generatedRoot, name, "out")}`,
     "-D", "reflaxe_runtime",
@@ -112,7 +117,10 @@ function fail(label, message, result) {
 }
 
 function oracle(name, files) {
-  const sourceRoot = writeSources(name, files);
+  return oracleSources(name, writeSources(name, files));
+}
+
+function oracleSources(name, sourceRoot) {
   const result = spawnSync("haxe", ["-cp", sourceRoot, "-main", "Main", "--interp"], { cwd: root, encoding: "utf8" });
   if (result.status !== 0) {
     fail(name, "the Haxe interpreter did not run the oracle program.", result);
@@ -321,7 +329,27 @@ if (deferredMain.status !== 0) {
   expectRuby("deferred_main: require main", ["-e", `require ${JSON.stringify(join(out, "main"))}; Main.main`], deferredMainExpected);
 }
 
-// 5. A Haxe type cannot own a file that the compiler writes itself.
+// 5. One class file first, then the program. A file of these classes needs a
+// deferred class above its class line, or has private types in nested files,
+// or both; "superclass mismatch" and NameError are the faults to find.
+for (const [fixture, files] of [
+  ["private_type_loading", ["cat", "main", "station", "taken", "zoo/dog", "zoo/dog_private/mammal", "zoo/kennel"]],
+  ["area_static_init", ["child", "machine", "nested"]],
+]) {
+  const sourceRoot = join(root, "test", "differential", fixture);
+  const expected = oracleSources(fixture, sourceRoot);
+  const result = compileSources(fixture, sourceRoot, ["-main", "Main"]);
+  if (result.status !== 0) {
+    fail(fixture, "expected the compile to pass.", result);
+  } else if (expected != null) {
+    const out = join(generatedRoot, fixture, "out");
+    for (const file of files) {
+      expectRuby(`${fixture}: ${file}.rb first`, ["-e", `require ${JSON.stringify(join(out, file))}; require ${JSON.stringify(join(out, "run"))}`], expected);
+    }
+  }
+}
+
+// 6. A Haxe type cannot own a file that the compiler writes itself.
 const wayOut = 'Rename the type, or give it a different Ruby name with @:native("...").';
 const negativeCases = [
   {
@@ -355,7 +383,7 @@ for (const testCase of negativeCases) {
   }
 }
 
-// 6. The names stay free where the compiler does not write them: a library
+// 7. The names stay free where the compiler does not write them: a library
 // build has no run.rb, and a type in a package has another path.
 const positive = compile("free_names", {
   "Run.hx": "class Run {\n  public static var value:Int = 1;\n}\n",
@@ -368,7 +396,7 @@ if (positive.status !== 0) {
   expectRuby("free_names", ["-e", `require ${JSON.stringify(join(out, "hx_loader"))}; puts Run.value + Tools::HxLoader.value`], "3\n");
 }
 
-// 7. An output file can have the path of a Ruby library file (haxe_ruby-jlqg.40).
+// 8. An output file can have the path of a Ruby library file (haxe_ruby-jlqg.40).
 // `net.Http` keeps `net/http.rb`, and the output directory is then last on the
 // load path, so `require "net/http"` in the output and in the host loads Ruby's
 // library. Before, it loaded the Haxe class, and Net::HTTP did not exist.

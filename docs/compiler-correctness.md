@@ -213,7 +213,17 @@ keeps the Haxe order in pure Ruby output:
   module named by `@:rubyInclude`, `@:rubyPrepend`, or `@:rubyExtend` load
   before the class that names them. The file of a private type is nested
   under its module's class (`owner/helper.rb` reopens `class Owner`), so the
-  owner file loads first; otherwise Ruby raises "superclass mismatch".
+  owner file loads first; otherwise Ruby raises "superclass mismatch". A
+  private interface or mixin of a class with a superclass is needed at the
+  `include` line, so the class body requires it in its first lines.
+- **Private base class.** `class Dog extends Animal`, with a private `Animal`
+  in the same module, cannot use the nested name: Ruby needs the superclass
+  before it can create `Dog`, and `Dog::Animal` needs `Dog`. All private types
+  of such a module go to a module beside the class: `DogPrivate::Animal` in
+  `dog_private/animal.rb`. If a type `DogPrivate` exists, the name is
+  `DogPrivatePrivate`. Reflection still gives the Haxe name `_Dog.Animal`.
+  Every other private type keeps its nested name and file. `RubyModuleNesting`
+  makes this decision, for pure Ruby and for Rails output.
 - **Requires.** A class file requires the classes and enums that its
   initializer expressions name. The names come from the typed expression. A
   file is required only if the build emitted it.
@@ -254,7 +264,10 @@ Entry files of pure Ruby output:
   only. The class file skips the require when the loader of its output is on
   the call stack. The loader skips the file of a deferred class when Ruby is
   requiring that file at that moment (the loader keeps those paths in the
-  local variable `loading`). No global variable or constant is involved, so
+  local variable `loading`). A class file whose superclass (or another type
+  above its class line) is deferred hands over in its first lines instead, if
+  the loader needs that class: it requires the loader and returns, and the
+  loader runs the file with `load` at its position. No global variable or constant is involved, so
   two compiled outputs in one Ruby process do not change each other's load
   order. What two outputs share is in
   [Two Outputs In One Process](getting-started.md#two-outputs-in-one-process).
@@ -282,18 +295,17 @@ Limits:
   of the class use that enum, the class body requires the file in its first
   lines, after the class line has declared the superclass. A require above
   the class would raise "superclass mismatch".
-- The direct load of a file with deferred initializers has one gap. If
-  another class file started the load (`require "<out>/child"`, where `Child`
-  extends a deferred class), the loader runs while `child.rb` is still
-  loading. Ruby does not load that file a second time, so an initializer
-  that needs `Child` raises `NameError`. Require the loader first.
+- The file of a nested private type (`owner/helper.rb`) is not a file to load
+  first. If the owner has a superclass, a later load of the owner raises
+  "superclass mismatch". Require the owner file or the loader.
 - After a direct load of a deferred class file, `ruby -w` can print "circular
   require considered harmful" when a subclass file requires that file again.
   The class is already defined at that point, so the warning has no effect.
 - Rails output has no loader and defers nothing: Zeitwerk owns the load
   order there. It keeps its earlier `run.rb` and `main.rb`.
   - An application class requires its superclass, its interfaces, and every
-    emitted class that its static initializers can run. The requires use the
+    emitted class that its static initializers can run. A private class of its
+    own module is required in the class body. The requires use the
     real output paths and never name a file that the build did not write.
     They never name a Rails-native artifact (`app/models/todo.rb`): Zeitwerk
     autoloads those.
@@ -323,6 +335,10 @@ loader, `run.rb`, `main.rb`, and a direct require of a deferred class file
 with the Haxe interpreter. It loads two separately compiled libraries into one
 Ruby process in both orders, runs a program whose `Main` has deferred
 initializers, and proves that the reserved file names stop the compile.
+The fixture `private_type_loading` has the private types: owners with a
+superclass, private base classes, and owners that are not a class. The loader
+lane requires each of its class files first, and `npm run test:rails-autoload`
+loads its Rails output.
 
 `npm run test:ruby-namespace-root` (`scripts/ci/ruby-namespace-root-smoke.js`)
 owns the opt-in output namespace
