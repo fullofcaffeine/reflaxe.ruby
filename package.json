@@ -128,7 +128,7 @@
     "test:rails-autoload": "node scripts/ci/rails-autoload-smoke.js",
     "test:rails-engine": "node scripts/ci/rails-engine-smoke.js",
     "test:active-record-model": "node scripts/ci/active-record-model-smoke.js && npm run test:rails-model-contracts && npm run test:active-record-result-runtime",
-    "test:rails-model-contracts": "node scripts/ci/rails-owned-model-smoke.js && node scripts/ci/rails-association-traversal-smoke.js && node scripts/ci/rails-association-options-smoke.js && node scripts/ci/rails-migration-keys-smoke.js",
+    "test:rails-model-contracts": "node scripts/ci/rails-owned-model-smoke.js && node scripts/ci/rails-association-traversal-smoke.js && node scripts/ci/rails-association-options-smoke.js && node scripts/ci/rails-typed-queries-smoke.js && node scripts/ci/rails-migration-keys-smoke.js",
     "test:active-record-result-runtime": "node scripts/ci/active-record-result-runtime-smoke.js",
     "test:action-controller-params": "node scripts/ci/action-controller-params-smoke.js && node scripts/ci/rails-macro-positions-smoke.js view params",
     "test:action-mailer": "node scripts/ci/action-mailer-smoke.js && node scripts/ci/rails-macro-positions-smoke.js mailer",

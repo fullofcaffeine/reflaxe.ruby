@@ -142,8 +142,8 @@ facades, not arbitrary expression strings:
 - Future selected aggregate work should extend the typed projection builders
   rather than introducing raw `select("COUNT(*) AS todo_count")` strings.
 
-Follow-up work should focus on richer grouped keys, joins, and aggregate
-expression breadth, tracked in `haxe_ruby-5ef1.42`.
+Columns and aggregates of joined models are in
+[Queries Over More Than One Model](railshx-query-guide.md#queries-over-more-than-one-model).
 
 ## Implementation Rules
 

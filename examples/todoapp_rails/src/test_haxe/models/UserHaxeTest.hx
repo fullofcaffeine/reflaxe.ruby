@@ -1,6 +1,7 @@
 package test_haxe.models;
 
 import models.Role;
+import models.Todo;
 import models.User;
 import rails.test.Assert.*;
 import rails.test.Dsl.*;
@@ -30,6 +31,20 @@ class UserHaxeTest extends TodoappModelTest {
 			equal([Role.Guest], User.where({role: Guest}).pluck(User.f.role));
 			equal("Admin", admin.roleLabel());
 			truthy(admin.canManageUsers());
+		});
+
+		test("openWork counts the open todos of each user", () -> {
+			var busy = TodoappModelTest.createUser("haxe busy", "haxe-busy@example.test", Member);
+			var calm = TodoappModelTest.createUser("haxe calm", "haxe-calm@example.test", Member);
+			TodoappModelTest.createUser("haxe idle", "haxe-idle@example.test", Member);
+			for (title in ["one", "two"]) {
+				Todo.create({title: title, userId: busy.id});
+			}
+			Todo.create({title: "three", userId: calm.id});
+			Todo.create({title: "done", userId: calm.id, isCompleted: true});
+
+			// The seeds of the app can have users of their own.
+			equal(["haxe busy: 2 open", "haxe calm: 1 open"], [for (line in User.openWork()) if (StringTools.startsWith(line, "haxe ")) line]);
 		});
 	}
 }

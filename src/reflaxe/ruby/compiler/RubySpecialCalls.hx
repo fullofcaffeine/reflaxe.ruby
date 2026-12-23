@@ -305,6 +305,8 @@ class RubySpecialCalls {
 		"whereNotLte",
 		"whereNull",
 		"whereNotNull",
+		"whereAssociationIn",
+		"unscope",
 		"create",
 		"createBang",
 		"build",
@@ -325,6 +327,8 @@ class RubySpecialCalls {
 		"includes",
 		"preload",
 		"joins",
+		"leftJoins",
+		"left_joins",
 		"eagerLoad",
 		"eager_load",
 		"lock"

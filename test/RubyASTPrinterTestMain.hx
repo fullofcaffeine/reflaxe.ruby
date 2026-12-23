@@ -16,6 +16,8 @@ import reflaxe.ruby.compiler.RubyPlaceLowering;
 import reflaxe.ruby.compiler.RubyStringLowering;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering.RailsActiveRecordGroupCountKeyKind;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
+import reflaxe.ruby.rails.RailsQueryColumns;
+import reflaxe.ruby.rails.RailsQueryRows;
 
 /** Verifies that structured callable nodes own Ruby ABI punctuation and layout. **/
 class RubyASTPrinterTestMain {
@@ -326,11 +328,30 @@ class RubyASTPrinterTestMain {
 		eq("native binary operator", RubyASTPrinter.printExpr(RubyCall(RubyLocal("instant"), "+", [RubyFloat("60.0")])), "(instant + 60.0)");
 		eq("structured native binary operator",
 			RubyASTPrinter.printExpr(RubyCallableCall(RubyLocal("instant"), "-", [RubyPositionalArgument(RubyLocal("earlier"))])), "(instant - earlier)");
-		var projectionOutput = RubyASTPrinter.printExpr(RailsActiveRecordResultLowering.projection(RubyCall(null, "rows", []), ["id", "title"],
-			"projection_row", "projection_values"));
+		var projectionOutput = RubyASTPrinter.printExpr(RailsActiveRecordResultLowering.projection(RubyCall(null, "rows", []), [
+			{key: "id", place: 0, reader: PlainValue},
+			{key: "title", place: 1, reader: PlainValue}
+		], "projection_row", "projection_values"));
 		eq("structural ActiveRecord projection", projectionOutput,
 			"rows().map do |projection_row|\n  projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])\n  {\"id\" => projection_values[0], \"title\" => projection_values[1]}\nend");
 		eq("structural ActiveRecord projection receiver count", Std.string(countOccurrences(projectionOutput, "rows()")), "1");
+		eq("ActiveRecord row readers", RubyASTPrinter.printExpr(RailsQueryRows.hash(RubyLocal("row"),
+			[
+				{key: "sum", place: 2, reader: IntValue},
+				{key: "tax", place: 0, reader: FloatValue},
+				{key: "average", place: 1, reader: NullableFloatValue},
+				{key: "last", place: 3, reader: AttributeValue("Models::Todo", "due_on")}
+			])),
+			'{"sum" => row[2].to_i(), "tax" => row[0].to_f(), "average" => (row[1] && row[1].to_f()), "last" => Models::Todo.type_for_attribute(:due_on).deserialize(row[3])}');
+		var selected = RailsQueryColumns.select([
+			ColumnValue("customer.name"),
+			ColumnValue("number"),
+			ColumnValue("rep.name"),
+			ColumnValue("customer.archived")
+		]);
+		eq("ActiveRecord joined columns", RubyASTPrinter.printExpr(RubyCallableCall(null, "pluck", selected.args)),
+			"pluck(:number, customer: [:name, :archived], rep: :name)");
+		eq("ActiveRecord places of joined columns", selected.places.join(","), "1,0,3,2");
 		var stringCountOutput = RubyASTPrinter.printExpr(RailsActiveRecordResultLowering.groupedCount(RubyCall(null, "counts", []),
 			RailsActiveRecordGroupCountKeyKind.StringKey, "entry", "map"));
 		eq("structural ActiveRecord string grouped count", stringCountOutput,

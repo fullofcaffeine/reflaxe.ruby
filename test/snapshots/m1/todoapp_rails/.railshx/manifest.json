@@ -69,7 +69,7 @@
     {
       "output": "app/models/user.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "789a359ea9da62e0808b92f6b9c6fe1f3136f809fc09df6652d9fbfbd579def6",
+      "sha256": "df97fa2af1d43400fb3ac331dd42e80ffb7cc7d51c0e1743e4981536e3e33e46",
       "kind": "ruby_source"
     },
     {
@@ -231,7 +231,7 @@
     {
       "output": "test/generated/models/user_haxe_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "ffdd54fdb631e0f8b9e0f410ac397fcb980a75cfaebac576db20b9683a7110fa",
+      "sha256": "c02f8d2c52afe9eb8f67b4689e47d3bb966a34f38e0c1de58eaec35792dda8b1",
       "kind": "rails_test"
     },
     {

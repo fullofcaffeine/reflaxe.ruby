@@ -98,6 +98,13 @@ import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsModelShape;
+import reflaxe.ruby.rails.RailsAssociationColumns;
+import reflaxe.ruby.rails.RailsQueryCalls;
+import reflaxe.ruby.rails.RailsQueryExpressions;
+import reflaxe.ruby.rails.RailsQueryExpressions.RailsQueryExpressionHost;
+import reflaxe.ruby.rails.RailsQueryJoinCheck;
+import reflaxe.ruby.rails.RailsQueryOrder;
+import rails.macros.QueryRefs;
 import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
@@ -2792,6 +2799,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (activeSupportPayloadField != null) {
 			return activeSupportPayloadField;
 		}
+		RailsQueryJoinCheck.call(expr);
 		return switch (expr.expr) {
 			case TCall(callee, params):
 				compileSpecialCall(callee, params);
@@ -2943,6 +2951,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
+	static final RAILS_QUERY_HOST:RailsQueryExpressionHost = {
+		compile: compileExpr,
+		modelPath: model -> rubyNativeName(model.meta) ?? rubyClassConstantPath(model)
+	};
+
 	/** Reached only for the names in `RubySpecialCalls.ACTIVE_RECORD_RELATION_METHODS`; a new case needs its name there. **/
 	static function compileActiveRecordRelationCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
@@ -2958,8 +2971,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (criteria != null) {
 					RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(criteria)]);
 				} else if (fieldAccessRawName(access) == "where") {
-					var predicate = activeRecordPredicateArg(params[0]);
-					predicate == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(predicate)]);
+					var predicate = RailsQueryExpressions.predicate(params[0], RAILS_QUERY_HOST);
+					predicate == null ? null : RubyCall(compileExpr(target), "where", [predicate]);
 				} else {
 					null;
 				}
@@ -2969,15 +2982,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (criteria != null) {
 					RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
 				} else {
-					var predicate = activeRecordPredicateArg(params[0]);
-					predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
+					var predicate = RailsQueryExpressions.predicate(params[0], RAILS_QUERY_HOST);
+					predicate == null ? null : RubyCall(RubyMember(compileExpr(target), "where"), "not", [predicate]);
 				}
 			case TField(target, access) if (fieldAccessRawName(access) == "whereExpr" && params.length == 1):
-				var predicate = activeRecordPredicateArg(params[0]);
-				predicate == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(predicate)]);
+				var predicate = RailsQueryExpressions.predicate(params[0], RAILS_QUERY_HOST);
+				predicate == null ? null : RubyCall(compileExpr(target), "where", [predicate]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotExpr" && params.length == 1):
-				var predicate = activeRecordPredicateArg(params[0]);
-				predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
+				var predicate = RailsQueryExpressions.predicate(params[0], RAILS_QUERY_HOST);
+				predicate == null ? null : RubyCall(RubyMember(compileExpr(target), "where"), "not", [predicate]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereSql" && params.length == 1):
 				RubyCall(compileExpr(target), "where", [RubyRawExpr(activeRecordSqlArg(params[0]))]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotSql" && params.length == 1):
@@ -2995,11 +3008,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var criteria = activeRecordFieldRangeCriteriaArg(params[0], params[1], params[2]);
 				criteria == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
 			case TField(target, access) if (isActiveRecordComparisonPredicate(fieldAccessRawName(access)) && params.length == 2):
-				var predicate = activeRecordComparisonPredicateArg(params[0], activeRecordComparisonOp(fieldAccessRawName(access)), params[1]);
-				predicate == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(predicate)]);
+				var predicate = RailsQueryExpressions.comparison(RailsQueryExpressions.column(params[0], RAILS_QUERY_HOST),
+					comparisonName(fieldAccessRawName(access)), params[1], RAILS_QUERY_HOST);
+				predicate == null ? null : RubyCall(compileExpr(target), "where", [predicate]);
 			case TField(target, access) if (isActiveRecordNegatedComparisonPredicate(fieldAccessRawName(access)) && params.length == 2):
-				var predicate = activeRecordComparisonPredicateArg(params[0], activeRecordComparisonOp(fieldAccessRawName(access)), params[1]);
-				predicate == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + predicate + ")");
+				var predicate = RailsQueryExpressions.comparison(RailsQueryExpressions.column(params[0], RAILS_QUERY_HOST),
+					comparisonName(fieldAccessRawName(access)), params[1], RAILS_QUERY_HOST);
+				predicate == null ? null : RubyCall(RubyMember(compileExpr(target), "where"), "not", [predicate]);
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNull" && params.length == 1):
 				var criteria = activeRecordFieldNilCriteriaArg(params[0]);
 				criteria == null ? null : RubyCall(compileExpr(target), "where", [RubyRawExpr(criteria)]);
@@ -3034,8 +3049,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				}
 			case TField(target, access) if ((fieldAccessRawName(access) == "order" || fieldAccessRawName(access) == "reorder")
 				&& params.length == 1):
-				var orderArg = activeRecordOrderArg(params[0]);
-				orderArg == null ? null : RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(orderArg)]);
+				var orderArgs = RailsQueryOrder.arguments(params[0], expr -> RailsQueryExpressions.expression(expr, RAILS_QUERY_HOST));
+				orderArgs == null ? null : RubyCallableCall(compileExpr(target), fieldAccessRawName(access), orderArgs);
+			case TField(target, access) if (fieldAccessRawName(access) == "whereAssociationIn" && params.length == 2):
+				RubyCallableCall(compileExpr(target), "where", [
+					RubyKeywordArgument(RailsAssociationColumns.subqueryKey(params[0]), compileExpr(params[1]))
+				]);
+			case TField(target, access) if (fieldAccessRawName(access) == "unscope" && params.length == 1):
+				RubyCall(compileExpr(target), "unscope", [activeRecordQueryPartArg(params[0])]);
 			case TField(target, access) if ((fieldAccessRawName(access) == "orderSql" || fieldAccessRawName(access) == "reorderSql")
 				&& params.length == 1):
 				var methodName = fieldAccessRawName(access) == "orderSql" ? "order" : "reorder";
@@ -3056,7 +3077,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				fieldName == null ? null : RubyCall(compileExpr(target), "select", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
 			case TField(target, access) if (isActiveRecordAssociationRelationMethod(fieldAccessRawName(access)) && params.length == 1):
 				var associationArg = activeRecordAssociationArg(params[0]);
-				reflaxe.ruby.rails.RailsAssociationColumns.rejectJoin(fieldAccessRawName(access), params[0]);
+				RailsAssociationColumns.rejectJoin(fieldAccessRawName(access), params[0]);
 				associationArg == null ? null : RubyCall(compileExpr(target), activeRecordAssociationRelationMethodName(fieldAccessRawName(access)),
 					[RubyRawExpr(associationArg)]);
 			case TField(target, access) if (fieldAccessRawName(access) == "lock" && params.length <= 1):
@@ -3072,45 +3093,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileActiveRecordProjectionStaticCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		var info = staticCallInfo(callee);
-		if (info == null || info.owner != "rails.active_record.ProjectionRuntime") {
-			return null;
-		}
-		if (info.name == "pluck" && params.length == 3) {
-			var fieldNames = staticStringArray(params[1]);
-			var keys = staticStringArray(params[2]);
-			if (fieldNames == null || keys == null || fieldNames.length == 0 || fieldNames.length != keys.length) {
-				Context.error("ProjectionRuntime.pluck expects matching static field and key arrays emitted by Projection.pluck.", callee.pos);
-			}
-			var pluckArgs = [
-				for (fieldName in fieldNames)
-					RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))
-			];
-			var rows = RubyCall(compileExpr(params[0]), "pluck", pluckArgs);
-			return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "projection_row",
-				row -> RailsActiveRecordResultLowering.projection(rows, keys, row, RubyLocalNames.blockLocal(currentLocalNames(), "projection_values")));
-		}
-		if (info.name == "group" && params.length == 4) {
-			var groupField = staticString(params[1]);
-			var keys = staticStringArray(params[2]);
-			var values = staticArrayElements(params[3]);
-			if (groupField == null || keys == null || values == null || keys.length == 0 || keys.length != values.length) {
-				Context.error("ProjectionRuntime.group expects a static group field, matching keys, and expression array emitted by Projection.group.",
-					callee.pos);
-			}
-			var pluckArgs = [];
-			for (value in values) {
-				var arg = activeRecordProjectionArg(value);
-				if (arg == null) {
-					Context.error("ProjectionRuntime.group expects field refs or typed aggregate expressions emitted by Projection.group.", value.pos);
-				}
-				pluckArgs.push(RubyRawExpr(arg));
-			}
-			var grouped = RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(groupField))]);
-			return RubyLocalNames.syntheticBlockParameter(currentLocalNames(), "projection_row",
-				row -> RailsActiveRecordResultLowering.projection(RubyCall(grouped, "pluck", pluckArgs), keys, row,
-					RubyLocalNames.blockLocal(currentLocalNames(), "projection_values")));
-		}
-		return null;
+		return info == null
+			|| info.owner != "rails.active_record.ProjectionRuntime" ? null : RailsQueryCalls.projection(info.name, callee, params, currentLocalNames(),
+				RAILS_QUERY_HOST);
 	}
 
 	static function compileActiveRecordGroupStaticCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -3120,29 +3105,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		needsActiveRecordMaps = true;
 		markCoreRuntimeUse();
-		if (info.name == "count" && params.length == 3) {
-			var fieldName = staticString(params[1]);
-			var keyKind = RailsActiveRecordResultLowering.groupCountKeyKind(staticString(params[2]));
-			if (fieldName == null || keyKind == null) {
-				Context.error("GroupRuntime.count expects static field and key-kind strings emitted by Group.count.", callee.pos);
-			}
-			var groupedCount = RubyCall(RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]), "count", []);
-			return RubyLocalNames.syntheticBlockParameters(currentLocalNames(), ["grouped_count_entry", "grouped_count_map"],
-				names -> RailsActiveRecordResultLowering.groupedCount(groupedCount, keyKind, names[0], names[1]));
-		}
-		if (info.name == "countHaving" && params.length == 4) {
-			var fieldName = staticString(params[1]);
-			var keyKind = RailsActiveRecordResultLowering.groupCountKeyKind(staticString(params[2]));
-			var predicate = activeRecordPredicateArg(params[3]);
-			if (fieldName == null || keyKind == null || predicate == null) {
-				Context.error("GroupRuntime.countHaving expects static field/key strings and a typed predicate emitted by Group.countHaving.", callee.pos);
-			}
-			var grouped = RubyCall(compileExpr(params[0]), "group", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
-			var having = RubyCall(grouped, "having", [RubyRawExpr(predicate)]);
-			return RubyLocalNames.syntheticBlockParameters(currentLocalNames(), ["grouped_count_entry", "grouped_count_map"],
-				names -> RailsActiveRecordResultLowering.groupedCount(RubyCall(having, "count", []), keyKind, names[0], names[1]));
-		}
-		return null;
+		return RailsQueryCalls.group(info.name, callee, params, currentLocalNames(), RAILS_QUERY_HOST);
 	}
 
 	static function compileActiveRecordSqlStaticCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -3158,31 +3121,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TConst(TString(value)): value;
 			case _:
 				null;
-		}
-	}
-
-	static function staticStringArray(expr:TypedExpr):Null<Array<String>> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values):
-				var out:Array<String> = [];
-				for (value in values) {
-					switch (unwrapTypedExpr(value).expr) {
-						case TConst(TString(raw)):
-							out.push(raw);
-						case _:
-							return null;
-					}
-				}
-				out;
-			case _:
-				null;
-		}
-	}
-
-	static function staticArrayElements(expr:TypedExpr):Null<Array<TypedExpr>> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values): values;
-			case _: null;
 		}
 	}
 
@@ -4034,11 +3972,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			+ printInlineExpr(maxExpr);
 	}
 
-	static function activeRecordComparisonPredicateArg(fieldExpr:TypedExpr, op:Null<String>, valueExpr:TypedExpr):Null<String> {
-		var field = activeRecordArelField(fieldExpr);
-		return field == null ? null : activeRecordExpressionPredicateArg(field, op, valueExpr);
-	}
-
 	static function activeRecordFieldNilCriteriaArg(fieldExpr:TypedExpr):Null<String> {
 		var fieldName = activeRecordFieldName(fieldExpr);
 		return fieldName == null ? null : RubyNaming.toMethodName(fieldName) + ": nil";
@@ -4052,14 +3985,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return ["whereNotGt", "whereNotGte", "whereNotLt", "whereNotLte"].indexOf(name) >= 0;
 	}
 
-	static function activeRecordComparisonOp(name:String):Null<String> {
-		return switch (name) {
-			case "whereGt" | "whereNotGt": "gt";
-			case "whereGte" | "whereNotGte": "gteq";
-			case "whereLt" | "whereNotLt": "lt";
-			case "whereLte" | "whereNotLte": "lteq";
-			case _: null;
-		}
+	/** `whereNotGte` compares with `gte`. **/
+	static function comparisonName(method:String):String {
+		var name = method.substr(StringTools.startsWith(method, "whereNot") ? "whereNot".length : "where".length);
+		return name.toLowerCase();
 	}
 
 	static function activeRecordCriteriaValue(expr:TypedExpr):String {
@@ -4073,184 +4002,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 	}
 
-	static function activeRecordOrderArg(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordOrderArg(inner);
-			case TCall(callee, [exprArg]) if (isActiveRecordExprOrderCall(callee)):
-				activeRecordOrderArgForExpressionOrField(exprArg, staticCallInfo(callee).name);
-			case TCall({expr: TField(fieldExpr, access)}, []) if (isOrderDirection(fieldAccessRawName(access))):
-				activeRecordOrderArgForExpressionOrField(fieldExpr, fieldAccessRawName(access));
-			case TCall({expr: TField(_, access)}, [fieldExpr]) if (isOrderDirection(fieldAccessRawName(access))):
-				activeRecordOrderArgForField(fieldExpr, fieldAccessRawName(access));
-			case TCall({expr: TField(_, access)}, [fieldExpr, directionExpr]) if (fieldAccessRawName(access) == "named"): var fieldName = activeRecordFieldName(fieldExpr); var direction = activeRecordDirectionName(directionExpr); fieldName == null || direction == null ? null : RubyNaming.toMethodName(fieldName) + ": :" + direction;
-			case TCall({expr: TField(_, access)}, [ordersExpr]) if (fieldAccessRawName(access) == "many"):
-				activeRecordOrderManyArg(ordersExpr);
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordOrderManyArg(expr:TypedExpr):Null<String> {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TArrayDecl(values):
-				if (values.length == 0) {
-					Context.error("Order.many expects at least one typed order.", expr.pos);
-				}
-				var out:Array<String> = [];
-				for (value in values) {
-					var orderArg = activeRecordOrderArg(value);
-					if (orderArg == null) {
-						Context.error("Order.many expects an array literal of typed field order expressions.", value.pos);
-					}
-					out.push(orderArg);
-				}
-				out.join(", ");
-			case _:
-				Context.error("Order.many expects a static array literal so RailsHx can emit Rails-native order arguments.", expr.pos);
-				null;
-		}
-	}
-
-	static function activeRecordOrderArgForField(fieldExpr:TypedExpr, direction:String):Null<String> {
-		var fieldName = activeRecordFieldName(fieldExpr);
-		return fieldName == null ? null : RubyNaming.toMethodName(fieldName) + ": :" + direction;
-	}
-
-	static function activeRecordOrderArgForExpressionOrField(expr:TypedExpr, direction:String):Null<String> {
-		var expression = activeRecordExpressionArg(expr);
-		return expression == null ? activeRecordOrderArgForField(expr, direction) : expression + "." + direction;
-	}
-
 	static function activeRecordSqlArg(expr:TypedExpr):String {
 		return printInlineExpr(expr);
-	}
-
-	static function activeRecordPredicateArg(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordPredicateArg(inner);
-			case TCall(callee, [expressionExpr, valueExpr]) if (isActiveRecordExprPredicateCall(callee)):
-				var op = activeRecordExpressionPredicateOp(staticCallInfo(callee).name);
-				var expression = activeRecordExpressionArg(expressionExpr);
-				expression == null ? null : activeRecordExpressionPredicateArg(expression, op, valueExpr);
-			case TCall({expr: TField(expressionExpr, access)}, [valueExpr]):
-				var op = activeRecordExpressionPredicateOp(fieldAccessRawName(access));
-				var expression = activeRecordExpressionArg(expressionExpr);
-				expression == null ? null : activeRecordExpressionPredicateArg(expression, op, valueExpr);
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordExpressionPredicateArg(expression:String, op:Null<String>, valueExpr:TypedExpr):Null<String> {
-		// Keep RailsHx's two authoring surfaces on one backend:
-		// `whereGt(Todo.f.id, 1)` and
-		// `whereExpr(Expr.field(Todo.f.id).gt(1))` both lower through this
-		// Arel predicate printer. That makes future typed predicate builders
-		// additive instead of creating parallel SQL-lowering paths.
-		return op == null ? null : expression + "." + op + "(" + printInlineExpr(valueExpr) + ")";
-	}
-
-	static function activeRecordExpressionPredicateOp(name:String):Null<String> {
-		return switch (name) {
-			case "eq": "eq";
-			case "gt": "gt";
-			case "gte": "gteq";
-			case "lt": "lt";
-			case "lte": "lteq";
-			case _: null;
-		}
-	}
-
-	static function activeRecordExpressionArg(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordExpressionArg(inner);
-			case TBlock(values) if (values.length > 0):
-				activeRecordExpressionArg(values[values.length - 1]);
-			case TField(_, _):
-				activeRecordArelField(expr);
-			case TCall({expr: TField(fieldExpr, access)}, []) if (fieldAccessRawName(access) == "lower"):
-				var field = activeRecordArelField(fieldExpr);
-				field == null ? null : field + ".lower";
-			case TCall({expr: TField(fieldExpr, access)}, []) if (activeRecordAggregateMethod(fieldAccessRawName(access)) != null): var field = activeRecordArelField(fieldExpr); var method = activeRecordAggregateMethod(fieldAccessRawName(access)); field == null || method == null ? null : field + "." + method;
-			case TCall(callee, [fieldExpr]) if (isActiveRecordExprFieldCall(callee)):
-				activeRecordArelField(fieldExpr);
-			case TCall(callee, [fieldExpr]) if (isActiveRecordExprLowerCall(callee)):
-				var field = activeRecordArelField(fieldExpr);
-				field == null ? null : field + ".lower";
-			case TCall(callee, [fieldExpr]) if (isActiveRecordAggregateCall(callee)): var field = activeRecordArelField(fieldExpr); var method = activeRecordAggregateMethod(staticCallInfo(callee)
-					.name); field == null || method == null ? null : field + "." + method;
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordProjectionArg(expr:TypedExpr):Null<String> {
-		var fieldName = activeRecordFieldName(expr);
-		if (fieldName != null) {
-			return ":" + RubyNaming.toMethodName(fieldName);
-		}
-		return activeRecordExpressionArg(expr);
-	}
-
-	static function activeRecordArelField(fieldExpr:TypedExpr):Null<String> {
-		var fieldName = activeRecordFieldName(fieldExpr);
-		var model = activeRecordFieldModelRubyPath(fieldExpr);
-		return fieldName == null || model == null ? null : model + ".arel_table[:" + RubyNaming.toMethodName(fieldName) + "]";
-	}
-
-	static function isActiveRecordExprFieldCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null && info.name == "field" && (isActiveRecordExprOwner(info.owner) || isActiveRecordFieldToolsOwner(info.owner));
-	}
-
-	static function isActiveRecordExprLowerCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null
-			&& info.name == "lower"
-			&& (isActiveRecordExprOwner(info.owner) || isActiveRecordOrderOwner(info.owner) || isActiveRecordFieldToolsOwner(info.owner));
-	}
-
-	static function isActiveRecordExprOrderCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null && isOrderDirection(info.name) && isActiveRecordExprOwner(info.owner);
-	}
-
-	static function isActiveRecordExprPredicateCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null
-			&& activeRecordExpressionPredicateOp(info.name) != null
-			&& (isActiveRecordExprOwner(info.owner) || isActiveRecordFieldToolsOwner(info.owner));
-	}
-
-	static function isActiveRecordAggregateCall(callee:TypedExpr):Bool {
-		var info = staticCallInfo(callee);
-		return info != null
-			&& activeRecordAggregateMethod(info.name) != null
-			&& (info.owner == "rails.active_record.Aggregate" || isActiveRecordFieldToolsOwner(info.owner));
-	}
-
-	static function activeRecordAggregateMethod(name:String):Null<String> {
-		return switch (name) {
-			case "count" | "sum" | "average" | "minimum" | "maximum":
-				name;
-			case _:
-				null;
-		}
-	}
-
-	static function isActiveRecordExprOwner(owner:String):Bool {
-		return owner == "rails.active_record.Expr" || StringTools.endsWith(owner, ".Expr_Impl_");
-	}
-
-	static function isActiveRecordOrderOwner(owner:String):Bool {
-		return owner == "rails.active_record.Order" || StringTools.endsWith(owner, ".Order_Impl_");
-	}
-
-	static function isActiveRecordFieldToolsOwner(owner:String):Bool {
-		return owner == "rails.active_record.FieldTools";
 	}
 
 	static function isActiveRecordSqlOwner(owner:String):Bool {
@@ -4316,7 +4069,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isActiveRecordAssociationRelationMethod(name:String):Bool {
 		return switch (name) {
-			case "includes" | "preload" | "joins" | "eagerLoad" | "eager_load":
+			case "includes" | "preload" | "joins" | "leftJoins" | "left_joins" | "eagerLoad" | "eager_load":
 				true;
 			case _:
 				false;
@@ -4326,8 +4079,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function activeRecordAssociationRelationMethodName(name:String):String {
 		return switch (name) {
 			case "eagerLoad": "eager_load";
+			case "leftJoins": "left_joins";
 			case _: name;
 		}
+	}
+
+	/** `:order` for `QueryPart.Order`, or a symbol of a value that is not written in the call. **/
+	static function activeRecordQueryPartArg(expr:TypedExpr):RubyExpr {
+		var value = staticString(expr);
+		return value == null ? RubyCall(compileExpr(expr), "to_sym", []) : RubySymbol(value);
 	}
 
 	static function activeRecordLockArg(expr:TypedExpr):RubyExpr {
@@ -4363,76 +4123,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function activeRecordFieldName(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordFieldName(inner);
-			case TField(_, access):
-				var value = fieldAccessRailsFieldName(access);
-				if (value == null) {
-					var raw = fieldAccessRawName(access);
-					value = StringTools.endsWith(raw, "Field") ? raw.substr(0, raw.length - "Field".length) : null;
-				}
-				value;
-			case TConst(TString(value)):
-				value;
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordFieldModelRubyPath(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordFieldModelRubyPath(inner);
-			case _:
-				activeRecordFieldModelRubyPathFromType(expr.t);
-		}
-	}
-
-	static function activeRecordFieldModelRubyPathFromType(type:haxe.macro.Type):Null<String> {
-		// Field refs are Haxe abstracts whose first type parameter is the owning
-		// model. Reading that parameter lets relation calls such as
-		// `assigned.whereGt(Todo.f.id, 1)` still lower to the correct
-		// `Models::Todo.arel_table[...]` expression without a stringly model name.
-		return switch (TypeTools.follow(type)) {
-			case TAbstract(ref, params):
-				var abstractType = ref.get();
-				var name = fullTypeName(abstractType.pack, abstractType.name);
-				if ((name == "rails.active_record.Field" || name == "rails.active_record.NullableField") && params.length > 0) {
-					activeRecordModelRubyPathFromType(params[0]);
-				} else {
-					null;
-				}
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordModelRubyPathFromType(type:haxe.macro.Type):Null<String> {
-		return switch (TypeTools.follow(type)) {
-			case TInst(ref, _):
-				var classType = ref.get();
-				rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
-			case _:
-				null;
-		}
-	}
-
-	static function activeRecordDirectionName(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, _):
-				activeRecordDirectionName(inner);
-			case TConst(TString("asc")):
-				"asc";
-			case TConst(TString("desc")):
-				"desc";
-			case _:
-				null;
-		}
-	}
-
-	static function isOrderDirection(name:String):Bool {
-		return name == "asc" || name == "desc";
+		return QueryRefs.columnName(expr);
 	}
 
 	static function compileTypeCheckParam(params:Array<TypedExpr>, index:Int):RubyExpr {

@@ -2019,6 +2019,36 @@
       ]
     },
     {
+      "id": "query-join-missing",
+      "title": "A query filters by a column of an association that it does not join.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2049",
+      "edits": [
+        {
+          "file": "controllers/UsersController.hx",
+          "replace": "User.order(User.f.name.asc()).toArray()",
+          "with": "User.where({todos: {isCompleted: false}}).toArray()"
+        }
+      ]
+    },
+    {
+      "id": "projection-join-missing",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "models/User.hx",
+          "replace": "User.joins(User.a.todos)\n\t\t\t.where({todos: {isCompleted: false}})",
+          "with": "User.where({role: Admin})"
+        }
+      ],
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/models/User.hx",
+          "text": "Todo is not joined: add `.joins(User.a.todos)` to the source"
+        }
+      ]
+    },
+    {
       "id": "foreign-key-derived-column",
       "title": "A foreign key does not name its column, and Rails derives another one.",
       "base": "test/docs_diagnostics/app",

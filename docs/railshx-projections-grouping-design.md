@@ -110,8 +110,9 @@ end
 - Return type depends on the field value type:
   - `Field<TModel, String>` returns `haxe.ds.StringMap<Int>`.
   - `Field<TModel, Int>` returns `haxe.ds.IntMap<Int>`.
-  - Other key types are deferred unless already supported by a concrete Haxe map
-    target in this repo (tracked in `haxe_ruby-5ef1.42`).
+  - An enum abstract of `String` or `Int` returns `Map<TStatus, Int>`.
+  - A Haxe map cannot hold a `Bool`, a date, or a null key. Use
+    `Projection.group`, which returns rows and takes every key type.
 
 Generated Ruby:
 
@@ -138,7 +139,7 @@ Projection.group(Todo, Todo.f.status, {status: Todo.f.status, userCount: Aggrega
 Projection.group(Todo, Todo.f.status, {status: Todo.f.status, todoCount: "COUNT(*)"});
 Projection.group(Todo, Todo.f.status, {title: Todo.f.title, todoCount: Aggregate.count(Todo.f.id)});
 Group.count(Todo, User.f.name);
-Group.count(Todo, Todo.f.completed); // deferred until Bool map support exists
+Group.count(Todo, Todo.f.completed); // a Bool key needs Projection.group
 ```
 
 Implementation should produce clear macro errors:
@@ -147,7 +148,8 @@ Implementation should produce clear macro errors:
 - Projection fields must be generated RailsHx model field refs.
 - Grouped projection specs must use the grouped field or typed aggregate
   expressions.
-- Every projection/group field must belong to the source model.
+- Every projection/group field must belong to the source model, or to a model
+  that the source expression joins with `joins` or `leftJoins`.
 - Group count only supports key types with an implemented Haxe map target.
 
 ## Implementation Notes
@@ -172,4 +174,26 @@ All three implementation beads are closed:
 
 Each implementation bead updated `examples/active_record_model`, generated
 Ruby smoke assertions, negative compile cases, snapshots, query docs, and package
-inventory. Further grouped-key and projection breadth is tracked in `haxe_ruby-5ef1.42`.
+inventory.
+
+## Joined Models
+
+`haxe_ruby-5ef1.42` added columns and aggregates of joined models, more than one
+group column, and `Projection.aggregate`. The user guide is
+[Queries Over More Than One Model](railshx-query-guide.md#queries-over-more-than-one-model).
+The decisions are:
+
+- The macro reads the joins from the source expression (`rails.macros.QueryRefs`).
+  A type parameter for the joins would change every `Relation` annotation, and a
+  runtime check would come too late. So a relation in a variable needs its join
+  again in the call. Rails makes one SQL join of the two.
+- A joined column is `customer: :name`, an association hash that Rails 7.2 does not accept, and not
+  `"customers.name"`. Rails gives the joined table an alias when
+  `where(customer: {...})` is in the query, and only the hash form follows it.
+- An aggregate is an Arel node, and Arel names the table. It is thus an error
+  for an association that does not have the name of its table.
+- Null follows the SQL result: a left join, a nullable column, and a total of no
+  rows give `Null<T>`. A count and a sum are 0.
+- `rails.macros.QuerySpec` selects a conversion for a value whose Ruby type
+  depends on the database, and `RailsQueryRows` emits it. A grouped `Int`
+  aggregate of the source model keeps its 1.x output without a conversion.

@@ -1,6 +1,7 @@
 package reflaxe.ruby.rails;
 
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.rails.RailsQueryRows.RailsQueryRowValue;
 
 /** The two Haxe map key representations supported by grouped ActiveRecord counts. **/
 enum RailsActiveRecordGroupCountKeyKind {
@@ -44,17 +45,14 @@ class RailsActiveRecordResultLowering {
 		row to an array. Compiler-allocated names keep the generated block from
 		capturing or overwriting a Haxe local with the same friendly name.
 	**/
-	public static function projection(rows:RubyExpr, keys:Array<String>, rowName:String, valuesName:String):RubyExpr {
+	public static function projection(rows:RubyExpr, items:Array<RailsQueryRowValue>, rowName:String, valuesName:String):RubyExpr {
 		var row = RubyLocal(rowName);
 		var values = RubyLocal(valuesName);
 		return RubyCallableCall(rows, "map", [], {
 			args: [rowName],
 			body: [
 				RubyAssign(values, RubyConditional(RubyCall(row, "is_a?", [RubyConstantPath("Array")]), row, RubyArray([row]))),
-				RubyExprStatement(RubyHash([
-					for (index => key in keys)
-						{key: key, value: RubyIndex(values, RubyInt(Std.string(index)))}
-				]))
+				RubyExprStatement(RailsQueryRows.hash(values, items))
 			]
 		});
 	}

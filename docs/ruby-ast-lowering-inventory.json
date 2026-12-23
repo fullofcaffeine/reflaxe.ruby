@@ -175,15 +175,6 @@
       "snippet": "printInlineExpr(expr);"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::activeRecordExpressionPredicateArg::printInlineExpr::9ed7ac9737::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "activeRecordExpressionPredicateArg",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "return op == null ? null : expression + \".\" + op + \"(\" + printInlineExpr(valueExpr) + \")\";"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::activeRecordFieldCriteriaArg::printInlineExpr::a036aa2fbb::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "activeRecordFieldCriteriaArg",
@@ -508,60 +499,6 @@
       "snippet": "RubyRawExpr(\"params[\" + actionMailerParamKey(params[0]) + \"]\");"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordGroupStaticCall::RubyRawExpr::a6f46a1789::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordGroupStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "var grouped = RubyCall(compileExpr(params[0]), \"group\", [RubyRawExpr(\":\" + RubyNaming.toMethodName(fieldName))]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordGroupStaticCall::RubyRawExpr::b1540f2561::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordGroupStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "var groupedCount = RubyCall(RubyCall(compileExpr(params[0]), \"group\", [RubyRawExpr(\":\" + RubyNaming.toMethodName(fieldName))]), \"count\", []);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordGroupStaticCall::RubyRawExpr::2577a6a841::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordGroupStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "var having = RubyCall(grouped, \"having\", [RubyRawExpr(predicate)]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordProjectionStaticCall::RubyRawExpr::ba2897ed84::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordProjectionStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(\":\" + RubyNaming.toMethodName(fieldName))"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordProjectionStaticCall::RubyRawExpr::03a3e1762e::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordProjectionStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "pluckArgs.push(RubyRawExpr(arg));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordProjectionStaticCall::RubyRawExpr::789be454a9::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordProjectionStaticCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "var grouped = RubyCall(compileExpr(params[0]), \"group\", [RubyRawExpr(\":\" + RubyNaming.toMethodName(groupField))]);"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::9aad545daf::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileActiveRecordRelationCall",
@@ -733,69 +670,6 @@
       "snippet": "fieldName == null ? null : RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(\":\" + RubyNaming.toMethodName(fieldName))]);"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::cb61ab3fb5::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "orderArg == null ? null : RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(orderArg)]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::213a6cf828::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "predicate == null ? null : RubyCall(compileExpr(target), \"where\", [RubyRawExpr(predicate)]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::213a6cf828::2",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 2,
-      "category": "validated-framework-artifact",
-      "snippet": "predicate == null ? null : RubyCall(compileExpr(target), \"where\", [RubyRawExpr(predicate)]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::213a6cf828::3",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 3,
-      "category": "validated-framework-artifact",
-      "snippet": "predicate == null ? null : RubyCall(compileExpr(target), \"where\", [RubyRawExpr(predicate)]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::2b21b6acc9::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "predicate == null ? null : RubyRawExpr(printReceiver(target) + \".where.not(\" + predicate + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::2b21b6acc9::2",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 2,
-      "category": "validated-framework-artifact",
-      "snippet": "predicate == null ? null : RubyRawExpr(printReceiver(target) + \".where.not(\" + predicate + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::2b21b6acc9::3",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 3,
-      "category": "validated-framework-artifact",
-      "snippet": "predicate == null ? null : RubyRawExpr(printReceiver(target) + \".where.not(\" + predicate + \")\");"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::printReceiver::2ce13e05b4::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileActiveRecordRelationCall",
@@ -848,33 +722,6 @@
       "occurrence": 3,
       "category": "print-reembed-debt",
       "snippet": "criteria == null ? null : RubyRawExpr(printReceiver(target) + \".where.not(\" + criteria + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::printReceiver::2b21b6acc9::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "printReceiver",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "predicate == null ? null : RubyRawExpr(printReceiver(target) + \".where.not(\" + predicate + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::printReceiver::2b21b6acc9::2",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "printReceiver",
-      "occurrence": 2,
-      "category": "print-reembed-debt",
-      "snippet": "predicate == null ? null : RubyRawExpr(printReceiver(target) + \".where.not(\" + predicate + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::printReceiver::2b21b6acc9::3",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "printReceiver",
-      "occurrence": 3,
-      "category": "print-reembed-debt",
-      "snippet": "predicate == null ? null : RubyRawExpr(printReceiver(target) + \".where.not(\" + predicate + \")\");"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveSupportNotificationPayloadField::RubyRawExpr::30eea1f659::1",

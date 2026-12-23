@@ -744,6 +744,19 @@ const cases = [
     ],
   },
   {
+    // Typed queries over more than one model: joined columns and orders, left
+    // joins, grouped and total aggregates, enum map keys, subqueries, and a
+    // typed StaleObjectError. scripts/ci/rails-typed-queries-smoke.js owns the
+    // negative cases and the database run.
+    name: "rails_typed_queries",
+    sourceRoot: "test/fixtures/rails_typed_queries/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/lib/railshx/generated/reports/invoice_report.rb",
+      "app/lib/railshx/generated/reports/revenue_report.rb",
+    ],
+  },
+  {
     // Foreign keys that Rails cannot derive from the association name, a
     // backfill, and an old migration of a renamed column (haxe_ruby-w7fn.5,
     // haxe_ruby-5ef1.25). scripts/ci/rails-migration-keys-smoke.js owns the

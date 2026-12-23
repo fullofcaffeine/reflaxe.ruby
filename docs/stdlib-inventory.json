@@ -719,6 +719,14 @@
       "reason": "Typed ActiveRecord nullable field reference used by null-aware query builders such as whereNull and whereNotNull while still coercing to normal field refs for projection and ordering."
     },
     {
+      "id": "std.rails.active_record_nullable_field_tools",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/NullableFieldTools.hx",
+      "surface": "rails.active_record.NullableFieldTools",
+      "reason": "Typed @:using extension helpers for nullable column refs, such as Todo.f.dueOn.gt(day) and Todo.f.score.average(), with null in the result type where SQL can return it."
+    },
+    {
       "id": "std.rails.active_record_aggregate",
       "owner": "std",
       "status": "implemented",
@@ -732,7 +740,7 @@
       "status": "implemented",
       "path": "std/rails/active_record/Group.hx",
       "surface": "rails.active_record.Group",
-      "reason": "Macro facade for typed ActiveRecord grouped counts and grouped count having predicates that return StringMap<Int> or IntMap<Int> from generated model field refs."
+      "reason": "Macro facade for typed ActiveRecord grouped counts and grouped count having predicates that return StringMap<Int>, IntMap<Int>, or a map with an enum abstract key, from generated field refs of the source model or of a model that the call joins."
     },
     {
       "id": "std.rails.active_record_group_runtime",
@@ -749,6 +757,22 @@
       "path": "std/rails/active_record/Lock.hx",
       "surface": "rails.active_record.Lock",
       "reason": "Typed pessimistic lock token for ActiveRecord lock clauses, with named Rails/database lock strengths and an explicit custom-string escape hatch."
+    },
+    {
+      "id": "std.rails.active_record_query_part",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/QueryPart.hx",
+      "surface": "rails.active_record.QueryPart",
+      "reason": "Closed set of relation parts for Relation.unscope, lowered to the Rails symbol such as :order."
+    },
+    {
+      "id": "std.rails.active_record_stale_object_error",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/StaleObjectError.hx",
+      "surface": "rails.active_record.StaleObjectError",
+      "reason": "Typed extern for ActiveRecord::StaleObjectError, so a typed catch handles an optimistic locking conflict of a lockVersion column."
     },
     {
       "id": "std.rails.active_record_order",
@@ -804,7 +828,7 @@
       "status": "implemented",
       "path": "std/rails/active_record/Projection.hx",
       "surface": "rails.active_record.Projection",
-      "reason": "Macro facade for named multi-field ActiveRecord projections and grouped aggregate projections that infer Array<{...}> row shapes from typed model field refs and Aggregate expressions."
+      "reason": "Macro facade for named multi-field ActiveRecord projections, grouped aggregate projections, and one-row totals that infer the row shapes from typed column refs and aggregates of the source model and of the models that the call joins."
     },
     {
       "id": "std.rails.active_record_projection_runtime",
@@ -812,7 +836,7 @@
       "status": "implemented",
       "path": "std/rails/active_record/ProjectionRuntime.hx",
       "surface": "rails.active_record.ProjectionRuntime",
-      "reason": "Internal compiler marker used by Projection.pluck and Projection.group so app code stays typed while generated Ruby emits Rails-native pluck/group/pluck plus inline row shaping."
+      "reason": "Internal compiler marker used by Projection.pluck, Projection.group, and Projection.aggregate so app code stays typed while generated Ruby emits Rails-native pluck/group/pluck plus inline row shaping."
     },
     {
       "id": "std.rails.active_record_association",
@@ -997,6 +1021,22 @@
       "path": "std/rails/macros/ModelMacro.hx",
       "surface": "rails.macros.ModelMacro",
       "reason": "Build macro for railsModel/railsColumn/association metadata validation, generated typed field refs, association refs, typed association readers (target model, Null for optional belongs_to and has_one), model params keys, typed where/rewhere/findBy/exists criteria, typed primary-key find, and typed create/relation/count/all/distinct/none/reverseOrder/readOnly/select/reorder/first/last/pluck/minimum/maximum/sum/average stubs."
+    },
+    {
+      "id": "std.rails.query_refs",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/QueryRefs.hx",
+      "surface": "rails.macros.QueryRefs",
+      "reason": "Shared macro and compiler reader of generated column, association, and aggregate refs and of the joins in a typed relation chain."
+    },
+    {
+      "id": "std.rails.query_spec",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/QuerySpec.hx",
+      "surface": "rails.macros.QuerySpec",
+      "reason": "Macro helper for the Projection and Group specs: checks that a column belongs to the source or to a model that the call joins, and computes the nullable result types and the value conversions."
     },
     {
       "id": "std.rails.model_association_options",

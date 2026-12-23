@@ -43,4 +43,11 @@ class User < ApplicationRecord
     trimmed = self.name.strip()
     return ((trimmed == "") ? "?" : HXRuby.string_substr(trimmed, 0, 1).upcase())
   end
+  def self.open_work()
+    rows = User.joins(:todos).where(todos: {is_completed: false}).order(Todo.arel_table[:id].count.desc, name: :asc).group(:id, :name).pluck(:name, Todo.arel_table[:id].count).map do |projection_row|
+      projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
+      {"name" => projection_values[0], "open" => projection_values[1]}
+    end
+    return rows.map { |row| ((((HXRuby.value_field(row, "name") || "null") + ": ") + HXRuby.stringify(HXRuby.value_field(row, "open"))) + " open") }
+  end
 end

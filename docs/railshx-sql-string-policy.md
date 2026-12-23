@@ -95,6 +95,7 @@ Any bead that adds or widens a string/SQL-bearing API must:
 RailsHx currently forbids raw SQL/string query fragments in canonical examples.
 That is intentional. `haxe.ruby-bjv.10` (closed) added typed ActiveRecord
 builders such as `Expr.lower(...)`, `whereExpr(...)`, typed aggregates, and
-typed escape hatches for common missing query shapes. Further typed builders
-are tracked in `haxe_ruby-5ef1.42`. Explicit SQL escape hatches come only where typed
+typed escape hatches for common missing query shapes. `haxe_ruby-5ef1.42`
+added typed columns, orders, aggregates, and subqueries over joined models. They
+emit association names, Arel nodes, and relations, and no SQL text. Explicit SQL escape hatches come only where typed
 builders cannot reasonably model Rails behavior.
