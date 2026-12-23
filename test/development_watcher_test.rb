@@ -508,6 +508,7 @@ class DevelopmentWatcherTest < Minitest::Test
     followed = []
     server = dumping_target(:server, "build-app.hxml", deps, trusted_root: @root, follow: ->(directories) { followed << directories })
     watcher = watcher_for([server, dumping_target(:client, "build-app-client.hxml", deps)])
+    let_files_age
     watcher.prime!
     assert_equal([[File.join(@root, "rootpkg", "deep")]], followed)
     assert_equal([[], [], []], polls(watcher, 1.0, 1.11, 1.3), "following a package is not a change")
@@ -535,6 +536,16 @@ class DevelopmentWatcherTest < Minitest::Test
       watcher.prime!
       assert_equal([[], [:server], [], []], polls(watcher, 1.0, 1.11, 1.3, 1.5), label)
     end
+  end
+
+  # On Linux the time of a file is a few milliseconds behind `Time.now`.
+  def test_a_file_time_just_before_the_start_counts_as_saved_during_the_compile
+    write("rootpkg/Used.hx", "class Used {}\n")
+    path = File.join(@root, "rootpkg", "Used.hx")
+    saved = File.stat(path).ctime
+    watcher = build_watcher
+    assert(watcher.send(:changed_since?, path, saved + 0.01))
+    refute(watcher.send(:changed_since?, path, saved + 1))
   end
 
   def test_a_class_path_that_is_gone_is_not_followed_from_an_old_dump
@@ -567,6 +578,7 @@ class DevelopmentWatcherTest < Minitest::Test
     File.utime(1000, 1000, File.join(@root, "rootpkg", "Used.hx"))
     deps = { server: %w[app/server/Server.hx rootpkg/Used.hx] }
     runner = watcher_for([dumping_target(:server, "build-app.hxml", deps)])
+    let_files_age
     runner.save_baseline(baseline_path)
     runner.build
     child = watcher_for([dumping_target(:server, "build-app.hxml", deps)])
@@ -1033,6 +1045,11 @@ class DevelopmentWatcherTest < Minitest::Test
 
   def build_files(path)
     log_lines(path).map { |line| line.split.first }
+  end
+
+  # Waits until a compile that starts now is clearly later than each file.
+  def let_files_age
+    sleep(HXRuby::DevelopmentWatcher::FILE_CLOCK_LAG + 0.02)
   end
 
   def write(relative_path, content)

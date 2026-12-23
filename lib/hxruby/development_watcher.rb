@@ -64,6 +64,10 @@ module HXRuby
     PACKAGE_NAME = /\A[A-Za-z_]\w*\z/
     NEVER_FOLLOWED = [*IGNORED_DIRECTORIES, "vendor"].freeze
     CHANGED_DURING_COMPILE = "changed during the compile"
+    # Linux takes file times from a clock that is a few milliseconds behind
+    # `Time.now`, so a file saved just after the start of a compile can look
+    # older than it. A file too many costs one more rebuild.
+    FILE_CLOCK_LAG = 0.05
     # One poll is a `stat` walk of the watched roots (about 10 ms for the
     # repository todoapp's roots on the reference machine). A rebuild starts on
     # the first poll that sees no new change after the debounce, so an edit burst
@@ -556,7 +560,7 @@ module HXRuby
 
     def changed_since?(path, time)
       stat = File.stat(path)
-      stat.mtime >= time || stat.ctime >= time
+      [stat.mtime, stat.ctime].max >= time - FILE_CLOCK_LAG
     rescue SystemCallError
       true
     end
