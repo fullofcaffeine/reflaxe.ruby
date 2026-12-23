@@ -9,6 +9,7 @@ A Rails partial used as a component, with typed locals and one slot.
 - `views/ComponentShellView.hx` calls it with `<component ...>`. The child
   markup is captured with `capture do ... end` and passed as the `body` local.
 - `shared/CardSlots.hx` names the slot once.
+- `CardTone` lists the card styles, and the `tone` local takes only these.
 
 ## The Mistake It Prevents
 
@@ -22,10 +23,19 @@ Try it: in `ComponentShellView`, delete the `title:` line. The compile fails:
 
 <!-- error: component-local-missing -->
 ```text
-[RHX2009] Component.of(ComponentCardView) locals do not match the
-Component<TLocals> contract. Missing: title. Pass exactly the locals that the
-locals type of the view class declares.
+Object requires field title
+... For function argument 'locals'
 ```
+
+A misspelled card style does not compile either. Change `tone: Warm` to
+`tone: Warn`:
+
+<!-- error: component-tone-typo -->
+```text
+Identifier 'Warn' is not part of views.CardTone
+```
+
+In Rails, the card renders without its style, and nothing reports it.
 
 A local that the component does not declare, or a value of another type, is a
 warning: Rails can still render it. `-D reflaxe_ruby_strict_component_locals`
@@ -56,7 +66,7 @@ The reviewed output is in `test/snapshots/m1/components`:
 
 ## Limits
 
-- `CardSlot` converts from any String, so the plain literal `"body"` compiles
-  in place of `CardSlots.body`. A wrong slot name still fails, because
+- `Component.of` takes the slot name as a String constant, so the plain literal
+  `"body"` compiles in place of `CardSlots.body`. A wrong slot name still fails, because
   `Slot.content()` must match the named local.
 - This example does not render the partials. The Rails runtime tests own that.

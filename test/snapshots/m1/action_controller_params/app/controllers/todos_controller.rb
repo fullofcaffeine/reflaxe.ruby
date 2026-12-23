@@ -33,7 +33,7 @@ class TodosController < ApplicationController
     self.cookies()[:todo_filter] = "open"
     self.cookies().delete(:stale_filter)
     self.respond_to do |format|
-      format.html { self.redirect_to(action: "index") }
+      format.html { self.redirect_to(self.todos_path()) }
       format.json { self.render(json: attrs, status: :created) }
     end
     self.send_file("/tmp/todos.csv", filename: "todos.csv", type: "text/csv", disposition: "attachment", status: :ok)
@@ -49,10 +49,6 @@ class TodosController < ApplicationController
   end
   def runtime_redirect_status()
     self.redirect_with_status("see_other")
-  end
-  def runtime_redirect_options_status()
-    status_name = "moved_permanently"
-    self.redirect_to(action: "index", status: status_name.to_sym())
   end
   def runtime_head_status()
     self.head_with_status("no_content")
@@ -79,11 +75,6 @@ class TodosController < ApplicationController
     forgotten = self.session().delete(:visit_count)
     self.render(json: {"forgotten" => forgotten}, status: :ok)
   end
-  def dynamic_permit()
-    dynamic_name = "metadata"
-    dynamic_attrs = self.params().require("todo").permit([{dynamic_name.to_sym() => [:source]}])
-    self.render(json: dynamic_attrs, status: :ok)
-  end
   def index()
     nil
   end
@@ -104,7 +95,7 @@ class TodosController < ApplicationController
     self.render(plain: "Invalid CSRF token", status: :forbidden)
   end
   def redirect_with_status(status)
-    self.redirect_to("/runtime", status: status.to_sym())
+    self.redirect_to(self.runtime_path(), status: status.to_sym())
   end
   def head_with_status(status)
     self.head(status.to_sym())

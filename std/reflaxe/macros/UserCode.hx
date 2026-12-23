@@ -25,7 +25,8 @@ import haxe.macro.Type;
 	as the user wrote it. Haxe then types it in the ordinary way, with all
 	messages at their ordinary positions.
 
-	A build macro has no expression to return, so it can only use `body`.
+	A build macro has no expression to return, so it can only use `body` and
+	`fail`.
 **/
 class UserCode {
 	#if macro
@@ -62,6 +63,16 @@ class UserCode {
 	public static function reject(message:String, expr:Expr):Void {
 		typeExpr(expr);
 		Context.error(message, expr.pos);
+	}
+
+	/**
+		Stops a build macro with an error. Use it in place of `Context.error`
+		there: after that call Haxe adds a second error, "Build failure", at the
+		`@:build` metadata, which is a file that the user did not write. Haxe does
+		not add it to an error that the macro throws.
+	**/
+	public static function fail<T>(message:String, pos:Position):T {
+		throw new haxe.macro.Expr.Error(message, pos);
 	}
 
 	/**

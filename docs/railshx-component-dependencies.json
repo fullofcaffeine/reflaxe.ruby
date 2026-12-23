@@ -471,6 +471,7 @@
         "std/rails/macros/RailsViewRoots.hx",
         "std/rails/turbo",
         "lib/hxruby/generators/scaffold.rb",
+        "src/reflaxe/ruby/macros/RailsAttributeName.hx",
         "src/reflaxe/ruby/macros/RailsInlineMarkup.hx",
         "examples/turbo_streams",
         "examples/todoapp_rails/src/client",

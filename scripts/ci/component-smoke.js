@@ -97,7 +97,7 @@ const invalidLocals = compileComponents(invalidOutputDir, {
 if (invalidLocals.status === 0) {
   fail("Expected invalid component locals compile to fail.");
 }
-if (!/Int should be String|String should be Int|Cannot unify|tone/.test(invalidLocals.stderr + invalidLocals.stdout)) {
+if (!/Int should be views\.CardTone/.test(invalidLocals.stderr + invalidLocals.stdout)) {
   process.stdout.write(invalidLocals.stdout);
   process.stderr.write(invalidLocals.stderr);
   fail("Invalid component locals failed for an unexpected reason.");
@@ -323,7 +323,7 @@ if (strictComponentSlot.status === 0
 // -D reflaxe_ruby_strict_component_locals. A snapshot cannot own diagnostics.
 const componentOf = 'RailsComponent.of(ComponentCardView, "body")';
 const sometimesOf = 'RailsComponent.of(SometimesView, "body")';
-const correctLocals = 'title: "Card", tone: "warm", body: Slot.content()';
+const correctLocals = 'title: "Card", tone: Warm, body: Slot.content()';
 const correctErb = 'locals: {title: "Card", tone: "warm", body: railshx_component_body}';
 const localsMismatch = (view, rest) => new RegExp(`\\[RHX2009\\] Component\\.of\\(${view}\\) locals do not match the Component<TLocals> contract\\. ${rest}`);
 const localsCases = [
@@ -344,13 +344,13 @@ const localsCases = [
   {
     name: "Misspelled",
     component: componentOf,
-    locals: 'titel: "Card", tone: "warm", body: Slot.content()',
+    locals: 'titel: "Card", tone: Warm, body: Slot.content()',
     error: localsMismatch("ComponentCardView", "Missing: title\\. Not declared by the template: titel\\."),
   },
   // `tone` is read only through the view-local helper `cardClass(locals.tone)`.
   { name: "Missing", component: componentOf, locals: 'title: "Card", body: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
   { name: "MissingInHelperCall", component: componentOf, locals: 'title: "Card", body: Slot.content()', helper: true, error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
-  { name: "WrongSlotName", component: 'RailsComponent.of(ComponentCardView, "content")', locals: 'title: "Card", tone: "warm", content: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: body\\.") },
+  { name: "WrongSlotName", component: 'RailsComponent.of(ComponentCardView, "content")', locals: 'title: "Card", tone: Warm, content: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: body\\.") },
   { name: "SubsetAscription", component: `(${componentOf} : RailsComponent<{title:String, body:Slot}>)`, locals: 'title: "Card", body: Slot.content()', error: localsMismatch("ComponentCardView", "Missing: tone\\.") },
   { name: "MissingCondition", component: sometimesOf, locals: 'href: "/", unread: "", body: Slot.content()', error: localsMismatch("SometimesView", "Missing: linked\\.") },
   {
@@ -363,7 +363,7 @@ const localsCases = [
   {
     name: "WrongType",
     component: componentOf,
-    locals: 'title: 42, tone: "warm", body: Slot.content()',
+    locals: 'title: 42, tone: Warm, body: Slot.content()',
     warning: localsMismatch("ComponentCardView", "A local has the wrong type\\."),
     erb: correctErb.replace('"Card"', "42"),
   },
@@ -383,7 +383,7 @@ const localsCases = [
   },
   {
     name: "SupersetAscription",
-    component: `(${componentOf} : RailsComponent<{title:String, tone:String, body:Slot, note:String}>)`,
+    component: `(${componentOf} : RailsComponent<{title:String, tone:CardTone, body:Slot, note:String}>)`,
     locals: `note: "extra", ${correctLocals}`,
     warning: localsMismatch("ComponentCardView", "Not declared by the template: note\\."),
     erb: correctErb.replace("{", '{note: "extra", '),
@@ -813,7 +813,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, CardSlots.body) : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"String slot\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: \"not a slot\"",
     "\t\t}}>Children</component>;",
     "\t}",
@@ -837,7 +837,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <partial template=${Template.of(ComponentCardView)} locals=${{",
     "\t\t\ttitle: \"Plain text slot\",",
-    "\t\t\ttone: \"cool\",",
+    "\t\t\ttone: Cool,",
     "\t\t\tbody: \"Plain text, escaped by ERB\"",
     "\t\t}} />;",
     "\t}",
@@ -862,7 +862,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <partial template=${Template.of(ComponentCardView)} locals=${{",
     "\t\t\ttitle: \"Plain text slot\",",
-    "\t\t\ttone: \"cool\",",
+    "\t\t\ttone: Cool,",
     "\t\t\tbody: Slot.text(\"Plain text, escaped by ERB\")",
     "\t\t}} />;",
     "\t}",
@@ -889,7 +889,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, CardSlots.body) : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Text slot\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.text(\"dropped in a component\")",
     "\t\t}}>Children</component>;",
     "\t}",
@@ -915,7 +915,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, \"content\") : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Bad slot\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.content()",
     "\t\t}}>Bad slot</component>;",
     "\t}",
@@ -973,7 +973,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(PlainView, \"body\") : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Bad template\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.content()",
     "\t\t}}>Bad template</component>;",
     "\t}",
@@ -998,7 +998,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.existing(\"legacy/missing_card\", \"body\") : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Missing component\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.content()",
     "\t\t}}>Missing component</component>;",
     "\t}",
@@ -1024,7 +1024,7 @@ function writeInvalidFixtures() {
     "\tpublic static function render():HtmlNode {",
     "\t\treturn <component component=${(RailsComponent.of(ComponentCardView, \"bad-slot\") : RailsComponent<ComponentCardLocals>)} locals=${{",
     "\t\t\ttitle: \"Bad slot name\",",
-    "\t\t\ttone: \"warm\",",
+    "\t\t\ttone: Warm,",
     "\t\t\tbody: Slot.content()",
     "\t\t}}>Bad slot name</component>;",
     "\t}",

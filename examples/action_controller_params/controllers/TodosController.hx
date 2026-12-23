@@ -1,25 +1,27 @@
 package controllers;
 
+import models.Todo;
 import rails.action_controller.ForgeryProtectionStrategy;
 import rails.action_controller.InvalidAuthenticityToken;
 import rails.action_controller.Mime;
-import rails.action_controller.PermitSpec;
 import rails.action_controller.RequestVariantToken;
 import rails.action_controller.Status;
 import rails.action_controller.SendDisposition;
 import rails.active_record.RecordNotFound;
 import rails.macros.ControllerDsl.*;
 import rails.macros.ParamsMacro;
+import routes.Routes;
 
 // Typed ActionController params fixture.
 //
 // Demonstrates: a RailsHx controller method using strong-param lowering and
 // Rails response helpers.
-// Type safety: `ParamsMacro.requirePermit(...)` validates the call shape in
-// Haxe and lowers to Rails strong params. This small fixture uses string fields
-// to exercise the lower-level API; RailsHx app code should prefer model field
-// refs such as `Todo.f.title` when a model schema is available. Nested permit
-// specs use Rails-shaped Haxe object literals, e.g. `{metadata: ["source"]}`.
+// Type safety: `ParamsMacro.requirePermit(...)` takes the params root and the
+// fields from the model (`Todo.railsParamKey`, `Todo.f.title`), so a renamed
+// column or a field of another model does not compile. It lowers to Rails strong
+// params and gives a `PermittedParams<Todo>`. The nested keys `metadata` and
+// `tags` are not columns, so they are a Rails-shaped object literal. Redirects
+// take a route helper (`Routes.todosPath()`), not a path or an action name.
 // `flash`, `session`, and `cookies` expose typed store helpers instead of raw
 // Dynamic bracket access; the session takes typed `SessionKey` keys
 // (`TodoSession`). `request` and `response` expose typed facades
@@ -84,7 +86,7 @@ class TodosController extends rails.action_controller.Base {
 	}
 
 	public function create() {
-		var attrs = ParamsMacro.requirePermit(this.params(), "todo", ["title", "isCompleted"], {metadata: ["source", "priority"], tags: []});
+		var attrs = ParamsMacro.requirePermit(params(), Todo.railsParamKey, [Todo.f.title, Todo.f.isCompleted], {metadata: ["source", "priority"], tags: []});
 		var requestMethod = request.requestMethod();
 		var requestPath = request.path();
 		var requestFormat = request.format();
@@ -108,7 +110,7 @@ class TodosController extends rails.action_controller.Base {
 		cookies().delete("staleFilter");
 		respondTo(function(format) {
 			format.html(function() {
-				redirectToOptions({action: "index"});
+				redirectTo(Routes.todosPath());
 			});
 			format.json(function() {
 				render({json: attrs, status: Status.created});
@@ -147,11 +149,6 @@ class TodosController extends rails.action_controller.Base {
 		redirectWithStatus(Status.seeOther);
 	}
 
-	public function runtimeRedirectOptionsStatus() {
-		var statusName = "moved_permanently";
-		redirectToOptions({action: "index", status: Status.named(statusName)});
-	}
-
 	public function runtimeHeadStatus() {
 		headWithStatus(Status.noContent);
 	}
@@ -162,7 +159,7 @@ class TodosController extends rails.action_controller.Base {
 	}
 
 	function redirectWithStatus(status:Status):Void {
-		redirectToLocation("/runtime", {status: status});
+		redirectToLocation(Routes.runtimePath(), {status: status});
 	}
 
 	function headWithStatus(status:Status):Void {
@@ -204,13 +201,6 @@ class TodosController extends rails.action_controller.Base {
 	public function sessionForget() {
 		var forgotten = session().delete(TodoSession.visitCount);
 		render({json: {forgotten: forgotten}, status: Status.ok});
-	}
-
-	/** Exercises the low-level dynamic-key extern; canonical app code uses ParamsMacro. **/
-	public function dynamicPermit() {
-		var dynamicName = "metadata";
-		var dynamicAttrs = params().requireParam("todo").permit([PermitSpec.nested(dynamicName, [PermitSpec.field("source")])]);
-		render({json: dynamicAttrs, status: Status.ok});
 	}
 
 	public function index() {}

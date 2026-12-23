@@ -4,16 +4,16 @@ require "test_helper"
 class StatusAssertionHaxeTest < ActionDispatch::IntegrationTest
   test "assertResponse accepts a runtime named Status" do
     status_name = "accepted"
-    get("/runtime-head-named-status")
+    get(self.runtime_head_named_status_path())
     assert_response(status_name.to_sym())
   end
   test "assertResponse accepts a Status passed through a parameter" do
     expect_status = ->(status) { assert_response(status.to_sym()) }
-    get("/runtime-head-status")
+    get(self.runtime_head_status_path())
     expect_status.call("no_content")
   end
   test "assertResponse accepts a literal named Status" do
-    get("/runtime")
+    get(self.runtime_path())
     assert_response(:ok)
   end
 end

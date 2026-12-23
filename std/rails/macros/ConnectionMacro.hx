@@ -3,6 +3,7 @@ package rails.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import reflaxe.macros.UserCode;
 
 class ConnectionMacro {
 	public static function build():Array<Field> {
@@ -17,11 +18,11 @@ class ConnectionMacro {
 		}
 		if (classType.meta.has(":railsCableConnection")) {
 			if (findStaticField(fields, "identifiers") == null) {
-				Context.error("@:railsCableConnection classes must declare `static final identifiers = { identifiedBy(...); }`. Use `[]` when no identifiers are needed.",
+				UserCode.fail("@:railsCableConnection classes must declare `static final identifiers = { identifiedBy(...); }`. Use `[]` when no identifiers are needed.",
 					classType.pos);
 			}
 			if (findInstanceMethod(fields, "connect") == null) {
-				Context.error("@:railsCableConnection classes must define an instance connect() method. Add `public function connect():Void` to this class.",
+				UserCode.fail("@:railsCableConnection classes must define an instance connect() method. Add `public function connect():Void` to this class.",
 					classType.pos);
 			}
 		}

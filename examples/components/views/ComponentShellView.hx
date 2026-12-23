@@ -23,7 +23,7 @@ class ComponentShellView {
 	public static function render():HtmlNode {
 		return <component component=${RailsComponent.of(ComponentCardView, CardSlots.body)} locals=${{
 			title: "Typed components, Rails output",
-			tone: "warm",
+			tone: Warm,
 			body: Slot.content()
 		}}>
 			<p>Children stay HHX and are captured into an ActionView buffer.</p>

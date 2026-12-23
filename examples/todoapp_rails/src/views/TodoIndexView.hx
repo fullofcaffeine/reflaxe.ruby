@@ -38,7 +38,7 @@ class TodoIndexView {
 						<p>${FlashMessages.message()}</p>
 					</div>
 				</if>
-				<div class=${TodoHooks.flashClass} data-railshx-flash role="status" aria-live="polite" hidden></div>
+				<div class=${TodoHooks.flashClass} ${TodoHooks.flashAttr} role="status" aria-live="polite" hidden></div>
 				<section class="hero">
 					<div class="card">
 						<span class="eyebrow">RailsHx sample</span>

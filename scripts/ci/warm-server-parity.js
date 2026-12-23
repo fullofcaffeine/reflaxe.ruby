@@ -181,6 +181,11 @@ const editorRequests = [
   hover("title=${locals.ti|tle}", "String", "locals.title"),
   definition("title=${locals.ti|tle}", "TripView.hx", "title"),
   definition("<section id=${TripText.STO|PS_ID}", "TripText.hx", "STOPS_ID"),
+  // A typed attribute name, without a value and before one.
+  definition("<b ${TripText.LIST|_HOOK}>", "TripText.hx", "LIST_HOOK"),
+  hover("<b ${TripText.LIST_HO|OK}>", "String"),
+  completion("<b ${TripText.|LIST_HOOK}>", "STATE_HOOK"),
+  definition("STATE_HOOK}=${locals.ti|tle}", "TripView.hx", "title"),
   hover("🚆 ${locals.ti|tle}", "String", "locals.title"),
   hover("${ locals.sto|ps.length }", "Array", "locals.stops"),
   inTrip("references", "title=${locals.ti|tle}", /"line":47\b/),
@@ -213,6 +218,7 @@ const editorRequests = [
   // Buffers that do not compile yet.
   unsaved(completion("<if ${locals.|}>", "stops"), "<if ${locals.open}>", "<if ${locals.}>"),
   unsaved(completion("<if ${|}>", "locals"), "<if ${locals.open}>", "<if ${}>"),
+  unsaved(completion("<b ${TripText.|}>", "STATE_HOOK"), "<b ${TripText.LIST_HOOK}>", "<b ${TripText.}>"),
   unsaved(inTrip("signatureHelp", "anchor(locals.title, |)}", /"signatures":.*"name":"level"/), "anchor(locals.title, 2)", "anchor(locals.title, )"),
   // The same without a compile server.
   { ...hover("title=${locals.ti|tle}", "String", "locals.title"), server: false },
@@ -489,6 +495,17 @@ const scenarios = [
         label: "correct the type error",
         sameOutput: true,
         edit: (src) => src.replace("views/TripView.hx", "${ locals.stopz }", "${ locals.stops.length }"),
+      },
+      {
+        // Only the build macro of the view reads the constant, so the server
+        // must know that the unchanged view depends on this file.
+        label: "change the constant behind a typed attribute name",
+        edit: (src) => src.replace("views/TripText.hx", '"data-trip-list"', '"data-trip-rows"'),
+      },
+      {
+        label: "rename the constant and leave the view as it is",
+        edit: (src) => src.replace("views/TripText.hx", "LIST_HOOK", "ROWS_HOOK"),
+        expectError: /views\/TripView\.hx:31: characters 19-28 : Class<views\.TripText> has no field LIST_HOOK/,
       },
     ],
   },

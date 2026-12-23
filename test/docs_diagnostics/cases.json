@@ -48,7 +48,8 @@
           "replace": "user.todos.where({isCompleted: true})",
           "with": "user.todos.where({isCompleted: \"yes\"})"
         }
-      ]
+      ],
+      "code": "RHX3010"
     },
     {
       "id": "order-other-model",
@@ -987,6 +988,17 @@
       ]
     },
     {
+      "id": "example-permit-typo",
+      "base": "examples/action_controller_params",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "[Todo.f.title, Todo.f.isCompleted]",
+          "with": "[Todo.f.titel, Todo.f.isCompleted]"
+        }
+      ]
+    },
+    {
       "id": "mail-local-missing",
       "title": "A mail does not pass a local that its template needs.",
       "base": "examples/action_mailer",
@@ -1079,11 +1091,11 @@
       "id": "component-local-missing",
       "title": "A component does not get a required local.",
       "base": "examples/components",
-      "code": "RHX2009",
+      "code": "RHX3004",
       "tryIt": [
         {
           "file": "examples/components/Main.hx",
-          "text": "[RHX2009] Component.of(ComponentCardView) locals do not match the Component<TLocals> contract. Missing: title."
+          "text": "Object requires field title"
         }
       ],
       "edits": [
@@ -1091,6 +1103,17 @@
           "file": "views/ComponentShellView.hx",
           "replace": "\t\t\ttitle: \"Typed components, Rails output\",\n",
           "with": ""
+        }
+      ]
+    },
+    {
+      "id": "component-tone-typo",
+      "base": "examples/components",
+      "edits": [
+        {
+          "file": "views/ComponentShellView.hx",
+          "replace": "tone: Warm",
+          "with": "tone: Warn"
         }
       ]
     },
@@ -1253,6 +1276,17 @@
           "file": "views/HaxeShellView.hx",
           "replace": "\t\t\t\t\t\t\ttone: Warm\n",
           "with": "\t\t\t\t\t\t\ttone: Wram\n"
+        }
+      ]
+    },
+    {
+      "id": "interop-route-typo",
+      "base": "examples/rails_interop_app",
+      "edits": [
+        {
+          "file": "views/HaxeShellView.hx",
+          "replace": "Routes.legacyShellPath()",
+          "with": "Routes.legacyShelPath()"
         }
       ]
     },
@@ -1970,6 +2004,20 @@
       ]
     },
     {
+      "id": "attribute-name-not-constant",
+      "title": "A typed attribute name is not a constant.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2044",
+      "edits": [
+        {
+          "file": "views/TodoListView.hx",
+          "replace": "return <section>",
+          "with": "return <section ${locals.heading}>"
+        }
+      ],
+      "fix": "name a constant of a class, for example `<section ${TodoHooks.listAttr}>`, or write the attribute name."
+    },
+    {
       "id": "session-value-type",
       "title": "A session value has another type than its key.",
       "base": "test/docs_diagnostics/app",
@@ -2047,17 +2095,6 @@
           "file": "controllers/SnippetController.hx",
           "replace": "\t\tsnippet();\n",
           "with": "\t\tuser.todos.where({titel: \"ship\"});\n"
-        }
-      ]
-    },
-    {
-      "id": "callback-query-typo",
-      "base": "test/docs_diagnostics/app",
-      "edits": [
-        {
-          "file": "controllers/HomeController.hx",
-          "replace": "price = PriceFormatter.call(1299);",
-          "with": "price = models.Todo.where({titel: \"ship\"}).first().title;"
         }
       ]
     },

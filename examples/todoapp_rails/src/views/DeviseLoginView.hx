@@ -59,7 +59,7 @@ class DeviseLoginView {
 						<p>${FlashMessages.message()}</p>
 					</div>
 				</if>
-				<form_with url=${AuthLinks.sessionPath(UserAuth.scope)} scope="user" local class="login-form" data-railshx-session>
+				<form_with url=${AuthLinks.sessionPath(UserAuth.scope)} scope="user" local class="login-form" ${TodoHooks.sessionAttr}>
 					<div>
 						<field_label name=${DeviseFormFields.email}>Email</field_label>
 						<email_field name=${DeviseFormFields.email} autocomplete="email" placeholder="owner@example.test" autofocus required />
@@ -72,7 +72,7 @@ class DeviseLoginView {
 				</form_with>
 				<div class="guest-entry">
 					<span>Just touring?</span>
-					<button_to url=${Routes.guestSignInPath()} method="post" class="auth-guest-form" data-railshx-session>
+					<button_to url=${Routes.guestSignInPath()} method="post" class="auth-guest-form" ${TodoHooks.sessionAttr}>
 						Continue as guest
 					</button_to>
 				</div>

@@ -141,7 +141,10 @@ escape hatch, so the compiler must never let Ruby, ERB, or HTML interpret it.
   whitespace, quotes, `<`, `>`, `/`, `=`, or `%` is a compile error. `%` is
   rejected because `<` + name would otherwise open an ERB tag. The check is a
   denylist, so names such as `@click`, `:class`, `x-on:click`, `data-*`, and
-  `aria-*` stay valid.
+  `aria-*` stay valid. A typed name (`<div ${Hooks.flash}>`) is a compile-time
+  constant. `RailsInlineMarkup` puts its text into the tag before any other
+  check, so it gets the rules of a written name (`RHX2044` rejects any other
+  value).
 - **`@:railsTemplateAst` method bodies.** The body must be one `return` of HHX
   markup. A statement before the `return` is a compile error, because it would
   not exist in the generated ERB. The same rule covers a block used as a node,

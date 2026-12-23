@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.UserCode;
 
 /**
 	Owns compile-time validation and derived client contracts for
@@ -24,7 +25,7 @@ class ChannelMacro {
 			return fields;
 		}
 		if (classType.meta.has(":railsChannel") && findInstanceMethod(fields, "subscribed") == null) {
-			Context.error("@:railsChannel classes must define an instance subscribed() method. Add `public function subscribed():Void` to this class.",
+			UserCode.fail("@:railsChannel classes must define an instance subscribed() method. Add `public function subscribed():Void` to this class.",
 				classType.pos);
 		}
 		// The reference is a browser authoring surface. Keeping it out of the Ruby
@@ -45,14 +46,14 @@ class ChannelMacro {
 	static function addClientRef(fields:Array<Field>, classType:ClassType):Void {
 		for (field in fields) {
 			if (field.name == "client") {
-				Context.error("@:railsChannel reserves the static field `client` for its typed browser subscription reference.", field.pos);
+				UserCode.fail("@:railsChannel reserves the static field `client` for its typed browser subscription reference.", field.pos);
 			}
 		}
 		var contract = channelContract(classType, classType.pos);
 		var paramsType = TypeTools.toComplexType(contract.params);
 		var payloadType = TypeTools.toComplexType(contract.payload);
 		if (paramsType == null || payloadType == null) {
-			Context.error("@:railsChannel could not preserve its Channel<TParams, TPayload> client contract.", classType.pos);
+			UserCode.fail("@:railsChannel could not preserve its Channel<TParams, TPayload> client contract.", classType.pos);
 			return;
 		}
 		var refType:ComplexType = TPath({
@@ -91,7 +92,7 @@ class ChannelMacro {
 			var actualParams = cursor.params;
 			if (superClass.pack.join(".") == "rails.action_cable" && superClass.name == "Channel") {
 				if (actualParams.length != 2) {
-					Context.error("@:railsChannel must preserve Channel<TParams, TPayload>.", pos);
+					UserCode.fail("@:railsChannel must preserve Channel<TParams, TPayload>.", pos);
 				}
 				return {params: actualParams[0], payload: actualParams[1]};
 			}
@@ -107,7 +108,7 @@ class ChannelMacro {
 				]
 			};
 		}
-		return Context.error("@:railsChannel must extend rails.action_cable.Channel<TParams, TPayload>.", pos);
+		return UserCode.fail("@:railsChannel must extend rails.action_cable.Channel<TParams, TPayload>.", pos);
 	}
 
 	/** Mirror the Ruby compiler's Rails-native top-level constant mapping for a

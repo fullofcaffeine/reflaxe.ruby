@@ -2,6 +2,7 @@ package views;
 
 import rails.action_view.HtmlNode;
 import rails.action_view.Template;
+import routes.Routes;
 
 /**
 	The tones that `rails/app/views/legacy/_badge.html.erb` can show. The partial
@@ -83,7 +84,7 @@ class HaxeShellView {
 					count: 3,
 					note: locals.typedSummary
 				}} />
-				<a class="cta-link" href="/legacy-shell">Open the legacy ERB shell consuming Haxe</a>
+				<a class="cta-link" href=${Routes.legacyShellPath()}>Open the legacy ERB shell consuming Haxe</a>
 			</section>
 		</main>;
 	}

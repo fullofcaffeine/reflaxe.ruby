@@ -3,6 +3,7 @@ package devisehx.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 
 /** Moves Devise model-token and schema validation into the companion layer. **/
@@ -15,16 +16,16 @@ class DeviseModelMacro {
 			return fields;
 		}
 		if (entries.length > 1) {
-			Context.error("@:devise can only be declared once per Rails model.", classType.pos);
+			UserCode.fail("@:devise can only be declared once per Rails model.", classType.pos);
 		}
 		var entry = entries[0];
 		if (entry.params.length != 2) {
-			Context.error("@:devise expects a generated Devise scope and an array of Devise module tokens.", entry.pos);
+			UserCode.fail("@:devise expects a generated Devise scope and an array of Devise module tokens.", entry.pos);
 		}
 		ContractTools.routeContract(entry.params[0], "@:devise");
 		var modules = moduleSymbols(entry.params[1]);
 		if (modules.length == 0) {
-			Context.error("@:devise requires at least one Devise module token.", entry.pos);
+			UserCode.fail("@:devise requires at least one Devise module token.", entry.pos);
 		}
 		validateSchema(classType.name, fields, modules, entry.pos);
 		classType.meta.add(":railsClassMacro", [macro $v{"devise"}, stringArray(modules, entry.pos)], entry.pos);
@@ -35,7 +36,7 @@ class DeviseModelMacro {
 		return switch expr.expr {
 			case EArrayDecl(items): [for (item in items) moduleSymbol(item)];
 			case _:
-				Context.error("@:devise module list must be an array literal so DeviseHx can emit deterministic Ruby.", expr.pos);
+				UserCode.fail("@:devise module list must be an array literal so DeviseHx can emit deterministic Ruby.", expr.pos);
 		}
 	}
 
@@ -44,7 +45,7 @@ class DeviseModelMacro {
 			case EConst(CIdent(name)) | EField(_, name): knownModule(name, expr.pos);
 			case ECall(callee, args): calledModule(callee, args, expr.pos);
 			case _:
-				Context.error("@:devise module entries must be known DeviseHx module tokens imported from devisehx.model.DeviseModule.", expr.pos);
+				UserCode.fail("@:devise module entries must be known DeviseHx module tokens imported from devisehx.model.DeviseModule.", expr.pos);
 		}
 	}
 
@@ -52,20 +53,20 @@ class DeviseModelMacro {
 		return switch callee.expr {
 			case EConst(CIdent("omniauthable")) | EField(_, "omniauthable"):
 				if (args.length != 1) {
-					Context.error("@:devise omniauthable(...) expects one providers array argument.", pos);
+					UserCode.fail("@:devise omniauthable(...) expects one providers array argument.", pos);
 				}
 				"omniauthable";
 			case EConst(CIdent("unsafeCustom")) | EField(_, "unsafeCustom"):
 				if (args.length != 1) {
-					Context.error("@:devise unsafeCustom(...) expects one custom module name literal.", pos);
+					UserCode.fail("@:devise unsafeCustom(...) expects one custom module name literal.", pos);
 				}
 				switch args[0].expr {
 					case EConst(CString(name)) if (~/^[a-z][a-z0-9_]*$/.match(name)): name;
 					case _:
-						Context.error("@:devise unsafeCustom(...) requires a safe snake_case custom module name literal.", args[0].pos);
+						UserCode.fail("@:devise unsafeCustom(...) requires a safe snake_case custom module name literal.", args[0].pos);
 				}
 			case _:
-				Context.error("@:devise module calls must be supported DeviseHx tokens such as omniauthable([...]) or unsafeCustom(\"magic_auth\").", pos);
+				UserCode.fail("@:devise module calls must be supported DeviseHx tokens such as omniauthable([...]) or unsafeCustom(\"magic_auth\").", pos);
 		}
 	}
 
@@ -81,7 +82,7 @@ class DeviseModelMacro {
 			case "trackable": "trackable";
 			case "timeoutable": "timeoutable";
 			case _:
-				Context.error('Unsupported @:devise module token "$name". Use a known devisehx.model.DeviseModule token, unsafeCustom("..."), or keep the model Rails-owned.',
+				UserCode.fail('Unsupported @:devise module token "$name". Use a known devisehx.model.DeviseModule token, unsafeCustom("..."), or keep the model Rails-owned.',
 					pos);
 		}
 	}
@@ -103,7 +104,7 @@ class DeviseModelMacro {
 		}
 		var missing = [for (column in required) if (!columns.exists(column)) column];
 		if (missing.length > 0) {
-			Context.error("@:devise on "
+			UserCode.fail("@:devise on "
 				+ className
 				+ " requires typed @:railsColumn field(s) for Devise module schema: "
 				+ missing.join(", ")

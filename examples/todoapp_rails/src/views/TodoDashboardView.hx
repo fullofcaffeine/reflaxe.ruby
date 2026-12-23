@@ -38,7 +38,7 @@ class TodoDashboardView {
 			title: "One typed component, reused by Rails.",
 			body: Slot.content()
 		}}>
-			<link_to url=${TodoHooks.openWorkHref} class="typed-route-link" data-railshx-scroll>
+			<link_to url=${TodoHooks.openWorkHref} class="typed-route-link" ${TodoHooks.scrollAttr}>
 				<span>${locals.todos.length > 0 ? "Jump to open work" : "Jump to the empty state"}</span>
 				<span class="typed-route-count">${locals.todos.length}</span>
 			</link_to>

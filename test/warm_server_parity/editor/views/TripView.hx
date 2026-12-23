@@ -28,7 +28,7 @@ class TripView {
 			<h1>Réservé 🚆 ${locals.title}: ${ locals.stops.length } stops</h1>
 			<p>${locals.title.toUpperCase()} ${TripText.anchor(locals.title, 2)}</p>
 			<if ${locals.open}>
-				<b>open</b> <i>${locals.stops.length}</i>
+				<b ${TripText.LIST_HOOK}>open</b> <i ${TripText.STATE_HOOK}=${locals.title}>${locals.stops.length}</i>
 			<else>
 				<b>closed</b> <i>${locals.title.length}</i>
 			</if>

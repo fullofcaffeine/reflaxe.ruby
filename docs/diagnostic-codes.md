@@ -101,8 +101,12 @@ and `-D message.reporting=pretty`, and reads the same fields from each.
   becomes `line` 9 and `endLine` 11 with no columns.
 - The following lines of one message (`... For function argument 'locals'`)
   belong to the diagnostic before them.
-- Haxe prints the reasons for a failed overload as separate errors at one
-  position. Each one is a diagnostic. Read them in order.
+- Haxe prints the reasons for a failed overload as many separate errors. When a
+  hint knows the cause, as for a wrong column name in `where`, the document has
+  one diagnostic for the report. It has the position of the cause, and its
+  `message` starts with the cause. The other lines of the report follow in the
+  same `message`. When no hint knows the cause, each error is a diagnostic. Read
+  them in order.
 - A failed build always gives at least one error. When the parser finds no
   error in the text, the whole text is the `message` of one error without a
   file. A missing main class is an example.
@@ -195,6 +199,7 @@ the correct code for each code that one compile can show.
 | `RHX2041` | `url-host-open` | Compiler or macro | A URL in a view leaves its host open: a String follows a literal that does not end the host, a route helper that returns / meets a literal that starts with /, a String fills a glob at the start of a route path, SafeUrl.checked selects the page in a frame, a SafeUrl of unknown source selects other page content, or a meta refresh takes its target from a String. A warning in major 1, an error with -D reflaxe_ruby_strict_url_origins. |
 | `RHX2042` | `migration-default-mismatch` | Compiler or macro | A migration default does not fit its column: StringDefault with the text of a JSON object on a JSON column, JsonDefault or SqlDefault on a column of another type, or JsonDefault without JSON text. For a column that ChangeDefault changes, it is a warning in major 1, an error with -D reflaxe_ruby_strict_migration_defaults. |
 | `RHX2043` | `form-model-scope` | Compiler or macro | A record-bound <form_with model=...> has no usable params scope: its scope is the param key of another model, or it has no scope and the type of its record is not a RailsHx model. |
+| `RHX2044` | `attribute-name-not-constant` | Compiler or macro | The attribute name of an HHX tag is a splice, as in <div ${TodoHooks.flashAttr}>, and it is not a String constant of a class, or its text is not an attribute name. Use a static inline final with a literal value. |
 | `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
 | `RHX3002` | `route-param-missing` | Hint for a Haxe type error | A route helper call does not pass a path param. |
 | `RHX3003` | `route-helper-extra-argument` | Hint for a Haxe type error | A route helper call passes more arguments than the path has params. |
@@ -204,6 +209,7 @@ the correct code for each code that one compile can show.
 | `RHX3007` | `model-column-unknown` | Hint for a Haxe type error | A model or field reference names a column that the model does not declare. |
 | `RHX3008` | `template-local-undeclared` | Hint for a Haxe type error | A template reads a local that its locals type does not declare. |
 | `RHX3009` | `markup-literal-unterminated` | Hint for a Haxe type error | Haxe did not find the end of the markup of a view. A self-closing outer tag with a < in an attribute, as in Template<Locals>, needs a closing tag or a fragment around it. |
+| `RHX3010` | `model-attribute-type` | Hint for a Haxe type error | An attributes object (where, create, update) gives a column a value of another type. |
 
 <!-- diagnostic-codes:end -->
 

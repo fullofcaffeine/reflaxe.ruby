@@ -15,8 +15,8 @@ import views.ProfileUploadView;
 // -> ... has no field avatr (Suggestion: avatar)
 // Negative fixtures: `scripts/ci/active-storage-smoke.js` (`invalidUnknown`,
 // `invalidKind`, `invalidAttach`).
-// Limit: `uploadedBlob` below is `cast null`, so this `main` would raise if it
-// ran. The example is compiled and its output compared; it is not run.
+// Limit: the example is compiled and its output compared. It is not run, because
+// it needs a Rails app with ActiveStorage.
 //
 // Demonstrates: typed attachment refs, signed-id/blob attachables, typed blob
 // metadata/direct-upload helpers, and a typed HHX upload partial. IntelliSense
@@ -30,14 +30,6 @@ class Main {
 		var hasAvatar = Profile.attachments.avatar.attached(profile);
 		Profile.attachments.avatar.attach(profile, "avatar.png");
 		Profile.attachments.avatar.attach(profile, Attachable.io(File.open("avatar.png"), "avatar.png", {contentType: "image/png"}));
-		var uploadedBlob:Blob = cast null;
-		var uploadedSignedId = uploadedBlob.signedId();
-		var uploadedFilename = uploadedBlob.filename().toString();
-		var uploadedContentType = uploadedBlob.contentType();
-		var directUploadUrl = uploadedBlob.serviceUrlForDirectUpload();
-		var directUploadHeaders = uploadedBlob.serviceHeadersForDirectUpload();
-		Profile.attachments.avatar.attach(profile, uploadedSignedId);
-		Profile.attachments.avatar.attach(profile, uploadedBlob);
 		Profile.attachments.avatar.purge(profile);
 		var hasGallery = Profile.attachments.gallery.attached(profile);
 		Profile.attachments.gallery.attach(profile, ["one.png", "two.png"]);
@@ -46,5 +38,17 @@ class Main {
 			Attachable.io(File.open("two.png"), "two.png", {contentType: "image/png"})
 		]));
 		Profile.attachments.gallery.purge(profile);
+	}
+
+	// Demonstrates: a blob from an earlier direct upload. Attach the blob, or the
+	// signed id that the browser sent back.
+	static function attachUploadedBlob(profile:Profile, uploadedBlob:Blob):Void {
+		var uploadedSignedId = uploadedBlob.signedId();
+		var uploadedFilename = uploadedBlob.filename().toString();
+		var uploadedContentType = uploadedBlob.contentType();
+		var directUploadUrl = uploadedBlob.serviceUrlForDirectUpload();
+		var directUploadHeaders = uploadedBlob.serviceHeadersForDirectUpload();
+		Profile.attachments.avatar.attach(profile, uploadedSignedId);
+		Profile.attachments.avatar.attach(profile, uploadedBlob);
 	}
 }

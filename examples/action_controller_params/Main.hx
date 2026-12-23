@@ -16,9 +16,8 @@ import test_haxe.controllers.StatusAssertionHaxeTest;
 // Negative fixtures: `scripts/ci/action-controller-params-smoke.js`
 // (`invalidLifecycleMissing`, `invalidLifecycleAction`, `invalidRender`,
 // `invalidRedirect` and others).
-// Limit: this controller permits params with string field names. That is the
-// lower-level API. App code should pass model field refs such as
-// `Todo.f.title`; see `examples/todoapp_rails`.
+// Mistake prevented too: a permitted field that is not a column of `Todo`
+// (`Todo.f.titel`), and a redirect to a route helper that does not exist.
 // Rails output: `app/controllers/todos_controller.rb`.
 // The Haxe-authored request test `test_haxe/controllers/StatusAssertionHaxeTest.hx`
 // asserts runtime `Status` values and emits

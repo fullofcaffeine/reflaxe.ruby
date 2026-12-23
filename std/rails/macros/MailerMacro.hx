@@ -26,12 +26,12 @@ class MailerMacro {
 			return fields;
 		}
 		if (entries.length > 1) {
-			Context.error("@:railsMailerParams may be declared only once per mailer.", entries[1].pos);
+			UserCode.fail("@:railsMailerParams may be declared only once per mailer.", entries[1].pos);
 			return fields;
 		}
 		var entry = entries[0];
 		if (entry.params == null || entry.params.length != 1) {
-			Context.error("@:railsMailerParams expects one params typedef, for example @:railsMailerParams(WelcomeMailerParams).", entry.pos);
+			UserCode.fail("@:railsMailerParams expects one params typedef, for example @:railsMailerParams(WelcomeMailerParams).", entry.pos);
 			return fields;
 		}
 
@@ -151,7 +151,7 @@ class MailerMacro {
 		}
 		var paramsFields = typedParamsFields(paramsType, pos);
 		if (paramsFields.length == 0) {
-			Context.error("@:railsMailerParams typedef must declare at least one params field.", pos);
+			UserCode.fail("@:railsMailerParams typedef must declare at least one params field.", pos);
 			return;
 		}
 		var objectFields:Array<Field> = [];
@@ -198,7 +198,7 @@ class MailerMacro {
 			case TAnonymous(anonRef):
 				anonRef.get().fields;
 			case _:
-				Context.error("@:railsMailerParams expects a typedef or anonymous object type.", pos);
+				UserCode.fail("@:railsMailerParams expects a typedef or anonymous object type.", pos);
 				[];
 		}
 	}
@@ -211,19 +211,19 @@ class MailerMacro {
 				return type;
 			}
 		}
-		Context.error("@:railsMailerParams could not resolve params typedef `" + typeNameForError(expr) + "`.", expr.pos);
+		UserCode.fail("@:railsMailerParams could not resolve params typedef `" + typeNameForError(expr) + "`.", expr.pos);
 		return Context.getType("Dynamic");
 	}
 
 	static function paramsComplexType(expr:Expr, owner:ClassType):ComplexType {
 		return switch (typePathParts(expr)) {
 			case null:
-				Context.error("@:railsMailerParams expects a type path, not an arbitrary expression.", expr.pos);
+				UserCode.fail("@:railsMailerParams expects a type path, not an arbitrary expression.", expr.pos);
 				macro :Dynamic;
 			case parts:
 				var name = parts.pop();
 				if (name == null) {
-					Context.error("@:railsMailerParams expects a non-empty type path.", expr.pos);
+					UserCode.fail("@:railsMailerParams expects a non-empty type path.", expr.pos);
 					macro :Dynamic;
 				} else if (parts.length == 0) {
 					TPath({

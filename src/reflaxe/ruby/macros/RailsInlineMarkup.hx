@@ -6,6 +6,7 @@ import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.rails.RailsTemplateLiteralText;
 
@@ -93,25 +94,25 @@ class RailsInlineMarkup {
 			return;
 		}
 		if (!cls.meta.has(":railsTemplateAst")) {
-			Context.error("@:railsDomTargets requires a RailsHx-owned @:railsTemplateAst view.", cls.pos);
+			UserCode.fail("@:railsDomTargets requires a RailsHx-owned @:railsTemplateAst view.", cls.pos);
 		}
 		var astMethod = railsTemplateAstMethod(cls);
 		var astField = fields.filter(field -> field.name == astMethod);
 		if (astField.length != 1) {
-			Context.error('@:railsDomTargets could not find the @:railsTemplateAst method "$astMethod".', cls.pos);
+			UserCode.fail('@:railsDomTargets could not find the @:railsTemplateAst method "$astMethod".', cls.pos);
 		}
 		var actual = collectStaticDomIds(astField);
 		for (entry in entries) {
 			if (entry.params == null || entry.params.length == 0) {
-				Context.error("@:railsDomTargets expects at least one static DOM id token.", entry.pos);
+				UserCode.fail("@:railsDomTargets expects at least one static DOM id token.", entry.pos);
 			}
 			for (targetExpr in entry.params) {
 				var target = staticString(targetExpr);
 				if (target == null) {
-					Context.error("@:railsDomTargets values must be compile-time String tokens.", targetExpr.pos);
+					UserCode.fail("@:railsDomTargets values must be compile-time String tokens.", targetExpr.pos);
 				}
 				if (actual.indexOf(target) == -1) {
-					Context.error('@:railsDomTargets could not find static id="$target" in this HHX view.', targetExpr.pos);
+					UserCode.fail('@:railsDomTargets could not find static id="$target" in this HHX view.', targetExpr.pos);
 				}
 			}
 		}
@@ -204,11 +205,11 @@ class RailsInlineMarkup {
 	static function railsTemplateAstMethod(cls:ClassType):String {
 		var entries = cls.meta.extract(":railsTemplateAst");
 		if (entries.length != 1 || entries[0].params == null || entries[0].params.length != 1) {
-			Context.error("@:railsDomTargets requires exactly one @:railsTemplateAst(\"method\") declaration.", cls.pos);
+			UserCode.fail("@:railsDomTargets requires exactly one @:railsTemplateAst(\"method\") declaration.", cls.pos);
 		}
 		var method = literalString(entries[0].params[0]);
 		if (method == null || method == "") {
-			Context.error("@:railsDomTargets requires a literal @:railsTemplateAst method name.", entries[0].pos);
+			UserCode.fail("@:railsDomTargets requires a literal @:railsTemplateAst method name.", entries[0].pos);
 		}
 		return method;
 	}
@@ -227,7 +228,7 @@ class RailsInlineMarkup {
 			|| cls.meta.has(":rails_hxx_no_inline_markup")
 			|| cls.meta.has("rails_hxx_no_inline_markup");
 		if (declaresTargets && disabled) {
-			Context.error("@:railsDomTargets cannot run when Rails HHX inline-markup rewriting is disabled.", cls.pos);
+			UserCode.fail("@:railsDomTargets cannot run when Rails HHX inline-markup rewriting is disabled.", cls.pos);
 		}
 		if (disabled) {
 			return false;
@@ -293,7 +294,7 @@ class RailsInlineMarkup {
 						var nodeExpr = RailsMarkupParser.parseRoot(payload, rewrittenInner.pos);
 						rewriteExpr(nodeExpr);
 					default:
-						Context.error("Rails HHX inline markup expected a constant parser payload.", rewrittenInner.pos);
+						UserCode.fail("Rails HHX inline markup expected a constant parser payload.", rewrittenInner.pos);
 				}
 			case EMeta(meta, inner):
 				var nextInner = rewriteExpr(inner);
@@ -404,7 +405,12 @@ private enum RailsAttrKind {
 }
 
 private typedef RailsParsedAttr = {
+	/** The name as text. Empty while an editor request has its cursor in a typed name. **/
 	var name:String;
+
+	/** The expression of a typed name, `<div ${TodoHooks.flashAttr}>`, for editor requests. **/
+	var typedName:Null<Expr>;
+
 	var namePos:Position;
 	var kind:RailsAttrKind;
 	var pos:Position;
@@ -563,7 +569,7 @@ private class RailsMarkupParser {
 	}
 
 	public function failHere(msg:String):Void {
-		Context.error(msg, makeSubPos(i, i + 1));
+		UserCode.fail(msg, makeSubPos(i, i + 1));
 	}
 
 	function expect(s:String, msg:String):Void {
@@ -677,7 +683,7 @@ private class RailsMarkupParser {
 				// The editor marks this expression and completes in its place.
 				return {expr: EConst(CIdent("null")), pos: makeSubPos(balanced.start, balanced.end - 1)};
 			}
-			Context.error("Expected expression", makeSubPos(exprStart, balanced.end));
+			UserCode.fail("Expected expression", makeSubPos(exprStart, balanced.end));
 		}
 		if (completesFieldAt(balanced)) {
 			text = src.substring(start, cursor);
@@ -705,10 +711,10 @@ private class RailsMarkupParser {
 					case EConst(CIdent(name)):
 						{binder: name, binderPos: left.pos, items: right};
 					default:
-						Context.error("Rails HHX <for>: binder must be an identifier, for example <for ${todo in todos}>", left.pos);
+						UserCode.fail("Rails HHX <for>: binder must be an identifier, for example <for ${todo in todos}>", left.pos);
 				}
 			default:
-				Context.error("Rails HHX <for>: expected `binder in iterable`, for example <for ${todo in todos}>", head.pos);
+				UserCode.fail("Rails HHX <for>: expected `binder in iterable`, for example <for ${todo in todos}>", head.pos);
 		}
 	}
 
@@ -768,7 +774,8 @@ private class RailsMarkupParser {
 
 	function mkAttr(attr:RailsParsedAttr):Expr {
 		var pos = attr.pos;
-		var name = mkString(attr.name, attr.namePos);
+		// An editor request reads the expression that the author wrote.
+		var name = attr.typedName == null || Compiler.getDisplayPos() == null ? mkString(attr.name, attr.namePos) : attr.typedName;
 		var node = switch (attr.kind) {
 			case Static(value):
 				macro @:pos(pos) rails.action_view.HtmlAttr.Static($name, $v{value});
@@ -817,7 +824,7 @@ private class RailsMarkupParser {
 				var commentStart = i;
 				var end = src.indexOf("-->", i + 4);
 				if (end == -1) {
-					Context.error("Unclosed HTML comment", makeSubPos(commentStart, src.length));
+					UserCode.fail("Unclosed HTML comment", makeSubPos(commentStart, src.length));
 				}
 				i = end + 3;
 				continue;
@@ -832,7 +839,7 @@ private class RailsMarkupParser {
 				skipWs();
 				expect(">", "Expected '>' after closing tag");
 				if (name != closing) {
-					Context.error('Mismatched closing tag: expected </' + closing + '> but found </' + name + '>', makeSubPos(closeStart, i));
+					UserCode.fail('Mismatched closing tag: expected </' + closing + '> but found </' + name + '>', makeSubPos(closeStart, i));
 				}
 				return nodes;
 			}
@@ -846,7 +853,7 @@ private class RailsMarkupParser {
 			}
 		}
 		if (closing != null) {
-			Context.error("Unclosed <" + closing + "> tag", makeSubPos(i, i));
+			UserCode.fail("Unclosed <" + closing + "> tag", makeSubPos(i, i));
 		}
 		return nodes;
 	}
@@ -858,7 +865,7 @@ private class RailsMarkupParser {
 				var commentStart = i;
 				var end = src.indexOf("-->", i + 4);
 				if (end == -1) {
-					Context.error("Unclosed HTML comment", makeSubPos(commentStart, src.length));
+					UserCode.fail("Unclosed HTML comment", makeSubPos(commentStart, src.length));
 				}
 				i = end + 3;
 				continue;
@@ -889,7 +896,7 @@ private class RailsMarkupParser {
 				var commentStart = i;
 				var end = src.indexOf("-->", i + 4);
 				if (end == -1) {
-					Context.error("Unclosed HTML comment", makeSubPos(commentStart, src.length));
+					UserCode.fail("Unclosed HTML comment", makeSubPos(commentStart, src.length));
 				}
 				i = end + 3;
 				continue;
@@ -906,7 +913,7 @@ private class RailsMarkupParser {
 				nodes.push(node);
 			}
 		}
-		Context.error("Unclosed <> fragment", makeSubPos(start, i));
+		UserCode.fail("Unclosed <> fragment", makeSubPos(start, i));
 		return nodes;
 	}
 
@@ -961,6 +968,7 @@ private class RailsMarkupParser {
 			}
 			attrs.push(parseAttr());
 		}
+		rejectRepeatedTypedNames(attrs);
 		var children:Array<Expr> = [];
 		if (!selfClosing) {
 			var outer = inCode;
@@ -973,13 +981,15 @@ private class RailsMarkupParser {
 
 	function parseAttr():RailsParsedAttr {
 		var attrStart = i;
-		var name = readName();
-		var namePos = makeSubPos(i - name.length, i);
+		var typedName = startsWith("${") ? parseExprInBraces() : null;
+		var name = typedName == null ? readName() : resolveTypedName(typedName, attrStart);
+		var namePos = typedName == null ? makeSubPos(i - name.length, i) : typedName.pos;
 		skipWs();
 		if (!startsWith("=")) {
 			var pos = makeSubPos(attrStart, i);
 			return {
 				name: name,
+				typedName: typedName,
 				namePos: namePos,
 				kind: Bool,
 				pos: pos
@@ -995,13 +1005,14 @@ private class RailsMarkupParser {
 				i++;
 			}
 			if (eof()) {
-				Context.error("Unclosed attribute string", makeSubPos(valueStart, i));
+				UserCode.fail("Unclosed attribute string", makeSubPos(valueStart, i));
 			}
 			var value = src.substr(valueStart, i - valueStart);
 			i++;
 			var pos2 = makeSubPos(attrStart, i);
 			return {
 				name: name,
+				typedName: typedName,
 				namePos: namePos,
 				kind: Static(value),
 				pos: pos2
@@ -1012,6 +1023,7 @@ private class RailsMarkupParser {
 			var pos3 = makeSubPos(attrStart, i);
 			return {
 				name: name,
+				typedName: typedName,
 				namePos: namePos,
 				kind: ExprValue(expr),
 				pos: pos3
@@ -1019,6 +1031,28 @@ private class RailsMarkupParser {
 		}
 		failHere("Expected quoted string or ${...} attribute value");
 		return null;
+	}
+
+	/** The name behind `${...}`, or no name yet when the cursor of an editor request is in it. **/
+	function resolveTypedName(expr:Expr, start:Int):String {
+		return cursor >= start && cursor <= i ? "" : RailsAttributeName.resolve(expr);
+	}
+
+	/**
+		Stops when a typed name repeats an attribute of the tag. The browser drops
+		the second one, and the source does not show that the two are the same.
+	**/
+	function rejectRepeatedTypedNames(attrs:Array<RailsParsedAttr>):Void {
+		var seen = new Map<String, RailsParsedAttr>();
+		for (attr in attrs) {
+			var name = attr.name.toLowerCase();
+			var first = seen.get(name);
+			if (first == null) {
+				seen.set(name, attr);
+			} else if (name != "" && (first.typedName != null || attr.typedName != null)) {
+				UserCode.fail('Rails HHX attribute "${attr.name}" is on this tag twice. Remove one of them.', attr.pos);
+			}
+		}
 	}
 
 	function lowerTag(name:String, namePos:Position, attrs:Array<RailsParsedAttr>, children:Array<Expr>, pos:Position):Expr {
@@ -1105,7 +1139,7 @@ private class RailsMarkupParser {
 					} else if (children.length > 0) {
 						macro @:pos(pos) rails.action_view.HtmlNode.LinkToBlock($url, ${mkArray(linkAttrs.map(mkAttr), pos)}, ${mkArray(children, pos)});
 					} else {
-						Context.error('Rails HHX <link_to> expects text/expression children, text="...", or nested markup children.', pos);
+						UserCode.fail('Rails HHX <link_to> expects text/expression children, text="...", or nested markup children.', pos);
 						macro null;
 					}
 				}
@@ -1114,10 +1148,10 @@ private class RailsMarkupParser {
 				var src = attrValue(attrs, "src");
 				var source = attrValue(attrs, "source");
 				if (src != null && source != null) {
-					Context.error('Rails HHX <image_tag> accepts src=... or source=..., not both.', pos);
+					UserCode.fail('Rails HHX <image_tag> accepts src=... or source=..., not both.', pos);
 				}
 				if (src == null && source == null) {
-					Context.error('Rails HHX <image_tag> expects src=... or source=....', pos);
+					UserCode.fail('Rails HHX <image_tag> expects src=... or source=....', pos);
 				}
 				var imageSource = src == null ? source : src;
 				var imageAttrs = attrsExcept(attrs, ["src", "source"]);
@@ -1127,10 +1161,10 @@ private class RailsMarkupParser {
 				var src = attrValue(attrs, "src");
 				var source = attrValue(attrs, "source");
 				if (src != null && source != null) {
-					Context.error('Rails HHX <picture_tag> accepts src=... or source=..., not both.', pos);
+					UserCode.fail('Rails HHX <picture_tag> accepts src=... or source=..., not both.', pos);
 				}
 				if (src == null && source == null) {
-					Context.error('Rails HHX <picture_tag> expects src=... or source=....', pos);
+					UserCode.fail('Rails HHX <picture_tag> expects src=... or source=....', pos);
 				}
 				var pictureSource = src == null ? source : src;
 				var pictureAttrs = attrsExcept(attrs, ["src", "source"]);
@@ -1140,10 +1174,10 @@ private class RailsMarkupParser {
 				var src = attrValue(attrs, "src");
 				var source = attrValue(attrs, "source");
 				if (src != null && source != null) {
-					Context.error('Rails HHX <favicon_link_tag> accepts src=... or source=..., not both.', pos);
+					UserCode.fail('Rails HHX <favicon_link_tag> accepts src=... or source=..., not both.', pos);
 				}
 				if (src == null && source == null) {
-					Context.error('Rails HHX <favicon_link_tag> expects src=... or source=....', pos);
+					UserCode.fail('Rails HHX <favicon_link_tag> expects src=... or source=....', pos);
 				}
 				var faviconSource = src == null ? source : src;
 				var faviconAttrs = attrsExcept(attrs, ["src", "source"]);
@@ -1153,10 +1187,10 @@ private class RailsMarkupParser {
 				var src = attrValue(attrs, "src");
 				var source = attrValue(attrs, "source");
 				if (src != null && source != null) {
-					Context.error('Rails HHX <preload_link_tag> accepts src=... or source=..., not both.', pos);
+					UserCode.fail('Rails HHX <preload_link_tag> accepts src=... or source=..., not both.', pos);
 				}
 				if (src == null && source == null) {
-					Context.error('Rails HHX <preload_link_tag> expects src=... or source=....', pos);
+					UserCode.fail('Rails HHX <preload_link_tag> expects src=... or source=....', pos);
 				}
 				var preloadSource = src == null ? source : src;
 				var preloadAttrs = attrsExcept(attrs, ["src", "source"]);
@@ -1166,10 +1200,10 @@ private class RailsMarkupParser {
 				var src = attrValue(attrs, "src");
 				var source = attrValue(attrs, "source");
 				if (src != null && source != null) {
-					Context.error('Rails HHX <javascript_include_tag> accepts src=... or source=..., not both.', pos);
+					UserCode.fail('Rails HHX <javascript_include_tag> accepts src=... or source=..., not both.', pos);
 				}
 				if (src == null && source == null) {
-					Context.error('Rails HHX <javascript_include_tag> expects src=... or source=....', pos);
+					UserCode.fail('Rails HHX <javascript_include_tag> expects src=... or source=....', pos);
 				}
 				var scriptSource = src == null ? source : src;
 				var scriptAttrs = attrsExcept(attrs, ["src", "source"]);
@@ -1190,10 +1224,10 @@ private class RailsMarkupParser {
 				var src = attrValue(attrs, "src");
 				var source = attrValue(attrs, "source");
 				if (src != null && source != null) {
-					Context.error('Rails HHX <audio_tag> accepts src=... or source=..., not both.', pos);
+					UserCode.fail('Rails HHX <audio_tag> accepts src=... or source=..., not both.', pos);
 				}
 				if (src == null && source == null) {
-					Context.error('Rails HHX <audio_tag> expects src=... or source=....', pos);
+					UserCode.fail('Rails HHX <audio_tag> expects src=... or source=....', pos);
 				}
 				var audioSource = src == null ? source : src;
 				var audioAttrs = attrsExcept(attrs, ["src", "source"]);
@@ -1203,10 +1237,10 @@ private class RailsMarkupParser {
 				var src = attrValue(attrs, "src");
 				var source = attrValue(attrs, "source");
 				if (src != null && source != null) {
-					Context.error('Rails HHX <video_tag> accepts src=... or source=..., not both.', pos);
+					UserCode.fail('Rails HHX <video_tag> accepts src=... or source=..., not both.', pos);
 				}
 				if (src == null && source == null) {
-					Context.error('Rails HHX <video_tag> expects src=... or source=....', pos);
+					UserCode.fail('Rails HHX <video_tag> expects src=... or source=....', pos);
 				}
 				var videoSource = src == null ? source : src;
 				var videoAttrs = attrsExcept(attrs, ["src", "source"]);
@@ -1216,7 +1250,7 @@ private class RailsMarkupParser {
 				var explicitText = attrValue(attrs, "text");
 				var label = explicitText == null ? textChildExpr(children, pos) : explicitText;
 				if (label == null && children.length > 0) {
-					Context.error('Rails HHX <mail_to> accepts only text/expression children when text=... is omitted.', pos);
+					UserCode.fail('Rails HHX <mail_to> accepts only text/expression children when text=... is omitted.', pos);
 				}
 				var mailAttrs = attrsExcept(attrs, ["email", "text"]);
 				macro @:pos(pos) rails.action_view.HtmlNode.MailTo($email, ${label == null ? absent : label}, ${mkArray(mailAttrs.map(mkAttr), pos)});
@@ -1225,7 +1259,7 @@ private class RailsMarkupParser {
 				var explicitText = attrValue(attrs, "text");
 				var label = explicitText == null ? textChildExpr(children, pos) : explicitText;
 				if (label == null && children.length > 0) {
-					Context.error('Rails HHX <phone_to> accepts only text/expression children when text=... is omitted.', pos);
+					UserCode.fail('Rails HHX <phone_to> accepts only text/expression children when text=... is omitted.', pos);
 				}
 				var phoneAttrs = attrsExcept(attrs, ["phone", "text"]);
 				macro @:pos(pos) rails.action_view.HtmlNode.PhoneTo($phone, ${label == null ? absent : label}, ${mkArray(phoneAttrs.map(mkAttr), pos)});
@@ -1234,7 +1268,7 @@ private class RailsMarkupParser {
 				var explicitText = attrValue(attrs, "text");
 				var label = explicitText == null ? textChildExpr(children, pos) : explicitText;
 				if (label == null && children.length > 0) {
-					Context.error('Rails HHX <sms_to> accepts only text/expression children when text=... is omitted.', pos);
+					UserCode.fail('Rails HHX <sms_to> accepts only text/expression children when text=... is omitted.', pos);
 				}
 				var smsAttrs = attrsExcept(attrs, ["phone", "text"]);
 				macro @:pos(pos) rails.action_view.HtmlNode.SmsTo($phone, ${label == null ? absent : label}, ${mkArray(smsAttrs.map(mkAttr), pos)});
@@ -1452,9 +1486,9 @@ private class RailsMarkupParser {
 				var content = explicitText == null ? textChildExpr(children, pos) : explicitText;
 				if (content == null) {
 					if (children.length > 0) {
-						Context.error('Rails HHX <button_tag> accepts only text/expression children when text="..." is omitted.', pos);
+						UserCode.fail('Rails HHX <button_tag> accepts only text/expression children when text="..." is omitted.', pos);
 					} else {
-						Context.error('Rails HHX <button_tag> expects text="..." or text/expression children.', pos);
+						UserCode.fail('Rails HHX <button_tag> expects text="..." or text/expression children.', pos);
 					}
 					macro null;
 				} else {
@@ -1465,14 +1499,14 @@ private class RailsMarkupParser {
 				var value = attrValue(attrs, "value");
 				var text = attrValue(attrs, "text");
 				if (value != null && text != null) {
-					Context.error('Rails HHX <submit_tag> accepts value=... or text=..., not both.', pos);
+					UserCode.fail('Rails HHX <submit_tag> accepts value=... or text=..., not both.', pos);
 				}
 				var submitValue = value != null ? value : (text != null ? text : textChildExpr(children, pos));
 				if (submitValue == null) {
 					if (children.length > 0) {
-						Context.error('Rails HHX <submit_tag> accepts only text/expression children when value=... or text=... is omitted.', pos);
+						UserCode.fail('Rails HHX <submit_tag> accepts only text/expression children when value=... or text=... is omitted.', pos);
 					} else {
-						Context.error('Rails HHX <submit_tag> expects value=..., text=..., or text/expression children.', pos);
+						UserCode.fail('Rails HHX <submit_tag> expects value=..., text=..., or text/expression children.', pos);
 					}
 					macro null;
 				} else {
@@ -1592,12 +1626,12 @@ private class RailsMarkupParser {
 				var contentAttr = attrValue(attrs, "content");
 				var valueAttr = attrValue(attrs, "value");
 				if (contentAttr != null && valueAttr != null) {
-					Context.error('Rails HHX <text_area_tag> accepts content=... or value=..., not both.', pos);
+					UserCode.fail('Rails HHX <text_area_tag> accepts content=... or value=..., not both.', pos);
 				}
 				var content = contentAttr != null ? contentAttr : (valueAttr != null ? valueAttr : textChildExpr(children, pos));
 				var fieldAttrs = attrsExcept(attrs, ["name", "content", "value"]);
 				if (content == null && children.length > 0) {
-					Context.error('Rails HHX <text_area_tag> accepts only text/expression children when content=... or value=... is omitted.', pos);
+					UserCode.fail('Rails HHX <text_area_tag> accepts only text/expression children when content=... or value=... is omitted.', pos);
 					macro null;
 				} else {
 					macro @:pos(pos) rails.action_view.HtmlNode.TextAreaTag($fieldName, ${content == null ? absent : content},
@@ -1632,7 +1666,7 @@ private class RailsMarkupParser {
 					} else if (children.length > 0) {
 						macro @:pos(pos) rails.action_view.HtmlNode.ButtonToBlock($url, ${mkArray(buttonAttrs.map(mkAttr), pos)}, ${mkArray(children, pos)});
 					} else {
-						Context.error('Rails HHX <button_to> expects text/expression children, text="...", or nested markup children.', pos);
+						UserCode.fail('Rails HHX <button_to> expects text/expression children, text="...", or nested markup children.', pos);
 						macro null;
 					}
 				}
@@ -1699,7 +1733,7 @@ private class RailsMarkupParser {
 
 	function rejectAttrs(tagName:String, attrs:Array<RailsParsedAttr>, pos:Position):Void {
 		if (attrs.length > 0) {
-			Context.error('Rails HHX <' + tagName + '> does not accept attributes yet.', pos);
+			UserCode.fail('Rails HHX <' + tagName + '> does not accept attributes yet.', pos);
 		}
 	}
 
@@ -1710,14 +1744,14 @@ private class RailsMarkupParser {
 		}
 		for (attr in attrs) {
 			if (!known.exists(attr.name)) {
-				Context.error('Rails HHX <' + tagName + '> does not accept attribute "' + attr.name + '".', attr.pos);
+				UserCode.fail('Rails HHX <' + tagName + '> does not accept attribute "' + attr.name + '".', attr.pos);
 			}
 		}
 	}
 
 	function rejectChildren(tagName:String, children:Array<Expr>, pos:Position):Void {
 		if (children.length > 0) {
-			Context.error('Rails HHX <' + tagName + '> must be self-closing.', pos);
+			UserCode.fail('Rails HHX <' + tagName + '> must be self-closing.', pos);
 		}
 	}
 
@@ -1749,7 +1783,7 @@ private class RailsMarkupParser {
 		if (found != null) {
 			return found;
 		}
-		Context.error('Rails HHX <' + name + '> attribute is required here.', pos);
+		UserCode.fail('Rails HHX <' + name + '> attribute is required here.', pos);
 		return macro null;
 	}
 
@@ -1772,7 +1806,7 @@ private class RailsMarkupParser {
 		if (childValue != null) {
 			return childValue;
 		}
-		Context.error('Rails HHX <' + tagName + '> expects a text="..." attribute or text/expression children.', pos);
+		UserCode.fail('Rails HHX <' + tagName + '> expects a text="..." attribute or text/expression children.', pos);
 		return macro null;
 	}
 
