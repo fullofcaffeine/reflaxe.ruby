@@ -197,7 +197,7 @@ if (/require_relative|__hx_class_init/.test(baseRuby)) {
 
 const certainOutputDir = join(root, "test", ".generated", "rails_autoload_certain_cycle");
 const certainFixture = join(root, "test", "fixtures", "rails_autoload", "certain_static_cycle");
-const certainDiagnostic = /pair\/Left\.hx:\d+: characters .* : (Warning : )?Static initializers need each other: pair\.Left\.total uses pair\.Right, and pair\.Right\.copy uses pair\.Left\./;
+const certainDiagnostic = /pair\/Left\.hx:\d+: characters \d+-\d+ : (Warning : )?Static initializers need each other: pair\.Left\.total uses pair\.Right, and pair\.Right\.copy uses pair\.Left\./;
 for (const strict of [false, true]) {
   rmSync(certainOutputDir, { force: true, recursive: true });
   const defines = strict ? ["reflaxe_ruby_strict_rails_load_cycles"] : [];
