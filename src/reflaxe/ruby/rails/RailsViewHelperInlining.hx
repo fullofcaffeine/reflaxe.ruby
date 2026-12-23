@@ -7,14 +7,15 @@ import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
-import reflaxe.data.ClassFuncArg;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
+import reflaxe.ruby.naming.RubyNaming;
 
 /** One static function of a view class, as the template printer inlines it. **/
 typedef RailsTemplateHelper = {
 	owner:String,
 	field:ClassField,
-	args:Array<ClassFuncArg>,
+	args:Array<Null<TVar>>,
 	body:TypedExpr,
 	// First helper statement that `body` does not include; an error at a call.
 	droppedStatement:Null<Position>,
@@ -44,14 +45,132 @@ typedef RailsViewHelperSource = {
 	An argument is evaluated once and before the body, as Haxe does: a literal or
 	a plain read of a local takes the place of each read, and every other
 	argument gets a new local in a block around the body. A static field of a view
-	class that holds a literal has no Ruby constant either, so its literal takes
-	its place.
+	class has no Ruby constant either, so its initial value takes its place.
+
+	The static helpers of another view class are used in the same way
+	(`ofOtherView`). When the printer cannot write an argument where the body
+	reads it, because it has an effect and must run once, the whole call goes to
+	the ordinary compiler (`runsInPlace`).
 **/
 class RailsViewHelperInlining {
 	/** Ids of the locals that this module makes. Haxe uses positive ids. **/
 	static var lastLocalId = 0;
 
-	/** `expr` with each use of a view-local helper and of a literal static field replaced, or `expr` itself when it has none. `active` names the helpers whose bodies are being inlined. **/
+	/** The helper that the static function `field` of the view class `owner` declares, or null when it returns nothing. **/
+	public static function helper(owner:String, field:ClassField, args:Array<Null<TVar>>, code:TypedExpr, ret:Type):Null<RailsTemplateHelper> {
+		var returned = RailsTemplateStatementPolicy.helperReturn(code);
+		var body = RailsTemplateSinkPolicy.checked(returned.body);
+		return body == null ? null : {
+			owner: owner,
+			field: field,
+			args: args,
+			body: body,
+			droppedStatement: returned.statement,
+			ret: ret
+		};
+	}
+
+	/** A static helper of another view class that gives a scalar value, or null. That class has no Ruby constant, so a call of it raised NameError in 1.x. **/
+	public static function ofOtherView(owner:ClassType, field:ClassField):Null<RailsTemplateHelper> {
+		if (owner.isExtern
+			|| !owner.meta.has(":railsTemplate")
+			|| !field.kind.match(FMethod(_))
+			|| field.meta.has(":rubyExternStub")) {
+			return null;
+		}
+		var code = field.expr();
+		return code == null ? null : switch (unwrapTypedExpr(code).expr) {
+			case TFunction(fn): var found = helper(owner.pack.concat([owner.name]).join("."), field, [for (arg in fn.args) arg.v], fn.expr,
+					fn.t); found != null && returnsScalar(found) ? found : null;
+			case _: null;
+		}
+	}
+
+	/**
+		True when the printer can write the arguments `params` in the places where
+		the body of `helper` reads them, and each one still runs once and in the
+		order of Haxe.
+
+		Most calls pass values without an effect, and those can be written more
+		than once. These need the ordinary compiler, which gives an argument a
+		local: a body that changes a value, an argument with an effect that the
+		body reads twice, perhaps never, or in another order, and a body with such
+		a call. `active` stops the walk in a helper that calls itself, which is an
+		error of its own.
+	**/
+	public static function runsInPlace(helper:RailsTemplateHelper, params:Array<TypedExpr>,
+			find:(owner:ClassType, field:ClassField) -> Null<RailsTemplateHelper>, ?active:Array<String>):Bool {
+		var name = helper.owner + "." + helper.field.name;
+		var inside = (active ?? []).concat([name]);
+		if (active != null && active.contains(name)) {
+			return true;
+		}
+		var effects = [for (param in params) RailsTemplateEffects.hasEffect(param)];
+		var hasEffects = effects.contains(true);
+		// Markup has conditions and loops as data, so its reads have no fixed order.
+		if (hasEffects && !returnsScalar(helper)) {
+			return false;
+		}
+		var inPlace = true;
+		var reads:Array<{index:Int, always:Bool}> = [];
+		function visit(expr:TypedExpr, always:Bool):Void {
+			if (RailsTemplateEffects.changesState(expr)) {
+				inPlace = false;
+			}
+			switch (expr.expr) {
+				case TLocal(local):
+					for (index in 0...helper.args.length) {
+						if (helper.args[index]?.id == local.id && !unwrapTypedExpr(params[index]).expr.match(TConst(_))) {
+							reads.push({index: index, always: always});
+						}
+					}
+				case TCall({expr: TField(_, FStatic(owner, field))}, values) if (find(owner.get(), field.get()) != null):
+					inPlace = inPlace && runsInPlace(find(owner.get(), field.get()), values, find, inside);
+					for (value in values) {
+						visit(value, false);
+					}
+				case TIf(first, _, _) | TBinop(OpBoolAnd | OpBoolOr | OpNullCoal, first, _):
+					visit(first, always);
+					TypedExprTools.iter(expr, part -> if (part != first) visit(part, false));
+				case TFunction(_) | TFor(_, _, _) | TWhile(_, _, _) | TSwitch(_, _, _) | TTry(_, _):
+					TypedExprTools.iter(expr, part -> visit(part, false));
+				case _:
+					TypedExprTools.iter(expr, part -> visit(part, always));
+			}
+		}
+		visit(helper.body, true);
+		if (!inPlace || !hasEffects) {
+			return inPlace;
+		}
+		for (index in 0...params.length) {
+			if (!effects[index]) {
+				continue;
+			}
+			var places = [for (place in 0...reads.length) if (reads[place].index == index) place];
+			if (places.length != 1 || !reads[places[0]].always) {
+				return false;
+			}
+			for (place in 0...reads.length) {
+				if (reads[place].index != index && (reads[place].index < index) != (place < places[0])) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/** A name for the ERB local that holds `argument` of a markup helper. It differs from every name in `used`. **/
+	public static function erbLocalName(argument:TVar, used:Array<String>):String {
+		var base = RubyNaming.toLocalName(argument.name) + "_value";
+		var name = base;
+		var next = 2;
+		while (used.contains(name)) {
+			name = base + "_" + next++;
+		}
+		return name;
+	}
+
+	/** `expr` with each use of a view-local helper and of a static field of a view class replaced, or `expr` itself when it has none. `active` names the helpers whose bodies are being inlined. **/
 	public static function inlined(expr:TypedExpr, source:RailsViewHelperSource, active:Array<String>):TypedExpr {
 		if (!readsViewClass(expr, source)) {
 			return expr;
@@ -65,8 +184,20 @@ class RailsViewHelperInlining {
 			case TField(_, _) if (helperOf(expr, source) != null):
 				var helper = helperOf(expr, source);
 				source.check(helper, helper.args.length, expr.pos) ? functionValue(helper, expr, source, active) : expr;
-			case TField(_, _) if (literalOf(expr) != null):
-				literalOf(expr);
+			case TField(_, _) if (valueOf(expr) != null):
+				var name = staticName(expr);
+				var value = valueOf(expr);
+				// A field whose value reads the field itself has no value to write.
+				active.contains(name) ? value : inlined(value, source, active.concat([name]));
+			// A change of a static field keeps the name, which Ruby does not have: a new copy of the value would hide the change.
+			case TBinop(OpAssign | OpAssignOp(_), _, _) | TUnop(OpIncrement | OpDecrement, _, _) | TCall(_, _)
+				if (isViewStatic(RailsTemplateEffects.changedTarget(expr))):
+				var isTarget = true;
+				TypedExprTools.map(expr, child -> {
+					var part = isTarget ? child : inlined(child, source, active);
+					isTarget = false;
+					part;
+				});
 			case _:
 				TypedExprTools.map(expr, child -> inlined(child, source, active));
 		}
@@ -100,7 +231,7 @@ class RailsViewHelperInlining {
 		// From the last argument back: a later argument with an effect can change a local that an earlier one reads.
 		var index = helper.args.length - 1;
 		while (index >= 0) {
-			var argument = helper.args[index].tvar;
+			var argument = helper.args[index];
 			var value = values[index];
 			if (argument == null) {
 				bindings.unshift(value);
@@ -127,8 +258,7 @@ class RailsViewHelperInlining {
 		}
 		var replacements:Map<Int, TypedExpr> = [];
 		var args:Array<{v:TVar, value:Null<TypedExpr>}> = [];
-		for (arg in helper.args) {
-			var argument = arg.tvar;
+		for (argument in helper.args) {
 			if (argument != null) {
 				var local = localFor(argument);
 				args.push({v: local, value: null});
@@ -157,7 +287,7 @@ class RailsViewHelperInlining {
 	}
 
 	static function readsViewClass(expr:TypedExpr, source:RailsViewHelperSource):Bool {
-		if (helperOf(expr, source) != null || literalOf(expr) != null) {
+		if (helperOf(expr, source) != null || valueOf(expr) != null) {
 			return true;
 		}
 		var found = false;
@@ -165,12 +295,58 @@ class RailsViewHelperInlining {
 		return found;
 	}
 
-	/** The literal that a static field of a view class holds, or null. **/
-	static function literalOf(expr:TypedExpr):Null<TypedExpr> {
+	/**
+		The initial value of a static field of a view class, or of a field of the
+		structure that it holds (`CONFIG.size`), or null.
+
+		Two kinds of value stay a read of the missing constant, so Rails reports
+		them: a value with an effect, because each read would run it again, and a
+		whole structure, because a template reads the fields of a structure as
+		Ruby methods, and a Ruby Hash has another `size`.
+	**/
+	static function valueOf(expr:TypedExpr):Null<TypedExpr> {
+		var value = initialValue(expr);
+		return value == null || RailsTemplateEffects.hasEffect(value) || hasStructure(value) ? null : value;
+	}
+
+	static function initialValue(expr:TypedExpr):Null<TypedExpr> {
 		return switch (expr.expr) {
-			case TField(_, FStatic(owner, _.get() => field)) if (owner.get()
-				.meta.has(":railsTemplate")): var value = field.expr(); value != null && unwrapTypedExpr(value).expr.match(TConst(_)) ? value : null;
+			case TField(_, FStatic(_, _.get() => field)) if (isViewStatic(expr)):
+				field.expr();
+			case TField(target, FAnon(field)):
+				var owner = initialValue(unwrapTypedExpr(target));
+				switch (owner == null ? null : unwrapTypedExpr(owner).expr) {
+					case TObjectDecl(fields): Lambda.find(fields, candidate -> candidate.name == field.get().name)?.expr;
+					case _: null;
+				}
 			case _: null;
+		}
+	}
+
+	static function hasStructure(expr:TypedExpr):Bool {
+		var found = expr.expr.match(TObjectDecl(_));
+		TypedExprTools.iter(expr, part -> found = found || hasStructure(part));
+		return found;
+	}
+
+	/** True when only the whole expression has a value in a template: a field of the structure in a static field, or a change of a static field. **/
+	public static function isStaticUse(expr:TypedExpr):Bool {
+		return isViewStatic(RailsTemplateEffects.changedTarget(expr)) || (expr.expr.match(TField(_, FAnon(_))) && valueOf(expr) != null);
+	}
+
+	/** True for a variable that a view class declares as static. **/
+	static function isViewStatic(expr:Null<TypedExpr>):Bool {
+		return expr != null && switch (unwrapTypedExpr(expr).expr) {
+			case TField(_, FStatic(owner, field)): field.get().kind.match(FVar(_, _)) && owner.get().meta.has(":railsTemplate");
+			case _: false;
+		}}
+
+	/** `Owner.FIELD` or `Owner.FIELD.part`. **/
+	static function staticName(expr:TypedExpr):String {
+		return switch (unwrapTypedExpr(expr).expr) {
+			case TField(_, FStatic(owner, field)): owner.toString() + "." + field.toString();
+			case TField(target, access): staticName(target) + "." + fieldAccessRawName(access);
+			case _: "";
 		}
 	}
 

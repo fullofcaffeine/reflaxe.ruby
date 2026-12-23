@@ -6,6 +6,7 @@ import haxe.io.Path;
 import reflaxe.ruby.rails.RailsOwnershipManifest;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
+import reflaxe.output.OutputManager;
 import sys.FileSystem;
 import sys.io.File;
 
@@ -29,13 +30,24 @@ private typedef OwnershipManifest = {
 	outputs:Array<RailsOwnershipManifestOutput>
 }
 
-/** Only the field of Reflaxe's `_GeneratedFiles.json` that ownership reads. **/
+/** Only the fields of Reflaxe's `_GeneratedFiles.json` that ownership reads. **/
 private typedef ReflaxeGeneratedFiles = {
-	filesGenerated:Array<String>
+	filesGenerated:Array<String>,
+	wasCached:Bool
 }
 
 /**
-	The single ownership boundary for every file a RailsHx compile writes.
+	What `_GeneratedFiles.json` says about the previous compile. `complete` is
+	false when there is no readable list, and when an old compile-server build
+	listed only the files that it compiled again.
+**/
+private typedef PreviousFiles = {
+	listed:Map<String, Bool>,
+	complete:Bool
+}
+
+/**
+	The single ownership boundary for every file a compile writes.
 
 	RailsHx writes into a Rails application tree, so the compiler must tell its
 	own previous output from Rails-owned source. `RubyCompiler` gives this
@@ -81,8 +93,27 @@ private typedef ReflaxeGeneratedFiles = {
 	directories, would send the write outside the output root, and a generated
 	header in the link target would even prove "ownership". The check is the
 	compiler counterpart of `assert_canonical_inside_root!` in
-	`lib/hxruby/generators/common.rb`. Pure Ruby output has no ownership check
-	but uses the same containment check.
+	`lib/hxruby/generators/common.rb`. Pure Ruby output uses the same check.
+
+	Pure Ruby output (no `-D reflaxe_ruby_rails`) has the same ownership check
+	with other evidence, because it has no `.railshx/manifest.json`. Every
+	release wrote the generated header in each class file, `run.rb`, and the
+	loader, and wrote `_GeneratedFiles.json`; only the copied runtime files
+	have no header, and `RUNTIME_MARKERS` recognizes those. So output of an
+	older release, with or without the list, is still ours. A file without
+	such a sign was written or changed by a person or another tool:
+
+	- the last list is complete and does not name the file, or nothing in the
+	  output shows an earlier compile: the file is certainly not ours, and the
+	  compile stops with `RHX2038`;
+	- the list names the file (a generated file was replaced or its header was
+	  removed), or the list is missing while other generated files exist: this
+	  is not certain, so 1.x prints `RHX2038` as a warning and replaces the
+	  file. `-D reflaxe_ruby_strict_output_ownership` makes it the error.
+
+	A file with the bytes that the compile would write is never reported.
+	`keepReplacedStaleFiles` protects the other end: a Ruby file that a person
+	put in place of the output of a removed class is kept, not deleted.
 
 	The module also renders the next manifest, which records every planned
 	output. Entries from the generator lanes are kept. Compiler entries that the
@@ -96,6 +127,22 @@ class RailsOutputOwnership {
 
 	/** Working directory of an unfinished migration ownership transfer (`lib/hxruby/generators/common.rb`). **/
 	public static inline final MIGRATION_TRANSFER_PATH = ".railshx/migration-transfer";
+
+	/** Makes the uncertain `RHX2038` cases of pure Ruby output an error. **/
+	public static inline final STRICT_OUTPUT_OWNERSHIP_DEFINE = "reflaxe_ruby_strict_output_ownership";
+
+	static inline final OWNERSHIP_DOC = "docs/railshx-generated-artifact-ownership.md";
+
+	/**
+		Text that every released version of a copied runtime file contains. The
+		copies have no generated header, except in a rooted output.
+	**/
+	static final RUNTIME_MARKERS = [
+		"hxruby/core.rb" => "module HXRuby",
+		"hxruby/data_define.rb" => "class Data; end unless defined?(Data)",
+		"hxruby/hx_exception.rb" => "class HxException",
+		"hxruby/maps.rb" => "module HXRuby"
+	];
 
 	static inline final MIGRATION_DIRECTORY = RailsOwnershipManifest.MIGRATION_DIRECTORY;
 
@@ -153,22 +200,24 @@ class RailsOutputOwnership {
 		Checks the whole write plan and returns the next manifest text.
 
 		Every refused path is reported at the position of its Haxe source, then
-		the compile stops. Nothing has been written at that point.
+		the compile stops. Nothing has been written at that point. Pure Ruby
+		output (`rails` is false) has no manifest, so the result is null.
 	**/
-	public static function enforce(outputRoot:String, planned:Array<RailsPlannedOutput>, force:Bool, fallbackPos:Position):String {
+	public static function enforce(outputRoot:String, planned:Array<RailsPlannedOutput>, force:Bool, fallbackPos:Position, rails:Bool):Null<String> {
 		// Before the manifest is read: the manifest is itself a written path.
-		enforceContainment(outputRoot, planned, fallbackPos, [MANIFEST_PATH]);
-		enforceNoPendingMigrationTransfer(outputRoot, fallbackPos);
-		var previous = readManifest(outputRoot, fallbackPos);
+		enforceContainment(outputRoot, planned, fallbackPos, rails ? [MANIFEST_PATH] : []);
+		if (rails) {
+			enforceNoPendingMigrationTransfer(outputRoot, fallbackPos);
+		}
+		var previous = rails ? readManifest(outputRoot, fallbackPos) : [];
 		var manifestOwned = new Map<String, Bool>();
 		for (entry in previous) {
 			manifestOwned.set(entry.output, true);
 		}
 		var previouslyGenerated = readReflaxeGeneratedFiles(outputRoot);
 
-		// A class can compile to a path that the compiler also writes itself.
-		// Reflaxe writes class files first, so the last planned entry holds the
-		// bytes on disk; the manifest must record the path once, with those.
+		// `RubyOutputLayout` stops a build with two writers for one path. The map
+		// still guarantees that the manifest records each path once.
 		var byOutput = new Map<String, RailsPlannedOutput>();
 		for (entry in planned) {
 			if (entry.output != MANIFEST_PATH) {
@@ -181,17 +230,31 @@ class RailsOutputOwnership {
 		var refused = 0;
 		for (entry in outputs) {
 			var fullPath = Path.normalize(Path.join([outputRoot, entry.output]));
-			if (!FileSystem.exists(fullPath)
-				|| manifestOwned.exists(entry.output)
-				|| previouslyGenerated.exists(entry.output)
-				|| hasGeneratedHeader(fullPath)) {
+			if (!FileSystem.exists(fullPath) || manifestOwned.exists(entry.output)) {
 				continue;
 			}
-			var migration = StringTools.startsWith(entry.output, MIGRATION_DIRECTORY);
+			var listed = isListed(previouslyGenerated, outputRoot, entry.output);
+			if ((rails && listed) || hasGeneratedHeader(fullPath)) {
+				continue;
+			}
+			if (!rails && (hasCompilerSign(fullPath, entry.output) || holdsText(fullPath, entry.content))) {
+				continue;
+			}
+			var migration = rails && StringTools.startsWith(entry.output, MIGRATION_DIRECTORY);
 			if (force && !migration) {
-				Context.warning("RailsHx takes ownership of existing Rails artifact " + entry.output + " because -D " + FORCE_DEFINE
+				Context.warning((rails ? "RailsHx takes ownership of existing Rails artifact " : "reflaxe.ruby takes ownership of existing file ")
+					+ entry.output
+					+ " because -D "
+					+ FORCE_DEFINE
 					+ " is set; its previous content is replaced.",
 					entry.pos);
+				continue;
+			}
+			if (!rails) {
+				var certain = !listed && (previouslyGenerated.complete || !hasEarlierOutput(outputRoot, outputs));
+				if (reportPlainFile(outputRoot, entry, listed, certain, previouslyGenerated.complete)) {
+					refused++;
+				}
 				continue;
 			}
 			if (force && !Context.defined(STRICT_MIGRATION_OWNERSHIP_DEFINE)) {
@@ -237,6 +300,16 @@ class RailsOutputOwnership {
 				+ " (see docs/railshx-generated-artifact-ownership.md).",
 				entry.pos);
 		}
+		if (!rails) {
+			if (refused > 0) {
+				Context.fatalError(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_OWNERSHIP_CHECK_FAILED)
+					+ "reflaxe.ruby output ownership check failed for "
+					+ refused
+					+ " file(s); no output was written.",
+					fallbackPos);
+			}
+			return null;
+		}
 		var transferred = new Map<String, RailsOwnershipManifestOutput>();
 		for (entry in RailsOwnershipManifest.transferredMigrations(previous)) {
 			transferred.set(entry.output, entry);
@@ -251,6 +324,94 @@ class RailsOutputOwnership {
 		}
 
 		return renderManifest(previous, outputs, transferred);
+	}
+
+	/**
+		Reports a file at an emitted path of pure Ruby output that has no sign
+		of the compiler. `certain` decides between the error and the 1.x
+		warning (see the class comment). Returns true when it is an error.
+	**/
+	static function reportPlainFile(outputRoot:String, entry:RailsPlannedOutput, listed:Bool, certain:Bool, hasList:Bool):Bool {
+		var refuse = certain || Context.defined(STRICT_OUTPUT_OWNERSHIP_DEFINE);
+		var reason = if (listed) {
+			"An earlier compile wrote this path, but the file has no generated header now, so it was replaced or edited by hand.";
+		} else if (certain && !hasList) {
+			"The file has no generated header, and " + outputRoot + " has no output of an earlier compile, so the file looks hand-written.";
+		} else if (certain) {
+			"The file has no generated header, and " + REFLAXE_GENERATED_LIST + " of the last compile does not list it, so the file looks hand-written.";
+		} else {
+			"The file has no generated header, and there is no complete " + REFLAXE_GENERATED_LIST + " that shows who wrote it.";
+		};
+		var advice = " To keep the file, move or rename it, change the Haxe source that emits this path, or compile into another directory.";
+		var code = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.PLAIN_OUTPUT_OWNERSHIP);
+		if (!refuse) {
+			Context.warning(code + "reflaxe.ruby replaces " + entry.output + " in " + outputRoot + ". " + reason + " This is deprecated." + advice
+				+ " Define " + STRICT_OUTPUT_OWNERSHIP_DEFINE + " to make this an error (see " + OWNERSHIP_DOC + ").",
+				entry.pos);
+			return false;
+		}
+		Context.reportError(code + "reflaxe.ruby refuses to overwrite " + entry.output + " in " + outputRoot + ". " + reason + advice
+			+ " To replace it, compile once with -D " + FORCE_DEFINE + " (see " + OWNERSHIP_DOC + ").",
+			entry.pos);
+		return true;
+	}
+
+	/** True when a file of this write plan shows that a compile wrote to the output root before. **/
+	static function hasEarlierOutput(outputRoot:String, outputs:Array<RailsPlannedOutput>):Bool {
+		for (entry in outputs) {
+			var path = Path.join([outputRoot, entry.output]);
+			if (FileSystem.exists(path) && hasCompilerSign(path, entry.output)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+		Keeps a Ruby file that a person put in place of generated output.
+
+		Reflaxe deletes each file that its last list names and this compile does
+		not write. To move a class from Haxe to Ruby, a person removes the Haxe
+		class and writes Ruby at the same path; the next compile then deleted
+		that Ruby file. Generated Ruby always has a sign of the compiler, so a
+		listed `.rb` file without one is taken off the list that Reflaxe
+		deletes, with a warning. The next compile does not list it, so it
+		belongs to the application from then on. Other file types are left
+		alone: old releases wrote ERB without a header.
+
+		`outputMetadata` is private in Reflaxe; `@:privateAccess` keeps the
+		vendored copy unpatched.
+	**/
+	public static function keepReplacedStaleFiles(manager:OutputManager, outputRoot:String, planned:Array<RailsPlannedOutput>, pos:Position):Void {
+		var metadata = @:privateAccess manager.outputMetadata;
+		if (metadata == null || !Std.isOfType(metadata.filesGenerated, Array)) {
+			return;
+		}
+		var current = new Map<String, Bool>();
+		for (entry in planned) {
+			current.set(entry.output, true);
+			current.set(recordedPath(outputRoot, entry.output), true);
+		}
+		for (file in metadata.filesGenerated.copy()) {
+			if (current.exists(file) || !StringTools.endsWith(file, ".rb")) {
+				continue;
+			}
+			var path = Path.join([outputRoot, file]);
+			if (!FileSystem.exists(path) || FileSystem.isDirectory(path) || hasCompilerSign(path, file)) {
+				continue;
+			}
+			metadata.filesGenerated.remove(file);
+			Context.warning(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.REPLACED_STALE_OUTPUT_KEPT)
+				+ "reflaxe.ruby keeps "
+				+ file
+				+ " in "
+				+ outputRoot
+				+
+				". An earlier compile wrote this path and this one does not, but the file has no generated header now, so it looks hand-written. It is your file from now on; delete it if you do not need it (see "
+				+ OWNERSHIP_DOC
+				+ ").",
+				pos);
+		}
 	}
 
 	/**
@@ -359,7 +520,7 @@ class RailsOutputOwnership {
 		}
 		var dropped = [for (output in transferred.keys()) if (!emitted.exists(output)) output];
 		dropped.sort(compareStrings);
-		var previouslyGenerated = dropped.length == 0 ? new Map<String, Bool>() : readReflaxeGeneratedFiles(outputRoot);
+		var previouslyGenerated = dropped.length == 0 ? {listed: new Map<String, Bool>(), complete: false} : readReflaxeGeneratedFiles(outputRoot);
 		for (output in dropped) {
 			refused++;
 			// The recorded source is `@:railsMigration migrations.<Class>`.
@@ -371,7 +532,7 @@ class RailsOutputOwnership {
 				+ haxeClass
 				+ " is not part of the build, so the compile would drop the migration from "
 				+ MANIFEST_PATH
-				+ (previouslyGenerated.exists(output) ? ", and Reflaxe would delete the file as stale output" : "")
+				+ (isListed(previouslyGenerated, outputRoot, output) ? ", and Reflaxe would delete the file as stale output" : "")
 				+ ". Add `import "
 				+ haxeClass
 				+ ";` to the main class. To retire the migration on purpose, remove its two "
@@ -525,7 +686,7 @@ class RailsOutputOwnership {
 			}
 		}
 		var stale = [
-			for (path in readReflaxeGeneratedFiles(outputRoot).keys())
+			for (path in readReflaxeGeneratedFiles(outputRoot).listed.keys())
 				if (!plannedPaths.exists(path)) path
 		];
 		stale.sort(compareStrings);
@@ -688,11 +849,12 @@ class RailsOutputOwnership {
 		Reflaxe's own list of the files the previous compile wrote. It is only a
 		supporting signal, so an absent or unreadable list means "no evidence".
 	**/
-	static function readReflaxeGeneratedFiles(outputRoot:String):Map<String, Bool> {
+	static function readReflaxeGeneratedFiles(outputRoot:String):PreviousFiles {
 		var listed = new Map<String, Bool>();
+		var complete = false;
 		var listPath = Path.normalize(Path.join([outputRoot, REFLAXE_GENERATED_LIST]));
 		if (!FileSystem.exists(listPath)) {
-			return listed;
+			return {listed: listed, complete: false};
 		}
 		try {
 			var parsed:Null<ReflaxeGeneratedFiles> = haxe.Json.parse(File.getContent(listPath));
@@ -702,27 +864,98 @@ class RailsOutputOwnership {
 						listed.set(path, true);
 					}
 				}
+				complete = parsed.wasCached != true;
 			}
 		} catch (_:haxe.Exception) {}
-		return listed;
+		return {listed: listed, complete: complete};
 	}
 
+	static function isListed(previous:PreviousFiles, outputRoot:String, output:String):Bool {
+		return previous.listed.exists(output) || previous.listed.exists(recordedPath(outputRoot, output));
+	}
+
+	/**
+		The name that Reflaxe's `OutputManager.recordOutputFile` gives an output
+		in its list. It removes the text of the output root from the joined
+		path, and that join drops a leading `./`: with `ruby_output=./out` the
+		list has `out/main.rb`, not `main.rb`.
+	**/
+	static function recordedPath(outputRoot:String, output:String):String {
+		var directory = StringTools.endsWith(outputRoot, "/") ? outputRoot : outputRoot + "/";
+		return StringTools.replace(Path.join([outputRoot, output]), directory, "");
+	}
+
+	/** True when the first line of the file is a generated header. It reads only that line. **/
 	static function hasGeneratedHeader(path:String):Bool {
-		var content:String;
-		try {
-			content = File.getContent(path);
-		} catch (_:haxe.Exception) {
+		if (FileSystem.isDirectory(path)) {
 			return false;
 		}
-		if (StringTools.startsWith(content, ERB_HEADER_PREFIX)) {
-			return true;
-		}
+		var found = false;
+		try {
+			var input = File.read(path);
+			try {
+				var line = input.readLine();
+				found = StringTools.startsWith(line, ERB_HEADER_PREFIX) || isRubyHeader(line);
+			} catch (_:haxe.Exception) {}
+			input.close();
+		} catch (_:haxe.Exception) {}
+		return found;
+	}
+
+	static function isRubyHeader(line:String):Bool {
 		for (prefix in RUBY_HEADER_PREFIXES) {
-			if (StringTools.startsWith(content, prefix)) {
+			if (StringTools.startsWith(line, prefix)) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+		True when the Ruby file still shows that the compiler wrote it: a
+		generated header in the comment block at the top (a formatter can put a
+		magic comment above it), or the known text of a copied runtime file.
+	**/
+	static function hasCompilerSign(path:String, output:String):Bool {
+		if (hasGeneratedHeader(path)) {
+			return true;
+		}
+		var text = readText(path);
+		if (text == null) {
+			return false;
+		}
+		for (line in text.split("\n")) {
+			var trimmed = StringTools.trim(line);
+			if (trimmed != "" && !StringTools.startsWith(trimmed, "#")) {
+				break;
+			}
+			if (isRubyHeader(trimmed)) {
+				return true;
+			}
+		}
+		for (name => marker in RUNTIME_MARKERS) {
+			if ((output == name || StringTools.endsWith(output, "/" + name)) && text.indexOf(marker) != -1) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	static function holdsText(path:String, content:String):Bool {
+		return readText(path) == content;
+	}
+
+	/**
+		The text of a file, or null when it cannot be read as UTF-8 text.
+		`Bytes.toString` raises an error for invalid UTF-8 that `catch` sees; a
+		string operation on such text from `File.getContent` does not.
+	**/
+	static function readText(path:String):Null<String> {
+		try {
+			return FileSystem.isDirectory(path) ? null : File.getBytes(path).toString();
+		} catch (_:haxe.Exception) {
+			return null;
+		}
 	}
 
 	static function compareStrings(a:String, b:String):Int {

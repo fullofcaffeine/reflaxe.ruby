@@ -9,7 +9,7 @@ module Services
       "services.InventoryReport"
     end
     def self.__hx_fields()
-      {instance: [], static: ["average", "countedYear", "describe", "firstLarge", "rootOfNegative", "stockByName", "summarize", "totalFromJson"]}
+      {instance: [], static: ["average", "countedYear", "describe", "firstLarge", "isCount", "rootOfNegative", "stockByName", "summarize", "totalFromJson"]}
     end
     def self.summarize(quantities)
       list = Haxe::Ds::List.new()
@@ -67,6 +67,9 @@ module Services
     end
     def self.counted_year()
       return HxDate.new(2024, 0, 15, 0, 0, 0).get_full_year()
+    end
+    def self.is_count(value)
+      return HXRuby.is_of_type(value, Int)
     end
   end
 end

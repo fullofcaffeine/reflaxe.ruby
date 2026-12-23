@@ -197,7 +197,7 @@
       "code": "RHX2021",
       "name": "output-ownership-check-failed",
       "origin": "compiler",
-      "summary": "The compile stopped before any write, because of one or more RHX2020 or RHX2025 refusals, or because a migration ownership transfer is unfinished (run hxruby:adopt --migrations --recover)."
+      "summary": "The compile stopped before any write, because of one or more RHX2020, RHX2025, or RHX2038 refusals, or because a migration ownership transfer is unfinished (run hxruby:adopt --migrations --recover)."
     },
     {
       "code": "RHX2022",
@@ -288,6 +288,30 @@
       "name": "migration-date-default-invalid",
       "origin": "compiler",
       "summary": "A migration gives a date, datetime, or time column a default that is not a date or time value, such as CURRENT_TIMESTAMP; Rails would drop the default without an error."
+    },
+    {
+      "code": "RHX2037",
+      "name": "view-state-change",
+      "origin": "compiler",
+      "summary": "An expression in a view changes a value with ++, --, or an assignment, so a later read in the view shows another value. A warning in major 1, an error with -D reflaxe_ruby_strict_view_state."
+    },
+    {
+      "code": "RHX2038",
+      "name": "plain-output-ownership",
+      "origin": "compiler",
+      "summary": "A compile without Rails mode found a file at an emitted path that has no sign of the compiler. When the file is certainly not compiler output, the compile stops before any write; when that is uncertain, the file is replaced and this code is a warning, and -D reflaxe_ruby_strict_output_ownership makes it an error. Move or rename the file, or compile once with -D railshx_force_output_ownership to replace it."
+    },
+    {
+      "code": "RHX2039",
+      "name": "output-path-collision",
+      "origin": "compiler",
+      "summary": "Two parts of one build write the same file: a Haxe type and a file that the compiler writes itself (the loader, run.rb, the hxruby runtime, a Rails initializer), or two Rails artifacts such as two templates with one path. One of them would be lost. Rename the type or change one path."
+    },
+    {
+      "code": "RHX2040",
+      "name": "replaced-stale-output-kept",
+      "origin": "compiler",
+      "summary": "A warning: the output of a Haxe type that is no longer in the build was replaced by a file without a generated header. The compiler keeps the file instead of deleting it as stale output, and it belongs to the application from now on. Delete it if it is not needed."
     },
     {
       "code": "RHX3001",
