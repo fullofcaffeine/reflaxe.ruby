@@ -87,14 +87,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Haxe (pinned via lix)
-        run: |
-          set -euo pipefail
-          npx lix download
-          npx lix download haxe "${{ env.HAXE_VERSION }}"
-          npx lix use haxe "${{ env.HAXE_VERSION }}"
-          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
-          export PATH="$(pwd)/node_modules/.bin:$PATH"
-          haxe -version
+        run: node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"
 
       - name: Install Haxe formatter
         run: haxelib install formatter --quiet
@@ -182,14 +175,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Haxe (pinned via lix)
-        run: |
-          set -euo pipefail
-          npx lix download
-          npx lix download haxe "${{ env.HAXE_VERSION }}"
-          npx lix use haxe "${{ env.HAXE_VERSION }}"
-          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
-          export PATH="$(pwd)/node_modules/.bin:$PATH"
-          haxe -version
+        run: node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"
 
       - name: Run test shard
         run: node scripts/ci/run-test-shard.js --shard "${{ matrix.shard }}"
@@ -219,14 +205,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Haxe (pinned via lix)
-        run: |
-          set -euo pipefail
-          npx lix download
-          npx lix download haxe "${{ env.HAXE_VERSION }}"
-          npx lix use haxe "${{ env.HAXE_VERSION }}"
-          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
-          export PATH="$(pwd)/node_modules/.bin:$PATH"
-          haxe -version
+        run: node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"
 
       - name: Run differential lane
         env:
@@ -255,14 +234,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Haxe (pinned via lix)
-        run: |
-          set -euo pipefail
-          npx lix download
-          npx lix download haxe "${{ env.HAXE_VERSION }}"
-          npx lix use haxe "${{ env.HAXE_VERSION }}"
-          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
-          export PATH="$(pwd)/node_modules/.bin:$PATH"
-          haxe -version
+        run: node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"
 
       - name: Install Playwright Chromium
         # The runner image has every library that Chromium needs. `install-deps`
@@ -313,14 +285,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Haxe (pinned via lix)
-        run: |
-          set -euo pipefail
-          npx lix download
-          npx lix download haxe "${{ env.HAXE_VERSION }}"
-          npx lix use haxe "${{ env.HAXE_VERSION }}"
-          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
-          export PATH="$(pwd)/node_modules/.bin:$PATH"
-          haxe -version
+        run: node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"
 
       - name: Run mandatory Rails runtime lanes
         run: npm run test:rails-runtime
@@ -347,14 +312,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install Haxe (pinned via lix)
-        run: |
-          set -euo pipefail
-          npx lix download
-          npx lix download haxe "${{ env.HAXE_VERSION }}"
-          npx lix use haxe "${{ env.HAXE_VERSION }}"
-          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
-          export PATH="$(pwd)/node_modules/.bin:$PATH"
-          haxe -version
+        run: node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"
 
       - name: Run RailsHx production dogfood
         run: npm run test:todoapp-production
@@ -386,16 +344,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Install exact Haxe toolchain for artifact contracts
-        run: |
-          set -euo pipefail
-          # Haxe's install hook invokes `lix` by name, so the local binary must be visible
-          # to child processes before either download begins.
-          export PATH="$(pwd)/node_modules/.bin:$PATH"
-          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
-          ./node_modules/.bin/lix download
-          ./node_modules/.bin/lix download haxe "${HAXE_VERSION}"
-          ./node_modules/.bin/lix use haxe "${HAXE_VERSION}"
-          test "$(haxe -version)" = "${HAXE_VERSION}"
+        run: node scripts/ci/install-haxe.js "${HAXE_VERSION}"
 
       - name: Check version and release metadata
         run: |
@@ -530,16 +479,7 @@ jobs:
           npm audit
 
       - name: Install exact Haxe toolchain
-        run: |
-          set -euo pipefail
-          # Haxe's install hook invokes `lix` by name, so the local binary must be visible
-          # to child processes before either download begins.
-          export PATH="$(pwd)/node_modules/.bin:$PATH"
-          echo "$(pwd)/node_modules/.bin" >> "$GITHUB_PATH"
-          ./node_modules/.bin/lix download
-          ./node_modules/.bin/lix download haxe "4.3.7"
-          ./node_modules/.bin/lix use haxe "4.3.7"
-          test "$(haxe -version)" = "4.3.7"
+        run: node scripts/ci/install-haxe.js "4.3.7"
 
       - name: Prepare historical prerelease transition
         run: node scripts/release/prepare-semver-transition.mjs

@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 
 const assert = require("node:assert/strict");
-const { existsSync, readFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join, resolve } = require("node:path");
 const yaml = require("js-yaml");
 
 const ciPath = ".github/workflows/ci.yml";
@@ -149,16 +152,13 @@ assert(!release.includes("actions/cache"), "privileged release must not restore 
 assert(!release.includes("download-artifact"), "privileged release must rebuild instead of importing artifacts");
 assert(!release.includes("RELEASE_TOKEN"), "release must use the scoped workflow token, not a broad custom token");
 
-const directLixDownloads = [...ci.matchAll(/^\s*\.\/node_modules\/\.bin\/lix download$/gm)];
-assert.equal(directLixDownloads.length, 2, "contract and publication jobs must each install the exact Haxe toolchain");
-for (const download of directLixDownloads) {
-  const stepStart = ci.lastIndexOf("\n      - name:", download.index);
-  const stepPrefix = ci.slice(stepStart, download.index);
-  requireMatch(
-    stepPrefix,
-    /export PATH="\$\(pwd\)\/node_modules\/\.bin:\$PATH"/,
-    "direct lix installs must expose the local binary to child processes before downloading Haxe",
-  );
+// One lost connection must not fail a job, so every job installs Haxe through the
+// script that tries again. The repair workflow builds an old tag, which does not
+// have the script, so it keeps the direct commands.
+assert(!/\blix (download|use)\b/.test(ci), "ci.yml must install Haxe with scripts/ci/install-haxe.js");
+for (const { failures, status } of [{ failures: 2, status: 0 }, { failures: 3, status: 1 }]) {
+  const result = installHaxeWithFailures(failures);
+  assert.equal(result.status, status, `install-haxe with ${failures} failed downloads: ${result.stdout}${result.stderr}`);
 }
 
 for (const { 1: action } of workflows.matchAll(/^\s*uses:\s*([^\s#]+)/gm)) {
@@ -170,7 +170,7 @@ requireMatch(release, /node-version: "22\.23\.1"/, "release Node must be exact")
 requireMatch(release, /test "\$\(npm --version\)" = "10\.9\.8"/, "release npm must be exact");
 requireMatch(release, /ruby-version: "3\.4\.10"/, "release Ruby must be exact");
 requireMatch(release, /rubygems: "3\.6\.9"/, "release RubyGems must be exact");
-requireMatch(release, /lix download haxe "4\.3\.7"/, "release Haxe must be exact");
+requireMatch(release, /node scripts\/ci\/install-haxe\.js "4\.3\.7"/, "release Haxe must be exact");
 requireMatch(release, /\.\/node_modules\/\.bin\/semantic-release/, "release must execute the locked semantic-release binary directly");
 const transitionIndex = release.indexOf("node scripts/release/prepare-semver-transition.mjs");
 const engineIndex = release.indexOf("./node_modules/.bin/semantic-release");
@@ -230,3 +230,25 @@ assert(repairBuild >= 0 && repairBuild < repairToolOverlay, "tag artifacts must 
 assert(repairToolOverlay < repairReconcile, "reviewed repair tooling must be installed before reconciliation");
 
 console.log(`[release-workflow] OK: ${cases.length} publication event and gate cases`);
+
+/** Runs scripts/ci/install-haxe.js with a `lix` whose first `failures` calls fail as a lost connection does. */
+function installHaxeWithFailures(failures) {
+  const root = mkdtempSync(join(tmpdir(), "install-haxe-"));
+  try {
+    const bin = join(root, "node_modules/.bin");
+    mkdirSync(bin, { recursive: true });
+    const calls = join(root, "calls");
+    writeFileSync(join(bin, "lix"), `#!/bin/sh\necho call >> "${calls}"\n[ "$(wc -l < "${calls}")" -gt ${failures} ] || exit 244\n`, { mode: 0o755 });
+    writeFileSync(join(bin, "haxe"), "#!/bin/sh\necho 4.3.7\n", { mode: 0o755 });
+    const githubPath = join(root, "github-path");
+    const result = spawnSync(process.execPath, [resolve("scripts/ci/install-haxe.js"), "4.3.7"], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_PATH: githubPath },
+    });
+    assert.equal(existsSync(githubPath), result.status === 0, "install-haxe adds the binaries to the job only after a complete install");
+    return result;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
