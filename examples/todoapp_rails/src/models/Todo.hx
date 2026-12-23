@@ -23,11 +23,12 @@ import models.User;
 //    `Todo.f.title` in `TodosController` and `TodoFormView` ("has no field
 //    title"), `${todo.title}` in `TodoListView` and `TodoSummaryView`
 //    ("models.Todo has no field title"), and the typed test params;
-// 3. after those, `UpdateTodos`: `ChangeColumn("todos", "title", ...)` fails
-//    with `references unknown column "title" on table "todos"` because the
-//    migration lists `knownModels`.
-// In plain Rails each of these is a `NoMethodError` at request time, a
-// silently dropped param, or a migration that fails on deploy.
+// The old migrations stay valid: `CreateTodos` made `title`, so `UpdateTodos` can
+// still change it. The database needs a new migration with
+// `RenameColumn("todos", "title", "name")`. Haxe does not report it when that
+// migration is missing.
+// In plain Rails each stale use is a `NoMethodError` at request time or a
+// silently dropped param.
 //
 // Try it: change `inverseOf: "todos"` on `user` below to `inverseOf: "todoz"`.
 // Haxe stops with "@:belongsTo option inverseOf on Todo.user names "todoz",

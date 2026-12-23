@@ -348,7 +348,7 @@ class RailsMigrationForeignKeyLedger {
 	}
 
 	/** True when the reference options make the lowering emit a foreign key; see `referenceEvent`. **/
-	static function hasForeignKey(options:TypedExpr):Bool {
+	public static function hasForeignKey(options:TypedExpr):Bool {
 		switch (unwrap(options).expr) {
 			case TObjectDecl(fields):
 				for (field in fields) {
@@ -421,12 +421,9 @@ class RailsMigrationForeignKeyLedger {
 		return columnA != null && columnA == columnB;
 	}
 
-	/** The column that Rails derives from a regular plural table name, or null. **/
+	/** The column that Rails derives from the table name, or null. **/
 	static function defaultColumn(toTable:Null<String>):Null<String> {
-		if (toTable == null || toTable.length < 2 || !StringTools.endsWith(toTable, "s")) {
-			return null;
-		}
-		return toTable.substr(0, toTable.length - 1) + "_id";
+		return toTable == null ? null : RailsMigrationModelKeys.derivedColumn(toTable);
 	}
 
 	static function report(first:LiveForeignKey, second:LiveForeignKey):Void {

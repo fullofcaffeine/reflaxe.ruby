@@ -75,7 +75,7 @@ The association options are checked as follows:
 | --- | --- |
 | `dependent` | Must be `destroy`, `deleteAll`, `nullify`, `restrictWithError`, or `restrictWithException`. Not valid on `@:belongsTo`. |
 | `optional` | Must be a `Bool` literal. Only valid on `@:belongsTo`. |
-| `foreignKey` on `@:belongsTo` | Must name an `Int` `@:railsColumn` field of the same model. Without the option, the key is `<field>Id`. With `primaryKey`, the key has the type of that column. |
+| `foreignKey` on `@:belongsTo` | Must name an `Int` `@:railsColumn` field of the same model. Without the option, the key is `<field>Id`. A migration from the model uses the same column and the table of the associated model. With `primaryKey`, the key has the type of that column. |
 | `foreignKey` on `@:hasMany`/`@:hasOne` | Must name a `@:railsColumn` field of the target model. Not checked on a `through` association, or when the target declares no columns. |
 | `inverseOf` | Must name an association of the target model, and not the association itself. If that association leads to a third model, the compiler gives warning `RHX2045`, because Rails accepts it and later returns a record of the wrong model. |
 | `through` | Must name another association of the same model. Not valid on `@:belongsTo`. |

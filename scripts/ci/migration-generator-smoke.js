@@ -45,6 +45,7 @@ run("ruby", [
   "completed:boolean:index",
   "price:decimal{10,2}",
   "user:references",
+  "owner:references{polymorphic}",
   "--timestamp",
   "20260101010101",
   "--migration-version",
@@ -207,6 +208,7 @@ assertIncludes("ruby/db/migrate/20260101010101_create_todos.rb", [
   "t.index [:completed]",
   "t.decimal :price, precision: 10, scale: 2",
   "t.references :user, foreign_key: true",
+  "t.references :owner, polymorphic: true\n",
 ]);
 assertIncludes("ruby/db/migrate/20260101010103_remove_status_from_todos.rb", [
   "reversible do |dir|",

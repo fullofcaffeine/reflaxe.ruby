@@ -352,6 +352,39 @@ to prove the table and follow-up references are real, not to rewrite migration
 history. RailsHx still rejects duplicate additions inside the same migration
 snapshot, so a generator cannot emit the same column twice by accident.
 
+#### Old Migrations And The Models Of Today
+
+`knownModels` gives the columns that a model has today. An old migration names the
+columns of its own time. When `Note.title` becomes `Note.heading`, an old
+`AddIndex("notes", "title", {})` is still right, because the column exists when the
+migration runs. Three rules were compared:
+
+| Rule | Finds a typo in an old migration | Work for the author | Problem |
+| --- | --- | --- | --- |
+| Save the columns of the model in the migration when it is made | Yes | Each migration carries a list, and hand-written ones need a generator run | A second copy of the schema that can be wrong. Existing migrations have none. |
+| Take the columns from the earlier migrations | Yes | None | It does not see a Rails-owned Ruby migration. |
+| Do not check old migrations | No | The author or a tool must mark a migration as old | A migration that has not run in production is unchecked too. |
+
+RailsHx uses the second rule, together with the models of today. A name is right if
+a known model has it, or if the earlier Haxe migrations give it. The compiler
+replays the migrations in timestamp order after it has read all of them
+(`RailsMigrationNameHistory`). The rule only accepts more than before: a name is
+reported if neither source has it. So a table from a Rails-owned Ruby migration
+needs `knownModels` or `externalTables`, as before.
+
+Limits:
+
+- A migration with `models` creates its tables from the models of today. A column
+  that you rename in the model also has the new name in that create migration, and
+  on a new database a later migration that uses the old name fails. The compiler
+  reports it. For an app with users, write `CreateTable` with explicit columns, as
+  `hxruby:migration` does, or replace `models` with those operations before you
+  rename.
+- For the same reason, `models` together with a later `AddColumn` of the same
+  column fails on a new database. The compiler does not report this today.
+- A new migration can still name a column that only an older schema has when a
+  known model of today has it under that name. Rails reports that when it runs.
+
 Example Haxe source:
 
 ```haxe

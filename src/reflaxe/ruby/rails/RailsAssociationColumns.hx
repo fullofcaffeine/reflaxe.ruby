@@ -63,7 +63,27 @@ class RailsAssociationColumns {
 	/** Whether the foreign key of a `@:belongsTo` field holds the `id` of one target table. **/
 	public static function referencesId(field:ClassField):Bool {
 		var entry = RailsAssociationValidator.associationEntry(field);
-		return entry != null && !isPolymorphic(field) && RailsAssociationValidator.optionExpr(entry, "primaryKey") == null;
+		if (entry == null || isPolymorphic(field)) {
+			return false;
+		}
+		var primaryKey = RailsAssociationValidator.optionExpr(entry, "primaryKey");
+		return primaryKey == null || primaryKey.expr.match(EConst(CString("id", _)));
+	}
+
+	/** Whether an association field has the option `primaryKey`. **/
+	public static function namesPrimaryKey(field:ClassField):Bool {
+		var entry = RailsAssociationValidator.associationEntry(field);
+		return entry != null && RailsAssociationValidator.optionExpr(entry, "primaryKey") != null;
+	}
+
+	/** The foreign key of a `@:belongsTo` field as a Haxe name: `foreignKey`, or `<field>Id`. **/
+	public static function foreignKeyOf(field:ClassField):String {
+		return foreignKeyName(field, RailsAssociationValidator.associationEntry(field));
+	}
+
+	/** The `id` column that a model declares, or null. **/
+	public static function idColumn(model:ClassType):Null<ClassField> {
+		return findColumn(model, "id");
 	}
 
 	/** Whether `model` or one of its parents implements `wanted`, directly or through another interface. **/
@@ -270,7 +290,7 @@ class RailsAssociationColumns {
 		];
 	}
 
-	static function isPrimaryKey(field:ClassField):Bool {
+	public static function isPrimaryKey(field:ClassField):Bool {
 		return Lambda.exists(field.meta.extract(":railsColumn"), entry -> {
 			var option = RailsAssociationValidator.optionExpr(entry, "primaryKey");
 			option != null

@@ -155,7 +155,13 @@ typedef ForeignKeyOptions = {
 	@:optional var primaryKey:String;
 	@:optional var onDelete:ForeignKeyAction;
 	@:optional var onUpdate:ForeignKeyAction;
+
+	/**
+		Rails ignores this option on SQLite and adds a second key. Remove the key
+		first, for example with `RemoveForeignKeyIfExists`.
+	**/
 	@:optional var ifNotExists:Bool;
+
 	@:optional var validate:Bool;
 	@:optional var deferrable:ForeignKeyDeferrable;
 }
@@ -414,6 +420,20 @@ typedef ChangeTableRemoveIndex = {
 	@:optional var lock:IndexLock;
 }
 
+/** One part of the value that `Backfill` writes to a row. **/
+enum BackfillPart {
+	/** The same text for each row. **/
+	TextPart(text:String);
+
+	/** The value of another column of the same row. A null value gives no text. **/
+	ColumnPart(column:String);
+}
+
+typedef BackfillOptions = {
+	/** The number of rows that Rails reads at a time. The default is the Rails default, 1000. **/
+	@:optional var batchSize:Int;
+}
+
 enum MigrationOperation {
 	/**
 		Typed Rails migration operations lower to normal ActiveRecord statements.
@@ -538,6 +558,27 @@ enum MigrationOperation {
 	DropTableIfExists(table:String);
 	ExecuteSql(sql:String, rollback:String);
 	DataMigration(up:String, down:String);
+
+	/**
+		Gives a value to each row where `column` is null, for example before
+		`ChangeNull(table, column, false)`. No SQL is needed, so the migration is
+		the same on each database:
+
+		`Backfill("users", "email", [TextPart("user-"), ColumnPart("id"), TextPart("@example.invalid")], {})`
+
+		- One `ColumnPart` alone copies the value with its type. More parts make a
+		  text.
+		- Rails reads the rows in batches by primary key, which the table must
+		  have, and writes each row. The migration does not use the app model, so
+		  its callbacks and validations do not run, and `updated_at` stays.
+		- The rollback does nothing: the rows keep their values. To undo them, put
+		  the operation in the `up` list of a `Reversible`.
+		- A row that has a value is not changed, so the operation can run again
+		  after a failure. For a large table, put it alone in a migration with
+		  `disableDdlTransaction: true`. The database then commits each row, and
+		  does not lock all rows until the end.
+	**/
+	Backfill(table:String, column:String, value:Array<BackfillPart>, options:BackfillOptions);
 
 	/** Raises Rails' native rollback failure; valid only as the sole `Reversible` down operation. */
 	Irreversible(reason:String);

@@ -1090,8 +1090,9 @@ for (const expected of [
   // A required unique column on a populated table: nullable column, per-row backfill, NOT NULL, then
   // the unique index. One shared default plus a unique index fails with two or more rows.
   "add_column :users, :email, :string\n",
-  "execute \"UPDATE users SET email = 'user-' || id || '@example.invalid' WHERE email IS NULL\"",
-  "execute \"UPDATE users SET email = NULL WHERE email LIKE 'user-%@example.invalid'\"",
+  '    self.table_name = "users"',
+  "BackfillUsers.where(email: nil).find_each do |row|",
+  'row.update_columns(email: "user-#{row[:id]}@example.invalid")',
   "change_column_null :users, :email, false",
   "add_index :users, :email, unique: true",
   'add_column :users, :role, :string, null: false, default: "member"',

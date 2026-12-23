@@ -1,50 +1,18 @@
 package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
+import haxe.ds.ObjectMap;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import rails.macros.RailsDiagnosticCodes;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
-import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
-import reflaxe.ruby.naming.RubyNaming;
-
-/** One migration as `RailsMigrationDefaultTypes.check` sees it. **/
-typedef RailsMigrationDefaultEntry = {
-	final timestamp:String;
-
-	/** The full Haxe type name of the migration class. **/
-	final source:String;
-
-	/** The models whose tables the migration creates. **/
-	final models:Array<ClassType>;
-
-	/** The models that describe the schema of today. **/
-	final knownModels:Array<ClassType>;
-
-	final externalTables:Array<String>;
-
-	/** The typed literal of the `operations` field, or null. **/
-	final operations:Null<TypedExpr>;
-}
-
-/** The table of a model and the Rails type of each of its columns. **/
-typedef RailsMigrationModelTypes = {
-	final table:String;
-	final types:Map<String, String>;
-}
-
-/** What the replay knows about one column. **/
-private typedef ColumnFact = {
-	final type:String;
-
-	/** The words that tell the author where the type comes from. **/
-	final origin:String;
-
-	/** The report about the default that the column has now, or null. **/
-	var problem:Null<DefaultProblem>;
-}
+import reflaxe.ruby.rails.RailsMigrationSchemaReplay;
+import reflaxe.ruby.rails.RailsMigrationSchemaReplay.arguments;
+import reflaxe.ruby.rails.RailsMigrationSchemaReplay.arrayItems;
+import reflaxe.ruby.rails.RailsMigrationSchemaReplay.identifier;
+import reflaxe.ruby.rails.RailsMigrationSchemaReplay.objectField;
 
 private typedef DefaultProblem = {
 	final code:String;
@@ -82,7 +50,7 @@ private typedef DefaultProblem = {
 	A default that only a rollback sets (`from`, and the `down` list of a
 	`Reversible`) is not checked: it restores what the column had.
 **/
-class RailsMigrationDefaultTypes {
+class RailsMigrationDefaultTypes extends RailsMigrationSchemaReplay {
 	public static inline final STRICT_DEFINE = "reflaxe_ruby_strict_migration_defaults";
 
 	static inline final REPAIR_DEFAULT = "set the right default in a new migration";
@@ -91,38 +59,21 @@ class RailsMigrationDefaultTypes {
 	/** The operations and the `ChangeTable` members that set a default or write one to the rows. **/
 	static final DEFAULT_CHANGES = ["ChangeDefault", "ChangeNullWithDefault", "changeDefaults", "changeNulls"];
 
-	final modelTypes:ClassType->RailsMigrationModelTypes;
-	final tables:Map<String, Map<String, ColumnFact>> = [];
-
 	/** Reports that no later default can end. **/
 	final problems:Array<DefaultProblem> = [];
 
-	/** The migration that is replayed now. **/
-	var migration:RailsMigrationDefaultEntry;
-
-	function new(modelTypes:ClassType->RailsMigrationModelTypes, first:RailsMigrationDefaultEntry) {
-		this.modelTypes = modelTypes;
-		this.migration = first;
-	}
+	/** The report about the default that a column has now. **/
+	final columnProblems:ObjectMap<RailsReplayedColumn, DefaultProblem> = new ObjectMap();
 
 	/** Call it once, when every migration of the compilation is known. `modelTypes` is called only when a migration changes a default. **/
-	public static function check(migrations:Array<RailsMigrationDefaultEntry>, modelTypes:ClassType->RailsMigrationModelTypes):Void {
+	public static function check(migrations:Array<RailsMigrationHistoryEntry>, modelTypes:ClassType->RailsMigrationModelTypes):Void {
 		if (!Lambda.exists(migrations, migration -> changesDefault(migration.operations))) {
 			return;
 		}
-		var ordered = migrations.copy();
-		ordered.sort((a, b) -> a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0);
+		var ordered = RailsMigrationSchemaReplay.inOrder(migrations);
 		var replay = new RailsMigrationDefaultTypes(modelTypes, ordered[0]);
 		for (migration in ordered) {
-			replay.migration = migration;
-			for (model in migration.models) {
-				var created = modelTypes(model);
-				var columns:Map<String, ColumnFact> = [];
-				for (column => type in created.types) {
-					columns.set(column, replay.created(type));
-				}
-				replay.tables.set(created.table, columns);
-			}
+			replay.enter(migration);
 			replay.applyAll(migration.operations);
 		}
 		replay.report();
@@ -140,55 +91,12 @@ class RailsMigrationDefaultTypes {
 		});
 	}
 
-	function applyAll(operations:Null<TypedExpr>):Void {
-		for (operation in arrayItems(operations)) {
-			var name = RailsMigrationDefaults.enumConstructor(operation);
-			if (name != null) {
-				apply(name, arguments(operation));
-			}
-		}
-	}
-
-	/** Changes the known schema as one operation does. An operation that is not in the list changes no column type. **/
-	function apply(name:String, args:Array<TypedExpr>):Void {
+	override function apply(name:String, args:Array<TypedExpr>):Void {
+		super.apply(name, args);
 		switch (name) {
-			// Only the `up` list describes the schema that the next migration finds.
-			case "Reversible" if (args.length == 2):
-				applyAll(args[0]);
-			case "CreateTable" if (args.length == 2):
-				var table = identifier(args[0]);
-				tables.set(table, []);
-				addItems(table, objectField(args[1], "columns"));
-				if (isTrue(objectField(args[1], "timestamps"))) {
-					addTimestamps(table);
-				}
-			case "ChangeTable" if (args.length == 2):
-				changeTable(identifier(args[0]), args[1]);
-			case "AddColumn" | "AddColumnWithDdl" | "AddColumnIfNotExists" | "AddColumnIfNotExistsWithDdl" | "ChangeColumn" | "ChangeColumnWithDdl"
-				if (args.length >= 3):
-				setColumn(identifier(args[0]), identifier(args[1]), args[2]);
-			case "AddTimestamps" | "AddTimestampsIfNotExists" if (args.length == 2):
-				addTimestamps(identifier(args[0]));
-			case "RemoveColumn" | "RemoveColumnIfExists" | "RemoveColumnWithType" | "RemoveColumnWithDdl" | "RemoveColumnIfExistsWithType" |
-				"RemoveColumnIfExistsWithDdl" if (args.length >= 2):
-				columnsOf(identifier(args[0])).remove(identifier(args[1]));
-			case "RemoveColumns" | "RemoveColumnsWithType" if (args.length >= 2):
-				for (column in arrayItems(args[1])) {
-					columnsOf(identifier(args[0])).remove(identifier(column));
-				}
-			case "RenameColumn" | "RenameColumnWithDdl" if (args.length >= 3):
-				renameColumn(identifier(args[0]), identifier(args[1]), identifier(args[2]));
-			case "RenameTable" if (args.length == 2):
-				var from = identifier(args[0]);
-				tables.set(identifier(args[1]), columnsOf(from));
-				tables.remove(from);
-			case "DropTable" | "DropTableIfExists" if (args.length == 1):
-				tables.remove(identifier(args[0]));
 			case "ExecuteSql":
 				// The SQL can change any column.
-				for (table in [for (table in tables.keys()) table]) {
-					tables.remove(table);
-				}
+				tables.clear();
 			case "ChangeDefault" if (args.length == 4):
 				changeDefault("ChangeDefault", identifier(args[0]), identifier(args[1]), args[3]);
 			case "ChangeNullWithDefault" if (args.length == 4):
@@ -197,94 +105,31 @@ class RailsMigrationDefaultTypes {
 		}
 	}
 
-	function changeTable(table:String, options:TypedExpr):Void {
-		addItems(table, objectField(options, "columns"));
-		for (item in arrayItems(objectField(options, "changeColumns"))) {
-			setColumn(table, identifier(objectField(item, "name")), objectField(item, "column"));
-		}
+	override function changeTableDefaults(table:String, options:TypedExpr):Void {
 		for (item in arrayItems(objectField(options, "changeDefaults"))) {
 			changeDefault("ChangeTable changeDefaults", table, identifier(objectField(item, "name")), objectField(item, "to"));
 		}
 		for (item in arrayItems(objectField(options, "changeNulls"))) {
 			checkRowValue("ChangeTable changeNulls", table, identifier(objectField(item, "name")), objectField(item, "defaultValue"));
 		}
-		for (item in arrayItems(objectField(options, "renameColumns"))) {
-			renameColumn(table, identifier(objectField(item, "from")), identifier(objectField(item, "to")));
-		}
-		for (item in arrayItems(objectField(options, "removeColumns"))) {
-			for (column in arrayItems(objectField(item, "columns"))) {
-				columnsOf(table).remove(identifier(column));
-			}
-		}
-		if (objectField(options, "timestamps") != null) {
-			addTimestamps(table);
-		}
-	}
-
-	function addItems(table:String, items:Null<TypedExpr>):Void {
-		for (item in arrayItems(items)) {
-			var args = arguments(item);
-			if (RailsMigrationDefaults.enumConstructor(item) == "Column" && args.length == 2) {
-				setColumn(table, identifier(args[0]), args[1]);
-			}
-		}
-	}
-
-	function setColumn(table:String, column:String, definition:Null<TypedExpr>):Void {
-		var constructor = definition == null ? null : RailsMigrationDefaults.enumConstructor(definition);
-		var type = constructor == null ? null : RailsMigrationDefaults.columnType(constructor);
-		if (type != null) {
-			columnsOf(table).set(column, created(type));
-		}
-	}
-
-	function addTimestamps(table:String):Void {
-		for (column in ["created_at", "updated_at"]) {
-			columnsOf(table).set(column, created("datetime"));
-		}
-	}
-
-	function renameColumn(table:String, from:String, to:String):Void {
-		var columns = columnsOf(table);
-		var fact = columns.get(from);
-		columns.remove(from);
-		if (fact != null) {
-			columns.set(to, fact);
-		}
-	}
-
-	function columnsOf(table:String):Map<String, ColumnFact> {
-		var columns = tables.get(table);
-		if (columns == null) {
-			columns = [];
-			tables.set(table, columns);
-		}
-		return columns;
-	}
-
-	function created(type:String):ColumnFact {
-		return {type: type, origin: migration.source + " gives the column this type.", problem: null};
 	}
 
 	/** The column in the replayed schema, else in a known model; null for an unknown column and for an external table. **/
-	function factOf(table:String, column:String):Null<ColumnFact> {
+	function factOf(table:String, column:String):Null<RailsReplayedColumn> {
 		if (migration.externalTables.contains(table)) {
 			return null;
 		}
 		var known = columnsOf(table).get(column);
-		if (known != null) {
+		if (known != null && known.type != null) {
 			return known;
 		}
 		for (model in migration.knownModels) {
 			var current = modelTypes(model);
 			var type = current.table == table ? current.types.get(column) : null;
 			if (type != null) {
-				var fact:ColumnFact = {
-					type: type,
-					origin: "The model " + model.name +
-					" gives the column this type today. If it had another type when this migration ran, list the table in externalTables of the migration.",
-					problem: null
-				};
+				var fact = new RailsReplayedColumn(type,
+					"The model " + model.name +
+					" gives the column this type today. If it had another type when this migration ran, list the table in externalTables of the migration.");
 				columnsOf(table).set(column, fact);
 				return fact;
 			}
@@ -298,23 +143,24 @@ class RailsMigrationDefaultTypes {
 		if (fact == null) {
 			return;
 		}
-		fact.problem = null;
+		columnProblems.remove(fact);
 		var name = RailsMigrationDefaults.enumConstructor(value);
 		var args = arguments(value);
 		var text = args.length == 1 ? typedStringLiteral(args[0]) : null;
 		var place = "@:railsMigration " + operation + " of the " + fact.type + " column " + table + "." + column;
 		switch (name) {
 			case "StringDefault" if (text != null && isDateType(fact.type) && !RailsMigrationSafety.isDateValue(text)):
-				fact.problem = {
+				columnProblems.set(fact, {
 					code: RailsDiagnosticCodes.MIGRATION_DATE_DEFAULT_INVALID,
 					text: '$place gives StringDefault("$text"), which is not a ${fact.type} value. Rails does not run it as SQL: the column gets no default, and Rails reports nothing. ${RailsDiagnosticText.migrationSqlDefault(fact.type, "SqlDefault(CurrentTimestamp)", "SqlDefault(CurrentDate)")} ${fact.origin}',
 					pos: value.pos,
 					isError: false,
 					repair: REPAIR_DEFAULT
-				};
+				});
 			case "StringDefault" if (text != null && isJsonType(fact.type) && RailsMigrationSafety.isJsonObjectOrArray(text)):
-				fact.problem = mismatch('$place gives StringDefault(...) with the text of a JSON object or array. Rails stores it as a JSON string, not as that value. Write JsonDefault(...) with the same text. ${fact.origin}',
-					value.pos, false);
+				columnProblems.set(fact,
+					mismatch('$place gives StringDefault(...) with the text of a JSON object or array. Rails stores it as a JSON string, not as that value. Write JsonDefault(...) with the same text. ${fact.origin}',
+						value.pos, false));
 			case "JsonDefault" if (!isJsonType(fact.type)):
 				problems.push(mismatch('$place gives JsonDefault, which only a json or jsonb column can take: Rails raises TypeError or stores other text. Write StringDefault, IntDefault, FloatDefault, or BoolDefault. ${fact.origin}',
 					value.pos, true));
@@ -362,8 +208,9 @@ class RailsMigrationDefaultTypes {
 	function report():Void {
 		for (columns in tables) {
 			for (fact in columns) {
-				if (fact.problem != null) {
-					problems.push(fact.problem);
+				var problem = columnProblems.get(fact);
+				if (problem != null) {
+					problems.push(problem);
 				}
 			}
 		}
@@ -387,37 +234,6 @@ class RailsMigrationDefaultTypes {
 	static function positionKey(pos:Position):String {
 		var info = Context.getPosInfos(pos);
 		return info.file + ":" + StringTools.lpad(Std.string(info.min), "0", 10);
-	}
-
-	/** The Rails name of a table or column literal; "" for a value that is not a literal, which is an error of its own. **/
-	static function identifier(expr:Null<TypedExpr>):String {
-		var literal = expr == null ? null : typedStringLiteral(expr);
-		return literal == null || literal == "" ? "" : RubyNaming.toMethodName(literal);
-	}
-
-	static function isTrue(expr:Null<TypedExpr>):Bool {
-		return expr != null && unwrap(expr).expr.match(TConst(TBool(true)));
-	}
-
-	static function arguments(expr:TypedExpr):Array<TypedExpr> {
-		return switch (unwrap(expr).expr) {
-			case TCall({expr: TField(_, FEnum(_, _))}, args): args;
-			case _: [];
-		}
-	}
-
-	static function arrayItems(expr:Null<TypedExpr>):Array<TypedExpr> {
-		return switch (expr == null ? null : unwrap(expr).expr) {
-			case TArrayDecl(values): values;
-			case _: [];
-		}
-	}
-
-	static function objectField(expr:TypedExpr, name:String):Null<TypedExpr> {
-		return switch (unwrap(expr).expr) {
-			case TObjectDecl(fields): Lambda.find(fields, field -> field.name == name)?.expr;
-			case _: null;
-		}
 	}
 }
 #end

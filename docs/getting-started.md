@@ -251,6 +251,11 @@ source-checkout classpaths and macro wiring. See
   `StringDefault("{}")` on a JSON column (`RHX2042`), which stores a JSON string.
   Without the define the compiler prints a warning. See
   [Defaults](railshx-generator-workflows.md#defaults-and-a-check-on-other-databases).
+- `reflaxe_ruby_strict_migration_keys`: in Rails mode, makes a migration that
+  leaves the column or the table of a foreign key to Rails, when Rails derives
+  the wrong one, a compile error (`RHX2047`). Without the define it prints a
+  warning. See
+  [Foreign keys](railshx-generator-workflows.md#foreign-keys).
 - `reflaxe_ruby_strict_view_roots`: makes `Template.existing`,
   `Component.existing`, or `StreamTarget.existing` a compile error (`RHX2015`)
   when it finds its Rails ERB file only outside the project, for example in an

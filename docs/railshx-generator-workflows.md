@@ -351,8 +351,143 @@ migrations on SQLite can turn the check off with
 `-D reflaxe_ruby_no_sqlite_migrations`.
 
 The check prefers silence to a false report: a removal clears every matching
-key of the table, `ExecuteSql` clears all keys, and a `Reference` whose target
-table Rails derives is matched only for a regular plural (`user` to `users`).
+key of the table, and `ExecuteSql` clears all keys. For a `Reference` without
+`foreignKeyToTable`, the check uses the plural that Rails derives (`user` to
+`users`).
+
+### Foreign Keys
+
+A migration with `models` writes the foreign key of each `@:belongsTo` from the
+model: the column is the `foreignKey` option or `<field>Id`, and the table is the
+table of the associated model.
+
+<!-- unchecked: lines from test/fixtures/rails_migration_keys/src_haxe/models/Post.hx, without the other fields -->
+```haxe
+@:railsColumn({index: true})
+public var ownerId:Int;
+
+@:railsColumn
+public var parentId:Null<Int>;
+
+@:belongsTo({foreignKey: "ownerId"})
+public var user:BelongsTo<User>;
+
+@:belongsTo({optional: true, className: "Post"})
+public var parent:BelongsTo<Post>;
+```
+
+```ruby
+t.references :owner, null: false, foreign_key: { to_table: :users }
+t.references :parent, foreign_key: { to_table: :posts }
+```
+
+- `foreign_key: true` stays when Rails derives the same table from the name.
+- A key column without the end `_id` becomes a `t.bigint` column and a
+  `t.foreign_key` line.
+- When the migration creates the other table later, `add_foreign_key` comes after
+  the tables.
+- A model with a `String` `id` gets `id: :uuid` or `id: :string`. A key to it needs
+  `primaryKey: "id"` and gets the same type.
+- A polymorphic association has no foreign key. An association with another
+  `primaryKey` than `id` gets a plain column: add its key with `AddForeignKey`.
+
+In `operations`, name what Rails cannot derive. `AddForeignKey("posts", "users",
+{})` uses the column `user_id`, and `Reference("parent", {foreignKey: true})` uses
+the table `parents`. Write `column: "owner_id"` or `foreignKeyToTable: "posts"`.
+Warning `RHX2047` reports a derived name that does not fit the model:
+
+<!-- error: foreign-key-derived-column -->
+```text
+[RHX2047] @:railsMigration AddForeignKey from "todos" to "users" has no column option, so Rails uses the column "user_id", which "todos" does not have. Name the key column: column: "owner_id". ...
+```
+
+`-D reflaxe_ruby_strict_migration_keys` makes the report an error.
+`externalTables` turns the check off for a table.
+
+**After an upgrade.** Earlier releases wrote no foreign key for a `foreignKey`
+option with another name, and a key to `parents` or to `accounts` for the two
+other cases. Rails does not run a migration again, so your database does not
+change when the Ruby of an old migration changes. A new database gets the right
+key. To make both equal, add a migration:
+
+<!-- unchecked: the names are an example; test:rails-model-contracts compiles these operations -->
+```haxe
+@:railsMigration({
+	timestamp: "20261224000000",
+	className: "RepairPostForeignKeys",
+	knownModels: ["models.Post", "models.User"],
+	externalTables: ["parents"]
+})
+class RepairPostForeignKeys extends Migration {
+	static final operations:Array<MigrationOperation> = [
+		Reversible([RemoveForeignKeyIfExists("posts", "parents")], []),
+		AddForeignKey("posts", "posts", {column: "parent_id"}),
+		AddForeignKey("posts", "users", {column: "owner_id"})
+	];
+}
+```
+
+`externalTables` lists `parents` because that table never existed. Before you add
+a key, make sure that each row points at a row that exists. On SQLite, a key to a
+missing table stops every insert into `posts`, so there the table can have no
+rows.
+
+The compiler sees that this migration adds the two keys, so it leaves them out of
+the create migration. A new database then runs all migrations and gets each key
+once. It also sees a migration that you wrote for an earlier release, and keeps
+the old text of the create migration for it. It cannot see a repair that you wrote
+in Ruby: remove the key with `if_exists: true` there before you add it.
+
+Do not use `ifNotExists` for this. The SQLite adapter of Rails ignores
+`if_not_exists` in `add_foreign_key` and adds a second key.
+An old migration that created an `integer` key column keeps that type.
+
+To give a foreign key a name, replace it. Rails can roll this back, and
+`db/schema.rb` lists one key:
+
+<!-- source: test/fixtures/rails_migration_keys/src_haxe/migrations/NameOwnerForeignKey.hx -->
+```haxe
+RemoveForeignKeyExactly("posts", "users", {column: "owner_id"}, {}),
+AddForeignKey("posts", "users", {column: "owner_id", name: "fk_posts_owner"})
+```
+
+A second `AddForeignKey` on the same column does not replace the first one. The
+database then has two keys, and the compiler warns.
+
+### Fill A New Column
+
+`Backfill` gives a value to each row where a column is null. Use it to add a
+required column to a table with rows:
+
+```haxe
+AddColumn("users", "email", StringColumn({})),
+Backfill("users", "email", [TextPart("user-"), ColumnPart("id"), TextPart("@example.invalid")], {}),
+ChangeNull("users", "email", false),
+AddIndex("users", "email", {unique: true})
+```
+
+```ruby
+BackfillUsers.where(email: nil).find_each do |row|
+  row.update_columns(email: "user-#{row[:id]}@example.invalid")
+end
+```
+
+- The compiler checks the table, the column, and each `ColumnPart`.
+- One `ColumnPart` alone copies the value with its type. In a longer value, a
+  null column gives no text.
+- `BackfillUsers` is a small class inside the migration. The migration does not
+  use the app model, so a later change of the model does not break it, and
+  callbacks and validations do not run. `updated_at` does not change.
+- Rails reads the rows in batches of 1000 by primary key, or `{batchSize: 200}`,
+  and writes each row with one `UPDATE`. The table must have a primary key.
+- A rollback does nothing: the values stay. In the example, the rollback of
+  `AddColumn` removes the column. To do more, use `Reversible`.
+- For a large table, put `Backfill` alone in a migration with
+  `disableDdlTransaction: true`. Each row is then committed at once, so the
+  migration does not lock all rows until its end. If it stops, run it again: it
+  continues with the rows that have no value.
+- For one constant value, `ChangeNullWithDefault` is enough. For a value that
+  needs a calculation in the database, use `DataMigration`.
 
 ### Defaults, And A Check On Other Databases
 
@@ -375,7 +510,8 @@ the kind of default that you mean:
 - A column of `models` has no SQL default in `@:railsColumn`. Add a
   `ChangeDefault` with `SqlDefault` to the `operations` of the migration.
 - `ChangeNullWithDefault` writes its value to the rows that have none. It takes
-  no `JsonDefault` or `SqlDefault`. Fill the rows with `DataMigration` first.
+  no `JsonDefault` or `SqlDefault`. Fill the rows with `Backfill` or
+  `DataMigration` first.
 
 The compiler reports a default that does not fit its column. For a new column it
 is an error (`RHX2036`). For `ChangeDefault`, the compiler takes the column type

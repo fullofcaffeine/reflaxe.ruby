@@ -417,8 +417,8 @@ module HXRuby
       def reference_options(attribute)
         options = []
         options << "nullable: false" unless attribute.fetch(:nullable)
-        options << "foreignKey: true"
-        options << "polymorphic: true" if attribute.fetch(:type_options)[:polymorphic]
+        # A polymorphic reference has no single target table, so it cannot have a foreign key.
+        options << (attribute.fetch(:type_options)[:polymorphic] ? "polymorphic: true" : "foreignKey: true")
         "{#{options.join(", ")}}"
       end
 
