@@ -240,7 +240,8 @@ function runEveryKindSmoke() {
     must("bundle", ["install"], env);
   }
   const app = join(kinds, "app.rb");
-  matches("routes.txt", must("bundle", ["exec", "ruby", app, "table"], env).stdout);
+  // Rails prints constraints with Hash#inspect: Ruby 3.3 writes {:id=>"1"}, later versions {id: "1"}.
+  matches("routes.txt", must("bundle", ["exec", "ruby", app, "table"], env).stdout.replace(/([{ ]):(\w+)=>/g, "$1$2: "));
   matches("helpers.expected.txt", must("bundle", ["exec", "ruby", app, "helpers", compiled], env).stdout);
   console.log(`${label} The helpers of every kind of route ran in Rails.`);
 
