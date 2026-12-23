@@ -17,13 +17,19 @@ import reflaxe.ruby.ast.RubyAST.RubyStatement;
 	middle argument (`f(1, "d")` becomes `f(1, null, null, "d")`), and a nullable
 	runtime value can carry `null` into a default parameter too.
 
-	The contract is the same for methods, constructors, local functions, and
-	function expressions:
+	The contract is the same for methods, constructors, local functions,
+	function expressions, and Rails scopes:
 
 	- every optional parameter is a Ruby optional parameter, so a shorter call
 	  passes the strict arity check of a method or a lambda; and
 	- every parameter with a non-null default also gets one entry statement,
 	  `name = default if name.nil?`, so an explicit `nil` receives the default.
+
+	The block of a Ruby method call (`items.each { |x| ... }`) gets the entry
+	statement only (`blockGuards`). Ruby passes nil for each argument that `yield`
+	leaves out, so the statement is enough, and `|x|` keeps the arity that a Ruby
+	library reads (`ActiveSupport::Notifications.subscribe` selects what it passes
+	by that arity).
 
 	The Ruby signature keeps the default value, so Ruby callers and
 	`Method#parameters` still see an ordinary optional parameter. `RubyCompiler`
@@ -52,6 +58,14 @@ class RubyDefaultArguments {
 	}
 
 	#if (macro || reflaxe_runtime)
+	/** The entry statements of the block of an inline Haxe function; `names` holds the Ruby name of each argument in order. **/
+	public static function blockGuards(fn:TFunc, names:Array<String>, compileDefault:TypedExpr->RubyExpr):Array<RubyStatement> {
+		return nilGuards([
+			for (index => arg in fn.args)
+				if (arg.value != null) RubyOptionalParameter(names[index], compileDefault(arg.value))
+		]);
+	}
+
 	/**
 		Builds the lambda for a Haxe local function or function expression.
 

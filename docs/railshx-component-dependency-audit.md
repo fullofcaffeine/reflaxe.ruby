@@ -130,6 +130,13 @@ with `uninitialized constant` (review finding ARCH-3).
   ordinary Ruby program requires as a library leaves `Math` native too.
   `Type.resolveClass("Math")`, `Type.getClassName(Math)` and
   `Std.string(Math)` keep the Haxe name in both modes.
+- A use of `Type.typeof` counts as a reference to the enum `ValueType`: the
+  runtime helper `HXRuby.typeof` gives a value of that enum, and no generated
+  text has to name it. An application that uses only other `Type` functions
+  gets no `value_type.rb`. Raw Ruby that calls `HXRuby.typeof` itself is not
+  found. No other runtime helper needs a std type that the output does not
+  name: `HXRuby.is_of_type` and the type names test first that a constant
+  exists.
 - The reference scan reads printed Ruby and ERB code tags and does not
   interpret string literals. A string literal that spells a std constant, for
   example `"Type"`, can add one unneeded std file. It cannot remove a needed

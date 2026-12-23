@@ -926,7 +926,9 @@ class HXRubyRuntimeTest < Minitest::Test
 
     error = assert_raises(NoMethodError) { HXRuby.set_field(nil, "name", "haxe") }
     assert_match(/cannot set field name of nil/, error.message)
+    # Haxe leaves these two unspecified for null; docs/profiles.md keeps them ignored in 1.x.
     assert_equal "haxe", HXRuby.reflect_set_field(nil, "name", "haxe")
+    assert_equal "haxe", HXRuby.reflect_set_property(nil, "name", "haxe")
   end
 
   def test_reflect_object_fields_properties_and_methods

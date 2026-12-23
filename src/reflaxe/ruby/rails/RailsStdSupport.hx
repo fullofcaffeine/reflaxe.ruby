@@ -145,6 +145,21 @@ class RailsStdSupport {
 		"Void"
 	];
 
+	/**
+		What follows `Type` in the Ruby text of `Type.typeof(x)` and of the
+		function value `Type.typeof`. `HXRuby.typeof` gives a `ValueType` that no
+		generated text has to name, so the use of the method counts as a
+		reference to that enum. The body of `Type.typeof` itself does not count:
+		the file of `Type` holds every method, and an application that calls only
+		`Type.getClassName` needs no `ValueType`. `HXRuby.typeof` is the one
+		runtime helper that fails without a std type. The others test first that
+		the constant exists, or raise `HxException`, which the compiler adds to
+		the runtime files.
+	**/
+	static final TYPEOF_USE = ~/^\.(typeof|method\(:typeof\))($|[^A-Za-z0-9_?!=])/;
+
+	static inline final TYPEOF_USE_LENGTH = 18;
+
 	/** True while a candidate compiles, so the compiler does not isolate it twice. **/
 	public var isolating(default, null):Bool = false;
 
@@ -560,6 +575,9 @@ class RailsStdSupport {
 				} else {
 					break;
 				}
+			}
+			if (path == "Type" && out.indexOf("ValueType") == -1 && TYPEOF_USE.match(code.substr(index, TYPEOF_USE_LENGTH))) {
+				out.push("ValueType");
 			}
 		}
 	}

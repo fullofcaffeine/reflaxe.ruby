@@ -29,6 +29,11 @@
 //      closure local does not overwrite a partial local, a string literal is
 //      not rewritten, `locals.limit` is the partial local, and a recursive
 //      local function keeps its local.
+//   7. `Type.typeof` (haxe_ruby-jlqg.106): the runtime helper gives a value of
+//      the enum `ValueType`, which no generated text names. The differential
+//      program runs in Rails mode, in both layouts and both profiles; a view
+//      that is the only user renders; and a program that uses other `Type`
+//      functions gets no enum file.
 
 const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { join, relative, resolve } = require("node:path");
@@ -38,6 +43,7 @@ const root = resolve(__dirname, "..", "..");
 const fixtureDir = join(root, "test", "rails_std_support");
 const outputDir = join(root, "test", ".generated", "rails_std_support");
 const invalidOutputDir = join(root, "test", ".generated", "rails_std_support_invalid_out");
+const typeofOutputDir = join(root, "test", ".generated", "rails_std_support_typeof");
 const bundleDir = join(root, "test", ".generated", "rails_std_support_bundle");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 const stdRoot = "app/lib/railshx/runtime/haxe_std";
@@ -130,6 +136,7 @@ if (stub.status !== 0) {
 }
 
 verifyWithRails();
+verifyTypeof();
 
 const negative = compile(invalidOutputDir, {
   classPath: join(fixtureDir, "invalid_src"),
@@ -179,6 +186,64 @@ if (/Warning/.test(templateValue.stderr + templateValue.stdout) || !templateDiag
 }
 
 console.log("[rails-std-support] OK");
+
+function verifyTypeof() {
+  const source = join(root, "test", "differential", "type_typeof_values");
+  // The interpreter prints nothing when `-cp` points to another directory.
+  const oracle = spawnSync("haxe", ["-main", "Main", "--interp"], { cwd: source, encoding: "utf8" });
+  if (oracle.status !== 0) {
+    process.stderr.write(oracle.stderr);
+    fail("The Haxe interpreter could not run test/differential/type_typeof_values.");
+  }
+  const variants = [
+    { name: "native layout", defines: [], std: stdRoot },
+    { name: "portable", defines: ["reflaxe_ruby_profile=portable"], std: stdRoot },
+    { name: "legacy layout", defines: ["reflaxe_ruby_rails_output_root=app/haxe_gen"], std: "app/haxe_gen/hxruby/haxe_std" },
+  ];
+  for (const variant of variants) {
+    rmSync(typeofOutputDir, { force: true, recursive: true });
+    compile(typeofOutputDir, { classPath: source, main: "Main", defines: variant.defines });
+    expectStdFiles(`Type.typeof, ${variant.name}`, variant.std, ["type.rb", "value_type.rb"]);
+    const ruby = run("ruby", [join(typeofOutputDir, "run.rb")]);
+    if (ruby.status !== 0 || ruby.stdout !== oracle.stdout) {
+      process.stderr.write(ruby.stderr);
+      console.error(`expected: ${JSON.stringify(oracle.stdout)}`);
+      console.error(`actual:   ${JSON.stringify(ruby.stdout)}`);
+      fail(`Type.typeof in Rails output (${variant.name}) differs from the Haxe interpreter.`);
+    }
+  }
+
+  rmSync(typeofOutputDir, { force: true, recursive: true });
+  compile(typeofOutputDir, { classPath: join(fixtureDir, "typeof_view_src"), main: "Main", includePackages: ["views"] });
+  expectStdFiles("Type.typeof in a view", stdRoot, ["type.rb", "value_type.rb"]);
+  const render = [
+    'require "erb"; require "pathname"',
+    "output = Pathname.new(ARGV.fetch(0))",
+    "Rails = Module.new",
+    "Rails.define_singleton_method(:root) { output }",
+    'load output.join("config/initializers/railshx_haxe_std.rb").to_s',
+    'view = ERB.new(output.join("app/views/kinds/_kind.html.erb").read)',
+    'puts [nil, 2, 1.5].map { |amount| view.result_with_hash(amount: amount)[/<p.*p>/m] }',
+  ].join("\n");
+  const rendered = run("ruby", ["-e", render, typeofOutputDir]);
+  const expectedView = '<p title="TNull">none</p>\n<p title="TInt">whole</p>\n<p title="TFloat">other</p>\n';
+  if (rendered.status !== 0 || rendered.stdout !== expectedView) {
+    process.stderr.write(rendered.stderr);
+    console.error(`actual: ${JSON.stringify(rendered.stdout)}`);
+    fail("A view that uses Type.typeof did not render.");
+  }
+
+  rmSync(typeofOutputDir, { force: true, recursive: true });
+  compile(typeofOutputDir, { classPath: join(fixtureDir, "type_names_src"), main: "Main" });
+  expectStdFiles("Type without typeof", stdRoot, ["type.rb"]);
+}
+
+function expectStdFiles(label, directory, files) {
+  const found = listFiles(join(typeofOutputDir, directory));
+  if (JSON.stringify(found) !== JSON.stringify(files)) {
+    fail(`${label}: expected the std files ${JSON.stringify(files)} under ${directory}, got ${JSON.stringify(found)}.`);
+  }
+}
 
 function verifyWithRails() {
   const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));

@@ -1,3 +1,4 @@
+import models.Note;
 import models.Todo;
 import rails.active_record.Group;
 import rails.active_record.Projection;
@@ -160,6 +161,23 @@ class StructureReads {
 			Reflect.field(record, "destroy"),
 			Reflect.field(record, "save"),
 			Reflect.getProperty(record, "destroy")
+		];
+	}
+}
+
+/** Calls the scopes of `Note` with missing, null, and given arguments (haxe_ruby-jlqg.36). **/
+class ScopeReads {
+	public static function sizes():Array<Int> {
+		return [
+			Note.recent().toArray().length,
+			Note.recent(null).toArray().length,
+			Note.recent(1).toArray().length,
+			Note.titled().toArray().length,
+			Note.titled("a").toArray().length,
+			Note.marked("a").toArray().length,
+			Note.marked("a", null, 5).toArray().length,
+			Note.marked("a", "").toArray().length,
+			Note.starred(5).toArray().length
 		];
 	}
 }

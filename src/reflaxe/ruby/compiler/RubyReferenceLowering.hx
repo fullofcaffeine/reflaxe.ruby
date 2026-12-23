@@ -1,6 +1,7 @@
 package reflaxe.ruby.compiler;
 
 import haxe.macro.Type.EnumField;
+import haxe.macro.Type.EnumType;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.naming.RubyNaming;
@@ -47,11 +48,21 @@ class RubyReferenceLowering {
 	/**
 		An enum constructor that is not called. Without arguments it is a value
 		(`Color.red`). With arguments it is a function in Haxe
-		(`sizes.map(Named)`), so Ruby gets `Color.method(:named)`.
+		(`sizes.map(Named)`), so Ruby gets `Color.method(:named)`. The constructor
+		`Method` of an enum replaces Ruby's own `method` there, so every function
+		value of that enum comes from `public_method`.
 	**/
-	public static function enumConstructor(enumPath:String, ctor:EnumField):RubyExpr {
+	public static function enumConstructor(enumPath:String, owner:EnumType, ctor:EnumField):RubyExpr {
 		var name = RubyNaming.toMethodName(ctor.name);
-		return isFunction(ctor) ? staticMethodValue(enumPath, name) : RubyCall(constant(enumPath), name, []);
+		if (!isFunction(ctor)) {
+			return RubyCall(constant(enumPath), name, []);
+		}
+		for (other in owner.names) {
+			if (RubyNaming.toMethodName(other) == "method") {
+				return RubyCall(constant(enumPath), "public_method", [RubySymbol(name)]);
+			}
+		}
+		return staticMethodValue(enumPath, name);
 	}
 
 	/** True for an enum constructor with arguments. **/

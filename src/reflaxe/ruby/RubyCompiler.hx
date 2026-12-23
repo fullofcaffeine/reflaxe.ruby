@@ -1237,22 +1237,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function railsScopeLambda(field:ClassFuncData, classType:ClassType):String {
 		return withLocalNameScope([for (arg in field.args) if (arg.tvar != null) arg.tvar], () -> {
-			var args = [
-				for (arg in field.args)
-					arg.tvar == null ? RubyNaming.toLocalName(arg.getName()) : localName(arg.tvar)
-			];
+			var parameters = [for (arg in field.args) methodArgParameter(arg)];
 			var body = [
-				for (line in renderStatements(compileRubyBlockBody(field.expr)))
+				for (line in renderStatements(RubyDefaultArguments.nilGuards(parameters).concat(compileRubyBlockBody(field.expr))))
 					normalizeRailsScopeBody(line, classType)
 			];
-			if (RubyASTPrinter.isInlineBlockBody(body)) {
-				var prefix = args.length == 0 ? " " : "(" + args.join(", ") + ") ";
-				return "->" + prefix + "{ " + body[0] + " }";
-			}
-			var lines = [args.length == 0 ? "lambda do" : "lambda do |" + args.join(", ") + "|"];
-			appendIndentedLines(lines, body, 1);
-			lines.push("end");
-			return lines.join("\n");
+			// Not `lambda do`: in `scope :name, lambda do ... end` Ruby gives the block to `scope`.
+			return RubyASTPrinter.printBlockText([for (parameter in parameters) RubyASTPrinter.printMethodParameter(parameter)], body, true);
 		});
 	}
 
@@ -1963,10 +1954,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		for (field in funcFields) {
 			if (hasMeta(field.field.meta, ":railsScope")) {
-				body.push(compileRailsModelScope(field, classType));
+				body = body.concat(compileRailsModelScope(field, classType).split("\n"));
 			}
 			if (hasMeta(field.field.meta, ":railsDefaultScope")) {
-				body.push(compileRailsModelDefaultScope(field, classType));
+				body = body.concat(compileRailsModelDefaultScope(field, classType).split("\n"));
 			}
 		}
 		for (field in varFields) {
@@ -2383,7 +2374,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCall(callee, params):
 				compileFunctionValueCall(callee, params);
 			case TField(_, FEnum(enumRef, field)):
-				RubyReferenceLowering.enumConstructor(enumRubyConstantPath(enumRef.get()), field);
+				RubyReferenceLowering.enumConstructor(enumRubyConstantPath(enumRef.get()), enumRef.get(), field);
 			case TField(_, _) if (reflaxe.ruby.rails.RailsModelRefValuePolicy.reject(expr)):
 				RubyNil;
 			case TField(_, FStatic(classRef, fieldRef)):
@@ -5084,7 +5075,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileRubyBlockNode(expr:TypedExpr):RubyBlock {
 		return switch (expr.expr) {
 			case TFunction(fn):
-				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v], args -> {args: args, body: compileRubyBlockBody(fn.expr)});
+				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v],
+					args -> {args: args, body: RubyDefaultArguments.blockGuards(fn, args, compileExpr).concat(compileRubyBlockBody(fn.expr))});
 			case _:
 				// Call-site classification only routes inline TFunction expressions here.
 				// Keep this diagnostic local so a future caller cannot silently turn an
