@@ -34,7 +34,7 @@ typedef ChatMessageLocals = {
 @:railsTemplateAst("render")
 class ChatMessageView {
 	public static function render(locals:ChatMessageLocals):HtmlNode {
-		return <li class=${TodoHooks.chatMessageClass} data-railshx-chat-message-key=${locals.message.id}>
+		return <li class=${TodoHooks.chatMessageClass}>
 			<span class="avatar">#</span>
 			<div>
 				<strong>${locals.message.user.name}</strong>

@@ -8,6 +8,18 @@ class TodoHaxeTest < ActiveSupport::TestCase
     Todo.create(title: "hide completed work", notes: "done", is_completed: true, user_id: user.id)
     assert_equal(["ship haxe tests"], Todo.incomplete().pluck(:title))
   end
+  test "openFor lists the open todos of one user, urgent work first" do
+    user = self.create_user("haxe owner", "haxe-open-owner@example.test", "admin")
+    other = self.create_user("haxe other", "haxe-open-other@example.test", "member")
+    first = Todo.create(title: "b later", user_id: user.id)
+    Todo.create(title: "a later", user_id: user.id)
+    Todo.create(title: "soon", priority: "high", user_id: user.id)
+    Todo.create(title: "now", priority: "urgent", user_id: user.id)
+    Todo.create(title: "finished", priority: "urgent", is_completed: true, user_id: user.id)
+    Todo.create(title: "someone else", priority: "urgent", user_id: other.id)
+    assert_equal("normal", first.priority)
+    assert_equal(["now", "soon", "a later", "b later"], Todo.open_for(user.id).pluck(:title))
+  end
   private
   def create_user(name, email, role)
     return User.create(name: name, email: email, role: role, password: "password123", password_confirmation: "password123")

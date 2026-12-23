@@ -3452,6 +3452,11 @@ function expectForwardingConstructorAccepted() {
     "\t\t\ttitle = \"untitled\";",
     "\t\t}",
     "\t}",
+    "",
+    "\t@:railsCallback(\"after_create_commit\") function created():Void {}",
+    "\t@:railsCallback(\"after_update_commit\") function updated():Void {}",
+    "\t@:railsCallback(\"after_destroy_commit\") function removed():Void {}",
+    "\t@:railsCallback(\"after_save_commit\") function stored():Void {}",
     "}",
     "",
   ].join("\n"));
@@ -3485,6 +3490,13 @@ function expectForwardingConstructorAccepted() {
     process.stdout.write(draft);
     console.error("A forwarding model constructor must emit no initialize, and after_initialize must register its callback.");
     process.exit(1);
+  }
+  for (const line of ["after_create_commit :created", "after_update_commit :updated", "after_destroy_commit :removed", "after_save_commit :stored"]) {
+    if (!draft.includes(`  ${line}\n`)) {
+      process.stdout.write(draft);
+      console.error(`A commit callback must emit the Rails macro: ${line}`);
+      process.exit(1);
+    }
   }
   const tier = readFileSync(join(rubyOutputDir, "app", "models", "tier.rb"), "utf8");
   if (!tier.includes("  # constructor body is not emitted; this method only passes the arguments to ActiveRecord.\n  def initialize(*args, **kwargs)\n")) {

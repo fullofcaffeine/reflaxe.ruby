@@ -261,7 +261,8 @@ test('lets admins create, update, and remove users through typed RailsHx CRUD', 
   const card = frame.locator('.user-management-card').filter({ hasText: email })
   await expect(card).toBeVisible({ timeout: 20_000 })
   await expectServerFlashToast(page, 'User saved')
-  await card.locator('select[name="user[role]"]').selectOption('admin')
+  // The label finds its select only when the form namespace is in both ids.
+  await card.getByLabel('Role').selectOption('admin')
   await card.getByRole('button', { name: 'Save user' }).click()
 
   const updatedCard = frame.locator('.user-management-card').filter({ hasText: email })
@@ -312,11 +313,12 @@ test('handles importmap-backed Rails form flows', async ({ page }) => {
   const notes = 'Created through the RailsHx browser sentinel.'
 
   await page.getByLabel('What should ship next?').fill(title)
+  await page.getByLabel('How urgent is it?').selectOption('urgent')
   await page.getByLabel('Why does it matter?').fill(notes)
   await page.getByRole('button', { name: 'Add task' }).click()
 
   await expect(page.locator(hooks.selectors.items).filter({ hasText: title }).first()).toBeVisible({ timeout: 20_000 })
-  await expect(page.locator(hooks.selectors.items).filter({ hasText: notes }).first()).toBeVisible()
+  await expect(page.locator(hooks.selectors.items).filter({ hasText: notes }).first()).toContainText('Urgent')
   await expect.poll(async () => page.locator(hooks.selectors.listItems).count()).toBeGreaterThanOrEqual(beforeCount)
   await page.waitForLoadState('networkidle')
 

@@ -17,6 +17,10 @@ class User < ApplicationRecord
   validates :name, presence: true, length: {minimum: 2}
   validates :name, exclusion: {within: ["admin", "root", "system"]}
   validates :email, presence: true, uniqueness: true, format: {with: /\A[^@]+@[^@]+\z/}
+  after_create_commit :send_welcome_email
+  def send_welcome_email()
+    SendWelcomeEmailJob.perform_later(self)
+  end
   def role_label()
     return begin
       g = self.role

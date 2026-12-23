@@ -28,6 +28,7 @@ end
 
 Todo.find_or_create_by!(title: "Ship typed Rails templates", user: owner) do |todo|
   todo.notes = "HHX stays typed in Haxe; ERB is generated for Rails."
+  todo.priority = "high"
   todo.is_completed = false
 end
 

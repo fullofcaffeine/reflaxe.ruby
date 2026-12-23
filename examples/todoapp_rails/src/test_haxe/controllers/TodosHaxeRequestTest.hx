@@ -3,6 +3,7 @@ package test_haxe.controllers;
 import app.auth.UserAuth;
 import devisehx.test.IntegrationHelpers;
 import models.ChatMessage;
+import models.Priority;
 import models.Role;
 import models.Todo;
 import models.User;
@@ -67,13 +68,16 @@ class TodosHaxeRequestTest extends RequestTestCase {
 				post(Routes.todosPath(), {
 					params: RequestParams.model(Todo.railsParamKey, {
 						title: "from haxe request",
+						priority: Priority.Urgent,
 						notes: "typed request params"
 					})
 				});
 			});
 
 			assertRedirectedTo(Routes.todosPath());
-			equal(["from haxe request"], Todo.where({userId: user.id}).pluck(Todo.f.title));
+			equal(["from haxe request"], Todo.where({userId: user.id, priority: Urgent}).pluck(Todo.f.title));
+			get(Routes.todosPath());
+			includes(responseBody(), '<span class="priority-pill is-urgent">Urgent</span>');
 			IntegrationHelpers.signOut(UserAuth.scope);
 		});
 
@@ -89,6 +93,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 				post(Routes.todosPath(), {
 					params: RequestParams.model(Todo.railsParamKey, {
 						title: "   ",
+						priority: Priority.High,
 						notes: "kept after the failed save"
 					})
 				});
@@ -98,6 +103,7 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			includes(responseBody(), "field-error");
 			includes(responseBody(), "can&#39;t be blank");
 			includes(responseBody(), "kept after the failed save");
+			includes(responseBody(), '<option selected="selected" value="high">High</option>');
 			IntegrationHelpers.signOut(UserAuth.scope);
 		});
 

@@ -33,7 +33,7 @@ typedef ChatPanelLocals = {
 @:railsDomTargets(TodoHooks.chatListId)
 class ChatPanelView {
 	public static function render(locals:ChatPanelLocals):HtmlNode {
-		return <section id=${TodoHooks.chatPanelId} class="card chat-panel" data-railshx-chat aria-label="RailsHx typed chatroom">
+		return <section id=${TodoHooks.chatPanelId} class="card chat-panel" aria-label="RailsHx typed chatroom">
 			<div class="chat-panel-header">
 				<div class="chat-panel-kicker">
 					<span class="eyebrow">Typed Turbo room</span>
@@ -57,7 +57,7 @@ class ChatPanelView {
 				<div class="empty-state">No room notes yet. The standup is suspiciously quiet.</div>
 			</if>
 
-			<form_with url=${Routes.chatMessagesPath()} scope=${ChatMessage.railsParamKey} local class=${TodoHooks.chatFormClass} data-railshx-chat-form>
+			<form_with url=${Routes.chatMessagesPath()} scope=${ChatMessage.railsParamKey} local class=${TodoHooks.chatFormClass}>
 				<div>
 					<field_label name=${ChatMessage.f.body}>Add a typed room note</field_label>
 					<text_area name=${ChatMessage.f.body} placeholder="Share what changed, what blocked, or what shipped" rows=${3} required />

@@ -28,6 +28,9 @@ class RailsTestAssertionLowering {
 		if (owner == "rails.test.ActionCableAssert") {
 			return compileActionCable(name, params, adapter, renderers);
 		}
+		if (owner == "rails.test.ActiveJobAssert") {
+			return compileActiveJob(name, params, adapter, renderers);
+		}
 		if (owner != "rails.test.Assert") {
 			return null;
 		}
@@ -70,6 +73,25 @@ class RailsTestAssertionLowering {
 				Context.error("rails.test.ActionCableAssert.assertBroadcasts currently supports only the rails.minitest adapter; RailsHx has no verified RSpec ActionCable matcher contract yet.",
 					params[0].pos);
 				RubyNil;
+		}
+	}
+
+	static function compileActiveJob(name:String, params:Array<TypedExpr>, adapter:RailsTestAdapter, renderers:RailsTestAssertionRenderers):Null<RubyExpr> {
+		if (adapter != RailsMinitest) {
+			Context.error("rails.test.ActiveJobAssert."
+				+ name
+				+ " currently supports only the rails.minitest adapter; RailsHx has no verified RSpec ActiveJob contract yet.",
+				params[0].pos);
+			return RubyNil;
+		}
+		return switch (name) {
+			case "assertEnqueuedJobs" if (params.length == 3):
+				RubyRawExpr("assert_enqueued_jobs(" + renderers.printInlineExpr(params[0]) + ", only: " + renderers.printInlineExpr(params[1]) + ") "
+					+ renderers.renderRubyBlock(params[2]));
+			case "performEnqueuedJobs" if (params.length == 1):
+				RubyRawExpr("perform_enqueued_jobs " + renderers.renderRubyBlock(params[0]));
+			case _:
+				null;
 		}
 	}
 

@@ -572,6 +572,8 @@ for (const file of [
   "app/controllers/sessions_controller.rb",
   "app/controllers/todos_controller.rb",
   "app/controllers/users_controller.rb",
+  "app/jobs/send_welcome_email_job.rb",
+  "app/mailers/user_mailer.rb",
   "app/models/todo.rb",
   "app/models/user.rb",
   "app/models/chat_message.rb",
@@ -586,6 +588,8 @@ for (const file of [
   "app/views/todos/_summary.html.erb",
   "app/views/todos/_typed_form.html.erb",
 	"app/views/devise/sessions/new.html.erb",
+  "app/views/user_mailer/welcome.html.erb",
+  "app/views/user_mailer/welcome.text.erb",
 	"app/views/layouts/application.html.erb",
 	"config/routes.rb",
 	"db/migrate/20260101000000_create_todos.rb",
@@ -597,6 +601,9 @@ for (const file of [
   "test/generated/models/todo_haxe_test.rb",
   "test/generated/models/user_haxe_test.rb",
   "test/generated/controllers/todos_haxe_request_test.rb",
+  "test/generated/controllers/users_haxe_request_test.rb",
+  "test/generated/mailers/welcome_mail_haxe_test.rb",
+  "test/mailers/previews/user_mailer_preview.rb",
 ]) {
   const fullPath = join(outputDir, file);
   if (!existsSync(fullPath)) {
@@ -634,8 +641,10 @@ for (const expected of [
   "validates :user_id, numericality: {only_integer: true, greater_than: 0}",
   "before_validation :normalize_title",
   "def normalize_title()",
-  "# haxe column priority: Int",
-  "validates :priority, numericality: {only_integer: true, greater_than_or_equal_to: 0}",
+  "# haxe column priority: Priority",
+  // The database keeps the integer column; the names come from `Priority`.
+  "enum :priority, {normal: 0, high: 1, urgent: 2}, validate: true",
+  "def priority_label()",
   "scope :incomplete, -> { where(is_completed: false) }",
   "def self.open_for(user_id)",
   "Todo.incomplete().where(user_id: user_id).order(priority: :desc).order(title: :asc).limit(10)",
@@ -664,6 +673,8 @@ for (const expected of [
   // comparisons lower to the plain Rails enum name.
   'enum :role, {member: "member", admin: "admin", maintainer: "maintainer", guest: "guest"}, validate: true',
   'return (self.role == "admin")',
+  "after_create_commit :send_welcome_email",
+  "SendWelcomeEmailJob.perform_later(self)",
   'require_relative "../lib/railshx/runtime/hxruby/core"',
   "def role_label()",
   "def initials()",
@@ -671,6 +682,25 @@ for (const expected of [
 ]) {
   if (!userRuby.includes(expected)) {
     console.error(`todoapp_rails user model output missing expected line: ${expected}`);
+    process.exit(1);
+  }
+}
+
+// The welcome mail (haxe_ruby-5ef1.24): model callback, job, mailer. The Rails
+// lanes run it; this pins the plain Rails shape.
+const welcomeJobRuby = readFileSync(join(outputDir, "app", "jobs", "send_welcome_email_job.rb"), "utf8");
+const userMailerRuby = readFileSync(join(outputDir, "app", "mailers", "user_mailer.rb"), "utf8");
+for (const [ruby, expected] of [
+  [welcomeJobRuby, "class SendWelcomeEmailJob < ActiveJob::Base"],
+  [welcomeJobRuby, "queue_as :mailers"],
+  [welcomeJobRuby, "discard_on ActiveJob::DeserializationError"],
+  [welcomeJobRuby, "UserMailer.with(user: user).welcome().deliver_now()"],
+  [userMailerRuby, "class UserMailer < ActionMailer::Base"],
+  [userMailerRuby, 'default from: "railshx@example.test"'],
+  [userMailerRuby, 'self.mail(to: user.email, subject: "Welcome to RailsHx Todo") do |format|'],
+]) {
+  if (!ruby.includes(expected)) {
+    console.error(`todoapp_rails welcome mail output missing expected line: ${expected}`);
     process.exit(1);
   }
 }
@@ -740,7 +770,7 @@ for (const expected of [
   'assert_includes(response.body, "Haxe Request User")',
   "assert_no_difference(-> { Todo.count() }) do",
   "assert_difference(-> { Todo.count() }, 1) { post(self.todos_path(), params:",
-  'post(self.todos_path(), params: {"todo" => {title: "from haxe request", notes: "typed request params"}})',
+  'post(self.todos_path(), params: {"todo" => {title: "from haxe request", priority: "urgent", notes: "typed request params"}})',
   "assert_redirected_to(self.todos_path())",
   'assert_equal(["from haxe request"], Todo.where(user_id:',
   'assert_equal("Completed todos: haxe completed route", response.body)',
@@ -874,7 +904,7 @@ for (const expected of [
   /self\.render_board\(current_user\(\), Todo\.new\(\), "ok"\)/,
   // A failed create re-renders the same board with 422 and the rejected record.
   /if \(!todo(?:__hx\d+)?\.save\(\)\)\n\s+self\.render_board\(user(?:__hx\d+)?, todo(?:__hx\d+)?, "unprocessable_entity"\)\n\s+return/,
-  /attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[:title, :notes\]\)/,
+  /attrs(?:__hx\d+)? = self\.params\(\)\.require\("todo"\)\.permit\(\[:title, :priority, :notes\]\)/,
   /attrs(?:__hx\d+)? = attrs(?:__hx\d+)?\.merge\(user_id: user(?:__hx\d+)?\.id\)/,
   // `Todo.build(attrs)` with non-literal attributes must emit `Todo.new`, not
   // `Todo.build`, which is not an ActiveRecord class method.
@@ -1218,7 +1248,6 @@ for (const expected of [
   'public static inline var sessionAttr:DataAttr = "data-railshx-session";',
   "public static inline function classSelector",
   "public static inline function idSelector",
-  "public static inline function attrEqualsSelector",
 ]) {
   if (!hooksSource.includes(expected)) {
     console.error(`todoapp_rails hook source missing expected typed hook content: ${expected}`);
@@ -1365,7 +1394,7 @@ for (const expected of [
   "<% messages.each do |message| %>",
   '<%= render partial: "todos/chat_message", locals: {message: message} %>',
   "<% if messages.length == 0 %>",
-  '<%= form_with url: chat_messages_path(), scope: :chat_message, local: true, class: "chat-form", data: {railshx_chat_form: true} do |form| %>',
+  '<%= form_with url: chat_messages_path(), scope: :chat_message, local: true, class: "chat-form" do |form| %>',
   '<%= form.label :body, "Add a typed room note" %>',
   '<%= form.text_area :body, placeholder: "Share what changed, what blocked, or what shipped", rows: 3, required: true %>',
   '<%= form.submit "Post note", type: "submit" %>',
@@ -1382,7 +1411,7 @@ if (typedChatPanel.includes("hidden_field :user_id")) {
 
 const typedChatMessage = readFileSync(join(outputDir, "app", "views", "todos", "_chat_message.html.erb"), "utf8");
 for (const expected of [
-  '<li class="chat-message" data-railshx-chat-message-key="<%= message.id %>">',
+  '<li class="chat-message">',
   "<strong><%= message.user.name %></strong>",
   "<p><%= message.body %></p>",
 ]) {
@@ -1516,6 +1545,8 @@ for (const expected of [
   "<% todos.each do |todo| %>",
   '<li class="todo-item">',
   "<%= todo.title %>",
+  '<% if todo.priority != "normal" %>',
+  "<%= todo.priority_label() %>",
   "<%= todo.notes %>",
   "<% else %>",
   "No open tasks. Serene, but suspicious.",
@@ -1533,6 +1564,7 @@ for (const expected of [
   '<%= form.label :title, "What should ship next?" %>',
   '<%= form.text_field :title, placeholder: "Write the HHX form DSL", required: true %>',
   '<% (form.object.respond_to?(:errors) ? form.object.errors[:title] : []).each do |message| %><p class="field-error" aria-live="polite"><%= message %></p><% end %>',
+  '<%= form.select :priority, [["Normal", "normal"], ["High", "high"], ["Urgent", "urgent"]] %>',
   '<%= form.label :notes, "Why does it matter?" %>',
   '<%= form.text_area :notes, placeholder: "Add a short implementation note", rows: 3 %>',
   '<% (form.object.respond_to?(:errors) ? form.object.errors[:notes] : []).each do |message| %><p class="field-error"><%= message %></p><% end %>',
@@ -1592,16 +1624,18 @@ for (const expected of [
   "Typed users, ordinary Rails CRUD.",
   '<turbo-frame id="railshx-user-frame" class="user-management-frame">',
   '<%= link_to "Back to todo board", todos_path(), class: "typed-route-link", data: {turbo_frame: "_top"} %>',
-  '<%= form_with url: users_path(), scope: :user, local: true, class: "user-create-form", data: {turbo_frame: "_top"} do |form| %>',
+  '<%= form_with model: form_user, url: users_path(), scope: :user, local: true, class: "user-create-form", data: {turbo_frame: "_top"} do |form| %>',
   '<% if form_user.errors.any? %>',
   '<div class="error-summary" role="alert" aria-live="assertive">',
   '<% form_user.errors.full_messages.each do |message| %>',
-  '<%= form.email_field :email, value: form_user.email, placeholder: "ada@example.test", autocomplete: "email", required: true %>',
-  '<%= form.select :role, [["Member", "member"], ["Maintainer", "maintainer"], ["Admin", "admin"], ["Guest", "guest"]], {selected: form_user.role}, {required: true} %>',
+  '<%= form.email_field :email, placeholder: "ada@example.test", autocomplete: "email", required: true %>',
+  '<%= form.select :role, [["Member", "member"], ["Maintainer", "maintainer"], ["Admin", "admin"], ["Guest", "guest"]], {}, {required: true} %>',
   '<%= form.password_field :password, placeholder: "password123", minlength: "6", autocomplete: "new-password", required: true %>',
-  '<%= form_with url: user_path(user.id), scope: :user, method: "patch", local: true, class: "user-card-form", data: {turbo_frame: "_top"} do |form| %>',
-  '<%= form.email_field :email, id: "user_#{user.id}_email", value: user.email, autocomplete: "email", required: true %>',
-  '<%= form.select :role, [["Member", "member"], ["Maintainer", "maintainer"], ["Admin", "admin"], ["Guest", "guest"]], {selected: user.role}, {id: "user_#{user.id}_role", required: true} %>',
+  // A bound card: Rails reads the values and the PATCH method from the record,
+  // and `namespace` keeps the input ids of the cards apart.
+  '<%= form_with model: user, url: user_path(user.id), scope: :user, namespace: "user_#{user.id}", local: true, class: "user-card-form", data: {turbo_frame: "_top"} do |form| %>',
+  "<%= form.text_field :name, required: true %>",
+  '<%= form.email_field :email, autocomplete: "email", required: true %>',
   '<%= form_with url: user_path(user.id), scope: :user, method: "delete", local: true, class: "user-delete-form", data: {turbo_frame: "_top"} do |form| %>',
   '<%= form.submit "Remove user", type: "submit" %>',
   "<% users.each do |user| %>",

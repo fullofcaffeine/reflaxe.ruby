@@ -121,7 +121,8 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_includes @response.body, "Could not update user"
     assert_select ".user-card-form .error-summary", text: /Email has already been taken/
-    assert_select "#user_#{managed.id}_name[value='Renamed Member']"
+    # Each card has its own form `namespace`, so the ids are unique on the page.
+    assert_select "#user_#{managed.id}_user_name[value='Renamed Member']"
     assert_equal "member", managed.reload.name
   end
 
@@ -206,74 +207,6 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to "/"
     get "/todos"
     assert_redirected_to "/users/sign_in"
-  end
-
-  test "users page renders admin-only typed CRUD" do
-    user = create_user!(name: "owner", email: "owner-users@example.test", role: "admin")
-    managed = create_user!(name: "member", email: "member-users@example.test", role: "member")
-    sign_in user
-
-    get "/users"
-
-    assert_response :success
-    assert_includes @response.body, "Admin-only RailsHx user management"
-    assert_includes @response.body, "Typed users, ordinary Rails CRUD."
-    assert_includes @response.body, "owner-users@example.test"
-    assert_includes @response.body, "member-users@example.test"
-    assert_includes @response.body, "Create user"
-    assert_includes @response.body, "Save user"
-    assert_includes @response.body, "Remove user"
-    assert_includes @response.body, "Back to todo board"
-
-    assert_difference "User.count", 1 do
-      post "/users", params: { user: { name: "New Admin", email: "new-admin@example.test", role: "admin", password: USER_PASSWORD, password_confirmation: USER_PASSWORD } }
-    end
-    assert_redirected_to "/users"
-    follow_redirect!
-    assert_response :success
-    assert_includes @response.body, "app-flash"
-    assert_includes @response.body, "User saved"
-    assert_equal "admin", User.find_by(email: "new-admin@example.test").role
-
-    patch "/users/#{managed.id}", params: { user: { name: "Updated Member", email: "updated-member@example.test", role: "maintainer" } }
-    assert_redirected_to "/users"
-    follow_redirect!
-    assert_includes @response.body, "User updated"
-    managed.reload
-    assert_equal "Updated Member", managed.name
-    assert_equal "maintainer", managed.role
-
-    assert_difference "User.count", -1 do
-      delete "/users/#{managed.id}"
-    end
-    assert_redirected_to "/users"
-    follow_redirect!
-    assert_includes @response.body, "User removed"
-  end
-
-  test "users create re-renders validation feedback for duplicate emails and password mismatches" do
-    user = create_user!(name: "owner", email: "owner-user-errors@example.test", role: "admin")
-    create_user!(name: "member", email: "member-user-errors@example.test", role: "member")
-    sign_in user
-
-    assert_no_difference "User.count" do
-      post "/users", params: {
-        user: {
-          name: "Dupe",
-          email: "member-user-errors@example.test",
-          role: "member",
-          password: USER_PASSWORD,
-          password_confirmation: "different-password"
-        }
-      }
-    end
-
-    assert_response :unprocessable_entity
-    assert_includes @response.body, "app-flash"
-    assert_includes @response.body, "Could not save user"
-    assert_includes @response.body, "Review user details"
-    assert_match(/Email has already been taken|Password confirmation doesn&#39;t match|Password confirmation doesn&#x27;t match/, @response.body)
-    assert_includes @response.body, "member-user-errors@example.test"
   end
 
   test "users create rejects a role outside the Role enum" do

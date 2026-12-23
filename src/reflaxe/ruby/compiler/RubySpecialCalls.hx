@@ -463,7 +463,12 @@ class RubySpecialCalls {
 			call([Unindexed], m.actionCable),
 			call(fields(["param", "add", "addUnchecked"]), m.actionMailer),
 			staticCall([StaticOwner("String")], compileStringStaticCall),
-			staticCall([StaticOwner("rails.test.Assert"), StaticOwner("rails.test.ActionCableAssert")], m.railsTestAssertion),
+			staticCall([
+				StaticOwner("rails.test.Assert"),
+				StaticOwner("rails.test.ActionCableAssert"),
+				StaticOwner("rails.test.ActiveJobAssert")
+			],
+				m.railsTestAssertion),
 			staticCall([StaticOwner("rails.test.Request")], m.railsTestRequest),
 			staticCall([StaticOwner("rails.test.RequestParams")], m.railsTestRequestParams),
 			{

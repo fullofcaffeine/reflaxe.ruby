@@ -10,7 +10,7 @@ class TodosController < ApplicationController
   end
   def create()
     user = current_user()
-    attrs = self.params().require("todo").permit([:title, :notes])
+    attrs = self.params().require("todo").permit([:title, :priority, :notes])
     attrs = attrs.merge(user_id: user.id)
     todo = Todo.new(attrs)
     if (!todo.save())

@@ -63,14 +63,6 @@ class TodoHooks {
 	public static inline function attrSelector(value:DataAttr):Selector {
 		return "[" + value + "]";
 	}
-
-	public static inline function attrEqualsSelector(value:DataAttr, expected:String):Selector {
-		return "[" + value + "=\"" + expected + "\"]";
-	}
-
-	public static inline function anchorHref(value:DomId):Href {
-		return "#" + value;
-	}
 }
 
 abstract CssClass(String) from String to String {}

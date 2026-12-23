@@ -1042,6 +1042,7 @@ h2 {
 }
 
 .todo-form input:not([type="checkbox"]),
+.todo-form select,
 .todo-form textarea {
 	box-sizing: border-box;
 	width: 100%;
@@ -1060,6 +1061,7 @@ h2 {
 }
 
 .todo-form input:focus,
+.todo-form select:focus,
 .todo-form textarea:focus {
 	border-color: rgba(255, 107, 53, 0.66);
 	box-shadow: 0 0 0 5px rgba(255, 107, 53, 0.12);
@@ -1067,7 +1069,10 @@ h2 {
 
 /* Rails wraps the label and input of an invalid field in
    `.field_with_errors`. `display: contents` keeps the form layout unchanged;
-   the `<field_errors>` message below the input carries the feedback. */
+   the `<field_errors>` message below the input carries the feedback. The
+   user forms show an error summary instead. */
+.user-create-form .field_with_errors,
+.user-card-form .field_with_errors,
 .todo-form .field_with_errors {
 	display: contents;
 }
@@ -1122,6 +1127,22 @@ h2 {
 	border-radius: 999px;
 	background: var(--ember);
 	box-shadow: 0 0 0 6px rgba(255, 107, 53, 0.14);
+}
+
+.priority-pill {
+	display: inline-block;
+	margin-left: 8px;
+	padding: 5px 9px;
+	border-radius: 999px;
+	color: var(--ink);
+	background: rgba(185, 244, 211, 0.6);
+	font: 900 0.68rem/1 "Avenir Next", "Trebuchet MS", sans-serif;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+}
+
+.priority-pill.is-urgent {
+	background: rgba(255, 107, 53, 0.26);
 }
 
 .todo-notes {

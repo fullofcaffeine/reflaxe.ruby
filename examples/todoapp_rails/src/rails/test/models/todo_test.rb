@@ -1,14 +1,6 @@
 require "test_helper"
 
 class TodoTest < ActiveSupport::TestCase
-  test "incomplete returns incomplete todos" do
-    user = create_user!(name: "owner", email: "owner@example.test", role: "admin")
-    Todo.create!(title: "ship ruby", is_completed: false, user: user)
-    Todo.create!(title: "done", is_completed: true, user: user)
-
-    assert_equal ["ship ruby"], Todo.incomplete.map(&:title)
-  end
-
   test "validates required title" do
     user = create_user!(name: "owner", email: "owner-title@example.test", role: "admin")
     todo = Todo.new(user: user, notes: "missing title", is_completed: false)
@@ -17,26 +9,18 @@ class TodoTest < ActiveSupport::TestCase
     assert_includes todo.errors[:title], "can't be blank"
   end
 
-  test "priority defaults to zero and rejects negative values" do
+  # `Todo.priority` is a Haxe `Priority` over an integer column. Typed Haxe code
+  # cannot send an unknown name, so this test posts one from Ruby.
+  test "priority is a Rails enum over the integer column" do
     user = create_user!(name: "owner", email: "owner-priority@example.test", role: "admin")
 
-    assert_equal 0, Todo.create!(title: "default priority", user: user).priority
+    assert_equal({ "normal" => 0, "high" => 1, "urgent" => 2 }, Todo.priorities)
+    todo = Todo.create!(title: "urgent work", priority: "urgent", user: user)
+    assert_equal 2, Todo.connection.select_value("SELECT priority FROM todos WHERE id = #{todo.id}")
 
-    todo = Todo.new(title: "negative priority", user: user, priority: -1)
+    todo.priority = "someday"
     assert_not todo.valid?
-    assert_includes todo.errors[:priority], "must be greater than or equal to 0"
-  end
-
-  test "open_for lists one user's open todos by priority, then title" do
-    user = create_user!(name: "owner", email: "owner-open@example.test", role: "admin")
-    other_user = create_user!(name: "other", email: "other-open@example.test", role: "member")
-    Todo.create!(title: "b later", user: user)
-    Todo.create!(title: "a later", user: user)
-    Todo.create!(title: "urgent", priority: 5, user: user)
-    Todo.create!(title: "finished", priority: 9, is_completed: true, user: user)
-    Todo.create!(title: "someone else", priority: 9, user: other_user)
-
-    assert_equal ["urgent", "a later", "b later"], Todo.open_for(user.id).map(&:title)
+    assert_includes todo.errors[:priority], "is not included in the list"
   end
 
   test "belongs to a user and user has many todos" do

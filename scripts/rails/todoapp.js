@@ -346,15 +346,19 @@ function materializeRailsApp() {
     join(appDir, "app", "haxe_gen"),
     join(appDir, "app", "lib", "railshx"),
     join(appDir, "app", "controllers"),
+    join(appDir, "app", "jobs"),
+    join(appDir, "app", "mailers"),
     join(appDir, "app", "models"),
     join(appDir, "app", "assets", "stylesheets"),
     join(appDir, "app", "javascript"),
     join(appDir, "app", "views", "todos"),
+    join(appDir, "app", "views", "user_mailer"),
     join(appDir, "app", "views", "users"),
     join(appDir, "app", "views", "controllers"),
     join(appDir, "app", "views", "controllers", "todos"),
     join(appDir, "app", "views", "controllers", "users"),
     join(appDir, "config", "initializers", "hxruby_autoload.rb"),
+    join(appDir, "config", "initializers", "railshx_haxe_std.rb"),
     join(appDir, "public", "assets"),
     join(appDir, "test", "generated"),
   ]) {
@@ -414,6 +418,8 @@ require "active_record/railtie"
 require "action_dispatch/railtie"
 require "action_controller/railtie"
 require "action_view/railtie"
+require "active_job/railtie"
+require "action_mailer/railtie"
 require "action_cable/engine"
 require "propshaft"
 require "importmap-rails"
@@ -488,6 +494,18 @@ production:
   adapter: async
 `);
 
+  // `:file` writes each mail to tmp/mails, so the sample needs no mail server.
+  writeFile("config/environments/development.rb", `Rails.application.configure do
+  config.action_mailer.delivery_method = :file
+end
+`);
+
+  writeFile("config/environments/test.rb", `Rails.application.configure do
+  config.active_job.queue_adapter = :test
+  config.action_mailer.delivery_method = :test
+end
+`);
+
   writeFile("config/environments/production.rb", `Rails.application.configure do
   config.eager_load = true
   config.consider_all_requests_local = false
@@ -543,6 +561,7 @@ end
 
 Todo.find_or_create_by!(title: "Ship typed Rails templates", user: owner) do |todo|
   todo.notes = "HHX stays typed in Haxe; ERB is generated for Rails."
+  todo.priority = "high"
   todo.is_completed = false
 end
 
@@ -935,10 +954,14 @@ function buildReleaseArchive() {
 function assertReleaseArchive() {
   const list = run("tar", ["-tzf", releaseArchive]).stdout.split("\n").filter(Boolean);
   for (const expected of [
+    "./app/jobs/send_welcome_email_job.rb",
+    "./app/mailers/user_mailer.rb",
     "./app/models/todo.rb",
     "./app/controllers/application_controller.rb",
     "./app/controllers/todos_controller.rb",
     "./app/views/todos/index.html.erb",
+    "./app/views/user_mailer/welcome.html.erb",
+    "./app/views/user_mailer/welcome.text.erb",
     "./app/views/layouts/application.html.erb",
     "./app/javascript/railshx/todo_client.js",
     "./app/javascript/railshx/client/TodoClient.js",

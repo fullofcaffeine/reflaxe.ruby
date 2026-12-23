@@ -18,6 +18,8 @@ const { expectUserCodeErrors, userCodeModels, wrongColumn } = require("./lib/use
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_mailer");
+const generatedMinitestMailerDir = join(root, "test", ".generated", "action_mailer_generator_minitest");
+const generatedMinitestMailerOutputDir = join(root, "test", ".generated", "action_mailer_generator_minitest_out");
 const generatedMailerDir = join(root, "test", ".generated", "action_mailer_generator_rspec");
 const runtimeAppDir = join(root, "test", ".generated", "action_mailer_runtime");
 const invalidSourceDir = join(root, "test", ".generated", "action_mailer_invalid_src");
@@ -46,6 +48,8 @@ function run(command, args, options = {}) {
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(generatedMailerDir, { force: true, recursive: true });
+rmSync(generatedMinitestMailerDir, { force: true, recursive: true });
+rmSync(generatedMinitestMailerOutputDir, { force: true, recursive: true });
 rmSync(runtimeAppDir, { force: true, recursive: true });
 rmSync(invalidSourceDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
@@ -74,7 +78,10 @@ assertGeneratedMailerFile("test_haxe/mailers/UserMailerHaxeSpec.hx", [
   '@:railsTest("mailers/user_mailer_haxe_spec")',
   "class UserMailerHaxeSpec extends ModelTestCase",
   "var mail = UserMailer.withParams({",
-  "notNil(mail);",
+  'equal("Welcome from typed RailsHx", mail.subject());',
+  'equal(["reader@example.test"], mail.to());',
+  "var html = mail.htmlPart().body().decoded();",
+  "var text = mail.textPart().body().decoded();",
 ]);
 const generatedMailerTest = readFileSync(join(generatedMailerDir, "test_haxe", "mailers", "UserMailerHaxeSpec.hx"), "utf8");
 if (generatedMailerTest.includes("Dynamic")) {
@@ -314,6 +321,7 @@ stage("mailer constructor rules", () => expectArtifactConstructorRules("mailer",
 stage("private state fixture", () => compilePrivateStateFixture(privateStateOutputDir, "action-mailer"));
 // A public mailer variable keeps its public accessor and warns (RHX2033).
 stage("public mailer variable rule", () => expectPublicWriterRule("mailer", { workRoot: invalidOutputDir, label: "action-mailer" }));
+stage("generated mailer compile", compileGeneratedMailer);
 stage("runtime materialization", materializeRuntimeRailsApp);
 stage("runtime ruby syntax", () => syntaxCheck([
   "app/mailers/user_mailer.rb",
@@ -350,6 +358,58 @@ const railsTests = stage("runtime mailer tests", () => run("bundle", ["exec", "r
   env: { ...process.env, RAILS_ENV: "test" },
 }));
 requireRailsRanTests({ label: "action-mailer", appDir: runtimeAppDir, output: `${railsTests.stdout}${railsTests.stderr}` });
+stage("generated mailer test needs its templates", checkGeneratedMailerTestNeedsTemplates);
+
+// Compiles the mailer, the views and the test that `hxruby:mailer` writes. The
+// runtime app then runs that test as the user of the generator would.
+function compileGeneratedMailer() {
+  run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "mailer.rb"), "AccountMailer", "welcome", "--output", generatedMinitestMailerDir]);
+  const main = "GeneratedMailerMain";
+  writeFileSync(join(generatedMinitestMailerDir, `${main}.hx`), [
+    "@:rubyNoEmit",
+    `class ${main} {`,
+    "\tstatic function main():Void {",
+    "\t\tvar test:Class<test_haxe.mailers.AccountMailerHaxeTest> = null;",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  run("haxe", [
+    "-D", `ruby_output=${generatedMinitestMailerOutputDir}`,
+    "-D", "reflaxe_runtime",
+    "-D", "reflaxe_ruby_rails",
+    "-cp", join(root, "src"),
+    "-cp", generatedMinitestMailerDir,
+    "-cp", join(generatedMinitestMailerDir, "src_haxe"),
+    "-cp", reflaxeSrc,
+    "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro", "reflaxe.ruby.CompilerInit.Start()",
+    "-main", main,
+  ]);
+}
+
+// Rails builds a mail lazily. The generated test once checked only that the
+// lazy object exists, so it passed with no template at all. Each missing
+// template must now fail it.
+function checkGeneratedMailerTestNeedsTemplates() {
+  for (const format of ["html", "text"]) {
+    const template = join(runtimeAppDir, "app", "views", "mailers", "account_mailer", `welcome.${format}.erb`);
+    const source = readFileSync(template, "utf8");
+    rmSync(template);
+    const result = run("bundle", ["exec", "rails", "test", "test/generated/mailers/account_mailer_haxe_test.rb"], {
+      cwd: runtimeAppDir,
+      allowFailure: true,
+      env: { ...process.env, RAILS_ENV: "test" },
+    });
+    writeFileSync(template, source);
+    const output = result.stdout + result.stderr;
+    if (result.status === 0 || !output.includes("Missing template mailers/account_mailer/welcome")) {
+      process.stderr.write(output);
+      console.error(`The generated mailer test should fail when its ${format} template is missing.`);
+      process.exit(1);
+    }
+  }
+}
 
 function compileActionMailer(targetDir, options = {}) {
   const args = [
@@ -841,6 +901,8 @@ function materializeRuntimeRailsApp() {
   copyTree(join(outputDir, "app"), join(runtimeAppDir, "app"));
   copyTree(join(outputDir, "test", "mailers", "previews"), join(runtimeAppDir, "test", "mailers", "previews"));
   copyPrivateStateArtifacts("mailer", privateStateOutputDir, runtimeAppDir);
+  copyTree(join(generatedMinitestMailerOutputDir, "app"), join(runtimeAppDir, "app"));
+  copyTree(join(generatedMinitestMailerOutputDir, "test", "generated"), join(runtimeAppDir, "test", "generated"));
 
   // `bundle exec rails ...` finds the app through bin/rails. Without it the
   // command prints the `rails new` usage text, exits with 0, and does nothing.

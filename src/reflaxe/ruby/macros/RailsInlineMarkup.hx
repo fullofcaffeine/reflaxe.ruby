@@ -1029,16 +1029,15 @@ private class RailsMarkupParser {
 				macro @:pos(pos) rails.action_view.HtmlNode.DoctypeHtml;
 			case "form_with":
 				var url = requireAttrValue(attrs, "url", pos);
-				var scope = requireAttrValue(attrs, "scope", pos);
 				var helperAttrs = attrsExcept(attrs, ["url", "scope", "model"]);
-				// `model=${record}` binds the form to a record. The typed
-				// `FormWithModel` constructor then requires `scope` to be the
-				// `ModelKey` of that record's model.
 				var model = attrValue(attrs, "model");
 				if (model != null) {
-					macro @:pos(pos) rails.action_view.HtmlNode.FormWithModel($model, $url, $scope, ${mkArray(helperAttrs.map(mkAttr), pos)},
-						${mkArray(children, pos)});
+					// `model=${record}` binds the form to a record. The typed
+					// constructor requires the `ModelKey` of that record's model.
+					macro @:pos(pos) rails.action_view.HtmlNode.FormWithModel($model, $url, ${recordScope(model, attrValue(attrs, "scope"), pos)},
+						${mkArray(helperAttrs.map(mkAttr), pos)}, ${mkArray(children, pos)});
 				} else {
+					var scope = requireAttrValue(attrs, "scope", pos);
 					macro @:pos(pos) rails.action_view.HtmlNode.FormWith($url, $scope, ${mkArray(helperAttrs.map(mkAttr), pos)}, ${mkArray(children, pos)});
 				}
 			case "hidden_field":
@@ -1728,6 +1727,21 @@ private class RailsMarkupParser {
 			skip.set(name, true);
 		}
 		return [for (attr in attrs) if (!skip.exists(attr.name)) attr];
+	}
+
+	/**
+		The scope argument of a record-bound form. Only the typer knows the model
+		of the record, so `FormScopeMacro` derives a missing scope, or checks the
+		one that the author wrote. An editor request gets the written scope as it
+		is: the cursor can be in it.
+	**/
+	function recordScope(model:Expr, scope:Null<Expr>, pos:Position):Expr {
+		if (scope != null && cursor != -1) {
+			return scope;
+		}
+		var call = scope == null ? macro @:pos(startOf(pos)) rails.macros.FormScopeMacro.ofRecord($model) : macro @:pos(startOf(pos))
+			rails.macros.FormScopeMacro.checked($model, $scope);
+		return placeCallee(call, startOf(pos));
 	}
 
 	function requireAttrValue(attrs:Array<RailsParsedAttr>, name:String, pos:Position):Expr {
