@@ -192,7 +192,8 @@
       ],
       "evidence": [
         { "kind": "compile", "command": "test:components", "lane": "full" },
-        { "kind": "compile", "command": "test:todoapp-rails", "lane": "full" },
+        { "kind": "compile", "command": "test:snapshots", "lane": "full" },
+        { "kind": "negative", "command": "test:negative", "lane": "full" },
         { "kind": "negative", "command": "test:components", "lane": "full" },
         { "kind": "negative", "command": "test:rails-view-roots", "lane": "full" },
         { "kind": "runtime", "command": "test:rails-integration", "lane": "rails-runtime" },
@@ -261,9 +262,9 @@
         "hxruby runtime"
       ],
       "evidence": [
-        { "kind": "compile", "command": "test:active-record-model", "lane": "full" },
+        { "kind": "compile", "command": "test:snapshots", "lane": "full" },
         { "kind": "compile", "command": "test:migration-generator", "lane": "full" },
-        { "kind": "negative", "command": "test:active-record-model", "lane": "full" },
+        { "kind": "negative", "command": "test:negative", "lane": "full" },
         { "kind": "negative", "command": "test:migration-generator", "lane": "full" },
         { "kind": "runtime", "command": "test:active-record-result-runtime", "lane": "rails-runtime" },
         { "kind": "runtime", "command": "test:rails-model-contracts", "lane": "rails-runtime" },
@@ -451,6 +452,7 @@
         "Chromium via Playwright"
       ],
       "evidence": [
+        { "kind": "compile", "command": "test:snapshots", "lane": "full" },
         { "kind": "compile", "command": "test:todoapp-rails", "lane": "full" },
         { "kind": "negative", "command": "test:strict-boundaries", "lane": "full" },
         { "kind": "runtime", "command": "test:rails-integration", "lane": "rails-runtime" },

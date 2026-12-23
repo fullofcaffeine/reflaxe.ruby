@@ -1,0 +1,21 @@
+compile fails
+Main.hx:6: characters 35-37 : Int should be String
+Main.hx:6: characters 35-37 : ... For function argument 'phrase'
+Main.hx:7: characters 42-44 : Int should be String
+Main.hx:7: characters 42-44 : ... For function argument 'phrase'
+Main.hx:8: characters 14-16 : Int should be String
+Main.hx:8: characters 14-16 : ... For function argument 'text'
+Main.hx:9: characters 17-19 : Int should be String
+Main.hx:9: characters 17-19 : ... For function argument 'style'
+Main.hx:10: characters 15-17 : Int should be String
+Main.hx:10: characters 15-17 : ... For function argument 'html'
+Main.hx:11: characters 16-18 : Int should be String
+Main.hx:11: characters 16-18 : ... For function argument 'html'
+Main.hx:12: characters 16-18 : Int should be String
+Main.hx:12: characters 16-18 : ... For function argument 'html'
+Main.hx:13: characters 18-20 : Int should be String
+Main.hx:13: characters 18-20 : ... For function argument 'content'
+Main.hx:14: characters 18-20 : Int should be Null<String>
+Main.hx:14: characters 18-20 : ... For function argument 'name'
+Main.hx:15: characters 16-18 : Int should be Null<String>
+Main.hx:15: characters 16-18 : ... For function argument 'name'

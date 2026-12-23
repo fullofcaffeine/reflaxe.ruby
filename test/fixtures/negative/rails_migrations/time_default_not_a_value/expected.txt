@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 115-137 : [RHX2036] @:railsMigration defaultValue "CURRENT_TIMESTAMP(6)" is not a time value. Rails does not run it as SQL: it would create the column without this default and report nothing. Write a value such as "10:20:30". For a database expression, set the default in an ExecuteSql operation, with the SQL of your database and its rollback.

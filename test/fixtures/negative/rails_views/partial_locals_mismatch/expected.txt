@@ -1,0 +1,3 @@
+compile fails
+Main.hx:11: characters 50-64 : Object requires field todos
+Main.hx:11: characters 50-64 : ... For function argument 'locals'

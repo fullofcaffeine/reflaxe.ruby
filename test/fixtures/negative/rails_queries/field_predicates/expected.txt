@@ -1,0 +1,26 @@
+compile fails
+Main.hx:7: characters 16-27 : error: models.User should be models.Todo
+Main.hx:7: characters 16-27 : ... have: rails.active_record.Field<models.User, ...>
+Main.hx:7: characters 16-27 : ... want: rails.active_record.Field<models.Todo, ...>
+Main.hx:8: characters 28-34 : String should be Int
+Main.hx:8: characters 28-34 : ... For function argument 'values'
+Main.hx:9: characters 16-24 : String should be rails.active_record.Field<models.Todo, Unknown<0>>
+Main.hx:9: characters 16-24 : ... For function argument 'field'
+Main.hx:10: characters 21-30 : error: models.User should be models.Todo
+Main.hx:10: characters 21-30 : ... have: rails.active_record.Field<models.User, ...>
+Main.hx:10: characters 21-30 : ... want: rails.active_record.Field<models.Todo, ...>
+Main.hx:11: characters 32-37 : String should be Int
+Main.hx:11: characters 32-37 : ... For function argument 'min'
+Main.hx:12: characters 21-25 : String should be rails.active_record.Field<models.Todo, Unknown<0>>
+Main.hx:12: characters 21-25 : ... For function argument 'field'
+Main.hx:13: characters 16-25 : error: models.User should be models.Todo
+Main.hx:13: characters 16-25 : ... have: rails.active_record.Field<models.User, ...>
+Main.hx:13: characters 16-25 : ... want: rails.active_record.Field<models.Todo, ...>
+Main.hx:14: characters 28-33 : String should be Int
+Main.hx:14: characters 28-33 : ... For function argument 'value'
+Main.hx:15: characters 16-20 : String should be rails.active_record.Field<models.Todo, Unknown<0>>
+Main.hx:15: characters 16-20 : ... For function argument 'field'
+Main.hx:16: characters 18-29 : rails.active_record.Field<models.User, String> should be rails.active_record.NullableField<models.Todo, Unknown<0>>
+Main.hx:16: characters 18-29 : ... For function argument 'field'
+Main.hx:17: characters 21-34 : rails.active_record.Field<models.Todo, String> should be rails.active_record.NullableField<models.Todo, Unknown<0>>
+Main.hx:17: characters 21-34 : ... For function argument 'field'

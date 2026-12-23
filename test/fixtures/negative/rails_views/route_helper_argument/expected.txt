@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 45-52 : Too many arguments

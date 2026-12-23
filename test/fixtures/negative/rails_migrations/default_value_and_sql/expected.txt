@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 82-93 : @:railsMigration MigrationColumn takes defaultValue or defaultSql, not both: a column has one default. Remove one of them.

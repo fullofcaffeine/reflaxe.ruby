@@ -1,0 +1,19 @@
+compile fails
+Main.hx:6: characters 35-37 : Arrays of mixed types are only allowed if the type is forced to Array<Dynamic>
+Main.hx:6: characters 35-37 : Int should be String
+Main.hx:6: characters 35-37 : ... For function argument 'tags'
+Main.hx:7: characters 26-28 : Arrays of mixed types are only allowed if the type is forced to Array<Dynamic>
+Main.hx:7: characters 26-28 : Int should be String
+Main.hx:7: characters 26-28 : ... For function argument 'items'
+Main.hx:8: characters 24-26 : Arrays of mixed types are only allowed if the type is forced to Array<Dynamic>
+Main.hx:8: characters 24-26 : Int should be String
+Main.hx:8: characters 24-26 : ... For function argument 'items'
+Main.hx:9: characters 23-25 : Arrays of mixed types are only allowed if the type is forced to Array<Dynamic>
+Main.hx:9: characters 23-25 : Int should be String
+Main.hx:9: characters 23-25 : ... For function argument 'tokens'
+Main.hx:10: characters 24-26 : Arrays of mixed types are only allowed if the type is forced to Array<Dynamic>
+Main.hx:10: characters 24-26 : Int should be String
+Main.hx:10: characters 24-26 : ... For function argument 'tokens'
+Main.hx:11: characters 19-21 : Arrays of mixed types are only allowed if the type is forced to Array<Dynamic>
+Main.hx:11: characters 19-21 : Int should be String
+Main.hx:11: characters 19-21 : ... For function argument 'values'

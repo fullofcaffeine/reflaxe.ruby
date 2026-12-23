@@ -433,6 +433,8 @@ should be centralized.
 RailsHx uses layered tests:
 
 ```bash
+npm run test:snapshots
+npm run test:negative
 npm run test:todoapp-rails
 node scripts/rails/todoapp.js test
 rake todoapp:playwright
@@ -441,7 +443,8 @@ rake todoapp:production
 
 Use each layer for the thing it proves:
 
-- Smoke/snapshot-style checks prove generated Ruby/ERB/JS shape.
+- Snapshots prove the generated Ruby and ERB. Negative cases prove the compile errors.
+  `test:todoapp-rails` checks the browser client and the exported hooks.
 - Rails tests prove Rails can consume generated routes, controllers, templates,
   models, params, Devise sessions, and migrations.
 - Playwright proves browser-visible UX, Turbo, importmap JS, and two-session

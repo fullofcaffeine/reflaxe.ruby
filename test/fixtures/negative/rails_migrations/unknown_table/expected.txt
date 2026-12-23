@@ -1,0 +1,2 @@
+compile fails
+Main.hx:15: characters 71-79 : @:railsMigration AddIndex table references unknown table "todoss". Add the model to knownModels/models or list the Rails-owned table in externalTables.

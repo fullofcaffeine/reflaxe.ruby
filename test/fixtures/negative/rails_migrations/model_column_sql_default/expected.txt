@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 64-89 : [RHX2036] @:railsMigration defaultValue "CURRENT_DATE" is not a date value. Rails does not run it as SQL: it would create the column without this default and report nothing. Write a value such as "2026-01-31", or remove defaultValue from @:railsColumn and add ChangeDefault(table, column, NullDefault, SqlDefault(CurrentDate)) to the operations of the migration for the date of the insert.

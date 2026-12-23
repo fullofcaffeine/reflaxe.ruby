@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 2-35 : Static variable BadTodo.limit would replace the ActiveRecord class method `limit`: a static variable of a @:railsModel class becomes the class-level accessor `BadTodo.limit`, and Rails 8.1.4.1 already defines `ActiveRecord::Base.limit`. Rename the variable, for example to `defaultLimit`.

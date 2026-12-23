@@ -1,0 +1,2 @@
+compile fails
+Main.hx:6: characters 109-126 : [RHX2042] @:railsMigration ChangeNullWithDefault defaultValue cannot be JsonDefault: Rails writes this value to the rows that have none, and raises TypeError for it on SQLite and MySQL. Fill the rows with DataMigration(up, down) first, then change the column without a default value.

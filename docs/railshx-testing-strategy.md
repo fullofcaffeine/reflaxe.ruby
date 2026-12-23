@@ -29,7 +29,7 @@ load/render/migrate/deliver/subscribe/asset paths.
 | Surface | Current coverage | Ratio assessment | Next action |
 | --- | --- | --- | --- |
 | Core Ruby output | Smoke plus snapshots for core subset, class members, lambdas, enums, switches, exceptions, stdlib MVP, native mapping, call shapes, interop, and extensions. | Healthy. Smokes mostly execute or sanity-check focused behavior while snapshots own output shape. | Keep as-is unless a smoke grows large enough to duplicate snapshots. |
-| Rails ActiveRecord/model/controller/mail/job/storage/todoapp | Smoke plus committed snapshots and runtime seams where needed. | Mostly healthy. Some smokes still contain duplicated output-shape regexes, but snapshots now carry the canonical output contract. | Gradually trim duplicate shape assertions from snapshot-backed smokes, keeping negative compile and runtime seam checks. |
+| Rails ActiveRecord/model/controller/mail/job/storage/todoapp | Snapshots, negative cases in `test/fixtures/negative`, and runtime seams where needed. | Healthy for models, queries, migrations, views, and the todoapp: they have no smoke for output shape or for compile errors. Some controller, mailer, and job smokes still repeat snapshot text. | Move the remaining repeated text to snapshots, and the remaining generated fixtures to `test/fixtures/negative`. |
 | ActionCable | Smoke/runtime plus committed snapshots added for generated channel output. | Healthy after the ActionCable snapshot addition. | Keep runtime tests seam-focused: connection stubs, reject, unsubscribe, perform, broadcast. |
 | Components | Snapshot-backed plus focused smoke. | Healthy after component snapshots. | Keep smoke limited to file presence, Ruby syntax, and negative slot/locals/template checks. |
 | Turbo Streams | Snapshot-backed plus focused smoke. | Healthy after Turbo Streams snapshots. | Keep smoke limited to file presence, Ruby syntax, and negative stream target/locals checks. |
@@ -69,7 +69,7 @@ Use this checklist when adding or reviewing a smoke test:
 | Exact generated Ruby/ERB/JS text shape | No, not by itself. | This is snapshot territory. Add a committed snapshot and remove or minimize the duplicate regex. |
 | Required output file exists | Yes, if the file is not already listed in the snapshot harness. | Useful for generator/materializer commands and optional outputs; snapshot harness already checks listed files. |
 | `ruby -c` syntax check | Yes. | Snapshots show text, but Ruby parser acceptance is a separate target-language sanity check. |
-| Invalid Haxe fixture must fail | Yes. | Snapshots cover successful output; negative compile behavior needs explicit failure tests. |
+| Invalid Haxe fixture must fail | No, not by itself. | Add a case to `test/fixtures/negative`. `npm run test:negative` compares the complete diagnostics. A smoke can own a fixture when it also needs the files or the run of that smoke. |
 | Strict boundary/policy scan | Yes. | These are repository policy checks, not generated-output contracts. |
 | Runtime Rails boot/render/migrate/deliver/subscribe check | Yes, thinly. | Snapshots cannot prove Rails consumes paths, constants, templates, migrations, or framework test harnesses. |
 | Package/generator command behavior | Yes. | These validate CLI/product workflow and unsafe input rejection, not only compiler output. |

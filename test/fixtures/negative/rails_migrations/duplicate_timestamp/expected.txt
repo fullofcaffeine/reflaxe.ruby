@@ -1,0 +1,2 @@
+compile fails
+Main.hx:15: characters 1-50 : @:railsMigration timestamp 20260101000006 is already used by BadDuplicateTimestampA; migration timestamps must be unique for deterministic Rails ordering.

@@ -1,0 +1,45 @@
+compile fails
+Main.hx:10: characters 14-32 : String should be rails.active_record.Order<models.Todo>
+Main.hx:10: characters 14-32 : ... For function argument 'order'
+Main.hx:11: characters 14-43 : error: models.User should be models.Todo
+Main.hx:11: characters 14-43 : ... have: rails.active_record.Order<models.User>
+Main.hx:11: characters 14-43 : ... want: rails.active_record.Order<models.Todo>
+Main.hx:12: characters 25-34 : error: Int should be String
+Main.hx:12: characters 25-34 : ... have: rails.active_record.Field<..., Int>
+Main.hx:12: characters 25-34 : ... want: rails.active_record.Field<..., String>
+Main.hx:13: characters 24-29 : rails.active_record.Field<models.Todo, Int> has no field lower
+Main.hx:14: characters 18-42 : rails.active_record.Expr<models.Todo, String> should be rails.active_record.Predicate<models.Todo>
+Main.hx:14: characters 18-42 : ... For function argument 'predicate'
+Main.hx:15: characters 18-53 : error: models.User should be models.Todo
+Main.hx:15: characters 18-53 : ... have: rails.active_record.Predicate<models.User>
+Main.hx:15: characters 18-53 : ... want: rails.active_record.Predicate<models.Todo>
+Main.hx:16: characters 43-48 : String should be Int
+Main.hx:16: characters 43-48 : ... For function argument 'value'
+Main.hx:17: characters 3-38 : Could not find a suitable overload, reasons follow
+Main.hx:17: characters 3-38 : Overload resolution failed for (attrs : { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:17: characters 14-37 : rails.active_record.Predicate<models.User> should be { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }
+Main.hx:17: characters 14-37 : ... For function argument 'attrs'
+Main.hx:17: characters 3-38 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:17: characters 14-37 : error: models.User should be models.Todo
+Main.hx:17: characters 14-37 : ... have: rails.active_record.Predicate<models.User>
+Main.hx:17: characters 14-37 : ... want: rails.active_record.Predicate<models.Todo>
+Main.hx:17: characters 3-38 : End of overload failure reasons
+Main.hx:18: characters 27-32 : String should be Int
+Main.hx:18: characters 27-32 : ... For function argument 'value'
+Main.hx:19: characters 3-32 : Could not find a suitable overload, reasons follow
+Main.hx:19: characters 3-32 : Overload resolution failed for (attrs : { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:19: characters 14-31 : String should be { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }
+Main.hx:19: characters 14-31 : ... String has no field completed
+Main.hx:19: characters 14-31 : ... For function argument 'attrs'
+Main.hx:19: characters 3-32 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:19: characters 14-31 : String should be rails.active_record.Predicate<models.Todo>
+Main.hx:19: characters 14-31 : ... For function argument 'predicate'
+Main.hx:19: characters 3-32 : End of overload failure reasons
+Main.hx:20: characters 17-34 : String should be rails.active_record.Sql<models.Todo, rails.active_record.SqlWhere>
+Main.hx:20: characters 17-34 : ... For function argument 'fragment'
+Main.hx:22: characters 17-29 : error: models.User should be models.Todo
+Main.hx:22: characters 17-29 : ... have: rails.active_record.Sql<models.User, ...>
+Main.hx:22: characters 17-29 : ... want: rails.active_record.Sql<models.Todo, ...>
+Main.hx:23: characters 17-51 : error: rails.active_record.SqlWhere should be rails.active_record.SqlOrder
+Main.hx:23: characters 17-51 : ... have: rails.active_record.Sql<..., rails.active_record.SqlWhere>
+Main.hx:23: characters 17-51 : ... want: rails.active_record.Sql<..., rails.active_record.SqlOrder>

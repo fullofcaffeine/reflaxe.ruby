@@ -1,0 +1,2 @@
+compile fails
+Main.hx:5: lines 5-9 : @:railsTemplate path must be a safe Rails template path relative to app/views.

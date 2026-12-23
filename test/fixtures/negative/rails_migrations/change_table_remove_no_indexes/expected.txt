@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 99-101 : @:railsMigration ChangeTable removeIndexes must not be empty.

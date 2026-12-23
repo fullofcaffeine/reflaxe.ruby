@@ -1,0 +1,17 @@
+{
+	"filesGenerated": [
+		"app/models/tier.rb",
+		"app/models/report.rb",
+		"app/models/note.rb",
+		"app/models/guarded_note.rb",
+		"app/models/draft.rb",
+		"app/models/columnless_note.rb",
+		"app/lib/railshx/generated/main.rb",
+		"run.rb",
+		"app/lib/railshx/runtime/hxruby/core.rb",
+		".railshx/manifest.json"
+	],
+	"id": 1,
+	"wasCached": false,
+	"version": 1
+}

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 91-93 : @:railsMigration Irreversible reason must be a non-empty String literal.

@@ -1,0 +1,83 @@
+compile fails
+Main.hx:6: characters 3-32 : Could not find a suitable overload, reasons follow
+Main.hx:6: characters 3-32 : Overload resolution failed for (attrs : { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:6: characters 15-22 : { missing : String } has extra field missing
+Main.hx:6: characters 15-22 : ... For function argument 'attrs'
+Main.hx:6: characters 3-32 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:6: characters 14-31 : { missing : String } should be rails.active_record.Predicate<models.Todo>
+Main.hx:6: characters 14-31 : ... For function argument 'predicate'
+Main.hx:6: characters 3-32 : End of overload failure reasons
+Main.hx:7: characters 3-34 : Could not find a suitable overload, reasons follow
+Main.hx:7: characters 3-34 : Overload resolution failed for (attrs : { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:7: characters 26-32 : String should be Null<Bool>
+Main.hx:7: characters 26-32 : ... For function argument 'attrs'
+Main.hx:7: characters 3-34 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:7: characters 14-33 : { completed : String } should be rails.active_record.Predicate<models.Todo>
+Main.hx:7: characters 14-33 : ... For function argument 'predicate'
+Main.hx:7: characters 3-34 : End of overload failure reasons
+Main.hx:8: characters 3-35 : Could not find a suitable overload, reasons follow
+Main.hx:8: characters 3-35 : Overload resolution failed for (attrs : { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:8: characters 18-25 : { missing : String } has extra field missing
+Main.hx:8: characters 18-25 : ... For function argument 'attrs'
+Main.hx:8: characters 3-35 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:8: characters 17-34 : { missing : String } should be rails.active_record.Predicate<models.Todo>
+Main.hx:8: characters 17-34 : ... For function argument 'predicate'
+Main.hx:8: characters 3-35 : End of overload failure reasons
+Main.hx:9: characters 3-37 : Could not find a suitable overload, reasons follow
+Main.hx:9: characters 3-37 : Overload resolution failed for (attrs : { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:9: characters 29-35 : String should be Null<Bool>
+Main.hx:9: characters 29-35 : ... For function argument 'attrs'
+Main.hx:9: characters 3-37 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Todo>) -> rails.active_record.Relation<models.Todo, { ?userId : Null<Int>, ?user : Null<{ ?name : Null<String>, ?id : Null<Int> }>, ?title : Null<String>, ?status : Null<String>, ?review : Null<models.ReviewState>, ?priority : Null<models.TodoPriority>, ?notes : Null<String>, ?id : Null<Int>, ?externalId : Null<String>, ?completed : Null<Bool> }>
+Main.hx:9: characters 17-36 : { completed : String } should be rails.active_record.Predicate<models.Todo>
+Main.hx:9: characters 17-36 : ... For function argument 'predicate'
+Main.hx:9: characters 3-37 : End of overload failure reasons
+Main.hx:10: characters 3-55 : Could not find a suitable overload, reasons follow
+Main.hx:10: characters 3-55 : Overload resolution failed for (criteria : rails.active_record.Relation.TCriteria) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+Main.hx:10: characters 38-45 : { missing : String } has extra field missing
+Main.hx:10: characters 38-45 : ... For function argument 'criteria'
+Main.hx:10: characters 3-55 : Overload resolution failed for (predicate : rails.active_record.Predicate<rails.active_record.Relation.TModel>) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+Main.hx:10: characters 37-54 : { missing : String } should be rails.active_record.Predicate<models.Todo>
+Main.hx:10: characters 37-54 : ... For function argument 'predicate'
+Main.hx:10: characters 3-55 : End of overload failure reasons
+Main.hx:12: characters 3-36 : Could not find a suitable overload, reasons follow
+Main.hx:12: characters 3-36 : Overload resolution failed for (criteria : rails.active_record.Relation.TCriteria) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+Main.hx:12: characters 19-26 : { missing : String } has extra field missing
+Main.hx:12: characters 19-26 : ... For function argument 'criteria'
+Main.hx:12: characters 3-36 : Overload resolution failed for (predicate : rails.active_record.Predicate<rails.active_record.Relation.TModel>) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+Main.hx:12: characters 18-35 : { missing : String } should be rails.active_record.Predicate<models.Todo>
+Main.hx:12: characters 18-35 : ... For function argument 'predicate'
+Main.hx:12: characters 3-36 : End of overload failure reasons
+Main.hx:13: characters 40-47 : { missing : String } has extra field missing
+Main.hx:13: characters 40-47 : ... For function argument 'criteria'
+Main.hx:14: characters 3-59 : Could not find a suitable overload, reasons follow
+Main.hx:14: characters 3-59 : Overload resolution failed for (criteria : rails.active_record.Relation.TCriteria) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+Main.hx:14: characters 41-48 : { missing : String } has extra field missing
+Main.hx:14: characters 41-48 : ... For function argument 'criteria'
+Main.hx:14: characters 3-59 : Overload resolution failed for (predicate : rails.active_record.Predicate<rails.active_record.Relation.TModel>) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+Main.hx:14: characters 33-58 : { user : { missing : String } } should be rails.active_record.Predicate<models.Todo>
+Main.hx:14: characters 33-58 : ... For function argument 'predicate'
+Main.hx:14: characters 3-59 : End of overload failure reasons
+Main.hx:15: characters 3-54 : Could not find a suitable overload, reasons follow
+Main.hx:15: characters 3-54 : Overload resolution failed for (criteria : rails.active_record.Relation.TCriteria) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+Main.hx:15: characters 45-51 : String should be Null<Int>
+Main.hx:15: characters 45-51 : ... For function argument 'criteria'
+Main.hx:15: characters 3-54 : Overload resolution failed for (predicate : rails.active_record.Predicate<rails.active_record.Relation.TModel>) -> rails.active_record.Relation<rails.active_record.Relation.TModel, rails.active_record.Relation.TCriteria>
+Main.hx:15: characters 33-53 : { user : { id : String } } should be rails.active_record.Predicate<models.Todo>
+Main.hx:15: characters 33-53 : ... For function argument 'predicate'
+Main.hx:15: characters 3-54 : End of overload failure reasons
+Main.hx:16: characters 16-23 : { missing : String } has extra field missing
+Main.hx:16: characters 16-23 : ... For function argument 'attrs'
+Main.hx:17: characters 16-23 : { missing : String } has extra field missing
+Main.hx:17: characters 16-23 : ... For optional function argument 'criteria'
+Main.hx:18: characters 13-19 : String should be Int
+Main.hx:18: characters 13-19 : ... For function argument 'attrs'
+Main.hx:19: characters 3-45 : Could not find a suitable overload, reasons follow
+Main.hx:19: characters 3-45 : Overload resolution failed for (id : Int) -> rails.active_record.Relation.TModel
+Main.hx:19: characters 37-44 : { id : Int } should be Int
+Main.hx:19: characters 37-44 : ... For function argument 'id'
+Main.hx:19: characters 3-45 : Overload resolution failed for (id : String) -> rails.active_record.Relation.TModel
+Main.hx:19: characters 37-44 : { id : Int } should be String
+Main.hx:19: characters 37-44 : ... For function argument 'id'
+Main.hx:19: characters 3-45 : End of overload failure reasons
+Main.hx:20: characters 39-51 : String should be Int
+Main.hx:20: characters 39-51 : ... For function argument 'count'
