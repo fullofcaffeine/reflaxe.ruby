@@ -95,11 +95,15 @@ class RailsMigrationSafety {
 		midnight for a `time` column, and it reports nothing. A value has a digit
 		and no parenthesis. PostgreSQL also has `infinity`.
 	**/
-	public static function requireDateDefault(text:String, type:String, pos:haxe.macro.Expr.Position):Void {
-		var isValue = ~/[0-9]/.match(text) && text.indexOf("(") == -1;
-		if (!isValue && text != "infinity" && text != "-infinity") {
-			Context.error(RailsDiagnosticText.migrationDateDefault(text, type), pos);
+	public static function requireDateDefault(text:String, type:String, pos:haxe.macro.Expr.Position, ofModel:Bool):Void {
+		if (!isDateValue(text)) {
+			Context.error(RailsDiagnosticText.migrationDateDefault(text, type, ofModel), pos);
 		}
+	}
+
+	/** True for text that Rails can read as a date or time value; see `requireDateDefault`. **/
+	public static function isDateValue(text:String):Bool {
+		return (~/[0-9]/.match(text) && text.indexOf("(") == -1) || text == "infinity" || text == "-infinity";
 	}
 
 	/**

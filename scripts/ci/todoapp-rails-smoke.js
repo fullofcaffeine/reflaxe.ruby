@@ -330,6 +330,8 @@ if (process.argv.includes("--migration-rollback-safety-only")) {
   expectMigrationMixedChangeTableValidationFailure();
   expectMigrationExactRemovalAndIrreversibleContracts();
   expectMigrationDateDefaultContract();
+  expectMigrationDefaultTypeContract();
+  expectModelSqlDefaultContract();
   process.exit(0);
 }
 
@@ -2734,6 +2736,133 @@ function expectMigrationDateDefaultContract() {
       `RailsHx migration with the ${type} default ${text} compiled successfully.`,
       `[RHX2036] @:railsMigration defaultValue "${text}" is not a ${type} value.`
     );
+  }
+}
+
+/**
+ * A default that does not fit the type of its column. Each line of Defaults.hx
+ * that ends with a code must give that warning, and no other line may.
+ */
+function expectMigrationDefaultTypeContract() {
+  const fixtures = join(root, "test", "fixtures", "migration_defaults");
+  const work = join(smokeTmpDir, "migration_default_types");
+  const compile = (classPath, main, defines = []) => run("haxe", [
+    "-D", `ruby_output=${join(work, "out")}`,
+    "-D", "reflaxe_runtime",
+    "-D", "reflaxe_ruby_rails",
+    ...defines.flatMap((define) => ["-D", define]),
+    "-cp", join(root, "src"),
+    "-cp", classPath,
+    "-cp", join(root, "vendor", "reflaxe", "src"),
+    "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro", "reflaxe.ruby.CompilerInit.Start()",
+    "-main", main,
+  ], { allowFailure: true });
+  const fail = (message, result) => {
+    process.stderr.write(result.stderr);
+    console.error(`[todoapp-rails] ${message}`);
+    process.exit(1);
+  };
+
+  rmSync(work, { force: true, recursive: true });
+  const expected = readFileSync(join(fixtures, "Defaults.hx"), "utf8")
+    .split("\n")
+    .flatMap((line, index) => line.match(/\/\/ (RHX\d+)$/) ? [`${index + 1} ${line.slice(-7)}`] : []);
+  const open = compile(fixtures, "Defaults");
+  const warned = [...open.stderr.matchAll(/Defaults\.hx:(\d+): .* Warning : \[(RHX\d+)\]/g)].map((match) => `${match[1]} ${match[2]}`);
+  if (open.status !== 0 || expected.length !== 10 || warned.join() !== expected.join()) {
+    fail(`Defaults.hx must compile with the warnings ${expected.join(", ")}, got ${warned.join(", ")}.`, open);
+  }
+  const strict = compile(fixtures, "Defaults", ["reflaxe_ruby_strict_migration_defaults"]);
+  if (strict.status === 0 || !/Defaults\.hx:\d+: characters \d+-\d+ : \[RHX2036\]/.test(strict.stderr)) {
+    fail("-D reflaxe_ruby_strict_migration_defaults must make a wrong default an error.", strict);
+  }
+
+  // `JsonDefault`, `SqlDefault`, and `defaultSql` are new, so a wrong use is an error at once.
+  const known = 'CreateTable("visits", {columns: [Column("day", DateColumn({})), Column("rank", IntegerColumn({})), Column("data", JsonColumn({}))]})';
+  for (const [index, [operation, diagnostic]] of [
+    [`${known}, ChangeDefault("visits", "rank", NullDefault, SqlDefault(CurrentTimestamp))`, "[RHX2042] @:railsMigration ChangeDefault of the integer column visits.rank gives SqlDefault"],
+    [`${known}, ChangeDefault("visits", "data", NullDefault, SqlDefault(CurrentDate))`, "[RHX2042] @:railsMigration ChangeDefault of the json column visits.data gives SqlDefault"],
+    [`${known}, ChangeDefault("visits", "day", NullDefault, JsonDefault("{}"))`, "[RHX2042] @:railsMigration ChangeDefault of the date column visits.day gives JsonDefault"],
+    ['ChangeDefault("visits", "data", NullDefault, JsonDefault("{a}"))', "[RHX2042] @:railsMigration JsonDefault \"{a}\" is not JSON text."],
+    ['ChangeDefault("visits", "data", NullDefault, JsonDefault("null"))', "[RHX2042] @:railsMigration JsonDefault \"null\" gives no default. Write NullDefault."],
+    ['ChangeNullWithDefault("visits", "data", false, JsonDefault("{}"))', "[RHX2042] @:railsMigration ChangeNullWithDefault defaultValue cannot be JsonDefault"],
+    ['ChangeTable("visits", {changeNulls: [{name: "day", nullable: false, defaultValue: SqlDefault(CurrentDate)}]})', "[RHX2042] @:railsMigration ChangeTable changeNulls defaultValue cannot be SqlDefault"],
+    ['AddColumn("visits", "day", DateColumn({defaultValue: "2026-01-31", defaultSql: CurrentDate}))', "@:railsMigration MigrationColumn takes defaultValue or defaultSql, not both"],
+    ['AddColumn("visits", "opens", TimeColumn({defaultSql: CurrentTimestamp}))', "has extra field defaultSql"],
+    ['AddColumn("visits", "label", StringColumn({defaultSql: CurrentTimestamp}))', "has extra field defaultSql"],
+  ].entries()) {
+    const sourceDir = join(work, String(index));
+    mkdirSync(sourceDir, { recursive: true });
+    writeFileSync(join(sourceDir, "WrongDefault.hx"), [
+      "import rails.migration.Migration;",
+      "import rails.migration.MigrationOperation;",
+      "",
+      '@:railsMigration({timestamp: "20260101000009", className: "WrongDefault"})',
+      "class WrongDefault extends Migration {",
+      `\tpublic static final operations:Array<MigrationOperation> = [${operation}];`,
+      "",
+      "\tstatic function main() {}",
+      "}",
+      "",
+    ].join("\n"));
+    const result = compile(sourceDir, "WrongDefault");
+    if (result.status === 0 || !result.stderr.includes(diagnostic)) {
+      fail(`${operation} must fail with: ${diagnostic}`, result);
+    }
+  }
+  // The format check reads this directory.
+  rmSync(work, { force: true, recursive: true });
+}
+
+/** A `@:railsColumn` has no `defaultSql`, so its message names the operation to write. That form must work. **/
+function expectModelSqlDefaultContract() {
+  for (const [name, options, operations] of [
+    ["wrong", 'dbType: "date", defaultValue: "CURRENT_DATE"', ""],
+    ["right", 'dbType: "date"', 'ChangeDefault("visits", "seen_on", NullDefault, SqlDefault(CurrentDate))'],
+  ]) {
+    const work = join(smokeTmpDir, `model_sql_default_${name}`);
+    rmSync(work, { force: true, recursive: true });
+    mkdirSync(join(work, "src"), { recursive: true });
+    writeFileSync(join(work, "src", "CreateVisits.hx"), [
+      "import rails.active_record.Base;",
+      "import rails.migration.Migration;",
+      "import rails.migration.MigrationOperation;",
+      "",
+      '@:railsModel("visits")',
+      "class Visit extends Base<Visit> {",
+      `\t@:railsColumn({${options}}) public var seenOn:String;`,
+      "}",
+      "",
+      '@:railsMigration({timestamp: "20260101000009", className: "CreateVisits", models: ["CreateVisits.Visit"]})',
+      "class CreateVisits extends Migration {",
+      `\tstatic final operations:Array<MigrationOperation> = [${operations}];`,
+      "\tstatic function main() {}",
+      "}",
+      "",
+    ].join("\n"));
+    const result = run("haxe", [
+      "-D", `ruby_output=${join(work, "out")}`,
+      "-D", "reflaxe_runtime",
+      "-D", "reflaxe_ruby_rails",
+      "-cp", join(root, "src"),
+      "-cp", join(work, "src"),
+      "-cp", join(root, "vendor", "reflaxe", "src"),
+      "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+      "--macro", "reflaxe.ruby.CompilerInit.Start()",
+      "-main", "CreateVisits",
+    ], { allowFailure: true });
+    const passed = name === "wrong"
+      ? result.status !== 0 && result.stderr.includes("remove defaultValue from @:railsColumn and add ChangeDefault(table, column, NullDefault, SqlDefault(CurrentDate))")
+      : result.status === 0 && result.stderr === ""
+        && readFileSync(join(work, "out", "db", "migrate", "20260101000009_create_visits.rb"), "utf8")
+          .includes('change_column_default :visits, :seen_on, from: nil, to: -> { "(CURRENT_DATE)" }');
+    if (!passed) {
+      process.stderr.write(result.stderr);
+      console.error(`[todoapp-rails] The SQL default of a model column (${name}) did not give the expected result.`);
+      process.exit(1);
+    }
+    rmSync(work, { force: true, recursive: true });
   }
 }
 

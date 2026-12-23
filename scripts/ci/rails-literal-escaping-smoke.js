@@ -644,8 +644,8 @@ function checkUrlOrigins() {
   const lists = renderUrls("pinned", "_pinned", hostile);
   for (const [index, urls] of lists.entries()) {
     const checkedUrls = urls.filter((entry) => entry.expected !== null);
-    if (checkedUrls.length !== 32) {
-      fail(`Expected 32 rendered URLs in views.PinnedUrlView, got ${checkedUrls.length}.`);
+    if (checkedUrls.length !== 38) {
+      fail(`Expected 38 rendered URLs in views.PinnedUrlView, got ${checkedUrls.length}.`);
     }
     for (const entry of checkedUrls) {
       const label = `${JSON.stringify(entry.url)} for the value ${JSON.stringify(hostile[index])}`;
@@ -661,7 +661,7 @@ function checkUrlOrigins() {
   const viewLines = readFileSync(join(urlOriginSourceDir, "views", "OpenHostView.hx"), "utf8").split("\n");
   const expectedLines = viewLines.flatMap((line, index) => (/ id="/.test(line) ? [index + 1] : []));
   const warnedLines = [...open.stderr.matchAll(/OpenHostView\.hx:(\d+): .* Warning : \[RHX2041\] Rails HHX /g)].map((match) => Number(match[1]));
-  if (expectedLines.length !== 18 || warnedLines.join() !== expectedLines.join()) {
+  if (expectedLines.length !== 20 || warnedLines.join() !== expectedLines.join()) {
     process.stderr.write(open.stderr);
     fail(`Each element of views.OpenHostView must have one RHX2041 warning, expected lines ${expectedLines}, got ${warnedLines}.`);
   }
@@ -680,6 +680,8 @@ function checkUrlOrigins() {
     "host-image": ["@evil.example", "evil.example"],
     root: ["a", "notes"],
     "root-literal": ["a", "notes"],
+    glob: ["/evil.example/x", "evil.example"],
+    "glob-model": ["/evil.example/x", "evil.example"],
     rel: ["https://evil.example/x.css", "evil.example"],
     theme: ["https://evil.example/x.css", "evil.example"],
     refresh: ["https://evil.example/", "evil.example"],

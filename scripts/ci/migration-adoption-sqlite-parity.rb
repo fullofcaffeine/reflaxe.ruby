@@ -60,11 +60,6 @@ module MigrationAdoptionSqliteParity
     "20260825000100_add_unique_code_index_to_gadgets.rb" => "unknown_option",
     "20260825000200_backfill_widget_status.rb" => "unknown_call",
   }.freeze
-  # Admitted by the parser, then refused when the generated Ruby does not parse
-  # back to the same operations. The value is part of the expected message.
-  ROUND_TRIP_REFUSALS = {
-    "20260825000300_add_nickname_to_widgets.rb" => "generated Ruby operations differ from the admitted source",
-  }.freeze
   MOTTO_DEFAULT = "it's \"quoted\" \\ café \#{x} $y"
 
   class Failure < StandardError; end
@@ -86,7 +81,6 @@ module MigrationAdoptionSqliteParity
       @baseline_files = fixture_files("baseline")
       @adopted_files = fixture_files("adopted")
       @refused_files = fixture_files("refused")
-      @round_trip_refused_files = fixture_files("refused_round_trip")
       @baseline_version = version_of(@baseline_files.fetch(0))
       @adopted_versions = @adopted_files.map { |file| version_of(file) }
     end
@@ -100,7 +94,7 @@ module MigrationAdoptionSqliteParity
       review_transferred_rewrite
       puts "[migration-adoption-parity] OK: #{@adopted_files.length} adopted migrations match their originals " \
         "across #{@pair.compared_states} compared Rails steps; #{@refused_files.length} unsupported migrations were refused " \
-        "before compilation and #{@round_trip_refused_files.length} at the round trip, all before any database existed; " \
+        "before compilation and before any database existed; " \
         "the rewrite review of a transferred migration passed the database comparison for an equivalent rewrite " \
         "and the comparison caught a changed default."
     end
@@ -129,7 +123,6 @@ module MigrationAdoptionSqliteParity
       end
       install_migrations(@original, "adopted", @adopted_files)
       install_migrations(@refused, "refused", @refused_files)
-      install_migrations(@refused, "refused_round_trip", @round_trip_refused_files)
       FileUtils.mkdir_p(File.join(@review, "db", "migrate"))
       FileUtils.cp(File.join(FIXTURE_ROOT, "migrations", "adopted", REVIEW_MIGRATION), File.join(@review, "db", "migrate"))
       @pair = internal(:MigrationSqliteParity).new(
@@ -180,21 +173,6 @@ module MigrationAdoptionSqliteParity
           next
         end
         raise Failure, "adoption accepted #{file}, which is outside the catalog"
-      end
-
-      unless ROUND_TRIP_REFUSALS.keys.sort == @round_trip_refused_files
-        raise Failure, "round-trip refusal fixtures and their expected messages differ"
-      end
-      compiling_dry_run = internal(:MigrationAdoptionDryRun).new(@refused)
-      @round_trip_refused_files.each do |file|
-        begin
-          compiling_dry_run.run("db/migrate/#{file}")
-        rescue internal(:MigrationAdoptionDryRunError) => error
-          next if error.message.include?(ROUND_TRIP_REFUSALS.fetch(file))
-
-          raise Failure, "#{file} was refused for another reason: #{error.message}"
-        end
-        raise Failure, "adoption accepted #{file}; move it to migrations/adopted so Rails compares it"
       end
 
       raise Failure, "a refused adoption changed the application" unless tree_snapshot(@refused) == before
@@ -343,6 +321,8 @@ module MigrationAdoptionSqliteParity
         "widgets.status is not a required string with the pending default: #{status}")
       expect(columns.fetch("note").fetch("notnull") == 0 && columns.fetch("note").fetch("dflt_value").nil?,
         "widgets.note is not an optional string without a default")
+      expect(columns.fetch("nickname").fetch("notnull") == 0 && columns.fetch("nickname").fetch("dflt_value").nil?,
+        "widgets.nickname is not an optional string without a default")
       expect(widgets.fetch("indexes").any? { |index| index.fetch("name") == "index_widgets_on_status" && index.fetch("columns") == ["status"] },
         "index_widgets_on_status is missing")
       gadget_indexes = state.fetch("structure").fetch("gadgets").fetch("indexes").map { |index| index.fetch("name") }
@@ -353,7 +333,7 @@ module MigrationAdoptionSqliteParity
         "the existing widget row did not take the defaults: #{existing}")
       expect(added == {
         "id" => 2, "name" => "new", "status" => "pending", "note" => nil, "label" => "none",
-        "suffix" => "", "motto" => MOTTO_DEFAULT, "priority" => "low",
+        "suffix" => "", "motto" => MOTTO_DEFAULT, "priority" => "low", "nickname" => nil,
       }, "the new widget row did not take the defaults: #{added}")
     end
 

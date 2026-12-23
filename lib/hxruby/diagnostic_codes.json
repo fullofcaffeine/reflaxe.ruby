@@ -287,7 +287,7 @@
       "code": "RHX2036",
       "name": "migration-date-default-invalid",
       "origin": "compiler",
-      "summary": "A migration gives a date, datetime, or time column a default that is not a date or time value, such as CURRENT_TIMESTAMP; Rails would drop the default without an error."
+      "summary": "A migration gives a date, datetime, or time column a default that is not a date or time value, such as CURRENT_TIMESTAMP; Rails would drop the default without an error. For ChangeDefault it is a warning in major 1, an error with -D reflaxe_ruby_strict_migration_defaults."
     },
     {
       "code": "RHX2037",
@@ -317,7 +317,13 @@
       "code": "RHX2041",
       "name": "url-host-open",
       "origin": "compiler",
-      "summary": "A URL in a view leaves its host open: a String follows a literal that does not end the host, a route helper that returns / meets a literal that starts with /, SafeUrl.checked selects the page in a frame, a SafeUrl of unknown source selects other page content, or a meta refresh takes its target from a String. A warning in major 1, an error with -D reflaxe_ruby_strict_url_origins."
+      "summary": "A URL in a view leaves its host open: a String follows a literal that does not end the host, a route helper that returns / meets a literal that starts with /, a String fills a glob at the start of a route path, SafeUrl.checked selects the page in a frame, a SafeUrl of unknown source selects other page content, or a meta refresh takes its target from a String. A warning in major 1, an error with -D reflaxe_ruby_strict_url_origins."
+    },
+    {
+      "code": "RHX2042",
+      "name": "migration-default-mismatch",
+      "origin": "compiler",
+      "summary": "A migration default does not fit its column: StringDefault with the text of a JSON object on a JSON column, JsonDefault or SqlDefault on a column of another type, or JsonDefault without JSON text. For a column that ChangeDefault changes, it is a warning in major 1, an error with -D reflaxe_ruby_strict_migration_defaults."
     },
     {
       "code": "RHX3001",

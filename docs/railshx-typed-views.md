@@ -374,6 +374,8 @@ must end the host:
 
 // RHX2041: ".evil.example" makes the host "example.com.evil.example".
 <a href=${"https://example.com" + locals.path}>Docs</a>
+// RHX2041: the route is "/*page", and Rails does not escape a glob: "/evil.example" gives "//evil.example".
+<a href=${Routes.pagePath(locals.page)}>Page</a>
 // RHX2041: rootPath() returns "/", so the URL is "//notes/..." on the host "notes".
 <a href=${Routes.rootPath() + "/notes/" + locals.slug}>Note</a>
 

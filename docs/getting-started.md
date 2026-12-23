@@ -244,6 +244,13 @@ source-checkout classpaths and macro wiring. See
   deletes or nullifies the child rows; see
   [SQLite table rebuilds](railshx-generator-workflows.md#sqlite-table-rebuilds-and-on-delete-actions).
   Without the define it prints a warning.
+- `reflaxe_ruby_strict_migration_defaults`: in Rails mode, makes a migration
+  default that does not fit its column a compile error:
+  `ChangeDefault(..., StringDefault("CURRENT_TIMESTAMP"))` on a date or time
+  column (`RHX2036`), which leaves the column without a default, and
+  `StringDefault("{}")` on a JSON column (`RHX2042`), which stores a JSON string.
+  Without the define the compiler prints a warning. See
+  [Defaults](railshx-generator-workflows.md#defaults-and-a-check-on-other-databases).
 - `reflaxe_ruby_strict_view_roots`: makes `Template.existing`,
   `Component.existing`, or `StreamTarget.existing` a compile error (`RHX2015`)
   when it finds its Rails ERB file only outside the project, for example in an
@@ -343,8 +350,8 @@ source-checkout classpaths and macro wiring. See
   value such as `.evil.example` changes the host; `Routes.rootPath() + "/notes"`,
   which gives `//notes`; `SafeUrl.checked(value)` in a frame or an embedded
   document; a `SafeUrl` of unknown source in a stylesheet or another place that
-  loads page content; and a `String` target in
-  `<meta http-equiv="refresh">`. Without the define the compiler prints a
+  loads page content; a `String` value for a route whose path starts with a glob
+  (`/*page`); and a `String` target in `<meta http-equiv="refresh">`. Without the define the compiler prints a
   warning. See [typed views](railshx-typed-views.md#the-host-of-a-url).
 - `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
   app that never runs its migrations on SQLite. PostgreSQL and MySQL change a

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 
@@ -183,8 +183,88 @@ if (collision.status === 0 || !collision.stderr.includes("Refusing to overwrite 
   process.exit(1);
 }
 
+runEveryKindSmoke();
 runParitySmoke();
 runRoutesTaskSmoke();
+
+/**
+ * Every kind of route: test/fixtures/rails_routes/every_kind holds the Rails
+ * application, its route table, and what the generator must write and say.
+ * The compiled helpers then run in Rails, when the todoapp bundle is there.
+ */
+function runEveryKindSmoke() {
+  const label = "[routes-generator]";
+  const kinds = join(root, "test", "fixtures", "rails_routes", "every_kind");
+  const work = join(outputDir, "every_kind");
+  const compiled = join(work, "out");
+  const update = process.env.UPDATE_SNAPSHOTS === "1";
+  mkdirSync(join(work, "config"), { recursive: true });
+  // The generator reads the names of `direct` routes from this file.
+  copyFileSync(join(kinds, "config", "routes.rb"), join(work, "config", "routes.rb"));
+  const externs = join(work, "src_haxe", "routes", "Routes.hx");
+  const generator = must("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "generate-routes.rb"), "--input", join(kinds, "routes.txt"), "--output", externs]);
+  matches("Routes.expected.txt", readFileSync(externs, "utf8"));
+  matches("notices.expected.txt", generator.stderr);
+
+  // A file of an earlier release has the glob after the other arguments.
+  const current = readFileSync(externs, "utf8");
+  const older = current.replaceAll("(path:RouteParam, id:RouteParam)", "(id:RouteParam, path:RouteParam)");
+  writeFileSync(externs, older);
+  const reordered = must("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "generate-routes.rb"), "--input", join(kinds, "routes.txt"), "--output", externs, "--force"]);
+  const orderNotices = reordered.stderr.split("\n").filter((line) => line.includes(" now takes "));
+  if (older === current || readFileSync(externs, "utf8") !== current || orderNotices.length !== 2
+    || !orderNotices[0].includes("treeNodePath now takes (path, id) and not (id, path)")) {
+    console.error(`${label} A changed order of arguments needs one notice for each helper, got:\n${reordered.stderr}`);
+    process.exit(1);
+  }
+
+  must("haxe", [
+    "-D", `ruby_output=${compiled}`,
+    "-D", "reflaxe_runtime",
+    "-D", "reflaxe_ruby_rails",
+    "-cp", join(root, "src"),
+    "-cp", join(work, "src_haxe"),
+    "-cp", kinds,
+    "-cp", join(root, "vendor", "reflaxe", "src"),
+    "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro", "reflaxe.ruby.CompilerInit.Start()",
+    "-main", "Main",
+  ]);
+
+  const env = { ...process.env, BUNDLE_GEMFILE: join(root, "examples", "todoapp_rails", "build", "rails", "Gemfile") };
+  if (spawnSync("bundle", ["check"], { cwd: root, encoding: "utf8", env }).status !== 0) {
+    if (process.env.REQUIRE_RAILS !== "1") {
+      console.log(`${label} SKIPPED the run of the helpers in Rails: the todoapp bundle is not installed. REQUIRE_RAILS=1 installs it.`);
+      return;
+    }
+    must("bundle", ["install"], env);
+  }
+  const app = join(kinds, "app.rb");
+  matches("routes.txt", must("bundle", ["exec", "ruby", app, "table"], env).stdout);
+  matches("helpers.expected.txt", must("bundle", ["exec", "ruby", app, "helpers", compiled], env).stdout);
+  console.log(`${label} The helpers of every kind of route ran in Rails.`);
+
+  function matches(name, actual) {
+    const path = join(kinds, name);
+    if (update) {
+      writeFileSync(path, actual);
+    } else if (!existsSync(path) || readFileSync(path, "utf8") !== actual) {
+      console.error(`${label} every_kind/${name} differs. Review it, then run with UPDATE_SNAPSHOTS=1. Actual:\n${actual}`);
+      process.exit(1);
+    }
+  }
+
+  function must(command, args, env = process.env) {
+    const result = spawnSync(command, args, { cwd: root, encoding: "utf8", env });
+    if (result.status !== 0) {
+      process.stdout.write(result.stdout ?? "");
+      process.stderr.write(result.stderr ?? "");
+      console.error(`${label} ${command} failed in the check of every kind of route.`);
+      process.exit(1);
+    }
+    return result;
+  }
+}
 
 function runGenerator(input, output, className = "Routes") {
   const result = spawnSync("ruby", [
@@ -207,6 +287,11 @@ function runGenerator(input, output, className = "Routes") {
     process.stdout.write(result.stdout);
     process.stderr.write(result.stderr);
     process.exit(result.status ?? 1);
+  }
+  if (result.stderr !== "") {
+    process.stderr.write(result.stderr);
+    console.error(`Routes generator printed a notice for ${input}, where every route has a helper.`);
+    process.exit(1);
   }
 }
 
@@ -242,6 +327,24 @@ function runParitySmoke() {
     ],
   };
   expectParitySuccess("happy", happyManifest, routesPath);
+  const optionalRoutesPath = join(parityRoot, "optional_routes.txt");
+  writeFileSync(optionalRoutesPath, [
+    "Prefix Verb URI Pattern                   Controller#Action",
+    " notes GET  (/:locale)/notes(.:format)    notes#index",
+    "  docs GET  (/:locale)/docs(.:format)     docs#index",
+    "",
+  ].join("\n"));
+  const optionalDeclarations = [
+    { kind: "verb", name: "notes", verb: "get", path: "(/:locale)/notes", target: "notes#index", position: "AppRoutes.hx:1" },
+    { kind: "scope", path: "(:locale)", position: "AppRoutes.hx:2", children: [
+      { kind: "verb", name: "docs", verb: "get", path: "docs", target: "docs#index", position: "AppRoutes.hx:3" },
+    ] },
+  ];
+  expectParitySuccess("optional-first-segment", { ...happyManifest, declarations: optionalDeclarations }, optionalRoutesPath);
+  expectParityFailure("optional-first-segment-wrong", {
+    ...happyManifest,
+    declarations: [{ ...optionalDeclarations[0], path: "(/:lang)/notes" }],
+  }, optionalRoutesPath, "wrong path");
   expectParityFailure("missing", {
     ...happyManifest,
     declarations: happyManifest.declarations.concat([{ kind: "verb", name: "missing", verb: "get", path: "missing", target: "missing#show", position: "AppRoutes.hx:6" }]),

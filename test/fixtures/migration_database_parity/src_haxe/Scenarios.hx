@@ -606,3 +606,49 @@ class ModelTable extends Migration {}
 	models: ["Document"]
 })
 class ModelTableJson extends Migration {}
+
+@:railsMigration({timestamp: "20260902000056", className: "JsonDefaultChanges", version: "7.1"})
+class JsonDefaultChanges extends Migration {
+	static final operations:Array<MigrationOperation> = [
+		AddColumn("accounts", "settings", JsonColumn({})),
+		ChangeDefault("accounts", "settings", NullDefault, JsonDefault("{}")),
+		ChangeDefault("accounts", "settings", JsonDefault("{}"), JsonDefault("{\"tags\": [\"it's\"]}")),
+		AddColumn("accounts", "state", JsonColumn({})),
+		ChangeTable("accounts", {
+			changeDefaults: [{name: "state", from: NullDefault, to: JsonDefault("\"draft\"")}]
+		})
+	];
+}
+
+@:railsMigration({timestamp: "20260902000057", className: "SqlColumnDefaults", version: "7.1"})
+class SqlColumnDefaults extends Migration {
+	static final operations:Array<MigrationOperation> = [
+		CreateTable("visits", {
+			columns: [
+				Column("seen_at", DateTimeColumn({nullable: false, defaultSql: CurrentTimestamp})),
+				Column("seen_on", DateColumn({defaultSql: CurrentDate}))
+			]
+		})
+	];
+}
+
+@:railsMigration({timestamp: "20260902000058", className: "SqlDefaultChanges", version: "7.1"})
+class SqlDefaultChanges extends Migration {
+	static final operations:Array<MigrationOperation> = [
+		AddColumn("accounts", "joined_on", DateColumn({})),
+		AddColumn("accounts", "seen_at", DateTimeColumn({})),
+		ChangeDefault("accounts", "joined_on", NullDefault, SqlDefault(CurrentDate)),
+		ChangeTable("accounts", {
+			changeDefaults: [{name: "seen_at", from: NullDefault, to: SqlDefault(CurrentTimestamp)}]
+		})
+	];
+}
+
+// SQLite cannot add a column with this default to a table that exists.
+
+@:railsMigration({timestamp: "20260902000059", className: "SqlDefaultAddColumn", version: "7.1"})
+class SqlDefaultAddColumn extends Migration {
+	static final operations:Array<MigrationOperation> = [
+		AddColumn("accounts", "joined_on", DateColumn({nullable: false, defaultSql: CurrentDate}))
+	];
+}

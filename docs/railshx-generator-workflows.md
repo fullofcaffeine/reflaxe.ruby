@@ -187,6 +187,26 @@ RailsHx emits normal `config/routes.rb`, boots Rails, reads `rails routes`, and
 generates typed `Routes.hx` externs from the actual Rails route table. Rails is
 always the helper-name oracle.
 
+`Routes.hx` holds a helper for each route that has a name. The arguments are the
+required segments, in the order of the path. An optional segment, such as
+`(/:locale)`, is no argument: Rails fills it from the current request and from
+`default_url_options`. When the path starts with an optional segment, the
+compiler passes the arguments by name (`note_path(id: id)`), because Rails would
+give a positional one to the optional segment.
+
+The task prints one line for each route that gets no helper, or whose helper
+needs care:
+
+| Route | What the task does |
+| --- | --- |
+| No name | Names the path. Rails has no helper; add `as:`. |
+| `direct :name` | Names it. `rails routes` does not list it, so declare the helper in an extern class of your own. `resolve` has no helper at all. |
+| A name that starts with `rails_` | Names it, except for the routes of Rails itself. |
+| A route of a mounted engine | Writes the helper and says that only the engine has it. The application calls it through the engine (`blorgh.list_path`). |
+| An optional segment before a required one, not at the start | Writes the helper and says when Rails raises `UrlGenerationError`. Write two routes instead. |
+| Two names with one Haxe name (`v_1` and `v1`) | The second one keeps its Ruby name: `Routes.v1_path()`. |
+| A glob before another segment (`/tree/*path/node/:id`) | Writes the arguments in the order of the path. Earlier releases wrote the glob last. When your `Routes.hx` changes, the task names each helper: check its calls, because Haxe accepts both orders. |
+
 Failure example: a typed route target such as `to(TodosController, missing)`
 fails at Haxe compile time because the controller action does not exist.
 
@@ -335,14 +355,36 @@ table Rails derives is matched only for a regular plural (`user` to `users`).
 
 ### Defaults, And A Check On Other Databases
 
-- A date or time default must be a value. Rails does not run it as SQL and
-  would drop it, so the compiler stops text such as `CURRENT_TIMESTAMP` with
-  `RHX2036`. Use `ExecuteSql(up, down)` for a database expression.
-- The default of a `JsonColumn` or `JsonbColumn` is JSON text: `{}` is an empty
-  object.
-- The compiler does not know the column type in `ChangeDefault`. There,
-  `StringDefault("CURRENT_TIMESTAMP")` still becomes `NULL` on a date column,
-  and `StringDefault("{}")` still becomes a JSON string on a JSON column.
+Rails never runs the text of a default as SQL, and never reads it as JSON. Write
+the kind of default that you mean:
+
+| Default | New column | Existing column |
+| --- | --- | --- |
+| A date or a time | `DateColumn({defaultValue: "2026-01-31"})` | `ChangeDefault("visits", "seen_on", NullDefault, StringDefault("2026-01-31"))` |
+| The time or date of the insert | `DateTimeColumn({defaultSql: CurrentTimestamp})`, `DateColumn({defaultSql: CurrentDate})` | `ChangeDefault("visits", "seen_at", NullDefault, SqlDefault(CurrentTimestamp))` |
+| A JSON value | `JsonColumn({defaultValue: "{}"})` | `ChangeDefault("visits", "data", NullDefault, JsonDefault("{}"))` |
+
+- `CurrentTimestamp` and `CurrentDate` are the only SQL expressions. They run on
+  SQLite, PostgreSQL, and MySQL. For another one, and for the current time of a
+  `time` column, use `ExecuteSql(up, down)`.
+- SQLite cannot add a column with an SQL default to a table that exists. Add the
+  column without a default, and give it one with `ChangeDefault`. A `NOT NULL`
+  column of a table with rows needs values first.
+- MySQL accepts no JSON default in this form.
+- A column of `models` has no SQL default in `@:railsColumn`. Add a
+  `ChangeDefault` with `SqlDefault` to the `operations` of the migration.
+- `ChangeNullWithDefault` writes its value to the rows that have none. It takes
+  no `JsonDefault` or `SqlDefault`. Fill the rows with `DataMigration` first.
+
+The compiler reports a default that does not fit its column. For a new column it
+is an error (`RHX2036`). For `ChangeDefault`, the compiler takes the column type
+from the Haxe migrations, in timestamp order, and then from `knownModels`.
+`StringDefault("CURRENT_TIMESTAMP")` on a date column (`RHX2036`) and
+`StringDefault("{}")` on a JSON column (`RHX2042`) are warnings, because such a
+migration compiled in earlier releases and can have run. Keep a migration that
+has run, and set the right default in a new one: the new one ends the warning.
+`-D reflaxe_ruby_strict_migration_defaults` makes the warnings errors.
+`externalTables` turns the check off for a table.
 
 `npm run test:migration-databases` runs one table of migrations as hand-written
 Rails and as generated Ruby, and compares the results. SQLite always runs. To add
