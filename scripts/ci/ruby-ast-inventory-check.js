@@ -119,7 +119,6 @@ const declarationFunctions = new Set([
   "lateStatements",
   "requirePreludeStatements",
   "rubyExtensionStatements",
-  "typeFieldsMetadata",
   "typeNameMetadata",
 ]);
 

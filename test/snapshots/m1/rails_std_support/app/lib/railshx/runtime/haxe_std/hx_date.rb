@@ -7,6 +7,10 @@ class HxDate
   def self.__hx_fields()
     {instance: ["getDate", "getDay", "getFullYear", "getHours", "getMinutes", "getMonth", "getSeconds", "getTime", "getTimezoneOffset", "getUTCDate", "getUTCDay", "getUTCFullYear", "getUTCHours", "getUTCMinutes", "getUTCMonth", "getUTCSeconds", "rubyText", "toString"], static: ["fromRubyTime", "fromString", "fromTime", "now"]}
   end
+  # Members whose Ruby name is not the default for their Haxe name; HXRuby reflection reads this.
+  def self.__hx_ruby_names()
+    {instance: {"rubyText" => "to_s"}, static: {}}
+  end
   def initialize(year, month, day, hours, minutes, seconds)
     @native_time = Time.local(year, month + 1, day, hours, minutes, seconds)
   end

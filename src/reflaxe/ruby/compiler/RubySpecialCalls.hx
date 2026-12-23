@@ -483,7 +483,9 @@ class RubySpecialCalls {
 				StaticOwnerName("Attachable_Impl_"),
 				StaticOwner("rails.active_storage.Attachables"),
 				StaticOwnerName("Attachables_Impl_")
-			].concat([for (name in ACTIVE_STORAGE_ATTACHMENT_METHODS) StaticField(name)]), m.activeStorageStatic),
+			].concat([for (name in ACTIVE_STORAGE_ATTACHMENT_METHODS) StaticField(name)]),
+				m.activeStorageStatic),
+			staticCall([StaticOwnerName("SignedId_Impl_")], m.activeStorageStatic),
 			staticCall([StaticField("raise")], m.activeJobStatic),
 			staticCall([
 				StaticOwner("rails.action_mailer.Attachments"),

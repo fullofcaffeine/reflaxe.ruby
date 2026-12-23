@@ -204,6 +204,22 @@ class TestReflectFieldList
   end
 end
 
+# A compiled class with inline variables, which have no Ruby member. `name` is
+# also a method of every Ruby class.
+class TestReflectInlineConstants
+  def self.__hx_name
+    "TestReflectInlineConstants"
+  end
+
+  def self.__hx_fields
+    {instance: [], static: ["limit", "name", "owner", "plain"], inline: {"limit" => 3, "name" => nil, "owner" => -> { TestReflectFieldList }}}
+  end
+
+  def self.plain
+    1
+  end
+end
+
 # The shape the compiler emits for members it renamed: Haxe `hash` and `send`
 # are Ruby `hash_` and `send_`, `_x` keeps its underscore next to `x`, and the
 # static `name` is `name_`. `call` is an ordinary method, not a function value.
@@ -1299,6 +1315,29 @@ class HXRubyRuntimeTest < Minitest::Test
 
   def test_reflect_fields_of_a_compiled_instance_lists_only_variables
     assert_equal %w[camelValue hash unset], HXRuby.reflect_fields(TestReflectFieldList.new)
+  end
+
+  def test_reflect_reads_the_inline_constants_of_a_compiled_class
+    type = TestReflectInlineConstants
+
+    assert_equal %w[limit name owner plain], HXRuby.reflect_fields(type)
+    assert_equal 3, HXRuby.reflect_field(type, "limit")
+    assert_equal 3, HXRuby.value_field(type, "limit")
+    assert_equal 3, HXRuby.reflect_get_property(type, "limit")
+    assert_nil HXRuby.reflect_field(type, "name")
+    assert_equal TestReflectFieldList, HXRuby.reflect_field(type, "owner")
+    assert_instance_of Method, HXRuby.reflect_field(type, "plain")
+    assert HXRuby.reflect_has_field(type, "limit")
+    refute HXRuby.reflect_has_field(type, "missing")
+    assert_nil HXRuby.reflect_field(type, "missing")
+    HXRuby.reflect_set_field(type, "limit", 4)
+    assert_equal 4, HXRuby.reflect_field(type, "limit")
+  ensure
+    HXRuby.reflect_delete_field(type, "limit")
+  end
+
+  def test_json_of_a_compiled_instance_holds_only_variables
+    assert_equal %w[camelValue hash unset], HXRuby.json_prepare(TestReflectFieldList.new).keys
   end
 
   def test_reflect_uses_the_ruby_names_a_class_declares

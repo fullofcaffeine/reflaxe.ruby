@@ -318,8 +318,15 @@ const positiveCases = [
         .replace("static function main():Void {}", "static function main():Void {\n    var c = new CC();\n    Sys.println(c.fooBar + c.foo_bar + c.hash());\n  }"),
     },
     file: "cc.rb",
-    expected: ["attr_accessor :foo_bar", "attr_accessor :foo_bar_snake", "def hash()"],
-    forbidden: ["__hx_ruby_names"],
+    // Reflection by the Haxe name `foo_bar` must find this member and not `fooBar`.
+    // A method whose native name is its Haxe name needs no entry.
+    expected: [
+      "attr_accessor :foo_bar",
+      "attr_accessor :foo_bar_snake",
+      "def hash()",
+      '{instance: {"foo_bar" => "foo_bar_snake"}, static: {}}',
+    ],
+    forbidden: ['"hash" =>'],
   },
   {
     name: "interface_name_wins",

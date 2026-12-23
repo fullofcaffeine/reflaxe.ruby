@@ -114,8 +114,12 @@ with `uninitialized constant` (review finding ARCH-3).
   in order. The files are not autoloadable: a nested type reopens its own
   parent class, load order matters, and file names follow Haxe modules.
 - The same initializer is written, with the runtime files only, when a
-  generated view calls an `HXRuby` helper and no std file is needed. A
-  generated class requires `core.rb` itself, but an ERB file cannot.
+  file needs the runtime and does not require it, and no std file is needed. A
+  generated class requires `core.rb` itself. These files do not: a view, a
+  mailer preview, a Haxe-authored test, and a class that throws or catches a
+  Haxe value (it uses `hx_exception.rb`). Rails runs the initializers before it
+  loads any of them. `scripts/ci/lib/runtime-reach.js` checks every snapshot
+  case for a file that uses the runtime when nothing loads it first.
 - No-reopen rule: a std file in Rails output never reopens a constant that
   Ruby, its standard library, or Rails already defines. Checked against a
   booted Rails 8.1 application, only Haxe `Math` and `Date` share a Ruby

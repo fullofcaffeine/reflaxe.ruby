@@ -36,6 +36,15 @@ import reflaxe.ruby.compiler.RubyFieldBodies;
 	   still names the class (`var f = Util.inlineFn`, `var c = Util`). The
 	   compiler then emits the class like any other, and the constant exists.
 
+	A third group is the classes under `rails.*` that are not extern: RailsHx
+	facades and markers, which the compiler replaces at each call, and an
+	application class that was put in that package. Rails mode writes none of
+	them. Most uses leave no trace in the Ruby text. A use that no lowering
+	replaces, such as `var f = StreamName.named`, prints a constant that nothing
+	defines. `noteUse` keeps the position of each use, and `reportDropped`
+	warns only when the constant is in the written text
+	(`RailsStdSupport.resolve`), so code that works gets no warning.
+
 	The second answer needs every use before the first class is compiled, so
 	it reads the typed expressions of the whole build once, on first use.
 **/
@@ -52,13 +61,87 @@ class RailsRuntimeConstants {
 		{meta: ":railsMailerPreview", becomes: "a mailer preview file that only Rails previews load", api: ""}
 	];
 
+	/**
+		The constants that Rails and its HTML gems define in the `Rails` module.
+		A Haxe class that prints one of them, or a name below it, names real Ruby
+		code and is not reported.
+	**/
+	static final RUBY_OWNED = [
+		"AppLoader",
+		"Application",
+		"Autoloaders",
+		"BacktraceCleaner",
+		"CodeStatistics",
+		"CodeStatisticsCalculator",
+		"Command",
+		"Configuration",
+		"DevCaching",
+		"Dom",
+		"Engine",
+		"Generators",
+		"HTML",
+		"HTML4",
+		"HTML5",
+		"HealthController",
+		"Html",
+		"Info",
+		"InfoController",
+		"Initializable",
+		"LineFiltering",
+		"MailersController",
+		"Paths",
+		"PwaController",
+		"Rack",
+		"Railtie",
+		"SourceAnnotationExtractor",
+		"TestUnit",
+		"TestUnitRailtie",
+		"WelcomeController"
+	];
+
 	static var moduleTypes:Array<ModuleType> = [];
 	static var named:Null<Map<String, Bool>> = null;
+	// Haxe class under `rails.*` to the places that name it at run time.
+	static var facadeUses:Map<String, Array<Position>> = [];
 
 	/** Starts a build with the module types that Reflaxe compiles. **/
 	public static function reset(types:Array<ModuleType>):Void {
 		moduleTypes = types;
 		named = null;
+		facadeUses = [];
+	}
+
+	/** Keeps a place that names a class under `rails.*`, for `reportDropped`. **/
+	public static function noteUse(type:ClassType, pos:Position):Void {
+		if (type.pack.length == 0 || type.pack[0] != "rails" || type.isExtern) {
+			return;
+		}
+		var name = typeKey(type);
+		var uses = facadeUses.get(name);
+		if (uses == null) {
+			facadeUses.set(name, uses = []);
+		}
+		uses.push(pos);
+	}
+
+	/** False for a `@:native` class and for a constant that Rails itself defines. **/
+	public static function isDroppedFacade(type:ClassType, constantPath:String):Bool {
+		return type.pack.length > 0
+			&& type.pack[0] == "rails"
+			&& !type.meta.has(":native")
+			&& RUBY_OWNED.indexOf(constantPath.substr(constantPath.indexOf("Rails::") + "Rails::".length).split("::")[0]) == -1;
+	}
+
+	/** Reports a class under `rails.*` whose constant the output file `path` names; no written file defines it. **/
+	public static function reportDropped(typeName:String, constantPath:String, path:String, declaredAt:Position):Void {
+		// `rails.turbo._StreamName.StreamName_Impl_` holds the functions of the abstract `rails.turbo.StreamName`.
+		var shown = ~/\._[A-Za-z0-9_]+\.([A-Za-z0-9_]+)_Impl_$/.replace(typeName, ".$1");
+		for (pos in facadeUses.get(typeName) ?? [declaredAt]) {
+			report('$shown has no Ruby class when the application runs, but $path names it as `$constantPath`, so this code fails with NameError. '
+				+ 'RailsHx writes no class under `rails.*`; it replaces a direct call of its own functions where Rails takes the result. '
+				+ 'Call the function in that place instead of storing it or its result, or move your own class to a package that does not start with `rails`.',
+				pos);
+		}
 	}
 
 	/**
@@ -69,6 +152,7 @@ class RailsRuntimeConstants {
 		switch (moduleType) {
 			case TClassDecl(ref):
 				var type = ref.get();
+				noteUse(type, pos);
 				// In its own Rails test file a test class is `self` (RailsTestHelpers).
 				if (type.isExtern || RailsTestHelpers.selfOwner(type) != null) {
 					return;

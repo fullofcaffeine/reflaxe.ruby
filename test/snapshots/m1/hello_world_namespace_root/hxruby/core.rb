@@ -287,7 +287,8 @@ module HXRuby
     return "<fun>" if reflect_is_function(value)
 
     if value.class.respond_to?(:__hx_name)
-      return type_instance_fields(value.class).each_with_object({}) do |field, prepared|
+      fields = haxe_type_field_metadata?(value.class) ? instance_variable_fields(value) : type_instance_fields(value.class)
+      return fields.each_with_object({}) do |field, prepared|
         entry = reflect_field(value, field)
         next if reflect_is_function(entry)
 
@@ -897,6 +898,7 @@ module HXRuby
     return false if object.nil?
 
     return true if reflect_member?(object, reflect_member_name(object, source_name))
+    return true if object.is_a?(Module) && inline_constant?(object, source_name)
 
     snake_name = snake_case_name(object, source_name)
     !snake_name.nil? && reflect_member?(object, snake_name)
@@ -935,6 +937,7 @@ module HXRuby
     # Most variables hold a value, so the second lookup is only for nil.
     value = object.instance_variable_get(ivar)
     return value if !value.nil? || object.instance_variable_defined?(ivar)
+    return inline_constant(object, source_name) if object.is_a?(Module) && inline_constant?(object, source_name)
     unless reflect_method?(object, name)
       snake_name = snake_case_name(object, source_name)
       return snake_name && reflect_field(object, snake_name)
@@ -944,6 +947,17 @@ module HXRuby
     unassigned_variable?(method) ? nil : method
   rescue NameError
     nil
+  end
+
+  # A `static inline var` has no Ruby member: its value is in the `inline` table
+  # of `__hx_fields`. A proc stands for a value that names another type.
+  def inline_constant(type, field)
+    value = type.__hx_fields[:inline][field]
+    value.is_a?(Proc) ? value.call : value
+  end
+
+  def inline_constant?(type, field)
+    type.respond_to?(:__hx_fields) && type.__hx_fields.fetch(:inline, NO_RENAMED_MEMBERS).key?(field)
   end
 
   # Reads a structure field whose static type is known and is no function:
@@ -1172,7 +1186,7 @@ module HXRuby
     # their Ruby methods are not Haxe fields.
     return ["length"] if object.is_a?(String) || object.is_a?(Array)
     return [] if object.is_a?(Numeric) || object == true || object == false || function_value?(object)
-    return reflect_instance_variable_fields(object) if haxe_type_field_metadata?(object.class)
+    return instance_variable_fields(object).sort if haxe_type_field_metadata?(object.class)
 
     names = object.public_methods(false).map(&:to_s).reject { |name| name.end_with?("=") || name.start_with?("__hx_") }
     names.concat(object.instance_variables.map { |ivar| ivar.to_s.delete_prefix("@") })
@@ -1184,11 +1198,11 @@ module HXRuby
   # Ruby writer (`attr_accessor`, or the writer of a `dynamic function`) or a
   # set instance variable; a method has neither, so `over` and `to_string` are
   # not listed. A variable that was never assigned is listed, as in Haxe.
-  def reflect_instance_variable_fields(object)
+  def instance_variable_fields(object)
     type_instance_fields(object.class).select do |field|
       name = reflect_member_name(object, field)
       object.respond_to?(:"#{name}=", true) || object.instance_variable_defined?(:"@#{name}")
-    end.sort
+    end
   end
 
   def reflect_is_function(value)

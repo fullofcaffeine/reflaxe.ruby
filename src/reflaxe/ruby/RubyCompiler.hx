@@ -35,6 +35,7 @@ import reflaxe.ruby.compiler.RubyBuildContext;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyArrayLoopLowering;
 import reflaxe.ruby.compiler.RubyBlockSemantics;
+import reflaxe.ruby.compiler.RubyClassFieldLists;
 import reflaxe.ruby.compiler.RubyErasedTypes;
 import reflaxe.ruby.compiler.RubyCallableShape;
 import reflaxe.ruby.compiler.RubyCallableShape.RubyCallableContract;
@@ -553,8 +554,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var classBody:Array<RubyStatement> = [];
 		if (reflaxe.ruby.compiler.RubyReflectionReach.keepsClassMetadata()) {
 			classBody.push(typeNameMetadata(fullTypeName(classType.pack, classType.name)));
-			classBody = classBody.concat(typeFieldsMetadata(classType, haxeClassFieldNames(varFields, funcFields, false),
-				haxeClassFieldNames(varFields, funcFields, true)));
+			classBody.push(RubyClassFieldLists.metadata(classType, varFields, funcFields, compileExpr));
+			classBody = classBody.concat(RubyMemberNames.reflectionMetadata(classType));
 		}
 		if (isRubyConcern) {
 			classBody.push(RubyModuleMixinDecl(RubyExtendModule, "ActiveSupport::Concern"));
@@ -1309,43 +1310,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubySingletonMethodDecl("__hx_name", [], [RubyExprStatement(RubyString(name))]);
 	}
 
-	static function typeFieldsMetadata(classType:ClassType, instanceNames:Array<String>, staticNames:Array<String>):Array<RubyStatement> {
-		var names = (list:Array<String>) -> RubyArray([for (name in list) RubyString(name)]);
-		var fields = RubySymbolHash([
-			{key: "instance", value: names(instanceNames)},
-			{key: "static", value: names(staticNames)}
-		]);
-		return [RubySingletonMethodDecl("__hx_fields", [], [RubyExprStatement(fields)])].concat(RubyMemberNames.reflectionMetadata(classType));
-	}
-
-	/**
-		The names that `Type.getInstanceFields` or `Type.getClassFields` lists:
-		variables with storage and methods. A property accessor (`get_x`) is a
-		method and is listed, as on every Haxe target (haxe_ruby-jlqg.85).
-	**/
-	static function haxeClassFieldNames(varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>, isStatic:Bool):Array<String> {
-		var names:Array<String> = [];
-		for (field in varFields) {
-			if (field.isStatic == isStatic) {
-				addHaxeClassFieldName(names, field.field.getHaxeName());
-			}
-		}
-		for (field in funcFields) {
-			var name = field.field.getHaxeName();
-			if (field.isStatic == isStatic && name != "new" && name != "__init__") {
-				addHaxeClassFieldName(names, name);
-			}
-		}
-		names.sort(Reflect.compare);
-		return names;
-	}
-
-	static function addHaxeClassFieldName(names:Array<String>, name:String):Void {
-		if (names.indexOf(name) == -1) {
-			names.push(name);
-		}
-	}
-
 	static function compileEnumBody(enumType:EnumType, options:Array<EnumOptionData>):Array<RubyStatement> {
 		var out:Array<RubyStatement> = [typeNameMetadata(fullTypeName(enumType.pack, enumType.name))];
 		var index = 0;
@@ -1401,6 +1365,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// Std candidates are pruned by reference instead, so an interface such as
 		// haxe.IMap survives. Other std classes here are the erased `rails.*` facades.
 		var std = RailsStdSupport.isStdRubyType(classType.pack, classType.name);
+		if (std) {
+			railsStdSupport.registerDroppedFacade(classType, rubyClassConstantPath(classType), fullTypeName(classType.pack, classType.name));
+		}
 		// An inline-only class that code still names keeps its constant.
 		return !railsStdSupport.isolating
 			&& (std
@@ -1481,11 +1448,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		needsHxException = needsHxException || plan.needs.hxException;
 		requireRegistry.addAll(plan.needs.requires);
 		// The legacy layout loads the whole runtime in `hxruby_autoload.rb`.
-		if (plan.kept.length > 0 || (plan.viewsUseRuntime && buildContext.usesRailsNativeLayout())) {
+		if (plan.kept.length > 0
+			|| (buildContext.usesRailsNativeLayout() && RailsStdSupport.loadsRuntime(plan, needsHxException, needsActiveRecordMaps))) {
 			var runtime = RailsStdSupport.runtimeFiles(needsCoreRuntime, needsDataDefine, needsHxException);
 			setRailsExtraFile(RailsStdSupport.INITIALIZER_PATH,
-				RailsStdSupport.initializer(outputRelativeDir(null, false), [for (file in runtime) outputRelativePath(file, true)], plan.kept,
-					quoteRubyStringForCode),
+				RailsStdSupport.initializer(outputRelativeDir(null, false), [for (file in runtime) outputRelativePath(file, true)], plan.kept, !needsHxException
+					&& !plan.filesUseRuntime, quoteRubyStringForCode),
 				Context.currentPos());
 		}
 		writeRuntimeAndRunner(plan.kept);
@@ -2324,6 +2292,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					names -> RubyDefaultArguments.functionValue(fn, expr.t, names, compileExpr, compileRubyBlockBody(fn.expr)));
 			case TNew(classRef, _, params):
 				var classType = classRef.get();
+				RailsRuntimeConstants.noteUse(classType, expr.pos);
 				var receiver = RubyReferenceLowering.resolvedOwner(coreRubyTypeName(classType.pack,
 					classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType));
 				var constructor = classType.constructor == null ? null : classType.constructor.get();
@@ -2399,6 +2368,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(_, FStatic(classRef, fieldRef)):
 				var classType = classRef.get();
 				var field = fieldRef.get();
+				RailsRuntimeConstants.noteUse(classType, expr.pos);
 				var owner = coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
 				var ownerExpr = RubyReferenceLowering.resolvedOwner(owner);
 				var methodValueContract = isMethodField(field) ? RubyCallableShape.resolve(field, expr.pos, functionArgumentTypes(expr.t)) : null;
@@ -3261,6 +3231,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		if (isActiveStorageAttachablesOwner(info.owner)) {
 			return compileActiveStorageAttachablesStaticCall(info.name, params);
+		}
+		if (info.name == "unchecked" && params.length == 1 && info.owner == "rails.active_storage._SignedId.SignedId_Impl_") {
+			return compileExpr(params[0]); // A signed id is its text.
 		}
 		if (info.owner.indexOf("rails.active_storage") == -1 || params.length < 2) {
 			return null;
