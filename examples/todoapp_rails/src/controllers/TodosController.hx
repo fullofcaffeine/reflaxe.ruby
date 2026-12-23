@@ -66,7 +66,7 @@ class TodosController extends ApplicationController {
 		// The signed-in user is the local `user`; Ruby reads `user = current_user()`,
 		// so the local does not shadow Devise's `current_user` helper.
 		var user = UserAuth.currentRequired(this);
-		var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.notes]);
+		var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.priority, Todo.f.notes]);
 		attrs = ParamsMacro.mergeField(attrs, Todo.f.userId, user.id);
 		// Classic Rails create: build, `save`, and branch on the Bool result.
 		// `save():Bool` is the typed way to tell failure from success, so the

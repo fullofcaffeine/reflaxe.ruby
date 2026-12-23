@@ -18,19 +18,22 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
   test "create accepts typed route and request params" do
     user = self.create_user("Haxe Request User", "request-creator@example.test", "member")
     sign_in(user, scope: :user)
-    assert_difference(-> { Todo.count() }, 1) { post(self.todos_path(), params: {"todo" => {title: "from haxe request", notes: "typed request params"}}) }
+    assert_difference(-> { Todo.count() }, 1) { post(self.todos_path(), params: {"todo" => {title: "from haxe request", priority: "urgent", notes: "typed request params"}}) }
     assert_redirected_to(self.todos_path())
-    assert_equal(["from haxe request"], Todo.where(user_id: user.id).pluck(:title))
+    assert_equal(["from haxe request"], Todo.where(user_id: user.id, priority: "urgent").pluck(:title))
+    get(self.todos_path())
+    assert_includes(response.body, "<span class=\"priority-pill is-urgent\">Urgent</span>")
     sign_out(:user)
   end
   test "invalid create re-renders the bound form with its errors" do
     user = self.create_user("Haxe Request User", "request-invalid-creator@example.test", "member")
     sign_in(user, scope: :user)
-    assert_no_difference(-> { Todo.count() }) { post(self.todos_path(), params: {"todo" => {title: "   ", notes: "kept after the failed save"}}) }
+    assert_no_difference(-> { Todo.count() }) { post(self.todos_path(), params: {"todo" => {title: "   ", priority: "high", notes: "kept after the failed save"}}) }
     assert_response(:unprocessable_entity)
     assert_includes(response.body, "field-error")
     assert_includes(response.body, "can&#39;t be blank")
     assert_includes(response.body, "kept after the failed save")
+    assert_includes(response.body, "<option selected=\"selected\" value=\"high\">High</option>")
     sign_out(:user)
   end
   test "route param actions expose typed response helpers" do

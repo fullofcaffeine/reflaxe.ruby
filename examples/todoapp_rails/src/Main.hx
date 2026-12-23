@@ -4,6 +4,8 @@ import controllers.ChatMessagesController;
 import controllers.SessionsController;
 import controllers.TodosController;
 import controllers.UsersController;
+import jobs.SendWelcomeEmailJob;
+import mailers.UserMailer;
 import migrations.AddDeviseToUsers;
 import migrations.CreateChatMessages;
 import migrations.CreateTodos;
@@ -12,8 +14,11 @@ import migrations.UpdateTodos;
 import migrations.UpdateUsers;
 import models.ChatMessage;
 import models.Todo;
+import previews.UserMailerPreview;
 import routes.AppRoutes;
 import test_haxe.controllers.TodosHaxeRequestTest;
+import test_haxe.controllers.UsersHaxeRequestTest;
+import test_haxe.mailers.WelcomeMailHaxeTest;
 import test_haxe.models.TodoHaxeTest;
 import test_haxe.models.UserHaxeTest;
 import views.ApplicationLayoutView;
@@ -29,6 +34,8 @@ import views.TodoIndexView;
 import views.TodoListView;
 import views.TodoSummaryView;
 import views.UserManagementView;
+import views.WelcomeEmailHtmlView;
+import views.WelcomeEmailTextView;
 
 // RailsHx todoapp compile sentinel.
 //
@@ -52,6 +59,8 @@ class Main {
 		var haxeAuthoredTest:Class<TodoHaxeTest> = TodoHaxeTest;
 		var haxeRoleTest:Class<UserHaxeTest> = UserHaxeTest;
 		var haxeRequestTest:Class<TodosHaxeRequestTest> = TodosHaxeRequestTest;
+		var haxeUsersRequestTest:Class<UsersHaxeRequestTest> = UsersHaxeRequestTest;
+		var haxeWelcomeMailTest:Class<WelcomeMailHaxeTest> = WelcomeMailHaxeTest;
 		var applicationController:ApplicationController = null;
 		var deviseMigration:Class<AddDeviseToUsers> = AddDeviseToUsers;
 		var chatMigration:Class<CreateChatMessages> = CreateChatMessages;
@@ -76,12 +85,19 @@ class Main {
 		var view:Class<TodoIndexView> = TodoIndexView;
 		var summaryView:Class<TodoSummaryView> = TodoSummaryView;
 		var userManagementView:Class<UserManagementView> = UserManagementView;
+		var welcomeJob:Class<SendWelcomeEmailJob> = SendWelcomeEmailJob;
+		var userMailer:Class<UserMailer> = UserMailer;
+		var userMailerPreview:Class<UserMailerPreview> = UserMailerPreview;
+		var welcomeHtmlView:Class<WelcomeEmailHtmlView> = WelcomeEmailHtmlView;
+		var welcomeTextView:Class<WelcomeEmailTextView> = WelcomeEmailTextView;
 		Sys.println(todo == null);
 		Sys.println(chatMessage == null);
 		Sys.println(userAuth != null);
 		Sys.println(routes == null);
 		Sys.println(haxeAuthoredTest != null);
 		Sys.println(haxeRequestTest != null);
+		Sys.println(haxeUsersRequestTest != null);
+		Sys.println(haxeWelcomeMailTest != null);
 		Sys.println(applicationController == null);
 		Sys.println(deviseMigration != null);
 		Sys.println(chatMigration != null);
@@ -105,5 +121,10 @@ class Main {
 		Sys.println(view != null);
 		Sys.println(summaryView != null);
 		Sys.println(userManagementView != null);
+		Sys.println(welcomeJob != null);
+		Sys.println(userMailer != null);
+		Sys.println(userMailerPreview != null);
+		Sys.println(welcomeHtmlView != null);
+		Sys.println(welcomeTextView != null);
 	}
 }

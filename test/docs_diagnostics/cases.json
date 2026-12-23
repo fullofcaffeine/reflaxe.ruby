@@ -70,7 +70,7 @@
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "[Todo.f.title, Todo.f.notes]",
+          "replace": "[Todo.f.title, Todo.f.priority, Todo.f.notes]",
           "with": "[Todo.f.title, User.f.name]"
         }
       ]
@@ -87,7 +87,7 @@
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "[Todo.f.title, Todo.f.notes]",
+          "replace": "[Todo.f.title, Todo.f.priority, Todo.f.notes]",
           "with": "[Todo.f.title, User.f.email]"
         }
       ]
@@ -101,7 +101,7 @@
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "[Todo.f.title, Todo.f.notes]",
+          "replace": "[Todo.f.title, Todo.f.priority, Todo.f.notes]",
           "with": "[Todo.f.title, User.f.name]"
         }
       ]
@@ -114,7 +114,7 @@
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "[Todo.f.title, Todo.f.notes]",
+          "replace": "[Todo.f.title, Todo.f.priority, Todo.f.notes]",
           "with": "[Todo.f.titel, Todo.f.notes]"
         }
       ]
@@ -168,6 +168,42 @@
           "file": "views/TodoFormView.hx",
           "replace": "import models.Todo;",
           "with": "import models.Todo;\nimport models.User;"
+        }
+      ]
+    },
+    {
+      "id": "enum-integer-value-missing",
+      "title": "A new value of an integer-backed enum has no stored number.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/models/Priority.hx",
+          "text": "@:railsEnum values has no entry for low"
+        }
+      ],
+      "edits": [
+        {
+          "file": "models/Priority.hx",
+          "replace": "var Urgent = \"urgent\";",
+          "with": "var Urgent = \"urgent\";\n\tvar Low = \"low\";"
+        }
+      ]
+    },
+    {
+      "id": "todoapp-mail-local-missing",
+      "title": "A mailer does not pass a local that its views declare.",
+      "base": "examples/todoapp_rails/src",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/mailers/UserMailer.hx",
+          "text": "Object requires field roleLabel"
+        }
+      ],
+      "edits": [
+        {
+          "file": "mailers/UserMailer.hx",
+          "replace": ", roleLabel: user.roleLabel()",
+          "with": ""
         }
       ]
     },

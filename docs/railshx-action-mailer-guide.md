@@ -441,6 +441,32 @@ Haxe-authored preview, and a Haxe-authored Rails test. Rails still owns the
 runtime: after compile, Rails discovers normal `ActionMailer::Base`,
 `ActionMailer::Preview`, ERB templates, and Minitest artifacts.
 
+## Test A Mail
+
+Rails builds a mail lazily. `UserMailer.withParams({...}).welcome()` returns an
+object that has not run the mail action. The first read runs it and renders the
+templates. So a test must read the mail; `notNil(mail)` passes even when a
+template is missing. The generated test reads the subject, the recipients, and
+both parts:
+
+<!-- snippet: fragment -->
+```haxe
+var mail = UserMailer.withParams({email: "reader@example.test", name: "Reader", message: "Hi"}).welcome();
+
+equal("Welcome from typed RailsHx", mail.subject());
+equal(["reader@example.test"], mail.to());
+includes(mail.htmlPart().body().decoded(), "<h1>Hello Reader</h1>");
+includes(mail.textPart().body().decoded(), "Hello Reader");
+```
+
+`rails.action_mailer.MailMessage` declares the readers: `subject`, `to`,
+`from`, `cc`, `bcc`, `replyTo`, `isMultipart`, `htmlPart`, `textPart`, and
+`body`. `htmlPart()` and `textPart()` are `null` for a mail with one body.
+
+A test of delivered mail reads `rails.test.MailDeliveries.all()`, the typed
+`ActionMailer::Base.deliveries`. See `WelcomeMailHaxeTest` in
+`examples/todoapp_rails` for a mail that a job sends when a user is created.
+
 Preview classes can also be Haxe-authored and compiler-erased into normal
 Rails preview artifacts:
 

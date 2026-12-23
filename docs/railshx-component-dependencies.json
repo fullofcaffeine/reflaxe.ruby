@@ -143,6 +143,7 @@
       "sourceRoots": [
         "std/rails/action_mailer",
         "std/rails/ActionMailer.hx",
+        "std/rails/test/MailDeliveries.hx",
         "std/rails/macros/MailerDsl.hx",
         "std/rails/macros/MailerMacro.hx",
         "std/rails/macros/RailsViewRoots.hx",
@@ -176,6 +177,7 @@
         "std/rails/action_view",
         "std/rails/dom",
         "std/rails/macros/ViewMacro.hx",
+        "std/rails/macros/FormScopeMacro.hx",
         "std/rails/macros/TemplateDiagnostics.hx",
         "std/rails/macros/RailsDiagnosticCodes.hx",
         "std/rails/macros/RailsViewRoots.hx",
@@ -210,6 +212,7 @@
       "sourceRoots": [
         "std/rails/active_job",
         "std/rails/ActiveJob.hx",
+        "std/rails/test/ActiveJobAssert.hx",
         "std/rails/macros/JobDsl.hx",
         "std/rails/macros/JobMacro.hx",
         "examples/active_job"

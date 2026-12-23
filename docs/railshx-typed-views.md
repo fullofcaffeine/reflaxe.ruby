@@ -248,7 +248,7 @@ model: @todo`:
 
 <!-- compile: view -->
 ```haxe
-return <form_with model=${locals.todo} url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>
+return <form_with model=${locals.todo} url=${Routes.todosPath()} local>
 	<text_field name=${Todo.f.title} />
 	<field_errors name=${Todo.f.title} class="field-error" />
 </form_with>;
@@ -264,11 +264,51 @@ the record. A controller that re-renders the form after a failed `save` with
 validation messages. A form with a scope but no `model` has no `form.object`,
 so its `<field_errors>` tags print nothing.
 
-`url` and `scope` stay required and explicit. The record and the scope must
-name the same model: a `User` record with `scope=${Todo.railsParamKey}` is a
-Haxe type error (`models.Todo should be models.User`<!-- error: form-model-mismatch -->). The field rule above
-applies to a record-bound form too. `H.formWithModel(...)` builds the same
-node.
+`url` is always required. You can leave out `scope`: HHX takes it from the type
+of the record, so a `Todo` record gives `Todo.railsParamKey`. That is the key
+that `ParamsMacro.requirePermit` reads. A form without `model` still needs a
+`scope`. If the type of the record is not a `@:railsModel` class, the compile
+stops with `RHX2043`: HHX does not guess a scope.
+
+You can still write the scope, for example for a record whose params have
+another name. A typed scope must name the model of the record. This form
+binds a `User` with the key of `Todo`:
+
+<!-- error: form-model-mismatch -->
+```haxe
+return <form_with model=${locals.user} url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>
+	<text_field name=${Todo.f.title} />
+</form_with>;
+```
+
+<!-- error: form-model-mismatch -->
+```text
+[RHX2043] <form_with> binds a models.User record, but its scope is the param key of models.Todo.
+```
+
+The field rule above applies to a record-bound form too.
+`H.formWithModel(...)` builds the same node; its scope argument is required.
+
+#### The Same Form Many Times On One Page
+
+A page can show one edit form for each record. Give each form a `namespace`.
+Rails puts it before the `id` of every input and the `for` of every label, so
+the ids stay unique. The param names do not change:
+
+<!-- snippet: fragment -->
+```haxe
+<for ${user in locals.users}>
+	<form_with model=${user} url=${Routes.userPath(user.id)} namespace=${"user_" + user.id} local>
+		<field_label name=${User.f.name}>Name</field_label>
+		<text_field name=${User.f.name} required />
+		<submit>Save user</submit>
+	</form_with>
+</for>
+```
+
+The input for user 7 has the id `user_7_user_name` and posts `user[name]`.
+Rails reads the value from the record and sends `PATCH`, because the record is
+stored. You write no `id`, `for`, `value`, `selected`, or `method`.
 
 The check needs a typed scope and a typed ref. These cases compile as before
 and are not checked:

@@ -1732,6 +1732,42 @@
       "snippet": "RubyRawExpr(\"assert_broadcasts(\" + renderers.printInlineExpr(params[0]) + \", \" + renderers.printInlineExpr(params[1]) + \") \""
     },
     {
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::RubyRawExpr::f7b461996d::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
+      "function": "compileActiveJob",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "RubyRawExpr(\"assert_enqueued_jobs(\" + renderers.printInlineExpr(params[0]) + \", only: \" + renderers.printInlineExpr(params[1]) + \") \""
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::RubyRawExpr::1bdb2f7f00::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
+      "function": "compileActiveJob",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "RubyRawExpr(\"perform_enqueued_jobs \" + renderers.renderRubyBlock(params[0]));"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::printInlineExpr::f7b461996d::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
+      "function": "compileActiveJob",
+      "token": "printInlineExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "RubyRawExpr(\"assert_enqueued_jobs(\" + renderers.printInlineExpr(params[0]) + \", only: \" + renderers.printInlineExpr(params[1]) + \") \""
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::printInlineExpr::f7b461996d::2",
+      "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
+      "function": "compileActiveJob",
+      "token": "printInlineExpr",
+      "occurrence": 2,
+      "category": "print-reembed-debt",
+      "snippet": "RubyRawExpr(\"assert_enqueued_jobs(\" + renderers.printInlineExpr(params[0]) + \", only: \" + renderers.printInlineExpr(params[1]) + \") \""
+    },
+    {
       "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileMinitest::RubyRawExpr::bc4c9989cc::1",
       "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
       "function": "compileMinitest",

@@ -12,7 +12,8 @@ typedef TodoListLocals = {
 //
 // Demonstrates: HHX loops and conditionals over typed model instances.
 // Type safety: `locals.todos` is `Array<Todo>`, so `todo.title` and `todo.notes`
-// are checked against the ActiveRecord model fields.
+// are checked against the ActiveRecord model fields. `todo.priority` is a
+// `Priority`, so the comparison with `Normal` cannot hold a misspelled name.
 // IntelliSense: editors should complete `locals.todos`, loop variable `todo`,
 // and `Todo` model fields inside the `<for>` body.
 // Ruby/Rails output: ERB conditional/iteration over the Rails local `todos`.
@@ -33,6 +34,9 @@ class TodoListView {
 							<span class=${TodoHooks.dotClass} aria-hidden="true"></span>
 							<div>
 								<span>${todo.title}</span>
+								<if ${todo.priority != Normal}>
+									<span class=${"priority-pill is-" + todo.priority.toString()}>${todo.priorityLabel()}</span>
+								</if>
 								<if ${todo.notes != ""}>
 									<p class="todo-notes">${todo.notes}</p>
 								</if>

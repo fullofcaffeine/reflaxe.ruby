@@ -882,6 +882,10 @@ class ModelMacro {
 		"before_destroy",
 		"after_destroy",
 		"after_commit",
+		"after_create_commit",
+		"after_update_commit",
+		"after_destroy_commit",
+		"after_save_commit",
 		"after_rollback",
 		"after_initialize"
 	];

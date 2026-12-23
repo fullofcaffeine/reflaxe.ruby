@@ -1,5 +1,6 @@
 package models;
 
+import models.Priority;
 import models.User;
 
 // Todo ActiveRecord model source of truth.
@@ -50,10 +51,14 @@ class Todo extends rails.active_record.Base<Todo> {
 	public var isCompleted:Bool;
 
 	// Added by `migrations.UpdateTodos` as `integer NOT NULL DEFAULT 0` with a
-	// `priority >= 0` check constraint. The validation below mirrors that
-	// constraint so a bad value is a model error, not a database exception.
+	// `priority >= 0` check constraint. `values` maps each `Priority` name to
+	// the stored number, so `ORDER BY priority DESC` puts urgent work first.
+	// `defaultValue` is the stored number of `Normal`.
+	// `validate: true` makes an unknown name from a form a model error, not an
+	// `ArgumentError`.
 	@:railsColumn({index: true, defaultValue: 0})
-	public var priority:Int;
+	@:railsEnum({values: {normal: 0, high: 1, urgent: 2}, validate: true})
+	public var priority:Priority;
 
 	@:railsColumn({index: true})
 	public var userId:Int;
@@ -67,9 +72,6 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:validates({length: {maximum: 500}, allowBlank: true})
 	public var notesValidation:rails.ActiveRecord.Validation<String>;
 
-	@:validates({numericality: {onlyInteger: true, greaterThanOrEqualTo: 0}})
-	public var priorityValidation:rails.ActiveRecord.Validation<Int>;
-
 	@:validates({numericality: {onlyInteger: true, greaterThan: 0}})
 	public var userIdValidation:rails.ActiveRecord.Validation<Int>;
 
@@ -80,6 +82,16 @@ class Todo extends rails.active_record.Base<Todo> {
 		}
 		if (notes != null) {
 			notes = StringTools.trim(notes);
+		}
+	}
+
+	// The switch is exhaustive, as in `User.roleLabel`: a new `Priority` value
+	// does not compile until it has a label.
+	public function priorityLabel():String {
+		return switch (priority) {
+			case Normal: "Normal";
+			case High: "High";
+			case Urgent: "Urgent";
 		}
 	}
 

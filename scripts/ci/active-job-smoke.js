@@ -282,6 +282,37 @@ stage("job with a member named raise", () => {
   }
 });
 
+// The typed test helpers have a verified contract for Minitest only. The
+// todoapp runs the Minitest form (`WelcomeMailHaxeTest`).
+writeFileSync(join(invalidSourceDir, "InvalidJobRspecMain.hx"), [
+  "import jobs.SendWelcomeEmailJob;",
+  "import rails.test.ActiveJobAssert.*;",
+  "import rails.test.Dsl.*;",
+  "",
+  '@:railsTestAdapter("rails.rspec")',
+  '@:railsTest("jobs/send_welcome_email_job_spec")',
+  "class JobSpec extends rails.test.ModelTestCase {",
+  "\t@:railsTests",
+  "\tstatic function define():Void {",
+  '\t\ttest("enqueues", () -> assertEnqueuedJobs(1, SendWelcomeEmailJob, () -> SendWelcomeEmailJob.performLater(1, "a@example.test")));',
+  "\t}",
+  "}",
+  "",
+  "class InvalidJobRspecMain {",
+  "\tstatic function main():Void {",
+  "\t\tvar spec:Class<JobSpec> = null;",
+  "\t}",
+  "}",
+  "",
+].join("\n"));
+const invalidRspec = compileActiveJob(invalidOutputDir, { classPath: invalidSourceDir, main: "InvalidJobRspecMain", allowFailure: true });
+if (invalidRspec.status === 0
+  || !(invalidRspec.stderr + invalidRspec.stdout).includes("rails.test.ActiveJobAssert.assertEnqueuedJobs currently supports only the rails.minitest adapter")) {
+  process.stderr.write(invalidRspec.stdout + invalidRspec.stderr);
+  console.error("ActiveJobAssert in an RSpec test should fail with the adapter message.");
+  process.exit(1);
+}
+
 writeReturnFixture(invalidReturnSourceDir, "InvalidReturnMain", true);
 const invalidReturn = compileActiveJob(invalidReturnOutputDir, {
   classPath: invalidReturnSourceDir,

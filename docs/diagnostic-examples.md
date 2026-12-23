@@ -1177,13 +1177,13 @@ var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f
 The message:
 
 ```text
-{ userId : rails.active_record.Field<models.Todo, Int>, title : rails.active_record.Field<models.Todo, String>, priority : rails.active_record.Field<models.Todo, Int>, notes : rails.active_record.Field<models.Todo, String>, isCompleted : rails.active_record.Field<models.Todo, Bool>, id : rails.active_record.Field<models.Todo, Int> } has no field titel
+{ userId : rails.active_record.Field<models.Todo, Int>, title : rails.active_record.Field<models.Todo, String>, priority : rails.active_record.Field<models.Todo, models.Priority>, notes : rails.active_record.Field<models.Todo, String>, isCompleted : rails.active_record.Field<models.Todo, Bool>, id : rails.active_record.Field<models.Todo, Int> } has no field titel
 ```
 
 Correct:
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.notes]);
+var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.priority, Todo.f.notes]);
 ```
 
 A view reads a column through an association, with a typo.
@@ -1274,6 +1274,7 @@ These codes need more than one compile to show, or come from a Rake task:
 - `RHX1030` (`generated-ruby-syntax-error`)
 - `RHX2015` (`view-root-outside-project`)
 - `RHX2040` (`replaced-stale-output-kept`)
+- `RHX2043` (`form-model-scope`)
 
 ## Errors Without A Code
 
@@ -1343,7 +1344,7 @@ ParamsMacro.requirePermit field refs must belong to the same model as the typed 
 Correct:
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.notes]);
+var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.priority, Todo.f.notes]);
 ```
 
 ### A form for one model has a field of another model
@@ -1379,6 +1380,51 @@ Correct, in `views/TodoFormView.hx`:
 
 ```haxe
 import models.Todo;
+```
+
+### A new value of an integer-backed enum has no stored number
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `models/Priority.hx`:
+
+```haxe
+var Urgent = "urgent";
+var Low = "low";
+```
+
+The message:
+
+```text
+@:railsEnum values has no entry for low. Every value of Priority needs a stored value, or Rails would reject it at run time.
+```
+
+Correct:
+
+```haxe
+var Urgent = "urgent";
+```
+
+### A mailer does not pass a local that its views declare
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `mailers/UserMailer.hx`:
+
+```haxe
+var locals:WelcomeEmailLocals = {name: user.name};
+```
+
+The message:
+
+```text
+Object requires field roleLabel
+```
+
+Correct:
+
+```haxe
+var locals:WelcomeEmailLocals = {name: user.name, roleLabel: user.roleLabel()};
 ```
 
 ### A closing tag does not match
@@ -1724,7 +1770,7 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `views/TodoFormView.hx`:
 
 ```haxe
-return <form_with model=${locals.todo} url=${Routes.todosPath()} scope=${Todo.railsParamKey} local id=${TodoHooks.todoFormId} class=${TodoHooks.nopeClass}>
+return <form_with model=${locals.todo} url=${Routes.todosPath()} local id=${TodoHooks.todoFormId} class=${TodoHooks.nopeClass}>
 ```
 
 The message:
@@ -1736,7 +1782,7 @@ Class<shared.TodoHooks> has no field nopeClass (Suggestion: formClass)
 Correct:
 
 ```haxe
-return <form_with model=${locals.todo} url=${Routes.todosPath()} scope=${Todo.railsParamKey} local id=${TodoHooks.todoFormId} class=${TodoHooks.formClass}>
+return <form_with model=${locals.todo} url=${Routes.todosPath()} local id=${TodoHooks.todoFormId} class=${TodoHooks.formClass}>
 ```
 
 ### A function name has a typo

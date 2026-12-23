@@ -152,6 +152,52 @@ The generated Rails test uses `ActiveJob::TestHelper` and asserts that the job
 is recorded as discarded by Rails' test adapter, and that the error carries the
 cause.
 
+## Pass A Record
+
+`perform` can take a model. Rails stores a GlobalID in the queue, not the
+column values, and loads the record again when the job runs:
+
+<!-- snippet: fragment -->
+```haxe
+public function perform(user:User):Void {
+	UserMailer.withParams({user: user}).welcome().deliverNow();
+}
+```
+
+`performLater` takes the same type, so `performLater(todo)` does not compile.
+If the record is deleted first, Rails raises `ActiveJob::DeserializationError`.
+Declare `discardOn(DeserializationError)` when the job has no more work then.
+
+Enqueue the job after the transaction commits. Otherwise a worker can run
+before the row is visible, or after a rollback. A model callback does this:
+
+<!-- snippet: fragment -->
+```haxe
+@:railsCallback("after_create_commit")
+function sendWelcomeEmail():Void {
+	SendWelcomeEmailJob.performLater(this);
+}
+```
+
+## Test Jobs In Haxe
+
+`rails.test.ActiveJobAssert` has the block helpers of Rails'
+`ActiveJob::TestHelper`. The generated test includes that module:
+
+<!-- snippet: fragment -->
+```haxe
+assertEnqueuedJobs(1, SendWelcomeEmailJob, () -> createUser("Ada"));
+performEnqueuedJobs(() -> createUser("Grace"));
+```
+
+```ruby
+assert_enqueued_jobs(1, only: SendWelcomeEmailJob) { self.create_user("Ada") }
+perform_enqueued_jobs { self.create_user("Grace") }
+```
+
+The helpers support the Minitest adapter only. An RSpec test that uses them
+does not compile.
+
 ## Runtime Strategy
 
 `npm run test:active-job` is the fast compiler/static lane. It checks:

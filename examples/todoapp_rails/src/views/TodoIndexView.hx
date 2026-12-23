@@ -33,7 +33,7 @@ class TodoIndexView {
 					currentUser: locals.currentUser
 				}} />
 				<if ${FlashMessages.hasMessage()}>
-					<div class=${"app-flash is-" + FlashMessages.kind()} role="status" aria-live="polite" data-railshx-server-flash>
+					<div class=${"app-flash is-" + FlashMessages.kind()} role="status" aria-live="polite">
 						<span>Session message</span>
 						<p>${FlashMessages.message()}</p>
 					</div>

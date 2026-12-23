@@ -5,16 +5,16 @@ require "uri"
 class Todo < ApplicationRecord
   self.table_name = "todos"
   belongs_to :user, optional: false, inverse_of: :todos
+  enum :priority, {normal: 0, high: 1, urgent: 2}, validate: true
   scope :incomplete, -> { where(is_completed: false) }
   # haxe column id: Int
   # haxe column title: String
   # haxe column notes: String
   # haxe column is_completed: Bool
-  # haxe column priority: Int
+  # haxe column priority: Priority
   # haxe column user_id: Int
   validates :title, presence: true
   validates :notes, length: {maximum: 500}, allow_blank: true
-  validates :priority, numericality: {only_integer: true, greater_than_or_equal_to: 0}
   validates :user_id, numericality: {only_integer: true, greater_than: 0}
   before_validation :normalize_title
   def normalize_title()
@@ -23,6 +23,19 @@ class Todo < ApplicationRecord
     end
     if (self.notes != nil)
       self.notes = self.notes.strip()
+    end
+  end
+  def priority_label()
+    return begin
+      g = self.priority
+      case g
+      when "high"
+        "High"
+      when "normal"
+        "Normal"
+      when "urgent"
+        "Urgent"
+      end
     end
   end
   def self.open_for(user_id)

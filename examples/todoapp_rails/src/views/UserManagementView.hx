@@ -18,10 +18,14 @@ import shared.TodoHooks;
 // `users:Array<User>` loop; `formUser` carries ActiveModel/Devise validation
 // errors back into HHX after a failed create; after a failed update the
 // controller puts the rejected record into `users`, so that user's card shows
-// its own error summary and the submitted values. CRUD forms use
-// `User.railsParamKey`, `User.f.*`, typed select option records,
-// DeviseFormFields for transient password params,
+// its own error summary and the submitted values. The create form and each
+// card are bound with `model=`, so Rails fills the inputs from the record and
+// the param scope comes from the `User` type. The fields use `User.f.*`,
+// typed select option records, DeviseFormFields for transient password params,
 // and `Routes.userPath(user.id)` instead of hand-written Rails names.
+// Repeated forms: each card sets the Rails option `namespace=`. Rails puts it
+// before every input id and label `for`, so the ids stay unique on the page
+// (`user_7_user_name`). Rails sends PATCH because the record is stored.
 // IntelliSense: editors should complete user fields, `TodoHooks.userFrameId`,
 // `Routes.userPath`, and Rails HHX form tags.
 // Ruby/Rails output: `users/index.html.erb` containing a normal
@@ -33,7 +37,7 @@ class UserManagementView {
 	public static function render(locals:UserIndexLocals):HtmlNode {
 		return <main class="users-shell">
 			<if ${FlashMessages.hasMessage()}>
-				<div class=${"app-flash is-" + FlashMessages.kind()} role="status" aria-live="polite" data-railshx-server-flash>
+				<div class=${"app-flash is-" + FlashMessages.kind()} role="status" aria-live="polite">
 					<span>Session message</span>
 					<p>${FlashMessages.message()}</p>
 				</div>
@@ -59,7 +63,7 @@ class UserManagementView {
 							<h2>Invite a typed teammate.</h2>
 							<p>Use a real Devise password here; the generated Rails controller permits those extra auth keys explicitly.</p>
 						</div>
-						<form_with url=${Routes.usersPath()} scope=${User.railsParamKey} local class="user-create-form" data-turbo-frame="_top">
+						<form_with model=${locals.formUser} url=${Routes.usersPath()} local class="user-create-form" data-turbo-frame="_top">
 							<if ${DeviseErrors.hasAny(locals.formUser)}>
 								<div class="error-summary" role="alert" aria-live="assertive">
 									<span>Review user details</span>
@@ -72,11 +76,11 @@ class UserManagementView {
 							</if>
 							<div>
 								<field_label name=${User.f.name}>Name</field_label>
-								<text_field name=${User.f.name} value=${locals.formUser.name} placeholder="Ada Lovelace" minlength="2" required />
+								<text_field name=${User.f.name} placeholder="Ada Lovelace" minlength="2" required />
 							</div>
 							<div>
 								<field_label name=${User.f.email}>Email</field_label>
-								<email_field name=${User.f.email} value=${locals.formUser.email} placeholder="ada@example.test" autocomplete="email" required />
+								<email_field name=${User.f.email} placeholder="ada@example.test" autocomplete="email" required />
 							</div>
 							<div>
 								<field_label name=${User.f.role}>Role</field_label>
@@ -85,7 +89,7 @@ class UserManagementView {
 									{label: "Maintainer", value: Role.Maintainer.toString()},
 									{label: "Admin", value: Role.Admin.toString()},
 									{label: "Guest", value: Role.Guest.toString()}
-								]} selected=${locals.formUser.role.toString()} required />
+								]} required />
 							</div>
 							<div>
 								<field_label name=${DeviseFormFields.password}>Password</field_label>
@@ -110,7 +114,7 @@ class UserManagementView {
 									</div>
 									<span class="role-pill">${user.roleLabel()}</span>
 								</header>
-								<form_with url=${Routes.userPath(user.id)} scope=${User.railsParamKey} method="patch" local class="user-card-form" data-turbo-frame="_top">
+								<form_with model=${user} url=${Routes.userPath(user.id)} namespace=${"user_" + user.id} local class="user-card-form" data-turbo-frame="_top">
 									<if ${DeviseErrors.hasAny(user)}>
 										<div class="error-summary" role="alert" aria-live="assertive">
 											<span>Review user details</span>
@@ -122,21 +126,21 @@ class UserManagementView {
 										</div>
 									</if>
 									<div>
-										<field_label name=${User.f.name} for=${"user_" + Std.string(user.id) + "_name"}>Name</field_label>
-										<text_field name=${User.f.name} id=${"user_" + Std.string(user.id) + "_name"} value=${user.name} required />
+										<field_label name=${User.f.name}>Name</field_label>
+										<text_field name=${User.f.name} required />
 									</div>
 									<div>
-										<field_label name=${User.f.email} for=${"user_" + Std.string(user.id) + "_email"}>Email</field_label>
-										<email_field name=${User.f.email} id=${"user_" + Std.string(user.id) + "_email"} value=${user.email} autocomplete="email" required />
+										<field_label name=${User.f.email}>Email</field_label>
+										<email_field name=${User.f.email} autocomplete="email" required />
 									</div>
 									<div>
-										<field_label name=${User.f.role} for=${"user_" + Std.string(user.id) + "_role"}>Role</field_label>
+										<field_label name=${User.f.role}>Role</field_label>
 										<select name=${User.f.role} options=${[
 											{label: "Member", value: Role.Member.toString()},
 											{label: "Maintainer", value: Role.Maintainer.toString()},
 											{label: "Admin", value: Role.Admin.toString()},
 											{label: "Guest", value: Role.Guest.toString()}
-										]} id=${"user_" + Std.string(user.id) + "_role"} selected=${user.role.toString()} required />
+										]} required />
 									</div>
 									<submit type="submit">Save user</submit>
 								</form_with>

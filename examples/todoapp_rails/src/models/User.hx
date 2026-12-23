@@ -3,6 +3,7 @@ package models;
 import app.auth.UserAuth;
 import devisehx.model.DeviseModule.*;
 import devisehx.model.DeviseResource;
+import jobs.SendWelcomeEmailJob;
 import models.ChatMessage;
 
 // User ActiveRecord model source of truth.
@@ -74,6 +75,16 @@ class User extends rails.active_record.Base<User> implements DeviseResource<User
 
 	@:validates({presence: true, uniqueness: true, format: {with: ~/^[^@]+@[^@]+$/}})
 	public var emailValidation:rails.ActiveRecord.Validation<String>;
+
+	// The welcome mail for every new user, wherever the app creates one.
+	// `after_create_commit` runs after the transaction commits, so a worker on
+	// another connection can always load the user. `after_create` would run too
+	// early, and a rollback would still send the mail.
+
+	@:railsCallback("after_create_commit")
+	function sendWelcomeEmail():Void {
+		SendWelcomeEmailJob.performLater(this);
+	}
 
 	// The switch is exhaustive: add `var Owner = "owner";` to `Role` and this
 	// method stops compiling until it has a label for the new role.

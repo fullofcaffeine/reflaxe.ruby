@@ -23,7 +23,8 @@ class RequestParamsPayload<TAttrs> {
 	Typed request-param helpers for Haxe-authored Rails tests.
 
 	`model(Todo.railsParamKey, {...})` is a macro so it can validate object
-	keys against the model's `@:railsColumn` fields before the Ruby compiler
+	keys against the model's `@:railsColumn` and `@:railsExternalAttribute`
+	fields (a form posts `password` too) before the Ruby compiler
 	lowers the marker to a normal Rails params hash such as
 	`{"todo" => {title: "Ship", is_completed: false}}`.
 **/
@@ -82,7 +83,7 @@ class RequestParams {
 	}
 
 	static function validateRequestParamAttrs(model:ClassType, attrs:Expr):Void {
-		var known = railsColumnNames(model);
+		var known = writableFieldNames(model);
 		switch (attrs.expr) {
 			case EObjectDecl(fields):
 				for (field in fields) {
@@ -95,10 +96,10 @@ class RequestParams {
 		}
 	}
 
-	static function railsColumnNames(model:ClassType):Map<String, Bool> {
+	static function writableFieldNames(model:ClassType):Map<String, Bool> {
 		var out = new Map<String, Bool>();
 		for (field in model.fields.get()) {
-			if (field.meta.has(":railsColumn")) {
+			if (field.meta.has(":railsColumn") || field.meta.has(":railsExternalAttribute")) {
 				out.set(field.name, true);
 			}
 		}

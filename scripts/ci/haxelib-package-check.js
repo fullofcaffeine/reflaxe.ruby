@@ -228,6 +228,8 @@ for (const required of [
   "src/rails/action_mailer/MailParam.hx",
   "src/rails/action_mailer/MailOptions.hx",
   "src/rails/action_mailer/MailRenderOptions.hx",
+  "src/rails/action_mailer/MailBody.hx",
+  "src/rails/action_mailer/MailMessage.hx",
   "src/rails/action_mailer/MessageDelivery.hx",
   "src/rails/action_mailer/Preview.hx",
   "src/rails/active_storage/Many.hx",
