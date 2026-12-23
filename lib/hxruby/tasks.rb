@@ -857,7 +857,8 @@ module HXRuby
         extra_paths: development_watch_paths(name),
         environment: ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root),
         dependency_dump: dependency_dump_dir(name),
-        trusted_root: Dir.pwd
+        trusted_root: Dir.pwd,
+        follow: ->(directories) { server.read_directories = directories }
       )
     end
 
