@@ -1090,6 +1090,78 @@ Correct:
 class User extends rails.active_record.Base<User> {
 ```
 
+### RHX2047: migration-key-mismatch
+
+A foreign key does not name its column, and Rails derives another one.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `models/Todo.hx`:
+
+```haxe
+public var ownerId:Int;
+```
+
+The mistake, in `models/Todo.hx`:
+
+```haxe
+@:belongsTo({optional: false, foreignKey: "ownerId", inverseOf: "todos"})
+```
+
+The mistake, in `migrations/CreateTodos.hx`:
+
+```haxe
+@:railsMigration({timestamp: "20260101000000", className: "CreateTodos", knownModels: ["models.Todo"]})
+```
+
+The mistake, in `migrations/CreateTodos.hx`:
+
+```haxe
+Column("ownerId", IntegerColumn({nullable: false})),
+```
+
+The mistake, in `migrations/CreateTodos.hx`:
+
+```haxe
+AddForeignKey("todos", "users", {})
+```
+
+The message:
+
+```text
+[RHX2047] @:railsMigration AddForeignKey from "todos" to "users" has no column option, so Rails uses the column "user_id", which "todos" does not have. Name the key column: column: "owner_id". Define reflaxe_ruby_strict_migration_keys to make this an error.
+```
+
+Correct, in `models/Todo.hx`:
+
+```haxe
+public var userId:Int;
+```
+
+Correct, in `models/Todo.hx`:
+
+```haxe
+@:belongsTo({optional: false, foreignKey: "userId", inverseOf: "todos"})
+```
+
+Correct, in `migrations/CreateTodos.hx`:
+
+```haxe
+@:railsMigration({timestamp: "20260101000000", className: "CreateTodos"})
+```
+
+Correct, in `migrations/CreateTodos.hx`:
+
+```haxe
+Column("userId", IntegerColumn({nullable: false})),
+```
+
+Correct, in `migrations/CreateTodos.hx`:
+
+```haxe
+AddForeignKey("todos", "users", {column: "user_id"})
+```
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.

@@ -350,6 +350,12 @@
       "summary": "A Rails-owned (extern) @:railsModel carries @:railsClassMacro or @:devise. RailsHx emits no Ruby for the model, so the class macro has an effect only if the Ruby model file has it. A warning; -D reflaxe_ruby_strict_rails_owned_models makes it an error."
     },
     {
+      "code": "RHX2047",
+      "name": "migration-key-mismatch",
+      "origin": "compiler",
+      "summary": "A migration operation leaves the column or the table of a foreign key to Rails, or names a key column by the association, and the known model uses another column or table. A warning; -D reflaxe_ruby_strict_migration_keys makes it an error."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

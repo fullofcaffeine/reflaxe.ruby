@@ -1,0 +1,132 @@
+{
+  "errors": [
+    {
+      "name": "a column that neither the model nor the history has",
+      "file": "migrations/IndexNoteTitles.hx",
+      "replace": "AddIndex(\"notes\", \"title\", {})",
+      "with": "AddIndex(\"notes\", \"titel\", {})",
+      "at": [
+        "migrations/IndexNoteTitles.hx",
+        "\"titel\""
+      ],
+      "message": "@:railsMigration AddIndex column references unknown column \"titel\" on table \"notes\"."
+    },
+    {
+      "name": "a column that a later migration has renamed",
+      "file": "migrations/AddBodyToNotes.hx",
+      "replace": "AddIndex(\"notes\", \"slug\", {unique: true})",
+      "with": "AddIndex(\"notes\", \"title\", {})",
+      "at": [
+        "migrations/AddBodyToNotes.hx",
+        "\"title\""
+      ],
+      "message": "@:railsMigration AddIndex column references unknown column \"title\" on table \"notes\"."
+    },
+    {
+      "name": "a table that no migration makes",
+      "file": "migrations/IndexNoteTitles.hx",
+      "replace": "AddIndex(\"notes\", \"title\", {})",
+      "with": "AddIndex(\"nots\", \"title\", {})",
+      "at": [
+        "migrations/IndexNoteTitles.hx",
+        "\"nots\""
+      ],
+      "message": "@:railsMigration AddIndex table references unknown table \"nots\"."
+    },
+    {
+      "name": "a backfill of an unknown column",
+      "file": "migrations/AddBodyToNotes.hx",
+      "replace": "Backfill(\"notes\", \"body\", [ColumnPart(\"heading\")]",
+      "with": "Backfill(\"notes\", \"bodi\", [ColumnPart(\"heading\")]",
+      "at": [
+        "migrations/AddBodyToNotes.hx",
+        "\"bodi\""
+      ],
+      "message": "@:railsMigration Backfill column references unknown column \"bodi\" on table \"notes\"."
+    },
+    {
+      "name": "a backfill from an unknown column",
+      "file": "migrations/AddBodyToNotes.hx",
+      "replace": "[ColumnPart(\"heading\")]",
+      "with": "[ColumnPart(\"headng\")]",
+      "at": [
+        "migrations/AddBodyToNotes.hx",
+        "\"headng\""
+      ],
+      "message": "@:railsMigration Backfill ColumnPart references unknown column \"headng\" on table \"notes\"."
+    },
+    {
+      "name": "a backfill from its own column",
+      "file": "migrations/AddBodyToNotes.hx",
+      "replace": "[ColumnPart(\"heading\")]",
+      "with": "[ColumnPart(\"body\")]",
+      "at": [
+        "migrations/AddBodyToNotes.hx",
+        "ColumnPart(\"body\")",
+        "\"body\""
+      ],
+      "message": "@:railsMigration Backfill of the column body cannot read that column: it is null in every row that the operation changes."
+    },
+    {
+      "name": "a backfill without a value",
+      "file": "migrations/AddBodyToNotes.hx",
+      "replace": "[ColumnPart(\"heading\")]",
+      "with": "[]",
+      "at": [
+        "migrations/AddBodyToNotes.hx",
+        "Backfill(\"notes\", \"body\", []",
+        "[]"
+      ],
+      "message": "@:railsMigration Backfill value must be an array literal with at least one TextPart or ColumnPart."
+    },
+    {
+      "name": "a batch size that is not positive",
+      "file": "migrations/AddBodyToNotes.hx",
+      "replace": "batchSize: 2",
+      "with": "batchSize: 0",
+      "at": [
+        "migrations/AddBodyToNotes.hx",
+        "batchSize: 0",
+        "0"
+      ],
+      "message": "@:railsMigration Backfill option batchSize must be a positive Int literal."
+    }
+  ],
+  "warnings": [
+    {
+      "name": "the key column that the association name suggests",
+      "file": "migrations/NameOwnerForeignKey.hx",
+      "replace": "AddForeignKey(\"posts\", \"users\", {column: \"owner_id\", name",
+      "with": "AddForeignKey(\"posts\", \"users\", {column: \"user_id\", name",
+      "at": [
+        "migrations/NameOwnerForeignKey.hx",
+        "\"user_id\""
+      ],
+      "message": "@:railsMigration ForeignKey column references unknown column \"user_id\" on table \"posts\". The key of the association user is the column \"owner_id\"."
+    },
+    {
+      "name": "a foreign key without its column",
+      "file": "migrations/NameOwnerForeignKey.hx",
+      "replace": "AddForeignKey(\"posts\", \"users\", {column: \"owner_id\", name: \"fk_posts_owner\"})",
+      "with": "AddForeignKey(\"posts\", \"users\", {name: \"fk_posts_owner\"})",
+      "at": [
+        "migrations/NameOwnerForeignKey.hx",
+        "AddForeignKey",
+        "{name"
+      ],
+      "message": "@:railsMigration AddForeignKey from \"posts\" to \"users\" has no column option, so Rails uses the column \"user_id\", which \"posts\" does not have. Name the key column: column: \"owner_id\"."
+    },
+    {
+      "name": "a reference to a table that Rails derives",
+      "file": "migrations/NameOwnerForeignKey.hx",
+      "replace": "\t\tAddForeignKey(\"posts\", \"users\", {column: \"owner_id\", name: \"fk_posts_owner\"})\n",
+      "with": "\t\tAddForeignKey(\"posts\", \"users\", {column: \"owner_id\", name: \"fk_posts_owner\"}),\n\t\tAddReferenceIfNotExists(\"posts\", \"parent\", {foreignKey: true})\n",
+      "at": [
+        "migrations/NameOwnerForeignKey.hx",
+        "AddReferenceIfNotExists",
+        "{foreignKey"
+      ],
+      "message": "@:railsMigration Reference \"parent\" of table \"posts\" makes a foreign key to \"parents\", which Rails derives from the name, but the association parent leads to \"posts\". Add foreignKeyToTable: \"posts\"."
+    }
+  ]
+}

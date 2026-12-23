@@ -2004,6 +2004,40 @@
       ]
     },
     {
+      "id": "foreign-key-derived-column",
+      "title": "A foreign key does not name its column, and Rails derives another one.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2047",
+      "warning": true,
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "public var userId:Int;",
+          "with": "public var ownerId:Int;"
+        },
+        {
+          "file": "models/Todo.hx",
+          "replace": "foreignKey: \"userId\"",
+          "with": "foreignKey: \"ownerId\""
+        },
+        {
+          "file": "migrations/CreateTodos.hx",
+          "replace": "className: \"CreateTodos\"})",
+          "with": "className: \"CreateTodos\", knownModels: [\"models.Todo\"]})"
+        },
+        {
+          "file": "migrations/CreateTodos.hx",
+          "replace": "Column(\"userId\"",
+          "with": "Column(\"ownerId\""
+        },
+        {
+          "file": "migrations/CreateTodos.hx",
+          "replace": "AddForeignKey(\"todos\", \"users\", {column: \"user_id\"})",
+          "with": "AddForeignKey(\"todos\", \"users\", {})"
+        }
+      ]
+    },
+    {
       "id": "attribute-name-not-constant",
       "title": "A typed attribute name is not a constant.",
       "base": "test/docs_diagnostics/app",

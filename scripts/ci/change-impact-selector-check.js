@@ -180,6 +180,9 @@ const railsModelContracts = selectForPaths(manifest, [
   "scripts/ci/rails-owned-model-smoke.js",
   "test/fixtures/rails_owned_model/src_haxe/models/Post.hx",
   "test/fixtures/rails_association_options/cases.json",
+  "scripts/ci/rails-migration-keys-smoke.js",
+  "scripts/ci/lib/active-record-sqlite.js",
+  "test/fixtures/rails_migration_keys/runtime.rb",
 ]);
 assert(!railsModelContracts.fullFallback && ids(railsModelContracts).has("rails-runtime"), "Rails-owned model smoke lost its Rails owner");
 

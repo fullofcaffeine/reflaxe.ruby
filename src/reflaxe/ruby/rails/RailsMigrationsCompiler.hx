@@ -16,9 +16,12 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.naming.RubyNaming;
-import reflaxe.ruby.rails.RailsMigrationDefaultTypes.RailsMigrationDefaultEntry;
-import reflaxe.ruby.rails.RailsMigrationDefaultTypes.RailsMigrationModelTypes;
 import reflaxe.ruby.rails.RailsMigrationForeignKeyLedger.RailsForeignKeyEvent;
+import reflaxe.ruby.rails.RailsMigrationModelKeys.RailsModelKey;
+import reflaxe.ruby.rails.RailsMigrationModelKeys.RailsModelKeyLines;
+import reflaxe.ruby.rails.RailsMigrationNameHistory.RailsMigrationUnknownName;
+import reflaxe.ruby.rails.RailsMigrationSchemaReplay.RailsMigrationHistoryEntry;
+import reflaxe.ruby.rails.RailsMigrationSchemaReplay.RailsMigrationModelTypes;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationForeignKeyRef;
 import reflaxe.ruby.rails.RailsMigrationSyntax.RailsMigrationOperationInfo;
 import reflaxe.ruby.rails.RailsMigrationTableNames.RailsMigrationTableNameFacts;
@@ -51,13 +54,6 @@ typedef RailsMigrationArtifactPlan = {
 	final source:String;
 }
 
-/** A `belongs_to` association as the migration sees it: its column and target table. **/
-typedef RailsBelongsToInfo = {
-	rubyName:String,
-	columnName:String,
-	referencedTable:String
-}
-
 /** The parsed `@:railsMigration(...)` options plus the lowered operations. **/
 typedef RailsMigrationConfig = {
 	timestamp:String,
@@ -67,7 +63,10 @@ typedef RailsMigrationConfig = {
 	models:Array<ClassType>,
 	knownModels:Array<ClassType>,
 	externalTables:Array<String>,
-	operations:Array<RailsMigrationOperationInfo>
+	operations:Array<RailsMigrationOperationInfo>,
+
+	/** The names that wait for `RailsMigrationNameHistory`. **/
+	unknownNames:Array<RailsMigrationUnknownName>
 }
 
 /**
@@ -81,7 +80,14 @@ typedef RailsMigrationValidationContext = {
 	columnsByTable:Map<String, Map<String, Bool>>,
 	snapshotColumnsByTable:Map<String, Map<String, Bool>>,
 	externalTables:Map<String, Bool>,
-	strictTables:Bool
+
+	/** The `belongs_to` keys of each known table. **/
+	keysByTable:Map<String, Array<RailsModelKey>>,
+
+	modelKeys:RailsMigrationModelKeys,
+
+	/** The names that the known models do not have. `RailsMigrationNameHistory` reports them after the last migration. **/
+	unknownNames:Array<RailsMigrationUnknownName>
 }
 
 /** Ordering facts of one emitted migration, kept for cross-migration checks. **/
@@ -106,8 +112,10 @@ typedef RailsEmittedMigration = {
 	/** The table names of the operations, for `RailsMigrationTableNames`. **/
 	tableNames:RailsMigrationTableNameFacts,
 
-	/** The models and the operations, for `RailsMigrationDefaultTypes`. **/
-	defaults:RailsMigrationDefaultEntry
+	/** The models and the operations, for the checks that replay the history. **/
+	history:RailsMigrationHistoryEntry,
+
+	unknownNames:Array<RailsMigrationUnknownName>
 }
 
 /** One `name: value` entry of a metadata object literal, as the Haxe parser gives it. **/
@@ -149,17 +157,20 @@ private typedef RubyMetadataField = {
 **/
 class RailsMigrationsCompiler {
 	final modelMetadata:RailsMigrationModelMetadata;
+	final modelKeys:RailsMigrationModelKeys;
 	var emittedRailsMigrationPaths:Map<String, String> = [];
 	var emittedRailsMigrations:Array<RailsEmittedMigration> = [];
 
 	public function new(modelMetadata:RailsMigrationModelMetadata) {
 		this.modelMetadata = modelMetadata;
+		modelKeys = new RailsMigrationModelKeys(modelMetadata);
 	}
 
 	/** Clears the per-compilation registry before Reflaxe starts a new run. **/
 	public function reset():Void {
 		emittedRailsMigrationPaths = [];
 		emittedRailsMigrations = [];
+		modelKeys.reset();
 	}
 
 	/**
@@ -180,7 +191,7 @@ class RailsMigrationsCompiler {
 		if (config == null) {
 			return null;
 		}
-		var body = railsMigrationBody(config);
+		var body = railsMigrationBody(config, RailsMigrationBackfill.modelLines(railsMigrationOperationsLiteral(varFields)));
 		var fileName = config.timestamp + "_" + RubyNaming.fileName(config.className) + ".rb";
 		var outputPath = "db/migrate/" + fileName;
 		if (emittedRailsMigrationPaths.exists(outputPath)) {
@@ -227,7 +238,8 @@ class RailsMigrationsCompiler {
 				references: tableNames.references,
 				created: tableNames.created.concat(createdTables)
 			},
-			defaults: {
+			unknownNames: config.unknownNames,
+			history: {
 				timestamp: config.timestamp,
 				source: source,
 				models: config.models,
@@ -258,15 +270,12 @@ class RailsMigrationsCompiler {
 		var out:Array<RailsForeignKeyEvent> = [];
 		for (model in config.models) {
 			var table = railsModelTableName(model);
-			var belongsTo = railsBelongsToInfo(model);
-			for (field in model.fields.get()) {
-				// `appendRailsCreateTableMigration` writes `foreign_key: true` for these columns only.
-				var assoc = hasMeta(field.meta, ":railsColumn") ? belongsTo.get(railsColumnInfoFromField(field).rubyName) : null;
-				if (assoc != null) {
+			for (key in railsMigrationKeyLines(model, config.models)) {
+				if (key.toTable != null) {
 					out.push(Add({
 						fromTable: table,
-						column: assoc.columnName,
-						toTable: assoc.referencedTable,
+						column: key.name,
+						toTable: key.toTable,
 						onDelete: null,
 						pos: pos
 					}));
@@ -308,10 +317,14 @@ class RailsMigrationsCompiler {
 					facts: migration.tableNames
 				}
 		], railsModelTables);
-		RailsMigrationDefaultTypes.check([for (migration in emittedRailsMigrations) migration.defaults], railsMigrationModelTypes);
+		RailsMigrationDefaultTypes.check([for (migration in emittedRailsMigrations) migration.history], railsMigrationModelTypes);
+		RailsMigrationNameHistory.check([
+			for (migration in emittedRailsMigrations)
+				{history: migration.history, unknown: migration.unknownNames}
+		], railsMigrationModelTypes);
 	}
 
-	/** The table of a model and the types of its columns, for the check of the defaults. **/
+	/** The table of a model and the types of its columns, for the checks that replay the history. **/
 	function railsMigrationModelTypes(model:ClassType):RailsMigrationModelTypes {
 		var types:Map<String, String> = [];
 		for (field in model.fields.get()) {
@@ -409,8 +422,8 @@ class RailsMigrationsCompiler {
 		var out:Array<RailsMigrationForeignKeyRef> = [];
 		for (model in config.models) {
 			var table = railsModelTableName(model);
-			for (assoc in railsBelongsToInfo(model)) {
-				out.push({fromTable: table, toTable: assoc.referencedTable});
+			for (key in modelKeys.of(model)) {
+				out.push({fromTable: table, toTable: key.referencedTable});
 			}
 		}
 		for (operation in config.operations) {
@@ -496,7 +509,8 @@ class RailsMigrationsCompiler {
 			models: models,
 			knownModels: knownModels,
 			externalTables: externalTables,
-			operations: operations
+			operations: operations,
+			unknownNames: validationContext == null ? [] : validationContext.unknownNames
 		};
 	}
 
@@ -554,6 +568,10 @@ class RailsMigrationsCompiler {
 		}
 		var columnsByTable:Map<String, Map<String, Bool>> = [];
 		var snapshotColumnsByTable:Map<String, Map<String, Bool>> = [];
+		var keysByTable:Map<String, Array<RailsModelKey>> = [];
+		for (model in models.concat(knownModels)) {
+			keysByTable.set(railsModelTableName(model), modelKeys.of(model));
+		}
 		for (model in models) {
 			var table = railsModelTableName(model);
 			var columns = railsMigrationModelColumns(model);
@@ -574,7 +592,9 @@ class RailsMigrationsCompiler {
 			columnsByTable: columnsByTable,
 			snapshotColumnsByTable: snapshotColumnsByTable,
 			externalTables: external,
-			strictTables: true
+			keysByTable: keysByTable,
+			modelKeys: modelKeys,
+			unknownNames: []
 		};
 	}
 
@@ -585,14 +605,18 @@ class RailsMigrationsCompiler {
 				columns.set(railsColumnInfoFromField(field).rubyName, true);
 			}
 		}
-		for (assoc in railsBelongsToInfo(model)) {
-			columns.set(assoc.columnName, true);
+		for (key in modelKeys.of(model)) {
+			columns.set(key.column, true);
+		}
+		if (hasMeta(model.meta, ":railsTimestamps")) {
+			columns.set("created_at", true);
+			columns.set("updated_at", true);
 		}
 		return columns;
 	}
 
-	/** Renders the migration file: the class header, one `create_table` per model, then the operations. **/
-	function railsMigrationBody(config:RailsMigrationConfig):String {
+	/** Renders the migration file: the class header, the classes of `Backfill`, one `create_table` per model, then the operations. **/
+	function railsMigrationBody(config:RailsMigrationConfig, backfillModels:Array<String>):String {
 		var lines = ["# Generated by RailsHx from @:railsMigration.",
 			"class "
 			+ RubyNaming.toConstantName(config.className)
@@ -604,12 +628,23 @@ class RailsMigrationsCompiler {
 			lines.push("  disable_ddl_transaction!");
 			lines.push("");
 		}
+		lines = lines.concat(backfillModels);
 		lines.push("  def change");
 		for (index in 0...config.models.length) {
 			if (index > 0) {
 				lines.push("");
 			}
-			appendRailsCreateTableMigration(lines, config.models[index]);
+			appendRailsCreateTableMigration(lines, config.models[index], config.models);
+		}
+		// A foreign key needs its target table, so a key to a later table comes last.
+		var laterKeys = [
+			for (model in config.models)
+				for (key in railsMigrationKeyLines(model, config.models))
+					if (key.afterTables != null)
+						"    " + key.afterTables
+		];
+		if (laterKeys.length > 0) {
+			lines = lines.concat([""]).concat(laterKeys);
 		}
 		if (config.operations.length > 0) {
 			if (config.models.length > 0) {
@@ -627,11 +662,11 @@ class RailsMigrationsCompiler {
 	}
 
 	/** Appends the `create_table` block and the `add_index` lines of one model snapshot. **/
-	function appendRailsCreateTableMigration(lines:Array<String>, model:ClassType):Void {
+	function appendRailsCreateTableMigration(lines:Array<String>, model:ClassType, models:Array<ClassType>):Void {
 		var tableName = railsModelTableName(model);
-		var belongsTo = railsBelongsToInfo(model);
+		var keys = railsMigrationKeyLines(model, models);
 		var polymorphicReferences = railsPolymorphicReferences(model);
-		lines.push("    create_table :" + tableName + " do |t|");
+		lines.push("    create_table :" + tableName + modelKeys.tableOptions(model) + " do |t|");
 		for (field in model.fields.get()) {
 			if (!hasMeta(field.meta, ":railsColumn")) {
 				continue;
@@ -640,7 +675,7 @@ class RailsMigrationsCompiler {
 			if (info.primaryKey && info.rubyName == "id") {
 				continue;
 			}
-			var assoc = belongsTo.get(info.rubyName);
+			var key = Lambda.find(keys, key -> key.name == info.rubyName);
 			var polymorphic = polymorphicReferences.get(info.rubyName);
 			if (polymorphic != null) {
 				// `t.references` writes both columns and their index.
@@ -648,10 +683,8 @@ class RailsMigrationsCompiler {
 					var options = ["polymorphic: true"].concat(railsMigrationColumnOptions(info, field.pos));
 					lines.push("      t.references :" + polymorphic.name + railsMigrationOptionSuffix(options));
 				}
-			} else if (assoc != null) {
-				var options = railsMigrationColumnOptions(info, field.pos);
-				options.push("foreign_key: true");
-				lines.push("      t.references :" + assoc.rubyName + railsMigrationOptionSuffix(options));
+			} else if (key != null) {
+				lines.push("      " + key.column);
 			} else {
 				lines.push("      t."
 					+ info.railsType
@@ -664,7 +697,15 @@ class RailsMigrationsCompiler {
 			lines.push("");
 			lines.push("      t.timestamps");
 		}
-		var indexed = railsMigrationIndexes(model, name -> belongsTo.exists(name) || polymorphicReferences.exists(name));
+		var indexed = railsMigrationIndexes(model,
+			name -> StringTools.endsWith(name, "_id")
+				&& Lambda.exists(keys, key -> key.name == name)
+				|| polymorphicReferences.exists(name));
+		for (key in keys) {
+			if (key.foreignKey != null) {
+				indexed.push(key.foreignKey);
+			}
+		}
 		if (indexed.length > 0) {
 			lines.push("");
 			for (indexLine in indexed) {
@@ -672,6 +713,26 @@ class RailsMigrationsCompiler {
 			}
 		}
 		lines.push("    end");
+	}
+
+	/** The Ruby of each key column of a model that is not a plain column, in the order of the fields. **/
+	function railsMigrationKeyLines(model:ClassType, models:Array<ClassType>):Array<RailsModelKeyLines> {
+		var out:Array<RailsModelKeyLines> = [];
+		var table = railsModelTableName(model);
+		var keys = modelKeys.of(model);
+		var later = [
+			for (other in models.slice(models.indexOf(model) + 1))
+				railsModelTableName(other)
+		];
+		for (field in model.fields.get()) {
+			var info = hasMeta(field.meta, ":railsColumn") ? railsColumnInfoFromField(field) : null;
+			var key = info == null ? null : Lambda.find(keys, key -> key.column == info.rubyName);
+			var lines = key == null ? null : modelKeys.lines(table, key, info, railsMigrationColumnOptions(info, field.pos), later);
+			if (lines != null) {
+				out.push(lines);
+			}
+		}
+		return out;
 	}
 
 	/** Reads the `static final operations` field. A migration class without that field has no operations. **/
@@ -1146,6 +1207,7 @@ class RailsMigrationsCompiler {
 						var table = railsMigrationSymbolArg(args[0], "AddReference table");
 						var name = railsMigrationSymbolArg(args[1], "AddReference name");
 						railsMigrationValidateTable(validation, table, "AddReference table", args[0]);
+						railsMigrationValidateReference(validation, table, name, args[2]);
 						var options = railsMigrationReferenceDslOptions(args[2]);
 						var columnName = name + "_id";
 						railsMigrationRegisterColumn(validation, table, columnName);
@@ -1154,6 +1216,7 @@ class RailsMigrationsCompiler {
 						var table = railsMigrationSymbolArg(args[0], "AddReferenceIfNotExists table");
 						var name = railsMigrationSymbolArg(args[1], "AddReferenceIfNotExists name");
 						railsMigrationValidateTable(validation, table, "AddReferenceIfNotExists table", args[0]);
+						railsMigrationValidateReference(validation, table, name, args[2]);
 						var options = railsMigrationReferenceDslOptions(args[2]);
 						var columnName = name + "_id";
 						railsMigrationRegisterColumn(validation, table, columnName);
@@ -1185,6 +1248,7 @@ class RailsMigrationsCompiler {
 						var toTable = railsMigrationSymbolArg(args[1], "AddForeignKey toTable");
 						railsMigrationValidateTable(validation, fromTable, "AddForeignKey fromTable", args[0]);
 						railsMigrationValidateTable(validation, toTable, "AddForeignKey toTable", args[1]);
+						railsMigrationValidateDerivedColumn(validation, fromTable, toTable, args[2]);
 						var options = railsMigrationForeignKeyDslOptions(args[2], validation, fromTable);
 						railsMigrationOperation([
 							"add_foreign_key :" + fromTable + ", :" + toTable + railsMigrationOptionSuffix(options)
@@ -1508,6 +1572,17 @@ class RailsMigrationsCompiler {
 						railsMigrationUnsafeSqlOperation("ExecuteSql", args[0], args[1], expr);
 					case "DataMigration" if (args.length == 2):
 						railsMigrationUnsafeSqlOperation("DataMigration", args[0], args[1], expr);
+					case "Backfill" if (args.length == 4):
+						var table = railsMigrationSymbolArg(args[0], "Backfill table");
+						var name = railsMigrationSymbolArg(args[1], "Backfill column");
+						railsMigrationValidateTable(validation, table, "Backfill table", args[0]);
+						railsMigrationValidateColumn(validation, table, name, "Backfill column", args[1]);
+						for (source in RailsMigrationBackfill.sources(args[2])) {
+							railsMigrationValidateColumn(validation, table, railsMigrationSymbolArg(source.expr, "Backfill ColumnPart"),
+								"Backfill ColumnPart", source.expr);
+						}
+						// The rollback keeps the values, so only `Reversible` can give the operation a down direction.
+						railsMigrationValidationOperation(RailsMigrationBackfill.lines(table, name, args[2], args[3]), allowIrreversible);
 					case "Irreversible" if (args.length == 1):
 						var reason = RailsMigrationSafety.irreversibleReason(args[0], inReversibleDown, operationCount, expr);
 						railsMigrationOperation(["raise ActiveRecord::IrreversibleMigration, " + quoteRubyStringForCode(reason)]);
@@ -2135,6 +2210,7 @@ class RailsMigrationsCompiler {
 		}
 		var toTable = railsMigrationSymbolArg(toTableExpr, "ChangeTable foreignKeys toTable");
 		railsMigrationValidateTable(validation, toTable, "ChangeTable foreignKeys toTable", toTableExpr);
+		railsMigrationValidateDerivedColumn(validation, table, toTable, optionsExpr);
 		var info = railsMigrationForeignKeyDslInfo(optionsExpr, validation, table);
 		var commandOptions = [for (option in info.options) if (option != "if_not_exists: true") option];
 		var command = "t.foreign_key :" + toTable + railsMigrationOptionSuffix(commandOptions);
@@ -2654,6 +2730,7 @@ class RailsMigrationsCompiler {
 						["t." + column.type + " :" + name + railsMigrationOptionSuffix(column.options)];
 					case "Reference" if (args.length == 2):
 						var name = railsMigrationSymbolArg(args[0], "CreateTable Reference name");
+						railsMigrationValidateReference(validation, table, name, args[1]);
 						railsMigrationRegisterColumn(validation, table, name + "_id");
 						[
 							"t.references :" + name + railsMigrationOptionSuffix(railsMigrationReferenceDslOptions(args[1]))
@@ -2702,6 +2779,7 @@ class RailsMigrationsCompiler {
 						["t." + column.type + " :" + name + railsMigrationOptionSuffix(column.options)];
 					case "Reference" if (args.length == 2):
 						var name = railsMigrationSymbolArg(args[0], "ChangeTable Reference name");
+						railsMigrationValidateReference(validation, table, name, args[1]);
 						railsMigrationRegisterColumn(validation, table, name + "_id");
 						[
 							"t.references :" + name + railsMigrationOptionSuffix(railsMigrationReferenceDslOptions(args[1]))
@@ -2751,22 +2829,23 @@ class RailsMigrationsCompiler {
 		]);
 	}
 
-	/** Reports a table that no model or external-table entry declares. Returns false for such a table. **/
-	static function railsMigrationValidateTable(validation:Null<RailsMigrationValidationContext>, table:String, label:String, expr:TypedExpr):Bool {
-		if (validation == null || validation.columnsByTable.exists(table) || validation.externalTables.exists(table)) {
-			return true;
-		}
-		if (validation.strictTables) {
-			Context.error("@:railsMigration "
+	/** Collects a table that no model or external-table entry declares. **/
+	static function railsMigrationValidateTable(validation:Null<RailsMigrationValidationContext>, table:String, label:String, expr:TypedExpr):Void {
+		if (validation != null && !validation.columnsByTable.exists(table) && !validation.externalTables.exists(table)) {
+			validation.unknownNames.push({table: table,
+				column: null,
+				message: "@:railsMigration "
 				+ label
 				+ " references unknown table \""
 				+ table
 				+ "\". Add the model to knownModels/models or list the Rails-owned table in externalTables.",
-				expr.pos);
+				pos: expr.pos,
+				isKey: false
+			});
 		}
-		return false;
 	}
 
+	/** Collects a column that the known model of the table does not have. **/
 	static function railsMigrationValidateColumn(validation:Null<RailsMigrationValidationContext>, table:String, column:String, label:String,
 			expr:TypedExpr):Void {
 		if (validation == null || validation.externalTables.exists(table)) {
@@ -2774,15 +2853,96 @@ class RailsMigrationsCompiler {
 		}
 		var columns = validation.columnsByTable.get(table);
 		if (columns != null && !columns.exists(column)) {
-			Context.error("@:railsMigration "
+			// Releases before the `foreignKey` fix took `user_id` to be the column of each association `user`.
+			var key = Lambda.find(validation.keysByTable.get(table) ?? [], key -> key.association + "_id" == column);
+			validation.unknownNames.push({table: table,
+				column: column,
+				message: "@:railsMigration "
 				+ label
 				+ " references unknown column \""
 				+ column
 				+ "\" on table \""
 				+ table
-				+ "\". Add/update known model metadata or list the table in externalTables if Rails owns it.",
-				expr.pos);
+				+ (key == null ? "\". Add/update known model metadata or list the table in externalTables if Rails owns it." : "\". The key of the association "
+					+ key.association
+					+ " is the column \""
+					+ key.column
+					+ "\"."),
+				pos: expr.pos,
+				isKey: key != null
+			});
 		}
+	}
+
+	/** Collects an `AddForeignKey` without `column` when Rails derives a column that the known model does not have. **/
+	static function railsMigrationValidateDerivedColumn(validation:Null<RailsMigrationValidationContext>, fromTable:String, toTable:String,
+			expr:TypedExpr):Void {
+		if (validation == null
+			|| validation.externalTables.exists(fromTable)
+			|| RailsMigrationSchemaReplay.objectField(expr, "column") != null) {
+			return;
+		}
+		var columns = validation.columnsByTable.get(fromTable);
+		var derived = RailsMigrationModelKeys.derivedColumn(toTable);
+		if (columns == null || columns.exists(derived)) {
+			return;
+		}
+		var key = Lambda.find(validation.keysByTable.get(fromTable) ?? [], key -> key.referencedTable == toTable);
+		validation.unknownNames.push({table: fromTable,
+			column: derived,
+			message: "@:railsMigration AddForeignKey from \""
+			+ fromTable
+			+ "\" to \""
+			+ toTable
+			+ "\" has no column option, so Rails uses the column \""
+			+ derived
+			+ "\", which \""
+			+ fromTable
+			+ "\" does not have. Name the key column"
+			+ (key == null ? "." : ": column: \"" + key.column + "\"."),
+			pos: expr.pos,
+			isKey: true
+		});
+	}
+
+	/**
+		Collects a `Reference` with a foreign key and without
+		`foreignKeyToTable` when Rails derives another table than the association
+		of the known model has.
+	**/
+	static function railsMigrationValidateReference(validation:Null<RailsMigrationValidationContext>, table:String, name:String, options:TypedExpr):Void {
+		if (validation == null
+			|| !RailsMigrationForeignKeyLedger.hasForeignKey(options)
+			|| RailsMigrationSchemaReplay.objectField(options, "foreignKeyToTable") != null) {
+			return;
+		}
+		var derived = RailsMigrationModelKeys.derivedTable(name);
+		var key = Lambda.find(validation.keysByTable.get(table) ?? [], key -> key.column == name + "_id");
+		if (key == null || key.referencedTable == derived || validation.modelKeys.removesKey(table, key.column, derived)) {
+			return;
+		}
+		validation.unknownNames.push({table: derived,
+			column: null,
+			message: "@:railsMigration Reference \""
+			+ name
+			+ "\" of table \""
+			+ table
+			+ "\" makes a foreign key to \""
+			+ derived
+			+ "\", which Rails derives from the name, but the association "
+			+ key.association
+			+ " leads to \""
+			+ key.referencedTable
+			+ "\". Add foreignKeyToTable: \""
+			+ key.referencedTable
+			+ "\". If this migration has run, keep it, and in a new migration remove the foreign key to \""
+			+ derived
+			+ "\" and add one to \""
+			+ key.referencedTable
+			+ "\".",
+			pos: options.pos,
+			isKey: true
+		});
 	}
 
 	/** Rejects a new column that a model snapshot of this same migration already creates. **/
@@ -2842,6 +3002,7 @@ class RailsMigrationsCompiler {
 		return railsMigrationOperation(out, foreignKeys);
 	}
 
+	/** An operation without an automatic rollback: up-only, unless an explicit `Reversible` gives its direction. **/
 	static function railsMigrationValidationOperation(lines:Array<String>, inExplicitReversible:Bool,
 			?foreignKeys:Array<RailsMigrationForeignKeyRef>):RailsMigrationOperationInfo {
 		return inExplicitReversible ? railsMigrationOperation(lines, foreignKeys) : railsMigrationUpOnlyOperation(lines, foreignKeys);
@@ -3998,6 +4159,9 @@ class RailsMigrationsCompiler {
 				continue;
 			}
 			var name = RubyNaming.toMethodName(field.name);
+			if (RubyNaming.toMethodName(RailsAssociationColumns.foreignKeyOf(field)) != name + "_id") {
+				continue;
+			}
 			var id = Lambda.find(columns, column -> railsColumnInfoFromField(column).rubyName == name + "_id");
 			var type = Lambda.find(columns, column -> railsColumnInfoFromField(column).rubyName == name + "_type");
 			if (id == null || type == null || RailsAssociationColumns.baseTypeName(id.type) != "Int") {
@@ -4025,36 +4189,6 @@ class RailsMigrationsCompiler {
 			lines.push("t.index :" + info.rubyName + (info.unique ? ", unique: true" : ""));
 		}
 		return lines;
-	}
-
-	/**
-		The `@:belongsTo` associations of a model that a foreign key to the
-		target's `id` can back, keyed by foreign-key column name.
-
-		A polymorphic association has no single target table. A key with a
-		`primaryKey` option holds another column, which needs a unique index
-		before a database foreign key can use it. Both keep their plain columns,
-		and `AddForeignKey` can add the constraint for the second.
-	**/
-	function railsBelongsToInfo(model:ClassType):Map<String, RailsBelongsToInfo> {
-		var out:Map<String, RailsBelongsToInfo> = [];
-		for (field in model.fields.get()) {
-			if (!hasMeta(field.meta, ":belongsTo") || !RailsAssociationColumns.referencesId(field)) {
-				continue;
-			}
-			var rubyName = RubyNaming.toMethodName(field.name);
-			out.set(RubyNaming.toMethodName(field.name + "Id"), {
-				rubyName: rubyName,
-				columnName: RubyNaming.toMethodName(field.name + "Id"),
-				referencedTable: railsBelongsToReferencedTable(field.type, rubyName + "s")
-			});
-		}
-		return out;
-	}
-
-	function railsBelongsToReferencedTable(type:haxe.macro.Type, fallback:String):String {
-		var target = RailsAssociationValidator.targetModel(type);
-		return target == null ? fallback : railsModelTableName(target);
 	}
 
 	static function metadataBoolLiteral(expr:haxe.macro.Expr, label:String):Bool {

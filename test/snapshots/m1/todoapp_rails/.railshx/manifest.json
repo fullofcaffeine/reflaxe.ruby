@@ -183,7 +183,7 @@
     {
       "output": "db/migrate/20260101000002_update_users.rb",
       "source": "@:railsMigration migrations.UpdateUsers",
-      "sha256": "f423b571ec02f3dc1f331ccdd38cfa6cfbef5a4906e250cb7e0bcc9515137ca4",
+      "sha256": "dd3f6d3daa80aa87e611fd5f0bbf99544de2ab3d96a236e37831b5d91aaa9766",
       "kind": "rails_migration"
     },
     {

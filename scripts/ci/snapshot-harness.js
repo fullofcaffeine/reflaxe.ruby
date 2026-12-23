@@ -744,6 +744,21 @@ const cases = [
     ],
   },
   {
+    // Foreign keys that Rails cannot derive from the association name, a
+    // backfill, and an old migration of a renamed column (haxe_ruby-w7fn.5,
+    // haxe_ruby-5ef1.25). scripts/ci/rails-migration-keys-smoke.js owns the
+    // negative cases and the database run.
+    name: "rails_migration_keys",
+    sourceRoot: "test/fixtures/rails_migration_keys/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "db/migrate/20260401000000_create_blog.rb",
+      "db/migrate/20260401000002_index_note_titles.rb",
+      "db/migrate/20260401000004_add_body_to_notes.rb",
+      "db/migrate/20260401000005_name_owner_foreign_key.rb",
+    ],
+  },
+  {
     // Fields of structure-typed locals (haxe_ruby-5ef1.55): each read in ERB is
     // a method call, because the value can be a model or another Ruby object.
     // scripts/ci/component-smoke.js renders both cases in Rails and owns RHX2034.

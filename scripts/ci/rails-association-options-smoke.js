@@ -15,16 +15,16 @@
 //      compares RailsInflections with Active Support. Without the gems the run
 //      is skipped; REQUIRE_RAILS=1 makes it mandatory.
 
-const { existsSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { runWithActiveRecord } = require("./lib/active-record-sqlite");
 const { positionCases, reflaxeSrc } = require("./lib/position-cases");
 
 const root = resolve(__dirname, "..", "..");
 const fixtureRoot = join(root, "test", "fixtures", "rails_association_options");
 const sourceDir = join(fixtureRoot, "src_haxe");
 const workRoot = join(root, "test", ".generated", "rails_association_options");
-const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 const strictDefine = "reflaxe_ruby_strict_associations";
 // The number of `check` and `raises` calls in runtime.rb.
 const expectedRuntimeChecks = 20;
@@ -63,42 +63,17 @@ function runGeneratedModels() {
   }
   const inflections = join(workRoot, "inflections.json");
   writeFileSync(inflections, probe.stdout);
-  const args = [join(fixtureRoot, "runtime.rb"), out, inflections];
-
-  let result;
-  if (run("ruby", ["-e", 'require "active_record"; require "sqlite3"']).status === 0) {
-    result = run("ruby", args);
-  } else if (!requireRails) {
-    return "runtime skipped: ActiveRecord/SQLite is unavailable, set REQUIRE_RAILS=1 to require it";
-  } else {
-    const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
-    const gemfile = join(workRoot, "Gemfile");
-    writeFileSync(gemfile, [
-      'source "https://rubygems.org"',
-      `gem "activerecord", "${supportMatrix.railsHx.verifiedRuntime.railsVersion}"`,
-      'gem "sqlite3", "~> 2.10", ">= 2.10.2"',
-      "",
-    ].join("\n"));
-    const env = { ...process.env, BUNDLE_GEMFILE: gemfile };
-    if (run("bundle", ["check"], env).status !== 0) {
-      const install = run("bundle", ["install"], env);
-      if (install.status !== 0) {
-        process.stderr.write(install.output);
-        fail("Unable to install the verified ActiveRecord/SQLite bundle.");
-      }
-    }
-    result = run("bundle", ["exec", "ruby", ...args], env);
-  }
-  const checks = result.stdout.split("\n").filter((line) => line.startsWith("ok ")).length;
-  if (result.status !== 0 || checks !== expectedRuntimeChecks) {
-    process.stderr.write(result.output);
-    fail(`The generated models failed or ran ${checks} of ${expectedRuntimeChecks} checks.`);
-  }
-  return `${checks} runtime checks`;
+  const checks = runWithActiveRecord({
+    workRoot,
+    args: [join(fixtureRoot, "runtime.rb"), out, inflections],
+    expectedChecks: expectedRuntimeChecks,
+    fail,
+  });
+  return checks === null ? "runtime skipped: ActiveRecord/SQLite is unavailable, set REQUIRE_RAILS=1 to require it" : `${checks} runtime checks`;
 }
 
-function run(command, args, env = process.env) {
-  const result = spawnSync(command, args, { cwd: root, encoding: "utf8", env });
+function run(command, args) {
+  const result = spawnSync(command, args, { cwd: root, encoding: "utf8" });
   if (result.error) fail(`${command} failed to start: ${result.error.message}`);
   return { status: result.status, stdout: result.stdout, output: `${result.stdout}\n${result.stderr}` };
 }
