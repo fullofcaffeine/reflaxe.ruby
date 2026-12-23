@@ -98,6 +98,9 @@ class ViewLocals {
 	/** The define that makes every component locals mismatch a compile error. **/
 	public static inline final STRICT_COMPONENT_LOCALS_DEFINE = "reflaxe_ruby_strict_component_locals";
 
+	/** The define that makes an undeclared local of a render macro a compile error. **/
+	public static inline final STRICT_UNDECLARED_LOCALS_DEFINE = "reflaxe_ruby_strict_undeclared_locals";
+
 	/** Helpers that call each other cannot be followed for ever. **/
 	static inline final MAX_HELPER_DEPTH = 8;
 
@@ -208,6 +211,62 @@ class ViewLocals {
 			Context.error(message, pos);
 		} else {
 			Context.warning(message + " Define " + STRICT_COMPONENT_LOCALS_DEFINE + " to make this an error.", pos);
+		}
+	}
+
+	/**
+		Reports the locals that a render of a whole template passes and the view
+		does not declare. `actual` has already unified with `contract`, so the
+		declared locals are right.
+
+		Rails ignores such a local, and `renderTemplate`, `mailHtml`, `mailText`,
+		and `mailMultipart` accepted it in 1.x, so this is a warning. The Turbo and
+		partial APIs have always rejected it. Rails gives the same locals to the
+		layout, so a local that the view class `layout` declares is in use. A
+		contract that is not an object type, such as the one of an untyped
+		`Template.existing(...)`, declares nothing to compare with.
+	**/
+	public static function checkUndeclaredLocals(context:String, contract:Type, actual:Type, pos:Position, ?layout:ClassType):Void {
+		var names = undeclared(contract, actual);
+		if (layout != null) {
+			names = [for (name in names) if (!localNames(renderMethod(layout)).contains(name)) name];
+		}
+		if (names.length == 0) {
+			return;
+		}
+		var message = TemplateDiagnostics.undeclaredLocals(context, names);
+		if (Context.defined(STRICT_UNDECLARED_LOCALS_DEFINE)) {
+			Context.error(message, pos);
+		} else {
+			Context.warning(message
+				+ " This becomes a compile error in the next major release; define "
+				+ STRICT_UNDECLARED_LOCALS_DEFINE
+				+ " to make it an error now.",
+				pos);
+		}
+	}
+
+	static function undeclared(contract:Type, actual:Type):Array<String> {
+		return switch [Context.follow(contract), Context.follow(actual)] {
+			case [TAnonymous(_.get().fields => declared), TAnonymous(_.get().fields => passed)]:
+				[
+					for (field in passed)
+						if (!Lambda.exists(declared, other -> other.name == field.name)) field.name
+				];
+			case _: [];
+		}
+	}
+
+	/** The locals argument of a render macro. Haxe gives a macro the argument `{}` as an empty block, not as an empty object. **/
+	public static function objectLiteral(locals:Expr):Expr {
+		return locals.expr.match(EBlock([])) ? {expr: EObjectDecl([]), pos: locals.pos} : locals;
+	}
+
+	/** True when a render can pass no locals: the view declares none, or only optional ones. **/
+	public static function acceptsNoLocals(template:Expr):Bool {
+		return switch (Context.follow(Context.typeof(template))) {
+			case TInst(_, [Context.follow(_) => TAnonymous(_.get().fields => declared)]): Lambda.foreach(declared, field -> field.meta.has(":optional"));
+			case _: false;
 		}
 	}
 

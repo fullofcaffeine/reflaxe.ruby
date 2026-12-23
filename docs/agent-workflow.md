@@ -186,7 +186,7 @@ The hints have these limits:
   `hxruby:dev`. A direct `haxe build.hxml` run prints no hints.
 - One build prints at most eight hints. Fix the first error and build again.
 - The printed hint line shows no code. With `FORMAT=json`, each hint shape
-  has a stable code (`RHX3001` to `RHX3008`) in the `code` of its diagnostic.
+  has a stable code (`RHX3001` to `RHX3009`) in the `code` of its diagnostic.
 
 Errors that RailsHx reports itself need no hint. Each one states the rule and
 then the fix in the same message, as in the form-field example under

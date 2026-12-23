@@ -156,7 +156,7 @@ Rules:
 | `RHX2006` | `test-owner-not-annotated` | Compiler or macro | @:railsChannelTest or @:railsConnectionTest names a class that does not carry the required Rails metadata. |
 | `RHX2007` | `not-a-view-class` | Compiler or macro | Template.of, Template.layout or Component.of got something that is not a RailsHx view class reference. |
 | `RHX2008` | `view-class-without-template` | Compiler or macro | The view class passed to Template.of, Template.layout or Component.of has no @:railsTemplate metadata. |
-| `RHX2009` | `template-locals-mismatch` | Compiler or macro | The locals of a render do not match the Template<TLocals> or Component<TLocals> contract of the view. The message names the missing and the undeclared locals. For a Component.of call it is an error only when the view always reads a missing local, and otherwise a warning; -D reflaxe_ruby_strict_component_locals makes it an error. |
+| `RHX2009` | `template-locals-mismatch` | Compiler or macro | The locals of a render do not match the Template<TLocals> or Component<TLocals> contract of the view. The message names the missing and the undeclared locals. For a Component.of call it is an error only when the view always reads a missing local, and otherwise a warning; -D reflaxe_ruby_strict_component_locals makes it an error. For a ViewMacro render or a MailerMacro mail, an undeclared local is a warning; -D reflaxe_ruby_strict_undeclared_locals makes it an error. |
 | `RHX2010` | `controller-method-missing` | Compiler or macro | A controller lifecycle declaration names a method that the controller does not declare. |
 | `RHX2011` | `controller-action-missing` | Compiler or macro | A controller lifecycle declaration or a route names an action that the controller does not declare. |
 | `RHX2012` | `job-queue-name-empty` | Compiler or macro | queueAs needs a non-empty queue name. |
@@ -194,6 +194,7 @@ Rules:
 | `RHX3006` | `model-attribute-unknown` | Hint for a Haxe type error | An attributes object (where, create, update) names a field that is not a model column. |
 | `RHX3007` | `model-column-unknown` | Hint for a Haxe type error | A model or field reference names a column that the model does not declare. |
 | `RHX3008` | `template-local-undeclared` | Hint for a Haxe type error | A template reads a local that its locals type does not declare. |
+| `RHX3009` | `markup-literal-unterminated` | Hint for a Haxe type error | Haxe did not find the end of the markup of a view. A self-closing outer tag with a < in an attribute, as in Template<Locals>, needs a closing tag or a fragment around it. |
 
 <!-- diagnostic-codes:end -->
 
