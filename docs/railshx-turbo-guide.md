@@ -92,10 +92,38 @@ Turbo.onBeforeFetchRequest(function(event) {
 });
 ```
 
-`Turbo.addFetchRequestHeader(...)` is the preferred typed helper for common
-header mutation. `fetchOptions` and `fetchResponse` remain runtime-owned
-browser/Rails objects inside the lower-level detail typedefs, so repeated behavior
-should live in typed helpers instead of app code touching those objects directly.
+`Turbo.addFetchRequestHeader(...)` adds one header. For other changes, the
+details have the types of Turbo 8.0.23:
+
+```haxe
+Turbo.onBeforeFetchRequest(function(event) {
+	var options = event.detail.fetchOptions; // TurboFetchOptions
+	options.headers["X-Client"] = "todoapp";
+	options.credentials = RequestCredentials.INCLUDE;
+	trace(event.detail.url.pathname); // Turbo gives a URL object here
+});
+
+Turbo.onBeforeFetchResponse(function(event) {
+	var response = event.detail.fetchResponse; // TurboFetchResponse
+	if (response.serverError) {
+		response.responseHTML.then(html -> trace(response.statusCode, html));
+	}
+});
+```
+
+- `fetchOptions` holds what Turbo gives to `fetch`. `body` is a
+  `TurboRequestBody`: `append`, `set`, `has` and `delete` work for each form, and
+  `formData()` or `searchParams()` gives the exact object or null.
+- `fetchResponse` has `response` (the browser `Response`), `succeeded`, `failed`,
+  `clientError`, `serverError`, `redirected`, `statusCode`, `contentType`,
+  `isHTML`, `location`, `responseText`, `responseHTML` and `header(name)`.
+- At `turbo:submit-end`, a request that got no answer has `error` and no
+  `fetchResponse`.
+
+Earlier releases gave `fetchOptions` and `fetchResponse` the type `Dynamic`. An
+unknown field, or a conversion to another type, still compiles with a deprecation
+warning. `-D reflaxe_ruby_strict_types` makes it an error
+([Strict Types For App Code](strict-types.md)).
 
 For common composer-style behavior, use the higher-level Hotwire helper instead
 of wiring keydown listeners in every app:

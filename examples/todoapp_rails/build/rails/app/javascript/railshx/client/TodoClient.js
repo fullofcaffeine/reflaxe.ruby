@@ -65,7 +65,8 @@ class TodoClient {
 		let _g1 = links.length;
 		while (_g < _g1) {
 			let i = _g++;
-			let link = links.item(i);
+			let value = links.item(i);
+			let link = (((value) instanceof HTMLElement)) ? value : null;
 			if (link == null || link.getAttribute("data-railshx-bound") == "true") {
 				continue;
 			};
@@ -90,7 +91,8 @@ class TodoClient {
 		let _g1 = forms.length;
 		while (_g < _g1) {
 			let i = _g++;
-			let form = forms.item(i);
+			let value = forms.item(i);
+			let form = (((value) instanceof HTMLElement)) ? value : null;
 			if (form == null || form.getAttribute("data-railshx-bound") == "true") {
 				continue;
 			};
@@ -112,7 +114,8 @@ class TodoClient {
 		let _g1 = forms.length;
 		while (_g < _g1) {
 			let i = _g++;
-			let form = forms.item(i);
+			let value = forms.item(i);
+			let form = (((value) instanceof HTMLElement)) ? value : null;
 			if (form == null || form.getAttribute("data-railshx-bound") == "true") {
 				continue;
 			};
@@ -261,19 +264,17 @@ class TodoClient {
 				throw _g;
 			};
 		};
-		target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+		target.scrollIntoView({"behavior": "smooth", "block": "start"});
 	}
 	static elementTarget(target) {
-		if (target == null) {
-			return null;
-		} else if (((target) instanceof HTMLElement)) {
+		if (((target) instanceof HTMLElement)) {
 			return target;
 		} else {
 			return null;
 		};
 	}
 	static currentScrollY() {
-		return window.scrollY || window.pageYOffset || 0;
+		return window.scrollY;
 	}
 	static restoreScroll(scrollY) {
 		window.scrollTo(0, scrollY);

@@ -13,22 +13,17 @@ class TextAreaComposer {
 				return;
 			};
 			event.preventDefault();
-			Forms.requestSubmit(form);
+			Forms.requestSubmitElement(form);
 		});
 	}
 	static clear(form, textareaSelector) {
 		let textarea = TextAreaComposer.findTextarea(form, textareaSelector);
 		if (textarea != null) {
-			textarea.value = "";
+			Forms.setValue(textarea, "");
 		};
 	}
 	static findTextarea(form, textareaSelector) {
-		let textarea = form.querySelector((textareaSelector == null) ? "textarea" : textareaSelector);
-		if (textarea == null) {
-			return null;
-		} else {
-			return textarea;
-		};
+		return form.querySelector((textareaSelector == null) ? "textarea" : textareaSelector);
 	}
 	static get __name__() {
 		return "rails.hotwire.TextAreaComposer"

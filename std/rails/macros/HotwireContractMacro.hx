@@ -41,6 +41,11 @@ class HotwireContractMacro {
 		}
 		enabled = true;
 		Compiler.addGlobalMetadata("", "@:build(rails.macros.HotwireContractMacro.build())", true, true, false);
+		#if reflaxe_ruby_strict_types
+		// Here and not in `CompilerInit`, because both the Ruby build and the
+		// client build call this. Without the define, Haxe does not load the file.
+		reflaxe.macros.StrictTypes.install();
+		#end
 		#if genes
 		// Not a part of the contract surface: this is the one macro that the
 		// client library of every generated app already calls.

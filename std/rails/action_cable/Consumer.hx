@@ -8,8 +8,12 @@ package rails.action_cable;
 	compatibility and Rails-owned-channel interop seams.
 **/
 class Consumer {
+	/** The object of the ActionCable client that opens subscriptions. **/
+	@:noCompletion
+	var subscriptions(default, never):ConsumerSubscriptions;
+
 	public static function create(?url:String):Consumer {
-		return url == null ? js.Syntax.code("ActionCable.createConsumer()") : js.Syntax.code("ActionCable.createConsumer({0})", url);
+		return url == null ? ActionCableRuntime.createConsumer() : ActionCableRuntime.createConsumer(url);
 	}
 
 	@:deprecated("Use MyChannel.client.subscribe(...) for @:railsChannel classes or subscribeExternal(...) for Rails-owned channels.")
@@ -25,6 +29,31 @@ class Consumer {
 	**/
 	public static function subscribeExternal<TParams, TPayload>(consumer:Consumer, channel:String, params:TParams,
 			callbacks:SubscriptionCallbacks<TPayload>):Subscription<TPayload> {
-		return js.Syntax.code("{0}.subscriptions.create(Object.assign({ channel: {1} }, {2}), {3})", consumer, channel, params, callbacks);
+		return connect(consumer, channel, params, callbacks);
 	}
+
+	/** ActionCable identifies a subscription by one object with the channel name and the params. **/
+	@:allow(rails.action_cable.ChannelRef)
+	static inline function connect<TParams, TPayload>(consumer:Consumer, channel:String, params:TParams,
+			callbacks:SubscriptionCallbacks<TPayload>):Subscription<TPayload> {
+		return consumer.subscriptions.create(SubscriptionIdentifier.assign({channel: channel}, params), callbacks);
+	}
+}
+
+// The part of the `@rails/actioncable` client that this class uses. The page
+// provides the global `ActionCable`.
+
+@:native("ActionCable")
+private extern class ActionCableRuntime {
+	static function createConsumer(?url:String):Consumer;
+}
+
+private extern class ConsumerSubscriptions {
+	function create<TParams, TPayload>(identifier:SubscriptionIdentifier<TParams>, callbacks:SubscriptionCallbacks<TPayload>):Subscription<TPayload>;
+}
+
+@:native("Object")
+private extern class SubscriptionIdentifier<TParams> {
+	/** Copies the params into the object that has the channel name. **/
+	static function assign<TParams>(channel:{channel:String}, params:TParams):SubscriptionIdentifier<TParams>;
 }

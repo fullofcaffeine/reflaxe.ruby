@@ -356,6 +356,12 @@
       "summary": "A migration operation leaves the column or the table of a foreign key to Rails, or names a key column by the association, and the known model uses another column or table. A warning; -D reflaxe_ruby_strict_migration_keys makes it an error."
     },
     {
+      "code": "RHX2048",
+      "name": "strict-types-escape",
+      "origin": "compiler",
+      "summary": "Application code leaves the type system (Dynamic, Any, an unchecked cast, untyped, Reflect access by name, or js.Syntax.code), or allows such a place without a reason. Reported only with -D reflaxe_ruby_strict_types."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

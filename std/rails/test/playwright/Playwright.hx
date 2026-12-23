@@ -17,7 +17,7 @@ import rails.test.playwright.Types.Page;
 **/
 class PW {
 	public static function testPage(name:String, fn:Page->Promise<Void>):Void {
-		final cb:TestArgs->Promise<Void> = cast Syntax.code("({ page }) => fn(page)");
+		final cb:TestArgs->Promise<Void> = Syntax.code("({ page }) => fn(page)");
 		PlaywrightApi.test(name, cb);
 	}
 

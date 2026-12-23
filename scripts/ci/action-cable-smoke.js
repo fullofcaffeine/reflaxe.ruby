@@ -591,7 +591,7 @@ function assertNamespacedChannelNameParity() {
     fail(`Namespaced ActionCable channel declared ${constant}, expected AdminArea::AuditChannel.`);
   }
   run("haxe", ["-cp", join(root, "std"), "-cp", sourceDir, "-main", "NamespacedClientMain", "-js", jsOut, "--dce=full"]);
-  if (!readFileSync(jsOut, "utf8").includes(`channel: "${constant}"`)) {
+  if (!readFileSync(jsOut, "utf8").includes(`channel : "${constant}"`)) {
     fail(`ActionCable client channel name does not match the server constant ${constant}; keep ChannelMacro in step with RailsArtifactNamespace.`);
   }
 }
@@ -691,8 +691,8 @@ function compileClient(options = {}) {
   const js = readFileSync(outFile, "utf8");
   for (const expected of [
     "ActionCable.createConsumer()",
-    'consumer.subscriptions.create(Object.assign({ channel: "TodosChannel" },',
-    "subscription.perform(\"ping\", { title : \"client ping\"})",
+    'consumer.subscriptions.create(Object.assign({ channel : "TodosChannel"},',
+    "subscription.perform(\"ping\",{ title : \"client ping\"})",
     "TodosChannel",
     "received",
   ]) {
@@ -700,7 +700,7 @@ function compileClient(options = {}) {
       fail(`ActionCable JS client output missing ${expected}`);
     }
   }
-  for (const forbidden of ["channels_TodosChannel", "rails_action_$cable_ChannelRef", "Object.assign({ channel: channel }, params)"]) {
+  for (const forbidden of ["channels_TodosChannel", "rails_action_$cable_ChannelRef", "Object.assign({ channel : channel}, params)"]) {
     if (js.includes(forbidden)) {
       fail(`ActionCable JS client output leaked a server class, wrapper, or unchecked channel seam: ${forbidden}`);
     }
@@ -753,7 +753,7 @@ function compileGenesClient(srcDir) {
     fail("ActionCable Genes client did not emit client/TodosCableClient.js.");
   }
   const js = readFileSync(clientModule, "utf8");
-  for (const expected of ['channel: "TodosChannel"', "consumer.subscriptions.create", "payload.title"]) {
+  for (const expected of ['"channel": "TodosChannel"', "consumer.subscriptions.create", "payload.title"]) {
     if (!js.includes(expected)) {
       fail(`ActionCable Genes client output missing ${expected}`);
     }
@@ -798,7 +798,7 @@ function compileGenericChannelClient() {
     "--dce=full",
   ]);
   const js = readFileSync(outFile, "utf8");
-  for (const expected of ['channel: "GenericChannel"', "roomId", "payload.title"]) {
+  for (const expected of ['channel : "GenericChannel"', "roomId", "payload.title"]) {
     if (!js.includes(expected)) {
       fail(`Generic-base ActionCable client output missing ${expected}`);
     }

@@ -135,6 +135,14 @@
       "reason": "Initialization macro that makes Genes write every module on each compile through a Haxe compile server, so the browser output of a dev rebuild equals a fresh compile."
     },
     {
+      "id": "std.reflaxe.macros.stricttypes",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/StrictTypes.hx",
+      "surface": "reflaxe.macros.StrictTypes",
+      "reason": "Opt-in check behind -D reflaxe_ruby_strict_types: reports Dynamic, Any, unchecked cast, untyped, Reflect access and js.Syntax.code in the source of the app, and @:rubyAllowUntyped(reason) allows one place."
+    },
+    {
       "id": "std.reflaxe.macros.typenames",
       "owner": "std",
       "status": "implemented",
@@ -1815,6 +1823,14 @@
       "reason": "Typed Haxe facade over Turbo lifecycle events, visit actions/options, frame helpers, and stream-message rendering for RailsHx client-side JavaScript."
     },
     {
+      "id": "std.rails.turbo_global",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboGlobal.hx",
+      "surface": "rails.turbo.TurboGlobal",
+      "reason": "Internal extern for window.Turbo: the one place where the Turbo facade meets the page."
+    },
+    {
       "id": "std.rails.turbo_stream_target",
       "owner": "std",
       "status": "implemented",
@@ -1917,6 +1933,46 @@
       "path": "std/rails/turbo/TurboRenderDetail.hx",
       "surface": "rails.turbo.TurboRenderDetail",
       "reason": "Typed detail payload for Turbo render lifecycle events."
+    },
+    {
+      "id": "std.rails.turbo_fetch_options",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboFetchOptions.hx",
+      "surface": "rails.turbo.TurboFetchOptions",
+      "reason": "Typed fetch options of turbo:before-fetch-request, with deprecated conversions for code that used the earlier Dynamic type."
+    },
+    {
+      "id": "std.rails.turbo_request_headers",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboRequestHeaders.hx",
+      "surface": "rails.turbo.TurboRequestHeaders",
+      "reason": "The plain header object of a Turbo request, with typed reads and writes by header name."
+    },
+    {
+      "id": "std.rails.turbo_request_body",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboRequestBody.hx",
+      "surface": "rails.turbo.TurboRequestBody",
+      "reason": "The FormData, URLSearchParams, text or Blob body of a Turbo request."
+    },
+    {
+      "id": "std.rails.turbo_url",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboUrl.hx",
+      "surface": "rails.turbo.TurboUrl",
+      "reason": "The URL object of Turbo details, which also reads and writes as text."
+    },
+    {
+      "id": "std.rails.turbo_fetch_response",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/turbo/TurboFetchResponse.hx",
+      "surface": "rails.turbo.TurboFetchResponse",
+      "reason": "Typed FetchResponse wrapper of Turbo, with deprecated conversions for code that used the earlier Dynamic type."
     },
     {
       "id": "std.rails.turbo_fetch_request_detail",
