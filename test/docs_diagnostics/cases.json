@@ -2018,6 +2018,61 @@
       "fix": "name a constant of a class, for example `<section ${TodoHooks.listAttr}>`, or write the attribute name."
     },
     {
+      "id": "inverse-other-model",
+      "title": "`inverseOf` names an association that leads to another model.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2045",
+      "warning": true,
+      "files": {
+        "models/Team.hx": [
+          "package models;",
+          "",
+          "@:railsModel(\"teams\")",
+          "class Team extends rails.active_record.Base<Team> {",
+          "\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})",
+          "\tpublic var id:Int;",
+          "}"
+        ]
+      },
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "\t@:validates({presence: true})",
+          "with": "\t@:railsColumn\n\tpublic var reviewerId:Int;\n\n\t@:belongsTo\n\tpublic var reviewer:rails.ActiveRecord.BelongsTo<Team>;\n\n\t@:validates({presence: true})"
+        },
+        {
+          "file": "models/User.hx",
+          "replace": "inverseOf: \"user\"",
+          "with": "inverseOf: \"reviewer\""
+        }
+      ]
+    },
+    {
+      "id": "rails-owned-class-macro",
+      "title": "A Rails-owned model has a class macro.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2046",
+      "warning": true,
+      "edits": [
+        {
+          "file": "models/User.hx",
+          "replace": "class User",
+          "with": "@:railsClassMacro(\"acts_as_list\", [\"position\"])\nextern class User"
+        }
+      ]
+    },
+    {
+      "id": "counter-column-missing",
+      "base": "test/docs_diagnostics/app",
+      "edits": [
+        {
+          "file": "models/Todo.hx",
+          "replace": "inverseOf: \"todos\"",
+          "with": "inverseOf: \"todos\", counterCache: true"
+        }
+      ]
+    },
+    {
       "id": "session-value-type",
       "title": "A session value has another type than its key.",
       "base": "test/docs_diagnostics/app",

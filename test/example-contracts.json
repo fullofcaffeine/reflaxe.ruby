@@ -311,7 +311,7 @@
       "profiles": [
         "ruby_first"
       ],
-      "claim": "The adoption example preserves Rails-owned files, generates typed seams, and passes Ruby syntax; each negative fixture (badge tone typo, String price to a Ruby service, missing partial local, missing ERB file) fails to compile with the error it names; the Rails runtime ring runs the committed request tests.",
+      "claim": "The adoption example preserves Rails-owned files, generates typed seams, and passes Ruby syntax; each negative fixture (badge tone typo, String price to a Ruby service, missing partial local, missing ERB file) fails to compile with the error it names; the Rails runtime ring runs the committed request tests, which include a generated controller that writes and reads a hand-written Rails model in a database.",
       "evidence": "snapshot+runtime+negative",
       "proves": [
         "generation",

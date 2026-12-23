@@ -1,0 +1,546 @@
+{
+  "mailer": [
+    {
+      "name": "params declared twice",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "@:railsMailerParams(EntryMailerParams)",
+      "with": "@:railsMailerParams(EntryMailerParams)\n@:railsMailerParams(EntryMailerParams)",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "@:railsMailerParams",
+        "@:railsMailerParams"
+      ],
+      "message": "@:railsMailerParams may be declared only once per mailer."
+    },
+    {
+      "name": "params without a type",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "@:railsMailerParams(EntryMailerParams)",
+      "with": "@:railsMailerParams",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "@:railsMailerParams"
+      ],
+      "message": "@:railsMailerParams expects one params typedef"
+    },
+    {
+      "name": "params type typo",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "@:railsMailerParams(EntryMailerParams)",
+      "with": "@:railsMailerParams(EntryMailerParam)",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "EntryMailerParam)"
+      ],
+      "message": "@:railsMailerParams could not resolve params typedef `EntryMailerParam`."
+    },
+    {
+      "name": "params that is no type",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "@:railsMailerParams(EntryMailerParams)",
+      "with": "@:railsMailerParams(1 + 2)",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "1 + 2"
+      ],
+      "message": "@:railsMailerParams "
+    },
+    {
+      "name": "params that is a class",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "@:railsMailerParams(EntryMailerParams)",
+      "with": "@:railsMailerParams(views.EntryView)",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "views.EntryView)"
+      ],
+      "message": "@:railsMailerParams expects a typedef or anonymous object type."
+    },
+    {
+      "name": "params without a field",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "\n@:railsMailer\n@:railsMailerParams(EntryMailerParams)",
+      "with": "\ntypedef NoParams = {}\n\n@:railsMailer\n@:railsMailerParams(NoParams)",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "NoParams)"
+      ],
+      "message": "@:railsMailerParams typedef must declare at least one params field."
+    },
+    {
+      "name": "template that is no Template.of call",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "null",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "mailHtml",
+        "null"
+      ],
+      "message": "MailerMacro expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument."
+    },
+    {
+      "name": "template that is no view",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "Template.of(EntryMailer)",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "EntryMailer)"
+      ],
+      "message": "Template.of expects a class annotated with @:railsTemplate(\"path\"). EntryMailer has no @:railsTemplate metadata."
+    },
+    {
+      "name": "template path that leaves app/views",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "Template.named(\"../secrets\")",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "\"../secrets\""
+      ],
+      "message": "Template.named path must be a safe Rails template path relative to app/views."
+    },
+    {
+      "name": "missing existing template",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "Template.existing(\"entries/none\")",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "\"entries/none\""
+      ],
+      "message": "Template.existing could not find a Rails ERB template for `entries/none`"
+    },
+    {
+      "name": "empty locals",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "{name: email}",
+      "with": "{}",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "{});"
+      ],
+      "message": "MailerMacro locals must "
+    },
+    {
+      "name": "wrong local",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "{name: email}",
+      "with": "{nmae: email}",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "{nmae"
+      ],
+      "message": "MailerMacro.mailHtml locals do not match the Template<TLocals> contract. Missing: name. Not declared by the template: nmae."
+    },
+    {
+      "name": "locals that are no object",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "{name: email}",
+      "with": "email",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "email);\n"
+      ],
+      "message": "MailerMacro locals must be an object literal or a typed anonymous-object/typedef value."
+    },
+    {
+      "name": "defaults without a header",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "{from: \"team@example.test\"}",
+      "with": "[]",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "[])"
+      ],
+      "message": "defaults expects an object literal with at least one header"
+    },
+    {
+      "name": "unknown default header",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "{from:",
+      "with": "{form:",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "\"team@"
+      ],
+      "message": "defaults has no header option \"form\"."
+    },
+    {
+      "name": "empty default header",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "team@example.test",
+      "with": "",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "\"\""
+      ],
+      "message": "defaults header \"from\" has an empty value."
+    },
+    {
+      "name": "callback option typo",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "{only: [created]}",
+      "with": "{olny: [created]}",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "[created]"
+      ],
+      "message": "beforeAction has no option \"olny\". Use only or except."
+    },
+    {
+      "name": "callback options that are no object",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "{only: [created]}",
+      "with": "[created]",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "[created]"
+      ],
+      "message": "beforeAction options must be an object literal"
+    },
+    {
+      "name": "callback action that is private",
+      "file": "mailers/EntryMailer.hx",
+      "replace": "{only: [created]}",
+      "with": "{only: [prepare]}",
+      "at": [
+        "mailers/EntryMailer.hx",
+        "prepare]"
+      ],
+      "message": "names the private method EntryMailer.prepare, which is not a mail action."
+    }
+  ],
+  "view": [
+    {
+      "name": "template that is no Template.of call",
+      "file": "controllers/EntriesController.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "null",
+      "at": [
+        "controllers/EntriesController.hx",
+        "renderTemplate",
+        "null"
+      ],
+      "message": "ViewMacro.renderTemplate expects Template.of(...), Template.named(...), Template.existing(...), or Template.external(...) as the template argument."
+    },
+    {
+      "name": "template that is no view",
+      "file": "controllers/EntriesController.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "Template.of(Entry)",
+      "at": [
+        "controllers/EntriesController.hx",
+        "Entry),"
+      ],
+      "message": "expects a class annotated with @:railsTemplate(\"path\"). Entry has no @:railsTemplate metadata."
+    },
+    {
+      "name": "template path that leaves app/views",
+      "file": "controllers/EntriesController.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "Template.named(\"../secrets\")",
+      "at": [
+        "controllers/EntriesController.hx",
+        "\"../secrets\""
+      ],
+      "message": "Template.named path must be a safe Rails template path relative to app/views."
+    },
+    {
+      "name": "template path that is no literal",
+      "file": "controllers/EntriesController.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "Template.named(TITLE)",
+      "at": [
+        "controllers/EntriesController.hx",
+        "named(",
+        "TITLE)"
+      ],
+      "message": "Template.named/external expects a string literal path."
+    },
+    {
+      "name": "missing existing template",
+      "file": "controllers/EntriesController.hx",
+      "replace": "Template.of(EntryView)",
+      "with": "Template.existing(\"entries/none\")",
+      "at": [
+        "controllers/EntriesController.hx",
+        "\"entries/none\""
+      ],
+      "message": "Template.existing could not find a Rails ERB template for `entries/none`"
+    },
+    {
+      "name": "wrong local",
+      "file": "controllers/EntriesController.hx",
+      "replace": "{name: TITLE}",
+      "with": "{nmae: \"x\"}",
+      "at": [
+        "controllers/EntriesController.hx",
+        "{nmae"
+      ],
+      "message": "ViewMacro.renderTemplate locals do not match the Template<TLocals> contract. Missing: name. Not declared by the template: nmae."
+    },
+    {
+      "name": "local of the wrong type",
+      "file": "controllers/EntriesController.hx",
+      "replace": "{name: TITLE}",
+      "with": "{name: 3}",
+      "at": [
+        "controllers/EntriesController.hx",
+        "{name: 3}"
+      ],
+      "message": "ViewMacro.renderTemplate locals do not match the Template<TLocals> contract."
+    },
+    {
+      "name": "locals that are no object",
+      "file": "controllers/EntriesController.hx",
+      "replace": "{name: TITLE}",
+      "with": "TITLE",
+      "at": [
+        "controllers/EntriesController.hx",
+        "EntryView)",
+        "TITLE"
+      ],
+      "message": "ViewMacro.renderTemplate locals must be an object literal so Rails local names are explicit."
+    },
+    {
+      "name": "layout that is no Template.layout call",
+      "file": "controllers/EntriesController.hx",
+      "replace": "renderTemplate(this, Template.of(EntryView), {name: TITLE})",
+      "with": "renderTemplateWithLayout(this, Template.of(EntryView), {name: \"x\"}, null)",
+      "at": [
+        "controllers/EntriesController.hx",
+        "null)"
+      ],
+      "message": "ViewMacro.renderTemplateWithLayout layout expects Template.layout(ViewClass) or Layout.named(\"path\")."
+    }
+  ],
+  "params": [
+    {
+      "name": "fields that are no array",
+      "file": "controllers/EntriesController.hx",
+      "replace": "[Entry.f.title]",
+      "with": "Entry.f.title",
+      "at": [
+        "controllers/EntriesController.hx",
+        "Entry.f.title"
+      ],
+      "message": "ParamsMacro.requirePermit expects an array literal of field names or nested permit specs"
+    },
+    {
+      "name": "field typo",
+      "file": "controllers/EntriesController.hx",
+      "replace": "[Entry.f.title]",
+      "with": "[Entry.f.titel]",
+      "at": [
+        "controllers/EntriesController.hx",
+        "titel"
+      ],
+      "message": "has no field titel"
+    },
+    {
+      "name": "field of another model",
+      "file": "controllers/EntriesController.hx",
+      "replace": "[Entry.f.title]",
+      "with": "[Entry.f.title, Other.f.note]",
+      "at": [
+        "controllers/EntriesController.hx",
+        "[Entry.f.title, Other"
+      ],
+      "message": "ParamsMacro.requirePermit field refs must belong to the same model as the typed params root."
+    },
+    {
+      "name": "nested fields that are no array",
+      "file": "controllers/EntriesController.hx",
+      "replace": "[Entry.f.title]",
+      "with": "[{tags: Entry.f.title}]",
+      "at": [
+        "controllers/EntriesController.hx",
+        "Entry.f.title}"
+      ],
+      "message": "ParamsMacro.requirePermit nested permit specs must use array literals."
+    },
+    {
+      "name": "nested root that is no object",
+      "file": "controllers/EntriesController.hx",
+      "replace": "[Entry.f.title]",
+      "with": "[Entry.f.title], [\"tags\"]",
+      "at": [
+        "controllers/EntriesController.hx",
+        "[\"tags\"]"
+      ],
+      "message": "ParamsMacro.requirePermit nested root specs must use an object literal."
+    },
+    {
+      "name": "merge of a field of another model",
+      "file": "controllers/EntriesController.hx",
+      "replace": "mergeField(attrs, Entry.f.title",
+      "with": "mergeField(attrs, Other.f.note",
+      "at": [
+        "controllers/EntriesController.hx",
+        "Other.f.note"
+      ],
+      "message": "ParamsMacro.mergeField field refs must belong to the same model as the permitted params value."
+    },
+    {
+      "name": "merge of a String",
+      "file": "controllers/EntriesController.hx",
+      "replace": "mergeField(attrs, Entry.f.title",
+      "with": "mergeField(attrs, \"title\"",
+      "at": [
+        "controllers/EntriesController.hx",
+        "\"title\""
+      ],
+      "message": "ParamsMacro.mergeField expects a generated RailsHx model field ref such as Todo.f.userId."
+    }
+  ],
+  "job": [
+    {
+      "name": "no perform method",
+      "file": "jobs/EntryJob.hx",
+      "replace": "\tpublic function perform(id:Int):Void {}\n",
+      "with": "",
+      "at": [
+        "jobs/EntryJob.hx",
+        "class EntryJob"
+      ],
+      "message": "@:railsJob classes must define an instance perform(...) method."
+    },
+    {
+      "name": "static perform method",
+      "file": "jobs/EntryJob.hx",
+      "replace": "public function perform",
+      "with": "public static function perform",
+      "at": [
+        "jobs/EntryJob.hx",
+        "class EntryJob"
+      ],
+      "message": "@:railsJob classes must define an instance perform(...) method."
+    },
+    {
+      "name": "empty queue",
+      "file": "jobs/EntryJob.hx",
+      "replace": "queueAs(\"mailers\")",
+      "with": "queueAs(\"\")",
+      "at": [
+        "jobs/EntryJob.hx",
+        "queueAs(\"\")"
+      ],
+      "message": "queueAs expects a non-empty queue name."
+    },
+    {
+      "name": "option typo",
+      "file": "jobs/EntryJob.hx",
+      "replace": "{waitSeconds: 5, attempts: 3}",
+      "with": "{waitSecond: 5}",
+      "at": [
+        "jobs/EntryJob.hx",
+        "5}"
+      ],
+      "message": "retryOn unsupported option \"waitSecond\". Use waitSeconds, attempts, or queue."
+    },
+    {
+      "name": "option of the wrong type",
+      "file": "jobs/EntryJob.hx",
+      "replace": "{waitSeconds: 5, attempts: 3}",
+      "with": "{attempts: \"3\"}",
+      "at": [
+        "jobs/EntryJob.hx",
+        "\"3\""
+      ],
+      "message": "retryOn attempts must be an integer literal."
+    },
+    {
+      "name": "option with an empty queue",
+      "file": "jobs/EntryJob.hx",
+      "replace": "{waitSeconds: 5, attempts: 3}",
+      "with": "{queue: \"\"}",
+      "at": [
+        "jobs/EntryJob.hx",
+        "\"\""
+      ],
+      "message": "retryOn queue must be a non-empty string literal."
+    },
+    {
+      "name": "options that are no object",
+      "file": "jobs/EntryJob.hx",
+      "replace": "{waitSeconds: 5, attempts: 3}",
+      "with": "[5]",
+      "at": [
+        "jobs/EntryJob.hx",
+        "[5]"
+      ],
+      "message": "retryOn options must be an object literal."
+    },
+    {
+      "name": "exception that is no type",
+      "file": "jobs/EntryJob.hx",
+      "replace": "retryOn(StandardError",
+      "with": "retryOn(\"StandardError\"",
+      "at": [
+        "jobs/EntryJob.hx",
+        "\"StandardError\""
+      ],
+      "message": "retryOn expects an exception type reference. Use retryOnNamed(\"Ruby::Constant\") for explicit interop."
+    },
+    {
+      "name": "exception name that is no constant",
+      "file": "jobs/EntryJob.hx",
+      "replace": "ActiveJob::DeserializationError",
+      "with": "activeJob error",
+      "at": [
+        "jobs/EntryJob.hx",
+        "discardOnNamed("
+      ],
+      "message": "discardOnNamed exception \"activeJob error\" is not a safe Ruby constant path."
+    }
+  ],
+  "connection": [
+    {
+      "name": "no identifiers",
+      "file": "channels/PersonConnection.hx",
+      "replace": "\tstatic final identifiers = {\n\t\tidentifiedBy(person);\n\t};\n",
+      "with": "",
+      "at": [
+        "channels/PersonConnection.hx",
+        "class PersonConnection"
+      ],
+      "message": "@:railsCableConnection classes must declare `static final identifiers = { identifiedBy(...); }`."
+    },
+    {
+      "name": "no connect method",
+      "file": "channels/PersonConnection.hx",
+      "replace": "function connect()",
+      "with": "function connected()",
+      "at": [
+        "channels/PersonConnection.hx",
+        "class PersonConnection"
+      ],
+      "message": "@:railsCableConnection classes must define an instance connect() method."
+    },
+    {
+      "name": "identifier that is a String",
+      "file": "channels/PersonConnection.hx",
+      "replace": "identifiedBy(person)",
+      "with": "identifiedBy(\"person\")",
+      "at": [
+        "channels/PersonConnection.hx",
+        "identifiedBy(\"",
+        "\"person\""
+      ],
+      "message": "String should be"
+    },
+    {
+      "name": "identifier value of the wrong type",
+      "file": "channels/PersonConnection.hx",
+      "replace": "{id: 42}",
+      "with": "{id: \"42\"}",
+      "at": [
+        "channels/PersonConnection.hx",
+        "\"42\""
+      ],
+      "message": "String should be Int"
+    }
+  ]
+}

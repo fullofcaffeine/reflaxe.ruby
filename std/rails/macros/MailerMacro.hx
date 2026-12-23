@@ -49,7 +49,7 @@ class MailerMacro {
 		// typed param tokens. Both are compiler facades; generated Ruby remains
 		// ordinary ActionMailer `.with(key: value)` and `params[:key]` code.
 		addWithParamsStub(fields, paramsComplex, selfType, classType.pos);
-		addParamTokenField(fields, paramsType, classType.pos);
+		addParamTokenField(fields, paramsType, classType.pos, entry.params[0].pos);
 		return fields;
 	}
 	#end
@@ -145,13 +145,13 @@ class MailerMacro {
 		});
 	}
 
-	static function addParamTokenField(fields:Array<Field>, paramsType:Type, pos:Position):Void {
+	static function addParamTokenField(fields:Array<Field>, paramsType:Type, pos:Position, paramsPos:Position):Void {
 		if (hasField(fields, "p")) {
 			return;
 		}
-		var paramsFields = typedParamsFields(paramsType, pos);
+		var paramsFields = typedParamsFields(paramsType, paramsPos);
 		if (paramsFields.length == 0) {
-			UserCode.fail("@:railsMailerParams typedef must declare at least one params field.", pos);
+			UserCode.fail("@:railsMailerParams typedef must declare at least one params field.", paramsPos);
 			return;
 		}
 		var objectFields:Array<Field> = [];

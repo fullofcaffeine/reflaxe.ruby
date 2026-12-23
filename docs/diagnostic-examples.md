@@ -1013,6 +1013,83 @@ The message:
 
 Correct: name a constant of a class, for example `<section ${TodoHooks.listAttr}>`, or write the attribute name.
 
+### RHX2045: model-association-mismatch
+
+`inverseOf` names an association that leads to another model.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `models/Todo.hx`:
+
+```haxe
+@:railsColumn
+public var reviewerId:Int;
+@:belongsTo
+public var reviewer:rails.ActiveRecord.BelongsTo<Team>;
+@:validates({presence: true})
+```
+
+The mistake, in `models/User.hx`:
+
+```haxe
+@:hasMany({inverseOf: "reviewer"})
+```
+
+The mistake, in `models/Team.hx`:
+
+```haxe
+package models;
+
+@:railsModel("teams")
+class Team extends rails.active_record.Base<Team> {
+	@:railsColumn({primaryKey: true, dbType: "bigint"})
+	public var id:Int;
+}
+```
+
+The message:
+
+```text
+[RHX2045] @:hasMany option inverseOf on User.todos names "reviewer", but Todo.reviewer leads to Team, not back to User. Rails stores the User record there without a check, so a later read of Todo.reviewer can give a record of the wrong model. These associations of Todo lead back: user. Define reflaxe_ruby_strict_associations to make this an error.
+```
+
+Correct, in `models/Todo.hx`:
+
+```haxe
+@:validates({presence: true})
+```
+
+Correct, in `models/User.hx`:
+
+```haxe
+@:hasMany({inverseOf: "user"})
+```
+
+### RHX2046: rails-owned-model-class-macro
+
+A Rails-owned model has a class macro.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `models/User.hx`:
+
+```haxe
+@:railsClassMacro("acts_as_list", ["position"])
+extern class User extends rails.active_record.Base<User> {
+```
+
+The message:
+
+```text
+[RHX2046] @:railsClassMacro adds nothing to app/models/user.rb: User is a Rails-owned model (`extern` with @:railsModel), so RailsHx emits no Ruby for it. Call `acts_as_list` in that file and remove the metadata here. Define reflaxe_ruby_strict_rails_owned_models to make this an error.
+```
+
+Correct:
+
+```haxe
+class User extends rails.active_record.Base<User> {
+```
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.

@@ -991,6 +991,22 @@
       "reason": "Build macro for railsModel/railsColumn/association metadata validation, generated typed field refs, association refs, typed association readers (target model, Null for optional belongs_to and has_one), model params keys, typed where/rewhere/findBy/exists criteria, typed primary-key find, and typed create/relation/count/all/distinct/none/reverseOrder/readOnly/select/reorder/first/last/pluck/minimum/maximum/sum/average stubs."
     },
     {
+      "id": "std.rails.model_association_options",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/ModelAssociationOptions.hx",
+      "surface": "rails.macros.ModelAssociationOptions",
+      "reason": "Build-macro helper for the association options counterCache, touch, primaryKey, polymorphic, and as: checks the literal, the association kinds that Rails accepts it on, and the combinations that have no meaning."
+    },
+    {
+      "id": "std.rails.rails_owned_model_class_macros",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/RailsOwnedModelClassMacros.hx",
+      "surface": "rails.macros.RailsOwnedModelClassMacros",
+      "reason": "Macro-only report (RHX2046) of a Rails class macro on an extern @:railsModel, for which RailsHx emits no Ruby."
+    },
+    {
       "id": "std.rails.macros_form_scope",
       "owner": "std",
       "status": "implemented",

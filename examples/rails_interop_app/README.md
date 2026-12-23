@@ -6,6 +6,7 @@ This sample shows the gradual adoption path for an existing Rails app or a quick
 
 - Haxe can render an existing ERB partial through `Template.existing("legacy/badge")` while type-checking the locals object and checking that the Rails-owned ERB file exists.
 - A value that the ERB turns into a CSS class can be a closed Haxe type: `BadgeTone` (`Warm`, `Cool`) lists the badge tones that `application.css` styles, and the generated ERB still passes the plain String `"warm"`.
+- A Haxe controller can query, create and update a hand-written Rails model through a typed contract: `models/Product.hx` is an `extern` `@:railsModel` class for `rails/app/models/product.rb`, and RailsHx emits no Ruby for it.
 - Haxe can call existing Ruby through a typed extern such as `@:native("LegacyPriceFormatter")`.
 - Existing ERB can render a RailsHx-generated HHX partial through normal Rails `render partial:`.
 - Existing Ruby/ERB can call a generated Haxe service as a normal Ruby constant, for example `Services::TypedStats.summary(...)`. The file is `app/lib/railshx/generated/services/typed_stats.rb`.
@@ -59,6 +60,10 @@ fails with that error at that file.
   unchecked String.
 - The `LegacyPriceFormatter` extern is also written by hand. Nothing compares
   it with `rails/app/services/legacy_price_formatter.rb`.
+- The columns, the associations and `displayPrice()` of `models/Product.hx` are
+  written by hand here. In an app, `hxruby:adopt --schema --models Product`
+  writes the columns from `db/schema.rb`. Nothing compares the methods with
+  `rails/app/models/product.rb`.
 - ERB and Ruby that call generated Haxe code are ordinary Ruby. A call such as
   `Services::TypedStats.summary(...)` in `legacy/home.html.erb` is not
   type-checked.
@@ -95,4 +100,4 @@ The external ERB stays Rails-owned source. RailsHx only owns the typed contract 
 npm run test:rails-interop
 ```
 
-The smoke lane compiles the Haxe sources and the negative fixtures, then materializes a disposable Rails app under `test/.generated/rails_interop`. The Rails-owned side of the app is committed under [`rails/`](rails): the legacy controller, service and ERB, `config/routes.rb`, and the request tests in `test/controllers/interop_test.rb`. The smoke copies that directory, adds only the generic host files (Gemfile, boot and application config), and runs the request tests when Rails gems are available (`REQUIRE_RAILS=1` makes them mandatory).
+The smoke lane compiles the Haxe sources and the negative fixtures, then materializes a disposable Rails app under `test/.generated/rails_interop`. The Rails-owned side of the app is committed under [`rails/`](rails): the legacy controller, service and ERB, the `Product` model and `db/schema.rb`, `config/routes.rb`, and the request tests in `test/controllers/`. The smoke copies that directory, adds only the generic host files (Gemfile, boot, application and database config), loads the schema into SQLite, and runs the request tests when Rails gems are available (`REQUIRE_RAILS=1` makes them mandatory).

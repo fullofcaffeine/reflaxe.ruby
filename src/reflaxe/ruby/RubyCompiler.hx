@@ -3056,6 +3056,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				fieldName == null ? null : RubyCall(compileExpr(target), "select", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
 			case TField(target, access) if (isActiveRecordAssociationRelationMethod(fieldAccessRawName(access)) && params.length == 1):
 				var associationArg = activeRecordAssociationArg(params[0]);
+				reflaxe.ruby.rails.RailsAssociationColumns.rejectJoin(fieldAccessRawName(access), params[0]);
 				associationArg == null ? null : RubyCall(compileExpr(target), activeRecordAssociationRelationMethodName(fieldAccessRawName(access)),
 					[RubyRawExpr(associationArg)]);
 			case TField(target, access) if (fieldAccessRawName(access) == "lock" && params.length <= 1):
@@ -8304,9 +8305,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function railsAssociationOption(name:String, expr:haxe.macro.Expr):String {
 		var rubyName = RubyNaming.toMethodName(name);
 		var value = switch (name) {
-			case "dependent" | "inverseOf" | "through" | "source":
+			case "dependent" | "inverseOf" | "through" | "source" | "counterCache" | "touch" | "as":
 				railsSymbolOptionValue(expr);
-			case "foreignKey":
+			case "foreignKey" | "primaryKey":
 				railsStringMethodOptionValue(expr);
 			case "className":
 				metadataValueCode(expr);

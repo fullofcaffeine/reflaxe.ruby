@@ -298,7 +298,7 @@
       "owners": ["railshx-compiler-and-framework"],
       "surfaces": ["ruby-native-gem-package", "examples-downstream"],
       "reason": "The change touches RailsHx compiler, facade, generator, or application behavior.",
-      "prefixes": ["src/reflaxe/ruby/rails/", "std/rails/", "std/devisehx/", "lib/generators/", "lib/hxruby/generators/", "scripts/rails/", "scripts/ci/todoapp-watch-targets", "examples/todoapp_rails/"],
+      "prefixes": ["src/reflaxe/ruby/rails/", "std/rails/", "std/devisehx/", "lib/generators/", "lib/hxruby/generators/", "scripts/rails/", "scripts/ci/rails-owned-model", "scripts/ci/rails-association-", "scripts/ci/rails-macro-positions", "scripts/ci/lib/position-cases", "test/fixtures/rails_owned_model/", "test/fixtures/rails_association_", "test/fixtures/rails_macro_positions/", "scripts/ci/todoapp-watch-targets", "examples/todoapp_rails/"],
       "select": ["examples", "rails-generators", "rails-runtime", "docs-diagnostics"]
     },
     {

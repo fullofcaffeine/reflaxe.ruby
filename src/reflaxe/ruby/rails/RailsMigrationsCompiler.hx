@@ -630,6 +630,7 @@ class RailsMigrationsCompiler {
 	function appendRailsCreateTableMigration(lines:Array<String>, model:ClassType):Void {
 		var tableName = railsModelTableName(model);
 		var belongsTo = railsBelongsToInfo(model);
+		var polymorphicReferences = railsPolymorphicReferences(model);
 		lines.push("    create_table :" + tableName + " do |t|");
 		for (field in model.fields.get()) {
 			if (!hasMeta(field.meta, ":railsColumn")) {
@@ -640,7 +641,14 @@ class RailsMigrationsCompiler {
 				continue;
 			}
 			var assoc = belongsTo.get(info.rubyName);
-			if (assoc != null) {
+			var polymorphic = polymorphicReferences.get(info.rubyName);
+			if (polymorphic != null) {
+				// `t.references` writes both columns and their index.
+				if (polymorphic.writes) {
+					var options = ["polymorphic: true"].concat(railsMigrationColumnOptions(info, field.pos));
+					lines.push("      t.references :" + polymorphic.name + railsMigrationOptionSuffix(options));
+				}
+			} else if (assoc != null) {
 				var options = railsMigrationColumnOptions(info, field.pos);
 				options.push("foreign_key: true");
 				lines.push("      t.references :" + assoc.rubyName + railsMigrationOptionSuffix(options));
@@ -656,7 +664,7 @@ class RailsMigrationsCompiler {
 			lines.push("");
 			lines.push("      t.timestamps");
 		}
-		var indexed = railsMigrationIndexes(model, belongsTo);
+		var indexed = railsMigrationIndexes(model, name -> belongsTo.exists(name) || polymorphicReferences.exists(name));
 		if (indexed.length > 0) {
 			lines.push("");
 			for (indexLine in indexed) {
@@ -3972,14 +3980,46 @@ class RailsMigrationsCompiler {
 		return options.length == 0 ? "" : " " + options.join(", ");
 	}
 
-	function railsMigrationIndexes(model:ClassType, belongsTo:Map<String, RailsBelongsToInfo>):Array<String> {
+	/**
+		The id and type columns that one `t.references ..., polymorphic: true`
+		can write, keyed by column name; `writes` is true for the id column.
+
+		Rails gives both columns the same options and the type of `id`, so a
+		`String` key, or two columns with different options, stay plain columns.
+	**/
+	function railsPolymorphicReferences(model:ClassType):Map<String, {name:String, writes:Bool}> {
+		var out:Map<String, {name:String, writes:Bool}> = [];
+		var columns = [
+			for (field in model.fields.get())
+				if (hasMeta(field.meta, ":railsColumn")) field
+		];
+		for (field in model.fields.get()) {
+			if (!RailsAssociationColumns.isPolymorphic(field)) {
+				continue;
+			}
+			var name = RubyNaming.toMethodName(field.name);
+			var id = Lambda.find(columns, column -> railsColumnInfoFromField(column).rubyName == name + "_id");
+			var type = Lambda.find(columns, column -> railsColumnInfoFromField(column).rubyName == name + "_type");
+			if (id == null || type == null || RailsAssociationColumns.baseTypeName(id.type) != "Int") {
+				continue;
+			}
+			var idOptions = railsMigrationColumnOptions(railsColumnInfoFromField(id), id.pos).join(", ");
+			if (idOptions == railsMigrationColumnOptions(railsColumnInfoFromField(type), type.pos).join(", ")) {
+				out.set(name + "_id", {name: name, writes: true});
+				out.set(name + "_type", {name: name, writes: false});
+			}
+		}
+		return out;
+	}
+
+	function railsMigrationIndexes(model:ClassType, hasOwnIndex:String->Bool):Array<String> {
 		var lines:Array<String> = [];
 		for (field in model.fields.get()) {
 			if (!hasMeta(field.meta, ":railsColumn")) {
 				continue;
 			}
 			var info = railsColumnInfoFromField(field);
-			if (info.primaryKey || !info.index || belongsTo.exists(info.rubyName)) {
+			if (info.primaryKey || !info.index || hasOwnIndex(info.rubyName)) {
 				continue;
 			}
 			lines.push("t.index :" + info.rubyName + (info.unique ? ", unique: true" : ""));
@@ -3987,11 +4027,19 @@ class RailsMigrationsCompiler {
 		return lines;
 	}
 
-	/** The `@:belongsTo` associations of a model, keyed by foreign-key column name. **/
+	/**
+		The `@:belongsTo` associations of a model that a foreign key to the
+		target's `id` can back, keyed by foreign-key column name.
+
+		A polymorphic association has no single target table. A key with a
+		`primaryKey` option holds another column, which needs a unique index
+		before a database foreign key can use it. Both keep their plain columns,
+		and `AddForeignKey` can add the constraint for the second.
+	**/
 	function railsBelongsToInfo(model:ClassType):Map<String, RailsBelongsToInfo> {
 		var out:Map<String, RailsBelongsToInfo> = [];
 		for (field in model.fields.get()) {
-			if (!hasMeta(field.meta, ":belongsTo")) {
+			if (!hasMeta(field.meta, ":belongsTo") || !RailsAssociationColumns.referencesId(field)) {
 				continue;
 			}
 			var rubyName = RubyNaming.toMethodName(field.name);

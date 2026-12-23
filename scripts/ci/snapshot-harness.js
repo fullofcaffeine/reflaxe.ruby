@@ -684,6 +684,7 @@ const cases = [
 	    defines: ["reflaxe_ruby_rails"],
 	    files: [
 	      "app/controllers/mixed_controller.rb",
+	      "app/controllers/products_controller.rb",
 	      "app/lib/railshx/generated/services/typed_stats.rb",
 	      "app/lib/railshx/runtime/hxruby/core.rb",
 	      "app/views/layouts/application.html.erb",
@@ -722,6 +723,24 @@ const cases = [
       "app/models/post.rb",
       "app/models/profile.rb",
       "app/lib/railshx/generated/reports/post_digest.rb",
+    ],
+  },
+  {
+    // Association options: `counter_cache`, `touch`, `primary_key`, and a
+    // polymorphic association, whose id and type columns are one
+    // `t.references ..., polymorphic: true` in the model-derived migration.
+    // scripts/ci/rails-association-options-smoke.js owns the negative cases
+    // and the database run.
+    name: "rails_association_options",
+    sourceRoot: "test/fixtures/rails_association_options/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/models/author.rb",
+      "app/models/comment.rb",
+      "app/models/photo.rb",
+      "app/models/post.rb",
+      "app/lib/railshx/generated/reports/comment_digest.rb",
+      "db/migrate/20260301000000_create_library.rb",
     ],
   },
   {

@@ -42,12 +42,15 @@ stage("ruby syntax", () => syntaxCheck([
   "app/controllers/application_controller.rb",
   "app/controllers/legacy_controller.rb",
   "app/controllers/mixed_controller.rb",
+  "app/controllers/products_controller.rb",
   "app/lib/railshx/generated/services/typed_stats.rb",
+  "app/models/product.rb",
   "app/services/legacy_price_formatter.rb",
   "config/application.rb",
   "config/environment.rb",
   "config/routes.rb",
   "test/controllers/interop_test.rb",
+  "test/controllers/products_test.rb",
 ]));
 stage("legacy fixture materialization", () => viewContentCheck("app/views/legacy/home.html.erb", [
   "Legacy ERB, typed Haxe inside.",
@@ -68,6 +71,13 @@ if (bundleProbe.status !== 0) {
     process.exit(0);
   }
 }
+
+// `Product` is a hand-written model behind a Haxe contract, so the request
+// tests of its generated controller need its table.
+stage("schema load", () => run("bundle", ["exec", "rails", "db:schema:load"], {
+  cwd: appDir,
+  env: { ...process.env, RAILS_ENV: "test" },
+}));
 
 // `-v` prints one line for each test. The lane requires a passing line for
 // every test of the app, because an exit status of 0 does not prove that
@@ -105,12 +115,16 @@ function assertCompiledArtifacts() {
     console.error("Template.external must not emit or overwrite the external legacy ERB partial.");
     process.exit(1);
   }
+  if (existsSync(join(compiledDir, "app", "models"))) {
+    console.error("The extern contract of the Rails-owned Product model must not emit a file under app/models.");
+    process.exit(1);
+  }
 }
 
 // The Rails-owned side of the app is committed under examples/rails_interop_app/rails:
 // app code, ERB, routes and request tests. This function adds only the
-// generic host files that any small Rails app needs (Gemfile, boot and
-// application config), which release-contracts-check.js reads from here.
+// generic host files that any small Rails app needs (Gemfile, boot,
+// application and database config), which release-contracts-check.js reads from here.
 function materializeRailsApp() {
   copyTree(join(compiledDir, "app"), join(appDir, "app"));
   copyTree(join(exampleDir, "rails"), appDir);
@@ -143,6 +157,7 @@ require "bundler/setup"
 `);
 
   writeFile("config/application.rb", `require "rails"
+require "active_record/railtie"
 require "action_controller/railtie"
 require "action_view/railtie"
 require "propshaft"
@@ -158,6 +173,11 @@ module HXRubyInterop
     config.action_controller.allow_forgery_protection = false
   end
 end
+`);
+
+  writeFile("config/database.yml", `test:
+  adapter: sqlite3
+  database: db/test.sqlite3
 `);
 
   writeFile("config/environment.rb", `require_relative "application"

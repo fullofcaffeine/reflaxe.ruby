@@ -3,6 +3,7 @@ package devisehx.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import rails.macros.RailsOwnedModelClassMacros;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 
@@ -28,6 +29,11 @@ class DeviseModelMacro {
 			UserCode.fail("@:devise requires at least one Devise module token.", entry.pos);
 		}
 		validateSchema(classType.name, fields, modules, entry.pos);
+		if (classType.isExtern) {
+			// Rails owns app/models/<name>.rb, so there is no file for the macro line.
+			RailsOwnedModelClassMacros.report(classType, "@:devise", "devise " + [for (name in modules) ":" + name].join(", "), entry.pos);
+			return fields;
+		}
 		classType.meta.add(":railsClassMacro", [macro $v{"devise"}, stringArray(modules, entry.pos)], entry.pos);
 		return fields;
 	}

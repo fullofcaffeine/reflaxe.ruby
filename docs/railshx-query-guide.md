@@ -75,11 +75,16 @@ The association options are checked as follows:
 | --- | --- |
 | `dependent` | Must be `destroy`, `deleteAll`, `nullify`, `restrictWithError`, or `restrictWithException`. Not valid on `@:belongsTo`. |
 | `optional` | Must be a `Bool` literal. Only valid on `@:belongsTo`. |
-| `foreignKey` on `@:belongsTo` | Must name an `Int` `@:railsColumn` field of the same model. Without the option, the key is `<field>Id`. |
+| `foreignKey` on `@:belongsTo` | Must name an `Int` `@:railsColumn` field of the same model. Without the option, the key is `<field>Id`. With `primaryKey`, the key has the type of that column. |
 | `foreignKey` on `@:hasMany`/`@:hasOne` | Must name a `@:railsColumn` field of the target model. Not checked on a `through` association, or when the target declares no columns. |
-| `inverseOf` | Must name an association of the target model. |
+| `inverseOf` | Must name an association of the target model, and not the association itself. If that association leads to a third model, the compiler gives warning `RHX2045`, because Rails accepts it and later returns a record of the wrong model. |
 | `through` | Must name another association of the same model. Not valid on `@:belongsTo`. |
-| `source` | Must name an association of the model that the `through` association points to. Not valid on `@:belongsTo`. |
+| `source` | Must name an association of the model that the `through` association points to. Not valid on `@:belongsTo`. Without the option, Rails looks for the singular of the association name and then for the name itself; the compiler reports when that model has neither. |
+| `counterCache` | `true` or the name of an `Int` column. Valid on `@:belongsTo`, where the column is on the target model, and on `@:hasMany`, where it is on the same model. With `true`, the column is `<model>s_count` for `@:belongsTo` and `<association>_count` for `@:hasMany`. |
+| `touch` | `true` or the name of a date or time column of the target model. Valid on `@:belongsTo` and `@:hasOne`. `true` on a target without timestamps gives warning `RHX2045`, because Rails then does nothing. |
+| `primaryKey` | Must name a column with the type of the foreign key. The column is on the target model for `@:belongsTo`, and on the same model for `@:hasMany` and `@:hasOne`. |
+| `polymorphic` | Must be `true`. Only valid on `@:belongsTo`. See [Polymorphic Associations](#polymorphic-associations). |
+| `as` | Must name a polymorphic `@:belongsTo` of the target model. Only valid on `@:hasMany` and `@:hasOne`. |
 | `className` | Must have the shape of a Ruby constant path, such as `User` or `Billing::Invoice`. The compiler does not check that the class exists, because Rails resolves it at runtime and the class can be Rails-owned. |
 
 A name can be written as the Haxe field name (`userId`) or as the Ruby name
@@ -89,16 +94,136 @@ The checks that read another model apply only when that model is Haxe-owned.
 An `extern` `@:railsModel` class is a contract for a Rails-owned model: its
 associations and columns are in Ruby, so the compiler accepts `inverseOf`,
 `source`, and `foreignKey` values that point at it as written. Rails then
-checks them at runtime.
+checks them at runtime. The options `counterCache`, `touch`, and `primaryKey`
+are different: when the contract declares columns, the column that they use must
+be one of them.
 
 Every query form in this guide also works on such a contract. The compiler
 emits no Ruby for it, and `hxruby:adopt --schema --models` writes it for a
 model whose Ruby file already exists. See
 [Rails-owned models](railshx-gradual-adoption.md#rails-owned-models).
 
+A mistake that Rails reports itself, at load or at first use, is a compile
+error. A mistake that Rails does not report is a warning, and
+`-D reflaxe_ruby_strict_associations` makes it an error:
+
+<!-- error: inverse-other-model -->
+```text
+[RHX2045] @:hasMany option inverseOf on User.todos names "reviewer", but Todo.reviewer leads to Team, not back to User.
+```
+
 Rails options that this metadata does not support yet (for example
-`polymorphic`, `as`, `primaryKey`, `counterCache`, and `touch`) are rejected as
-unknown options. They are not passed through unchecked.
+`source_type`, `autosave`, and `validate`) are rejected as unknown options.
+They are not passed through unchecked.
+
+### Counters, Touch, and Other Keys
+
+<!-- source: test/fixtures/rails_association_options/src_haxe/models/Post.hx -->
+```haxe
+@:belongsTo({
+	primaryKey: "handle",
+	foreignKey: "authorHandle",
+	inverseOf: "posts",
+	counterCache: true,
+	touch: "lastPostAt"
+})
+public var author:BelongsTo<Author>;
+```
+
+```ruby
+belongs_to :author, primary_key: "handle", foreign_key: "author_handle", inverse_of: :posts, counter_cache: true, touch: :last_post_at
+```
+
+`Author` must declare `handle:String`, `postsCount:Int`, and a date or time
+column `lastPostAt`. In plain Rails, a missing `posts_count` column is an SQL
+error at the first `Post.create`:
+
+<!-- error: counter-column-missing -->
+```text
+@:belongsTo option counterCache on Todo.user names "todos_count", but User has no @:railsColumn field with that name. Declare `@:railsColumn({defaultValue: 0}) public var todosCount:Int;` on User
+```
+
+A migration that RailsHx derives from the model writes a key with `primaryKey`
+as a plain column, because a database foreign key to a column other than `id`
+needs a unique index on that column first. Add the constraint with
+`AddForeignKey` if you want it.
+
+### Polymorphic Associations
+
+A polymorphic `belongs_to` can point at a row of more than one model. In Haxe,
+its type is an interface, and each target model implements it:
+
+```haxe
+// models/Commentable.hx
+@:rubyNoEmit
+interface Commentable {
+	public var id:Int;
+	public var title:String;
+}
+
+// models/Comment.hx
+@:railsColumn
+public var commentableId:Int;
+
+@:railsColumn
+public var commentableType:String;
+
+@:belongsTo({polymorphic: true})
+public var commentable:BelongsTo<Commentable>;
+
+// models/Post.hx: class Post extends rails.active_record.Base<Post> implements Commentable
+@:hasMany({as: "commentable", dependent: "destroy", inverseOf: "commentable"})
+public var comments:HasMany<Comment>;
+```
+
+```ruby
+belongs_to :commentable, polymorphic: true
+has_many :comments, as: :commentable, dependent: :destroy, inverse_of: :commentable
+```
+
+`@:rubyNoEmit` keeps the interface in Haxe. Queries and attributes take the
+record itself, so the id and the type cannot disagree:
+
+```haxe
+Comment.create({commentable: post, body: "Hi"});
+Comment.where({commentable: post}).count();
+for (comment in Comment.includes(Comment.a.commentable)) {
+	Sys.println(comment.commentable.title);
+	var post = Std.downcast(comment.commentable, Post); // null for a photo
+}
+```
+
+```ruby
+Comment.create(commentable: post, body: "Hi")
+Comment.where(commentable: post).count()
+```
+
+The compiler checks that:
+
+- the model declares `<name>Id` (or `foreignKey`) and a `String` `<name>Type`
+  column;
+- each model with `as: "<name>"` implements the interface, uses the same key
+  column, and has an `id` of the type of that key;
+- each of these models has the columns that `counterCache` and `touch` on the
+  polymorphic side need;
+- `joins` and `eagerLoad` do not get a polymorphic association. Rails raises
+  `EagerLoadPolymorphicError` for it. Use `includes` or `preload`.
+
+Limits:
+
+- The type of a stored row is a text in the database. A row that Ruby code
+  wrote for a model that does not implement the interface is not seen by Haxe.
+- `Std.downcast` tests one model at a time. The compiler does not tell you when
+  a new model implements the interface and a list of tests is incomplete.
+- `commentableType` is a plain `String` column. Prefer the record to a
+  hand-written type name.
+- `source_type`, and a `primaryKey` on either side, are not supported.
+- The `joins` check does not see an association ref that is stored in a
+  variable first.
+
+A model-derived migration writes both columns as
+`t.references :commentable, polymorphic: true, null: false`. Two columns with
+different options stay two plain columns.
 
 ## Criteria Objects
 
