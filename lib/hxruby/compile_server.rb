@@ -158,6 +158,7 @@ module HXRuby
       @out = out
       @err = err
       @environment = environment.to_h
+      @read_directories = []
     end
 
     # A caller that computes the arguments from the build file sets them again
@@ -165,6 +166,11 @@ module HXRuby
     def args=(args)
       @args = Array(args).map(&:to_s)
     end
+
+    # Directories that the compile reads but that no argument names: the
+    # packages in the project root that the watcher found (`Target#follow`).
+    # `quick_edits` looks at the `.hx` files directly in them.
+    attr_writer :read_directories
 
     def config
       {
@@ -547,8 +553,10 @@ module HXRuby
       @args.select { |arg| arg.end_with?(".hxml") && !arg.start_with?("-") }
     end
 
+    # Without the resource files: Haxe reads those again on each compile, so a
+    # changed resource must not restart the server.
     def build_inputs
-      inputs = hxml_arguments.flat_map { |hxml| DevelopmentWatcher.discover_build_inputs(hxml, root: @root, environment: process_env) }
+      inputs = hxml_arguments.flat_map { |hxml| DevelopmentWatcher.discover_build_inputs(hxml, root: @root, environment: process_env, resources: false) }
       (inputs + [File.join(@root, ".haxerc")]).uniq.sort
     end
 
@@ -627,7 +635,8 @@ module HXRuby
       return [] unless from && till
 
       files = []
-      classpaths(state.fetch("resolved_args")).uniq.each do |path|
+      modules = @read_directories.flat_map { |directory| Dir.glob("*.hx", base: directory).map { |file| File.join(directory, file) } }
+      (classpaths(state.fetch("resolved_args")) + modules).uniq.each do |path|
         each_source(path) do |file, stat|
           files << file if stat && file.end_with?(".hx") && stat.mtime.to_f >= from - 0.05 && stat.mtime.to_i <= till.to_i
         end

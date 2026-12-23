@@ -37,6 +37,7 @@ module HXRuby
         if absolute_root
           assert_no_pending_migration_transfer!(absolute_root)
           manifest = read_manifest(absolute_root)
+          assert_recordable_output!(absolute_path, absolute_root)
           prepare_output_path!(absolute_path, absolute_root)
         else
           FileUtils.mkdir_p(File.dirname(absolute_path))
@@ -122,6 +123,15 @@ module HXRuby
       # The text is UTF-8 whatever the locale says: `File.read` labels it
       # US-ASCII in a container without a locale.
       def parse_manifest_text(text, path)
+        entries, _repeats, problems = check_manifest_entries(manifest_outputs(text, path))
+        raise Error, "Invalid RailsHx manifest #{path}: #{problems.first.message}" unless problems.empty?
+
+        { "version" => MANIFEST_VERSION, "outputs" => entries }
+      end
+
+      # The raw `outputs` array of manifest text whose frame (UTF-8, JSON, root
+      # object, version) is valid. Raises Error for any other text.
+      def manifest_outputs(text, path)
         text = text.dup.force_encoding(Encoding::UTF_8)
         raise Error, "Invalid RailsHx manifest #{path}: the file is not valid UTF-8" unless text.valid_encoding?
 
@@ -138,40 +148,56 @@ module HXRuby
           raise Error, "Invalid RailsHx manifest #{path}: outputs must be an array"
         end
 
-        seen = {}
-        kept = []
-        outputs.each_with_index do |entry, index|
-          unless entry.is_a?(Hash)
-            raise Error, "Invalid RailsHx manifest #{path}: output entry #{index} must be an object"
-          end
-
-          output = entry["output"]
-          unless output.is_a?(String)
-            raise Error, "Invalid RailsHx manifest #{path}: output entry #{index} must contain a string output"
-          end
-          begin
-            safe_relative_path(output, label: "manifest output", dotted_names: true)
-          rescue Error => error
-            raise Error, "Invalid RailsHx manifest #{path}: output entry #{index}: #{error.message} (output #{output.inspect})"
-          end
-          first = seen[output]
-          if first && !released_repeat?(first, entry)
-            raise Error, "Invalid RailsHx manifest #{path}: duplicate output #{output.inspect}"
-          end
-
-          sha256 = entry["sha256"]
-          unless sha256.is_a?(String) && sha256.match?(/\A[0-9a-f]{64}\z/)
-            raise Error, "Invalid RailsHx manifest #{path}: output entry #{index} must contain a lowercase SHA-256 (output #{output.inspect})"
-          end
-          next if first
-
-          seen[output] = entry
-          kept << entry
-        end
-
-        { "version" => MANIFEST_VERSION, "outputs" => kept }
+        outputs
       rescue JSON::ParserError => error
         raise Error, "Invalid RailsHx manifest #{path}: #{error.message}"
+      end
+
+      # Why an entry of the manifest is not valid. `kind` is `:entry`, `:path`,
+      # `:repeat` or `:checksum`; `first` is the entry that a repeat repeats.
+      ManifestProblem = Struct.new(:kind, :message, :entry, :first, keyword_init: true)
+
+      # Applies the entry rules, the only copy of them in Ruby, to the raw
+      # `outputs` array. Returns the valid entries, the repeats that
+      # `released_repeat?` accepts, and one ManifestProblem for each entry that
+      # is not valid. `parse_manifest_text` refuses the manifest for the first
+      # problem; `hxruby:doctor` and `hxruby:check` report them all.
+      def check_manifest_entries(outputs)
+        seen = {}
+        repeats = []
+        problems = []
+        outputs.each_with_index do |entry, index|
+          problem = manifest_entry_problem(entry, index, seen)
+          if problem
+            problems << problem
+          elsif seen.key?(entry["output"])
+            repeats << entry
+          else
+            seen[entry["output"]] = entry
+          end
+        end
+        [seen.values, repeats, problems]
+      end
+
+      def manifest_entry_problem(entry, index, seen)
+        problem = ->(kind, message, first = nil) { ManifestProblem.new(kind: kind, message: message, entry: entry, first: first) }
+        return problem.call(:entry, "output entry #{index} must be an object") unless entry.is_a?(Hash)
+
+        output = entry["output"]
+        return problem.call(:entry, "output entry #{index} must contain a string output") unless output.is_a?(String)
+
+        begin
+          safe_relative_path(output, label: "manifest output", dotted_names: true)
+        rescue Error => error
+          return problem.call(:path, "output entry #{index}: #{error.message} (output #{output.inspect})")
+        end
+        first = seen[output]
+        return problem.call(:repeat, "duplicate output #{output.inspect}", first) if first && !released_repeat?(first, entry)
+
+        sha256 = entry["sha256"]
+        return if sha256.is_a?(String) && sha256.match?(/\A[0-9a-f]{64}\z/)
+
+        problem.call(:checksum, "output entry #{index} must contain a lowercase SHA-256 (output #{output.inspect})")
       end
 
       # Compilers from v1.26.1 to v1.43.4 recorded a path twice when a class
@@ -254,6 +280,18 @@ module HXRuby
           next unless output.start_with?("db/migrate/") && source.start_with?(TRANSFER_MIGRATION_SOURCE_PREFIX)
 
           output if classes.include?(source.delete_prefix(TRANSFER_MIGRATION_SOURCE_PREFIX))
+        end
+      end
+
+      # Stops a write whose path the manifest readers would refuse, before the
+      # file exists. On Unix a file name can hold a backslash, and an entry with
+      # one made the whole manifest invalid for every later command.
+      def assert_recordable_output!(path, root)
+        relative = relative_path(root, path)
+        begin
+          safe_relative_path(relative, label: "the output path", dotted_names: true)
+        rescue Error => error
+          raise Error, "RailsHx cannot record #{relative.inspect} in its manifest: #{error.message}. No file was written; choose another path."
         end
       end
 
