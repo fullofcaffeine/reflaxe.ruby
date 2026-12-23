@@ -221,8 +221,9 @@ class DiagnosticsTest < Minitest::Test
     "manifest output checksum drifted: app/models/todo.rb (this compiled file was edited outside RailsHx: move the change into the Haxe source and run bundle exec rake hxruby:compile)" => ["RHX1001", "app/models/todo.rb"],
     "manifest output checksum drifted: src_haxe/routes/Routes.hx (run its generator again with --force, or FORCE=1 for a Rake task, to replace it; or remove its manifest entry and generated header to keep the edit under Rails ownership)" => ["RHX1002", "src_haxe/routes/Routes.hx"],
     "manifest output is missing: app/models/todo.rb (run bundle exec rake hxruby:compile or hxruby:clean)" => ["RHX1003", "app/models/todo.rb"],
-    "manifest .railshx/manifest.json uses unsupported version 9; expected 1" => ["RHX1004", nil],
-    "invalid JSON in .railshx/manifest.json: unexpected token" => ["RHX1004", nil],
+    "Unsupported RailsHx manifest version 9 in .railshx/manifest.json; this hxruby supports version 1. Restore the file from version control, or correct it by hand." => ["RHX1004", nil],
+    "Invalid RailsHx manifest .railshx/manifest.json: duplicate output \"app/a.rb\". The compiler and the generators refuse this manifest." => ["RHX1004", nil],
+    "invalid JSON in .railshx/routes.haxe.json: unexpected token" => ["RHX1004", nil],
     "Refusing to overwrite non-RailsHx-owned file /app/src_haxe/routes/Routes.hx. Re-run with FORCE=1 only if you intend to take ownership." => ["RHX1010", "/app/src_haxe/routes/Routes.hx"],
     "Refusing to overwrite non-RailsHx-owned file /app/config/routes.rb." => ["RHX1010", "/app/config/routes.rb"],
     "Refusing to overwrite modified RailsHx output /app/a.rb. Re-run with --force (FORCE=1 for a Rake task) to replace it, or remove its manifest entry and generated header to take Rails ownership." => ["RHX1011", "/app/a.rb"],
@@ -251,6 +252,7 @@ class DiagnosticsTest < Minitest::Test
     source = %w[tasks.rb haxe_libraries.rb generators/common.rb generators/migration.rb].map { |name| File.read(File.join(ROOT, "lib/hxruby", name)) }.join
     [
       "manifest output checksum drifted: ", "(this compiled file was edited outside RailsHx", "(run its generator again with --force",
+      "Invalid RailsHx manifest ", "Unsupported RailsHx manifest version ", "The compiler and the generators refuse this manifest.",
       "manifest output is missing: ", "Refusing to overwrite non-RailsHx-owned file ", "Refusing to overwrite modified RailsHx output ",
       "Refusing to clean modified RailsHx output ", "Refusing to generate migration because ", " is not installed. Run: haxelib install ",
       "and that file is missing. Run: ", ", and that directory does not exist.", " is from the lix `haxe` command.", " is not on PATH.",

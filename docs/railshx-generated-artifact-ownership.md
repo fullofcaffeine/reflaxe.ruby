@@ -66,6 +66,13 @@ output, outside `db/migrate/`. Releases v1.26.1 to v1.43.4 wrote this shape when
 a class compiled to a path that the compiler also writes itself. The next
 compile records the path once. Any other repeated path is an error.
 
+`hxruby:doctor` and `hxruby:check` use the same rules. They name each entry that
+is not valid and the next step, and `hxruby:check` stops before it compiles.
+Two shapes that hide no changed file are only a warning in these tasks: an equal
+or scaffold entry that is listed twice, and a deleted scaffold with a damaged
+checksum. A generator or `hxruby:routes` refuses an output path that the readers
+would refuse, such as one with a backslash, before it writes the file.
+
 ## Scaffolds And Generated Output
 
 Every manifest entry proves ownership for the [Write Policy](#write-policy).
