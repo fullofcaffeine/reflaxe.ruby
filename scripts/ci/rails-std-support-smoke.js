@@ -36,10 +36,14 @@
 //      functions gets no enum file.
 //   8. Std classes with static initializers (haxe_ruby-jlqg.107): see
 //      verifyStaticInitializers.
+//   9. Files that Rails loads without a runtime require (haxe_ruby-jlqg.76):
+//      see verifyRuntimeReach.
+//  10. Classes under `rails.*` (haxe_ruby-jlqg.46): see verifyDroppedFacades.
 
 const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } = require("node:fs");
 const { join, relative, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { unreachableRuntimeUses } = require("./lib/runtime-reach");
 
 const root = resolve(__dirname, "..", "..");
 const fixtureDir = join(root, "test", "rails_std_support");
@@ -47,6 +51,8 @@ const outputDir = join(root, "test", ".generated", "rails_std_support");
 const invalidOutputDir = join(root, "test", ".generated", "rails_std_support_invalid_out");
 const typeofOutputDir = join(root, "test", ".generated", "rails_std_support_typeof");
 const staticInitOutputDir = join(root, "test", ".generated", "rails_std_support_static_init");
+const runtimeReachOutputDir = join(root, "test", ".generated", "rails_std_support_runtime_reach");
+const droppedFacadeOutputDir = join(root, "test", ".generated", "rails_std_support_dropped_facade");
 const bundleDir = join(root, "test", ".generated", "rails_std_support_bundle");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 const stdRoot = "app/lib/railshx/runtime/haxe_std";
@@ -141,6 +147,8 @@ if (stub.status !== 0) {
 verifyWithRails(outputDir, []);
 verifyTypeof();
 verifyStaticInitializers();
+verifyRuntimeReach();
+verifyDroppedFacades();
 
 const negative = compile(invalidOutputDir, {
   classPath: join(fixtureDir, "invalid_src"),
@@ -290,6 +298,74 @@ function verifyStaticInitializers() {
   }
   for (const mode of ["eager", "autoload"]) {
     verifyWithRails(staticInitOutputDir, [mode], "verify_static_init.rb", oracle.stdout);
+  }
+}
+
+// A mailer preview, a Haxe-authored test, and a class that catches a Haxe value
+// name the hxruby runtime and do not require it. Before the fix each of them
+// raised NameError in an application that had loaded no other generated class.
+// Every kind runs in its own process, with eager loading and with autoloading.
+function verifyRuntimeReach() {
+  rmSync(runtimeReachOutputDir, { force: true, recursive: true });
+  compile(runtimeReachOutputDir, {
+    classPath: join(fixtureDir, "runtime_reach_src"),
+    main: "Main",
+    includePackages: ["previews", "test_haxe"],
+  });
+  const initializer = join(runtimeReachOutputDir, "config", "initializers", "railshx_haxe_std.rb");
+  const unreachable = unreachableRuntimeUses(runtimeReachOutputDir);
+  if (unreachable.length > 0) {
+    fail(`Generated files use the hxruby runtime, and nothing loads it first:\n${unreachable.join("\n")}`);
+  }
+  const kinds = { preview: "note null 1.5-2 [1.5,2]\n", test: "passed\n", exception: "no\n", enum: "n\n" };
+  for (const mode of ["eager", "autoload"]) {
+    for (const [kind, output] of Object.entries(kinds)) {
+      verifyWithRails(runtimeReachOutputDir, [mode, kind], "verify_runtime_reach.rb", output);
+    }
+  }
+  // The check itself must see each file when the initializer is absent.
+  rmSync(initializer);
+  const found = unreachableRuntimeUses(runtimeReachOutputDir).map((line) => line.split(" ")[0]);
+  const wanted = [
+    "app/lib/railshx/generated/services/kind_text.rb",
+    "test/generated/note_text_haxe_test.rb",
+    "test/mailers/previews/note_mailer_preview.rb",
+  ];
+  if (JSON.stringify(found) !== JSON.stringify(wanted)) {
+    fail(`The runtime check must report ${JSON.stringify(wanted)} without the initializer, got ${JSON.stringify(found)}.`);
+  }
+}
+
+// Rails mode writes no class under `rails.*`. A use that leaves such a constant
+// in the Ruby text fails when it runs, so it gets a warning at the Haxe
+// position, or an error with -D reflaxe_ruby_strict_erased_values. A use that
+// works gets neither.
+function verifyDroppedFacades() {
+  const source = { classPath: join(fixtureDir, "dropped_facade_src"), main: "Main", allowFailure: true };
+  rmSync(droppedFacadeOutputDir, { force: true, recursive: true });
+  const warned = compile(droppedFacadeOutputDir, source);
+  const text = warned.stdout + warned.stderr;
+  const found = [...text.matchAll(/Main\.hx:(\d+): characters [\d-]+ : Warning : (\S+) has no Ruby class when the application runs, but \S+ names it as `([\w:]+)`/g)]
+    .map((match) => match.slice(1).join(" "));
+  const wanted = [
+    "12 rails.tools.Helper Rails::Tools::Helper",
+    "16 rails.tools.Helper Rails::Tools::Helper",
+    "20 rails.turbo.StreamName Rails::Turbo::StreamName::StreamNameImpl",
+  ];
+  if (warned.status !== 0 || JSON.stringify(found) !== JSON.stringify(wanted) || text.match(/Warning/g).length !== wanted.length) {
+    process.stdout.write(text);
+    fail("Expected one warning for each use of a class under `rails.*` that has no Ruby constant.");
+  }
+  const ruby = run("ruby", [join(droppedFacadeOutputDir, "run.rb")]);
+  if (ruby.status !== 0 || ruby.stdout !== "todos\nsigned\n") {
+    process.stderr.write(ruby.stderr);
+    fail("The facade calls that got no warning must run.");
+  }
+  rmSync(droppedFacadeOutputDir, { force: true, recursive: true });
+  const strict = compile(droppedFacadeOutputDir, { ...source, defines: ["reflaxe_ruby_strict_erased_values"] });
+  if (strict.status === 0 || !/Main\.hx:12: characters [\d-]+ : rails\.tools\.Helper has no Ruby class/.test(strict.stderr + strict.stdout)) {
+    process.stdout.write(strict.stdout + strict.stderr);
+    fail("Expected reflaxe_ruby_strict_erased_values to reject a class under `rails.*` without a Ruby constant.");
   }
 }
 

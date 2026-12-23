@@ -3,6 +3,7 @@
 const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
 const { dirname, join, relative, resolve, sep } = require("node:path");
 const { reflaxeCandidates, spawnBounded } = require("./lib/haxe-compile");
+const { unreachableRuntimeUses } = require("./lib/runtime-reach");
 
 const root = resolve(__dirname, "..", "..");
 const update = process.env.UPDATE_SNAPSHOTS === "1";
@@ -1215,6 +1216,10 @@ async function runCase({ testCase, produce }) {
   rmSync(stabilityOutputDir, { force: true, recursive: true });
   await produce(testCase, outputDir);
 
+  const unreachable = unreachableRuntimeUses(outputDir);
+  if (unreachable.length > 0) {
+    throw new SnapshotFailure(`[snapshots] ${testCase.name}: a generated Rails file uses the hxruby runtime, and nothing loads it first:\n  ${unreachable.join("\n  ")}`);
+  }
   for (const relativeFile of testCase.files) {
     compareSnapshot(testCase.name, relativeFile, outputDir);
   }

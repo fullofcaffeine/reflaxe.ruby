@@ -281,7 +281,8 @@ Common generated paths:
   `config/initializers/railshx_haxe_std.rb`: the compiled Haxe std types that
   your code uses at runtime (for example `haxe.ds.List`, `Lambda`, or
   `haxe.Json`) and the initializer that loads them. They appear only when the
-  generated Ruby refers to such a type. See
+  generated Ruby refers to such a type. The initializer alone also appears when
+  a view, a mailer preview, a test, or exception code uses the runtime. See
   [Haxe Std Types In Rails Output](railshx-component-dependency-audit.md#haxe-std-types-in-rails-output).
 
 The compiler and generators should refuse to overwrite unowned Rails files.

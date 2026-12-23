@@ -27,6 +27,10 @@
 //   value, as every read does where the code needs the value
 //   (haxe_ruby-jlqg.95, haxe_ruby-jlqg.96, haxe_ruby-jlqg.99,
 //   haxe_ruby-jlqg.103, test/fixtures/ruby_interop/structure_objects).
+// - Reflection finds a `@:native` variable or method by its Haxe name and by
+//   its Ruby name, and haxe.Json, haxe.Serializer, and Reflect.copy keep its
+//   value (haxe_ruby-jlqg.39,
+//   test/fixtures/ruby_interop/native_member_reflection).
 
 const { cpSync, existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -43,6 +47,7 @@ const implicitSymbolFixtureDir = join(root, "test", "fixtures", "ruby_interop", 
 const implicitSymbolOutputDir = join(root, "test", ".generated", "ruby_interop_implicit_symbol");
 const structureKeysFixtureDir = join(root, "test", "fixtures", "ruby_interop", "structure_keys");
 const structureObjectsFixtureDir = join(root, "test", "fixtures", "ruby_interop", "structure_objects");
+const nativeMemberFixtureDir = join(root, "test", "fixtures", "ruby_interop", "native_member_reflection");
 const structureKeysDefine = "reflaxe_ruby_string_key_structures";
 
 function run(command, args, options = {}) {
@@ -149,6 +154,7 @@ const negativeCount = checkNegativeFixtures({
 checkImplicitSymbolConversions();
 checkStructureKeys();
 checkStructureObjects();
+checkNativeMemberReflection();
 
 console.log(`[ruby-interop] OK (example run, ${negativeCount} negative fixtures, implicit Symbol fixture, structure key fixture in both modes)`);
 
@@ -255,6 +261,26 @@ function checkStructureObjects() {
   const expected = readFileSync(join(structureObjectsFixtureDir, "expected.stdout"), "utf8");
   if (actual !== expected) {
     console.error("ruby_interop structure_objects stdout mismatch");
+    console.error(`expected:\n${expected}`);
+    console.error(`actual:\n${actual}`);
+    process.exit(1);
+  }
+}
+
+// Haxe finds a `@:native` member by its native name only, so this fixture has
+// its own expected stdout too.
+function checkNativeMemberReflection() {
+  const outputDir = join(root, "test", ".generated", "ruby_interop_native_member_reflection");
+  rmSync(outputDir, { force: true, recursive: true });
+  const result = compileOnce(nativeMemberFixtureDir, outputDir, "Main");
+  if (result.status !== 0) {
+    reportHaxeFailure(result);
+    fail("Unable to compile the ruby_interop native_member_reflection fixture.");
+  }
+  const actual = run("ruby", [join(outputDir, "run.rb")]).stdout;
+  const expected = readFileSync(join(nativeMemberFixtureDir, "expected.stdout"), "utf8");
+  if (actual !== expected) {
+    console.error("ruby_interop native_member_reflection stdout mismatch");
     console.error(`expected:\n${expected}`);
     console.error(`actual:\n${actual}`);
     process.exit(1);

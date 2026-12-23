@@ -198,7 +198,11 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_ruby_strict_policy=auto|on|off`: controls the strict boundary policy.
 - `reflaxe_ruby_strict_erased_values`: in Rails mode, makes a runtime use of a
   class that has no Ruby constant (a view, routes, migration, test, or mailer
-  preview class) a compile error. Without it the compiler prints a warning.
+  preview class) a compile error. The same rule covers a class under `rails.*`:
+  RailsHx writes none of them, so an application class in such a package, or a
+  RailsHx function that is stored and not called, has no Ruby constant. A class
+  with `@:native` or an extern class names real Ruby code and is not reported.
+  Without the define the compiler prints a warning.
   The error becomes the default in the next major release.
 - `reflaxe_ruby_strict_duplicate_foreign_keys`: in Rails mode, makes a second
   foreign key on the same column a compile error. The compiler replays the

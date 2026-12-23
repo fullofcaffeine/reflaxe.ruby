@@ -135,6 +135,29 @@ listed member from its Ruby name: for the field `_v` they look for `get__v`,
 not for `get_v`, which is the getter of the property `v`. The differential
 fixture `property_backing_field` checks these rules.
 
+The list also holds a variable or a method with `@:native`, so reflection finds
+it by its Haxe name and by its Ruby name, and `haxe.Json`, `haxe.Serializer`,
+and `Reflect.copy` keep its value. `Reflect.fields` and
+`Type.getInstanceFields` give the Haxe name. This is a difference from other
+targets: the interpreter and Python know such a member by its native name only.
+Two kinds are not in the list, and reflection does not find them by their Haxe
+name: a method with a name that Ruby cannot give to a variable (`save!`,
+`ready?`), and a variable or `dynamic` method that holds a function.
+`test/fixtures/ruby_interop/native_member_reflection` checks these rules.
+
+A `static inline var` has no Ruby member, because the compiler writes its value
+at each use. `Type.getClassFields` and `Reflect.fields` list it, as on other
+targets, and `Reflect.field` reads its value from the `inline` part of
+`self.__hx_fields`:
+
+```ruby
+def self.__hx_fields()
+  {instance: [], static: ["LIMIT", "check"], inline: {"LIMIT" => 9}}
+end
+```
+
+The differential fixture `static_inline_var_reflection` checks these rules.
+
 ### Types
 
 Each Ruby file and each Ruby constant belongs to one Haxe type

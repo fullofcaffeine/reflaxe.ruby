@@ -8,7 +8,7 @@ module Acme
         "ReportCli"
       end
       def self.__hx_fields()
-        {instance: [], static: ["execute", "run"]}
+        {instance: [], static: ["INPUT_EXIT", "USAGE_EXIT", "execute", "run"], inline: {"INPUT_EXIT" => 66, "USAGE_EXIT" => 64}}
       end
       def self.execute(args)
         status = ReportCli.run(args)

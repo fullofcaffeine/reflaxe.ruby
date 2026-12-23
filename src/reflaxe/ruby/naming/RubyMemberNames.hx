@@ -117,8 +117,7 @@ private typedef MemberCandidate = {
 	conversion; the compiler emits them as `__hx_ruby_names` on the class.
 	The runtime builds the accessor name of a listed member from its Ruby name;
 	see `listAccessorsOfRenamedMembers`.
-	A `@:native` member is not listed (Haxe itself stores it under the native
-	name), so reflection by its Haxe name is still not supported.
+	A `@:native` member is found by both of its names; see `listNativeNames`.
 **/
 class RubyMemberNames {
 	/**
@@ -736,7 +735,55 @@ class RubyMemberNames {
 				assign(candidate.haxeName, isReserved ? spelling + "_" : spelling, candidate.pos, false);
 			}
 		}
+		listNativeNames(fields, declared, table, reflected);
 		listAccessorsOfRenamedMembers(table, reflected);
+	}
+
+	/**
+		Lists the names that reflection must know for a `@:native` member. Haxe
+		stores such a field under its native name, and every target finds it by
+		that name only. This target also lists it by its Haxe name
+		(`Type.getInstanceFields`, `Reflect.fields`), so that name must find the
+		member too: else `haxe.Json.stringify` writes null for it, and
+		`Reflect.copy` and `haxe.Serializer` leave it out.
+
+		A native name wins over the Haxe name of another member, as in Haxe. A
+		name is listed only when the run-time conversion gives another Ruby
+		name (`rubyFn` would become `ruby_fn`).
+
+		Limit: a method with a Ruby name such as `ready?` or `save!` is not
+		listed. The runtime reads, writes, and deletes a member by name through
+		`@name`, and Ruby has no such variable name. A variable with a function
+		type and a `dynamic` method are not listed either: `Reflect.fields` would
+		name them, and `haxe.Serializer`, which stops at a function, would refuse
+		an object that 1.x serializes.
+	**/
+	static function listNativeNames(fields:Array<ClassField>, declared:Map<String, String>, table:Map<String, String>, reflected:Map<String, String>):Void {
+		for (field in fields) {
+			if (nativeName(field) == null || !declared.exists(field.name) || isInlineVar(field) || !PLAIN_NAME.match(field.name) || holdsFunction(field)) {
+				continue;
+			}
+			var sourceName = sourceNameOf(field);
+			for (name in [field.name, sourceName]) {
+				if ((name == field.name || !table.exists(name)) && RubyNaming.toMethodName(name) != table.get(field.name)) {
+					reflected.set(name, table.get(field.name));
+				}
+			}
+		}
+	}
+
+	static function holdsFunction(field:ClassField):Bool {
+		return switch (field.kind) {
+			case FMethod(kind): kind == MethDynamic;
+			case FVar(_, _): haxe.macro.TypeTools.follow(field.type).match(TFun(_, _));
+		}
+	}
+
+	static final PLAIN_NAME = ~/^[A-Za-z_][A-Za-z0-9_]*$/;
+
+	/** True for a `static inline var`: every use has its value, so it has no Ruby member. **/
+	public static function isInlineVar(field:ClassField):Bool {
+		return field.kind.match(FVar(AccInline, _));
 	}
 
 	/**
