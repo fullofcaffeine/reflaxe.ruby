@@ -376,14 +376,14 @@ if (collided.status === 0 || !`${collided.stdout}\n${collided.stderr}`.includes(
 if (readdirSync(collision).length !== 0) {
   fail("The refused collision wrote files.");
 }
-const repeated = freshOutput("repeated_entry");
-compile(repeated, "Main");
-const releasedManifest = JSON.parse(read(repeated, ".railshx/manifest.json"));
+const releasedRepeat = freshOutput("repeated_entry");
+compile(releasedRepeat, "Main");
+const releasedManifest = JSON.parse(read(releasedRepeat, ".railshx/manifest.json"));
 const releasedEntry = releasedManifest.outputs.find((entry) => entry.output === modelPath);
 releasedManifest.outputs.push({ ...releasedEntry, sha256: emptySha256 });
-seed(repeated, ".railshx/manifest.json", `${JSON.stringify(releasedManifest, null, 2)}\n`);
-compile(repeated, "Main");
-expectRecordedOnce(repeated, modelPath);
+seed(releasedRepeat, ".railshx/manifest.json", `${JSON.stringify(releasedManifest, null, 2)}\n`);
+compile(releasedRepeat, "Main");
+expectRecordedOnce(releasedRepeat, modelPath);
 
 // 10. A person replaced the output of a removed class. The two mains are
 // written here because the shared fixture has no plain class to remove.
