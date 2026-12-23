@@ -4,6 +4,8 @@ package rails.test;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.TypeNames;
+import reflaxe.macros.UserCode;
 #end
 
 /**
@@ -27,16 +29,20 @@ class RequestParamsPayload<TAttrs> {
 **/
 class RequestParams {
 	public static macro function model(root:Expr, attrs:Expr):Expr {
-		var modelName = sourceRailsModelKey(root);
-		if (modelName == null) {
-			Context.error("RequestParams.model expects a generated model key such as Todo.railsParamKey.", root.pos);
-		}
-		var model = resolveModel(modelName, root.pos);
-		validateRequestParamAttrs(model, attrs);
-		// The root is the model's own `railsParamKey`, so the posted params use
-		// the key that `form_with` and `requirePermit` use (`billing_invoice` for
-		// `models.billing.Invoice`). The compiler reads its inlined String value.
-		return macro rails.test.RequestParams.modelRoot($root, $attrs);
+		return UserCode.expand(() -> {
+			var modelName = sourceRailsModelKey(root);
+			if (modelName == null) {
+				Context.error("RequestParams.model expects a generated model key such as Todo.railsParamKey.", root.pos);
+			}
+			// A model name that Haxe does not know: the typing of the root reports it.
+			UserCode.typeExpr(root);
+			var model = resolveModel(modelName, root.pos);
+			validateRequestParamAttrs(model, attrs);
+			// The root is the model's own `railsParamKey`, so the posted params use
+			// the key that `form_with` and `requirePermit` use (`billing_invoice` for
+			// `models.billing.Invoice`). The compiler reads its inlined String value.
+			return macro rails.test.RequestParams.modelRoot($root, $attrs);
+		});
 	}
 
 	public static function modelRoot<TAttrs>(root:String, attrs:TAttrs):RequestParamsPayload<TAttrs> {
@@ -68,13 +74,11 @@ class RequestParams {
 	}
 
 	static function resolveModel(name:String, pos:Position):ClassType {
-		return switch (Context.getType(name)) {
-			case TInst(ref, _):
-				ref.get();
-			case _:
-				Context.error('RequestParams.model expected $name to resolve to a RailsHx model class.', pos);
-				throw "unreachable";
+		var model = TypeNames.findClass(name);
+		if (model == null) {
+			Context.error('RequestParams.model expected $name to resolve to a RailsHx model class.', pos);
 		}
+		return model;
 	}
 
 	static function validateRequestParamAttrs(model:ClassType, attrs:Expr):Void {

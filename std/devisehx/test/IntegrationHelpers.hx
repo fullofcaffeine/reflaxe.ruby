@@ -3,6 +3,7 @@ package devisehx.test;
 #if macro
 import devisehx.macros.ContractTools;
 import haxe.macro.Expr;
+import reflaxe.macros.UserCode;
 #end
 
 /**
@@ -24,11 +25,13 @@ import haxe.macro.Expr;
 class IntegrationHelpers {
 	public static macro function signIn(scope:Expr, resource:Expr):Expr {
 		#if macro
-		var contract = ContractTools.routeContract(scope, "IntegrationHelpers.signIn");
-		ContractTools.requireModel(resource, contract, "IntegrationHelpers.signIn");
-		return macro @:pos(scope.pos) devisehx.macros.RubyFragments.testVoid1($v{
-			"sign_in({0}, scope: " + ContractTools.rubySymbol(contract.mappingScope) + ")"
-		}, $resource);
+		return UserCode.expand(() -> {
+			var contract = ContractTools.routeContract(scope, "IntegrationHelpers.signIn");
+			ContractTools.requireModel(resource, contract, "IntegrationHelpers.signIn");
+			return macro @:pos(scope.pos) devisehx.macros.RubyFragments.testVoid1($v{
+				"sign_in({0}, scope: " + ContractTools.rubySymbol(contract.mappingScope) + ")"
+			}, $resource);
+		});
 		#else
 		return macro null;
 		#end

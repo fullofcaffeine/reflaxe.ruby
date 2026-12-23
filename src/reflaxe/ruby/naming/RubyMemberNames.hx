@@ -4,10 +4,10 @@ package reflaxe.ruby.naming;
 import haxe.macro.Context;
 import haxe.macro.Expr.MetadataEntry;
 import haxe.macro.Expr.Position;
-import haxe.macro.ExprTools;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.FieldAccess;
+import reflaxe.macros.TypeNames;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyHashField;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
@@ -500,22 +500,8 @@ class RubyMemberNames {
 		if (entry.params == null || entry.params.length == 0) {
 			return null;
 		}
-		var path = ExprTools.toString(entry.params[0]);
-		var candidates = [path];
-		if (path.indexOf(".") == -1 && owner.module != null && owner.module != "") {
-			candidates.push(owner.module + "." + path);
-		}
-		for (candidate in candidates) {
-			// Context.getType throws for a path that names no type.
-			var resolved = try Context.getType(candidate) catch (_:haxe.Exception) null;
-			switch (resolved) {
-				case null:
-				case TInst(ref, _):
-					return ref.get();
-				case _:
-			}
-		}
-		return null;
+		var path = TypeNames.pathOf(entry.params[0]);
+		return path == null ? null : TypeNames.metadataClass(path, owner);
 	}
 
 	/** The static member that this compiled class defines as the Ruby class method `new`, or null. **/

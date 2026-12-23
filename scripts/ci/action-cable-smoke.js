@@ -221,6 +221,62 @@ for (const [main, expected] of [
   }
 }
 
+// The metadata of a test names its channel or connection. The compiler reads it
+// after typing, when the imports of the file no longer apply. An imported name
+// once ended the compile with "Uncaught exception Type not found". The names in
+// `test_haxe` are full paths, so these fixtures use the imports.
+for (const [main, names, unknown] of [
+  ["ImportedOwnerNamesMain", ["TodosChannel", "ApplicationCableConnection"], null],
+  ["AliasedOwnerNamesMain", ["Renamed", "RenamedConnection"], null],
+  ["UnknownChannelMain", ["TodoChannel", "ApplicationCableConnection"], "TodoChannel"],
+  ["UnknownConnectionMain", ["TodosChannel", "channels.CableConnection"], "channels.CableConnection"],
+]) {
+  const lines = [
+    "import channels.ApplicationCableConnection;",
+    "import channels.ApplicationCableConnection as RenamedConnection;",
+    "import channels.TodosChannel;",
+    "import channels.TodosChannel as Renamed;",
+    "import channels.TodosChannel.TodoBroadcast;",
+    "import channels.TodosChannel.TodoSubscriptionParams;",
+    `@:railsChannelTest(${names[0]})`,
+    '@:railsTest("channels/imported_channel_test")',
+    "class ImportedChannelTest extends rails.test.ChannelTestCase<TodoSubscriptionParams, TodoBroadcast> {",
+    "\t@:test public function passes():Void {}",
+    "}",
+    `@:railsConnectionTest(${names[1]})`,
+    '@:railsTest("channels/imported_connection_test")',
+    "class ImportedConnectionTest extends rails.test.ConnectionTestCase {",
+    "\t@:test public function passes():Void {}",
+    "}",
+    `class ${main} {`,
+    "\tstatic function main():Void { var tests:Array<Class<Dynamic>> = [ImportedChannelTest, ImportedConnectionTest]; }",
+    "}",
+    "",
+  ];
+  writeFileSync(join(invalidChannelTestSourceDir, `${main}.hx`), lines.join("\n"));
+  const result = compileActionCable(invalidChannelTestOutputDir, { classPath: invalidChannelTestSourceDir, main, allowFailure: true });
+  const output = `${result.stdout}${result.stderr}`;
+  let problem = null;
+  if (unknown == null) {
+    const generated = (name) => join(invalidChannelTestOutputDir, "test", "generated", "channels", name);
+    if (result.status !== 0) {
+      problem = "did not compile";
+    } else if (!readFileSync(generated("imported_channel_test.rb"), "utf8").includes("tests TodosChannel")
+      || !readFileSync(generated("imported_connection_test.rb"), "utf8").includes("tests ApplicationCable::Connection")) {
+      problem = "does not name the channel and the connection in Ruby";
+    }
+  } else {
+    const line = lines.findIndex((text) => text.includes(`Test(${unknown})`));
+    const position = `${main}.hx:${line + 1}: characters ${lines[line].indexOf(unknown) + 1}-`;
+    const reported = output.split("\n").some((text) => text.includes(position) && text.includes(`Type not found : ${unknown}`));
+    if (result.status === 0 || !reported || output.includes("Uncaught exception")) problem = `did not report the unknown name at ${position}`;
+  }
+  if (problem != null) {
+    process.stdout.write(output);
+    fail(`${main} ${problem}.`);
+  }
+}
+
 const invalidPayload = compileActionCable(invalidOutputDir, {
   classPath: invalidSourceDir,
   main: "InvalidPayloadMain",

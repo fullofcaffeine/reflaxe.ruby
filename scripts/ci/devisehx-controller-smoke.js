@@ -3,6 +3,7 @@
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { expectUserCodeErrors, userCodeModels, wrongColumn } = require("./lib/user-code-errors");
 
 const root = resolve(__dirname, "..", "..");
 const sourceDir = join(root, "test", ".generated", "devisehx_controller_src");
@@ -65,6 +66,34 @@ writeStrictConstructorSources(strictConstructorSourceDir);
 expectCompileFailure(strictConstructorSourceDir, strictConstructorOutputDir, "[RHX2029] The constructor of controller DashboardController has code of its own", {
   strictCurrentRequired: true,
   absentMessage: "requires a matching beforeAction",
+});
+
+// The resource of a sign-in is code of the user that the Devise macros type.
+expectUserCodeErrors({
+  label: "devisehx_controller",
+  dir: join(root, "test", ".generated", "devisehx_controller_user_code_src"),
+  sources: {
+    ...userCodeModels,
+    "Main.hx": [
+      "import app.auth.UserAuth;",
+      "import devisehx.Auth;",
+      "import devisehx.hhx.DeviseErrors;",
+      "import models.Entry;",
+      "class Main {",
+      "\tstatic function main():Void {",
+      "\t\tvar controller:rails.action_controller.Base = null;",
+      '\t\tAuth.signIn(controller, UserAuth.scope, Entry.where({inSignIn: "x"}).first());',
+      '\t\tDeviseErrors.count(Entry.where({inErrors: "x"}).first());',
+      "\t}",
+      "}",
+    ],
+  },
+  expected: [wrongColumn("Main.hx", "inSignIn"), wrongColumn("Main.hx", "inErrors")],
+  compile: (dir) => {
+    const args = haxeArgs(dir, join(root, "test", ".generated", "devisehx_controller_user_code_out"));
+    // `UserAuth` and its model come from the fixture of the valid compile.
+    return run("haxe", ["-cp", sourceDir, ...args]);
+  },
 });
 
 function writePositiveSources(dir) {

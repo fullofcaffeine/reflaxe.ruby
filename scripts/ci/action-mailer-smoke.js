@@ -14,6 +14,7 @@ const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-c
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
 const { compilePrivateStateFixture, copyPrivateStateArtifacts, expectPublicWriterRule } = require("./lib/rails-private-state");
+const { expectUserCodeErrors, userCodeModels, wrongColumn } = require("./lib/user-code-errors");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "action_mailer");
@@ -304,6 +305,7 @@ for (const [main, expectedError] of [
 
 stage("mail render locals", checkMailRenderLocals);
 stage("mailer lifecycle declarations", checkMailerLifecycle);
+stage("errors of user code in mailer macros", checkUserCodeErrors);
 // A constructor of a mailer that Rails creates itself never ran, so its code
 // and an instance variable's initial value are refused (RHX2029,
 // haxe_ruby-5ef1.48); a constructor that only calls super keeps its output.
@@ -608,6 +610,42 @@ function checkMailerLifecycle() {
       process.exit(1);
     }
   }
+}
+
+/** Code of the user that the mailer macros type: a callback body, a default header, and the locals of a mail. */
+function checkUserCodeErrors() {
+  const file = "mailers/EntryMailer.hx";
+  expectUserCodeErrors({
+    label: "action-mailer",
+    dir: join(root, "test", ".generated", "action_mailer_user_code"),
+    sources: {
+      ...userCodeModels,
+      "UserCodeMain.hx": ["class UserCodeMain {", "\tstatic function main():Void { var used:Class<mailers.EntryMailer> = null; }", "}"],
+      [file]: [
+        "package mailers;",
+        "import models.Entry;",
+        "import rails.action_mailer.MessageDelivery;",
+        "import rails.action_view.Template;",
+        "import rails.macros.MailerDsl.*;",
+        "import rails.macros.MailerMacro;",
+        "import views.EntryView;",
+        "@:railsMailer",
+        "class EntryMailer extends rails.action_mailer.Base {",
+        "\tstatic final lifecycle = {",
+        "\t\tdefaults({from: sender()});",
+        "\t\tbeforeAction(prepare);",
+        "\t};",
+        '\tstatic function sender():String { return Entry.where({inDefault: "x"}).first().title; }',
+        '\tfunction prepare():Void { Entry.where({inFilter: "x"}); }',
+        "\tpublic function show():MessageDelivery {",
+        '\t\treturn MailerMacro.mailHtml(this, {to: "a@example.test"}, Template.of(EntryView), {name: Entry.where({inLocals: "x"}).first().title});',
+        "\t}",
+        "}",
+      ],
+    },
+    expected: [wrongColumn(file, "inDefault"), wrongColumn(file, "inFilter"), wrongColumn(file, "inLocals")],
+    compile: (classPath) => compileActionMailer(invalidOutputDir, { classPath, main: "UserCodeMain", allowFailure: true }),
+  });
 }
 
 function assertGeneratedMailerFile(relativePath, snippets) {

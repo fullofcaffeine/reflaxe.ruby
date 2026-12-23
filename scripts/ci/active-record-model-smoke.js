@@ -3,6 +3,7 @@
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { expectUserCodeErrors, userCodeModels, wrongColumn } = require("./lib/user-code-errors");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "active_record_model");
@@ -849,6 +850,7 @@ expectInvalidAggregateNumericFieldFailure();
 expectInvalidScopeInstanceFailure();
 expectInvalidDefaultScopeArgsFailure();
 expectUndeclaredCriteriaWarning();
+expectUserCodeErrorsInQueryMacros();
 expectPositionedModelDiagnostics();
 expectExternAssociationTargetAccepted();
 expectFreeStaticNamesAccepted();
@@ -3492,6 +3494,77 @@ function expectForwardingConstructorAccepted() {
   }
 }
 
+// Code of the user that `Projection` and `Group` type. Each macro has a message
+// of its own for an expression that it does not accept, and it must not replace
+// the error that the expression has.
+function expectUserCodeErrorsInQueryMacros() {
+  expectUserCodeErrors({
+    label: "active_record_model",
+    dir: join(root, "test", ".generated", "active_record_model_user_code"),
+    sources: {
+      ...userCodeModels,
+      "models/Reply.hx": [
+        "package models;",
+        '@:railsModel("replies")',
+        "class Reply extends rails.active_record.Base<Reply> {",
+        "\t@:railsColumn public var entryId:Int;",
+        "\t@:belongsTo public var entry:rails.ActiveRecord.BelongsTo<Entri>;",
+        "}",
+      ],
+      "Main.hx": [
+        "import models.Entry;",
+        "import rails.active_record.Aggregate;",
+        "import rails.active_record.Group;",
+        "import rails.active_record.Projection;",
+        "class Main {",
+        "\tstatic function main():Void {",
+        "\t\tvar reply:Class<models.Reply> = null;",
+        '\t\tProjection.pluck(Entry.where({inPluck: "x"}), {title: Entry.f.title});',
+        "\t\tProjection.pluck(Entry, {title: Entry.f.pluckField});",
+        "\t\tProjection.group(Entry, Entry.f.groupField, {count: Aggregate.count(Entry.f.id)});",
+        "\t\tProjection.group(Entry, Entry.f.title, {count: Aggregate.count(Entry.f.aggregateField)});",
+        "\t\tGroup.count(Entry, Entry.f.countField);",
+        "\t\tGroup.countHaving(Entry, Entry.f.title, Aggregate.count(Entry.f.havingField).gt(1));",
+        '\t\tProjection.pluck(Entry, {title: "title"});',
+        "\t}",
+        "}",
+      ],
+    },
+    expected: [
+      { file: "models/Reply.hx", at: "Entri>", message: "Type not found : Entri" },
+      wrongColumn("Main.hx", "inPluck"),
+      ...["pluckField", "groupField", "aggregateField", "countField", "havingField"].map((at) => ({ file: "Main.hx", at, message: `has no field ${at}` })),
+      { file: "Main.hx", at: '"title"', message: "Projection.pluck specs must use generated RailsHx model field refs" },
+    ],
+    compile: (sourceDir) => compileFixtureProject(sourceDir, join(root, "test", ".generated", "active_record_model_user_code_out"), []),
+  });
+}
+
+function compileFixtureProject(sourceDir, outputDir, defines) {
+  const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
+  return run("haxe", [
+    "-D",
+    `ruby_output=${outputDir}`,
+    "-D",
+    "reflaxe_runtime",
+    "-D",
+    "reflaxe_ruby_rails",
+    ...defines.flatMap((define) => ["-D", define]),
+    "-cp",
+    join(root, "src"),
+    "-cp",
+    sourceDir,
+    "-cp",
+    reflaxeSrc,
+    "--macro",
+    "reflaxe.ruby.CompilerBootstrap.Start()",
+    "--macro",
+    "reflaxe.ruby.CompilerInit.Start()",
+    "-main",
+    "Main",
+  ], { allowFailure: true });
+}
+
 // `expectedLocation` is the `file:line:` prefix Haxe prints for the diagnostic.
 // A model mistake must be reported at the user's source, never as an
 // "Uncaught exception" macro stack trace that starts in the RailsHx std.
@@ -3523,28 +3596,7 @@ function expectUndeclaredCriteriaWarning() {
     "class ColumnlessNote extends rails.active_record.Base<ColumnlessNote> {}",
     "",
   ].join("\n"));
-  const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
-  const compile = (defines) => run("haxe", [
-    "-D",
-    `ruby_output=${outputDir}`,
-    "-D",
-    "reflaxe_runtime",
-    "-D",
-    "reflaxe_ruby_rails",
-    ...defines.flatMap((define) => ["-D", define]),
-    "-cp",
-    join(root, "src"),
-    "-cp",
-    sourceDir,
-    "-cp",
-    reflaxeSrc,
-    "--macro",
-    "reflaxe.ruby.CompilerBootstrap.Start()",
-    "--macro",
-    "reflaxe.ruby.CompilerInit.Start()",
-    "-main",
-    "Main",
-  ], { allowFailure: true });
+  const compile = (defines) => compileFixtureProject(sourceDir, outputDir, defines);
 
   const warned = compile([]);
   const warnedOutput = `${warned.stdout}\n${warned.stderr}`;

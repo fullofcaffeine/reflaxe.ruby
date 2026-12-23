@@ -3,10 +3,10 @@ package reflaxe.ruby.compiler;
 #if (macro || reflaxe_runtime)
 import haxe.ds.ArraySort;
 import haxe.macro.Context;
-import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
+import reflaxe.macros.TypeNames;
 import reflaxe.ruby.RequireRegistry;
 import reflaxe.ruby.ast.RubyAST.RubyRequireKind;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
@@ -1167,9 +1167,7 @@ class RubyStaticInitOrder {
 	/**
 		Adds the Haxe-authored modules that the class body includes, prepends,
 		or extends (`@:rubyInclude(Module)` and its siblings). The class body
-		names their constants, so they load first, like a superclass. The
-		metadata holds an untyped path: it is matched by full path, or by name
-		inside the module of the class, as `RubyCompiler` resolves it. An extern
+		names their constants, so they load first, like a superclass. An extern
 		contract has no node with a file and adds nothing.
 	**/
 	static function addMixins(node:InitNode, known:Map<String, InitNode>):Void {
@@ -1178,12 +1176,11 @@ class RubyStaticInitOrder {
 				if (entry.params == null || entry.params.length == 0) {
 					continue;
 				}
-				var path = ExprTools.toString(entry.params[0]);
-				for (candidate in known) {
-					if (candidate.key == path || (candidate.type.name == path && candidate.type.module == node.type.module)) {
-						addKnown(node.hierarchy, candidate.type, node, known);
-						addKnown(node.mixins, candidate.type, node, known);
-					}
+				var path = TypeNames.pathOf(entry.params[0]);
+				var mixin = path == null ? null : TypeNames.metadataClass(path, node.type);
+				if (mixin != null) {
+					addKnown(node.hierarchy, mixin, node, known);
+					addKnown(node.mixins, mixin, node, known);
 				}
 			}
 		}

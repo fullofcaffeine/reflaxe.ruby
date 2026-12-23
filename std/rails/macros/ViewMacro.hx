@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 #else
 import haxe.macro.Expr;
@@ -12,12 +13,14 @@ import haxe.macro.Expr;
 class ViewMacro {
 	public static macro function renderTemplate<TLocals>(controller:Expr, template:ExprOf<rails.action_view.Template<TLocals>>, locals:ExprOf<TLocals>):Expr {
 		#if macro
-		var templatePath = extractTemplatePath(template);
-		locals = ViewLocals.objectLiteral(locals);
-		validateLocalsObject(template, locals);
-		validateLocalsType("ViewMacro.renderTemplate", template, locals);
-		var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
-		return macro $controller.render({template: $v{templatePath}, locals: $railsLocals});
+		return UserCode.expand(() -> {
+			var templatePath = extractTemplatePath(template);
+			locals = ViewLocals.objectLiteral(locals);
+			validateLocalsObject(template, locals);
+			validateLocalsType("ViewMacro.renderTemplate", template, locals);
+			var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
+			return macro $controller.render({template: $v{templatePath}, locals: $railsLocals});
+		});
 		#else
 		return macro null;
 		#end
@@ -26,13 +29,15 @@ class ViewMacro {
 	public static macro function renderTemplateWithLayout<TLocals>(controller:Expr, template:ExprOf<rails.action_view.Template<TLocals>>,
 			locals:ExprOf<TLocals>, layout:ExprOf<rails.action_view.Layout>):Expr {
 		#if macro
-		var templatePath = extractTemplatePath(template);
-		var layoutPath = extractLayoutPath(layout);
-		locals = ViewLocals.objectLiteral(locals);
-		validateLocalsObject(template, locals);
-		validateLocalsType("ViewMacro.renderTemplateWithLayout", template, locals, layoutView(layout));
-		var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
-		return macro $controller.render({template: $v{templatePath}, locals: $railsLocals, layout: $v{layoutPath}});
+		return UserCode.expand(() -> {
+			var templatePath = extractTemplatePath(template);
+			var layoutPath = extractLayoutPath(layout);
+			locals = ViewLocals.objectLiteral(locals);
+			validateLocalsObject(template, locals);
+			validateLocalsType("ViewMacro.renderTemplateWithLayout", template, locals, layoutView(layout));
+			var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
+			return macro $controller.render({template: $v{templatePath}, locals: $railsLocals, layout: $v{layoutPath}});
+		});
 		#else
 		return macro null;
 		#end
@@ -41,17 +46,19 @@ class ViewMacro {
 	public static macro function renderTemplateWithLayoutStatus<TLocals>(controller:Expr, template:ExprOf<rails.action_view.Template<TLocals>>,
 			locals:ExprOf<TLocals>, layout:ExprOf<rails.action_view.Layout>, status:ExprOf<rails.action_controller.Status>):Expr {
 		#if macro
-		var templatePath = extractTemplatePath(template);
-		var layoutPath = extractLayoutPath(layout);
-		locals = ViewLocals.objectLiteral(locals);
-		validateLocalsObject(template, locals);
-		validateLocalsType("ViewMacro.renderTemplateWithLayoutStatus", template, locals, layoutView(layout));
-		var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
-		return macro $controller.render({
-			template: $v{templatePath},
-			locals: $railsLocals,
-			layout: $v{layoutPath},
-			status: $status
+		return UserCode.expand(() -> {
+			var templatePath = extractTemplatePath(template);
+			var layoutPath = extractLayoutPath(layout);
+			locals = ViewLocals.objectLiteral(locals);
+			validateLocalsObject(template, locals);
+			validateLocalsType("ViewMacro.renderTemplateWithLayoutStatus", template, locals, layoutView(layout));
+			var railsLocals = checkedRenderLocals(railsLocalsObject(locals));
+			return macro $controller.render({
+				template: $v{templatePath},
+				locals: $railsLocals,
+				layout: $v{layoutPath},
+				status: $status
+			});
 		});
 		#else
 		return macro null;
@@ -170,7 +177,7 @@ class ViewMacro {
 	}
 
 	static function validateLocalsType(context:String, template:Expr, locals:Expr, ?layout:ClassType):Void {
-		var expected = switch (Context.typeof(template)) {
+		var expected = switch (UserCode.typeof(template)) {
 			case TInst(classRef, [localsType]) if (classRef.get().pack.join(".") == "rails.action_view"
 				&& classRef.get().name == "Template"):
 				localsType;
@@ -178,7 +185,7 @@ class ViewMacro {
 				Context.error("ViewMacro.renderTemplate template argument must be rails.action_view.Template<TLocals>.", template.pos);
 				return;
 		}
-		var actual = Context.typeof(locals);
+		var actual = UserCode.typeof(locals);
 		if (!Context.unify(actual, expected)) {
 			Context.error(TemplateDiagnostics.localsMismatch("ViewMacro.renderTemplate", expected, actual), locals.pos);
 		}

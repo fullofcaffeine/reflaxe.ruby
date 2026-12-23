@@ -5,6 +5,8 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.TypeNames;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 #else
 import haxe.macro.Expr;
@@ -55,14 +57,16 @@ class MailerMacro {
 	public static macro function mailHtml<TLocals>(mailer:Expr, options:ExprOf<rails.action_mailer.MailOptions>,
 			template:ExprOf<rails.action_view.Template<TLocals>>, locals:ExprOf<TLocals>):Expr {
 		#if macro
-		var templatePath = extractTemplatePath(template);
-		locals = ViewLocals.objectLiteral(locals);
-		validateLocalsObject(template, locals);
-		validateLocalsType(template, locals, "MailerMacro.mailHtml");
-		var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
-		return macro $mailer.mail($options, function(format) {
-			format.html(function() {
-				$mailer.render({template: $v{templatePath}, locals: $railsLocals});
+		return UserCode.expand(() -> {
+			var templatePath = extractTemplatePath(template);
+			locals = ViewLocals.objectLiteral(locals);
+			validateLocalsObject(template, locals);
+			validateLocalsType(template, locals, "MailerMacro.mailHtml");
+			var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
+			return macro $mailer.mail($options, function(format) {
+				format.html(function() {
+					$mailer.render({template: $v{templatePath}, locals: $railsLocals});
+				});
 			});
 		});
 		#else
@@ -73,14 +77,16 @@ class MailerMacro {
 	public static macro function mailText<TLocals>(mailer:Expr, options:ExprOf<rails.action_mailer.MailOptions>,
 			template:ExprOf<rails.action_view.Template<TLocals>>, locals:ExprOf<TLocals>):Expr {
 		#if macro
-		var templatePath = formatBlockRenderPath(extractTemplatePath(template), "text");
-		locals = ViewLocals.objectLiteral(locals);
-		validateLocalsObject(template, locals);
-		validateLocalsType(template, locals, "MailerMacro.mailText");
-		var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
-		return macro $mailer.mail($options, function(format) {
-			format.text(function() {
-				$mailer.render({template: $v{templatePath}, locals: $railsLocals});
+		return UserCode.expand(() -> {
+			var templatePath = formatBlockRenderPath(extractTemplatePath(template), "text");
+			locals = ViewLocals.objectLiteral(locals);
+			validateLocalsObject(template, locals);
+			validateLocalsType(template, locals, "MailerMacro.mailText");
+			var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
+			return macro $mailer.mail($options, function(format) {
+				format.text(function() {
+					$mailer.render({template: $v{templatePath}, locals: $railsLocals});
+				});
 			});
 		});
 		#else
@@ -92,22 +98,24 @@ class MailerMacro {
 			htmlTemplate:ExprOf<rails.action_view.Template<THtmlLocals>>, htmlLocals:ExprOf<THtmlLocals>,
 			textTemplate:ExprOf<rails.action_view.Template<TTextLocals>>, textLocals:ExprOf<TTextLocals>):Expr {
 		#if macro
-		var htmlTemplatePath = extractTemplatePath(htmlTemplate);
-		var textTemplatePath = formatBlockRenderPath(extractTemplatePath(textTemplate), "text");
-		htmlLocals = ViewLocals.objectLiteral(htmlLocals);
-		textLocals = ViewLocals.objectLiteral(textLocals);
-		validateLocalsObject(htmlTemplate, htmlLocals);
-		validateLocalsObject(textTemplate, textLocals);
-		validateLocalsType(htmlTemplate, htmlLocals, "MailerMacro.mailMultipart html");
-		validateLocalsType(textTemplate, textLocals, "MailerMacro.mailMultipart text");
-		var railsHtmlLocals = checkedMailRenderLocals(railsLocalsObject(htmlLocals));
-		var railsTextLocals = checkedMailRenderLocals(railsLocalsObject(textLocals));
-		return macro $mailer.mail($options, function(format) {
-			format.html(function() {
-				$mailer.render({template: $v{htmlTemplatePath}, locals: $railsHtmlLocals});
-			});
-			format.text(function() {
-				$mailer.render({template: $v{textTemplatePath}, locals: $railsTextLocals});
+		return UserCode.expand(() -> {
+			var htmlTemplatePath = extractTemplatePath(htmlTemplate);
+			var textTemplatePath = formatBlockRenderPath(extractTemplatePath(textTemplate), "text");
+			htmlLocals = ViewLocals.objectLiteral(htmlLocals);
+			textLocals = ViewLocals.objectLiteral(textLocals);
+			validateLocalsObject(htmlTemplate, htmlLocals);
+			validateLocalsObject(textTemplate, textLocals);
+			validateLocalsType(htmlTemplate, htmlLocals, "MailerMacro.mailMultipart html");
+			validateLocalsType(textTemplate, textLocals, "MailerMacro.mailMultipart text");
+			var railsHtmlLocals = checkedMailRenderLocals(railsLocalsObject(htmlLocals));
+			var railsTextLocals = checkedMailRenderLocals(railsLocalsObject(textLocals));
+			return macro $mailer.mail($options, function(format) {
+				format.html(function() {
+					$mailer.render({template: $v{htmlTemplatePath}, locals: $railsHtmlLocals});
+				});
+				format.text(function() {
+					$mailer.render({template: $v{textTemplatePath}, locals: $railsTextLocals});
+				});
 			});
 		});
 		#else
@@ -198,9 +206,10 @@ class MailerMacro {
 	static function resolveParamsTypedef(expr:Expr, owner:ClassType):Type {
 		var candidates = typeNameCandidates(expr, owner);
 		for (candidate in candidates) {
-			try {
-				return Context.getType(candidate);
-			} catch (_:Dynamic) {}
+			var type = TypeNames.find(candidate);
+			if (type != null) {
+				return type;
+			}
 		}
 		Context.error("@:railsMailerParams could not resolve params typedef `" + typeNameForError(expr) + "`.", expr.pos);
 		return Context.getType("Dynamic");
@@ -335,7 +344,7 @@ class MailerMacro {
 	}
 
 	static function validateLocalsType(template:Expr, locals:Expr, context:String):Void {
-		var expected = switch (Context.typeof(template)) {
+		var expected = switch (UserCode.typeof(template)) {
 			case TInst(classRef, [localsType]) if (classRef.get().pack.join(".") == "rails.action_view"
 				&& classRef.get().name == "Template"):
 				localsType;
@@ -343,7 +352,7 @@ class MailerMacro {
 				Context.error(context + " template argument must be rails.action_view.Template<TLocals>.", template.pos);
 				return;
 		}
-		var actual = Context.typeof(locals);
+		var actual = UserCode.typeof(locals);
 		if (!Context.unify(actual, expected)) {
 			Context.error(TemplateDiagnostics.localsMismatch(context, expected, actual), locals.pos);
 		}
@@ -408,7 +417,7 @@ class MailerMacro {
 			case EObjectDecl(fields):
 				[for (field in fields) field.field];
 			case _:
-				switch (TypeTools.follow(Context.typeof(locals))) {
+				switch (TypeTools.follow(UserCode.typeof(locals))) {
 					case TAnonymous(anonRef):
 						[for (field in anonRef.get().fields) field.name];
 					case _:

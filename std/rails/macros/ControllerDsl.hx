@@ -208,21 +208,16 @@ class ControllerDsl {
 		return method;
 	}
 
+	/**
+		The type of a method is known when its body is typed. `follow` types the
+		body as the ordinary compile does, with every error message in it;
+		`field.expr()` would print only the first one and end the compile.
+	**/
 	static function methodArgCount(field:ClassField):Null<Int> {
-		switch (field.type) {
-			case TFun(args, _):
-				return args.length;
-			case _:
+		return switch (Context.follow(field.type)) {
+			case TFun(args, _): args.length;
+			case _: null;
 		}
-		var expr = field.expr();
-		if (expr != null) {
-			switch (expr.expr) {
-				case TFunction(fn):
-					return fn.args.length;
-				case _:
-			}
-		}
-		return null;
 	}
 
 	static function actionList(expr:Expr, context:String):Array<String> {

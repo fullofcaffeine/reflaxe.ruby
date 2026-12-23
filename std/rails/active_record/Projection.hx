@@ -8,6 +8,7 @@ import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.MetaAccess;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
+import reflaxe.macros.UserCode;
 
 private typedef ProjectionFieldInfo = {
 	name:String,
@@ -30,44 +31,46 @@ private typedef ProjectionItemInfo = {
 class Projection {
 	public static macro function pluck(source:Expr, spec:Expr):Expr {
 		#if macro
-		var sourceModel = sourceModelName(source);
-		if (sourceModel == null) {
-			Context.error("Projection.pluck source must be a @:railsModel class or Relation<TModel, TCriteria>.", source.pos);
-		}
-
-		var fields = projectionFields(spec);
-		var expectedModel = sourceModel;
-		for (field in fields) {
-			if (field.model == null) {
-				Context.error("Projection.pluck specs must use generated RailsHx model field refs such as Todo.f.title.", field.pos);
+		return UserCode.expand(() -> {
+			var sourceModel = sourceModelName(source);
+			if (sourceModel == null) {
+				UserCode.reject("Projection.pluck source must be a @:railsModel class or Relation<TModel, TCriteria>.", source);
 			}
-			if (!sameModelName(field.model, expectedModel)) {
-				Context.error("Projection.pluck field refs must belong to the same model as the source.", field.pos);
-			}
-		}
 
-		var rowFields:Array<Field> = [
-			for (field in fields)
-				{
-					name: field.name,
-					access: [],
-					kind: FVar(TypeTools.toComplexType(field.valueType), null),
-					pos: field.pos
+			var fields = projectionFields(spec);
+			var expectedModel = sourceModel;
+			for (field in fields) {
+				if (field.model == null) {
+					UserCode.reject("Projection.pluck specs must use generated RailsHx model field refs such as Todo.f.title.", field.expr);
 				}
-		];
-		var rowType:ComplexType = TAnonymous(rowFields);
-		var arrayType:ComplexType = TPath({
-			pack: [],
-			name: "Array",
-			params: [TPType(rowType)]
+				if (!sameModelName(field.model, expectedModel)) {
+					Context.error("Projection.pluck field refs must belong to the same model as the source.", field.pos);
+				}
+			}
+
+			var rowFields:Array<Field> = [
+				for (field in fields)
+					{
+						name: field.name,
+						access: [],
+						kind: FVar(TypeTools.toComplexType(field.valueType), null),
+						pos: field.pos
+					}
+			];
+			var rowType:ComplexType = TAnonymous(rowFields);
+			var arrayType:ComplexType = TPath({
+				pack: [],
+				name: "Array",
+				params: [TPType(rowType)]
+			});
+			var fieldNames = [for (field in fields) fieldSourceName(field.expr)];
+			var keys = [for (field in fields) field.name];
+			var call = macro rails.active_record.ProjectionRuntime.pluck($source, $e{stringArrayExpr(fieldNames)}, $e{stringArrayExpr(keys)});
+			return {
+				expr: ECheckType({expr: ECast(call, null), pos: spec.pos}, arrayType),
+				pos: spec.pos
+			};
 		});
-		var fieldNames = [for (field in fields) fieldSourceName(field.expr)];
-		var keys = [for (field in fields) field.name];
-		var call = macro rails.active_record.ProjectionRuntime.pluck($source, $e{stringArrayExpr(fieldNames)}, $e{stringArrayExpr(keys)});
-		return {
-			expr: ECheckType({expr: ECast(call, null), pos: spec.pos}, arrayType),
-			pos: spec.pos
-		};
 		#else
 		return macro null;
 		#end
@@ -75,47 +78,50 @@ class Projection {
 
 	public static macro function group(source:Expr, field:Expr, spec:Expr):Expr {
 		#if macro
-		var sourceModel = sourceModelName(source);
-		if (sourceModel == null) {
-			Context.error("Projection.group source must be a @:railsModel class or Relation<TModel, TCriteria>.", source.pos);
-		}
-		var groupInfo = fieldInfo(field);
-		if (groupInfo == null || groupInfo.model == null) {
-			Context.error("Projection.group field must be a generated RailsHx model field ref such as Todo.f.status.", field.pos);
-		}
-		if (!sameModelName(groupInfo.model, sourceModel)) {
-			Context.error("Projection.group field refs must belong to the same model as the source.", field.pos);
-		}
+		return UserCode.expand(() -> {
+			var sourceModel = sourceModelName(source);
+			if (sourceModel == null) {
+				UserCode.reject("Projection.group source must be a @:railsModel class or Relation<TModel, TCriteria>.", source);
+			}
+			var groupInfo = fieldInfo(field);
+			if (groupInfo == null || groupInfo.model == null) {
+				UserCode.reject("Projection.group field must be a generated RailsHx model field ref such as Todo.f.status.", field);
+			}
+			if (!sameModelName(groupInfo.model, sourceModel)) {
+				Context.error("Projection.group field refs must belong to the same model as the source.", field.pos);
+			}
 
-		var items = projectionItems("Projection.group", spec);
-		for (item in items) {
-			if (item.model == null) {
-				Context.error("Projection.group specs must use the grouped field or typed aggregate expressions such as Aggregate.count(Todo.f.id).", item.pos);
+			var items = projectionItems("Projection.group", spec);
+			for (item in items) {
+				if (item.model == null) {
+					Context.error("Projection.group specs must use the grouped field or typed aggregate expressions such as Aggregate.count(Todo.f.id).",
+						item.pos);
+				}
+				if (!sameModelName(item.model, sourceModel)) {
+					Context.error("Projection.group specs must belong to the same model as the source.", item.pos);
+				}
+				if (item.kind == "field" && item.sourceName != groupInfo.name) {
+					Context.error("Projection.group field specs must use the grouped field; use Aggregate.* for selected values.", item.pos);
+				}
 			}
-			if (!sameModelName(item.model, sourceModel)) {
-				Context.error("Projection.group specs must belong to the same model as the source.", item.pos);
-			}
-			if (item.kind == "field" && item.sourceName != groupInfo.name) {
-				Context.error("Projection.group field specs must use the grouped field; use Aggregate.* for selected values.", item.pos);
-			}
-		}
 
-		var rowType = projectionRowType(items);
-		var arrayType:ComplexType = TPath({
-			pack: [],
-			name: "Array",
-			params: [TPType(rowType)]
+			var rowType = projectionRowType(items);
+			var arrayType:ComplexType = TPath({
+				pack: [],
+				name: "Array",
+				params: [TPType(rowType)]
+			});
+			var keys = [for (item in items) item.name];
+			var expressions = {
+				expr: EArrayDecl([for (item in items) macro(cast $e{item.expr} : Dynamic)]),
+				pos: spec.pos
+			};
+			var call = macro rails.active_record.ProjectionRuntime.group($source, $v{groupInfo.name}, $e{stringArrayExpr(keys)}, $expressions);
+			return {
+				expr: ECheckType({expr: ECast(call, null), pos: spec.pos}, arrayType),
+				pos: spec.pos
+			};
 		});
-		var keys = [for (item in items) item.name];
-		var expressions = {
-			expr: EArrayDecl([for (item in items) macro(cast $e{item.expr} : Dynamic)]),
-			pos: spec.pos
-		};
-		var call = macro rails.active_record.ProjectionRuntime.group($source, $v{groupInfo.name}, $e{stringArrayExpr(keys)}, $expressions);
-		return {
-			expr: ECheckType({expr: ECast(call, null), pos: spec.pos}, arrayType),
-			pos: spec.pos
-		};
 		#else
 		return macro null;
 		#end
@@ -138,7 +144,7 @@ class Projection {
 					for (value in values) {
 						var info = fieldInfo(value.expr);
 						if (info == null) {
-							Context.error("Projection.pluck specs must use generated RailsHx model field refs such as Todo.f.title.", value.expr.pos);
+							UserCode.reject("Projection.pluck specs must use generated RailsHx model field refs such as Todo.f.title.", value.expr);
 						}
 						{
 							name: value.field,
@@ -165,7 +171,7 @@ class Projection {
 					for (value in values) {
 						var info = projectionItemInfo(value.expr);
 						if (info == null) {
-							Context.error(label + " specs must use generated RailsHx field refs or typed aggregate expressions.", value.expr.pos);
+							UserCode.reject(label + " specs must use generated RailsHx field refs or typed aggregate expressions.", value.expr);
 						}
 						{
 							name: value.field,
@@ -222,7 +228,7 @@ class Projection {
 
 	static function fieldInfo(expr:Expr):Null<ProjectionFieldInfo> {
 		var typed = try {
-			Context.typeExpr(expr);
+			UserCode.typeExpr(expr);
 		} catch (_:Dynamic) {
 			return null;
 		}
@@ -231,7 +237,7 @@ class Projection {
 
 	static function aggregateExprInfo(expr:Expr):Null<{model:Null<String>, valueType:Type}> {
 		var type = try {
-			Context.typeof(expr);
+			UserCode.typeof(expr);
 		} catch (_:Dynamic) {
 			return null;
 		}
@@ -283,7 +289,7 @@ class Projection {
 
 	static function sourceModelName(expr:Expr):Null<String> {
 		var typed = try {
-			Context.typeExpr(expr);
+			UserCode.typeExpr(expr);
 		} catch (_:Dynamic) {
 			return null;
 		}

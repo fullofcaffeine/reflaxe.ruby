@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
+import reflaxe.macros.TypingWarnings;
 import sys.FileSystem;
 
 /**
@@ -241,10 +242,11 @@ class RailsViewRoots {
 		if (Context.defined(STRICT_DEFINE)) {
 			Context.error(message, pos);
 		} else {
-			Context.warning(message
+			TypingWarnings.warn(message
 				+ " This becomes a compile error in the next major release; define "
 				+ STRICT_DEFINE
-				+ " to make it an error now.", pos);
+				+ " to make it an error now.",
+				pos);
 		}
 	}
 

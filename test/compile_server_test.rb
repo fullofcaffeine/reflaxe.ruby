@@ -327,6 +327,43 @@ class CompileServerTest < Minitest::Test
     server&.stop
   end
 
+  # Someone deletes the project directory and makes it again, for example from
+  # a backup. The running server has lost its working directory. Plain Haxe then
+  # answers a compile with status 0 and without output, so the rebuild would
+  # look good and change nothing. The health probe finds this out, and the
+  # rebuild goes direct.
+  def test_a_deleted_and_recreated_project_directory_does_not_hide_a_rebuild
+    server = HXRuby::CompileServer.new(name: "server", root: @app, args: ["build.hxml"], out: StringIO.new, err: StringIO.new)
+    assert(server.start)
+    assert_equal(:server, server.compile.mode)
+    first = ownership
+
+    backup = "#{@app}-backup"
+    FileUtils.cp_r(@app, backup, preserve: true)
+    FileUtils.rm_rf(@app)
+    FileUtils.mv(backup, @app)
+    assert_equal(first["pid"], ownership["pid"], "the ownership file must come back with the directory")
+    assert(process_running?(first["pid"]), "the server must still run, or this test proves nothing")
+    # `plain` is the answer of Haxe itself, which the probe protects against.
+    plain = File.join(@app, "plain.log")
+    assert(system("haxe", "--connect", first["port"].to_s, "build.hxml", chdir: @app, out: plain, err: plain))
+    assert_empty(File.read(plain).strip, "Haxe reports this fault now; the probe is no longer the only protection")
+
+    edit("src/Greeter.hx", '"hello " + name', '"again " + name')
+    result = server.compile
+    assert_equal([:direct, "the compile server did not answer the health probe"], [result.mode, result.reason])
+    assert_equal("again warm\nbase\n", run_output)
+
+    wait_until("the background restart") { ownership && ownership["ready"] && ownership["pid"] != first["pid"] }
+    refute(process_running?(first["pid"]), "the server without a directory must be stopped")
+    edit("src/Greeter.hx", '"again " + name', '"back " + name')
+    assert_equal(:server, server.compile.mode)
+    assert_equal("back warm\nbase\n", run_output)
+  ensure
+    FileUtils.rm_rf("#{@app}-backup")
+    server&.stop
+  end
+
   # The repository todoapp watcher is a Node process. It uses the same
   # lifecycle through this command line.
   def test_command_line_serves_falls_back_and_stops
