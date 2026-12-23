@@ -1,0 +1,348 @@
+{
+  "errors": [
+    {
+      "name": "counter column missing",
+      "file": "models/Author.hx",
+      "replace": "\t@:railsColumn({defaultValue: 0})\n\tpublic var postsCount:Int;\n",
+      "with": "",
+      "at": [
+        "models/Post.hx",
+        "true,\n\t\ttouch"
+      ],
+      "message": "@:belongsTo option counterCache on Post.author names \"posts_count\", but Author has no @:railsColumn field with that name. Declare `@:railsColumn({defaultValue: 0}) public var postsCount:Int;` on Author, or write the name of its counter column in place of true."
+    },
+    {
+      "name": "counter column missing on a Rails-owned contract",
+      "file": "models/Author.hx",
+      "replace": "class Author extends rails.active_record.Base<Author> {\n\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})\n\tpublic var id:Int;\n\n\t@:railsColumn({unique: true})\n\tpublic var handle:String;\n\n\t@:railsColumn({defaultValue: 0})\n\tpublic var postsCount:Int;\n",
+      "with": "extern class Author extends rails.active_record.Base<Author> {\n\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})\n\tpublic var id:Int;\n\n\t@:railsColumn({unique: true})\n\tpublic var handle:String;\n\n",
+      "at": [
+        "models/Post.hx",
+        "true,\n\t\ttouch"
+      ],
+      "message": "@:belongsTo option counterCache on Post.author names \"posts_count\", but Author has no @:railsColumn field with that name."
+    },
+    {
+      "name": "counter column typo",
+      "file": "models/Post.hx",
+      "replace": "counterCache: true",
+      "with": "counterCache: \"postCount\"",
+      "at": [
+        "models/Post.hx",
+        "\"postCount\""
+      ],
+      "message": "names \"postCount\", but Author has no @:railsColumn field with that name. Did you mean \"postsCount\"?"
+    },
+    {
+      "name": "counter column type",
+      "file": "models/Post.hx",
+      "replace": "counterCache: true",
+      "with": "counterCache: \"handle\"",
+      "at": [
+        "models/Post.hx",
+        "\"handle\",\n\t\ttouch"
+      ],
+      "message": "uses the column Author.handle, which must be an Int, but is String."
+    },
+    {
+      "name": "counter column of a polymorphic target",
+      "file": "models/Photo.hx",
+      "replace": "\t@:railsColumn({defaultValue: 0})\n\tpublic var commentsCount:Int;\n",
+      "with": "",
+      "at": [
+        "models/Photo.hx",
+        "\"commentable\", inverseOf"
+      ],
+      "message": "@:belongsTo option counterCache on Comment.commentable names \"comments_count\", but Photo has no @:railsColumn field with that name."
+    },
+    {
+      "name": "counterCache on a has_one",
+      "file": "models/Photo.hx",
+      "replace": "@:hasOne({touch: true})",
+      "with": "@:hasOne({counterCache: true})",
+      "at": [
+        "models/Photo.hx",
+        "true})\n\tpublic var license"
+      ],
+      "message": "@:association option counterCache is not valid for @:hasOne. Rails supports it on @:belongsTo and @:hasMany."
+    },
+    {
+      "name": "counterCache value",
+      "file": "models/Post.hx",
+      "replace": "counterCache: true",
+      "with": "counterCache: 3",
+      "at": [
+        "models/Post.hx",
+        "3,"
+      ],
+      "message": "@:association option counterCache must be true or the name of a column, written as a String literal."
+    },
+    {
+      "name": "touch column typo",
+      "file": "models/Post.hx",
+      "replace": "touch: \"lastPostAt\"",
+      "with": "touch: \"lastPostedAt\"",
+      "at": [
+        "models/Post.hx",
+        "\"lastPostedAt\""
+      ],
+      "message": "@:belongsTo option touch on Post.author names \"lastPostedAt\", but Author has no @:railsColumn field with that name. Did you mean \"lastPostAt\"?"
+    },
+    {
+      "name": "touch column type",
+      "file": "models/Post.hx",
+      "replace": "touch: \"lastPostAt\"",
+      "with": "touch: \"postsCount\"",
+      "at": [
+        "models/Post.hx",
+        "\"postsCount\""
+      ],
+      "message": "uses the column Author.postsCount, which must be a date or time, but is Int."
+    },
+    {
+      "name": "touch on a has_many",
+      "file": "models/Author.hx",
+      "replace": "counterCache: true\n",
+      "with": "touch: true\n",
+      "at": [
+        "models/Author.hx",
+        "true\n\t})\n\tpublic var posts"
+      ],
+      "message": "@:association option touch is not valid for @:hasMany. Rails supports it on @:belongsTo and @:hasOne."
+    },
+    {
+      "name": "primary key typo",
+      "file": "models/Post.hx",
+      "replace": "primaryKey: \"handle\"",
+      "with": "primaryKey: \"handel\"",
+      "at": [
+        "models/Post.hx",
+        "\"handel\""
+      ],
+      "message": "@:belongsTo option primaryKey on Post.author names \"handel\", but Author has no @:railsColumn field with that name. Did you mean \"handle\"?"
+    },
+    {
+      "name": "primary key type",
+      "file": "models/Post.hx",
+      "replace": "primaryKey: \"handle\"",
+      "with": "primaryKey: \"id\"",
+      "at": [
+        "models/Post.hx",
+        "\"id\""
+      ],
+      "message": "compares Post.authorHandle:String with Author.id:Int. The two columns must have the same type."
+    },
+    {
+      "name": "primary key of a has_many",
+      "file": "models/Author.hx",
+      "replace": "primaryKey: \"handle\"",
+      "with": "primaryKey: \"id\"",
+      "at": [
+        "models/Author.hx",
+        "\"id\""
+      ],
+      "message": "@:hasMany option primaryKey on Author.posts compares Post.authorHandle:String with Author.id:Int."
+    },
+    {
+      "name": "polymorphic target is a model",
+      "file": "models/Comment.hx",
+      "replace": "BelongsTo<Commentable>",
+      "with": "BelongsTo<Post>",
+      "at": [
+        "models/Comment.hx",
+        "@:belongsTo",
+        "public var commentable:"
+      ],
+      "message": "@:belongsTo({polymorphic: true}) field commentable must have an interface as its target type."
+    },
+    {
+      "name": "polymorphic type column missing",
+      "file": "models/Comment.hx",
+      "replace": "\t@:railsColumn\n\tpublic var commentableType:String;\n",
+      "with": "",
+      "at": [
+        "models/Comment.hx",
+        "@:belongsTo"
+      ],
+      "message": "requires a String @:railsColumn named commentableType, where Rails stores the class of the target."
+    },
+    {
+      "name": "polymorphic id column missing",
+      "file": "models/Comment.hx",
+      "replace": "\t@:railsColumn\n\tpublic var commentableId:Int;\n",
+      "with": "",
+      "at": [
+        "models/Comment.hx",
+        "@:belongsTo"
+      ],
+      "message": "@:belongsTo field commentable requires a @:railsColumn foreign key named commentableId."
+    },
+    {
+      "name": "polymorphic with className",
+      "file": "models/Comment.hx",
+      "replace": "polymorphic: true,",
+      "with": "polymorphic: true, className: \"Post\",",
+      "at": [
+        "models/Comment.hx",
+        "\"Post\""
+      ],
+      "message": "@:association option className cannot stand together with polymorphic."
+    },
+    {
+      "name": "as typo",
+      "file": "models/Photo.hx",
+      "replace": "as: \"commentable\"",
+      "with": "as: \"comentable\"",
+      "at": [
+        "models/Photo.hx",
+        "\"comentable\""
+      ],
+      "message": "@:hasMany option as on Photo.comments names \"comentable\", but Comment has no association with that name. Did you mean \"commentable\"?"
+    },
+    {
+      "name": "as names an ordinary association",
+      "file": "models/Photo.hx",
+      "replace": "@:hasOne({touch: true})",
+      "with": "@:hasOne({as: \"photo\"})",
+      "at": [
+        "models/Photo.hx",
+        "\"photo\""
+      ],
+      "message": "names \"photo\", but License.photo is not polymorphic. Declare it as @:belongsTo({polymorphic: true})."
+    },
+    {
+      "name": "target without the interface",
+      "file": "models/Author.hx",
+      "replace": "@:hasMany({through: \"posts\"})",
+      "with": "@:hasMany({as: \"commentable\"})",
+      "at": [
+        "models/Author.hx",
+        "\"commentable\""
+      ],
+      "message": "so Comment.commentable can be a record of Author, but Author does not implement Commentable, the type of that association. Add `implements Commentable` to Author."
+    },
+    {
+      "name": "key column differs between the sides",
+      "file": "models/Photo.hx",
+      "replace": "as: \"commentable\"",
+      "with": "as: \"commentable\", foreignKey: \"id\"",
+      "at": [
+        "models/Photo.hx",
+        "\"id\""
+      ],
+      "message": "uses the key column id, but Comment.commentable uses commentable_id. Set foreignKey: \"commentableId\" here too."
+    },
+    {
+      "name": "assignment of a model outside the set",
+      "file": "reports/CommentDigest.hx",
+      "replace": "comment.update({commentable: photo})",
+      "with": "comment.update({commentable: photo.license})",
+      "at": [
+        "reports/CommentDigest.hx",
+        "photo.license"
+      ],
+      "message": "Null<models.License> should be Null<models.Commentable>"
+    },
+    {
+      "name": "eager load of a polymorphic association",
+      "file": "reports/CommentDigest.hx",
+      "replace": "Comment.includes(",
+      "with": "Comment.eagerLoad(",
+      "at": [
+        "reports/CommentDigest.hx",
+        "Comment.a.commentable"
+      ],
+      "message": "eagerLoad cannot use the polymorphic association commentable: its rows are in more than one table, and Rails raises EagerLoadPolymorphicError. Use includes or preload."
+    },
+    {
+      "name": "nested join of a polymorphic association",
+      "file": "reports/CommentDigest.hx",
+      "replace": "return author.posts.size();",
+      "with": "return Post.joins(rails.active_record.Association.nested(Post.a.comments, Comment.a.commentable)).count();",
+      "at": [
+        "reports/CommentDigest.hx",
+        "Comment.a.commentable)).count"
+      ],
+      "message": "joins cannot use the polymorphic association commentable"
+    },
+    {
+      "name": "option next to through",
+      "file": "models/Author.hx",
+      "replace": "through: \"posts\"",
+      "with": "through: \"posts\", counterCache: true",
+      "at": [
+        "models/Author.hx",
+        "true})\n\tpublic var comments"
+      ],
+      "message": "@:association option counterCache has no effect together with through. Declare it on the association that through names."
+    },
+    {
+      "name": "source that Rails infers is missing",
+      "file": "models/Author.hx",
+      "replace": "\t@:hasMany({through: \"posts\"})\n",
+      "with": "\t@:hasMany({through: \"posts\"})\n\tpublic var replies:HasMany<Comment>;\n\n\t@:hasMany({through: \"posts\"})\n",
+      "at": [
+        "models/Author.hx",
+        "\"posts\""
+      ],
+      "message": "@:hasMany option through on Author.replies has no source option, so Rails looks for the association reply or replies on Post, which does not declare it. Add source: \"comments\". Post declares: author, comments."
+    },
+    {
+      "name": "polymorphic source",
+      "file": "models/Post.hx",
+      "replace": "\t@:hasMany({as:",
+      "with": "\t@:hasMany({through: \"comments\", source: \"commentable\"})\n\tpublic var targets:HasMany<Photo>;\n\n\t@:hasMany({as:",
+      "at": [
+        "models/Post.hx",
+        "\"commentable\"})"
+      ],
+      "message": "leads to Comment.commentable, which is polymorphic. Rails needs source_type for it"
+    },
+    {
+      "name": "association that is its own inverse",
+      "file": "models/Post.hx",
+      "replace": "\t@:hasMany({as:",
+      "with": "\t@:railsColumn\n\tpublic var parentId:Null<Int>;\n\n\t@:belongsTo({optional: true, inverseOf: \"parent\"})\n\tpublic var parent:BelongsTo<Post>;\n\n\t@:hasMany({as:",
+      "at": [
+        "models/Post.hx",
+        "\"parent\""
+      ],
+      "message": "which is the association itself. Rails raises InverseOfAssociationRecursiveError when it is used."
+    }
+  ],
+  "warnings": [
+    {
+      "name": "inverse leads to another model",
+      "file": "models/Author.hx",
+      "replace": "through: \"posts\"",
+      "with": "foreignKey: \"commentableId\", inverseOf: \"commentable\"",
+      "at": [
+        "models/Author.hx",
+        "\"commentable\""
+      ],
+      "message": "@:hasMany option inverseOf on Author.comments names \"commentable\", but Comment.commentable leads to Commentable, not back to Author."
+    },
+    {
+      "name": "source with an unknown inflection",
+      "file": "models/Author.hx",
+      "replace": "\t@:hasMany({through: \"posts\"})\n",
+      "with": "\t@:hasMany({through: \"posts\"})\n\tpublic var commentary:HasMany<Comment>;\n\n\t@:hasMany({through: \"posts\"})\n",
+      "at": [
+        "models/Author.hx",
+        "\"posts\""
+      ],
+      "message": "so Rails looks for the association commentary on Post, which does not declare it. Add source: \"comments\"."
+    },
+    {
+      "name": "touch without timestamps",
+      "file": "models/License.hx",
+      "replace": "@:railsTimestamps\n",
+      "with": "",
+      "at": [
+        "models/Photo.hx",
+        "true})\n\tpublic var license"
+      ],
+      "message": "@:hasOne option touch on Photo.license updates updated_at of License, but License declares neither @:railsTimestamps nor that column. Rails does nothing when the table has no updated_at."
+    }
+  ]
+}

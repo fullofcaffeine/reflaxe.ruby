@@ -251,6 +251,7 @@ When `app/models/post.rb` exists and RailsHx did not generate it,
 `hxruby:adopt --schema --models Post` writes a Rails-owned model contract. The
 contract is an `extern` class with `@:railsModel`:
 
+<!-- unchecked: test/fixtures/rails_owned_model compiles this contract in test:active-record-model. -->
 ```haxe
 package models;
 
@@ -285,6 +286,7 @@ compiler emits no Ruby for the class, and no manifest entry claims
 Haxe controllers, views, services, and tests use the contract like any RailsHx
 model:
 
+<!-- unchecked: test/fixtures/rails_owned_model compiles this query in test:active-record-model. -->
 ```haxe
 var posts = Post.where({isPublished: true})
 	.includes(Post.a.comments)
@@ -313,6 +315,15 @@ Rules of the mode:
   `@:railsCallback`, ...), `@:validates`, `@:railsEnum`, `@:railsScope`, and
   `@:railsDefaultScope` need an emitted model. Each is a compile error that
   names the Rails-owned mode. Write them in `app/models/post.rb`.
+- `@:railsClassMacro` and `@:devise` write one line in an emitted model. On a
+  Rails-owned model they write nothing, and the compiler reports it. Write the
+  Ruby macro in `app/models/post.rb`:
+
+  <!-- error: rails-owned-class-macro -->
+  ```text
+  Warning : [RHX2046] @:railsClassMacro adds nothing to app/models/user.rb: User is a Rails-owned model (`extern` with @:railsModel), so RailsHx emits no Ruby for it. Call `acts_as_list` in that file and remove the metadata here.
+  ```
+
 - `inline` members are allowed, because Haxe expands them at the call site.
 - To move the model to Haxe later, remove `extern` and delete
   `app/models/post.rb` in the same change (or compile once with
@@ -442,4 +453,4 @@ npm run test:rails-adopt-generator
 npm run test:yard-adopt-generator
 ```
 
-The smoke compiles Haxe, checks the generated artifacts, and compiles each negative fixture in `examples/rails_interop_app/negative` (a missing partial local, a missing ERB file, a misspelled `BadgeTone`, a String price passed to the Ruby service), each of which must fail with the error it names. It then materializes `test/.generated/rails_interop` from the committed Rails-owned files under `examples/rails_interop_app/rails` (Ruby, ERB, routes and request tests) and runs the request tests when the local Rails bundle is available.
+The smoke compiles Haxe, checks the generated artifacts, and compiles each negative fixture in `examples/rails_interop_app/negative` (a missing partial local, a missing ERB file, a misspelled `BadgeTone`, a String price passed to the Ruby service), each of which must fail with the error it names. It then materializes `test/.generated/rails_interop` from the committed Rails-owned files under `examples/rails_interop_app/rails` (Ruby, ERB, a hand-written `Product` model with its schema, routes and request tests) and runs the request tests when the local Rails bundle is available. In these tests, the generated `ProductsController` creates, updates and reads `Product` rows in SQLite.

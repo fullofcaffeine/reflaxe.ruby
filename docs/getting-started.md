@@ -274,6 +274,17 @@ source-checkout classpaths and macro wiring. See
   `Dynamic` criteria of earlier releases and gets warning `RHX2017`. With the
   define its criteria are `rails.active_record.UndeclaredCriteria`, which
   accepts no object. Declare the columns that Haxe code queries.
+- `reflaxe_ruby_strict_associations`: in Rails mode, makes an association
+  mistake that Rails does not report a compile error (`RHX2045`): an
+  `inverseOf` that leads to a third model, a `touch: true` whose target has no
+  timestamps, and a `through` name that Rails can only resolve with an
+  inflection of the app. Without the define the compiler prints a warning. See
+  [Model Metadata Diagnostics](railshx-query-guide.md#model-metadata-diagnostics).
+- `reflaxe_ruby_strict_rails_owned_models`: in Rails mode, makes
+  `@:railsClassMacro` or `@:devise` on an `extern` `@:railsModel` a compile
+  error (`RHX2046`). RailsHx emits no Ruby for such a model, so the class macro
+  must be in the Ruby model file. Without the define the compiler prints a
+  warning.
 - `reflaxe_ruby_strict_slots`: makes a `String` used as a
   `rails.action_view.Slot` a compile error, and a `<component>` slot local
   other than `Slot.content()` too. Earlier releases declared `Slot` over

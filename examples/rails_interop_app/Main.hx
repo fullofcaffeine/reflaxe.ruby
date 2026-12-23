@@ -1,4 +1,5 @@
 import controllers.MixedController;
+import controllers.ProductsController;
 import services.TypedStats;
 import views.ApplicationLayoutView;
 import views.HaxeShellView;
@@ -7,7 +8,7 @@ import views.TypedWidgetView;
 // Rails example: Haxe added to an existing Rails app.
 //
 // Demonstrates: one app combining existing Ruby/ERB, typed Haxe services, HHX
-// views, and RailsHx controllers.
+// views, and RailsHx controllers, one of them over a hand-written Ruby model.
 // Mistake prevented: a wrong local passed to an existing ERB partial, a render
 // of an ERB file that does not exist, a misspelled badge tone, and a wrong
 // argument to an existing Ruby service.
@@ -23,15 +24,17 @@ import views.TypedWidgetView;
 // Rails app is materialized; `TypedStats.summary` is checked as a typed service.
 // IntelliSense: editors should complete controller/view/service classes and
 // service method signatures.
-// Ruby output: `app/controllers/mixed_controller.rb`, ERB under `app/views`,
+// Ruby output: `app/controllers/mixed_controller.rb` and
+// `app/controllers/products_controller.rb`, ERB under `app/views`,
 // and `app/lib/railshx/generated/services/typed_stats.rb`. Existing Ruby calls
 // and renders them like other Rails code.
 class Main {
 	static function main() {
 		var controller:MixedController = null;
+		var products:ProductsController = null;
 		// The view imports compile the HHX classes into ERB. A template
 		// class has no Ruby constant, so runtime code does not name it.
-		Sys.println(controller == null);
+		Sys.println(controller == null && products == null);
 		Sys.println(TypedStats.summary(["legacy Ruby", "typed Haxe"]));
 	}
 }

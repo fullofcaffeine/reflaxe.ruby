@@ -174,6 +174,15 @@ assert(
   "migration adoption parity gate lost its Rails runtime owner"
 );
 
+// `test:rails-runtime` runs the model contract smokes, so a change to one of
+// them needs no full fallback.
+const railsModelContracts = selectForPaths(manifest, [
+  "scripts/ci/rails-owned-model-smoke.js",
+  "test/fixtures/rails_owned_model/src_haxe/models/Post.hx",
+  "test/fixtures/rails_association_options/cases.json",
+]);
+assert(!railsModelContracts.fullFallback && ids(railsModelContracts).has("rails-runtime"), "Rails-owned model smoke lost its Rails owner");
+
 const browser = selectForPaths(manifest, ["examples/todoapp_rails/src/client/Main.hx"]);
 assert(ids(browser).has("rails-browser") && ids(browser).has("rails-runtime"), "browser vertical owner mapping drifted");
 

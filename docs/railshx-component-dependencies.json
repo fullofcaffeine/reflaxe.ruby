@@ -249,6 +249,8 @@
         "std/rails/macros/ModelMacro.hx",
         "std/rails/macros/AssociationTypeMacro.hx",
         "std/rails/macros/ModelEnumMacro.hx",
+        "std/rails/macros/ModelAssociationOptions.hx",
+        "std/rails/macros/RailsOwnedModelClassMacros.hx",
         "examples/active_record_model",
         "examples/todoapp_rails/src/migrations"
       ],
@@ -264,6 +266,7 @@
         { "kind": "negative", "command": "test:active-record-model", "lane": "full" },
         { "kind": "negative", "command": "test:migration-generator", "lane": "full" },
         { "kind": "runtime", "command": "test:active-record-result-runtime", "lane": "rails-runtime" },
+        { "kind": "runtime", "command": "test:rails-model-contracts", "lane": "rails-runtime" },
         { "kind": "runtime", "command": "test:rails-integration", "lane": "rails-runtime" },
         { "kind": "production", "command": "test:todoapp-production", "lane": "production" }
       ]

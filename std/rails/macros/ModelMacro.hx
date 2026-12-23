@@ -43,6 +43,7 @@ class ModelMacro {
 		// later one about metadata details.
 		if (cls.isExtern) {
 			validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.pack, cls.name));
+			RailsOwnedModelClassMacros.check(cls);
 		}
 		validateModelMetadata(fields);
 		addModelFieldRefs(fields, selfType, cls.pack, cls.name, pos);
@@ -360,11 +361,15 @@ class ModelMacro {
 		for (field in associationFields) {
 			var targetType = associationTargetType(field);
 			var assocType = associationComplexType(selfType, targetType);
+			var refMeta:Metadata = [{name: ":railsAssociation", params: [macro $v{field.name}], pos: pos}];
+			if (isPolymorphicBelongsTo(field)) {
+				refMeta.push({name: ":railsPolymorphicAssociation", params: [], pos: pos});
+			}
 			objectFields.push({
 				name: field.name,
 				access: [],
 				kind: FVar(assocType, null),
-				meta: [{name: ":railsAssociation", params: [macro $v{field.name}], pos: pos}],
+				meta: refMeta,
 				pos: pos
 			});
 			values.push({
@@ -525,6 +530,10 @@ class ModelMacro {
 			}
 			var associationMeta = associationMetaName(field);
 			var target = associationTargetType(field);
+			if (isPolymorphicBelongsTo(field)) {
+				validatePolymorphicBelongsTo(field, target, fields);
+				continue;
+			}
 			validateAssociationTarget(field, target, associationMeta);
 			if (associationMeta == ":belongsTo") {
 				validateBelongsToForeignKey(field, fields);
@@ -619,7 +628,49 @@ class ModelMacro {
 		}
 	}
 
-	static function validateBelongsToForeignKey(field:Field, fields:Array<Field>):Void {
+	/** Whether the field is `@:belongsTo({polymorphic: true})`: one association with several target models. **/
+	static function isPolymorphicBelongsTo(field:Field):Bool {
+		return associationOptionExpr(associationMeta(field), "polymorphic") != null;
+	}
+
+	/**
+		Checks `@:belongsTo({polymorphic: true})` in the declaring model.
+
+		The target type is an interface that each target model implements. So
+		`comment.commentable = user` compiles only when `User` implements it,
+		and a reader gives the members that all targets share. Rails stores the
+		row in two columns: `<field>Id` (or `foreignKey`) and `<field>Type`.
+	**/
+	static function validatePolymorphicBelongsTo(field:Field, target:ComplexType, fields:Array<Field>):Void {
+		var isInterface = switch (target) {
+			case TPath(path) if (path.name != "Dynamic"): var type = TypeNames.find(path.pack.concat([path.name])
+					.join(".")); // Haxe types the field after this macro and reports an unknown name itself.
+				type == null || Context.follow(type).match(TInst(_.get() => {isInterface: true}, _));
+			case _: false;
+		}
+		if (!isInterface) {
+			UserCode.fail("@:belongsTo({polymorphic: true}) field "
+				+ field.name
+				+
+				" must have an interface as its target type. Declare an interface with the members that the target models share, add `implements` to each target model, and type the field as rails.ActiveRecord.BelongsTo<ThatInterface>.",
+				field.pos);
+		}
+		requireBelongsToForeignKey(field, fields);
+		var typeName = field.name + "Type";
+		var typeColumn = findFieldNamed(fields, typeName);
+		if (typeColumn == null || !isRailsColumn(typeColumn) || complexTypeName(fieldValueType(typeColumn)) != "String") {
+			UserCode.fail("@:belongsTo({polymorphic: true}) field "
+				+ field.name
+				+ " requires a String @:railsColumn named "
+				+ typeName
+				+ ", where Rails stores the class of the target. Declare `@:railsColumn public var "
+				+ typeName
+				+ ":String;` on this model.",
+				typeColumn != null ? typeColumn.pos : associationMeta(field).pos);
+		}
+	}
+
+	static function requireBelongsToForeignKey(field:Field, fields:Array<Field>):Field {
 		var foreignKeyName = belongsToForeignKeyName(field);
 		var foreignKey = findFieldNamed(fields, foreignKeyName);
 		var meta = associationMeta(field);
@@ -628,12 +679,24 @@ class ModelMacro {
 			UserCode.fail(missingBelongsToForeignKeyMessage(field, fields, foreignKeyName),
 				explicit != null ? explicit.pos : (meta != null ? meta.pos : field.pos));
 		}
+		return foreignKey;
+	}
+
+	static function validateBelongsToForeignKey(field:Field, fields:Array<Field>):Void {
+		var foreignKeyName = belongsToForeignKeyName(field);
+		var foreignKey = requireBelongsToForeignKey(field, fields);
+		// `primaryKey` names the column of the target that the key holds, so the
+		// key has the type of that column: see `RailsAssociationColumns`.
+		if (associationOptionExpr(associationMeta(field), "primaryKey") != null) {
+			return;
+		}
 		if (complexTypeName(fieldValueType(foreignKey)) != "Int") {
 			UserCode.fail("@:belongsTo foreign key "
 				+ foreignKeyName
 				+ " must be Int for the current RailsHx association validator. Declare it as `public var "
 				+ foreignKeyName
-				+ ":Int;` (or Null<Int> for an optional association).",
+				+
+				":Int;` (or Null<Int> for an optional association). If the target model has a key of another type, name that key, for example primaryKey: \"id\".",
 				foreignKey.pos);
 		}
 	}
@@ -706,6 +769,8 @@ class ModelMacro {
 							if (!isStringExpr(option.expr)) {
 								UserCode.fail('@:association option source must be a String literal.', option.expr.pos);
 							}
+						case name if (ModelAssociationOptions.names.indexOf(name) >= 0):
+							ModelAssociationOptions.validate(meta.name, option);
 						case _:
 							UserCode.fail("@:association unknown option "
 								+ option.field
@@ -717,6 +782,7 @@ class ModelMacro {
 								option.expr.pos);
 					}
 				}
+				ModelAssociationOptions.validateTogether(options);
 			case _:
 				UserCode.fail("@" + meta.name + " expects an options object, for example @" + meta.name + "({inverseOf: \"name\"}).", meta.params[0].pos);
 		}
@@ -730,7 +796,7 @@ class ModelMacro {
 		"className",
 		"through",
 		"source"
-	];
+	].concat(ModelAssociationOptions.names);
 	static final dependentValues = ["destroy", "deleteAll", "nullify", "restrictWithError", "restrictWithException"];
 
 	static function validateDependentOption(associationMeta:String, expr:Expr):Void {
@@ -1407,11 +1473,13 @@ class ModelMacro {
 	static function criteriaComplexTypeForFields(fields:Array<Field>, includeAssociations:Bool, includeExternalAttributes:Bool = false):ComplexType {
 		var criteriaFields:Array<Field> = [];
 		for (field in fields) {
-			if (isRailsColumn(field) || (includeExternalAttributes && isRailsExternalAttribute(field))) {
+			// Rails accepts the target record itself for a polymorphic association, in
+			// criteria and in attributes, and sets or compares the id and the type.
+			if (isRailsColumn(field) || isPolymorphicBelongsTo(field) || (includeExternalAttributes && isRailsExternalAttribute(field))) {
 				criteriaFields.push({
 					name: field.name,
 					access: [],
-					kind: FVar(fieldValueType(field), null),
+					kind: FVar(isPolymorphicBelongsTo(field) ? associationTargetType(field) : fieldValueType(field), null),
 					meta: keywordCarrierFieldMetadata(field),
 					pos: field.pos
 				});

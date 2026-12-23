@@ -496,6 +496,31 @@ bin/rails generate hxruby:adopt --template legacy/badge --locals label:String,to
 bin/rails generate hxruby:adopt --service LegacyPriceFormatter --rbs sig/legacy_price_formatter.rbs
 ```
 
+### Associations of a Rails-owned model (design note)
+
+`hxruby:adopt --schema --models` only tests that `app/models/<model>.rb`
+exists. It does not read the file, so nothing compares the associations of the
+contract with the Ruby class. Devise adoption is the only path that reads a
+model file, and it reads one `devise` line.
+
+A comparison is useful, but a text search is not enough. `has_many` can be in a
+concern, in a loop, or behind a class macro of a gem. A static check would then
+report correct contracts.
+
+The proposed form is a Rails task, not a compiler check:
+
+1. The task boots the app, as `hxruby:gen:routes` does, and reads
+   `Model.reflect_on_all_associations`. This is what Rails itself uses, so
+   concerns and gems are included.
+2. It compares the name, the macro, the target class, and the options
+   `foreign_key`, `primary_key`, `polymorphic`, `as`, and `through` with the
+   associations of the `extern` contract.
+3. It prints each difference and changes no file. An association that only Ruby
+   declares is information. One that only Haxe declares is an error.
+
+The task needs a machine-readable list of the contract associations from the
+compiler. That list is the first step of the work.
+
 Explicit RBS service adoption is strict and fail-closed. It canonicalizes the
 signature file inside the app root and emits only fully supported positional
 scalar, nilable, `Symbol`, and `Array<T>` signatures. Unsupported/open types,

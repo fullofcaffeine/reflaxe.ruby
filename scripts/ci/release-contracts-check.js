@@ -646,6 +646,7 @@ function npmRunTargets(command) {
     "test:plain-rails-claims",
     "test:rails-component-runtime",
     "test:active-record-result-runtime",
+    "test:rails-model-contracts",
     "test:action-controller-params",
     "test:action-mailer",
     "test:active-job",

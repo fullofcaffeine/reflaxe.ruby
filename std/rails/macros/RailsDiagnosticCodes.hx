@@ -56,6 +56,8 @@ class RailsDiagnosticCodes {
 	public static inline final MIGRATION_DEFAULT_MISMATCH:String = "RHX2042";
 	public static inline final FORM_MODEL_SCOPE:String = "RHX2043";
 	public static inline final ATTRIBUTE_NAME_NOT_CONSTANT:String = "RHX2044";
+	public static inline final MODEL_ASSOCIATION_MISMATCH:String = "RHX2045";
+	public static inline final RAILS_OWNED_MODEL_CLASS_MACRO:String = "RHX2046";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {
