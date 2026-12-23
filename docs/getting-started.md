@@ -279,6 +279,8 @@ source-checkout classpaths and macro wiring. See
   always read is a warning, because Rails can render that call and earlier
   releases accepted it. See
   [Locals Checks](railshx-components-guide.md#locals-checks).
+- `reflaxe_ruby_strict_rails_load_cycles`: makes it an error when static
+  initializers of Rails application classes always need each other.
 - `reflaxe_ruby_strict_undeclared_locals`: makes a local that a
   `ViewMacro.renderTemplate*` or `MailerMacro.mail*` call passes and the view
   does not declare a compile error (`RHX2009`). Without the define it is a
@@ -538,6 +540,9 @@ metadata stays when that code:
 - calls `Type` or `Reflect` functions that read the metadata
   (`Type.getClassName`, `Reflect.field`) or that can create any object
   (`Type.createInstance`), or `haxe.Json.stringify`;
+- calls `Type.resolveClass` or `Type.resolveEnum` in a program with a class
+  whose Ruby constant is not spelled like its Haxe path: a private class, a
+  name with an underscore (`Foo_Bar`), or a reserved name (`Queue_`);
 - reads a field of a `Dynamic` value, or a field of a structure type whose
   fields an object of the program also has.
 

@@ -621,7 +621,7 @@ for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter.",
 	forbidIncludes(dynamicMethods, forbidden, "RubyDynamicMethods");
 }
 for (const expected of [
-	"RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments)",
+	"RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments.concat(call))",
 	"RubyKernelCallLowering.requireInClassBody(node.type, line)",
 ]) {
 	requireIncludes(staticInitOrder, expected, "RubyStaticInitOrder");

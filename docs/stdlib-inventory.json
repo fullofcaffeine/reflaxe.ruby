@@ -2164,7 +2164,7 @@
       "status": "implemented",
       "path": "std/ruby/_std/haxe/Resource.hx",
       "surface": "haxe.Resource",
-      "reason": "The upstream class fills its list in __init__, which Ruby output does not have; the compiler writes the embedded files as a static array."
+      "reason": "The upstream class fills its list in __init__ from the JavaScript form of __resources__(); the compiler writes the embedded files as a static array."
     },
     {
       "id": "std.haxe.utf8",

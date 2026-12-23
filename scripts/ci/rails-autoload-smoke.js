@@ -15,6 +15,14 @@
 //      compile (test/fixtures/rails_autoload/invalid_static_cycle).
 //   6. Private types of a module (test/differential/private_type_loading), which
 //      reopen their class or are in a module beside it: run.rb and Zeitwerk.
+//   7. `static function __init__`: it runs at the end of the class body, in
+//      every load order; one that could stop a class from loading is left out
+//      with a warning (test/fixtures/rails_autoload/class_init).
+//   8. Two classes whose static initializers always use each other get a
+//      warning, and an error with the strict define (certain_static_cycle).
+//      No Rails load order can load them.
+//   9. Constants that Zeitwerk cannot derive from a file name, in their own
+//      script: rails-constant-names-smoke.js.
 
 const { existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -169,6 +177,43 @@ if (!cycleDiagnostic.test(negative.stderr + negative.stdout)) {
   process.exit(1);
 }
 
+const classInitOutputDir = join(root, "test", ".generated", "rails_autoload_class_init");
+rmSync(classInitOutputDir, { force: true, recursive: true });
+const classInit = compileWithFirstAvailableReflaxe(classInitOutputDir, join(root, "test", "fixtures", "rails_autoload", "class_init"));
+const classInitRun = classInit ? run("ruby", [join(classInitOutputDir, "run.rb")], { allowFailure: true }) : null;
+const classInitWarning = /Warning : `__init__` of Base is not written to the Rails output: it uses Kid, and Kid needs Base loaded first\./;
+if (!classInit || classInitRun.stdout !== "A init true,A.v,B init true,B.v\nA.v B.v kid\n" || !classInitWarning.test(classInit.stderr + classInit.stdout)) {
+  process.stdout.write(`${classInit?.stdout}${classInitRun?.stdout}`);
+  process.stderr.write(`${classInit?.stderr}${classInitRun?.stderr}`);
+  console.error("class_init: `__init__` did not run in the Rails output as expected.");
+  process.exit(1);
+}
+verifyWithZeitwerk(classInitOutputDir, ["A", "B", "Base", "Kid", "Log", "Main"]);
+const baseRuby = readFileSync(join(classInitOutputDir, "app", "lib", "railshx", "generated", "base.rb"), "utf8");
+if (/require_relative|__hx_class_init/.test(baseRuby)) {
+  console.error(`class_init: the \`__init__\` of Base is left out, so base.rb must not load anything for it:\n${baseRuby}`);
+  process.exit(1);
+}
+
+const certainOutputDir = join(root, "test", ".generated", "rails_autoload_certain_cycle");
+const certainFixture = join(root, "test", "fixtures", "rails_autoload", "certain_static_cycle");
+const certainDiagnostic = /pair\/Left\.hx:\d+: characters .* : (Warning : )?Static initializers need each other: pair\.Left\.total uses pair\.Right, and pair\.Right\.copy uses pair\.Left\./;
+for (const strict of [false, true]) {
+  rmSync(certainOutputDir, { force: true, recursive: true });
+  const defines = strict ? ["reflaxe_ruby_strict_rails_load_cycles"] : [];
+  const certain = compileWithFirstAvailableReflaxe(certainOutputDir, certainFixture, { expectFailure: true, defines });
+  const match = certainDiagnostic.exec(certain.stderr + certain.stdout);
+  if ((certain.status !== 0) !== strict || !match || (match[1] == null) !== strict) {
+    process.stdout.write(certain.stdout);
+    process.stderr.write(certain.stderr);
+    console.error(`Expected ${strict ? "an error" : "a warning"} for two classes whose static initializers use each other in Rails mode.`);
+    process.exit(1);
+  }
+}
+
+const names = run(process.execPath, [join(root, "scripts", "ci", "rails-constant-names-smoke.js")]);
+process.stdout.write(names.stdout);
+
 console.log("[rails-autoload] OK");
 
 // Zeitwerk is what loads this tree in a Rails application. Each constant is
@@ -213,6 +258,7 @@ function compileWithFirstAvailableReflaxe(targetDir, classPath, options = {}) {
       "reflaxe_runtime",
       "-D",
       "reflaxe_ruby_rails",
+      ...(options.defines ?? []).flatMap((define) => ["-D", define]),
       "-cp",
       join(root, "src"),
       "-cp",

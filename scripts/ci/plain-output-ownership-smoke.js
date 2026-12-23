@@ -293,7 +293,10 @@ function expectRefused(label, out, run, paths, reason) {
   const before = JSON.stringify(tree(out));
   const result = run();
   if (result.status === 0) {
-    fail(`${label}: the compile replaced ${paths.join(", ")}.`);
+    // Say what happened: a replaced file is a compiler fault, and an untouched
+    // one means that this compile did not see the type at all.
+    const changed = JSON.stringify(tree(out)) === before ? "changed no file" : `left ${paths.map((path) => `${path}: ${JSON.stringify(read(out, path))}`).join(", ")}`;
+    reportAndFail(result, `${label}: the compile was not refused and ${changed}.`);
   }
   for (const path of paths) {
     expectText(label, result, `[RHX2038] reflaxe.ruby refuses to overwrite ${path} in `);

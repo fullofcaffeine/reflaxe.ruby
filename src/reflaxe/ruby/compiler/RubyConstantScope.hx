@@ -105,12 +105,29 @@ class RubyConstantScope {
 		return inBody == null ? path : absolute(path, inBody);
 	}
 
-	/** `declaration`, the class that `enter` named, with each hidden path in its absolute form. **/
+	/**
+		`declaration`, the class that `enter` named, with each hidden path in its
+		absolute form. The body stays the same array: `RubyStaticInitOrder` adds
+		the requires of nested files to it when the build ends.
+	**/
 	public static function qualify(declaration:RubyStatement):RubyStatement {
-		return inBody == null ? declaration : switch (declaration) {
+		if (inBody == null) {
+			return declaration;
+		}
+		return switch (declaration) {
 			case RubyClassDeclWithSuper(name, superclass, body):
-				RubyClassDeclWithSuper(name, inHeader == null ? superclass : absolute(superclass, inHeader), [for (statement in body) mapStatement(statement)]);
+				mapBody(body);
+				RubyClassDeclWithSuper(name, inHeader == null ? superclass : absolute(superclass, inHeader), body);
+			case RubyClassDecl(_, body) | RubyModuleDecl(_, body):
+				mapBody(body);
+				declaration;
 			case _: mapStatement(declaration);
+		}
+	}
+
+	static function mapBody(body:Array<RubyStatement>):Void {
+		for (index => statement in body) {
+			body[index] = mapStatement(statement);
 		}
 	}
 

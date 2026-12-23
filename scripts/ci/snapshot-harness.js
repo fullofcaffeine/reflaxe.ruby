@@ -401,6 +401,36 @@ const cases = [
     files: ["app/lib/railshx/generated/station.rb", "app/lib/railshx/generated/zoo/dog.rb", "app/lib/railshx/generated/zoo/kennel.rb", "run.rb"],
   },
   {
+    // `static function __init__`: after the static variables, with only the
+    // code of its class, and in a class without static variables.
+    name: "class_init_order",
+    sourceRoot: "test/differential/class_init_order",
+    files: ["alpha.rb", "bare.rb", "hx_loader.rb", "main.rb", "meter.rb", "shape.rb", "sub.rb", "yak.rb"],
+  },
+  {
+    // Rails output: the classes that only `__init__` needs are required in the
+    // class body, above the call.
+    name: "class_init_rails",
+    sourceRoot: "test/fixtures/rails_autoload/class_init",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/lib/railshx/generated/a.rb", "app/lib/railshx/generated/b.rb", "app/lib/railshx/generated/base.rb"],
+  },
+  {
+    // The loader registers classes that a static initializer can reach only
+    // through an interface or an override.
+    name: "static_init_dispatch",
+    sourceRoot: "test/differential/static_init_dispatch",
+    files: ["alpha.rb", "hx_loader.rb"],
+  },
+  {
+    // Names that Zeitwerk cannot derive: the initializer, and a model named
+    // like a Ruby constant.
+    name: "rails_constant_names",
+    sourceRoot: "test/fixtures/rails_constant_names/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/jobs/interrupt.rb", "app/lib/railshx/generated/signal.rb", "app/models/process.rb", "app/models/process/step.rb", "config/initializers/railshx_constant_names.rb"],
+  },
+  {
     // Forty chained String calls. Lowering the receiver more than once per
     // link makes this case exponential, so a regression stops the lane with a
     // CI timeout. The lane has no wall-clock assertion on purpose.

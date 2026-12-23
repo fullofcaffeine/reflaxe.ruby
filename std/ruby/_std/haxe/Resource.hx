@@ -7,8 +7,8 @@ import haxe.io.Bytes;
 	Ruby implementation of `haxe.Resource`: the files of `--resource file@name`.
 
 	Why this override exists: the upstream class gets its list in `__init__`,
-	and Ruby output has no `__init__`. The list stayed null, and each function
-	raised. Here the list is a static variable. The compiler lowers
+	from a form of `__resources__()` that JavaScript output has. Here the list
+	is a static variable. The compiler lowers
 	`__resources__()` to an array with one `[name, data]` pair for each file, the
 	data in Base64, or to `[]` when the build has no such file.
 **/

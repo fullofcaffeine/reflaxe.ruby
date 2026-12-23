@@ -872,6 +872,17 @@ class RoutesDsl {
 		// target names the class Rails loads: `controllers.admin.PostsController`
 		// is `Admin::PostsController`, addressed by routes as `admin/posts`.
 		var path = RailsArtifactNamespace.relativePath(classType.pack, "controllers", classType.name);
+		var constant = RailsArtifactNamespace.constantPath(classType.pack, "controllers", classType.name);
+		if (RailsArtifactNamespace.plainName(constant) != constant) {
+			Context.warning("Rails cannot dispatch a request to controllers."
+				+ classType.pack.slice(classType.pack.indexOf("controllers") + 1).concat([classType.name]).join(".")
+				+ ": it makes the constant "
+				+ RailsArtifactNamespace.plainName(constant)
+				+ " from the route, and the class is "
+				+ constant
+				+ " because Ruby has a constant with that name. Rename the package.",
+				classType.pos);
+		}
 		var suffix = "_controller";
 		return StringTools.endsWith(path, suffix) ? path.substr(0, path.length - suffix.length) : path;
 	}
