@@ -314,6 +314,10 @@ source-checkout classpaths and macro wiring. See
   without `public`, or with `(default, null)`, and its accessor is a private
   Ruby method (see the
   [controller guide](railshx-controller-guide.md#instance-variables)).
+- `reflaxe_ruby_strict_view_state`: makes `++`, `--`, and an assignment in an
+  HHX expression a compile error (`RHX2037`). Without the define the compiler
+  prints a warning, and the generated Ruby changes the value as Haxe does (see
+  [typed views](railshx-typed-views.md#a-view-does-not-change-state)).
 - `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
   app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
   table in place.

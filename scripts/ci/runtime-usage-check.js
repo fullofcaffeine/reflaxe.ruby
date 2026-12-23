@@ -203,6 +203,9 @@ function checkMetadataHelperEmissions(readers) {
     },
     // The text of a quotient in a view: a Float, whose text reads no metadata.
     "src/reflaxe/ruby/rails/RailsTemplateArithmetic.hx": { Stringify: 1 },
+    // The text of an object in a view, and a member of an untyped value there.
+    // Rails output always keeps the metadata.
+    "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx": { ReflectField: 1, Stringify: 1 },
   };
   const planPath = join("src", "reflaxe", "ruby", "ast", "RubyRuntimePlan.hx");
   const helpers = [...readFileSync(join(root, planPath), "utf8").matchAll(/var ([A-Za-z]+) = "([^"]+)";/g)]

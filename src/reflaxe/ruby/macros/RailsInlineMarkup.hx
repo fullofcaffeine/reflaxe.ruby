@@ -1755,9 +1755,26 @@ private class RailsMarkupParser {
 		}
 	}
 
+	/**
+		The text of `children` as one String expression for a tag that takes a
+		label, or null when a child is markup.
+
+		White space before the first part and after the last one is layout and is
+		dropped. Between two parts it is text, as in `${first} ${last}`: a line
+		break with its indentation is one space, which is what a browser shows for
+		it, and other white space stays as it is.
+	**/
 	function textChildExpr(children:Array<Expr>, pos:Position):Null<Expr> {
 		var parts:Array<Expr> = [];
 		var staticOnly = true;
+		var gap:Null<Expr> = null;
+		function add(part:Expr):Void {
+			if (gap != null && parts.length > 0) {
+				parts.push(gap);
+			}
+			gap = null;
+			parts.push(part);
+		}
 		for (child in children) {
 			switch (child.expr) {
 				case ECall(fn, params):
@@ -1765,14 +1782,16 @@ private class RailsMarkupParser {
 						switch (params[0].expr) {
 							case EConst(CString(value, _)):
 								if (StringTools.trim(value).length > 0) {
-									parts.push({expr: EConst(CString(value, null)), pos: params[0].pos});
+									add({expr: EConst(CString(value, null)), pos: params[0].pos});
+								} else {
+									gap = {expr: EConst(CString(~/[\r\n]/.match(value) ? " " : value, null)), pos: params[0].pos};
 								}
 							default:
 								return null;
 						}
 					} else if (isHtmlNodeCtor(fn, "ExprText") && params.length == 1) {
 						staticOnly = false;
-						parts.push(params[0]);
+						add(params[0]);
 					} else {
 						return null;
 					}

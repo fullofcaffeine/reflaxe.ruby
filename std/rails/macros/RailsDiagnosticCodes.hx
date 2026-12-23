@@ -48,6 +48,7 @@ class RailsDiagnosticCodes {
 	public static inline final OBJECT_LITERAL_LOCAL_FIELD:String = "RHX2034";
 	public static inline final VIEW_HELPER_RECURSION:String = "RHX2035";
 	public static inline final MIGRATION_DATE_DEFAULT_INVALID:String = "RHX2036";
+	public static inline final VIEW_STATE_CHANGE:String = "RHX2037";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

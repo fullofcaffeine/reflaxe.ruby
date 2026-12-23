@@ -272,6 +272,7 @@ class RubyASTPrinterTestMain {
 			"0.step do\n  break unless iterator__hx1.has_next()\n  item = iterator__hx1.next_()\n  consume(item)\nend\n");
 		testPlaceLowering();
 		eq("leading-dot float", RubyASTPrinter.printExpr(RubyFloat(".5")), "0.5");
+		eq("negative leading-dot float", RubyASTPrinter.printExpr(RubyFloat("-.5")), "-0.5");
 		eq("trailing-dot float", RubyASTPrinter.printExpr(RubyFloat("5.")), "5.0");
 		eq("plain float", RubyASTPrinter.printExpr(RubyFloat("1.5")), "1.5");
 		var escapeNames = (base:String) -> base;

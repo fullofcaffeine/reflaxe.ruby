@@ -30,6 +30,18 @@ class RailsStaticReferenceLowering {
 					case "nativeApp" | "get_nativeApp": RubySymbol("native_app");
 					case _: null;
 				}
+			// An extern authoring facade without a Ruby class: a view reads the Rails flash.
+			case "rails.action_view.FlashMessages":
+				var alert = RubyIndex(RubyLocal("flash"), RubySymbol("alert"));
+				var notice = RubyIndex(RubyLocal("flash"), RubySymbol("notice"));
+				switch (fieldName) {
+					case "alert": alert;
+					case "notice": notice;
+					case "message": RubyBinary("||", alert, notice);
+					case "hasMessage": RubyBinary("||", RubyMember(alert, "present?"), RubyMember(notice, "present?"));
+					case "kind": RubyConditional(RubyMember(alert, "present?"), RubyString("alert"), RubyString("notice"));
+					case _: null;
+				}
 			case _: null;
 		}
 	}

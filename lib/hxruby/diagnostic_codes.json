@@ -290,6 +290,12 @@
       "summary": "A migration gives a date, datetime, or time column a default that is not a date or time value, such as CURRENT_TIMESTAMP; Rails would drop the default without an error."
     },
     {
+      "code": "RHX2037",
+      "name": "view-state-change",
+      "origin": "compiler",
+      "summary": "An expression in a view changes a value with ++, --, or an assignment, so a later read in the view shows another value. A warning in major 1, an error with -D reflaxe_ruby_strict_view_state."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",
