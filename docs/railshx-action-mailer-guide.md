@@ -244,6 +244,10 @@ that the view declares. `MailerMacro.mailHtml`,
 against `Template<TLocals>` before Ruby is emitted, then lower Haxe camelCase
 locals such as `productName` to Rails locals such as `product_name`.
 
+A local that the view does not declare is warning `RHX2009`, and an error with
+`-D reflaxe_ruby_strict_undeclared_locals`. See
+[Rendering Typed Templates](railshx-controller-guide.md#rendering-typed-templates).
+
 A `render({template: "path", locals: {...}})` written by hand inside a mail
 format block has no `Template<TLocals>` to check the locals against, so Rails
 reports a missing local only when the mail renders. Earlier releases typed

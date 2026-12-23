@@ -675,6 +675,14 @@ self.render(template: "controllers/todos/index", locals: {
 })
 ```
 
+A local that the view does not declare is warning `RHX2009`, because the view
+cannot read it. Remove it, or add it to the locals type of the view. Rails gives
+the locals of a render to the layout too, so a local that the layout view of
+`renderTemplateWithLayout` declares is not reported.
+`-D reflaxe_ruby_strict_undeclared_locals` makes the warning an error, which
+becomes the default in the next major release. A view without required locals
+takes `{}`.
+
 For existing ERB, use `Template.existing("path") : Template<TLocals>` from the
 gradual-adoption guide. RailsHx should not overwrite Rails-owned ERB.
 

@@ -50,15 +50,24 @@ class RubyStringLiteral {
 		Ruby output is placed inside `<% ... %>` tags.
 	**/
 	public static function withErbTagSafety<T>(emit:() -> T):T {
-		erbTagDepth++;
+		var outer = erbTagDepth;
+		erbTagDepth = outer + 1;
 		try {
 			var result = emit();
-			erbTagDepth--;
+			erbTagDepth = outer;
 			return result;
 		} catch (error:haxe.Exception) {
-			erbTagDepth--;
+			erbTagDepth = outer;
 			throw error;
 		}
+	}
+
+	/**
+		Ends every scope of an earlier build. No `catch` sees `Context.error`: it
+		aborts the macro, so `withErbTagSafety` cannot end its scope.
+	**/
+	public static function reset():Void {
+		erbTagDepth = 0;
 	}
 
 	/** True while Ruby literals are being printed for an ERB tag. **/

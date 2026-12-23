@@ -7,6 +7,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import reflaxe.ruby.compiler.RubyStageTimes;
+import reflaxe.ruby.rails.RailsTemplateLiteralText;
 
 /**
 	Rewrites Haxe inline markup (`return <div>...</div>`) in Rails template
@@ -463,6 +464,9 @@ private class RailsMarkupParser {
 
 	var i:Int = 0;
 
+	/** True inside `<script>` and `<style>`; see `startsMarkup`. **/
+	var inCode:Bool = false;
+
 	function new(src:String, basePos:Position) {
 		this.src = src == null ? "" : src;
 		base = Context.getPosInfos(basePos);
@@ -490,6 +494,17 @@ private class RailsMarkupParser {
 
 	inline function startsWith(s:String):Bool {
 		return s != null && i + s.length <= src.length && src.substr(i, s.length) == s;
+	}
+
+	/**
+		True when a tag, a closing tag, a fragment, or a comment starts here.
+
+		In `<script>` and `<style>`, a `<` before another character is text, as in
+		a browser: `if (a < b)` and `"<% x %>"`. A `<` before a name stays a tag,
+		so a helper tag in a script is still an error and never becomes text.
+	**/
+	function startsMarkup():Bool {
+		return startsWith("<") && (!inCode || startsWith("<!--") || ~/[A-Za-z\/>]/.match(ch(i + 1)));
 	}
 
 	function skipWs():Void {
@@ -769,7 +784,7 @@ private class RailsMarkupParser {
 		var out:Array<Expr> = [];
 		var textStart = i;
 		while (!eof()) {
-			if (startsWith("<") || startsWith("${")) {
+			if (startsMarkup() || startsWith("${")) {
 				break;
 			}
 			i++;
@@ -783,7 +798,7 @@ private class RailsMarkupParser {
 			out.push(mkExprText(expr, makeSubPos(exprStart, i)));
 			var segStart = i;
 			while (!eof()) {
-				if (startsWith("<") || startsWith("${")) {
+				if (startsMarkup() || startsWith("${")) {
 					break;
 				}
 				i++;
@@ -821,7 +836,7 @@ private class RailsMarkupParser {
 				}
 				return nodes;
 			}
-			if (startsWith("<")) {
+			if (startsMarkup()) {
 				nodes.push(parseTagNode());
 				continue;
 			}
@@ -851,7 +866,7 @@ private class RailsMarkupParser {
 			if (startsWith("</")) {
 				break;
 			}
-			if (startsWith("<")) {
+			if (startsMarkup()) {
 				nodes.push(parseTagNode());
 				continue;
 			}
@@ -882,7 +897,7 @@ private class RailsMarkupParser {
 			if (startsWith("</")) {
 				failHere("Unexpected closing tag");
 			}
-			if (startsWith("<")) {
+			if (startsMarkup()) {
 				nodes.push(parseTagNode());
 				continue;
 			}
@@ -948,7 +963,10 @@ private class RailsMarkupParser {
 		}
 		var children:Array<Expr> = [];
 		if (!selfClosing) {
+			var outer = inCode;
+			inCode = outer || RailsTemplateLiteralText.isCodeElement(name);
 			children = parseNodesUntil(name);
+			inCode = outer;
 		}
 		return placeCallee(lowerTag(name, namePos, attrs, children, makeSubPos(tagStart, i)), namePos);
 	}

@@ -279,6 +279,11 @@ source-checkout classpaths and macro wiring. See
   always read is a warning, because Rails can render that call and earlier
   releases accepted it. See
   [Locals Checks](railshx-components-guide.md#locals-checks).
+- `reflaxe_ruby_strict_undeclared_locals`: makes a local that a
+  `ViewMacro.renderTemplate*` or `MailerMacro.mail*` call passes and the view
+  does not declare a compile error (`RHX2009`). Without the define it is a
+  warning, because Rails ignores such a local and earlier releases accepted it.
+  A local that the layout view of the render declares is not reported.
 - `reflaxe_ruby_strict_turbo_streams`: makes the two compatibility
   conversions of Turbo Stream actions compile errors: markup in
   `render({turboStream: "..."})`, which Rails sends unescaped (write

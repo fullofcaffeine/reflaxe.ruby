@@ -91,6 +91,22 @@ The locals type comes from CardView's @:railsTemplateAst method. Remove the
 ascription or make it match.
 ```
 
+Haxe cannot read an ascription in a self-closing outer tag. The Haxe lexer finds
+the end of markup before RailsHx sees it, and after the `<` of
+`Template<CardLocals>` it does not accept a last `/>`:
+
+```haxe
+// Error: "Unterminated markup literal".
+return <partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${card} />;
+
+// Write a closing tag, or put the tag in a fragment.
+return <partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${card}></partial>;
+return <><partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${card} /></>;
+```
+
+The same is true for each other `<` in an attribute of that tag. The `hxruby`
+Rake tasks print these fixes as a hint after the Haxe error.
+
 The ascribed type matches when it has the same required fields with compatible
 types. A different typedef with the same fields is accepted. A type that omits
 a required field, adds a required field, or is unrelated is rejected. An
@@ -329,6 +345,17 @@ or as a URL, so HHX fails closed there:
 <a href=${"/todos/" + locals.slug}>Todo</a>
 <a href=${SafeUrl.checked(locals.website)}>Website</a>
 ```
+
+The text of a `<script>` or `<style>` reaches the browser as you write it.
+`if (a < b)` and `"<% x %>"` are text there: the generated ERB writes
+`<%% x %>`, which Rails prints as `<% x %>`. A `<` before a letter, `/`, or `>`
+still starts a tag, and a tag in a script is a compile error. Write `a < b` with
+the space, and `<\/p>` in a JavaScript string. An HTML comment `<!-- ... -->` is
+dropped, also in a script.
+
+The text `# locals: (...)` is a compile error everywhere in a view. Rails reads
+it as a strict-locals comment in every place of a template, and runs the part in
+the parentheses. Write `#locals: (...)` or `&#35; locals: (...)`.
 
 A literal prefix must also fix the origin. `"/" + locals.next` is rejected for
 a `String` value, because `/evil.example` would make the URL

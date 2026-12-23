@@ -41,6 +41,7 @@ module HXRuby
     FIELD_REF_MISSING = /rails\.active_record\.Field<([\w.]+),.*\} has no field (\w+)/
     MODEL_FIELD_MISSING = /(?:\A|[\s:])(models\.[A-Z]\w*) has no field (\w+)/
     LOCALS_FIELD_MISSING = /(?:\A|[\s:])([\w.]*Locals) has no field (\w+)/
+    MARKUP_UNTERMINATED = /Unterminated markup literal/
     ACTIVE_RECORD = /rails\.active_record\./
 
     # One hint: the index of the output line that it explains, the stable
@@ -111,6 +112,12 @@ module HXRuby
       elsif (match = LOCALS_FIELD_MISSING.match(line))
         ["template-local-undeclared", "The template reads `#{match[2]}`, which its locals type #{match[1]} does not declare. " \
           "Correct the name, or add the field to #{match[1]} and pass it at each render."]
+      elsif MARKUP_UNTERMINATED.match?(line)
+        # The Haxe lexer ends the markup, before a macro runs. After a `<` in an
+        # attribute, such as `Template<Locals>`, it does not see the last `/>`.
+        ["markup-literal-unterminated", "Haxe did not find the end of the markup. If the outer tag ends with `/>` and an attribute contains `<`, " \
+          "as in `Template<Locals>`, write a closing tag (`<partial ...></partial>`) or put the tag in a fragment (`<>...</>`). " \
+          "`Template.of(View)` needs no `: Template<Locals>`. If not, close the outer tag."]
       end
     end
 

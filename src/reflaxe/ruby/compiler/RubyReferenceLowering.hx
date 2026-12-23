@@ -1,6 +1,9 @@
 package reflaxe.ruby.compiler;
 
+import haxe.macro.Type.EnumField;
+import haxe.macro.TypeTools;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.naming.RubyNaming;
 
 /** The shared declaration text and structural expression for one Math value. **/
 typedef RubyMathConstantLowering = {
@@ -39,6 +42,21 @@ class RubyReferenceLowering {
 	/** Builds `Owner.method(:name)` without assembling target text. **/
 	public static function staticMethodValue(ownerPath:String, rubyName:String):RubyExpr {
 		return RubyCall(resolvedOwner(ownerPath), "method", [RubySymbol(rubyName)]);
+	}
+
+	/**
+		An enum constructor that is not called. Without arguments it is a value
+		(`Color.red`). With arguments it is a function in Haxe
+		(`sizes.map(Named)`), so Ruby gets `Color.method(:named)`.
+	**/
+	public static function enumConstructor(enumPath:String, ctor:EnumField):RubyExpr {
+		var name = RubyNaming.toMethodName(ctor.name);
+		return isFunction(ctor) ? staticMethodValue(enumPath, name) : RubyCall(constant(enumPath), name, []);
+	}
+
+	/** True for an enum constructor with arguments. **/
+	public static function isFunction(ctor:EnumField):Bool {
+		return TypeTools.follow(ctor.type).match(TFun(_, _));
 	}
 
 	/** Returns a checked structural form for compiler-owned static values. **/

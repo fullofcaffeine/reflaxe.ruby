@@ -137,7 +137,7 @@
       "code": "RHX2009",
       "name": "template-locals-mismatch",
       "origin": "compiler",
-      "summary": "The locals of a render do not match the Template<TLocals> or Component<TLocals> contract of the view. The message names the missing and the undeclared locals. For a Component.of call it is an error only when the view always reads a missing local, and otherwise a warning; -D reflaxe_ruby_strict_component_locals makes it an error."
+      "summary": "The locals of a render do not match the Template<TLocals> or Component<TLocals> contract of the view. The message names the missing and the undeclared locals. For a Component.of call it is an error only when the view always reads a missing local, and otherwise a warning; -D reflaxe_ruby_strict_component_locals makes it an error. For a ViewMacro render or a MailerMacro mail, an undeclared local is a warning; -D reflaxe_ruby_strict_undeclared_locals makes it an error."
     },
     {
       "code": "RHX2010",
@@ -360,6 +360,12 @@
       "name": "template-local-undeclared",
       "origin": "hint",
       "summary": "A template reads a local that its locals type does not declare."
+    },
+    {
+      "code": "RHX3009",
+      "name": "markup-literal-unterminated",
+      "origin": "hint",
+      "summary": "Haxe did not find the end of the markup of a view. A self-closing outer tag with a < in an attribute, as in Template<Locals>, needs a closing tag or a fragment around it."
     }
   ]
 }

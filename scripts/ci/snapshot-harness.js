@@ -767,6 +767,32 @@ const cases = [
     ],
   },
   {
+    // Inline functions and enum constructors in view expressions
+    // (haxe_ruby-fj0j.21 and .26). scripts/ci/component-smoke.js renders these
+    // views in Rails and compares them with the Haxe interpreter.
+    name: "rails_view_inline_values",
+    sourceRoot: "test/fixtures/rails_view_inline_values/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/inline/_enums.html.erb",
+      "app/views/inline/_functions.html.erb",
+    ],
+  },
+  {
+    // Literal text in raw-text elements such as `<script>`, which must stay text
+    // for ERB and must reach the browser unchanged (haxe_ruby-fj0j.14 and .22).
+    // scripts/ci/component-smoke.js renders these views in Rails.
+    name: "rails_view_raw_text",
+    sourceRoot: "test/fixtures/rails_view_raw_text/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/raw/_markup.html.erb",
+      "app/views/raw/_nodes.html.erb",
+    ],
+  },
+  {
     name: "rails_routes_dsl",
     defines: ["reflaxe_ruby_rails"],
     files: [

@@ -138,6 +138,16 @@ class RubyASTPrinterTestMain {
 		eq("shared escaper: ERB scope covers the AST printer", RubyStringLiteral.withErbTagSafety(() -> RubyASTPrinter.printExpr(RubySymbol("a%>b"))),
 			":\"a%\\>b\"");
 		eq("shared escaper: ERB scope ends", RubyStringLiteral.inErbTag() ? "open" : "closed", "closed");
+		// No `catch` sees `Context.error`, so a scope can stay open when a build stops.
+		RubyStringLiteral.withErbTagSafety(() -> {
+			try {
+				RubyStringLiteral.withErbTagSafety(() -> throw new haxe.Exception("inner"));
+			} catch (error:haxe.Exception) {}
+			eq("shared escaper: an exception ends the inner ERB scope only", RubyStringLiteral.quote("%>"), "\"%\\>\"");
+			RubyStringLiteral.reset();
+			eq("shared escaper: reset ends every ERB scope", RubyStringLiteral.quote("%>"), "\"%>\"");
+		});
+		eq("shared escaper: a scope restores the state before it", RubyStringLiteral.inErbTag() ? "open" : "closed", "closed");
 		eq("html attribute: text value", RubyStringLiteral.escapeHtmlAttribute("\"q\" <b> & <%= x %> &amp;", false),
 			"&quot;q&quot; &lt;b&gt; &amp; &lt;%= x %&gt; &amp;amp;");
 		eq("html attribute: markup source keeps character references",

@@ -56,7 +56,8 @@ class MailerMacro {
 			template:ExprOf<rails.action_view.Template<TLocals>>, locals:ExprOf<TLocals>):Expr {
 		#if macro
 		var templatePath = extractTemplatePath(template);
-		validateLocalsObject(locals);
+		locals = ViewLocals.objectLiteral(locals);
+		validateLocalsObject(template, locals);
 		validateLocalsType(template, locals, "MailerMacro.mailHtml");
 		var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
 		return macro $mailer.mail($options, function(format) {
@@ -73,7 +74,8 @@ class MailerMacro {
 			template:ExprOf<rails.action_view.Template<TLocals>>, locals:ExprOf<TLocals>):Expr {
 		#if macro
 		var templatePath = formatBlockRenderPath(extractTemplatePath(template), "text");
-		validateLocalsObject(locals);
+		locals = ViewLocals.objectLiteral(locals);
+		validateLocalsObject(template, locals);
 		validateLocalsType(template, locals, "MailerMacro.mailText");
 		var railsLocals = checkedMailRenderLocals(railsLocalsObject(locals));
 		return macro $mailer.mail($options, function(format) {
@@ -92,8 +94,10 @@ class MailerMacro {
 		#if macro
 		var htmlTemplatePath = extractTemplatePath(htmlTemplate);
 		var textTemplatePath = formatBlockRenderPath(extractTemplatePath(textTemplate), "text");
-		validateLocalsObject(htmlLocals);
-		validateLocalsObject(textLocals);
+		htmlLocals = ViewLocals.objectLiteral(htmlLocals);
+		textLocals = ViewLocals.objectLiteral(textLocals);
+		validateLocalsObject(htmlTemplate, htmlLocals);
+		validateLocalsObject(textTemplate, textLocals);
 		validateLocalsType(htmlTemplate, htmlLocals, "MailerMacro.mailMultipart html");
 		validateLocalsType(textTemplate, textLocals, "MailerMacro.mailMultipart text");
 		var railsHtmlLocals = checkedMailRenderLocals(railsLocalsObject(htmlLocals));
@@ -324,8 +328,8 @@ class MailerMacro {
 		return normalizeRenderPath(path);
 	}
 
-	static function validateLocalsObject(locals:Expr):Void {
-		if (localsFields(locals).length == 0) {
+	static function validateLocalsObject(template:Expr, locals:Expr):Void {
+		if (localsFields(locals).length == 0 && !ViewLocals.acceptsNoLocals(template)) {
 			Context.error("MailerMacro locals must include at least one typed field. Pass an object literal such as {user: user}.", locals.pos);
 		}
 	}
@@ -343,6 +347,7 @@ class MailerMacro {
 		if (!Context.unify(actual, expected)) {
 			Context.error(TemplateDiagnostics.localsMismatch(context, expected, actual), locals.pos);
 		}
+		ViewLocals.checkUndeclaredLocals(context, expected, actual, locals.pos);
 	}
 
 	/**

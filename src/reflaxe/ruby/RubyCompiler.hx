@@ -122,6 +122,7 @@ import reflaxe.ruby.rails.RailsMigrationsCompiler;
 import reflaxe.ruby.rails.RailsOutputOwnership;
 import reflaxe.ruby.rails.RailsTestAdapter;
 import reflaxe.ruby.rails.RailsTestArtifacts;
+import reflaxe.ruby.rails.RailsTemplateLiteralText;
 import reflaxe.ruby.rails.RailsTestAssertionLowering;
 import reflaxe.ruby.rails.RailsTestDeclarations;
 import reflaxe.ruby.rails.RailsTestDeclarations.RailsTestDecl;
@@ -151,6 +152,8 @@ typedef RailsTemplateScope = {
 	viewHelpers:Map<String, RailsTemplateHelper>,
 	// The helpers whose bodies are being printed, as `Owner.method`.
 	activeHelpers:Array<String>,
+	// True inside an element whose text the browser does not decode, such as `<script>`.
+	?rawText:Bool,
 	?formBuilderName:String,
 	// Model of the enclosing typed `<form_with scope=...>`; null when untyped.
 	?formScopeModel:reflaxe.ruby.rails.RailsFormScopePolicy.RailsFormScopeModel
@@ -285,6 +288,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyValueTailLowering.reset();
 		RubyMemberNames.reset();
 		RubyNaming.resetMemo();
+		RubyStringLiteral.reset();
 		RubyRequireCollector.reset();
 		RubyOutputLayout.reset();
 		RubyNamespaceRoot.reset(buildContext.railsMode);
@@ -2379,7 +2383,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCall(callee, params):
 				compileFunctionValueCall(callee, params);
 			case TField(_, FEnum(enumRef, field)):
-				RubyCall(RubyReferenceLowering.constant(enumRubyConstantPath(enumRef.get())), RubyNaming.toMethodName(field.name), []);
+				RubyReferenceLowering.enumConstructor(enumRubyConstantPath(enumRef.get()), field);
 			case TField(_, _) if (reflaxe.ruby.rails.RailsModelRefValuePolicy.reject(expr)):
 				RubyNil;
 			case TField(_, FStatic(classRef, fieldRef)):
@@ -5499,7 +5503,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				return null;
 			}
 			reflaxe.ruby.rails.RailsTemplateEffects.check(node, {find: (owner, field) -> templateViewHelper(owner, field, scope), check: (_, _, _) -> true});
-			return RubyStringLiteral.withErbTagSafety(() -> lowerTemplateNode(reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(node), scope));
+			return RailsTemplateLiteralText.checked(RubyStringLiteral.withErbTagSafety(() ->
+				lowerTemplateNode(reflaxe.ruby.rails.RailsTemplateSinkPolicy.checked(node), scope)), field.field.pos);
 		}
 		Context.error('@:railsTemplateAst could not find static method "$methodName".', classType.pos);
 		return null;
@@ -5578,7 +5583,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							Context.error("HtmlNode.Text expects one argument.", node.pos);
 							"";
 						} else {
-							RubyStringLiteral.neutralizeErbInMarkupText(expectTemplateString(params[0], "HtmlNode.Text expects a string literal."));
+							RailsTemplateLiteralText.erb(expectTemplateString(params[0], "HtmlNode.Text expects a string literal."), scope.rawText == true);
 						}
 					case "ExprText":
 						if (params.length != 1) {
@@ -6323,6 +6328,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return out + ">";
 		}
 		out += ">";
+		if (RailsTemplateLiteralText.isRawTextElement(name)) {
+			scope = cloneTemplateScope(scope);
+			scope.rawText = true;
+		}
 		for (child in children) {
 			out += lowerTemplateNode(child, scope);
 		}
@@ -7503,6 +7512,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			localObjectFields: scope.localObjectFields,
 			viewHelpers: scope.viewHelpers,
 			activeHelpers: scope.activeHelpers,
+			rawText: scope.rawText,
 			formBuilderName: scope.formBuilderName,
 			formScopeModel: scope.formScopeModel
 		};
@@ -7683,6 +7693,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCall({expr: TField(_, FEnum(enumRef, ctor))}, _) | TField(_, FEnum(enumRef, ctor))
 				if (RailsTemplateExpressionLowering.rejectMarkup(enumRef, ctor, unwrapped.pos)):
 				primary("nil");
+			case TField(_, FEnum(_, ctor)) if (RubyReferenceLowering.isFunction(ctor)):
+				templateRubyCode(unwrapped, scope);
 			case TField(_, _) if (reflaxe.ruby.rails.RailsTemplateRefPolicy.rejectPrinted(unwrapped)):
 				primary("nil");
 			case TField(_, FStatic(_, fieldRef)):

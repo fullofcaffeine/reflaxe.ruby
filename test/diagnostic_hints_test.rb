@@ -127,6 +127,13 @@ class DiagnosticHintsTest < Minitest::Test
     assert_includes(hint, "The template reads `todoz`, which its locals type views.TodoSummaryLocals does not declare.")
   end
 
+  def test_unterminated_markup_literal
+    hint = only_hint("src_haxe/views/TodoView.hx:4: character 10 : Unterminated markup literal")
+
+    assert_match(/\Asrc_haxe\/views\/TodoView\.hx:4: Haxe did not find the end of the markup\./, hint)
+    ["`<partial ...></partial>`", "`<>...</>`", "`Template.of(View)`"].each { |fix| assert_includes(hint, fix) }
+  end
+
   def test_pretty_report_format
     hint = only_hint(<<~OUTPUT)
       \e[30;41m ERROR \e[0m src_haxe/views/TodoView.hx:4: characters 36-47
