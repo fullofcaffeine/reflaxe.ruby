@@ -1624,6 +1624,15 @@
       "snippet": "entry.statements.push(RubyRawStatement(\"require_relative \\\"\""
     },
     {
+      "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::handOverStatements::RubyRawStatement::4d031c471a::1",
+      "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
+      "function": "handOverStatements",
+      "token": "RubyRawStatement",
+      "occurrence": 1,
+      "category": "core-lowering-migration",
+      "snippet": "RubyRawStatement(\"unless caller_locations.any? { |frame| frame.absolute_path == File.expand_path(\\\"\""
+    },
+    {
       "id": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx::mainScriptStatements::RubyRawStatement::65deb9b78b::1",
       "file": "src/reflaxe/ruby/compiler/RubyStaticInitOrder.hx",
       "function": "mainScriptStatements",

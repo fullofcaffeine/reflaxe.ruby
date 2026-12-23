@@ -9,6 +9,7 @@ import haxe.macro.TypedExprTools;
 import reflaxe.ruby.RequireRegistry;
 import reflaxe.ruby.ast.RubyAST.RubyRequireKind;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
+import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsStdSupport;
 
@@ -53,6 +54,9 @@ private typedef InitNode = {
 
 	/** Superclass, interfaces, mixin modules, and the class a nested type reopens: all load first. **/
 	var hierarchy:Array<String>;
+
+	/** The entry of `hierarchy` that is there only because this type is nested in that class, or null. **/
+	var reopened:Null<String>;
 
 	/** Dependencies written in the initializer expressions themselves. **/
 	var direct:Array<Dependency>;
@@ -172,6 +176,9 @@ class RubyStaticInitOrder {
 	static var pending:Array<PendingPrelude> = [];
 	static var deferredConstants:Map<String, String> = [];
 
+	/** Classes whose file hands over to the loader in its first line (`findHandOvers`). **/
+	static var handOvers:Map<String, Bool> = [];
+
 	/** Rails mode: the output path of each emitted application class. **/
 	static var outputPaths:Map<String, String> = [];
 
@@ -194,9 +201,36 @@ class RubyStaticInitOrder {
 		summaries = [];
 		pending = [];
 		deferredConstants = [];
+		handOvers = [];
 		outputPaths = [];
 		autoloaded = [];
 		stdCalls = [];
+	}
+
+	/**
+		True when the body of class `owner` requires the file of `target`, a
+		private interface or class of the module of `owner`.
+
+		That file reopens `class Owner` without a superclass. Ruby raises
+		"superclass mismatch" when it loads before a class line that names a
+		superclass. Without a superclass the order does not matter, and the
+		require stays above the class line as in earlier output.
+	**/
+	public static function requiredInBody(owner:ClassType, target:BaseType, pureRuby:Bool):Bool {
+		return owner.superClass != null
+			&& isNestedIn(owner, target)
+			&& usesTypedRequires(owner, pureRuby)
+			&& namesSuperclass(owner.superClass.t.get());
+	}
+
+	/** True when the file of `target` reopens the class `owner` to hold the private type. **/
+	static function isNestedIn(owner:ClassType, target:BaseType):Bool {
+		return target.pack.join(".") == owner.pack.concat(["_" + owner.name]).join(".") && RubyNaming.holderOf(target.pack) == null;
+	}
+
+	/** False for an extern without a Ruby name: the class line of a subclass does not name it. **/
+	static function namesSuperclass(superclass:ClassType):Bool {
+		return !superclass.isExtern || RubyMemberNames.nativeNameOf(superclass.meta) != null;
 	}
 
 	/**
@@ -301,7 +335,8 @@ class RubyStaticInitOrder {
 			return false;
 		}
 		seen.push(node.key);
-		return node.hierarchy.indexOf(target) != -1
+		// A type that is only nested in `target` can load in the class body of `target`.
+		return (node.hierarchy.indexOf(target) != -1 && node.reopened != target)
 			|| Lambda.exists(node.hierarchy, key -> needsLoaded(known.get(key), target, known, seen));
 	}
 
@@ -368,7 +403,9 @@ class RubyStaticInitOrder {
 		superclass, so it cannot load before the class line; the loader loads it
 		after the class file, which is too late for an initializer. The class
 		body therefore requires it in its first lines. That covers an enum that
-		the initializers only reach through a function, too.
+		the initializers only reach through a function, too. A private interface
+		or mixin of a class with a superclass is required there as well
+		(`requiredInBody`).
 
 		`prelude` prints a registry as statements and `relativePath` gives the
 		`require_relative` value from one package to a type (package, target
@@ -378,27 +415,28 @@ class RubyStaticInitOrder {
 	**/
 	public static function finishPreludes(emittedPaths:Array<String>, prelude:RequireRegistry->Array<RubyStatement>,
 			relativePath:(Array<String>, Array<String>, String) -> String, ?rails:RailsRequireLayout):Void {
+		if (rails == null && pending.length > 0) {
+			findHandOvers(emittedPaths);
+		}
 		for (entry in pending) {
 			var node = entry.node;
 			if (rails != null) {
 				if (node != null) {
 					finishRailsRequires(entry, node, emittedPaths, rails);
 				}
-			} else if (node != null && !deferredConstants.exists(node.key)) {
+			} else if (node != null) {
+				var isInline = !deferredConstants.exists(node.key);
 				var ownPath = rubyPath(node.type.pack, node.type.name);
 				var isNested = (target:BaseType) -> ownerPath(rubyPath(target.pack, target.name), path -> emittedPaths.indexOf(path) != -1) == ownPath;
-				var nested = [
-					for (used in node.enums)
-						if (emittedPaths.indexOf(rubyPath(used.pack, used.name)) != -1
-							&& isNested(used)) RubyKernelCallLowering.requireInClassBody(node.type, relativePath(node.type.pack, used.pack, used.name))
-				];
-				if (nested.length > 0) {
-					nested.unshift(RubyComment("Required here, not above: that file reopens this class, so the class line must run first."));
-					for (offset in 0...nested.length) {
-						entry.body.insert(offset, nested[offset]);
-					}
+				var bodyTypes:Array<BaseType> = [for (parent in parentsInBody(node, true)) parent.type];
+				if (isInline) {
+					bodyTypes = bodyTypes.concat([for (used in node.enums) if (isNested(used)) used]);
 				}
-				for (dependency in node.direct) {
+				requireInBody(entry, node, [
+					for (used in bodyTypes)
+						if (emittedPaths.indexOf(rubyPath(used.pack, used.name)) != -1) relativePath(node.type.pack, used.pack, used.name)
+				]);
+				for (dependency in (isInline ? node.direct : [])) {
 					var target:Null<BaseType> = switch (dependency) {
 						case ClassUse(type) | Call(type, _, true): type;
 						case EnumUse(type): type;
@@ -414,12 +452,15 @@ class RubyStaticInitOrder {
 				}
 			}
 			var statements = prelude(entry.requires);
+			var handsOver = node != null && handOvers.exists(node.key);
+			if (handsOver) {
+				statements = handOverStatements(loaderFrom(node)).concat(statements);
+			}
 			for (offset in 0...statements.length) {
 				entry.statements.insert(entry.index + offset, statements[offset]);
 			}
-			if (node != null && deferredConstants.exists(node.key)) {
-				var depth = rubyPath(node.type.pack, node.type.name).split("/").length - 1;
-				var loader = [for (_ in 0...depth) "../"].join("") + LOADER_FILE.substr(0, LOADER_FILE.length - 3);
+			if (node != null && !handsOver && deferredConstants.exists(node.key)) {
+				var loader = loaderFrom(node);
 				entry.statements.push(RubyComment("Required on its own, this file loads " + LOADER_FILE + ", which calls " + DEFERRED_METHOD + "."));
 				entry.statements.push(RubyComment("If the loader loads this file, the loader is on the call stack and is not required again."));
 				entry.statements.push(RubyRawStatement("require_relative \""
@@ -432,6 +473,105 @@ class RubyStaticInitOrder {
 		pending = [];
 	}
 
+	/** The `require_relative` value of the loader in the file of `node`. **/
+	static function loaderFrom(node:InitNode):String {
+		var depth = rubyPath(node.type.pack, node.type.name).split("/").length - 1;
+		return [for (_ in 0...depth) "../"].join("") + LOADER_FILE.substr(0, LOADER_FILE.length - 3);
+	}
+
+	/** The interfaces and mixins that the class body of `node` requires (`requiredInBody`). **/
+	static function parentsInBody(node:InitNode, pureRuby:Bool):Array<InitNode> {
+		var known = plan(pureRuby);
+		return [
+			for (key in node.hierarchy)
+				if (requiredInBody(node.type, known.get(key).type, pureRuby)) known.get(key)
+		];
+	}
+
+	/** Writes the requires of nested files at the top of the class body. **/
+	static function requireInBody(entry:PendingPrelude, node:InitNode, paths:Array<String>):Void {
+		if (paths.length == 0) {
+			return;
+		}
+		var lines = [
+			RubyComment("Required here, not above: that file reopens this class, so the class line must run first.")
+		].concat([for (line in paths) RubyKernelCallLowering.requireInClassBody(node.type, line)]);
+		for (offset in 0...lines.length) {
+			entry.body.insert(offset, lines[offset]);
+		}
+	}
+
+	/**
+		Finds the classes whose file, required on its own, must hand over to the
+		loader before it does anything else.
+
+		The file of a deferred class ends with a require of the loader. When
+		`child.rb` starts the load and requires such a file above its class line,
+		the loader runs while `Child` does not exist yet. That is a fault when the
+		loader needs `Child`: its own deferred initializers, a file nested in it,
+		or a class that names it. The file then starts with
+		`handOverStatements`, and the loader loads it at the right position.
+	**/
+	static function findHandOvers(emittedPaths:Array<String>):Void {
+		if (!deferredConstants.keys().hasNext()) {
+			return;
+		}
+		var known = plan(true);
+		var needs:Map<String, Bool> = [];
+		// True when the lines above the class line load a deferred class.
+		function needsDeferred(node:InitNode):Bool {
+			var answer = needs.get(node.key);
+			if (answer != null) {
+				return answer;
+			}
+			needs.set(node.key, false);
+			var targets = node.type.interfaces.map(implemented -> implemented.t.get());
+			if (node.type.superClass != null) {
+				targets.push(node.type.superClass.t.get());
+			}
+			if (!deferredConstants.exists(node.key)) {
+				for (dependency in node.direct) {
+					switch (dependency) {
+						case ClassUse(type) | Call(type, _, true):
+							targets.push(type);
+						case _:
+					}
+				}
+			}
+			answer = Lambda.exists(targets, target -> {
+				var key = typeKey(target.pack, target.name);
+				key != node.key
+				&& known.exists(key)
+				&& (deferredConstants.exists(key) || needsDeferred(known.get(key)));
+			});
+			needs.set(node.key, answer);
+			return answer;
+		}
+		var isEmitted = (path:String) -> emittedPaths.indexOf(path) != -1;
+		for (node in known) {
+			var ownPath = rubyPath(node.type.pack, node.type.name);
+			if (isEmitted(ownPath)
+				&& needsDeferred(node)
+				&& (deferredConstants.exists(node.key)
+					|| Lambda.exists(emittedPaths, path -> ownerPath(path, isEmitted) == ownPath)
+					|| Lambda.exists(known, other -> other.hierarchy.contains(node.key) || other.reach.contains(node.key)))) {
+				handOvers.set(node.key, true);
+			}
+		}
+	}
+
+	static function handOverStatements(loader:String):Array<RubyStatement> {
+		return [
+			RubyComment("Required on its own, this file hands over to " + LOADER_FILE + ". A file that it needs has"),
+			RubyComment("deferred static initializers, and they run only when this class exists."),
+			RubyRawStatement("unless caller_locations.any? { |frame| frame.absolute_path == File.expand_path(\""
+				+ loader
+				+ ".rb\", __dir__) }\n  require_relative \""
+				+ loader
+				+ "\"\n  return\nend")
+		];
+	}
+
 	/**
 		Adds the requires of one Rails-mode application class.
 
@@ -442,7 +582,8 @@ class RubyStaticInitOrder {
 		class, a template) or is a std type, and gets no require. Neither does
 		a Rails-native artifact, which Zeitwerk autoloads. An enum that
 		is nested in the class itself is required inside the class body, as in
-		pure Ruby output.
+		pure Ruby output. So is a nested class that the initializers reach, and a
+		nested interface when the class line names a superclass (`requiredInBody`).
 	**/
 	static function finishRailsRequires(entry:PendingPrelude, node:InitNode, emittedPaths:Array<String>, rails:RailsRequireLayout):Void {
 		var ownPath = outputPaths.get(node.key);
@@ -453,14 +594,21 @@ class RubyStaticInitOrder {
 		if (node.type.superClass != null) {
 			parents.unshift(node.type.superClass.t.get());
 		}
-		var needed = [for (parent in parents) typeKey(parent.pack, parent.name)].concat(node.reach);
-		for (key in needed) {
+		var parentKeys = [for (parent in parents) typeKey(parent.pack, parent.name)];
+		var nested:Array<String> = [];
+		for (key in parentKeys.concat([for (parent in parentsInBody(node, false)) parent.key]).concat(node.reach)) {
 			var target = outputPaths.get(key);
-			if (target != null && key != node.key && !autoloaded.exists(key)) {
-				entry.requires.addRequireRelative(rails.relative(ownPath, target));
+			if (target == null || key == node.key || autoloaded.exists(key)) {
+				continue;
+			}
+			var line = rails.relative(ownPath, target);
+			var type = plan(false).get(key).type;
+			if (parentKeys.contains(key) ? !requiredInBody(node.type, type, false) : !isNestedIn(node.type, type)) {
+				entry.requires.addRequireRelative(line);
+			} else if (!nested.contains(line)) {
+				nested.push(line);
 			}
 		}
-		var nested:Array<RubyStatement> = [];
 		for (used in node.enums) {
 			var target = rails.enumPath(used.pack, used.name);
 			if (target == null || emittedPaths.indexOf(target) == -1) {
@@ -468,17 +616,12 @@ class RubyStaticInitOrder {
 			}
 			var line = rails.relative(ownPath, target);
 			if (ownerPath(target, path -> emittedPaths.indexOf(path) != -1) == ownPath) {
-				nested.push(RubyKernelCallLowering.requireInClassBody(node.type, line));
+				nested.push(line);
 			} else {
 				entry.requires.addRequireRelative(line);
 			}
 		}
-		if (nested.length > 0) {
-			nested.unshift(RubyComment("Required here, not above: that file reopens this class, so the class line must run first."));
-			for (offset in 0...nested.length) {
-				entry.body.insert(offset, nested[offset]);
-			}
-		}
+		requireInBody(entry, node, nested);
 	}
 
 	/**
@@ -540,6 +683,9 @@ class RubyStaticInitOrder {
 				"# A class file with deferred static initializers requires this loader when it is",
 				"# required on its own. Ruby is then still loading that file, and the loader must",
 				"# not require it again. `" + LOADING_LOCAL + "` holds the files that Ruby is requiring now.",
+			]).concat(handOvers.keys().hasNext() ? [
+				"# A file in that list that handed over at its first line has not run yet: `load` runs it."
+			] : []).concat([
 				LOADING_LOCAL + " = caller_locations.select { |frame| frame.label == \"<top (required)>\" }.map(&:absolute_path)"
 			]);
 		}
@@ -598,8 +744,11 @@ class RubyStaticInitOrder {
 				return;
 			}
 			loaded.set(node.key, true);
+			var inBody = parentsInBody(node, pureRuby);
 			for (key in node.hierarchy) {
-				load(known.get(key));
+				if (!inBody.contains(known.get(key))) {
+					load(known.get(key));
+				}
 			}
 			if (!deferredConstants.exists(node.key)) {
 				for (key in node.reach) {
@@ -608,12 +757,16 @@ class RubyStaticInitOrder {
 			}
 			var path = rubyPath(node.type.pack, node.type.name);
 			if (remaining.remove(path)) {
-				var constant = deferredConstants.get(node.key);
-				classLines.push(requireLine(path, quote)
-					+ (constant == null ? "" : " unless " + LOADING_LOCAL + ".include?(File.join(__dir__, " + quote(path) + "))"));
+				var isLoading = LOADING_LOCAL + ".include?(File.join(__dir__, " + quote(path) + "))";
+				classLines.push(handOvers.exists(node.key) ? isLoading + " ? load(File.join(__dir__, " + quote(path) + ")) : require_relative("
+					+ quote(path.substr(0, path.length - 3)) + ")" : requireLine(path, quote)
+					+ (deferredConstants.exists(node.key) ? " unless " + isLoading : ""));
 				for (child in nested.get(path) ?? []) {
 					classLines.push(requireLine(child, quote));
 				}
+			}
+			for (parent in inBody) {
+				load(parent);
 			}
 		}
 		for (node in initOrder) {
@@ -708,6 +861,7 @@ class RubyStaticInitOrder {
 							modulePack: modulePath,
 							hasInits: false,
 							hierarchy: [],
+							reopened: null,
 							direct: [],
 							reach: [],
 							enums: [],
@@ -727,14 +881,15 @@ class RubyStaticInitOrder {
 		for (node in ordered) {
 			analyze(node, built);
 			var owner = byPath.get(ownerPath(rubyPath(node.type.pack, node.type.name), path -> byPath.exists(path)) ?? "");
-			if (owner != null) {
+			if (owner != null && !node.hierarchy.contains(owner.key)) {
 				addKnown(node.hierarchy, owner.type, node, built);
+				node.reopened = owner.key;
 			}
 		}
 		// Haxe visits modules sorted by path and keeps the declaration order
 		// inside a module; the stable sort keeps the latter.
 		ArraySort.sort(ordered, compareModules);
-		markDeferred(pureRuby ? ordered : ordered.filter(node -> RailsStdSupport.isStdRubyType(node.type.pack, node.type.name)), built);
+		markDeferred(pureRuby ? ordered : ordered.filter(node -> RailsStdSupport.isStdRubyType(node.type.pack, node.type.name)), built, pureRuby);
 		initOrder = dependencyOrder(ordered, built);
 		return built;
 	}
@@ -897,9 +1052,10 @@ class RubyStaticInitOrder {
 		initializers reach a deferred class, whose static variables are still
 		unset while files load. Deferring a class removes its initializer
 		edges, and the hierarchy alone has no cycle, so the rest can load in
-		dependency order.
+		dependency order. A private interface that the class body requires
+		(`requiredInBody`) needs only the class line, so it closes no cycle.
 	**/
-	static function markDeferred(ordered:Array<InitNode>, known:Map<String, InitNode>):Void {
+	static function markDeferred(ordered:Array<InitNode>, known:Map<String, InitNode>, pureRuby:Bool):Void {
 		var index:Map<String, Int> = [];
 		var low:Map<String, Int> = [];
 		var onStack:Map<String, Bool> = [];
@@ -912,7 +1068,8 @@ class RubyStaticInitOrder {
 			counter++;
 			stack.push(node);
 			onStack.set(node.key, true);
-			for (key in node.hierarchy.concat(node.reach)) {
+			var inBody = parentsInBody(node, pureRuby).filter(parent -> !parent.hasInits);
+			for (key in node.hierarchy.filter(key -> !inBody.contains(known.get(key))).concat(node.reach)) {
 				if (!index.exists(key)) {
 					connect(known.get(key));
 					low.set(node.key, low.get(node.key) < low.get(key) ? low.get(node.key) : low.get(key));

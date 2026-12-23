@@ -423,6 +423,22 @@ class RubySpecialCalls {
 		}
 	}
 
+	/**
+		`__resources__()` in `haxe.Resource`: the files of `--resource`, each as
+		`[name, data]` with the data in Base64. It is read when the call is
+		printed, so a compile server never writes the files of an earlier build.
+		The names are sorted: the same build must give the same file.
+	**/
+	static function embeddedResources():RubyExpr {
+		var resources = haxe.macro.Context.getResources();
+		var names = [for (name in resources.keys()) name];
+		names.sort((left, right) -> left < right ? -1 : left > right ? 1 : 0);
+		return RubyArray([
+			for (name in names)
+				RubyArray([RubyString(name), RubyString(haxe.crypto.Base64.encode(resources.get(name)))])
+		]);
+	}
+
 	/** The rows, in the order of the old matcher chain. **/
 	function table(m:RubySpecialCallMatchers):Array<RubySpecialCallEntry> {
 		return [
@@ -431,6 +447,7 @@ class RubySpecialCalls {
 			call([Unindexed], m.rubyPatch),
 			call([Identifier("__is__")],
 				(_, params) -> host.hxrubyCall(RubyRuntimeHelper.IsOfType, [host.compileParam(params, 0), host.compileParam(params, 1)])),
+			call([Identifier("__resources__")], (_, _) -> embeddedResources()),
 			call(fields(ACTIVE_RECORD_RELATION_METHODS), m.activeRecordRelation),
 			call([StaticOwner("rails.active_record.ProjectionRuntime")], m.activeRecordProjection),
 			call([StaticOwner("rails.active_record.GroupRuntime")], m.activeRecordGroup),

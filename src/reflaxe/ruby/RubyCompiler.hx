@@ -252,6 +252,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RubyStageTimes.phase("reflaxe_setup");
 		reflaxe.ruby.compiler.RubyTypeSnapshots.reset();
 		RubyStaticInitOrder.reset(moduleTypes);
+		RubyModuleNesting.reset(moduleTypes, rubyClassConstantPath);
 		RailsRuntimeConstants.reset(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
 		RubyStructureFieldAccess.useTypes(moduleTypes);
@@ -746,7 +747,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		for (implemented in classType.interfaces) {
 			var interfaceType = implemented.t.get();
-			if (!interfaceType.isExtern) {
+			if (!interfaceType.isExtern && !RubyStaticInitOrder.requiredInBody(classType, interfaceType, !activeBuildContext.railsMode)) {
 				moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(classType.pack, interfaceType.pack, interfaceType.name));
 			}
 		}
@@ -966,7 +967,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (resolved != null || owner == null || path.indexOf(".") != -1 || owner.module == null || owner.module == "") {
 			return resolved;
 		}
-		return tryGetType(owner.module + "." + path);
+		return tryGetType(owner.module + "." + path) ?? RubyModuleNesting.privateClass(owner.module, path);
 	}
 
 	static function tryGetType(path:String):Null<haxe.macro.Type> {

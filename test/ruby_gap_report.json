@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "generatedFrom": "docs/stdlib-inventory.json",
   "summary": {
-    "total": 280,
-    "implemented": 280,
+    "total": 281,
+    "implemented": 281,
     "missing": 0,
     "planned": 0,
     "deferred": 0,
@@ -16,8 +16,8 @@
         "deferred": 0
       },
       "std/ruby/_std": {
-        "total": 26,
-        "implemented": 26,
+        "total": 27,
+        "implemented": 27,
         "missing": 0,
         "planned": 0,
         "deferred": 0

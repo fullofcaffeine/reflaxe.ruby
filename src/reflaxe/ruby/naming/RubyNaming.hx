@@ -215,6 +215,29 @@ class RubyNaming {
 		return value;
 	}
 
+	/**
+		Packages of private types that cannot be nested in their owner class,
+		each with the Haxe-side name of the module that holds them instead:
+		`pkg._Dog` with `DogPrivate`. Null, the usual case, when there are none.
+		`RubyModuleNesting.reset` finds them and gives the reason.
+	**/
+	static var holders:Null<Map<String, String>> = null;
+
+	public static function useHolders(found:Null<Map<String, String>>):Void {
+		holders = found;
+	}
+
+	/** The holder of the private types in `pack`, or null when they nest in the owner as usual. **/
+	public static inline function holderOf(pack:Array<String>):Null<String> {
+		return holders == null ? null : holders.get(pack.join("."));
+	}
+
+	/** `pack` with the holder as its last part, when it has one. **/
+	static function held(pack:Array<String>):Array<String> {
+		var holder = holderOf(pack);
+		return holder == null ? pack : pack.slice(0, pack.length - 1).concat([holder]);
+	}
+
 	public static function isKeyword(name:String):Bool {
 		return RESERVED_KEYWORDS.indexOf(name) != -1;
 	}
@@ -303,7 +326,7 @@ class RubyNaming {
 	}
 
 	public static function modulePath(pack:Array<String>):Array<String> {
-		return pack == null ? [] : [for (part in pack) toConstantName(part)];
+		return pack == null ? [] : [for (part in held(pack)) toConstantName(part)];
 	}
 
 	public static function fileStem(pack:Array<String>, typeName:String):String {
@@ -320,7 +343,7 @@ class RubyNaming {
 		if (pack == null || pack.length == 0) {
 			return null;
 		}
-		return [for (part in pack) lowerIdent(part, "pkg")].join("/");
+		return [for (part in held(pack)) lowerIdent(part, "pkg")].join("/");
 	}
 
 	public static function escapeKeyword(name:String):String {

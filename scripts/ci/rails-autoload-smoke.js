@@ -13,6 +13,8 @@
 //      through a Zeitwerk loader, each one first in its own process.
 //   5. Negative fixture: a static initializer in a load cycle must fail the
 //      compile (test/fixtures/rails_autoload/invalid_static_cycle).
+//   6. Private types of a module (test/differential/private_type_loading), which
+//      reopen their class or are in a module beside it: run.rb and Zeitwerk.
 
 const { existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -21,6 +23,7 @@ const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = re
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "rails_autoload");
 const invalidOutputDir = join(root, "test", ".generated", "rails_autoload_invalid_out");
+const privateOutputDir = join(root, "test", ".generated", "rails_autoload_private_types");
 const generatedRoot = join(outputDir, "app", "lib", "railshx", "generated");
 
 function run(command, args, options = {}) {
@@ -39,6 +42,7 @@ function run(command, args, options = {}) {
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
+rmSync(privateOutputDir, { force: true, recursive: true });
 
 if (!compileWithFirstAvailableReflaxe(outputDir, join(root, "examples", "rails_autoload"))) {
   console.error("Unable to compile rails_autoload through Reflaxe.");
@@ -118,7 +122,34 @@ if (actual !== expected) {
   process.exit(1);
 }
 
-verifyWithZeitwerk();
+verifyWithZeitwerk(outputDir, ["Admin::TodoDefaults", "Admin::TodoItem", "Rules::TitleRules", "Rules::Words", "Main"]);
+
+const privateFixture = join(root, "test", "differential", "private_type_loading");
+if (!compileWithFirstAvailableReflaxe(privateOutputDir, privateFixture)) {
+  console.error("Unable to compile private_type_loading in Rails mode.");
+  process.exit(1);
+}
+const privateOracle = run("haxe", ["-cp", privateFixture, "-main", "Main", "--interp"]).stdout;
+const privateActual = run("ruby", [join(privateOutputDir, "run.rb")]).stdout;
+if (privateActual !== privateOracle) {
+  console.error("private_type_loading: Rails output and the Haxe interpreter print different text.");
+  console.error(`expected: ${JSON.stringify(privateOracle)}`);
+  console.error(`actual:   ${JSON.stringify(privateActual)}`);
+  process.exit(1);
+}
+verifyWithZeitwerk(privateOutputDir, [
+  "Main",
+  "Cat",
+  "Taken",
+  "Zoo::Dog",
+  "Zoo::DogPrivate::Animal",
+  "Zoo::DogPrivate::Puppy",
+  "Zoo::Kennel",
+  "Zoo::Kennel::Counted",
+  "Station",
+  "Station::Train",
+  "Station::Mode",
+]);
 
 const negative = compileWithFirstAvailableReflaxe(
   invalidOutputDir,
@@ -142,7 +173,8 @@ console.log("[rails-autoload] OK");
 
 // Zeitwerk is what loads this tree in a Rails application. Each constant is
 // touched first in a fresh process, so every load order is covered.
-function verifyWithZeitwerk() {
+function verifyWithZeitwerk(outputDir, names) {
+  const generatedRoot = join(outputDir, "app", "lib", "railshx", "generated");
   const probe = [
     'require "zeitwerk"',
     "root, runtime, name = ARGV",
@@ -158,7 +190,7 @@ function verifyWithZeitwerk() {
     return;
   }
   const runtime = join(outputDir, "app", "lib", "railshx", "runtime", "hxruby", "core.rb");
-  for (const name of ["Admin::TodoDefaults", "Admin::TodoItem", "Rules::TitleRules", "Rules::Words", "Main"]) {
+  for (const name of names) {
     const result = run("ruby", ["-e", probe, generatedRoot, runtime, name], { allowFailure: true });
     if (result.status !== 0) {
       process.stdout.write(result.stdout);
