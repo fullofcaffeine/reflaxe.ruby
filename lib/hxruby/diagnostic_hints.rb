@@ -126,7 +126,9 @@ module HXRuby
       when "locals"
         ["render-local-undeclared", "The render passes `#{name}`, which the template's locals type does not declare. " \
           "Remove it, or add the field to the locals type of the view class."]
-      when "attrs"
+      # A generated model method such as `Todo.where` names its argument `attrs`;
+      # the methods of a relation such as `user.todos.where` name it `criteria`.
+      when "attrs", "criteria"
         return nil unless same_position_block(lines, index).any? { |other| ACTIVE_RECORD.match?(other) }
 
         ["model-attribute-unknown", "`#{name}` is not a model column. Use the camelCase name of a field that the model declares."]
