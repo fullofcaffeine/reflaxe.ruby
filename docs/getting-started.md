@@ -59,7 +59,7 @@ the generated file and then tells you that the program did not run.
 
 Then break it. In `examples/hello_world/Main.hx`, change `puts` to `putz` and
 run `npm run hello` again. The compile stops with
-`Main.hx:18: characters 3-7 : Unknown identifier : putz`, and no Ruby runs.
+`Main.hx:19: characters 3-7 : Unknown identifier : putz`<!-- error: puts-typo -->, and no Ruby runs.
 
 For a Rails controller, run `npm run hello:rails`. It compiles the server
 source of the todo application and prints the generated

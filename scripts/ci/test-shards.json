@@ -225,6 +225,12 @@
       "reason": "Static check of the diagnostic code table."
     },
     {
+      "script": "test:docs-diagnostics",
+      "sensitivity": "insensitive",
+      "shard": "compile-contracts",
+      "reason": "Compares compiler output with the messages in the docs. No Ruby runs."
+    },
+    {
       "script": "test:check-json-diagnostics",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",

@@ -543,6 +543,7 @@ The first two cases are reported at the Haxe migration class. The message
 gives the recorded digest, the new digest, and the first line that would
 change:
 
+<!-- error: transferred-migration-changed -->
 ```text
 [RHX2025] RailsHx refuses to change transferred migration db/migrate/20260824000000_add_status_to_widgets.rb. .railshx/manifest.json records its Ruby with sha256 f144…3482, and databases may already have run that migration. This compile generates Ruby with sha256 eef1…c0dd. First difference, line 4: the file has `add_column :widgets, :status, :string, default: "pending", null: false`, this compile writes `add_column :widgets, :status, :string, default: "queued", null: false`. ...
 ```

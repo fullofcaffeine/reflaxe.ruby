@@ -44,7 +44,7 @@ dependency, not a second production runtime.
 
 ## See It: One Mistake, Four Views
 
-**1. Plain Rails** (general Rails behaviour, not a test in this repository). The permit list has a typo:
+**1. Plain Rails** (`npm run test:plain-rails-claims` checks this behaviour). The permit list has a typo:
 
 ```ruby
 attrs = params.require(:todo).permit(:titel, :notes)
@@ -54,14 +54,16 @@ Todo.create(attrs) # Rails filters out the real :title key. Nothing fails on thi
 **2. RailsHx source**, from [`TodosController.hx`](examples/todoapp_rails/src/controllers/TodosController.hx),
 with the same typo. The permit list uses field references that the `Todo` model generates:
 
+<!-- error: permit-field-typo -->
 ```haxe
 var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.titel, Todo.f.notes]);
 ```
 
 **3. The compile error.** The compiler prints every `Todo` field; the list is shortened to `…` here:
 
+<!-- error: permit-field-typo -->
 ```text
-examples/todoapp_rails/src/controllers/TodosController.hx:72: characters 84-89 : { userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel
+examples/todoapp_rails/src/controllers/TodosController.hx:69: characters 84-89 : { userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel
 ```
 
 **4. The emitted Ruby**, after the fix ([snapshot](test/snapshots/m1/todoapp_rails/app/controllers/todos_controller.rb)):
@@ -194,7 +196,7 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
   and `4.0`; Rails `8.1` (CI locks `8.1.4.1`). CI runs on Ubuntu 24.04 x86_64 with SQLite.
 
 **Not yet:** Haxe positions in server backtraces (`haxe_ruby-5ef1.5`); stable codes for every diagnostic
-(`haxe_ruby-z3lb.10`; `hxruby:check FORMAT=json` has a first set); macOS in CI (`haxe_ruby-99t1.15`);
+(there is a first set, with [checked examples](docs/diagnostic-examples.md)); macOS in CI (`haxe_ruby-99t1.15`);
 PostgreSQL and MySQL at run time (`haxe_ruby-99t1.25`). Windows is unverified, and no bead tracks it.
 
 **Costs:** a build step (6 to 10 s for a direct compile of the reference app in one local sample); a second language;

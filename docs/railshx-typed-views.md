@@ -65,6 +65,7 @@ Ruby-owned code and helpers can consume the output as ordinary Rails artifacts.
 `CardLocals` from the method that `@:railsTemplateAst("render")` names, so the
 caller does not write the type:
 
+<!-- compile: action -->
 ```haxe
 // Checked against CardLocals. No ascription is necessary.
 TurboStreams.replace(target, Template.of(CardView), {eyebrow: "New", title: "Saved"});
@@ -85,6 +86,7 @@ An ascription such as `(Template.of(CardView) : Template<CardLocals>)` still
 compiles and emits the same Ruby, but it is redundant. An ascription that does
 not match the view is a compile error at the `Template.of` call:
 
+<!-- error: ascription-mismatch -->
 ```text
 Template.of(CardView) is Template<views.CardLocals>, not Template<views.RowLocals>.
 The locals type comes from CardView's @:railsTemplateAst method. Remove the
@@ -95,13 +97,14 @@ Haxe cannot read an ascription in a self-closing outer tag. The Haxe lexer finds
 the end of markup before RailsHx sees it, and after the `<` of
 `Template<CardLocals>` it does not accept a last `/>`:
 
+<!-- compile: view -->
 ```haxe
 // Error: "Unterminated markup literal".
-return <partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${card} />;
+return <partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${{eyebrow: "New", title: "Saved"}} />;
 
 // Write a closing tag, or put the tag in a fragment.
-return <partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${card}></partial>;
-return <><partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${card} /></>;
+return <partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${{eyebrow: "New", title: "Saved"}}></partial>;
+return <><partial template=${(Template.existing("legacy/card") : Template<CardLocals>)} locals=${{eyebrow: "New", title: "Saved"}} /></>;
 ```
 
 The same is true for each other `<` in an attribute of that tag. The `hxruby`
@@ -134,6 +137,7 @@ An object literal is different. It is a Ruby Hash with String keys
 the render call and the view reads a field of it on every render, the call is
 compile error `RHX2034`:
 
+<!-- compile: action -->
 ```haxe
 // RHX2034: in Rails, user.name raises NoMethodError.
 ViewMacro.renderTemplate(this, Template.of(BadgeView), {user: {name: "Ada"}});
@@ -162,6 +166,7 @@ A view shows data. An expression that changes a value makes the page depend on
 the order in which the view reads it, so the compiler reports `++`, `--`, and
 each assignment in a view or in a view-local helper as `RHX2037`:
 
+<!-- compile: markup -->
 ```haxe
 // RHX2037: the second read shows another number.
 <p>${locals.count++} of ${locals.count}</p>
@@ -203,6 +208,7 @@ render time.
 When the scope is a typed model key, HHX checks each field tag against the
 model of that key:
 
+<!-- error: form-text-area-other-model -->
 ```haxe
 return <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>
 	<text_field name=${Todo.f.title} />
@@ -212,6 +218,7 @@ return <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>
 
 The `<text_field>` compiles. The `<text_area>` stops the compile:
 
+<!-- error: form-text-area-other-model -->
 ```text
 Rails form field refs must belong to the same model as the typed <form_with>
 scope: "email" is a models.User field ref, but the form is scoped to
@@ -239,6 +246,7 @@ checked too. A nested `<form_with>` uses its own scope.
 Add `model=${record}` to bind the form to a record, as in Rails `form_with
 model: @todo`:
 
+<!-- compile: view -->
 ```haxe
 return <form_with model=${locals.todo} url=${Routes.todosPath()} scope=${Todo.railsParamKey} local>
 	<text_field name=${Todo.f.title} />
@@ -258,7 +266,7 @@ so its `<field_errors>` tags print nothing.
 
 `url` and `scope` stay required and explicit. The record and the scope must
 name the same model: a `User` record with `scope=${Todo.railsParamKey}` is a
-Haxe type error (`models.Todo should be models.User`). The field rule above
+Haxe type error (`models.Todo should be models.User`<!-- error: form-model-mismatch -->). The field rule above
 applies to a record-bound form too. `H.formWithModel(...)` builds the same
 node.
 
@@ -330,6 +338,7 @@ Rails HTML-escapes `<%= value %>`. That protects element text and ordinary
 attribute values. It does not protect a value that the browser reads as script
 or as a URL, so HHX fails closed there:
 
+<!-- compile: markup -->
 ```haxe
 // Rejected: each of these puts a String where the browser runs script.
 <script>window.name = "${locals.name}";</script>
@@ -368,6 +377,7 @@ The source of a view must also fix the host of a URL. The compiler reads a
 concatenation from left to right, and the text before the first `String` value
 must end the host:
 
+<!-- compile: markup -->
 ```haxe
 // Rejected: "/evil.example" makes the URL "//evil.example", another host.
 <a href=${"/" + locals.next}>Next</a>
@@ -403,6 +413,7 @@ stylesheet, `<base>`, or a Turbo element that URL can change your page, so the
 compiler rejects it. A frame or an embedded document cannot change your page, so
 the compiler gives the warning `RHX2041`:
 
+<!-- compile: markup -->
 ```haxe
 // Rejected: a user could select the stylesheet.
 <link rel="stylesheet" href=${SafeUrl.checked(locals.themeUrl)} />
@@ -427,6 +438,7 @@ A plain `String` there is the warning `RHX2041`.
 The same rule covers a `style` attribute, `srcdoc`, `srcset`, and the sources
 of script and asset helpers:
 
+<!-- compile: markup -->
 ```haxe
 // Rejected.
 <p style=${"color: " + locals.accent}>Note</p>

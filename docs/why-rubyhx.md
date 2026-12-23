@@ -122,9 +122,10 @@ real source from [`examples/todoapp_rails`](../examples/todoapp_rails) and
 from the committed snapshots under `test/snapshots/m1/`, which
 `npm run test:snapshots` compares on every change.
 
-The "plain Rails" lines show the usual hand-written form. Statements about how
-plain Rails fails are general Rails knowledge. They are not tests in this
-repository.
+The "plain Rails" lines show the usual hand-written form.
+`npm run test:plain-rails-claims` checks how plain Rails fails, with the
+verified Rails version. It does not check what a browser does, a foreign key
+to a later table, or the params of a request test. Those are general knowledge.
 
 ### One schema fact, used everywhere
 
@@ -364,10 +365,11 @@ application. Hand-written Ruby tests stay valid; both kinds run under
 
 ### Rails runtime error → RailsHx compile error
 
-Every message in the right-hand column is real compiler output from Haxe
-`4.3.7` at the commit that added this section. Long type names are shortened
-with `…`; nothing else is changed. The "Source" column says where the failing
-input comes from:
+Every message in the right-hand column is real compiler output.
+`npm run test:docs-diagnostics` makes each mistake, compiles it, and fails when
+the message in this table is no longer what the compiler prints. Long type
+names are shortened with `…`; nothing else is changed. The "Source" column says
+where the failing input comes from:
 
 - **Edit** means the named todoapp file with only the described edit, compiled
   with the command below.
@@ -382,30 +384,30 @@ haxe -D ruby_output=out/probe -D reflaxe_runtime -D reflaxe_ruby_rails \
   --macro "reflaxe.ruby.CompilerInit.Start()" -main Main
 ```
 
-| Mistake | Plain Rails (general knowledge) | RailsHx compile error | Source |
+| Mistake | Plain Rails | RailsHx compile error | Source |
 | --- | --- | --- | --- |
-| Column typo in `where` | `ActiveRecord::StatementInvalid` when the query runs | `{ userId : Null<Int>, isCompletd : Bool } has extra field isCompletd` | Edit: `isCompleted` → `isCompletd` in `TodosController.index` |
-| Wrong value type in `where` | Rails casts the value; no error | `String should be Null<Bool>` | Edit: `isCompleted: "yes"` |
-| `order` by a field of another model | `StatementInvalid` when the query runs | `models.User should be models.Todo` … `want: rails.active_record.Order<models.Todo>` | Edit: `.order(User.f.name.asc())` on a `Todo` relation |
-| Permit a field of another model | The key is filtered out; no error | `ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.` | Edit: `[Todo.f.title, User.f.name]`. Gate: `test:todoapp-rails` |
-| Unknown field in a form tag | An error at render time, or a wrong param name | `{ userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel` | Edit: `<search_field name=${Todo.f.titel}>` in `TodoFormView` |
-| Typo in a template local | `NameError` when the template renders | `views.TodoFormLocals has no field currentUserNam (Suggestion: currentUserName)` | Edit: `${locals.currentUserNam}` in `TodoFormView` |
-| Wrong closing tag | ERB renders it; the browser repairs the HTML | `Mismatched closing tag: expected </p> but found </div>` | Edit: `</p>` → `</div>` in `TodoFormView` |
-| Partial called without a required local | `NameError` when the partial renders | `Object requires field todos` | Edit: `locals=${{items: locals.todos}}` in `TodoIndexView` |
-| Render without a required local | `NameError` when the template renders | `ViewMacro.renderTemplate locals do not match the Template<TLocals> contract.` | Edit: remove `todoCount` in `TodosController.index`. Gate: `test:todoapp-rails` |
-| Route to a missing action | `AbstractController::ActionNotFound` at request time | `to references missing controller action "completeAll".` | Edit in `AppRoutes`. Gate: `test:routes-dsl` |
-| `only:` names a missing action | The route exists; the request fails | `resources only references missing controller action "destroy".` | Edit: `only: [index, destroy]` in `AppRoutes` |
-| Missing route helper | `NoMethodError` or `NameError` when the line runs | `Class<routes.Routes> has no field missingPath` | Edit: `Routes.missingPath()`. Gate: `test:todoapp-rails` |
-| Route helper without its `id` | `ActionController::UrlGenerationError` | `Not enough arguments, expected id:rails.routing.RouteParam` | Edit: `Routes.completeTodoPath()` |
-| `before_action` names a missing method | `NoMethodError` at request time | `before_action references missing controller method "loadTodoo".` | Edit: `beforeAction(loadTodoo, {})` |
-| Typo in a status name | An error when the action renders | `Abstract<rails.action_controller.Status> has no field notFund (Suggestion: notFound)` | Edit: `Status.notFund` |
-| Index on a missing column | `db:migrate` fails | `@:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.` | Edit in `UpdateTodos`. Gate: `test:todoapp-rails` |
-| Foreign key to a table created later | `db:migrate` fails on a database that enforces the key | `@:railsMigration foreign key target table "users" is created by migrations.BadCreateUsersLater at 20260101000008, after migrations.BadCreateTodosFirst at 20260101000007. Move the foreign key to a later migration or adjust timestamps.` | Gate: `test:todoapp-rails` (`expectMigrationForeignKeyOrderFailure`) |
-| Wrong job argument type | No check; the job fails or misbehaves in the worker | `String should be Int` … `For function argument 'userId'` | Gate: `test:active-job` (same shape) |
-| Unknown field in request-test params | The test posts a key that the app ignores | `RequestParams.model field "missing" is not a @:railsColumn field on Todo.` | Edit in `TodosHaxeRequestTest`. Gate: `test:todoapp-rails` |
-| Turbo Stream target id not in the view | The browser ignores the stream action | `@:railsDomTargets could not find static id="missing-room-rows" in this HHX view.` | Fixture: `test/hotwire_contract/invalid/hhx_missing`. Gate: `test:hotwire-contract` |
-| Reference to a missing Rails-owned ERB file | `ActionView::MissingTemplate` at render time | `StreamTarget.existing could not find Rails ERB template "rooms/missing" under app/views or rails/app/views.` | Fixture: `test/hotwire_contract/invalid/erb_missing`. Gate: `test:hotwire-contract` |
-| `switch` that omits an enum case | `case/in` raises `NoMatchingPatternError` at run time | `Unmatched patterns: Refunded` | A three-case Haxe enum with a two-case `switch` (plain Haxe typing) |
+| Column typo in `where` | `ActiveRecord::StatementInvalid` when the query runs | `{ isCompletd : Bool } has extra field isCompletd`<!-- error: where-column-typo --> | Edit: `isCompleted` → `isCompletd` in `TodosController.index` |
+| Wrong value type in `where` | Rails casts the value; no error | `String should be Null<Bool>`<!-- error: where-value-type --> | Edit: `isCompleted: "yes"` |
+| `order` by a field of another model | `StatementInvalid` when the query runs | `models.User should be models.Todo`<!-- error: order-other-model --> … `want: rails.active_record.Order<models.Todo>` | Edit: `.order(User.f.name.asc())` on a `Todo` relation |
+| Permit a field of another model | The key is filtered out; no error | `ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.`<!-- error: permit-other-model --> | Edit: `[Todo.f.title, User.f.name]`. Gate: `test:todoapp-rails` |
+| Unknown field in a form tag | `form_with` posts a wrong param name; no error | `{ userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel`<!-- error: form-field-typo --> | Edit: `<search_field name=${Todo.f.titel}>` in `TodoFormView` |
+| Typo in a template local | `NameError` when the template renders | `views.TodoFormLocals has no field currentUserNam (Suggestion: currentUserName)`<!-- error: template-local-typo --> | Edit: `${locals.currentUserNam}` in `TodoFormView` |
+| Wrong closing tag | ERB renders it; the browser repairs the HTML | `Mismatched closing tag: expected </p> but found </div>`<!-- error: closing-tag --> | Edit: `</p>` → `</div>` in `TodoFormView` |
+| Partial called without a required local | `NameError` when the partial renders | `Object requires field todos`<!-- error: partial-local-missing --> | Edit: `locals=${{items: locals.todos}}` in `TodoIndexView` |
+| Render without a required local | `NameError` when the template renders | `ViewMacro.renderTemplate locals do not match the Template<TLocals> contract.`<!-- error: render-local-missing --> | Edit: remove `todoCount` in `TodosController.index`. Gate: `test:todoapp-rails` |
+| Route to a missing action | `AbstractController::ActionNotFound` at request time | `to references missing controller action "completeAll".`<!-- error: route-action-missing --> | Edit in `AppRoutes`. Gate: `test:routes-dsl` |
+| `only:` names a missing action | The route exists; the request fails | `resources only references missing controller action "destroy".`<!-- error: resources-only-missing --> | Edit: `only: [index, destroy]` in `AppRoutes` |
+| Missing route helper | `NoMethodError` or `NameError` when the line runs | `Class<routes.Routes> has no field missingPath`<!-- error: route-helper-missing --> | Edit: `Routes.missingPath()`. Gate: `test:todoapp-rails` |
+| Route helper without its `id` | `ActionController::UrlGenerationError` | `Not enough arguments, expected id:rails.routing.RouteParam`<!-- error: route-helper-id --> | Edit: `Routes.completeTodoPath()` |
+| `before_action` names a missing method | `NoMethodError` at request time | `before_action references missing controller method "loadTodoo".`<!-- error: before-action-missing --> | Edit: `beforeAction(loadTodoo, {})` |
+| Typo in a status name | An error when the action renders | `Abstract<rails.action_controller.Status> has no field notFund (Suggestion: notFound)`<!-- error: status-typo --> | Edit: `Status.notFund` |
+| Index on a missing column | `db:migrate` fails | `@:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.`<!-- error: index-column-missing --> | Edit in `UpdateTodos`. Gate: `test:todoapp-rails` |
+| Foreign key to a table created later | `db:migrate` fails on a database that enforces the key | `@:railsMigration foreign key target table "users" is created by migrations.BadCreateUsersLater at 20260101000008, after migrations.BadCreateTodosFirst at 20260101000007. Move the foreign key to a later migration or adjust timestamps.`<!-- error: foreign-key-order --> | Gate: `test:todoapp-rails` (`expectMigrationForeignKeyOrderFailure`) |
+| Wrong job argument type | No check; the job fails or misbehaves in the worker | `String should be Int`<!-- error: job-argument-type --> … `For function argument 'userId'` | Gate: `test:active-job` (same shape) |
+| Unknown field in request-test params | The test posts a key that the app ignores | `RequestParams.model field "missing" is not a @:railsColumn field on Todo.`<!-- error: request-params-field --> | Edit in `TodosHaxeRequestTest`. Gate: `test:todoapp-rails` |
+| Turbo Stream target id not in the view | The browser ignores the stream action | `@:railsDomTargets could not find static id="missing-room-rows" in this HHX view.`<!-- error: stream-target-not-in-view --> | Fixture: `test/hotwire_contract/invalid/hhx_missing`. Gate: `test:hotwire-contract` |
+| Reference to a missing Rails-owned ERB file | `ActionView::MissingTemplate` at render time | `StreamTarget.existing could not find Rails ERB template "rooms/missing" under app/views or rails/app/views.`<!-- error: stream-erb-missing --> | Fixture: `test/hotwire_contract/invalid/erb_missing`. Gate: `test:hotwire-contract` |
+| `switch` that omits an enum case | `case/in` raises `NoMatchingPatternError` at run time | `Unmatched patterns: Refunded`<!-- error: order-state-missing --> | A three-case Haxe enum with a two-case `switch` (plain Haxe typing) |
 
 Limits of this table:
 
@@ -503,6 +505,7 @@ One declaration, three consumers
 ([`shared/ChatRoomHooks.hx`](../examples/todoapp_rails/src/shared/ChatRoomHooks.hx),
 trimmed):
 
+<!-- source: examples/todoapp_rails/src/shared/ChatRoomHooks.hx -->
 ```haxe
 @:hotwireHooks
 class ChatRoomHooks {
@@ -512,6 +515,7 @@ class ChatRoomHooks {
 }
 ```
 
+<!-- source: examples/todoapp_rails/src/views/ChatPanelView.hx examples/todoapp_rails/src/controllers/ChatMessagesController.hx examples/todoapp_rails/src/e2e_haxe/TodoappBrowserSpec.hx -->
 ```haxe
 // views/ChatPanelView.hx (HHX, compiled to ERB)
 <turbo_stream_from stream=${ChatRoomContract.streamName()} />
@@ -549,6 +553,7 @@ page.locator("turbo-cable-stream-source[connected]")
 
 Two of those compile errors, as printed:
 
+<!-- error: hook-kind hook-typo -->
 ```text
 shared.DomId should be shared.CssClass
 Class<shared.TodoHooks> has no field nopeClass (Suggestion: formClass)
@@ -674,6 +679,7 @@ the code compiles, with the file and the character range.
   an unknown column in a migration, or a statement that the template compiler
   would drop stops the build. These are real messages from the compiler:
 
+  <!-- error: index-column-missing foreign-key-order stream-erb-missing stream-target-not-in-view view-statement route-action-missing job-argument-type -->
   ```text
   @:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.
   @:railsMigration foreign key target table "users" is created by migrations.BadCreateUsersLater at 20260101000008, after migrations.BadCreateTodosFirst at 20260101000007. Move the foreign key to a later migration or adjust timestamps.
@@ -715,8 +721,8 @@ plain Rails app.
   in Haxe, and give the agent the rules in
   [Agent Workflow](agent-workflow.md).
 - `hxruby:check FORMAT=json` gives diagnostics as data, but only a first set
-  has a stable code. See [Diagnostic Codes](diagnostic-codes.md); the full
-  catalogue is `haxe_ruby-z3lb.10`.
+  has a stable code. See [Diagnostic Codes](diagnostic-codes.md) and
+  [Diagnostic Examples](diagnostic-examples.md).
 - Some failures are plain Haxe type errors. The `hxruby:*` Rake tasks add a
   Rails hint after the known ones, also in `hxruby:watch` and `hxruby:dev`.
   An error with an unknown shape gets no hint.

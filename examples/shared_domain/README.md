@@ -21,14 +21,14 @@ that does not handle it fails to compile, on both targets. Without the shared
 type, the server and the browser can each forget the new error and still run.
 Try it: delete the `case PriorityOutOfRange(...)` branch of `encodeError` in
 `domain/TodoDraftContract.hx`. The compile fails with
-`Unmatched patterns: PriorityOutOfRange`.
+`Unmatched patterns: PriorityOutOfRange`<!-- error: shared-encode-case -->.
 
 The committed negative fixture
 [`negative/UnhandledErrorKind.hx`](negative/UnhandledErrorKind.hx) makes the
 same mistake in a message table that was written before `PriorityOutOfRange`
 existed. `npm run test:full-stack-shared-behavior` compiles it through the
 Ruby compiler and through the JavaScript target, and fails unless both
-compiles fail with `Unmatched patterns: PriorityOutOfRange` at that file.
+compiles fail with `Unmatched patterns: PriorityOutOfRange`<!-- error: shared-error-case --> at that file.
 
 `domain/TodoDraftContract.hx` demonstrates the useful shared middle of a
 full-stack application. Rails params, persistence, transactions, and localized

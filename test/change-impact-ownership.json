@@ -110,6 +110,18 @@
       "artifacts": ["test/example-contracts.json", "test/.generated/examples"]
     },
     {
+      "id": "docs-diagnostics",
+      "localCommand": "npm run test:docs-diagnostics",
+      "localScripts": ["test:docs-diagnostics"],
+      "remoteOwner": "Ruby full suite",
+      "ring": "R3",
+      "surfaces": ["examples-downstream"],
+      "axes": ["quoted-diagnostics", "doc-snippets"],
+      "profiles": ["ruby_first"],
+      "timeoutSeconds": 300,
+      "artifacts": ["docs/diagnostic-examples.md"]
+    },
+    {
       "id": "rails-runtime",
       "localCommand": "npm run test:rails-runtime",
       "localScripts": ["test:rails-runtime"],
@@ -248,6 +260,23 @@
       "select": ["rails-generators"]
     },
     {
+      "id": "docs-diagnostics-owned",
+      "owners": ["quoted-compiler-messages"],
+      "surfaces": ["examples-downstream"],
+      "reason": "The change touches the mistakes that the docs quote with their compiler messages, or the check that compiles them.",
+      "exact": ["scripts/ci/docs-diagnostics-check.js", "scripts/ci/lib/docs-claims.js"],
+      "prefixes": ["test/docs_diagnostics/"],
+      "select": ["docs-diagnostics"]
+    },
+    {
+      "id": "plain-rails-claims-owned",
+      "owners": ["plain-rails-failure-claims"],
+      "surfaces": ["examples-downstream"],
+      "reason": "The change touches the proof of what the docs say that plain Rails does with a mistake.",
+      "exact": ["test/plain_rails_claims_test.rb", "scripts/ci/plain-rails-claims-smoke.js"],
+      "select": ["rails-runtime"]
+    },
+    {
       "id": "differential-owned",
       "owners": ["interp-vs-ruby-differential"],
       "surfaces": ["compiler-conformance", "ruby-runtime-stdlib"],
@@ -270,7 +299,7 @@
       "surfaces": ["ruby-native-gem-package", "examples-downstream"],
       "reason": "The change touches RailsHx compiler, facade, generator, or application behavior.",
       "prefixes": ["src/reflaxe/ruby/rails/", "std/rails/", "std/devisehx/", "lib/generators/", "lib/hxruby/generators/", "scripts/rails/", "scripts/ci/todoapp-watch-targets", "examples/todoapp_rails/"],
-      "select": ["examples", "rails-generators", "rails-runtime"]
+      "select": ["examples", "rails-generators", "rails-runtime", "docs-diagnostics"]
     },
     {
       "id": "examples-owned",
@@ -278,7 +307,7 @@
       "surfaces": ["examples-downstream"],
       "reason": "The change touches an executable example or its declared evidence.",
       "prefixes": ["examples/", "test/example-contracts.json"],
-      "select": ["examples"]
+      "select": ["examples", "docs-diagnostics"]
     },
     {
       "id": "package-release-risk",
@@ -310,9 +339,9 @@
       "id": "documentation-release-prose",
       "owners": ["documentation-and-release-prose"],
       "surfaces": [],
-      "reason": "Ordinary documentation changes borrow no behavior claim, but the release-contracts check reads current docs: its safety prose pins, the em-dash style rule, stated Rails and Prism versions, and named workflow paths.",
+      "reason": "Ordinary documentation changes borrow no behavior claim, but the release-contracts check reads current docs: its safety prose pins, the em-dash style rule, stated Rails and Prism versions, and named workflow paths. The docs-diagnostics check compiles the mistakes and snippets that the docs show.",
       "prefixes": ["docs/", "README"],
-      "select": ["release-contracts"]
+      "select": ["release-contracts", "docs-diagnostics"]
     },
     {
       "id": "documentation-only",

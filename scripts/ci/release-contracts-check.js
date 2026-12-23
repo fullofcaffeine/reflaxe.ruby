@@ -622,6 +622,7 @@ function npmRunTargets(command) {
     "test:diagnostic-hints",
     "test:diagnostics",
     "test:diagnostic-codes",
+    "test:docs-diagnostics",
     "test:check-json-diagnostics",
   ]) {
     if (!fullSuite.has(gate)) fail(`package.json scripts.test must run npm run ${gate}`);
@@ -642,6 +643,7 @@ function npmRunTargets(command) {
     [...(packageJson.scripts?.["test:rails-runtime"] ?? "").matchAll(/REQUIRE_RAILS=1 npm run ([\w:.-]+)/g)].map((match) => match[1])
   );
   for (const lane of [
+    "test:plain-rails-claims",
     "test:rails-component-runtime",
     "test:active-record-result-runtime",
     "test:action-controller-params",

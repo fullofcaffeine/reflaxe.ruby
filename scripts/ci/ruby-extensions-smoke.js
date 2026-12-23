@@ -215,6 +215,7 @@ expectConflictFailure();
 expectPatchContractFailure();
 expectPatchOnlyRequireOutput();
 expectConcernOutput();
+expectPrependRunsBeforeTheClass();
 
 function compile(sourceDir, targetDir, options = {}) {
   return run("haxe", [
@@ -384,6 +385,69 @@ function expectConcernOutput() {
   }
   if (concernRuby.includes("class Trackable")) {
     console.error("Haxe-authored concern emitted as a Ruby class.");
+    process.exit(1);
+  }
+}
+
+// `prepend` puts the Ruby module before the class in the method lookup, so the
+// module method runs first and reaches the Haxe method through `super`. With
+// `include` the program would print only "saved".
+function expectPrependRunsBeforeTheClass() {
+  const sourceDir = join(root, "test", ".generated", "ruby_extensions_prepend_src");
+  const targetDir = join(root, "test", ".generated", "ruby_extensions_prepend");
+  for (const directory of [sourceDir, targetDir]) rmSync(directory, { force: true, recursive: true });
+  mkdirSync(sourceDir, { recursive: true });
+  writeFileSync(join(sourceDir, "Main.hx"), [
+    "@:rubyMixin({module: \"InstrumentedSave\"})",
+    "extern interface InstrumentedSaveInstance {",
+    "\tpublic function save():String;",
+    "\tpublic function saveCount():Int;",
+    "}",
+    "",
+    "@:rubyRequireRelative(\"./support/instrumented_save\")",
+    "@:rubyPrepend(InstrumentedSaveInstance)",
+    "class Invoice {",
+    "\tpublic function new() {}",
+    "",
+    "\t// The Ruby module wraps this method.",
+    "\t@:rubyExtensionOverride",
+    "\tpublic function save():String {",
+    "\t\treturn \"saved\";",
+    "\t}",
+    "}",
+    "",
+    "class Main {",
+    "\tstatic function main():Void {",
+    "\t\tvar invoice = new Invoice();",
+    "\t\tSys.println(invoice.save());",
+    "\t\tSys.println(invoice.saveCount());",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  compile(sourceDir, targetDir);
+  mkdirSync(join(targetDir, "support"), { recursive: true });
+  writeFileSync(join(targetDir, "support", "instrumented_save.rb"), [
+    "module InstrumentedSave",
+    "  def save",
+    "    @save_count = save_count + 1",
+    "    \"before, #{super}, after\"",
+    "  end",
+    "",
+    "  def save_count = @save_count || 0",
+    "end",
+    "",
+  ].join("\n"));
+
+  const invoiceRuby = readFileSync(join(targetDir, "invoice.rb"), "utf8");
+  if (!invoiceRuby.includes("prepend InstrumentedSave") || invoiceRuby.includes("def save_count")) {
+    console.error("Expected `prepend InstrumentedSave` and no stub of a contract method in invoice.rb.");
+    console.error(invoiceRuby);
+    process.exit(1);
+  }
+  const printed = run("ruby", [join(targetDir, "run.rb")]).stdout;
+  if (printed !== "before, saved, after\n1\n") {
+    console.error(`@:rubyPrepend must run the module method first, got ${JSON.stringify(printed)}`);
     process.exit(1);
   }
 }

@@ -272,6 +272,7 @@ Haxe class emits a controller, model, or view path that your app already has,
 the compile stops and writes nothing. For example, in an app that has its own
 `app/controllers/home_controller.rb`, the command above prints:
 
+<!-- error: starter-controller-owned ownership-summary -->
 ```text
 src_haxe/controllers/HomeController.hx:20: lines 20-28 : [RHX2020] RailsHx refuses to overwrite non-owned Rails artifact app/controllers/home_controller.rb. The file exists, is not listed in .railshx/manifest.json, and has no RailsHx generated header. Keep it Rails-owned and remove or rename the Haxe source that emits this path, or move/delete the file. To replace it and take RailsHx ownership, compile once with -D railshx_force_output_ownership (see docs/railshx-generated-artifact-ownership.md).
 [RHX2021] RailsHx output ownership check failed for 1 file(s); no output was written.
@@ -431,7 +432,7 @@ end
 Now make a mistake on purpose. In `HomeController.hx`, change
 `PriceFormatter.call(1299)` to `PriceFormatter.call("12.99")` and run
 `bundle exec rake hxruby:check` again. The compile stops at that line with
-`String should be Int`, and no file changes. Undo the edit.
+`String should be Int`<!-- error: service-argument-type -->, and no file changes. Undo the edit.
 
 ## 8. Add The Route And Open The Page
 
@@ -637,8 +638,8 @@ The next compile writes those files again.
 | What you see | What to do |
 | --- | --- |
 | `RailsHx install stopped before it wrote a file` and `Refusing to overwrite non-RailsHx-owned file ...` from the install generator | A file of yours has the name of a file that the generator writes, such as `build.hxml` or `lib/tasks/hxruby.rake`. Nothing was written. See step 4. |
-| `RailsHx refuses to overwrite non-owned Rails artifact ...` from the compile | A Haxe class emits a path that your app has. See step 5. |
-| `RailsHx refuses to overwrite Rails-owned migration db/migrate/...` from the compile | A Haxe migration emits the path of a migration that Rails owns. Rename or remove the Haxe migration, or hand the Rails migration to RailsHx with `bin/rails generate hxruby:adopt --migrations --from <file> --dry-run`, then `--transfer` with the reviewed digests. See [Ownership transfer](railshx-migration-adoption-authority.md#ownership-transfer). |
+| `RailsHx refuses to overwrite non-owned Rails artifact ...`<!-- error: controller-file-owned --> from the compile | A Haxe class emits a path that your app has. See step 5. |
+| `RailsHx refuses to overwrite Rails-owned migration db/migrate/...`<!-- error: migration-file-owned --> from the compile | A Haxe migration emits the path of a migration that Rails owns. Rename or remove the Haxe migration, or hand the Rails migration to RailsHx with `bin/rails generate hxruby:adopt --migrations --from <file> --dry-run`, then `--transfer` with the reviewed digests. See [Ownership transfer](railshx-migration-adoption-authority.md#ownership-transfer). |
 | `manifest output checksum drifted` or `manifest output is missing` | A compiled file or the routes extern changed outside RailsHx. For a compiled file, change the Haxe source and compile again. For `src_haxe/routes/Routes.hx`, undo the hand edit, or run `bundle exec rake hxruby:gen:routes FORCE=1` (or `bin/rails generate hxruby:routes --force`) to write it again from `rails routes`. |
 | `Invalid RailsHx manifest .railshx/manifest.json: ...` | An entry of the file that lists the generated files is not valid, for example after a merge. The message names the entry and says what to do. |
 | `[hxruby:check] INFO: ... scaffolded file(s) edited ...` | Not a failure. You edited or deleted files that a generator wrote once. See step 7. |

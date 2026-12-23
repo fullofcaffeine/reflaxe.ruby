@@ -81,16 +81,16 @@ class TodosController extends rails.action_controller.Base {
 Generated Ruby is Rails-shaped:
 
 ```ruby
-class TodosController < ActionController::Base
+class TodosController < ApplicationController
   def index()
-    todos__hx0 = Models::Todo.incomplete().includes(:user).order(title: :asc).limit(10).to_a()
-    locals__hx0 = {todos: todos__hx0, todo_count: todos__hx0.length, typed_column_count: 5, sample_user: nil}
-    self.render(template: "controllers/todos/index", locals: locals__hx0)
+    todos = Todo.incomplete().includes(:user).order(title: :asc).limit(10).to_a()
+    locals = {todos: todos, todo_count: todos.length, typed_column_count: 5, sample_user: nil}
+    self.render(template: "controllers/todos/index", locals: locals)
   end
 
   def create()
-    attrs__hx0 = self.params().require("todo").permit([:title, :notes, :user_id, {metadata: [:source]}, {tags: []}])
-    Models::Todo.create(attrs__hx0)
+    attrs = self.params().require("todo").permit([:title, :notes, :user_id, {metadata: [:source]}, {tags: []}])
+    Todo.create(attrs)
     self.flash()[:notice] = "Todo queued"
     self.redirect_to(action: "index", status: :see_other)
   end
@@ -400,7 +400,7 @@ rescue_from ActiveRecord::RecordNotFound, with: :not_found
 rescue_from ActionController::InvalidAuthenticityToken, with: :csrf_failure
 
 def authenticate_user()
-  method__hx0 = self.request().request_method()
+  method = self.request().request_method()
 end
 ```
 
@@ -427,6 +427,7 @@ Rails controller stores are typed facades over Rails runtime objects. `flash`
 and `cookies()` store `String` values. `session()` takes typed
 `SessionKey<T>` keys:
 
+<!-- source: test/docs_diagnostics/app/shared/TodoSession.hx -->
 ```haxe
 import rails.action_controller.SessionKey;
 
@@ -434,7 +435,12 @@ class TodoSession {
 	public static inline final visitCount = SessionKey.int("visit_count");
 	public static inline final lastPath = SessionKey.string("last_path");
 }
+```
 
+In a controller action:
+
+<!-- compile: action -->
+```haxe
 flash.notice("Todo queued");
 var visits:Null<Int> = session().get(TodoSession.visitCount);
 session().set(TodoSession.visitCount, (visits == null ? 0 : visits) + 1);
@@ -470,7 +476,7 @@ ActiveSupport writes it as `null`.
   letters, digits, and underscores, and rejects the keys that Rails writes
   itself (`session_id`, `_csrf_token`, `flash`).
 - `get` and `delete` return `Null<T>`; `set` takes a `T`. A wrong value type
-  is a compile error (`String should be Int`).
+  is a compile error (`String should be Int`<!-- error: session-value-type -->).
 - Declare keys `static inline final`: Haxe copies each key into its uses, so no
   Ruby code holds it. A `static final` key works the same way in session
   calls, and its class keeps the name as a class-level `String`. A key passed
@@ -490,6 +496,7 @@ is `SessionKey.string("last_todo_title")`. Compile with
 
 Request/response facades stay Rails-native:
 
+<!-- compile: action -->
 ```haxe
 var method = request.requestMethod();
 var path = request.path();
@@ -509,19 +516,19 @@ var status = response.status();
 Generated Ruby:
 
 ```ruby
-method__hx0 = self.request().request_method()
-path__hx0 = self.request().path()
-wants_json__hx0 = self.request().format().json?()
-format_name__hx0 = self.request().format().to_s()
-accepted_formats__hx0 = self.request().accepts()
-negotiated_formats__hx0 = self.request().formats()
-preferred_format__hx0 = self.request().negotiate_mime([Mime[:html], Mime[:json]])
-content_mime_type__hx0 = self.request().content_mime_type()
-media_type__hx0 = self.request().media_type()
+method = self.request().request_method()
+path = self.request().path()
+wants_json = self.request().format().json?()
+format_name = self.request().format().to_s()
+accepted_formats = self.request().accepts()
+negotiated_formats = self.request().formats()
+preferred_format = self.request().negotiate_mime([Mime[:html], Mime[:json]])
+content_mime_type = self.request().content_mime_type()
+media_type = self.request().media_type()
 self.request().variant = [:phone]
-wants_phone__hx0 = self.request().variant().phone?()
-variant_name__hx0 = self.request().variant().to_s()
-status__hx0 = self.response().status()
+wants_phone = self.request().variant().phone?()
+variant_name = self.request().variant().to_s()
+status = self.response().status()
 ```
 
 The Haxe `request.setVariant(...)` facade is mapped to Ruby's `variant=` writer.
@@ -546,6 +553,7 @@ select variants for template lookup; raw strings are rejected at compile time.
 
 Use typed status tokens where Rails expects symbols:
 
+<!-- compile: action -->
 ```haxe
 render({json: attrs, status: Status.created});
 head(Status.noContent);
@@ -554,7 +562,7 @@ head(Status.noContent);
 Generated Ruby:
 
 ```ruby
-self.render(json: attrs__hx0, status: :created)
+self.render(json: attrs, status: :created)
 self.head(:no_content)
 ```
 
@@ -576,6 +584,7 @@ option-hash redirects. Raw string status values are rejected; use `Status.*` or
 
 Use `sendFile(...)` and `sendData(...)` for Rails download responses:
 
+<!-- compile: action -->
 ```haxe
 sendFile("/tmp/todos.csv", {
 	filename: "todos.csv",
@@ -596,7 +605,7 @@ Generated Ruby remains ordinary Rails:
 
 ```ruby
 self.send_file("/tmp/todos.csv", filename: "todos.csv", type: "text/csv", disposition: "attachment", status: :ok)
-self.send_data(csv_body__hx0, filename: "todos.csv", type: "text/csv", disposition: "inline", status: :ok)
+self.send_data(csv_body, filename: "todos.csv", type: "text/csv", disposition: "inline", status: :ok)
 ```
 
 `SendDisposition.inlineContent` uses the Rails value `"inline"` while avoiding
@@ -605,6 +614,7 @@ use `Status.*` or `Status.named(...)`.
 
 Use `freshWhen(...)` and `stale(...)` for Rails conditional GET helpers:
 
+<!-- compile: action -->
 ```haxe
 freshWhen({etag: "todos-index"});
 var cacheIsStale = stale({weakEtag: "todos-index", template: "controllers/todos/index"});
@@ -614,7 +624,7 @@ Generated Ruby remains ordinary Rails:
 
 ```ruby
 self.fresh_when(etag: "todos-index")
-cache_is_stale__hx0 = self.stale?(weak_etag: "todos-index", template: "controllers/todos/index")
+cache_is_stale = self.stale?(weak_etag: "todos-index", template: "controllers/todos/index")
 ```
 
 `FreshnessOptions` keeps the common ETag/template kwargs typed and lowers Haxe
@@ -624,6 +634,7 @@ compiler has enough evidence to validate them.
 
 Rails `respond_to` blocks use the typed responder collector:
 
+<!-- compile: action -->
 ```haxe
 respondTo(function(format) {
 	format.html(function() {
@@ -668,10 +679,10 @@ Action View rendering:
 
 ```ruby
 self.render(template: "controllers/todos/index", locals: {
-  todos: todos__hx0,
-  todo_count: todos__hx0.length,
+  todos: todos,
+  todo_count: todos.length,
   typed_column_count: 5,
-  sample_user: Models::User.first()
+  sample_user: User.first()
 })
 ```
 

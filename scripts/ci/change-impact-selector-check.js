@@ -82,7 +82,8 @@ const documentation = selectForPaths(manifest, ["docs/development.md"]);
 assert(!documentation.fullFallback, "ordinary documentation unexpectedly selected full");
 assert(ids(documentation).has("agent-canary") && ids(documentation).has("selector-contract"), "central sentinels were omitted");
 assert(ids(documentation).has("release-contracts"), "documentation omitted the release-contracts check that reads it");
-assert(ids(documentation).size === 3, "documentation selected unrelated behavior evidence");
+assert(ids(documentation).has("docs-diagnostics"), "a document can change a quoted message but did not select its check");
+assert(ids(documentation).size === 4, "documentation selected unrelated behavior evidence");
 
 // scripts/ci/release-contracts-check.js reads current prose: the safety prose
 // pins (README.md, SECURITY.md, SUPPORT.md, files under docs/, and

@@ -65,7 +65,7 @@ var groupedRows:Array<{status:String, todoCount:Int}> = Projection.group(
 Generated Ruby must keep ActiveRecord visible:
 
 ```ruby
-Models::Todo.where(status: "open").pluck(:id, :title).map do |projection_row|
+Todo.where(status: "open").pluck(:id, :title).map do |projection_row|
   projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
   {"id" => projection_values[0], "title" => projection_values[1]}
 end
@@ -94,7 +94,7 @@ row API.
 Generated Ruby keeps ActiveRecord and Arel visible:
 
 ```ruby
-Models::Todo.where(status: "open").group(:status).pluck(:status, Models::Todo.arel_table[:id].count).map do |projection_row|
+Todo.where(status: "open").group(:status).pluck(:status, Todo.arel_table[:id].count).map do |projection_row|
   projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
   {"status" => projection_values[0], "todoCount" => projection_values[1]}
 end
@@ -116,7 +116,7 @@ end
 Generated Ruby:
 
 ```ruby
-Models::Todo.where(status: "open").group(:status).count().each_with_object(Haxe::Ds::StringMap.new()) { |entry, map| map.set(entry[0].to_s(), entry[1].to_i()) }
+Todo.where(status: "open").group(:status).count().each_with_object(Haxe::Ds::StringMap.new()) { |entry, map| map.set(entry[0].to_s(), entry[1].to_i()) }
 ```
 
 The inline map shaper converts Rails' hash result into the Haxe map

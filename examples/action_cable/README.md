@@ -20,11 +20,13 @@ A broadcast payload with a missing field or a field of the wrong type.
 
 In a plain Rails app, `ActionCable.server.broadcast` sends any hash. Nothing
 fails on the server. The browser code receives the bad payload.
-(This is general Rails knowledge. This repository does not test it.)
+(`npm run test:plain-rails-claims` checks the server half. No test checks the
+browser half.)
 
 Try it: in `TodosChannel.announce`, change `completed: false` to
 `completed: "no"`. The compile fails:
 
+<!-- error: payload-type -->
 ```text
 String should be Bool
 ... For function argument 'payload'

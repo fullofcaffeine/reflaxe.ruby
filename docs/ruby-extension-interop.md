@@ -346,6 +346,7 @@ These facades are still Ruby/Rails-owned APIs. Haxe provides the typed contract 
 - using a small `@:rubyAllowRaw` type for a deliberately raw-backed method.
 
 The example has no `@:rubyConcern` and no `@:rubyPrepend` scenario.
+`npm run test:ruby-extensions` compiles and runs a `prepend` fixture.
 `npm run test:ruby-extensions` checks the `@:rubyConcern` output shape with a
 fixture that the smoke script writes (`expectConcernOutput` in
 `scripts/ci/ruby-extensions-smoke.js`), and `npm run test:rails-concerns` is
