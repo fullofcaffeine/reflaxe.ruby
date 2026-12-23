@@ -338,6 +338,14 @@ source-checkout classpaths and macro wiring. See
   HHX expression a compile error (`RHX2037`). Without the define the compiler
   prints a warning, and the generated Ruby changes the value as Haxe does (see
   [typed views](railshx-typed-views.md#a-view-does-not-change-state)).
+- `reflaxe_ruby_strict_url_origins`: makes a URL in HHX that leaves its host
+  open a compile error (`RHX2041`): `"https://example.com" + value`, where a
+  value such as `.evil.example` changes the host; `Routes.rootPath() + "/notes"`,
+  which gives `//notes`; `SafeUrl.checked(value)` in a frame or an embedded
+  document; a `SafeUrl` of unknown source in a stylesheet or another place that
+  loads page content; and a `String` target in
+  `<meta http-equiv="refresh">`. Without the define the compiler prints a
+  warning. See [typed views](railshx-typed-views.md#the-host-of-a-url).
 - `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
   app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
   table in place.

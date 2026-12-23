@@ -52,6 +52,15 @@
 //      fail to compile, because it would read a ref table that the Ruby model
 //      does not have. Refs passed to `order`, `pluck` and `where`
 //      (ModelRefApiMain) must compile to the exact Ruby below.
+//   9. URL hosts (test/rails_literal_escaping/url_origin_src): the forms of
+//      views.PinnedUrlView fix the host, compile without a message, and
+//      resolve to that host for every hostile value, with the URL parser of
+//      Node. Each form of views.OpenHostView gives one RHX2041 warning, does
+//      reach another host, and fails with
+//      `-D reflaxe_ruby_strict_url_origins`. A SafeUrl.checked value as a
+//      stylesheet, base, or Turbo source (views.ContentSinkView) must
+//      fail to compile. In a frame or an embedded document it is a warning
+//      that the define makes an error.
 
 const { existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
@@ -63,11 +72,14 @@ const outputDir = join(root, "test", ".generated", "rails_literal_escaping");
 const invalidOutputDir = join(root, "test", ".generated", "rails_literal_escaping_invalid_out");
 const formScopeSourceDir = join(fixtureDir, "form_scope_src");
 const formScopeOutputDir = join(root, "test", ".generated", "rails_literal_escaping_form_scope_out");
+const urlOriginSourceDir = join(fixtureDir, "url_origin_src");
+const urlOriginOutputDir = join(root, "test", ".generated", "rails_literal_escaping_url_origin_out");
 const modelRefApiOutputDir = join(root, "test", ".generated", "rails_literal_escaping_model_ref_api_out");
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
 rmSync(formScopeOutputDir, { force: true, recursive: true });
+rmSync(urlOriginOutputDir, { force: true, recursive: true });
 rmSync(modelRefApiOutputDir, { force: true, recursive: true });
 
 const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
@@ -221,6 +233,8 @@ if (!modelRefApiRuby.includes(expectedModelRefApiRuby)) {
   process.stdout.write(modelRefApiRuby);
   fail("Model refs passed to typed ActiveRecord APIs did not compile to the expected Ruby.");
 }
+
+checkUrlOrigins();
 
 // A model ref used as a value in ordinary code, reported by value lowering.
 const refValueDiagnostic = (main, kind, path, railsName) =>
@@ -603,6 +617,166 @@ for (const negative of [
 
 console.log("[rails-literal-escaping] OK");
 
+function checkUrlOrigins() {
+  const pinned = compile(join(urlOriginOutputDir, "pinned"), {
+    classPath: urlOriginSourceDir,
+    main: "UrlOriginMain",
+    defines: ["reflaxe_ruby_strict_url_origins"],
+  });
+  if (/Warning/.test(pinned.stdout + pinned.stderr)) {
+    process.stderr.write(pinned.stderr);
+    fail("A URL whose host the source fixes must compile without a warning.");
+  }
+  // Each value tries to change the host, or the scheme, of the URL around it.
+  const hostile = [
+    ".evil.example",
+    "@evil.example",
+    "/evil.example",
+    "//evil.example",
+    "\\\\evil.example",
+    "\t//evil.example",
+    ":80@evil.example",
+    "../../../evil.example",
+    "https://evil.example/x",
+    "javascript:alert(1)",
+    "evil.example/#",
+  ];
+  const lists = renderUrls("pinned", "_pinned", hostile);
+  for (const [index, urls] of lists.entries()) {
+    const checkedUrls = urls.filter((entry) => entry.expected !== null);
+    if (checkedUrls.length !== 32) {
+      fail(`Expected 32 rendered URLs in views.PinnedUrlView, got ${checkedUrls.length}.`);
+    }
+    for (const entry of checkedUrls) {
+      const label = `${JSON.stringify(entry.url)} for the value ${JSON.stringify(hostile[index])}`;
+      const free = entry.expected === "any" || entry.expected === "reviewed";
+      const url = resolveUrl(entry.url);
+      if (free ? url !== null && !/^(https?|mailto|tel):$/.test(url.protocol) : url === null || url.hostname !== entry.expected) {
+        fail(`The URL ${label} must keep ${free ? "a safe scheme" : `the host ${entry.expected}`}, got ${url}.`);
+      }
+    }
+  }
+
+  const open = compile(join(urlOriginOutputDir, "open"), { classPath: urlOriginSourceDir, main: "OpenHostMain" });
+  const viewLines = readFileSync(join(urlOriginSourceDir, "views", "OpenHostView.hx"), "utf8").split("\n");
+  const expectedLines = viewLines.flatMap((line, index) => (/ id="/.test(line) ? [index + 1] : []));
+  const warnedLines = [...open.stderr.matchAll(/OpenHostView\.hx:(\d+): .* Warning : \[RHX2041\] Rails HHX /g)].map((match) => Number(match[1]));
+  if (expectedLines.length !== 18 || warnedLines.join() !== expectedLines.join()) {
+    process.stderr.write(open.stderr);
+    fail(`Each element of views.OpenHostView must have one RHX2041 warning, expected lines ${expectedLines}, got ${warnedLines}.`);
+  }
+  // Every warning is about a real change of the host.
+  const reaches = {
+    host: [".evil.example", "example.com.evil.example"],
+    "host-interpolated": ["@evil.example", "evil.example"],
+    "host-missing": ["//evil.example", "evil.example"],
+    "host-slashes": ["evil.example/", "evil.example"],
+    "host-port": ["80@evil.example", "evil.example"],
+    "three-slashes": ["evil.example", "evil.example"],
+    word: ["x:y", ""],
+    "branch-host": [".evil.example", "h.evil.example"],
+    "branch-number": [".evil.example", "3000.evil.example"],
+    "root-number": ["x.evil.example", "3000-x.evil.example"],
+    "host-image": ["@evil.example", "evil.example"],
+    root: ["a", "notes"],
+    "root-literal": ["a", "notes"],
+    rel: ["https://evil.example/x.css", "evil.example"],
+    theme: ["https://evil.example/x.css", "evil.example"],
+    refresh: ["https://evil.example/", "evil.example"],
+    "refresh-whole": ["0;url=https://evil.example/", "evil.example"],
+    "refresh-slash": ["/evil.example", "evil.example"],
+  };
+  for (const [id, [value, host]] of Object.entries(reaches)) {
+    const [urls] = renderUrls("open", "_open_host", [value]);
+    const entry = urls.find((candidate) => candidate.id === id);
+    if (!entry || resolveUrl(entry.url)?.hostname !== host) {
+      fail(`views.OpenHostView #${id} was expected to reach ${host} with ${JSON.stringify(value)}, got ${JSON.stringify(entry)}.`);
+    }
+  }
+  const strict = compile(invalidOutputDir, {
+    classPath: urlOriginSourceDir,
+    main: "OpenHostMain",
+    defines: ["reflaxe_ruby_strict_url_origins"],
+    allowFailure: true,
+  });
+  if (strict.status === 0 || !/OpenHostView\.hx:\d+: characters \d+-\d+ : \[RHX2041\] Rails HHX /.test(strict.stderr)) {
+    process.stderr.write(strict.stderr);
+    fail("-D reflaxe_ruby_strict_url_origins must make RHX2041 an error.");
+  }
+
+  const selects = (attribute, content) =>
+    new RegExp(`ContentSinkView\\.hx:\\d+: .*Rails HHX URL attribute "${attribute}" selects ${content}.*SafeUrl\\.unchecked\\(SafeUrl\\.checked\\(value\\)\\)`);
+  const script = (attribute) => new RegExp(`Rails HHX <script> attribute "${attribute}" must be a string literal or a rails\\.action_view\\.TrustedScript`);
+  const sinks = {
+    stylesheet: selects("href", "a stylesheet of the page"),
+    stylesheet_helper: selects("href", "a stylesheet of the page"),
+    // The advice for a plain String must not name SafeUrl.checked here.
+    iframe_string: /URL attribute "src" cannot take an arbitrary String expression: (?!.*SafeUrl\.checked).*SafeUrl\.unchecked\(value\)/,
+    base: selects("href", "the host of every relative URL of the page"),
+    turbo_frame: selects("src", "the HTML that Turbo puts into the page"),
+    turbo_stream_source: selects("src", "the Turbo Stream actions"),
+    svg_script: script("href"),
+    script_helper: script("src"),
+    after_branch: /URL attribute "href" cannot take an arbitrary String expression/,
+    after_branch_slashes: /URL attribute "href" starts a host with a literal "\/\/" prefix/,
+    after_branch_more_slashes: /URL attribute "href" starts a host with a literal "\/\/" prefix/,
+    after_branch_script: /URL attribute "href" cannot take an arbitrary String expression/,
+  };
+  const frames = {
+    iframe: ["src", "the page inside the frame"],
+    iframe_branch: ["src", "the page inside the frame"],
+    frame: ["src", "the page inside the frame"],
+    object: ["data", "an embedded document"],
+    embed: ["src", "an embedded document"],
+  };
+  for (const [sink, [attribute, content]] of Object.entries(frames)) {
+    const text = `\\[RHX2041\\] Rails HHX URL attribute "${attribute}" can select ${content}: SafeUrl\\.checked\\(\\.\\.\\.\\) accepts every host.*SafeUrl\\.unchecked\\(SafeUrl\\.checked\\(value\\)\\)`;
+    const options = { classPath: urlOriginSourceDir, main: "ContentSinkMain" };
+    const warned = compile(join(urlOriginOutputDir, "frame"), { ...options, defines: [`content_sink=${sink}`] });
+    if (!new RegExp(`Warning : ${text}`).test(warned.stderr)) {
+      process.stderr.write(warned.stderr);
+      fail(`A user-chosen URL in "${sink}" did not give the RHX2041 warning.`);
+    }
+    const refused = compile(invalidOutputDir, {
+      ...options,
+      defines: [`content_sink=${sink}`, "reflaxe_ruby_strict_url_origins"],
+      allowFailure: true,
+    });
+    if (refused.status === 0 || !new RegExp(`characters \\d+-\\d+ : ${text}`).test(refused.stderr)) {
+      process.stderr.write(refused.stderr);
+      fail(`-D reflaxe_ruby_strict_url_origins must refuse a user-chosen URL in "${sink}".`);
+    }
+  }
+  for (const [sink, diagnostic] of Object.entries(sinks)) {
+    const result = compile(invalidOutputDir, {
+      classPath: urlOriginSourceDir,
+      main: "ContentSinkMain",
+      defines: [`content_sink=${sink}`],
+      allowFailure: true,
+    });
+    if (result.status === 0 || !diagnostic.test(result.stderr)) {
+      process.stderr.write(result.stderr);
+      fail(`A user-chosen URL at the content sink "${sink}" did not fail with the documented diagnostic.`);
+    }
+  }
+}
+
+/** The URLs of one view of `url_origin_src`, rendered once for each value. */
+function renderUrls(output, view, values) {
+  const template = join(urlOriginOutputDir, output, "app", "views", "origin", `${view}.html.erb`);
+  const result = run("ruby", [join(fixtureDir, "render_url_origin.rb"), template, ...values]);
+  if (result.status !== 0) {
+    process.stderr.write(result.stderr);
+    fail(`Rendering ${view} failed.`);
+  }
+  return JSON.parse(result.stdout);
+}
+
+/** A URL as the browser resolves it on a page of the app, or null when it is invalid. */
+function resolveUrl(url) {
+  return URL.canParse(url, "https://app.test/page") ? new URL(url, "https://app.test/page") : null;
+}
+
 function compile(targetDir, options) {
   const result = run("haxe", [
     "-D",
@@ -613,6 +787,7 @@ function compile(targetDir, options) {
     "reflaxe_ruby_strict_examples",
     "-D",
     "reflaxe_ruby_rails",
+    ...(options.defines ?? []).flatMap((define) => ["-D", define]),
     "-cp",
     join(root, "src"),
     "-cp",

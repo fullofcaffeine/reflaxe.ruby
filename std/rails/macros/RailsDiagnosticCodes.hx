@@ -52,6 +52,7 @@ class RailsDiagnosticCodes {
 	public static inline final PLAIN_OUTPUT_OWNERSHIP:String = "RHX2038";
 	public static inline final OUTPUT_PATH_COLLISION:String = "RHX2039";
 	public static inline final REPLACED_STALE_OUTPUT_KEPT:String = "RHX2040";
+	public static inline final URL_HOST_OPEN:String = "RHX2041";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

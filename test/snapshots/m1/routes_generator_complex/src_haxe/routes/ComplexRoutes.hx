@@ -12,92 +12,122 @@ import rails.routing.RouteParam;
 @:native("self")
 extern class ComplexRoutes {
 	@:native("root_path")
+	@:railsRoutePath("/")
 	public static function rootPath():String;
 
 	@:native("root_url")
+	@:railsRoutePath("/")
 	public static function rootUrl():String;
 
 	@:native("admin_posts_path")
+	@:railsRoutePath("/admin/posts")
 	public static function adminPostsPath():String;
 
 	@:native("admin_posts_url")
+	@:railsRoutePath("/admin/posts")
 	public static function adminPostsUrl():String;
 
 	@:native("admin_post_path")
+	@:railsRoutePath("/admin/posts/:id")
 	public static function adminPostPath(id:RouteParam):String;
 
 	@:native("admin_post_url")
+	@:railsRoutePath("/admin/posts/:id")
 	public static function adminPostUrl(id:RouteParam):String;
 
 	@:native("edit_admin_post_path")
+	@:railsRoutePath("/admin/posts/:id/edit")
 	public static function editAdminPostPath(id:RouteParam):String;
 
 	@:native("edit_admin_post_url")
+	@:railsRoutePath("/admin/posts/:id/edit")
 	public static function editAdminPostUrl(id:RouteParam):String;
 
 	@:native("publish_admin_post_path")
+	@:railsRoutePath("/admin/posts/:id/publish")
 	public static function publishAdminPostPath(id:RouteParam):String;
 
 	@:native("publish_admin_post_url")
+	@:railsRoutePath("/admin/posts/:id/publish")
 	public static function publishAdminPostUrl(id:RouteParam):String;
 
 	@:native("search_admin_posts_path")
+	@:railsRoutePath("/admin/posts/search")
 	public static function searchAdminPostsPath():String;
 
 	@:native("search_admin_posts_url")
+	@:railsRoutePath("/admin/posts/search")
 	public static function searchAdminPostsUrl():String;
 
 	@:native("post_comments_path")
+	@:railsRoutePath("/posts/:post_id/comments")
 	public static function postCommentsPath(postId:RouteParam):String;
 
 	@:native("post_comments_url")
+	@:railsRoutePath("/posts/:post_id/comments")
 	public static function postCommentsUrl(postId:RouteParam):String;
 
 	@:native("post_comment_path")
+	@:railsRoutePath("/posts/:post_id/comments/:id")
 	public static function postCommentPath(postId:RouteParam, id:RouteParam):String;
 
 	@:native("post_comment_url")
+	@:railsRoutePath("/posts/:post_id/comments/:id")
 	public static function postCommentUrl(postId:RouteParam, id:RouteParam):String;
 
 	@:native("preview_post_path")
+	@:railsRoutePath("/posts/:id/preview")
 	public static function previewPostPath(id:RouteParam):String;
 
 	@:native("preview_post_url")
+	@:railsRoutePath("/posts/:id/preview")
 	public static function previewPostUrl(id:RouteParam):String;
 
 	@:native("optional_report_path")
+	@:railsRoutePath("/reports(/:year)(/:month)")
 	public static function optionalReportPath():String;
 
 	@:native("optional_report_url")
+	@:railsRoutePath("/reports(/:year)(/:month)")
 	public static function optionalReportUrl():String;
 
 	@:native("asset_path")
+	@:railsRoutePath("/assets/*path")
 	public static function assetPath(path:RouteParam):String;
 
 	@:native("asset_url")
+	@:railsRoutePath("/assets/*path")
 	public static function assetUrl(path:RouteParam):String;
 
 	@:native("health_path")
+	@:railsRoutePath("/up")
 	public static function healthPath():String;
 
 	@:native("health_url")
+	@:railsRoutePath("/up")
 	public static function healthUrl():String;
 
 	@:native("sidekiq_path")
+	@:railsRoutePath("/sidekiq")
 	public static function sidekiqPath():String;
 
 	@:native("sidekiq_url")
+	@:railsRoutePath("/sidekiq")
 	public static function sidekiqUrl():String;
 
 	@:native("legacy_redirect_path")
+	@:railsRoutePath("/legacy")
 	public static function legacyRedirectPath():String;
 
 	@:native("legacy_redirect_url")
+	@:railsRoutePath("/legacy")
 	public static function legacyRedirectUrl():String;
 
 	@:native("duplicate_path")
+	@:railsRoutePath("/duplicate/:id")
 	public static function duplicatePath(id:RouteParam):String;
 
 	@:native("duplicate_url")
+	@:railsRoutePath("/duplicate/:id")
 	public static function duplicateUrl(id:RouteParam):String;
 }

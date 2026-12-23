@@ -7,7 +7,15 @@ import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import rails.macros.RailsDiagnosticCodes;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
+import reflaxe.ruby.rails.RailsTemplateUrlShape.SCRIPT_SCHEMES;
+import reflaxe.ruby.rails.RailsTemplateUrlShape.UrlFinding;
+import reflaxe.ruby.rails.RailsTemplateUrlShape.hasTrustType;
+import reflaxe.ruby.rails.RailsTemplateUrlShape.isStringLike;
+import reflaxe.ruby.rails.RailsTemplateUrlShape.normalize as normalizeUrl;
+import reflaxe.ruby.rails.RailsTemplateUrlShape.startsWithAny as leadingScheme;
+import reflaxe.ruby.rails.RailsTemplateUrlShape.staticString;
 
 /**
 	Fail-closed policy for HTML sinks that ERB escaping does not protect.
@@ -20,8 +28,13 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 	- URL sinks: `href`, `src`, `action`, `formaction`, and the URL of
 	  `link_to`/`button_to`/`form_with`. Rails does not check schemes, so an
 	  escaped `javascript:` value still runs when the link is followed.
+	- URLs that load page content: a stylesheet link, `<base>`, `<turbo-frame>`,
+	  and `<turbo-stream-source>`. The author must fix the host there, so
+	  `SafeUrl.checked` is not enough. For `<iframe>`, `<frame>`, `<object>`, and
+	  `<embed>` it is a warning in major 1.
+	- the URL in a `<meta http-equiv="refresh">` content.
 	- `highlight` with `sanitize: false`, which prints its text as HTML.
-	- script sources: `<script src>` and `javascript_include_tag`. The browser
+	- script sources: `<script src>`, SVG `<script href>`, and `javascript_include_tag`. The browser
 	  runs the file at that URL, so a scheme check is not enough.
 	- other asset-helper sources (`image_tag`, `picture_tag`, `audio_tag`,
 	  `video_tag`, `favicon_link_tag`, `preload_link_tag`) and the
@@ -33,15 +46,32 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 	`@:railsTemplateAst` body before `RubyCompiler` lowers it. It rejects a
 	value at those sinks unless the compiler can see a literal, a shape that
 	pins the URL scheme and origin (Rails route helper, literal prefix that a
-	value cannot turn into `//host`), or one of the
+	value cannot turn into `//host`; see `RailsTemplateUrlShape`), or one of the
 	explicit trust abstracts in `rails.action_view`: `TrustedScript`, `SafeUrl`,
 	`SafeCss`, and `SafeSrcset`. It never changes the tree and emits no Ruby.
 **/
-/** What the shape of a URL expression fixes; see `RailsTemplateSinkPolicy.urlShape`. **/
-private enum UrlShape {
-	Pinned;
-	Unpinned;
-	OpenOrigin(reason:String, pos:Position);
+/** What the browser does with the URL of one attribute. **/
+private enum UrlUse {
+	/** Follows it, or shows it as an image or media file. A checked scheme is enough. **/
+	Link;
+
+	/** Loads page content from it, so the author must fix the host. `what` completes "selects ...". **/
+	Content(what:String);
+
+	/**
+		Shows another document in the page. That document cannot change the page,
+		and earlier releases accepted `SafeUrl.checked`, so it is a warning in major 1.
+	**/
+	Frame(what:String);
+
+	/** The same as `Content`, but another attribute decides it at render time, such as `rel=${...}`. **/
+	PossibleContent(what:String);
+
+	/** Runs the file as script: see `requireScriptSource`. **/
+	ScriptSource;
+
+	/** A `<meta http-equiv="refresh">` content: a delay, then a URL. **/
+	Refresh;
 }
 
 class RailsTemplateSinkPolicy {
@@ -69,8 +99,12 @@ class RailsTemplateSinkPolicy {
 		"AudioTag" => "audio_tag",
 		"VideoTag" => "video_tag"
 	];
-	static final SCRIPT_SCHEMES = ["javascript:", "vbscript:"];
-	static final DYNAMIC_DENIED_SCHEMES = ["javascript:", "vbscript:", "data:"];
+
+	/** Turns the warnings about a host that the source leaves open into compile errors. **/
+	public static inline final STRICT_ORIGINS_DEFINE = "reflaxe_ruby_strict_url_origins";
+
+	static final STYLESHEET = "a stylesheet of the page";
+
 	// Structural nodes that may sit between a raw-text element and its literal
 	// text. Every other node prints ERB output or markup into the script body.
 	static final RAW_TEXT_STRUCTURE = ["Text", "Fragment", "If", "For"];
@@ -82,17 +116,18 @@ class RailsTemplateSinkPolicy {
 	**/
 	public static function checked(node:Null<TypedExpr>):Null<TypedExpr> {
 		if (node != null) {
-			walk(node, null);
+			walk(node, null, null);
 		}
 		return node;
 	}
 
 	/**
 		`rawText` is the enclosing `<script>`/`<style>` element name, or null
-		outside one. The walk is generic over `TypedExpr` so nodes nested in
+		outside one. `uses` belongs to the node whose attributes the walk visits:
+		what that node does with a URL that is more than a link. The walk is generic over `TypedExpr` so nodes nested in
 		conditions, loops, components, or hand-built arrays are all visited.
 	**/
-	static function walk(expr:TypedExpr, rawText:Null<String>):Void {
+	static function walk(expr:TypedExpr, rawText:Null<String>, uses:Null<Map<String, UrlUse>>):Void {
 		switch (expr.expr) {
 			case TCall(fn, params):
 				var nodeName = ctorName(fn, "HtmlNode");
@@ -102,7 +137,7 @@ class RailsTemplateSinkPolicy {
 				}
 				var attrName = ctorName(fn, "HtmlAttr");
 				if (attrName != null) {
-					visitAttr(attrName, params, rawText);
+					visitAttr(attrName, params, uses);
 					return;
 				}
 				if (rawText != null && isHtmlNodeType(expr.t)) {
@@ -114,7 +149,7 @@ class RailsTemplateSinkPolicy {
 				return;
 			case _:
 		}
-		TypedExprTools.iter(expr, child -> walk(child, rawText));
+		TypedExprTools.iter(expr, child -> walk(child, rawText, uses));
 	}
 
 	static function visitNode(name:String, params:Array<TypedExpr>, node:TypedExpr, rawText:Null<String>):Void {
@@ -123,6 +158,7 @@ class RailsTemplateSinkPolicy {
 			return;
 		}
 		var childRawText = rawText;
+		var uses = urlUses(name, params);
 		// Not a sink rule: this walk is the one place that sees every node with
 		// its constructor name, so the label rule can name the tag.
 		RailsTemplateRefPolicy.checkLabel(name, params);
@@ -138,21 +174,69 @@ class RailsTemplateSinkPolicy {
 			case "JavascriptIncludeTag" if (params.length == 2):
 				requireScriptSource(params[0], "<javascript_include_tag> source");
 			case "AutoDiscoveryLinkTag" if (params.length == 3):
-				requireUrl(params[1], "<auto_discovery_link_tag> url");
+				requireUrl(params[1], "<auto_discovery_link_tag> url", Link);
 			case helper if (params.length == 2 && URL_SOURCE_HELPERS.exists(helper)):
-				requireUrl(params[0], "<" + URL_SOURCE_HELPERS.get(helper) + "> source");
+				requireUrl(params[0], "<" + URL_SOURCE_HELPERS.get(helper) + "> source", Link);
 			case "LinkTo" | "ButtonTo" if (params.length == 3):
-				requireUrl(params[1], "<" + helperTagName(name) + "> url");
+				requireUrl(params[1], "<" + helperTagName(name) + "> url", Link);
 			case "LinkToBlock" | "ButtonToBlock" | "FormWith" if (params.length >= 3):
-				requireUrl(params[0], "<" + helperTagName(name) + "> url");
+				requireUrl(params[0], "<" + helperTagName(name) + "> url", Link);
 			case "FormWithModel" if (params.length >= 2):
-				requireUrl(params[1], "<form_with> url");
+				requireUrl(params[1], "<form_with> url", Link);
 			case "Highlight" if (params.length == 4):
 				requireSanitizedHighlight(params[0], params[3]);
 			case _:
 		}
 		for (param in params) {
-			walk(param, childRawText);
+			walk(param, childRawText, uses);
+		}
+	}
+
+	/** The URL attributes of one node that the browser uses for more than a link. **/
+	static function urlUses(node:String, params:Array<TypedExpr>):Null<Map<String, UrlUse>> {
+		var element = node == "Element" && params.length == 3 ? staticString(params[0]) : null;
+		return switch (element == null ? node : element.toLowerCase()) {
+			case "script": ["src" => ScriptSource, "href" => ScriptSource, "xlink:href" => ScriptSource];
+			case "JavascriptIncludeTag": ["src" => ScriptSource];
+			case "StylesheetLinkTag": ["href" => Content(STYLESHEET)];
+			case "iframe" | "frame": ["src" => Frame("the page inside the frame")];
+			case "object": ["data" => Frame("an embedded document")];
+			case "embed": ["src" => Frame("an embedded document")];
+			case "base": [
+					"href" => Content("the host of every relative URL of the page, also of its scripts")
+				];
+			case "TurboFrame" | "turbo-frame": ["src" => Content("the HTML that Turbo puts into the page, with its scripts")];
+			case "turbo-stream-source": ["src" => Content("the Turbo Stream actions that change the page")];
+			case "link":
+				var rel = attributeOf(params[1], "rel");
+				var text = rel == null ? "" : staticString(rel);
+				if (text == null) {
+					["href" => PossibleContent(STYLESHEET)];
+				} else {
+					~/(^|\s)stylesheet(\s|$)/i.match(text) ? ["href" => Content(STYLESHEET)] : null;
+				}
+			case "meta": var directive = attributeOf(params[1],
+					"http-equiv"); var text = directive == null ? "" : staticString(directive); text == null || StringTools.trim(text)
+					.toLowerCase() == "refresh" ? ["content" => Refresh] : null;
+			case _: null;
+		}
+	}
+
+	/** The value of the first attribute `name` in the attribute list of an element. The browser ignores a second one. **/
+	static function attributeOf(attrs:TypedExpr, name:String):Null<TypedExpr> {
+		return switch (unwrap(attrs).expr) {
+			case TArrayDecl(items):
+				for (item in items) {
+					switch (unwrap(item).expr) {
+						case TCall(fn, params) if (params.length == 2 && ctorName(fn, "HtmlAttr") != null):
+							if (staticString(params[0])?.toLowerCase() == name) {
+								return params[1];
+							}
+						case _:
+					}
+				}
+				null;
+			case _: null;
 		}
 	}
 
@@ -171,11 +255,7 @@ class RailsTemplateSinkPolicy {
 			node.pos);
 	}
 
-	/**
-		`rawText` is "script" for the attributes of a `<script>` element, where
-		`src` names code that the browser runs.
-	**/
-	static function visitAttr(kind:String, params:Array<TypedExpr>, rawText:Null<String>):Void {
+	static function visitAttr(kind:String, params:Array<TypedExpr>, uses:Null<Map<String, UrlUse>>):Void {
 		if (params.length != 2 || (kind != "Static" && kind != "Expr")) {
 			return;
 		}
@@ -184,12 +264,15 @@ class RailsTemplateSinkPolicy {
 			return;
 		}
 		var name = rawName.toLowerCase();
+		var use = uses?.get(name) ?? Link;
 		if (~/^on[a-z]+$/.match(name)) {
 			requireScript(params[1], 'event-handler attribute "$rawName"', "HTML escaping does not stop script injection inside an inline handler");
-		} else if (name == "src" && rawText == "script") {
+		} else if (use == ScriptSource) {
 			requireScriptSource(params[1], '<script> attribute "$rawName"', kind == "Static");
 		} else if (URL_ATTRIBUTES.indexOf(name) != -1) {
-			requireUrl(params[1], 'URL attribute "$rawName"', kind == "Static");
+			requireUrl(params[1], 'URL attribute "$rawName"', use, kind == "Static");
+		} else if (use == Refresh) {
+			checkRefresh(params[1]);
 		} else if (name == "style") {
 			requireCss(params[1], rawName);
 		} else if (name == "srcdoc") {
@@ -210,7 +293,7 @@ class RailsTemplateSinkPolicy {
 		}
 		if (staticString(value) != null) {
 			// A literal keeps the literal checks of every URL sink.
-			requireUrl(value, sink, markupLiteral);
+			requireUrl(value, sink, ScriptSource, markupLiteral);
 			return;
 		}
 		Context.error('Rails HHX $sink must be a string literal or a rails.action_view.TrustedScript: the browser runs the file at that URL as script, and a scheme check such as SafeUrl.checked cannot make a user-chosen script source safe. Name the script with a literal asset path or URL, or mark a reviewed source with TrustedScript.unchecked(...).',
@@ -272,10 +355,7 @@ class RailsTemplateSinkPolicy {
 		`markupLiteral` is true for a value written as HHX attribute markup, where
 		character references stay live and could spell a scheme.
 	**/
-	static function requireUrl(value:TypedExpr, sink:String, markupLiteral:Bool = false):Void {
-		if (hasTrustType(value, "SafeUrl")) {
-			return;
-		}
+	static function requireUrl(value:TypedExpr, sink:String, use:UrlUse, markupLiteral:Bool = false):Void {
 		var literal = staticString(value);
 		if (literal != null) {
 			var normalized = normalizeUrl(literal);
@@ -293,238 +373,102 @@ class RailsTemplateSinkPolicy {
 		if (!isStringLike(value.t)) {
 			return;
 		}
-		switch (urlShape(value)) {
-			case Pinned:
-				return;
-			case OpenOrigin(reason, pos):
-				Context.error('Rails HHX $sink $reason, so the value could turn the URL into "//host/...", a protocol-relative URL to another origin (open redirect or off-site resource). Keep a literal path segment before the value, such as "/todos/" + value, pass the value to a Rails route helper (*_path/*_url), or use SafeUrl.checked(...) on the whole URL when a link to another host is intended.',
-					pos);
-				return;
-			case Unpinned:
-		}
-		Context.error('Rails HHX $sink cannot take an arbitrary String expression: Rails does not check URL schemes, so a "javascript:" value would run as script. Use a Rails route helper (*_path/*_url), a string literal, a literal-prefixed path such as "/todos/" + id, SafeUrl.checked(value) for a runtime scheme allow-list, or SafeUrl.unchecked(value) as the explicit escape hatch.',
-			value.pos);
+		report(RailsTemplateUrlShape.isSafeUrl(value) ? RailsTemplateUrlShape.safeUrlFindings(value) : RailsTemplateUrlShape.findings(value), sink, use);
 	}
 
 	/**
-		Classifies a URL expression by what its shape fixes regardless of
-		runtime data.
-
-		`Pinned` needs both the scheme and the origin to be fixed: a Rails route
-		helper call, a `SafeUrl`, a concatenation that starts with a literal
-		scheme or path prefix, or a conditional whose branches all are.
-		`OpenOrigin` is a relative literal prefix that a String value can turn
-		into `//host` (see `relativePrefixHazard`). `Unpinned` is everything
-		else, where the value can choose the scheme.
+		`content` of `<meta http-equiv="refresh">` is a delay and then the URL
+		that the browser opens, such as `"0;url=" + url`. Earlier releases did not
+		check it, so every problem is a warning in major 1.
 	**/
-	static function urlShape(value:TypedExpr):UrlShape {
-		if (hasTrustType(value, "SafeUrl")) {
-			return Pinned;
+	static function checkRefresh(value:TypedExpr):Void {
+		if (staticString(value) != null || !isStringLike(value.t)) {
+			return;
 		}
-		var unwrapped = unwrap(value);
-		var literal = staticString(unwrapped);
-		if (literal != null) {
-			return leadingScheme(normalizeUrl(literal), SCRIPT_SCHEMES) == null ? Pinned : Unpinned;
-		}
-		return switch (unwrapped.expr) {
-			case TCall(fn, params): isRouteHelperCall(fn, params) ? Pinned : Unpinned;
-			case TBinop(OpAdd, _, _):
-				var parts:Array<TypedExpr> = [];
-				concatParts(unwrapped, parts);
-				concatShape(parts);
-			case TIf(_, thenBranch, elseBranch):
-				if (elseBranch == null) {
-					Unpinned;
-				} else {
-					switch [urlShape(thenBranch), urlShape(elseBranch)] {
-						case [OpenOrigin(reason, pos), _] | [_, OpenOrigin(reason, pos)]: OpenOrigin(reason, pos);
-						case [Pinned, Pinned]: Pinned;
-						case _: Unpinned;
-					}
-				}
-			case TBlock(exprs) if (exprs.length == 1): urlShape(exprs[0]);
-			case _: Unpinned;
-		}
-	}
-
-	/** Operands of a String `+` chain, left to right. A numeric `+` stays one operand. **/
-	static function concatParts(expr:TypedExpr, parts:Array<TypedExpr>):Void {
-		var unwrapped = unwrap(expr);
-		switch (unwrapped.expr) {
-			case TBinop(OpAdd, left, right) if (isStringLike(unwrapped.t)):
-				concatParts(left, parts);
-				concatParts(right, parts);
-			case _:
-				parts.push(unwrapped);
-		}
-	}
-
-	static function concatShape(parts:Array<TypedExpr>):UrlShape {
-		var prefixEnd = literalRunEnd(parts, 0);
-		if (prefixEnd == 0) {
-			// The head is not a literal (route helper, SafeUrl, conditional). It
-			// can be exactly "/" (`root_path`), so the text after it is read as
-			// if it followed a literal "/".
-			var head = urlShape(parts[0]);
-			var joinEnd = literalRunEnd(parts, 1);
-			if (!head.match(Pinned) || joinEnd == parts.length) {
-				return head;
+		// The text before the first value: digits stand for a numeric delay.
+		var text = "";
+		var parts = RailsTemplateUrlShape.concatParts(value);
+		while (parts.length > 0) {
+			var literal = staticString(parts[0]);
+			if (literal == null && isStringLike(parts[0].t)) {
+				break;
 			}
-			var join = StringTools.replace(normalizeUrl(literalRun(parts, 1, joinEnd)), "\\", "/");
-			var opensHost = join == "" || (StringTools.startsWith(join, "/") && !~/[\/?#]/.match(join.substr(1)));
-			return opensHost
-				&& !printsWithoutSlash(parts[joinEnd].t) ? OpenOrigin("joins a String value to a URL that can be exactly \"/\" (for example root_path) with no literal path segment between them",
-					parts[joinEnd].pos) : Pinned;
+			text += literal ?? "0";
+			parts.shift();
 		}
-		var normalized = normalizeUrl(literalRun(parts, 0, prefixEnd));
-		if (prefixEnd == parts.length) {
-			return leadingScheme(normalized, SCRIPT_SCHEMES) == null ? Pinned : Unpinned;
-		}
-		// A `/`, `?`, or `#` before any `:` makes the value a relative
-		// reference; otherwise the literal must spell a complete scheme.
-		if (~/^[^:]*[\/?#]/.match(normalized)) {
-			var reason = relativePrefixHazard(normalized, parts[prefixEnd]);
-			return reason == null ? Pinned : OpenOrigin(reason, parts[prefixEnd].pos);
-		}
-		return ~/^[a-z][a-z0-9+.-]*:/.match(normalized) && leadingScheme(normalized, DYNAMIC_DENIED_SCHEMES) == null ? Pinned : Unpinned;
-	}
-
-	/**
-		Index after the run of compile-time strings that starts at `start`.
-		Adjacent literals are read as one text, so `"/" + "/" + x` and
-		`"//" + x` get the same answer whether or not Haxe folds them.
-	**/
-	static function literalRunEnd(parts:Array<TypedExpr>, start:Int):Int {
-		var end = start;
-		while (end < parts.length && staticString(parts[end]) != null) {
-			end++;
-		}
-		return end;
-	}
-
-	static function literalRun(parts:Array<TypedExpr>, start:Int, end:Int):String {
-		return [for (index in start...end) staticString(parts[index])].join("");
-	}
-
-	/**
-		Why the value after the relative literal prefix `normalized` can choose
-		the host, or null when it cannot.
-
-		A URL that starts with two slashes names a host. Browsers read `\` as
-		`/` there and drop tabs and newlines first, so a value such as
-		`/evil.example`, `\evil.example`, or a tab followed by one of them joins a
-		lone `/` prefix into `//evil.example`. A prefix that already starts with
-		two slashes must end its host before the value starts.
-	**/
-	static function relativePrefixHazard(normalized:String, next:TypedExpr):Null<String> {
-		var prefix = StringTools.replace(normalized, "\\", "/");
-		if (prefix == "/") {
-			return printsWithoutSlash(next.t) ? null : "joins the literal prefix \"/\" directly to a String value";
-		}
-		if (StringTools.startsWith(prefix, "//") && !~/[\/?#]/.match(prefix.substr(2))) {
-			return "starts a host with a literal \"//\" prefix and lets a value finish it";
-		}
-		return null;
-	}
-
-	/** Int, Float, and Bool print as text that cannot start with `/` or `\`. **/
-	static function printsWithoutSlash(type:Type):Bool {
-		return switch (TypeTools.followWithAbstracts(type)) {
-			case TAbstract(ref, _): ["Int", "Float", "Bool"].indexOf(ref.toString()) != -1;
-			case _: false;
+		var delay = ~/^\s*[0-9.]+\s*[;,]?\s*(url\s*=\s*)?["']?/i;
+		var url = delay.match(text) ? delay.matchedRight() : text;
+		if (parts.length > 0) {
+			report(RailsTemplateUrlShape.findingsOfParts(parts, url), '<meta http-equiv="refresh"> content', Refresh);
 		}
 	}
 
-	/**
-		Rails names every route helper `*_path` or `*_url`. Generated route
-		externs carry that name in `@:native`; compiler-erased companion carriers
-		(`@:rubyExtensionExpr`) carry it as their constant Ruby template.
-	**/
-	static function isRouteHelperCall(fn:TypedExpr, params:Array<TypedExpr>):Bool {
-		return switch (unwrap(fn).expr) {
-			case TField(_, FStatic(classRef, fieldRef)):
-				var field = fieldRef.get();
-				if (field.meta.has(":rubyExtensionExpr")) {
-					Lambda.exists(params, param -> {
-						var template = staticString(param);
-						template != null
-						&& ~/^[a-z_][a-z0-9_]*_(path|url)(\(|$)/.match(template);
+	/** Reports what a URL leaves open, the errors first. **/
+	static function report(findings:Array<UrlFinding>, sink:String, use:UrlUse):Void {
+		var content = switch (use) {
+			case Content(what) | Frame(what) | PossibleContent(what): what;
+			case _: null;
+		}
+		var reviewed = content == null ? "or use SafeUrl.checked(...) on the whole URL when a link to another host is intended" : "or mark a URL that you reviewed with SafeUrl.unchecked(...)";
+		var warnings:Array<{text:String, pos:Position}> = [];
+		for (finding in findings) {
+			switch (finding) {
+				case OpenScheme(pos) if (use == Refresh):
+					warnings.push({
+						text: '$sink takes the page to open from a String, so the value can send the reader to any site. Write the target in the source, such as "0;url=" + Routes.todosPath(), or use "0;url=" + SafeUrl.checked(value) when another host is intended.',
+						pos: pos
 					});
-				} else {
-					classRef.get().isExtern && ~/_(path|url)$/.match(nativeName(field))
-					;
-				}
-			case _:
-				false;
-		}
-	}
-
-	static function nativeName(field:ClassField):String {
-		for (entry in field.meta.extract(":native")) {
-			if (entry.params != null && entry.params.length == 1) {
-				switch (entry.params[0].expr) {
-					case EConst(CString(value, _)):
-						return value;
-					case _:
-				}
+				case OpenScheme(pos):
+					var checked = content == null ? "SafeUrl.checked(value) for a runtime scheme allow-list, " : "";
+					Context.error('Rails HHX $sink cannot take an arbitrary String expression: Rails does not check URL schemes, so a "javascript:" value would run as script. Use a Rails route helper (*_path/*_url), a string literal, a literal-prefixed path such as "/todos/" + id, ${checked}or SafeUrl.unchecked(value) as the explicit escape hatch.',
+						pos);
+				case OpenOrigin(reason, unknownPath, pos):
+					var text = '$sink $reason, so the value could turn the URL into "//host/...", a protocol-relative URL to another origin (open redirect or off-site resource). Keep a literal path segment before the value, such as "/todos/" + value, pass the value to a Rails route helper (*_path/*_url), $reviewed.'
+						+
+						(unknownPath ? " If the helper is in a generated Routes.hx, run `bundle exec rake hxruby:gen:routes`: it records the path of each route, and the compiler then accepts a helper whose path is not \"/\"." : "");
+					if (use == Refresh) {
+						warnings.push({text: text, pos: pos});
+					} else {
+						Context.error("Rails HHX " + text, pos);
+					}
+				case OpenHost(pos):
+					warnings.push({
+						text: '$sink joins a String value to a literal that does not end its host, so a value such as ".evil.example" or "@evil.example" changes the host. End the host with "/" before the value, such as "https://example.com/" + value, $reviewed.',
+						pos: pos
+					});
+				case OpenWord(pos):
+					warnings.push({
+						text: '$sink starts with a literal word in a conditional and then a String value, so a value with ":" could turn the word into a URL scheme. Start the URL with "/", or with "./" to keep it relative to the page.',
+						pos: pos
+					});
+				case DoubleSlash(pos):
+					warnings.push({
+						text: '$sink joins a route helper that returns "/" to a literal that starts with "/". The URL then starts with "//", and the browser reads the next part as a host. Remove the first "/" of the literal, such as Routes.rootPath() + "notes/".',
+						pos: pos
+					});
+				case AnyHost(true, pos) if (use.match(Content(_))):
+					Context.error('Rails HHX $sink selects $content. SafeUrl.checked(...) accepts every host, so a user could select it. Write the host in the source: a string literal, a Rails route helper (*_path/*_url), or a literal prefix such as "/themes/" + value. For a URL that you reviewed, write SafeUrl.unchecked(SafeUrl.checked(value)).',
+						pos);
+				case AnyHost(checked, pos) if (content != null):
+					var reason = checked ? "SafeUrl.checked(...) accepts every host, so a user could select it" : "the compiler cannot see which hosts this SafeUrl allows";
+					warnings.push({
+						text: '$sink can select $content: $reason. Write the host in the source: a string literal, a Rails route helper (*_path/*_url), or a literal prefix such as "/themes/" + value. For a URL that you reviewed, write ${checked ? "SafeUrl.unchecked(SafeUrl.checked(value))" : "SafeUrl.unchecked(value)"}.',
+						pos: pos
+					});
+				case AnyHost(_, _):
 			}
 		}
-		return field.name;
-	}
-
-	// Browsers drop tab/newline characters inside a URL and strip leading
-	// spaces and control characters before reading the scheme.
-	static function normalizeUrl(value:String):String {
-		var out = new StringBuf();
-		for (index in 0...value.length) {
-			var code = StringTools.fastCodeAt(value, index);
-			if (code > 0x20) {
-				out.addChar(code);
+		for (warning in warnings) {
+			var message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.URL_HOST_OPEN) + "Rails HHX " + warning.text;
+			if (Context.defined(STRICT_ORIGINS_DEFINE)) {
+				Context.error(message, warning.pos);
+			} else {
+				Context.warning(message
+					+ " This becomes a compile error in the next major release; define "
+					+ STRICT_ORIGINS_DEFINE
+					+ " to make it an error now.",
+					warning.pos);
 			}
-		}
-		return out.toString().toLowerCase();
-	}
-
-	static function leadingScheme(normalized:String, schemes:Array<String>):Null<String> {
-		for (scheme in schemes) {
-			if (StringTools.startsWith(normalized, scheme)) {
-				return scheme;
-			}
-		}
-		return null;
-	}
-
-	/**
-		A trust abstract is recognized on the expression or on any transparent
-		wrapper around it, because Haxe wraps the value in a cast when the
-		abstract is passed where its underlying `String` is expected.
-	**/
-	static function hasTrustType(expr:TypedExpr, name:String):Bool {
-		if (isTrustType(expr.t, name)) {
-			return true;
-		}
-		return switch (expr.expr) {
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _): hasTrustType(inner, name);
-			case TBlock(exprs) if (exprs.length > 0): hasTrustType(exprs[exprs.length - 1], name);
-			case _: false;
-		}
-	}
-
-	static function isTrustType(type:Type, name:String):Bool {
-		// `follow` resolves typedefs and inference variables and stops at
-		// abstracts, so a trust abstract is never confused with its String.
-		return switch (TypeTools.follow(type)) {
-			case TAbstract(ref, _): ref.toString() == "rails.action_view." + name;
-			case _: false;
-		}
-	}
-
-	/** Strings, `Dynamic`, and unresolved types can carry an attacker-chosen scheme. **/
-	static function isStringLike(type:Type):Bool {
-		return switch (TypeTools.followWithAbstracts(type)) {
-			case TInst(ref, _): var classType = ref.get(); (classType.pack.length == 0 && classType.name == "String") || classType.kind.match(KTypeParameter(_));
-			case TDynamic(_) | TMono(_): true;
-			case _: false;
 		}
 	}
 
@@ -538,17 +482,6 @@ class RailsTemplateSinkPolicy {
 	static function ctorName(fn:TypedExpr, enumName:String):Null<String> {
 		return switch (unwrap(fn).expr) {
 			case TField(_, FEnum(enumRef, field)) if (enumRef.toString() == "rails.action_view." + enumName): field.name;
-			case _: null;
-		}
-	}
-
-	/** Compile-time string: a literal, or a static field initialized with one. **/
-	static function staticString(expr:TypedExpr):Null<String> {
-		return switch (unwrap(expr).expr) {
-			case TConst(TString(value)): value;
-			case TField(_, FStatic(_, fieldRef)):
-				var init = fieldRef.get().expr();
-				init == null ? null : staticString(init);
 			case _: null;
 		}
 	}

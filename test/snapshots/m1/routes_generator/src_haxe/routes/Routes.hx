@@ -12,86 +12,114 @@ import rails.routing.RouteParam;
 @:native("self")
 extern class Routes {
 	@:native("root_path")
+	@:railsRoutePath("/")
 	public static function rootPath():String;
 
 	@:native("root_url")
+	@:railsRoutePath("/")
 	public static function rootUrl():String;
 
 	@:native("completed_todos_path")
+	@:railsRoutePath("/todos/completed")
 	public static function completedTodosPath():String;
 
 	@:native("completed_todos_url")
+	@:railsRoutePath("/todos/completed")
 	public static function completedTodosUrl():String;
 
 	@:native("complete_todo_path")
+	@:railsRoutePath("/todos/:id/complete")
 	public static function completeTodoPath(id:RouteParam):String;
 
 	@:native("complete_todo_url")
+	@:railsRoutePath("/todos/:id/complete")
 	public static function completeTodoUrl(id:RouteParam):String;
 
 	@:native("todos_path")
+	@:railsRoutePath("/todos")
 	public static function todosPath():String;
 
 	@:native("todos_url")
+	@:railsRoutePath("/todos")
 	public static function todosUrl():String;
 
 	@:native("chat_messages_path")
+	@:railsRoutePath("/chat_messages")
 	public static function chatMessagesPath():String;
 
 	@:native("chat_messages_url")
+	@:railsRoutePath("/chat_messages")
 	public static function chatMessagesUrl():String;
 
 	@:native("new_user_session_path")
+	@:railsRoutePath("/users/sign_in")
 	public static function newUserSessionPath():String;
 
 	@:native("new_user_session_url")
+	@:railsRoutePath("/users/sign_in")
 	public static function newUserSessionUrl():String;
 
 	@:native("user_session_path")
+	@:railsRoutePath("/users/sign_in")
 	public static function userSessionPath():String;
 
 	@:native("user_session_url")
+	@:railsRoutePath("/users/sign_in")
 	public static function userSessionUrl():String;
 
 	@:native("destroy_user_session_path")
+	@:railsRoutePath("/users/sign_out")
 	public static function destroyUserSessionPath():String;
 
 	@:native("destroy_user_session_url")
+	@:railsRoutePath("/users/sign_out")
 	public static function destroyUserSessionUrl():String;
 
 	@:native("users_path")
+	@:railsRoutePath("/users")
 	public static function usersPath():String;
 
 	@:native("users_url")
+	@:railsRoutePath("/users")
 	public static function usersUrl():String;
 
 	@:native("user_path")
+	@:railsRoutePath("/users/:id")
 	public static function userPath(id:RouteParam):String;
 
 	@:native("user_url")
+	@:railsRoutePath("/users/:id")
 	public static function userUrl(id:RouteParam):String;
 
 	@:native("guest_sign_in_path")
+	@:railsRoutePath("/session/guest")
 	public static function guestSignInPath():String;
 
 	@:native("guest_sign_in_url")
+	@:railsRoutePath("/session/guest")
 	public static function guestSignInUrl():String;
 
 	@:native("optional_report_path")
+	@:railsRoutePath("/reports(/:year)")
 	public static function optionalReportPath():String;
 
 	@:native("optional_report_url")
+	@:railsRoutePath("/reports(/:year)")
 	public static function optionalReportUrl():String;
 
 	@:native("file_path")
+	@:railsRoutePath("/files/*path")
 	public static function filePath(path:RouteParam):String;
 
 	@:native("file_url")
+	@:railsRoutePath("/files/*path")
 	public static function fileUrl(path:RouteParam):String;
 
 	@:native("legacy_health_path")
+	@:railsRoutePath("/rails-owned-health")
 	public static function legacyHealthPath():String;
 
 	@:native("legacy_health_url")
+	@:railsRoutePath("/rails-owned-health")
 	public static function legacyHealthUrl():String;
 }
