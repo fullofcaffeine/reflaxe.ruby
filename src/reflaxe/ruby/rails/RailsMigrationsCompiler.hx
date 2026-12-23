@@ -721,7 +721,8 @@ class RailsMigrationsCompiler {
 		var table = railsModelTableName(model);
 		var keys = modelKeys.of(model);
 		var later = [
-			for (other in models.slice(models.indexOf(model) + 1)) railsModelTableName(other)
+			for (other in models.slice(models.indexOf(model) + 1))
+				railsModelTableName(other)
 		];
 		for (field in model.fields.get()) {
 			var info = hasMeta(field.meta, ":railsColumn") ? railsColumnInfoFromField(field) : null;
