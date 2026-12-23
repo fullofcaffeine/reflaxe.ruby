@@ -309,7 +309,8 @@ class RubyASTPrinter {
 		return parameters == null ? "" : [for (parameter in parameters) printMethodParameter(parameter)].join(", ");
 	}
 
-	static function printMethodParameter(parameter:RubyMethodParameter):String {
+	/** One parameter of a method or lambda (`limit = 5`). `printBlockText` takes this text for the parameters of a Rails scope. **/
+	public static function printMethodParameter(parameter:RubyMethodParameter):String {
 		return switch (parameter) {
 			case RubyRequiredParameter(name): name;
 			case RubyOptionalParameter(name, defaultValue): name + " = " + renderExpr(defaultValue);

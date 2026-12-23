@@ -524,6 +524,17 @@ const cases = [
 	    ],
 	  },
   {
+    // Rails scopes with default and optional arguments, and scope bodies of
+    // more than one statement (haxe_ruby-jlqg.36). `test:active-record-model`
+    // runs the same scopes against ActiveRecord.
+    name: "rails_scope_arguments",
+    sourceRoot: "test/fixtures/active_record_result_runtime",
+    extraClassPaths: ["examples/active_record_model"],
+    includePackages: ["models"],
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/models/note.rb"],
+  },
+  {
 	    name: "action_controller_params",
 	    defines: ["reflaxe_ruby_rails"],
 	    files: [

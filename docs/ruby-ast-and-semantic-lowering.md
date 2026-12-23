@@ -209,7 +209,9 @@ Ordinary migrated syntax is structural:
   `RubyCallableLambda` function values, plus one `RubyAssignIfNil` entry
   statement (`name = default if name.nil?`) for each non-null default.
   `RubyDefaultArguments` owns this shape, because Haxe applies a default to a
-  received `null` and Ruby applies one only to an omitted argument.
+  received `null` and Ruby applies one only to an omitted argument. A Rails
+  scope has the same shape. A native Ruby block gets the entry statement only:
+  Ruby passes nil for an argument that `yield` leaves out.
 
 These paths do not print a child AST and insert the resulting string into a raw
 node. The switch migration preserves the existing Ruby runtime behavior and

@@ -456,6 +456,15 @@ come from input. `Reflect.deleteField` removes the field, so it removes both
 keys. The name is always the exact name: a write of `isAdmin` does not change
 `:is_admin`.
 
+A write in Haxe source to a field of null raises `NoMethodError`, as on the
+interpreter. `Reflect.setField(null, name, value)` and `Reflect.setProperty`
+on null do nothing, in both profiles. Haxe itself leaves the result
+unspecified: the interpreter, JS, Python, and Lua raise, and C++ and Neko ignore
+the write. Code that runs on 1.x can depend on the quiet answer, so 1.x keeps
+it. The write is lost without an error, so test the object for null first if it
+can be absent. The differential fixture `reflect_null_receiver` checks these
+rules in both profiles.
+
 A Ruby object can also stand for a structure: a Struct, a Data, an OpenStruct,
 an ActiveRecord model, or an object of an extern class. Each member of such an
 object is a method, so the static type of the field selects the read helper:

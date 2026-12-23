@@ -1138,6 +1138,24 @@ Models::Todo.incomplete().includes(:user).limit(5)
 Models::Todo.with_status("open").order(title: :asc).limit(4)
 ```
 
+A default or optional argument is an optional argument of the Ruby lambda, so
+Haxe code and Rails code can leave it out. A null argument gets the default, as
+in every Haxe function:
+
+```haxe
+@:railsScope
+public static function recent(count:Null<Int> = 5) {
+	return Todo.order(Todo.f.id.desc()).limit(count);
+}
+```
+
+```ruby
+scope :recent, ->(count = 5) do
+  count = 5 if count.nil?
+  order(id: :desc).limit(count)
+end
+```
+
 Use `@:railsDefaultScope` only for deliberate Rails default scopes:
 
 ```haxe
