@@ -486,7 +486,7 @@ const CI_JOBS = [
   // Each leg runs one shard of the npm test lanes; test-shards-check.js owns the shard coverage.
   {
     id: "test",
-    commands: ['lix download haxe "${{ env.HAXE_VERSION }}"', 'node scripts/ci/run-test-shard.js --shard "${{ matrix.shard }}"'],
+    commands: ['node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"', 'node scripts/ci/run-test-shard.js --shard "${{ matrix.shard }}"'],
     rubyFromMatrix: true,
     minimumTimeout: 30,
   },
