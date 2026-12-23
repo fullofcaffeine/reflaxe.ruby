@@ -51,6 +51,11 @@ class RubyTypeShells {
 		shellPaths = [];
 	}
 
+	/** True when the build writes the shell of every abstract, used or not. **/
+	public static function writesAll():Bool {
+		return !tracking;
+	}
+
 	/** Records that generated code names the constant of abstract `pack.name`. **/
 	public static function use(pack:Array<String>, name:String):Void {
 		if (tracking) {

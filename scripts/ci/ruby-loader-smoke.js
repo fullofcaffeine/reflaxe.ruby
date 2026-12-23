@@ -32,7 +32,9 @@
  *   then replaces the runtime in use, as before;
  * - a Main with deferred initializers still runs through run.rb and main.rb;
  * - a Haxe type whose file would be hx_loader.rb, or run.rb in a build with
- *   Main.main, stops the compile.
+ *   Main.main, stops the compile;
+ * - an output with a file named like a Ruby library file (net/http.rb) leaves
+ *   `require "net/http"` to Ruby.
  *
  * The differential lane cannot express this: it always compiles with -main
  * and starts run.rb. The loader shape is pinned by the snapshot case
@@ -364,6 +366,26 @@ if (positive.status !== 0) {
 } else {
   const out = join(generatedRoot, "free_names", "out");
   expectRuby("free_names", ["-e", `require ${JSON.stringify(join(out, "hx_loader"))}; puts Run.value + Tools::HxLoader.value`], "3\n");
+}
+
+// 7. An output file can have the path of a Ruby library file (haxe_ruby-jlqg.40).
+// `net.Http` keeps `net/http.rb`, and the output directory is then last on the
+// load path, so `require "net/http"` in the output and in the host loads Ruby's
+// library. Before, it loaded the Haxe class, and Net::HTTP did not exist.
+const libraryPathFiles = {
+  "net/Http.hx": "package net;\nclass Http {\n  public static function label():String {\n    return \"mine\";\n  }\n}\n",
+  "Status.hx": "@:rubyRequire(\"net/http\")\n@:native(\"Net::HTTPResponse\")\nextern class Status {}\n",
+  "Main.hx": "class Main {\n  static function main():Void {\n    Sys.println(net.Http.label());\n    var found:Class<Status> = Status;\n    Sys.println(found != null);\n  }\n}\n",
+};
+const libraryPath = compile("library_path", libraryPathFiles, ["-main", "Main"]);
+if (libraryPath.status !== 0) {
+  fail("library_path", "expected the compile to pass.", libraryPath);
+} else {
+  const out = join(generatedRoot, "library_path", "out");
+  expectText("library_path loader", join(out, "hx_loader.rb"), ["$LOAD_PATH.push(__dir__)", 'require_relative "net/http"']);
+  expectRuby("library_path: ruby run.rb", [join(out, "run.rb")], "mine\ntrue\n");
+  expectRuby("library_path: a host that requires net/http and a generated file by name", ["-e", `require ${JSON.stringify(join(out, "hx_loader"))}; require "net/http"; require "main"; p Net::HTTP.instance_method(:request).owner, Net::Http.label`], 'Net::HTTP\n"mine"\n');
+  expectText("other output stays first on the load path", join(generatedRoot, "free_names", "out", "hx_loader.rb"), ["$LOAD_PATH.unshift(__dir__)"]);
 }
 
 if (failures > 0) {

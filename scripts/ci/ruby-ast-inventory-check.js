@@ -622,7 +622,7 @@ for (const forbidden of ["RubyRawExpr(", "RubyRawStatement(", "RubyASTPrinter.",
 }
 for (const expected of [
 	"RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments)",
-	"RubyRequireDecl(RubyRequireRelativePath, line)",
+	"RubyKernelCallLowering.requireInClassBody(node.type, line)",
 ]) {
 	requireIncludes(staticInitOrder, expected, "RubyStaticInitOrder");
 }
@@ -638,7 +638,7 @@ for (const expected of [
 	"case RubyNext:",
 	"case RubyRuntimeCall(use, args):",
 	"case RubySymbol(value): rubySymbol(value);",
-	"case RubyConstantPath(path): path;",
+	"case RubyConstantPath(path): RubyConstantScope.path(path);",
 	'return isSimpleRubySymbol(value) ? ":" + value : ":" + quoteRubyString(value);',
 	'if (last == "!" || last == "?" || last == "=")',
 	"if (!isRubyIdentPart(value.charCodeAt(i)))",

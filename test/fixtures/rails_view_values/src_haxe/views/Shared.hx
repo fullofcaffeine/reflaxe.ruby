@@ -12,6 +12,10 @@ class Shared {
 		return "<" + value + ">";
 	}
 
+	public static function tagged(kind:String = "x"):String {
+		return "[" + kind + "]";
+	}
+
 	public static function render(locals:{}):HtmlNode {
 		return <p>shared</p>;
 	}

@@ -218,7 +218,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static var localNameScope:Null<LocalNameScope> = null;
 	static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;
 	static var activeRubyMethodName:Null<String> = null;
-	static var shadowedKernelNames:() -> Array<String> = () -> [];
+	static var shadowedKernelNames:(?declaredOnly:Bool) -> Array<String> = (?declaredOnly) -> [];
 	static var currentRailsTestAdapter:RailsTestAdapter = RailsMinitest;
 
 	public function new() {
@@ -255,6 +255,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RailsRuntimeConstants.reset(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
 		RubyStructureFieldAccess.useTypes(moduleTypes);
+		reflaxe.ruby.compiler.RubyConstantScope.reset(moduleTypes, {
+			ofClass: rubyClassConstantPath,
+			ofEnum: enumRubyConstantPath,
+			ofShell: type -> !RubyTypeShells.writesAll()
+				|| hasRubyNoEmit(type.meta)
+				|| isMacroOnlyRuntimeType(type.pack) ? null : rubyConstantPath(type.pack, type.name),
+			isCompact: type -> railsNativeRubyPath(type) != null
+		});
 		reflaxe.ruby.compiler.RubyReflectionReach.analyze(moduleTypes, buildContext.railsMode);
 		return reflaxe.ruby.rails.RailsObjectLiteralLocals.checked(moduleTypes);
 	}
@@ -304,6 +312,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	/** Reflaxe calls this before it visits each type; `-D reflaxe_ruby_stage_times` charges that work to the type's kind. **/
 	override public function setupModule(module:Null<haxe.macro.Type.ModuleType>):Void {
 		super.setupModule(module);
+		reflaxe.ruby.compiler.RubyConstantScope.leave();
 		RubyStageTimes.module(module);
 	}
 
@@ -421,7 +430,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		// Std files load before the app files; RubyStaticInitOrder orders the app files below.
 		paths = paths.concat(railsStdPaths);
-		var lines = RubyOutputLayout.runnerPrelude(requireRegistry.requireValues(), quoteRubyStringForCode, !RubyNamespaceRoot.active());
+		var lines = RubyOutputLayout.runnerPrelude(requireRegistry.requireValues(), quoteRubyStringForCode, !RubyNamespaceRoot.active(), emittedRubyPaths);
 		for (value in requireRegistry.requireRelativeValues().concat([for (path in paths) path.substr(0, path.length - 3)])) {
 			lines.push("require_relative " + quoteRubyStringForCode(value));
 		}
@@ -432,6 +441,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	public function compileClassImpl(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<RubyFile> {
 		shadowedKernelNames = RubyKernelCallLowering.shadowedNamesOnUse(classType);
+		reflaxe.ruby.compiler.RubyConstantScope.enter(classType);
 		if (buildContext.railsMode
 			&& railsStdSupport.isCandidate(classType.pack, classType.name, true)
 			&& !isRailsArtifactType(classType)) {
@@ -598,7 +608,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (!RubyStaticInitOrder.deferPrelude(statements, classBody, moduleRequires, classType, !buildContext.railsMode)) {
 			statements = statements.concat(requirePreludeStatements(moduleRequires));
 		}
-		statements.push(wrapInModules(classType.pack, rubyClassDeclaration(classType, classBody)));
+		statements.push(wrapInModules(classType.pack, reflaxe.ruby.compiler.RubyConstantScope.qualify(rubyClassDeclaration(classType, classBody))));
 
 		for (tail in RubyStaticInitOrder.mainScriptStatements(isMain, !buildContext.railsMode, false)) {
 			statements.push(tail);
@@ -3297,7 +3307,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return null;
 		}
 		var hasMessage = params.length == 1 && !unwrapTypedExpr(params[0]).expr.match(TConst(TNull));
-		return RailsActiveJobErrorLowering.raiseDeserializationError(hasMessage ? compileExpr(params[0]) : null);
+		return RubyKernelCallLowering.qualifyRaise(RailsActiveJobErrorLowering.raiseDeserializationError(hasMessage ? compileExpr(params[0]) : null),
+			shadowedKernelNames(true), false);
 	}
 
 	/** The value of `attach`: an `Attachable`/`Attachables` factory lowers as above, any other value as itself. **/
@@ -4789,7 +4800,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				Context.error("__ruby__ first parameter must be a constant String.", params[0].pos);
 				"";
 		}
-		var code = ~/{(\d+)}/g.map(template, ereg -> {
+		var code = ~/{(\d+)}/g.map(RubyKernelCallLowering.template(template, () -> shadowedKernelNames(true)), ereg -> {
 			var index = Std.parseInt(ereg.matched(1));
 			if (index == null || index + 1 >= params.length) {
 				return ereg.matched(0);
@@ -5229,7 +5240,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (_ in 0...result.coreRuntimeUseCount) {
 			markCoreRuntimeUse();
 		}
-		return RubyKernelCallLowering.qualifyRaise(result.expr, shadowedKernelNames());
+		return RubyKernelCallLowering.qualifyRaise(result.expr, shadowedKernelNames(), RubyLocalNames.hasLocal(localNameScope, "raise"));
 	}
 
 	static function renderStatements(statements:Array<RubyStatement>):Array<String> {
@@ -7778,6 +7789,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (helper == null) {
 			return null;
 		}
+		params = RailsViewHelperInlining.withDefaults(helper, params, call.pos);
 		if (!checkTemplateScalarHelper(helper, params.length, field.pos)) {
 			return primary("nil");
 		}
@@ -7815,6 +7827,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (unwrapped.expr) {
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, params):
 				var helper = templateViewHelper(classRef.get(), fieldRef.get(), scope);
+				params = helper == null ? params : RailsViewHelperInlining.withDefaults(helper, params, unwrapped.pos);
 				if (helper == null || !isTemplateHtmlNodeType(helper.ret)) {
 					null;
 				} else if (!checkTemplateViewHelper(helper, params.length, fieldRef.get().pos)) {

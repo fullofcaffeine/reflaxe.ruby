@@ -10,6 +10,7 @@ import reflaxe.ruby.RequireRegistry;
 import reflaxe.ruby.ast.RubyAST.RubyRequireKind;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsStdSupport;
 
 /**
 	Where `RubyCompiler` writes the static initializers of one class.
@@ -140,7 +141,10 @@ private typedef PendingPrelude = {
 	  class on first use, and when the subclass loads first the initializer
 	  runs before the subclass exists.
 	- A compiled std type keeps the earlier untyped requires. Std files load
-	  first, in one fixed order, from their own root.
+	  first, in one fixed order, from their own root. That order has a loader:
+	  the generated initializer, and `run.rb` for a plain program. So a std
+	  class whose initializers no load order can satisfy is deferred as in pure
+	  Ruby output, and those two files call it (`stdInitCalls`).
 
 	Not covered: methods reached only through an override or an interface.
 **/
@@ -174,6 +178,9 @@ class RubyStaticInitOrder {
 	/** Rails mode: the classes in `outputPaths` that Zeitwerk autoloads from a Rails-native path. **/
 	static var autoloaded:Map<String, Bool> = [];
 
+	/** Rails mode: the calls of the deferred initializers of the std files that this build writes. **/
+	static var stdCalls:Array<String> = [];
+
 	/**
 		Starts a build with `types`, the module types that Reflaxe compiles.
 
@@ -189,6 +196,7 @@ class RubyStaticInitOrder {
 		deferredConstants = [];
 		outputPaths = [];
 		autoloaded = [];
+		stdCalls = [];
 	}
 
 	/**
@@ -215,9 +223,9 @@ class RubyStaticInitOrder {
 	/**
 		Says where the static initializers of `type` belong.
 
-		`pureRuby` is false in Rails mode. Deferral then never applies, but an
-		initializer that calls its own class still moves below the methods:
-		that rule is about one file and is true under every loader.
+		`pureRuby` is false in Rails mode. Deferral then applies only to a std
+		class, but an initializer that calls its own class still moves below the
+		methods: that rule is about one file and is true under every loader.
 	**/
 	public static function placement(type:ClassType, pureRuby:Bool):RubyStaticInitPlacement {
 		var node = plan(pureRuby).get(typeKey(type.pack, type.name));
@@ -226,7 +234,7 @@ class RubyStaticInitOrder {
 		}
 		if (node.deferred) {
 			return Deferred([
-				"Haxe static initializers, called by " + LOADER_FILE + ".",
+				"Haxe static initializers, called by " + (pureRuby ? LOADER_FILE : RailsStdSupport.INITIALIZER_PATH) + ".",
 				node.deferReason,
 				"so they cannot run while this file loads."
 			]);
@@ -382,7 +390,7 @@ class RubyStaticInitOrder {
 				var nested = [
 					for (used in node.enums)
 						if (emittedPaths.indexOf(rubyPath(used.pack, used.name)) != -1
-							&& isNested(used)) RubyRequireDecl(RubyRequireRelativePath, relativePath(node.type.pack, used.pack, used.name))
+							&& isNested(used)) RubyKernelCallLowering.requireInClassBody(node.type, relativePath(node.type.pack, used.pack, used.name))
 				];
 				if (nested.length > 0) {
 					nested.unshift(RubyComment("Required here, not above: that file reopens this class, so the class line must run first."));
@@ -460,7 +468,7 @@ class RubyStaticInitOrder {
 			}
 			var line = rails.relative(ownPath, target);
 			if (ownerPath(target, path -> emittedPaths.indexOf(path) != -1) == ownPath) {
-				nested.push(RubyRequireDecl(RubyRequireRelativePath, line));
+				nested.push(RubyKernelCallLowering.requireInClassBody(node.type, line));
 			} else {
 				entry.requires.addRequireRelative(line);
 			}
@@ -519,7 +527,7 @@ class RubyStaticInitOrder {
 		var order = runnerLines(emittedPaths, pureRuby, quote);
 		if (!pureRuby) {
 			return [
-				{path: RUNNER_FILE, content: prelude.concat(order).concat(["Main.main", ""]).join("\n")}
+				{path: RUNNER_FILE, content: prelude.concat(stdInitCalls()).concat(order).concat(["Main.main", ""]).join("\n")}
 			];
 		}
 		var loader = [
@@ -623,6 +631,23 @@ class RubyStaticInitOrder {
 	}
 
 	/**
+		Rails mode: records which compiled std types this build writes, by full
+		name. `stdInitCalls` then calls the deferred initializers of those types
+		and of no other type, in the order in which Haxe runs them.
+	**/
+	public static function useStdTypes(names:Array<String>):Void {
+		stdCalls = [
+			for (node in initOrder)
+				if (deferredConstants.exists(node.key) && names.contains(node.key)) deferredConstants.get(node.key) + "." + DEFERRED_METHOD
+		];
+	}
+
+	/** Rails mode: the lines that run the deferred initializers of the std files, after the last of those files. **/
+	public static function stdInitCalls():Array<String> {
+		return stdCalls.length == 0 ? [] : ["# These static initializers need more than one of the files above."].concat(stdCalls);
+	}
+
+	/**
 		Finds the file of the class that a nested file reopens, or null.
 
 		A private type of module `pkg.Owner` is written to `pkg/owner/x.rb` and
@@ -709,9 +734,7 @@ class RubyStaticInitOrder {
 		// Haxe visits modules sorted by path and keeps the declaration order
 		// inside a module; the stable sort keeps the latter.
 		ArraySort.sort(ordered, compareModules);
-		if (pureRuby) {
-			markDeferred(ordered, built);
-		}
+		markDeferred(pureRuby ? ordered : ordered.filter(node -> RailsStdSupport.isStdRubyType(node.type.pack, node.type.name)), built);
 		initOrder = dependencyOrder(ordered, built);
 		return built;
 	}

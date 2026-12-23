@@ -7,6 +7,7 @@ import reflaxe.output.DataAndFileInfo;
 import reflaxe.output.StringOrBytes;
 import reflaxe.ruby.RequireRegistry;
 import reflaxe.ruby.compiler.RubyOutputLayout;
+import reflaxe.ruby.compiler.RubyStaticInitOrder;
 
 /** What one compiled std file asks of the build when it stays in the output. **/
 typedef RailsStdFileNeeds = {
@@ -444,6 +445,11 @@ class RailsStdSupport {
 			hxException = hxException || candidate.hxException;
 			requires.addAll(candidate.requires);
 		}
+		RubyStaticInitOrder.useStdTypes([
+			for (path in keptPaths)
+				for (constant in candidates.get(path).constants)
+					constant.typeName
+		]);
 		var isOutput = (info:DataAndFileInfo<StringOrBytes>) -> {
 			var path = outputPath(info, extension);
 			!candidates.exists(path)
@@ -486,7 +492,10 @@ class RailsStdSupport {
 		then the kept std files, `std`.
 
 		The alphabetical std order is the order `run.rb` uses in a plain Ruby
-		compile, where parents load before their nested types.
+		compile, where parents load before their nested types. A static
+		initializer that this order cannot satisfy runs after the last file
+		(`RubyStaticInitOrder.stdInitCalls`): `haxe.Unserializer` creates its
+		nested `DefaultResolver`, whose file reopens `Unserializer`.
 
 		`std` is empty when only a view needs the runtime. A generated class
 		requires `core.rb` itself, but an ERB file has no require, and it can
@@ -511,6 +520,9 @@ class RailsStdSupport {
 			lines.push("  " + quote(path) + ",");
 		}
 		lines.push("].each { |path| require Rails.root.join(path).to_s }");
+		if (std.length > 0) {
+			lines = lines.concat(RubyStaticInitOrder.stdInitCalls());
+		}
 		lines.push("");
 		return lines.join("\n");
 	}

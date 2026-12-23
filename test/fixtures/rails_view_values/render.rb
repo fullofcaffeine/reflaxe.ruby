@@ -86,6 +86,11 @@ check("markup helper", html[%r{<u id="markup">(.*?)</u>}m, 1], "<b>2!,2!</b>")
 check("after the markup helper", html[%r{<u id="markup-after">(.*?)</u>}, 1], "2")
 check("nested markup helper", html[%r{<u id="markup-nested"><u>(.*?)</u>}, 1], "m,m")
 
+html = render("defaults", size: 6, none: nil, some: 2, title: nil, counts: [1, nil, 4, nil, 9])
+check_texts("defaults", html, ORACLE.fetch("defaults"))
+check("default in an attribute", html[/ title="([^"]*)"/, 1], "L5")
+check("defaults of a markup helper", html[%r{<u id="markup">(.*?)</u>}m, 1], "<b>7</b><b>7</b><b>7</b><b>2</b><b>4</b>")
+
 state = ORACLE.fetch("state")
 html = render("state")
 check("state in an attribute", html[/ title="([^"]*)"/, 1], state.delete("title"))

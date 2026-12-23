@@ -2,6 +2,7 @@ package reflaxe.ruby.ast;
 
 import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyPrecedence.RubyLevel;
+import reflaxe.ruby.compiler.RubyConstantScope;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
 /**
@@ -246,7 +247,7 @@ class RubyASTPrinter {
 			case RubyRegexp(source): "/" + source + "/";
 			case RubyLocal(name): name;
 			case RubyInstanceVariable(name): "@" + name;
-			case RubyConstantPath(path): path;
+			case RubyConstantPath(path): RubyConstantScope.path(path);
 			case RubyArray(values): "[" + [for (value in values) renderExpr(value)].join(", ") + "]";
 			case RubyHash(fields): "{" + [
 					for (field in fields)
@@ -481,7 +482,7 @@ class RubyASTPrinter {
 		var lines = ["begin"];
 		writeBody(lines, body, 1);
 		for (rescue in rescues) {
-			var header = "rescue " + rescue.exceptionClasses.join(", ");
+			var header = "rescue " + [for (name in rescue.exceptionClasses) RubyConstantScope.path(name)].join(", ");
 			if (rescue.binding != null) {
 				header += " => " + rescue.binding;
 			}
