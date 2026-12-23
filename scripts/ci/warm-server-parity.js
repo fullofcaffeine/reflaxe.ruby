@@ -44,6 +44,10 @@
  *           and `StreamTarget.existing`, then removes its target id and
  *           deletes it: the warm compile must fail like the fresh one, which
  *           needs the file dependency that `RailsViewRoots` registers.
+ * - warnings: each kind of warning that is printed while Haxe types a module
+ *           (`reflaxe.macros.TypingWarnings`). Compiles again without a change
+ *           and after an edit in another file, where Haxe does not type the
+ *           faulty module again, makes an error there, and corrects the faults.
  * - editor: hover, go to definition, completion, signature help and find
  *           references at each kind of expression inside HHX markup. Each
  *           answer must name the user's code, not the nodes that the HHX macro
@@ -116,6 +120,9 @@ for (let index = 0; index < args.length; index += 1) {
 // - run: arguments for `ruby run.rb`, and the expected status and output.
 // - expectError: the pattern of the error that must stop the compile.
 // - expectWarning, expectFiles, expectNoFiles: what a good compile must give.
+//   `expectWarning` can be a list of patterns.
+// - anyOrder: the diagnostics must have the same lines, in any order. A partial
+//   rebuild prints the messages of the modules that it types first.
 // - sameOutput: this step does not change the output. For every other step the
 //   gate checks that it does.
 const pureMain = (body) => `class Main {\n\tstatic function main():Void {\n${body.map((line) => `\t\t${line}\n`).join("")}\t}\n}\n`;
@@ -144,6 +151,20 @@ const legacyRefsSource = [
 // An editor buffer that a user has not saved and that does not parse.
 const incompleteCallText = "new Shapes(1, 2).";
 const incompleteCall = (saved) => saved.replace("Sys.println(", `${incompleteCallText}\n\t\tSys.println(`);
+// Each warning of the fixture `warnings`: the sites in the macros of RailsHx, a
+// deprecated type and an unused case (typing), and a deprecated function.
+const typingWarnings = [
+  /RHX2009\].*other/,
+  /RHX2009\].*note/,
+  /RHX2015\]/,
+  /RHX2016\].*mood/,
+  /RHX2016\].*tier/,
+  /RHX2017\]/,
+  /Signal_::ReportsController/,
+  /WDeprecated.*Use String/,
+  /WUnusedPattern/,
+  /WDeprecated.*Use describe/,
+];
 // Editor requests in `editor/views/TripView.hx`. `|` in `at` is the cursor.
 const inTrip = (method, at, expect, covers) => ({ method: `display/${method}`, file: "views/TripView.hx", at, expect, covers });
 const hover = (at, type, covers) => inTrip("hover", at, new RegExp(`"item":\\{.*"type":\\{"kind":"\\w+","args":\\{"path":\\{"typeName":"${type}"`), covers);
@@ -413,6 +434,43 @@ const scenarios = [
     ],
   },
   {
+    // Haxe does not type an unchanged module again, so a warning of its build
+    // macro or of a macro call in it is printed again only from its metadata.
+    name: "warnings",
+    fixture: join(fixtureRoot, "warnings"),
+    rails: true,
+    // The compile runs in the project, and the ERB file lies above it (RHX2015).
+    inProject: true,
+    defines: ["reflaxe_ruby_rails"],
+    steps: [
+      { label: "first compile", edit: (src) => src.write("../../app/views/legacy/_badge.html.erb", "<b><%= label %></b>\n"), expectWarning: typingWarnings },
+      { label: "no change", sameOutput: true, expectWarning: typingWarnings },
+      { label: "edit another file", edit: (src) => src.replace("Quiet.hx", '"quiet"', '"edited"'), expectWarning: typingWarnings },
+      {
+        label: "make an error in the other file",
+        edit: (src) => src.replace("Quiet.hx", '"edited"', "7"),
+        expectError: /Quiet\.hx:\d+: .*Int should be String/,
+        anyOrder: true,
+      },
+      { label: "correct the error", sameOutput: true, edit: (src) => src.replace("Quiet.hx", "7", '"edited"'), expectWarning: typingWarnings },
+      {
+        label: "correct the faults of two modules",
+        edit: (src) => {
+          src.replace("models/AuditLog.hx", "extends rails.active_record.Base<AuditLog> {}", "extends rails.active_record.Base<AuditLog> {\n\t@:railsColumn\n\tpublic var note:String;\n}");
+          src.replace("HaxeWarnings.hx", '\t\t\tcase 1: "never";\n', "");
+        },
+        anyOrder: true,
+      },
+      {
+        // `Quiet.hx` changes, so the two corrected modules come from the cache.
+        label: "edit another file again",
+        edit: (src) => src.replace("Quiet.hx", '"edited"', '"quiet"'),
+        expectWarning: typingWarnings.filter((warning) => !/RHX2017|WUnusedPattern/.test(warning.source)),
+        anyOrder: true,
+      },
+    ],
+  },
+  {
     // An editor in a view: questions about the markup, then a type error in it.
     name: "editor",
     fixture: join(fixtureRoot, "editor"),
@@ -651,6 +709,12 @@ const scenarios = [
           src.insertInto("client/TodoClient.hx", "boot", clientCall("ClientProbe.label()"));
         },
         expectFiles: ["client/ClientProbe.js"],
+      },
+      {
+        // The next step edits another file, so it must print this warning again.
+        label: "make a warning of the typer in that module",
+        edit: (src) => src.replace("client/ClientProbe.hx", 'return "probe";', 'return switch (1) {\n\t\t\tcase 1: "probe";\n\t\t\tcase 1: "never";\n\t\t\tcase _: "other";\n\t\t}'),
+        expectWarning: /WUnusedPattern/,
       },
       {
         // `ClientProbe.hx` does not change, but its module gets a function.
@@ -899,7 +963,8 @@ async function runScenario(scenario, { defines, work, report }) {
         // compile starts without output, so it never does.
         const upToDate = !scenario.client && fresh.status === 0 && compareTrees(before, fresh.tree, "").length === 0;
         const expected = fresh.diagnostics + (upToDate ? "No files updated.\n" : "");
-        if (warm.diagnostics !== expected) {
+        const comparable = (text) => (step.anyOrder ? text.split("\n").sort().join("\n") : text);
+        if (comparable(warm.diagnostics) !== comparable(expected)) {
           problems.push(`different diagnostics:\nwarm:\n${warm.diagnostics}\nfresh:\n${expected}`);
         }
       }
@@ -949,7 +1014,7 @@ function createProject(scenario, name, dir) {
     const { version } = JSON.parse(readFileSync(join(root, ".haxerc"), "utf8"));
     writeFileSync(join(dir, ".haxerc"), `${JSON.stringify({ version, resolveLibs: "haxelib" })}\n`);
   }
-  return { name, dir, src, editor: sourceEditor(src), out: scenario.hxml ? join("out", "ruby") : "warm", lastTree: null };
+  return { name, dir, src, editor: sourceEditor(src), out: scenario.hxml || scenario.inProject ? join("out", "ruby") : "warm", lastTree: null };
 }
 
 const freshResults = new Map();
@@ -991,7 +1056,9 @@ function checkFreshCompile(label, step, project, fresh) {
     return;
   }
   if (fresh.status !== 0) throw wrong("the fresh compile failed");
-  if (step.expectWarning && !step.expectWarning.test(output)) throw wrong(`the fresh compile did not print ${step.expectWarning}`);
+  for (const warning of [step.expectWarning ?? []].flat()) {
+    if (!warning.test(output)) throw wrong(`the fresh compile did not print ${warning}`);
+  }
   const changed = project.lastTree == null || compareTrees(project.lastTree, fresh.tree, "").length > 0;
   if (changed === Boolean(step.sameOutput)) {
     throw wrong(changed ? "the generated output changed" : "the generated output is the same as after the last good step");
@@ -1070,7 +1137,7 @@ async function compile(scenario, project, step, out, serverArgs, defines, extraA
     writeFileSync(join(project.dir, hxml), args.map((pair) => `${pair.join(" ")}\n`).join(""));
     args = [hxml];
   }
-  const cwd = scenario.hxml ? project.dir : root;
+  const cwd = scenario.hxml || scenario.inProject ? project.dir : root;
   const started = Date.now();
   const result = await spawnBounded("haxe", [...serverArgs, ...args.flat(), ...extraArgs], { cwd });
   // Both compiles must print the same text. Only the paths of the output

@@ -354,7 +354,10 @@ the fixture, compiles it through the server into one long-lived output
 directory, compiles it without the server into an empty directory, and compares
 the two trees byte for byte. Only the build counter `id` in
 `_GeneratedFiles.json` may differ. The exit status and the printed diagnostics
-must be equal too. A compile that fails must leave the output of the last good
+must be equal too. For a step with `anyOrder` the lines may be in another
+order: a partial rebuild prints the messages of the modules that Haxe typed
+again first, and then the kept warnings of the other modules. A compile that
+fails must leave the output of the last good
 compile unchanged. The gate stops when an edit does not change the output of
 the fresh compile, because such a step proves nothing. Two steps with the same
 sources and options share one fresh compile.
@@ -364,12 +367,13 @@ sources and options share one fresh compile.
 | `pure` | `test/warm_server_parity/pure` | Add, rename and delete a class; edit a method body; add and remove a static-initializer dependency; add and delete an enum. Each step also runs `ruby run.rb`. |
 | `session` | `test/warm_server_parity/session` | Make and correct a Haxe type error and a Ruby compiler error; change declarations in the correction; change the profile, `reflaxe_ruby_string_key_structures` and Rails mode, and change each back; answer editor completion between compiles, for an unsaved buffer and after an edit that no compile has seen. |
 | `rails-session` | `test/warm_server_parity/rails` | Make and correct errors with an `RHX` code; add and remove a `reflaxe_ruby_strict_*` define that turns a warning into an error; answer completion inside an HHX view; change, delete and restore a Rails-owned ERB partial. |
+| `warnings` | `test/warm_server_parity/warnings` | Each kind of warning that is printed while Haxe types a module: the RailsHx macros and those of Haxe. Compile without a change and after an edit in another file; make and correct an error in that file; correct two of the faults. |
 | `editor` | `test/warm_server_parity/editor` | Send hover, go to definition, completion, signature help and find references at each kind of `${...}` expression in an HHX view, with a saved and an unsaved buffer, and once without a server. Each answer must be about the source text at the cursor. Then make and correct a type error in the markup and check its exact position. |
 | `projects` | `test/warm_server_parity/pure`, two copies | Two projects alternate on one server. Each has its own `build.hxml`, the same relative output path and the same module names, and finds the compiler with `-lib` through a Haxelib repository. One project gets an error, a new output directory and a class path that shadows a class. |
 | `rails` | `test/warm_server_parity/rails` | Add and delete an `@:railsTemplate` view, a controller and a model; edit a controller body. Each step also checks that `.railshx/manifest.json` lists exactly the files on disk with the checksum of their bytes. |
 | `cli` | `examples/rubyhx_cli` | Edit a method body in two files, then run the CLI. This is the review reproduction: the edit dropped about 50 requires from the loader. |
 | `todoapp` | `examples/todoapp_rails/src` | Edit a controller body; add and delete a view. |
-| `client` | `examples/todoapp_rails/src` with its `build-client.hxml` | The Genes browser build: JavaScript modules, source maps and, in two steps, `.d.ts` files. Compile without an edit; edit a function body and undo it; make and correct a type error; add, rename and delete a module; call a function that dead code elimination had removed from a module that does not change; add and remove an `@:expose` export; change the extension of the entry file. |
+| `client` | `examples/todoapp_rails/src` with its `build-client.hxml` | The Genes browser build: JavaScript modules, source maps and, in two steps, `.d.ts` files. Compile without an edit; edit a function body and undo it; make and correct a type error; add, rename and delete a module; call a function that dead code elimination had removed from a module that does not change; add and remove an `@:expose` export; change the extension of the entry file. One new module has a warning of the Haxe typer while another file changes. |
 
 Two more checks keep the gate honest:
 
@@ -426,6 +430,9 @@ checks, with rebuild-line counts and output-tree comparisons and no timing:
 - a served compile that passes its deadline is stopped with its child processes
 - a client build that does not call the library macro that Genes needs on a
   server stays direct
+- a project directory that is deleted and made again leaves the server without
+  a working directory; Haxe then answers with status 0 and no output, and the
+  rebuild goes direct because the health probe fails
 - a second save of a file in the second in which a compile read it reaches the
   server, which compares file times in whole seconds
 - `hxruby:dev` hands both servers to its child watcher

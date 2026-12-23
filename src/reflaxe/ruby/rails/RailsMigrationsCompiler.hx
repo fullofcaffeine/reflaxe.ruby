@@ -8,6 +8,7 @@ import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import reflaxe.data.ClassVarData;
+import reflaxe.macros.TypeNames;
 import reflaxe.ruby.ast.RubyFloatLiteral.rubyFloatLiteral;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
@@ -35,6 +36,12 @@ typedef RailsMigrationModelMetadata = {
 
 	/** Parsed `@:railsColumn` options of one model field. **/
 	final columnInfo:ClassField->RailsColumnInfo;
+}
+
+/** A model path written in `@:railsMigration`, and its place in the file. **/
+typedef RailsMigrationModelName = {
+	final path:String;
+	final pos:Position;
 }
 
 /** One validated migration file: its `db/migrate` path, Ruby text, and source type. **/
@@ -429,8 +436,8 @@ class RailsMigrationsCompiler {
 		var className:Null<String> = null;
 		var version = "7.1";
 		var disableDdlTransaction = false;
-		var modelPaths:Array<String> = [];
-		var knownModelPaths:Array<String> = [];
+		var modelPaths:Array<RailsMigrationModelName> = [];
+		var knownModelPaths:Array<RailsMigrationModelName> = [];
 		var externalTables:Array<String> = [];
 		switch (entries[0].params[0].expr) {
 			case EObjectDecl(fields):
@@ -445,9 +452,9 @@ class RailsMigrationsCompiler {
 						case "disableDdlTransaction":
 							disableDdlTransaction = metadataBoolLiteral(field.expr, "disableDdlTransaction");
 						case "models":
-							modelPaths = metadataStringArray(field.expr, "models");
+							modelPaths = migrationModelNames(field.expr, "models");
 						case "knownModels":
-							knownModelPaths = metadataStringArray(field.expr, "knownModels");
+							knownModelPaths = migrationModelNames(field.expr, "knownModels");
 						case "externalTables":
 							externalTables = [
 								for (table in metadataStringArray(field.expr, "externalTables"))
@@ -502,10 +509,16 @@ class RailsMigrationsCompiler {
 		return normalized;
 	}
 
-	function railsMigrationResolveModels(modelPaths:Array<String>, tableNames:Map<String, String>, classType:ClassType, validationOnly:Bool):Array<ClassType> {
+	function railsMigrationResolveModels(modelPaths:Array<RailsMigrationModelName>, tableNames:Map<String, String>, classType:ClassType,
+			validationOnly:Bool):Array<ClassType> {
 		var models:Array<ClassType> = [];
-		for (path in modelPaths) {
-			switch (Context.getType(path)) {
+		for (named in modelPaths) {
+			var path = named.path;
+			var type = TypeNames.find(path);
+			switch (type == null ? null : Context.follow(type)) {
+				case null:
+					Context.error('@:railsMigration model "$path" is not a Haxe type. Write the full path of the model class, for example "models.Todo".',
+						named.pos);
 				case TInst(ref, _):
 					var model = ref.get();
 					if (!hasMeta(model.meta, ":railsModel")) {
@@ -4003,6 +4016,15 @@ class RailsMigrationsCompiler {
 			case _:
 				Context.error('@:railsMigration $label must be a Bool literal.', expr.pos);
 				false;
+		}
+	}
+
+	/** The `models` or `knownModels` paths, each with its place in the file. **/
+	static function migrationModelNames(expr:haxe.macro.Expr, label:String):Array<RailsMigrationModelName> {
+		var paths = metadataStringArray(expr, label);
+		return switch (expr.expr) {
+			case EArrayDecl(values): [for (index => path in paths) {path: path, pos: values[index].pos}];
+			case _: [];
 		}
 	}
 

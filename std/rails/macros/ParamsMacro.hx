@@ -7,6 +7,7 @@ import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.MetaAccess;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
+import reflaxe.macros.UserCode;
 #else
 import haxe.macro.Expr;
 #end
@@ -27,32 +28,36 @@ private typedef PermitSpec = {
 
 class ParamsMacro {
 	public static macro function requirePermit(params:Expr, root:Expr, fields:Expr, ?nested:Expr):Expr {
-		var rootModel = typedRailsModelKey(root);
-		var permit = permitSpecs(fields);
-		if (nested != null && !isNullExpr(nested)) {
-			permit = permit.concat(nestedPermitRootSpecs(nested));
-		}
-		validateFieldModels(rootModel, topLevelFieldInfos(permit), fields.pos);
-		var permitted = macro $params.requireParam($root).permit($e{permitArrayExpr(permit)});
-		// The macro knows the ModelKey<T> owner. Feed that type back as an expected
-		// `PermittedParams<T>` result so Haxe retains the Rails strong-params runtime
-		// object without a Dynamic/cast boundary.
-		return {
-			expr: ECheckType(permitted, permittedParamsComplexType(railsModelComplexType(root))),
-			pos: permitted.pos
-		};
+		return UserCode.expand(() -> {
+			var rootModel = typedRailsModelKey(root);
+			var permit = permitSpecs(fields);
+			if (nested != null && !isNullExpr(nested)) {
+				permit = permit.concat(nestedPermitRootSpecs(nested));
+			}
+			validateFieldModels(root, rootModel, topLevelFieldInfos(permit), fields.pos);
+			var permitted = macro $params.requireParam($root).permit($e{permitArrayExpr(permit)});
+			// The macro knows the ModelKey<T> owner. Feed that type back as an expected
+			// `PermittedParams<T>` result so Haxe retains the Rails strong-params runtime
+			// object without a Dynamic/cast boundary.
+			return {
+				expr: ECheckType(permitted, permittedParamsComplexType(railsModelComplexType(root))),
+				pos: permitted.pos
+			};
+		});
 	}
 
 	public static macro function mergeField(params:Expr, field:Expr, value:Expr):Expr {
-		var info = fieldInfo(field);
-		if (info.model == null) {
-			Context.error("ParamsMacro.mergeField expects a generated RailsHx model field ref such as Todo.f.userId.", field.pos);
-		}
-		var paramsModel = typedPermittedParamsModel(params);
-		if (paramsModel != null && info.model != null && !sameModelName(paramsModel, info.model)) {
-			Context.error("ParamsMacro.mergeField field refs must belong to the same model as the permitted params value.", field.pos);
-		}
-		return macro rails.action_controller.ParamsRuntime.mergeField($params, $field, $value);
+		return UserCode.expand(() -> {
+			var info = fieldInfo(field);
+			if (info.model == null) {
+				UserCode.reject("ParamsMacro.mergeField expects a generated RailsHx model field ref such as Todo.f.userId.", field);
+			}
+			var paramsModel = typedPermittedParamsModel(params);
+			if (paramsModel != null && info.model != null && !sameModelName(paramsModel, info.model)) {
+				Context.error("ParamsMacro.mergeField field refs must belong to the same model as the permitted params value.", field.pos);
+			}
+			return macro rails.action_controller.ParamsRuntime.mergeField($params, $field, $value);
+		});
 	}
 
 	#if macro
@@ -156,10 +161,10 @@ class ParamsMacro {
 				{name: value, model: null};
 			case _:
 				var sourceInfo = sourceRailsFieldInfo(expr);
-				var info = sourceInfo == null ? typedRailsFieldInfo(expr) : extractRailsFieldInfo(Context.typeExpr(expr));
+				var info = sourceInfo == null ? typedRailsFieldInfo(expr) : extractRailsFieldInfo(UserCode.typeExpr(expr));
 				if (info == null) {
-					Context.error("ParamsMacro.requirePermit fields must be string literals or generated RailsHx model field refs such as Todo.f.title.",
-						expr.pos);
+					UserCode.reject("ParamsMacro.requirePermit fields must be string literals or generated RailsHx model field refs such as Todo.f.title.",
+						expr);
 				}
 				if (sourceInfo != null && info.model == null) {
 					info.model = sourceInfo.model;
@@ -170,7 +175,7 @@ class ParamsMacro {
 
 	static function typedRailsFieldInfo(expr:Expr):Null<FieldInfo> {
 		return try {
-			extractRailsFieldInfo(Context.typeExpr(expr));
+			extractRailsFieldInfo(UserCode.typeExpr(expr));
 		} catch (_:Dynamic) {
 			null;
 		}
@@ -178,7 +183,7 @@ class ParamsMacro {
 
 	static function typedRailsModelKey(expr:Expr):Null<String> {
 		var typedModel = try {
-			extractRailsModelKey(Context.typeExpr(expr));
+			extractRailsModelKey(UserCode.typeExpr(expr));
 		} catch (_:Dynamic) {
 			null;
 		}
@@ -190,7 +195,7 @@ class ParamsMacro {
 
 	static function typedRailsModelType(expr:Expr):Null<haxe.macro.Type> {
 		return try {
-			extractRailsModelType(Context.typeExpr(expr));
+			extractRailsModelType(UserCode.typeExpr(expr));
 		} catch (_:Dynamic) {
 			// Haxe's macro typer can throw non-Exception compiler values. This local
 			// probe only enables a typed fallback; canonical ModelKey source syntax is
@@ -229,7 +234,7 @@ class ParamsMacro {
 
 	static function typedPermittedParamsModel(expr:Expr):Null<String> {
 		return try {
-			permittedParamsModelName(Context.typeof(expr));
+			permittedParamsModelName(UserCode.typeof(expr));
 		} catch (_:Dynamic) {
 			// Same macro-typer seam as typedRailsModelType; failure falls back to the
 			// nominal Haxe signature, which still rejects incompatible model scopes.
@@ -330,7 +335,7 @@ class ParamsMacro {
 		}
 	}
 
-	static function validateFieldModels(rootModel:Null<String>, fields:Array<FieldInfo>, pos:Position):Void {
+	static function validateFieldModels(root:Expr, rootModel:Null<String>, fields:Array<FieldInfo>, pos:Position):Void {
 		var expected = rootModel;
 		for (field in fields) {
 			if (field.model == null) {
@@ -341,6 +346,8 @@ class ParamsMacro {
 				continue;
 			}
 			if (!sameModelName(field.model, expected)) {
+				// `rootModel` comes from the source text when `root` has an error.
+				UserCode.typeExpr(root);
 				Context.error("ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.", pos);
 			}
 		}

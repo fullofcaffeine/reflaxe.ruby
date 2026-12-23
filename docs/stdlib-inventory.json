@@ -135,6 +135,30 @@
       "reason": "Initialization macro that makes Genes write every module on each compile through a Haxe compile server, so the browser output of a dev rebuild equals a fresh compile."
     },
     {
+      "id": "std.reflaxe.macros.typenames",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/TypeNames.hx",
+      "surface": "reflaxe.macros.TypeNames",
+      "reason": "Compile-time helper that finds the type a name in user code or metadata means, with the imports of its file, and never ends the compile with an uncaught exception."
+    },
+    {
+      "id": "std.reflaxe.macros.typingwarnings",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/TypingWarnings.hx",
+      "surface": "reflaxe.macros.TypingWarnings",
+      "reason": "Compile-time helper that prints a macro warning and keeps it with the typed module, so that a rebuild through a Haxe compile server prints it again."
+    },
+    {
+      "id": "std.reflaxe.macros.usercode",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/UserCode.hx",
+      "surface": "reflaxe.macros.UserCode",
+      "reason": "Compile-time helper that lets an expression macro type user code and leaves the errors in it to the ordinary compile, with every message at its position."
+    },
+    {
       "id": "std.ruby.symbol",
       "owner": "std",
       "status": "implemented",

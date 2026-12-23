@@ -216,6 +216,7 @@ expectPatchContractFailure();
 expectPatchOnlyRequireOutput();
 expectConcernOutput();
 expectPrependRunsBeforeTheClass();
+expectImportedContractNames();
 
 function compile(sourceDir, targetDir, options = {}) {
   return run("haxe", [
@@ -237,6 +238,55 @@ function compile(sourceDir, targetDir, options = {}) {
     "-main",
     "Main",
   ], options);
+}
+
+// A contract that an import names, also with `as`. The build macro found it and
+// added the typed method, but the compiler reads the metadata later, without the
+// imports, and left out the `include` line without a message. The Haxe-authored
+// module must also load before the class that includes it.
+function expectImportedContractNames() {
+  const sourceDir = join(root, "test", ".generated", "ruby_extensions_imported_src");
+  const targetDir = join(root, "test", ".generated", "ruby_extensions_imported");
+  rmSync(sourceDir, { force: true, recursive: true });
+  rmSync(targetDir, { force: true, recursive: true });
+  mkdirSync(join(sourceDir, "mixins"), { recursive: true });
+  writeFileSync(join(sourceDir, "mixins", "Zoned.hx"), [
+    "package mixins;",
+    '@:rubyModule("Mixins::Zoned")',
+    "class Zoned {",
+    "\tpublic function zone():String {",
+    '\t\treturn "zone";',
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  writeFileSync(join(sourceDir, "Main.hx"), [
+    "import mixins.Zoned;",
+    "import mixins.Zoned as Renamed;",
+    "",
+    "@:rubyInclude(Zoned)",
+    "class Imported {",
+    "\tpublic function new() {}",
+    "}",
+    "",
+    "@:rubyInclude(Renamed)",
+    "class Aliased {",
+    "\tpublic function new() {}",
+    "}",
+    "",
+    "class Main {",
+    "\tstatic function main() {",
+    "\t\tSys.println(new Imported().zone() + new Aliased().zone());",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  compile(sourceDir, targetDir);
+  const output = run("ruby", [join(targetDir, "run.rb")]).stdout;
+  if (output !== "zonezone\n") {
+    console.error(`Imported extension contracts printed ${JSON.stringify(output)} instead of "zonezone".`);
+    process.exit(1);
+  }
 }
 
 function expectConflictFailure() {

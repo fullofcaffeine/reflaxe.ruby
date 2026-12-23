@@ -6,6 +6,9 @@ import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import reflaxe.macros.TypingWarnings;
+import reflaxe.macros.UserCode;
+import reflaxe.macros.UserCode.UserCodeError;
 
 /**
 	A read that `ViewLocals` looks for in a template body. With `erbOnly`, a
@@ -47,7 +50,7 @@ private class ViewCode {
 	}
 
 	static function readFunction(field:ClassField):Null<TFunc> {
-		return switch (field.expr()?.expr) {
+		return switch (UserCode.body(field)?.expr) {
 			case TFunction(func): func;
 			case _: null;
 		};
@@ -210,7 +213,7 @@ class ViewLocals {
 		if (Context.defined(STRICT_COMPONENT_LOCALS_DEFINE) || omitsLocalReadOnEveryRender(view, contract, actual)) {
 			Context.error(message, pos);
 		} else {
-			Context.warning(message + " Define " + STRICT_COMPONENT_LOCALS_DEFINE + " to make this an error.", pos);
+			TypingWarnings.warn(message + " Define " + STRICT_COMPONENT_LOCALS_DEFINE + " to make this an error.", pos);
 		}
 	}
 
@@ -238,7 +241,7 @@ class ViewLocals {
 		if (Context.defined(STRICT_UNDECLARED_LOCALS_DEFINE)) {
 			Context.error(message, pos);
 		} else {
-			Context.warning(message
+			TypingWarnings.warn(message
 				+ " This becomes a compile error in the next major release; define "
 				+ STRICT_UNDECLARED_LOCALS_DEFINE
 				+ " to make it an error now.",
@@ -264,7 +267,7 @@ class ViewLocals {
 
 	/** True when a render can pass no locals: the view declares none, or only optional ones. **/
 	public static function acceptsNoLocals(template:Expr):Bool {
-		return switch (Context.follow(Context.typeof(template))) {
+		return switch (Context.follow(UserCode.typeof(template))) {
 			case TInst(_, [Context.follow(_) => TAnonymous(_.get().fields => declared)]): Lambda.foreach(declared, field -> field.meta.has(":optional"));
 			case _: false;
 		}
@@ -374,7 +377,7 @@ class ViewLocals {
 	}
 
 	static function typeOrNull(expr:Expr):Null<Type> {
-		return try Context.typeof(expr) catch (_:haxe.macro.Expr.Error) null;
+		return try UserCode.typeof(expr) catch (_:UserCodeError) null;
 	}
 
 	/** The view of a `Component.of(View, slot)` call that has no ascription around it. **/

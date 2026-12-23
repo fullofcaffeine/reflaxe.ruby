@@ -124,14 +124,6 @@ class RubyModuleNesting {
 		return rooted ? RubyNamespaceRoot.wrap(wrapped) : wrapped;
 	}
 
-	/** The private class `name` of `module`, or null. `Context.getType` does not find a private type by its path. **/
-	public static function privateClass(module:String, name:String):Null<Type> {
-		return Lambda.find(Context.getModule(module), type -> switch (type) {
-			case TInst(ref, _): ref.get().name == name;
-			case _: false;
-		});
-	}
-
 	static function isPrivateImplementationPart(part:String):Bool {
 		return part != null && part.length > 1 && part.charAt(0) == "_";
 	}

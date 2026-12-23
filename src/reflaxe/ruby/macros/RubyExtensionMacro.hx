@@ -10,6 +10,7 @@ import haxe.macro.Expr.Position;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
+import reflaxe.macros.TypeNames;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
 class RubyExtensionMacro {
@@ -22,6 +23,18 @@ class RubyExtensionMacro {
 	static final CONTRACT_METADATA = [":rubyInclude", ":rubyPrepend", ":rubyExtend", ":rubyPatch"];
 
 	/**
+		The metadata that names a class for the compiler to read later. This
+		macro runs while the imports of the file apply, so it writes the full path.
+	**/
+	static final CLASS_NAME_METADATA = [
+		":rubyInclude",
+		":rubyPrepend",
+		":rubyExtend",
+		":railsChannelTest",
+		":railsConnectionTest"
+	];
+
+	/**
 		Null keeps the fields of the type as they are. The macro runs on every
 		type, and reading the fields and returning them would convert every
 		declaration and body of the program twice for nothing.
@@ -32,6 +45,11 @@ class RubyExtensionMacro {
 			return null;
 		}
 		var cls = localClass.get();
+		for (name in CLASS_NAME_METADATA) {
+			if (hasTypeMeta(cls.meta, name)) {
+				TypeNames.qualify(cls, name);
+			}
+		}
 		if (!Lambda.exists(CONTRACT_METADATA, name -> hasTypeMeta(cls.meta, name))) {
 			return null;
 		}
@@ -93,32 +111,21 @@ class RubyExtensionMacro {
 	}
 
 	static function contractType(expr:Expr, owner:ClassType, metaName:String):Null<ClassType> {
-		var path = typePathExpr(expr);
+		var path = TypeNames.pathOf(expr);
 		if (path == null) {
 			Context.error(metaName + " expects a type path such as SluggableMethods.", expr.pos);
 			return null;
 		}
-		var resolved = tryGetType(path);
-		if (resolved == null && owner.module != null && owner.module != "" && path.indexOf(".") == -1) {
-			resolved = tryGetType(owner.module + "." + path);
-		}
+		var resolved = TypeNames.metadataType(path, owner);
 		if (resolved == null) {
 			Context.error(metaName + " contract " + path + " could not be resolved.", expr.pos);
 			return null;
 		}
-		return switch (resolved) {
+		return switch (Context.follow(resolved)) {
 			case TInst(ref, _): ref.get();
 			case _:
 				Context.error(metaName + " contract " + path + " must resolve to a class or interface.", expr.pos);
 				null;
-		}
-	}
-
-	static function tryGetType(path:String):Null<haxe.macro.Type> {
-		try {
-			return Context.getType(path);
-		} catch (_:Dynamic) {
-			return null;
 		}
 	}
 
@@ -179,17 +186,6 @@ class RubyExtensionMacro {
 			Context.follow(type);
 		} catch (_:Dynamic) {
 			type;
-		}
-	}
-
-	static function typePathExpr(expr:Expr):Null<String> {
-		return switch (expr.expr) {
-			case EConst(CIdent(name)): name;
-			case EField(target, field):
-				var parent = typePathExpr(target);
-				parent == null ? null : parent + "." + field;
-			case _:
-				null;
 		}
 	}
 

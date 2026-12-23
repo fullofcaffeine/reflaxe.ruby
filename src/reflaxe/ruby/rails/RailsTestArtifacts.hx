@@ -8,6 +8,7 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
+import reflaxe.macros.TypeNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
@@ -186,14 +187,7 @@ class RailsTestArtifacts {
 			Context.error("@:railsChannelTest expects one @:railsChannel type, for example @:railsChannelTest(TodosChannel).", entries[0].pos);
 		}
 		var channelExpr = entries[0].params[0];
-		var channelClass = switch (typePath(channelExpr.expr)) {
-			case null: null;
-			case path:
-				switch (Context.getType(path)) {
-					case TInst(ref, _): ref.get();
-					case _: null;
-				}
-		}
+		var channelClass = metadataOwner(channelExpr, classType);
 		if (channelClass == null || !channelClass.meta.has(":railsChannel")) {
 			Context.error(RailsDiagnosticText.testOwnerNotAnnotated("@:railsChannelTest", "@:railsChannel", "@:railsChannelTest(TodosChannel)"),
 				channelExpr.pos);
@@ -225,14 +219,7 @@ class RailsTestArtifacts {
 				entries[0].pos);
 		}
 		var connectionExpr = entries[0].params[0];
-		var connectionClass = switch (typePath(connectionExpr.expr)) {
-			case null: null;
-			case path:
-				switch (Context.getType(path)) {
-					case TInst(ref, _): ref.get();
-					case _: null;
-				}
-		}
+		var connectionClass = metadataOwner(connectionExpr, classType);
 		if (connectionClass == null || !connectionClass.meta.has(":railsCableConnection")) {
 			Context.error(RailsDiagnosticText.testOwnerNotAnnotated("@:railsConnectionTest", "@:railsCableConnection",
 				"@:railsConnectionTest(ApplicationCableConnection)"),
@@ -284,14 +271,19 @@ class RailsTestArtifacts {
 		return null;
 	}
 
-	static function typePath(expr:ExprDef):Null<String> {
-		return switch (expr) {
-			case EConst(CIdent(name)): name;
-			case EField(owner, name):
-				var prefix = typePath(owner.expr);
-				prefix == null ? null : prefix + "." + name;
-			case _: null;
+	/**
+		The class that a test metadata parameter names. The build macro
+		`RubyExtensionMacro` already put the full path of an imported name there.
+	**/
+	static function metadataOwner(expr:Expr, testClass:ClassType):Null<ClassType> {
+		var path = TypeNames.pathOf(expr);
+		if (path == null) {
+			return null;
 		}
+		if (TypeNames.metadataType(path, testClass) == null) {
+			TypeNames.notFound(path, expr.pos);
+		}
+		return TypeNames.metadataClass(path, testClass);
 	}
 
 	static function adapterFor(classType:ClassType):RailsTestAdapter {

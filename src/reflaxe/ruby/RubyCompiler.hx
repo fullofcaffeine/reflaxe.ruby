@@ -21,6 +21,7 @@ import reflaxe.data.ClassFuncArg;
 import reflaxe.data.ClassFuncData;
 import reflaxe.data.ClassVarData;
 import reflaxe.data.EnumOptionData;
+import reflaxe.macros.TypeNames;
 import reflaxe.output.DataAndFileInfo;
 import reflaxe.output.OutputPath;
 import reflaxe.output.StringOrBytes;
@@ -954,32 +955,16 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function rubyExtensionModuleName(expr:haxe.macro.Expr, ?owner:ClassType):Null<String> {
-		var path = metadataTypePath(expr);
+		var path = TypeNames.pathOf(expr);
 		if (path == null) {
 			return null;
 		}
-		return switch (rubyExtensionContractType(path, owner)) {
+		return switch (TypeNames.metadataType(path, owner)) {
 			case TInst(ref, _):
 				var contract = ref.get();
 				rubyMixinModuleName(contract.meta) ?? rubyNativeName(contract.meta) ?? rubyConstantPath(contract.pack, contract.name);
 			case _:
 				null;
-		}
-	}
-
-	static function rubyExtensionContractType(path:String, ?owner:ClassType):Null<haxe.macro.Type> {
-		var resolved = tryGetType(path);
-		if (resolved != null || owner == null || path.indexOf(".") != -1 || owner.module == null || owner.module == "") {
-			return resolved;
-		}
-		return tryGetType(owner.module + "." + path) ?? RubyModuleNesting.privateClass(owner.module, path);
-	}
-
-	static function tryGetType(path:String):Null<haxe.macro.Type> {
-		try {
-			return Context.getType(path);
-		} catch (_:Dynamic) {
-			return null;
 		}
 	}
 
@@ -1012,17 +997,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					}
 				}
 				moduleName;
-			case _:
-				null;
-		}
-	}
-
-	static function metadataTypePath(expr:haxe.macro.Expr):Null<String> {
-		return switch (expr.expr) {
-			case EConst(CIdent(name)): name;
-			case EField(target, field):
-				var parent = metadataTypePath(target);
-				parent == null ? null : parent + "." + field;
 			case _:
 				null;
 		}
@@ -2734,11 +2708,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (segments.length == 1 && expectedType != null && typeShortName(expectedType) == segments[0]) {
 			return expectedType;
 		}
-		try {
-			return Context.getType(segments.join("."));
-		} catch (_:Dynamic) {
-			return null;
-		}
+		return TypeNames.find(segments.join("."));
 	}
 
 	static function rubyTypeNameFromType(type:haxe.macro.Type):Null<String> {

@@ -13,6 +13,7 @@ const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 const { expectArtifactConstructorRules } = require("./lib/rails-artifact-constructors");
+const { expectUserCodeErrors, userCodeModels, wrongColumn } = require("./lib/user-code-errors");
 const { compilePrivateStateFixture, copyPrivateStateArtifacts, expectPublicWriterRule } = require("./lib/rails-private-state");
 
 const root = resolve(__dirname, "..", "..");
@@ -298,6 +299,64 @@ if (invalidRequestFormats == null || invalidRequestFormats.status === 0) {
   console.error("Expected invalid ActionController request formats compile to fail.");
   process.exit(1);
 }
+
+// Code of the user that the macros of a controller type: callback bodies, the
+// locals of a render, params fields, and the model of a request test.
+const userCodeFile = "controllers/EntriesController.hx";
+expectUserCodeErrors({
+  label: "action_controller_params",
+  dir: join(root, "test", ".generated", "action_controller_params_user_code"),
+  sources: {
+    ...userCodeModels,
+    "UserCodeMain.hx": ["class UserCodeMain {", "\tstatic function main():Void { var used:Class<controllers.EntriesController> = null; }", "}"],
+    [userCodeFile]: [
+      "package controllers;",
+      "import models.Entry;",
+      "import rails.action_view.Template;",
+      "import rails.macros.ControllerDsl.*;",
+      "import rails.macros.ParamsMacro;",
+      "import rails.macros.ViewMacro;",
+      "import rails.test.RequestParams;",
+      "import views.EntryView;",
+      "@:railsController",
+      "class EntriesController extends rails.action_controller.Base {",
+      "\tstatic final lifecycle = {",
+      "\t\tbeforeAction(load);",
+      '\t\trescueFromNamed("StandardError", report);',
+      "\t};",
+      '\tfunction load():Void { Entry.where({inFilter: "x"}); }',
+      '\tfunction report(error:ruby.StandardError):Void { Entry.where({inRescue: "x"}); }',
+      "\tpublic function index():Void {",
+      '\t\tViewMacro.renderTemplate(this, Template.of(EntryView), {name: Entry.where({inLocals: "x"}).first().title});',
+      "\t}",
+      "\tpublic function show():Void {",
+      "\t\tViewMacro.renderTemplate(this, Template.of(EntryView), {name: label()});",
+      "\t}",
+      '\tfunction label():String { return Entry.where({inHelper: "x"}).first().title; }',
+      "\tpublic function create():Void {",
+      "\t\tParamsMacro.requirePermit(params(), Entrie.railsParamKey, [Entry.f.title]);",
+      "\t}",
+      "\tpublic function update():Void {",
+      "\t\tParamsMacro.requirePermit(params(), Entry.railsParamKey, [Entry.f.titel]);",
+      "\t}",
+      "\tpublic function request():Void {",
+      '\t\tRequestParams.model(Entri.railsParamKey, {title: "x"});',
+      "\t}",
+      "}",
+    ],
+  },
+  expected: [
+    wrongColumn(userCodeFile, "inFilter"),
+    wrongColumn(userCodeFile, "inRescue"),
+    wrongColumn(userCodeFile, "inLocals"),
+    wrongColumn(userCodeFile, "inHelper"),
+    { file: userCodeFile, at: "Entrie.railsParamKey", message: "Type not found : Entrie" },
+    { file: userCodeFile, at: "titel]", message: "has no field titel" },
+    { file: userCodeFile, at: "Entri.railsParamKey", message: "Type not found : Entri" },
+  ],
+  forbidden: ["must belong to the same model"],
+  compile: (classPath) => compileWithFirstAvailableReflaxe({ outputDir: invalidOutputDir, classPath, main: "UserCodeMain", allowFailure: true }),
+});
 
 const invalidRequestAccepts = compileWithFirstAvailableReflaxe({
   outputDir: invalidOutputDir,

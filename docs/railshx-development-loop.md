@@ -231,6 +231,15 @@ deletes, renames and body edits (see
 [`testing-strategy.md`](testing-strategy.md#warm-compile-server-parity)).
 Measured rebuild times are in [`performance.md`](performance.md).
 
+Each rebuild prints every warning again until you correct its cause, also when
+you edit another file. Haxe itself prints most warnings only when it types the
+module. RailsHx keeps them with the module and prints them on each compile
+(`std/reflaxe/macros/TypingWarnings.hx`). Two kinds can still be missing from a
+rebuild: a warning of a macro in your app or in another library that calls
+`Context.warning`, and a warning that Haxe finds in its passes after typing. A
+macro of your own can call `reflaxe.macros.TypingWarnings.warn` instead.
+`hxruby:check` compiles without the server and prints all of them.
+
 How the watcher manages the server (`lib/hxruby/compile_server.rb`):
 
 - **One launcher.** The same command runs `--wait` and `--connect`. When

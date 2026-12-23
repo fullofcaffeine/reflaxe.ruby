@@ -7,6 +7,7 @@ import haxe.macro.Type;
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.MetaAccess;
 import haxe.macro.Type.TypedExpr;
+import reflaxe.macros.UserCode;
 
 private typedef GroupFieldInfo = {
 	name:String,
@@ -19,24 +20,26 @@ private typedef GroupFieldInfo = {
 class Group {
 	public static macro function count(source:Expr, field:Expr):Expr {
 		#if macro
-		var sourceModel = sourceModelName(source);
-		if (sourceModel == null) {
-			Context.error("Group.count source must be a @:railsModel class or Relation<TModel, TCriteria>.", source.pos);
-		}
-		var info = fieldInfo(field);
-		if (info == null || info.model == null) {
-			Context.error("Group.count field must be a generated RailsHx model field ref such as Todo.f.status.", field.pos);
-		}
-		if (!sameModelName(info.model, sourceModel)) {
-			Context.error("Group.count field refs must belong to the same model as the source.", field.pos);
-		}
-		var keyKind = groupKeyKind(info.valueType, field.pos);
-		var ret = groupReturnType(keyKind);
-		var call = macro rails.active_record.GroupRuntime.count($source, $v{info.name}, $v{keyKind});
-		return {
-			expr: ECheckType({expr: ECast(call, null), pos: field.pos}, ret),
-			pos: field.pos
-		};
+		return UserCode.expand(() -> {
+			var sourceModel = sourceModelName(source);
+			if (sourceModel == null) {
+				UserCode.reject("Group.count source must be a @:railsModel class or Relation<TModel, TCriteria>.", source);
+			}
+			var info = fieldInfo(field);
+			if (info == null || info.model == null) {
+				UserCode.reject("Group.count field must be a generated RailsHx model field ref such as Todo.f.status.", field);
+			}
+			if (!sameModelName(info.model, sourceModel)) {
+				Context.error("Group.count field refs must belong to the same model as the source.", field.pos);
+			}
+			var keyKind = groupKeyKind(info.valueType, field.pos);
+			var ret = groupReturnType(keyKind);
+			var call = macro rails.active_record.GroupRuntime.count($source, $v{info.name}, $v{keyKind});
+			return {
+				expr: ECheckType({expr: ECast(call, null), pos: field.pos}, ret),
+				pos: field.pos
+			};
+		});
 		#else
 		return macro null;
 		#end
@@ -44,31 +47,33 @@ class Group {
 
 	public static macro function countHaving(source:Expr, field:Expr, predicate:Expr):Expr {
 		#if macro
-		var sourceModel = sourceModelName(source);
-		if (sourceModel == null) {
-			Context.error("Group.countHaving source must be a @:railsModel class or Relation<TModel, TCriteria>.", source.pos);
-		}
-		var info = fieldInfo(field);
-		if (info == null || info.model == null) {
-			Context.error("Group.countHaving field must be a generated RailsHx model field ref such as Todo.f.status.", field.pos);
-		}
-		if (!sameModelName(info.model, sourceModel)) {
-			Context.error("Group.countHaving field refs must belong to the same model as the source.", field.pos);
-		}
-		var predicateModel = predicateModelName(predicate);
-		if (predicateModel == null) {
-			Context.error("Group.countHaving predicate must be a typed Predicate<TModel>, usually produced by Aggregate.count(...).gt(...).", predicate.pos);
-		}
-		if (!sameModelName(predicateModel, sourceModel)) {
-			Context.error("Group.countHaving predicate refs must belong to the same model as the source.", predicate.pos);
-		}
-		var keyKind = groupKeyKind(info.valueType, field.pos);
-		var ret = groupReturnType(keyKind);
-		var call = macro rails.active_record.GroupRuntime.countHaving($source, $v{info.name}, $v{keyKind}, $predicate);
-		return {
-			expr: ECheckType({expr: ECast(call, null), pos: field.pos}, ret),
-			pos: field.pos
-		};
+		return UserCode.expand(() -> {
+			var sourceModel = sourceModelName(source);
+			if (sourceModel == null) {
+				UserCode.reject("Group.countHaving source must be a @:railsModel class or Relation<TModel, TCriteria>.", source);
+			}
+			var info = fieldInfo(field);
+			if (info == null || info.model == null) {
+				UserCode.reject("Group.countHaving field must be a generated RailsHx model field ref such as Todo.f.status.", field);
+			}
+			if (!sameModelName(info.model, sourceModel)) {
+				Context.error("Group.countHaving field refs must belong to the same model as the source.", field.pos);
+			}
+			var predicateModel = predicateModelName(predicate);
+			if (predicateModel == null) {
+				UserCode.reject("Group.countHaving predicate must be a typed Predicate<TModel>, usually produced by Aggregate.count(...).gt(...).", predicate);
+			}
+			if (!sameModelName(predicateModel, sourceModel)) {
+				Context.error("Group.countHaving predicate refs must belong to the same model as the source.", predicate.pos);
+			}
+			var keyKind = groupKeyKind(info.valueType, field.pos);
+			var ret = groupReturnType(keyKind);
+			var call = macro rails.active_record.GroupRuntime.countHaving($source, $v{info.name}, $v{keyKind}, $predicate);
+			return {
+				expr: ECheckType({expr: ECast(call, null), pos: field.pos}, ret),
+				pos: field.pos
+			};
+		});
 		#else
 		return macro null;
 		#end
@@ -96,7 +101,7 @@ class Group {
 
 	static function fieldInfo(expr:Expr):Null<GroupFieldInfo> {
 		var typed = try {
-			Context.typeExpr(expr);
+			UserCode.typeExpr(expr);
 		} catch (_:Dynamic) {
 			return null;
 		}
@@ -129,7 +134,7 @@ class Group {
 
 	static function sourceModelName(expr:Expr):Null<String> {
 		var typed = try {
-			Context.typeExpr(expr);
+			UserCode.typeExpr(expr);
 		} catch (_:Dynamic) {
 			return null;
 		}
@@ -166,7 +171,7 @@ class Group {
 
 	static function predicateModelName(expr:Expr):Null<String> {
 		var type = try {
-			Context.typeof(expr);
+			UserCode.typeof(expr);
 		} catch (_:Dynamic) {
 			return null;
 		}

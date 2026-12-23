@@ -44,6 +44,7 @@ class HotwireContractMacro {
 		// Not a part of the contract surface: this is the one macro that the
 		// client library of every generated app already calls.
 		reflaxe.js.GenesServerPolicy.requireFullGeneration();
+		reflaxe.macros.TypingWarnings.install();
 		#end
 	}
 

@@ -4,6 +4,8 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.TypeTools;
+import reflaxe.macros.TypeNames;
+import reflaxe.macros.TypingWarnings;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
@@ -587,7 +589,12 @@ class ModelMacro {
 		switch (target) {
 			case TPath(path) if (path.name != "Dynamic"):
 				var fullName = path.pack.concat([path.name]).join(".");
-				switch (Context.getType(fullName)) {
+				var type = TypeNames.find(fullName);
+				if (type == null) {
+					// Haxe types the field after this macro and reports the name itself.
+					return;
+				}
+				switch (Context.follow(type)) {
 					case TInst(ref, _):
 						var cls = ref.get();
 						var resolvedName = cls.pack.concat([cls.name]).join(".");
@@ -1389,7 +1396,7 @@ class ModelMacro {
 			+ " Define "
 			+ STRICT_MODEL_CRITERIA_DEFINE
 			+ " to make a criteria call on such a model a compile error.";
-		Context.warning(message, pos);
+		TypingWarnings.warn(message, pos);
 		return macro :Dynamic;
 	}
 
@@ -1454,10 +1461,12 @@ class ModelMacro {
 		return switch (associationTargetType(field)) {
 			case TPath(path) if (path.name != "Dynamic"):
 				var fullName = path.pack.concat([path.name]).join(".");
-				switch (Context.getType(fullName)) {
-					case TInst(ref, _):
+				switch (TypeNames.findClass(fullName)) {
+					case null:
+						null;
+					case target:
 						var targetFields:Array<Field> = [];
-						for (classField in ref.get().fields.get()) {
+						for (classField in target.fields.get()) {
 							if (classFieldHasMeta(classField, ":railsColumn")) {
 								targetFields.push({
 									name: classField.name,
@@ -1468,11 +1477,9 @@ class ModelMacro {
 							}
 						}
 						if (targetFields.length == 0) {
-							targetFields = railsColumnFieldsFromSource(ref.get(), field.pos);
+							targetFields = railsColumnFieldsFromSource(target, field.pos);
 						}
 						criteriaColumnsComplexType(targetFields);
-					case _:
-						null;
 				}
 			case _:
 				null;
@@ -1654,7 +1661,7 @@ class ModelMacro {
 		if (Context.defined(STRICT_COLUMN_TYPES_DEFINE)) {
 			Context.error(message, pos);
 		} else {
-			Context.warning(message + " Define " + STRICT_COLUMN_TYPES_DEFINE + " to make this an error.", pos);
+			TypingWarnings.warn(message + " Define " + STRICT_COLUMN_TYPES_DEFINE + " to make this an error.", pos);
 		}
 	}
 
@@ -1770,7 +1777,7 @@ class ModelMacro {
 			candidates.push(path.name);
 		}
 		for (candidate in candidates) {
-			var found = try Context.getType(path.sub == null ? candidate : candidate + "." + path.sub) catch (error:haxe.Exception) null;
+			var found = TypeNames.find(path.sub == null ? candidate : candidate + "." + path.sub);
 			var base = found == null ? null : sourceBaseType(found);
 			if (base != null && !base.isPrivate) {
 				return base;

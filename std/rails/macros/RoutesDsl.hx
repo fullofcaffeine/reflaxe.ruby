@@ -6,6 +6,7 @@ import haxe.macro.Expr;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
+import reflaxe.macros.TypingWarnings;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsDiagnosticText;
@@ -874,7 +875,7 @@ class RoutesDsl {
 		var path = RailsArtifactNamespace.relativePath(classType.pack, "controllers", classType.name);
 		var constant = RailsArtifactNamespace.constantPath(classType.pack, "controllers", classType.name);
 		if (RailsArtifactNamespace.plainName(constant) != constant) {
-			Context.warning("Rails cannot dispatch a request to controllers."
+			TypingWarnings.warn("Rails cannot dispatch a request to controllers."
 				+ classType.pack.slice(classType.pack.indexOf("controllers") + 1).concat([classType.name]).join(".")
 				+ ": it makes the constant "
 				+ RailsArtifactNamespace.plainName(constant)

@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 import rails.macros.RailsDiagnosticCodes;
 #else
@@ -70,36 +71,38 @@ class MailerDsl {
 	/** `default`: the headers that each message of the mailer starts with. **/
 	public static macro function defaults(headers:ExprOf<rails.action_mailer.MailDefaults>):Expr {
 		#if macro
-		requireMailer("defaults", headers.pos);
-		var fields = switch (unwrap(headers).expr) {
-			case EObjectDecl(fields) if (fields.length > 0):
-				fields;
-			case _:
-				Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MAILER_DEFAULT_INVALID)
-					+ "defaults expects an object literal with at least one header, for example defaults({from: \"team@example.test\"}).",
-					headers.pos);
-				[];
-		}
-		var known = mailDefaultsFields();
-		for (field in fields) {
-			if (known.indexOf(field.field) == -1) {
-				Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MAILER_DEFAULT_INVALID)
-					+ "defaults has no header option \""
-					+ field.field
-					+ "\". Use one of the typed ActionMailer header options of MailDefaults: "
-					+ known.join(", ")
-					+ ".",
-					field.expr.pos);
+		return UserCode.expand(() -> {
+			requireMailer("defaults", headers.pos);
+			var fields = switch (unwrap(headers).expr) {
+				case EObjectDecl(fields) if (fields.length > 0):
+					fields;
+				case _:
+					Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MAILER_DEFAULT_INVALID)
+						+ "defaults expects an object literal with at least one header, for example defaults({from: \"team@example.test\"}).",
+						headers.pos);
+					[];
 			}
-		}
-		// Typing the literal against MailDefaults gives the ordinary Haxe error
-		// for a value of the wrong type, for example an Int `from`.
-		Context.typeExpr(macro @:pos(headers.pos) ($headers : rails.action_mailer.MailDefaults));
-		var carriers = [
-			for (field in fields)
-				headerCarrier(RubyNaming.toMethodName(field.field), constantValue(field.expr), field)
-		];
-		return macro @:pos(headers.pos) rails.action_mailer.LifecycleDecl.defaults([$a{carriers}]);
+			var known = mailDefaultsFields();
+			for (field in fields) {
+				if (known.indexOf(field.field) == -1) {
+					Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MAILER_DEFAULT_INVALID)
+						+ "defaults has no header option \""
+						+ field.field
+						+ "\". Use one of the typed ActionMailer header options of MailDefaults: "
+						+ known.join(", ")
+						+ ".",
+						field.expr.pos);
+				}
+			}
+			// Typing the literal against MailDefaults gives the ordinary Haxe error
+			// for a value of the wrong type, for example an Int `from`.
+			UserCode.typeExpr(macro @:pos(headers.pos) ($headers : rails.action_mailer.MailDefaults));
+			var carriers = [
+				for (field in fields)
+					headerCarrier(RubyNaming.toMethodName(field.field), constantValue(field.expr), field)
+			];
+			return macro @:pos(headers.pos) rails.action_mailer.LifecycleDecl.defaults([$a{carriers}]);
+		});
 		#else
 		return macro null;
 		#end
@@ -322,7 +325,7 @@ class MailerDsl {
 		constant, and Haxe inlines a `static inline final` constant.
 	**/
 	static function constantValue(expr:Expr):Null<{values:Array<String>, list:Bool}> {
-		return switch (unwrapTyped(Context.typeExpr(expr)).expr) {
+		return switch (unwrapTyped(UserCode.typeExpr(expr)).expr) {
 			case TConst(TString(value)):
 				{values: [value], list: false};
 			case TArrayDecl(items):

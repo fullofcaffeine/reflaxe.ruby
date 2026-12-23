@@ -4,6 +4,7 @@ package reflaxe.ruby;
 import haxe.macro.Compiler as MacroCompiler;
 import reflaxe.BaseCompiler.BaseCompilerFileOutputType;
 import reflaxe.ReflectCompiler;
+import reflaxe.macros.TypingWarnings;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyCompileServerPolicy;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
@@ -56,6 +57,8 @@ class CompilerInit {
 		// Ruby output has files that depend on every type, so a compile server
 		// must generate the whole program on each compile.
 		RubyCompileServerPolicy.requireFullGeneration();
+		// Before the generator, whose warnings come after those of typing.
+		TypingWarnings.install();
 		ReflectCompiler.Start();
 		ReflectCompiler.AddCompiler(new RubyCompiler(), {
 			fileOutputExtension: ".rb",

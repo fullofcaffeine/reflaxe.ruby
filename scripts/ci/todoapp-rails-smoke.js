@@ -2000,6 +2000,16 @@ function expectMigrationNonModelFailure() {
     "Non-model RailsHx migration compiled successfully.",
     "@:railsMigration model \"invalid.Plain\" must be annotated with @:railsModel"
   );
+  // A path without a type once ended the compile with an uncaught exception.
+  const migration = join(migrationNonModelSourceDir, "migrations", "BadNonModelMigration.hx");
+  writeFileSync(migration, readFileSync(migration, "utf8").replace("invalid.Plain", "Plain"));
+  expectInvalidMigrationCompile(
+    migrationNonModelSourceDir,
+    migrationNonModelOutputDir,
+    "InvalidNonModelMigrationMain",
+    "RailsHx migration of an unknown model compiled successfully.",
+    'migrations/BadNonModelMigration.hx:8: characters 11-18 : @:railsMigration model "Plain" is not a Haxe type. Write the full path of the model class'
+  );
 }
 
 function expectMigrationBadTimestampFailure() {
