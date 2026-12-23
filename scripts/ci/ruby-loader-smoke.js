@@ -416,6 +416,29 @@ if (libraryPath.status !== 0) {
   expectText("other output stays first on the load path", join(generatedRoot, "free_names", "out", "hx_loader.rb"), ["$LOAD_PATH.unshift(__dir__)"]);
 }
 
+// 9. A class file on its own requires the Haxe-authored modules of its
+// `@:rubyInclude` line (haxe_ruby-jlqg.114): the class body names them.
+const mixinFiles = {
+  "Loud.hx": "@:rubyModule(\"Loud\")\nclass Loud {\n  public function shout():String {\n    return \"loud\";\n  }\n}\n",
+  "Speaker.hx": "@:rubyInclude(Loud)\nclass Speaker {\n  public function new() {}\n}\n",
+};
+const mixin = compile("mixin", mixinFiles, ["Loud", "Speaker"]);
+if (mixin.status !== 0) {
+  fail("mixin", "expected the compile to pass.", mixin);
+} else {
+  expectRuby("mixin: speaker.rb first", ["-e", `require ${JSON.stringify(join(generatedRoot, "mixin", "out", "speaker"))}; puts Speaker.new.shout`], "loud\n");
+}
+
+// 10. The exact output of an accepted difference. The differential lane lists
+// static_init_dispatch_statics as different from the interpreter, and that
+// entry would also hide a NameError (haxe_ruby-jlqg.44).
+const dispatch = compileSources("dispatch_statics", join(root, "test", "differential", "static_init_dispatch_statics"), ["-main", "Main"]);
+if (dispatch.status !== 0) {
+  fail("dispatch_statics", "expected the compile to pass.", dispatch);
+} else {
+  expectRuby("dispatch_statics", [join(generatedRoot, "dispatch_statics", "out", "run.rb")], "impl3 fancy4\nwidget3\n3 4\n");
+}
+
 if (failures > 0) {
   console.error(`[ruby-loader] FAIL: ${failures} problem(s)`);
   process.exit(1);

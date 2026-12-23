@@ -85,7 +85,7 @@ class RubyTypeShells {
 		an implementation class is a call of one of its static functions.
 	**/
 	public static function isMemberlessImplementation(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Bool {
-		if (!pruning || !classType.kind.match(KAbstractImpl(_)) || varFields.length > 0) {
+		if (!pruning || !classType.kind.match(KAbstractImpl(_)) || varFields.length > 0 || RubyClassInit.codeOf(classType) != null) {
 			return false;
 		}
 		for (field in funcFields) {

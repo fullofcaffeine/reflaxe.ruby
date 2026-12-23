@@ -62,6 +62,41 @@ class RailsArtifactNamespace {
 	}
 
 	/**
+		`constant` without the underscore that `RubyNaming` adds to a name that
+		Ruby has already: `Process::Step` for `Process_::Step`.
+	**/
+	public static function plainName(constant:String):String {
+		return [
+			for (part in constant.split("::"))
+				StringTools.endsWith(part, "_") ? part.substr(0, part.length - 1) : part
+		].join("::");
+	}
+
+	/**
+		The Ruby lines that name a model for Rails, when its constant has such an
+		underscore; otherwise none.
+
+		Rails derives `param_key`, `route_key`, the partial path, and the foreign
+		key of `has_many` from `model_name`. For the class `Process_` it would use
+		`process_` and `process__id`, and the typed Haxe references say `process`
+		and `process_id`.
+	**/
+	public static function modelNameLines(constant:String):Array<String> {
+		var name = plainName(constant);
+		return name == constant ? [] : ["# Ruby has a constant with this name, so the class is `"
+			+ constant
+			+ "`. Rails derives its keys from the plain name.",
+			"def self.model_name",
+			"  equal?("
+			+ constant
+			+ ") ? (@_model_name ||= ActiveModel::Name.new(self, nil, \""
+			+ name
+			+ "\")) : super",
+			"end"
+		];
+	}
+
+	/**
 		The params key of a model: `billing_invoice` for `models.billing.Invoice`.
 
 		This is ActiveModel::Name#param_key, which Rails derives from the class
@@ -111,9 +146,11 @@ class RailsArtifactNamespace {
 			}
 		}
 		var target = RailsAssociationValidator.targetModel(associationType);
-		return target != null
-			&& target.meta.has(":railsModel")
-			&& segments(target.pack, "models").length > 0 ? constantPath(target.pack, "models", target.name) : null;
+		if (target == null || !target.meta.has(":railsModel")) {
+			return null;
+		}
+		var constant = constantPath(target.pack, "models", target.name);
+		return segments(target.pack, "models").length > 0 || plainName(constant) != constant ? constant : null;
 	}
 	#end
 }

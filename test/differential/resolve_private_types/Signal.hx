@@ -1,0 +1,3 @@
+enum Signal {
+	Red;
+}

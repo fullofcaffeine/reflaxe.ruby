@@ -125,6 +125,9 @@ class RubyRequireCollector {
 				for (field in classType.statics.get()) {
 					addField(classType, field, true);
 				}
+				if (classType.init != null) {
+					addExpr(classType.init);
+				}
 			case TEnumDecl(enumRef):
 				var constructs = enumRef.get().constructs;
 				for (name in constructs.keys()) {

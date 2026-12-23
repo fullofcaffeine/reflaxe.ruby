@@ -6,11 +6,13 @@ import haxe.macro.Context;
 import haxe.macro.ExprTools;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
+import reflaxe.data.ClassFuncData;
 import reflaxe.ruby.RequireRegistry;
 import reflaxe.ruby.ast.RubyAST.RubyRequireKind;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsLoadCycles;
 import reflaxe.ruby.rails.RailsStdSupport;
 
 /**
@@ -39,6 +41,9 @@ private enum Dependency {
 	/** The Ruby constant of an enum must exist. **/
 	EnumUse(type:EnumType);
 
+	/** An object of the class is made, so a later call can run its overrides. **/
+	Creation(type:ClassType);
+
 	/** The body of `field`, which `owner` declares, can run. **/
 	Call(owner:ClassType, field:ClassField, isStatic:Bool);
 }
@@ -49,8 +54,14 @@ private typedef InitNode = {
 	var modulePack:Array<String>;
 	var moduleName:String;
 
-	/** True when at least one static variable has a typed initializer. **/
+	/** True when at least one static variable has a typed initializer, or the class has an `__init__`. **/
 	var hasInits:Bool;
+
+	/** The `__init__` of the class is written (`RubyClassInit`). **/
+	var hasClassInit:Bool;
+
+	/** Haxe-authored modules that the class body includes, prepends, or extends. They are in `hierarchy` too. **/
+	var mixins:Array<String>;
 
 	/** Superclass, interfaces, mixin modules, and the class a nested type reopens: all load first. **/
 	var hierarchy:Array<String>;
@@ -64,6 +75,15 @@ private typedef InitNode = {
 	/** Every class whose code the initializers can run, in discovery order. **/
 	var reach:Array<String>;
 
+	/**
+		Rails mode: the classes that only `__init__` can run code of. They load in
+		the class body, above the call, where this class exists already.
+	**/
+	var classInitReach:Array<String>;
+
+	/** The instance methods that the initializers call, by static type, for `lateDispatchTargets`. **/
+	var dispatched:Array<{owner:ClassType, method:String}>;
+
 	/** Every enum that the initializers name, directly or in the code they run. **/
 	var enums:Array<EnumType>;
 
@@ -72,6 +92,9 @@ private typedef InitNode = {
 
 	/** For each class in `reach`: the first static variable whose initializer reaches it. **/
 	var reachedBy:Map<String, ClassField>;
+
+	/** Rails mode: the classes that the static initializers always name (`RailsLoadCycles`). **/
+	var certainUses:Array<RailsCertainUse>;
 
 	var deferred:Bool;
 	var deferReason:String;
@@ -150,7 +173,10 @@ private typedef PendingPrelude = {
 	  class whose initializers no load order can satisfy is deferred as in pure
 	  Ruby output, and those two files call it (`stdInitCalls`).
 
-	Not covered: methods reached only through an override or an interface.
+	A method that is reached only through an override or an interface is not
+	followed: that would change the order of a program that works. The loader
+	registers the classes that such a method names with `autoload`
+	(`RubyInitDispatch`).
 **/
 class RubyStaticInitOrder {
 	static inline final DEFERRED_METHOD = "__hx_static_init";
@@ -188,13 +214,18 @@ class RubyStaticInitOrder {
 	/** Rails mode: the calls of the deferred initializers of the std files that this build writes. **/
 	static var stdCalls:Array<String> = [];
 
+	/** The classes that some initializer makes an object of. **/
+	static var created:Map<String, ClassType> = [];
+
 	/**
 		Starts a build with `types`, the module types that Reflaxe compiles.
 
 		The plan is built from this list on first use. `Context.getAllModuleTypes`
 		is not the same list: it omits classes that Reflaxe still emits.
+		`compileMethod` lowers the code of an `__init__` (`RubyClassInit`).
 	**/
-	public static function reset(types:Array<ModuleType>):Void {
+	public static function reset(types:Array<ModuleType>, compileMethod:ClassFuncData->RubyStatement):Void {
+		RubyClassInit.reset(compileMethod);
 		moduleTypes = types;
 		nodes = null;
 		initOrder = [];
@@ -205,6 +236,7 @@ class RubyStaticInitOrder {
 		outputPaths = [];
 		autoloaded = [];
 		stdCalls = [];
+		created = [];
 	}
 
 	/**
@@ -275,7 +307,7 @@ class RubyStaticInitOrder {
 		}
 		return node.callsOwnCode ? AfterMethods([
 			"Static initializers run after the methods above because they call into this class."
-		]) : Inline;
+		]) : node.hasClassInit ? AfterMethods(["Static initializers. The code of `__init__` below follows them, as in Haxe."]) : Inline;
 	}
 
 	/**
@@ -293,9 +325,9 @@ class RubyStaticInitOrder {
 		The check covers plain classes only, where every static variable
 		becomes a Ruby assignment. A Rails artifact also holds compile-time
 		declarations (`static final lifecycle = {...}`) that reach methods
-		without running them, so its initializers are not judged here. Two
-		classes whose initializers use each other without inheritance are not
-		reported either.
+		without running them, so its initializers are not judged here.
+		`RailsLoadCycles` reports classes whose initializers always use each
+		other without inheritance.
 	**/
 	public static function checkRailsLoadCycle(type:ClassType):Void {
 		var known = plan(false);
@@ -345,22 +377,31 @@ class RubyStaticInitOrder {
 
 		`assignments` are the `@name = value` statements in declaration order.
 		`constantPath` is the Ruby constant of the class; a deferred class is
-		recorded under it so that the loader calls the method.
+		recorded under it so that the loader calls the method. The code of
+		`__init__` follows the assignments (`classInitStatements`).
 	**/
 	public static function lateStatements(type:ClassType, constantPath:String, where:RubyStaticInitPlacement,
 			assignments:Array<RubyStatement>):Array<RubyStatement> {
-		if (assignments.length == 0) {
+		var classInit = classInitStatements(type);
+		if (assignments.length == 0 && classInit.length == 0) {
 			return [];
 		}
 		return switch (where) {
 			case Inline:
 				assignments;
 			case AfterMethods(comment):
-				comment.map(line -> RubyComment(line)).concat(assignments);
+				(assignments.length == 0 ? [] : comment.map(line -> RubyComment(line))).concat(assignments).concat(classInit);
 			case Deferred(comment):
 				deferredConstants.set(typeKey(type.pack, type.name), constantPath);
-				comment.map(line -> RubyComment(line)).concat([RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments)]);
+				var call = classInit.length == 0 ? [] : [classInit.pop()];
+				classInit.concat(comment.map(line -> RubyComment(line))).concat([RubySingletonMethodDecl(DEFERRED_METHOD, [], assignments.concat(call))]);
 		}
+	}
+
+	/** The method for the `__init__` of `type` and then its call, or nothing. The plan of this build must exist (`placement`). **/
+	public static function classInitStatements(type:ClassType):Array<RubyStatement> {
+		var node = nodes?.get(typeKey(type.pack, type.name));
+		return node == null || !node.hasClassInit ? [] : RubyClassInit.definition(type).concat([RubyClassInit.call()]);
 	}
 
 	/**
@@ -417,6 +458,9 @@ class RubyStaticInitOrder {
 			relativePath:(Array<String>, Array<String>, String) -> String, ?rails:RailsRequireLayout):Void {
 		if (rails == null && pending.length > 0) {
 			findHandOvers(emittedPaths);
+		} else if (rails != null) {
+			var plain = [for (entry in pending) if (entry.node != null) entry.node];
+			RailsLoadCycles.report([for (node in plain) node.key], [for (node in plain) node.key => node.certainUses]);
 		}
 		for (entry in pending) {
 			var node = entry.node;
@@ -436,11 +480,17 @@ class RubyStaticInitOrder {
 					for (used in bodyTypes)
 						if (emittedPaths.indexOf(rubyPath(used.pack, used.name)) != -1) relativePath(node.type.pack, used.pack, used.name)
 				]);
+				for (key in node.mixins) {
+					var mixin:BaseType = nodes.get(key).type;
+					if (!requiredInBody(node.type, mixin, true) && emittedPaths.indexOf(rubyPath(mixin.pack, mixin.name)) != -1) {
+						entry.requires.addRequireRelative(relativePath(node.type.pack, mixin.pack, mixin.name));
+					}
+				}
 				for (dependency in (isInline ? node.direct : [])) {
 					var target:Null<BaseType> = switch (dependency) {
 						case ClassUse(type) | Call(type, _, true): type;
 						case EnumUse(type): type;
-						case Call(_, _, false): null;
+						case Call(_, _, false) | Creation(_): null;
 					}
 					// A native extern has no file, so only an emitted type is required.
 					if (target != null
@@ -594,7 +644,7 @@ class RubyStaticInitOrder {
 		if (node.type.superClass != null) {
 			parents.unshift(node.type.superClass.t.get());
 		}
-		var parentKeys = [for (parent in parents) typeKey(parent.pack, parent.name)];
+		var parentKeys = [for (parent in parents) typeKey(parent.pack, parent.name)].concat(node.mixins);
 		var nested:Array<String> = [];
 		for (key in parentKeys.concat([for (parent in parentsInBody(node, false)) parent.key]).concat(node.reach)) {
 			var target = outputPaths.get(key);
@@ -619,6 +669,13 @@ class RubyStaticInitOrder {
 				nested.push(line);
 			} else {
 				entry.requires.addRequireRelative(line);
+			}
+		}
+		for (key in node.classInitReach) {
+			var target = outputPaths.get(key);
+			if (target != null && !autoloaded.exists(key)) {
+				var call = Lambda.findIndex(entry.body, statement -> statement.match(RubyExprStatement(RubyCall(null, RubyClassInit.METHOD, []))));
+				entry.body.insert(call, RubyKernelCallLowering.requireInClassBody(node.type, rails.relative(ownPath, target)));
 			}
 		}
 		requireInBody(entry, node, nested);
@@ -739,6 +796,14 @@ class RubyStaticInitOrder {
 		}
 		var classLines:Array<String> = [];
 		var loaded:Map<String, Bool> = [];
+		var registered:Array<String> = [];
+		var pathOf = (type:ClassType) -> rubyPath(type.pack, type.name);
+		// The classes that the initializers of `node` can only reach through dispatch, and whose files come later.
+		function registerDispatch(node:InitNode):Void {
+			var late = lateDispatchTargets(node, known, type -> !remaining.contains(pathOf(type))).filter(type -> !registered.contains(pathOf(type)));
+			registered = registered.concat(late.map(pathOf));
+			classLines = classLines.concat(RubyInitDispatch.lines(late, pathOf, quote));
+		}
 		function load(node:InitNode):Void {
 			if (loaded.exists(node.key)) {
 				return;
@@ -755,8 +820,12 @@ class RubyStaticInitOrder {
 					load(known.get(key));
 				}
 			}
-			var path = rubyPath(node.type.pack, node.type.name);
-			if (remaining.remove(path)) {
+			var path = pathOf(node.type);
+			if (remaining.contains(path)) {
+				if (node.hasInits && !deferredConstants.exists(node.key)) {
+					registerDispatch(node);
+				}
+				remaining.remove(path);
 				var isLoading = LOADING_LOCAL + ".include?(File.join(__dir__, " + quote(path) + "))";
 				classLines.push(handOvers.exists(node.key) ? isLoading + " ? load(File.join(__dir__, " + quote(path) + ")) : require_relative("
 					+ quote(path.substr(0, path.length - 3)) + ")" : requireLine(path, quote)
@@ -776,11 +845,69 @@ class RubyStaticInitOrder {
 				for (key in node.reach) {
 					load(known.get(key));
 				}
+				registerDispatch(node);
 				classLines.push("# Deferred Haxe static initializers of " + constant + "; the class file says why.");
 				classLines.push(RubyNamespaceRoot.qualify(constant) + "." + DEFERRED_METHOD);
 			}
 		}
 		return [for (path in remaining) requireLine(path, quote)].concat(classLines);
+	}
+
+	/** The classes registered with `autoload` in this loader (`RubyInitDispatch`). **/
+	static function lateDispatchTargets(node:InitNode, known:Map<String, InitNode>, isLoaded:ClassType->Bool):Array<ClassType> {
+		var late:Array<ClassType> = [];
+		var visited:Map<String, Bool> = [];
+		var dispatch:({owner:ClassType, method:String}) -> Void = _ -> {};
+		// `node` itself loads next.
+		visited.set(node.key, true);
+		function use(type:ClassType):Void {
+			var target = known.get(typeKey(type.pack, type.name));
+			if (target == null || visited.exists(target.key)) {
+				return;
+			}
+			visited.set(target.key, true);
+			if (type.isExtern || isLoaded(type)) {
+				return;
+			}
+			if (RubyInitDispatch.canAutoload(type)) {
+				late.push(type);
+			}
+			// The file runs the initializers of that class, so they need the same.
+			for (key in target.hierarchy.concat(target.reach)) {
+				use(known.get(key).type);
+			}
+			target.dispatched.map(called -> dispatch(called));
+		}
+		function call(owner:ClassType, field:ClassField, isStatic:Bool):Void {
+			var key = typeKey(owner.pack, owner.name) + (isStatic ? "." : "#") + field.name;
+			if (visited.exists(key)) {
+				return;
+			}
+			visited.set(key, true);
+			if (!isStatic && field.name != "new") {
+				dispatch({owner: owner, method: field.name});
+			}
+			for (dependency in bodyDependencies(key, field) ?? []) {
+				switch (dependency) {
+					case ClassUse(type):
+						use(type);
+					case Call(next, method, nextStatic):
+						call(next, method, nextStatic);
+					case EnumUse(_) | Creation(_):
+				}
+			}
+		}
+		dispatch = target -> {
+			for (type in created) {
+				// An object of a class exists only after its file is loaded.
+				var found = isLoaded(type) ? RubyInitDispatch.implementation(type, target.owner, target.method) : null;
+				if (found != null) {
+					call(found.owner, found.field, false);
+				}
+			}
+		};
+		node.dispatched.map(dispatch);
+		return late;
 	}
 
 	/**
@@ -862,8 +989,13 @@ class RubyStaticInitOrder {
 							hasInits: false,
 							hierarchy: [],
 							reopened: null,
+							hasClassInit: false,
+							mixins: [],
 							direct: [],
 							reach: [],
+							classInitReach: [],
+							dispatched: [],
+							certainUses: [],
 							enums: [],
 							callsOwnCode: false,
 							reachedBy: [],
@@ -879,7 +1011,7 @@ class RubyStaticInitOrder {
 		nodes = built;
 		var byPath:Map<String, InitNode> = [for (node in ordered) rubyPath(node.type.pack, node.type.name) => node];
 		for (node in ordered) {
-			analyze(node, built);
+			analyze(node, built, pureRuby);
 			var owner = byPath.get(ownerPath(rubyPath(node.type.pack, node.type.name), path -> byPath.exists(path)) ?? "");
 			if (owner != null && !node.hierarchy.contains(owner.key)) {
 				addKnown(node.hierarchy, owner.type, node, built);
@@ -891,7 +1023,44 @@ class RubyStaticInitOrder {
 		ArraySort.sort(ordered, compareModules);
 		markDeferred(pureRuby ? ordered : ordered.filter(node -> RailsStdSupport.isStdRubyType(node.type.pack, node.type.name)), built, pureRuby);
 		initOrder = dependencyOrder(ordered, built);
+		if (!pureRuby) {
+			dropUnsafeClassInits(ordered, built);
+		}
 		return built;
+	}
+
+	/**
+		Rails mode: leaves out an `__init__` that can stop a class from loading,
+		with a warning. Before `__init__` was written at all, such a program ran.
+
+		The code runs at the end of the class body, where the class exists, so two
+		classes whose `__init__` use each other load in every order. It fails when
+		a class that it uses is still above its own class line: that class then
+		needs this one first, as a superclass or for its static initializers.
+	**/
+	static function dropUnsafeClassInits(ordered:Array<InitNode>, known:Map<String, InitNode>):Void {
+		// Every class that a load of `key` can load; `whole` includes the end of its own class body.
+		function collect(key:String, whole:Bool, found:Map<String, Bool>):Void {
+			var node = known.get(key);
+			for (next in node.hierarchy.concat(node.reach).concat(whole ? node.classInitReach : [])) {
+				if (!found.exists(next)) {
+					found.set(next, true);
+					collect(next, true, found);
+				}
+			}
+		}
+		for (node in ordered) {
+			var cause = node.hasClassInit ? Lambda.find(node.classInitReach, key -> {
+				var above:Map<String, Bool> = [];
+				collect(key, false, above);
+				above.exists(node.key);
+			}) : null;
+			if (cause != null) {
+				node.hasClassInit = false;
+				node.classInitReach = [];
+				RailsLoadCycles.warnClassInit(node.key, cause, node.type.init.pos);
+			}
+		}
 	}
 
 	static function compareModules(left:InitNode, right:InitNode):Int {
@@ -909,7 +1078,7 @@ class RubyStaticInitOrder {
 	}
 
 	/** Fills the hierarchy, direct dependencies, and reach of one class. **/
-	static function analyze(node:InitNode, known:Map<String, InitNode>):Void {
+	static function analyze(node:InitNode, known:Map<String, InitNode>, pureRuby:Bool):Void {
 		var type = node.type;
 		if (type.superClass != null) {
 			addKnown(node.hierarchy, RubyTypeSnapshots.classOf(type.superClass.t), node, known);
@@ -923,11 +1092,14 @@ class RubyStaticInitOrder {
 		fields.sort((a, b) -> Reflect.compare(a.name, b.name));
 		var visited:Map<String, Bool> = [];
 		var current:Null<ClassField> = null;
+		var reach = node.reach;
 		function follow(dependencies:Array<Dependency>):Void {
 			for (dependency in dependencies) {
 				switch (dependency) {
 					case ClassUse(target):
-						addKnown(node.reach, target, node, known);
+						if (reach == node.reach || !node.reach.contains(typeKey(target.pack, target.name))) {
+							addKnown(reach, target, node, known);
+						}
 						var key = typeKey(target.pack, target.name);
 						if (current != null && !node.reachedBy.exists(key)) {
 							node.reachedBy.set(key, current);
@@ -942,12 +1114,27 @@ class RubyStaticInitOrder {
 							continue;
 						}
 						visited.set(key, true);
+						if (!isStatic && field.name != "new" && field.kind.match(FMethod(_))) {
+							node.dispatched.push({owner: owner, method: field.name});
+						}
 						var body = bodyDependencies(key, field);
 						if (body != null) {
 							node.callsOwnCode = node.callsOwnCode || typeKey(owner.pack, owner.name) == node.key;
 							follow(body);
 						}
+					case Creation(target):
+						created.set(typeKey(target.pack, target.name), target);
 				}
+			}
+		}
+		var classInit = RubyClassInit.codeOf(type);
+		node.hasClassInit = classInit != null && RubyClassInit.isWritable(type);
+		if (node.hasClassInit) {
+			node.hasInits = true;
+			if (pureRuby) {
+				// Haxe visits this code before the static variables.
+				node.direct = dependenciesOf(classInit);
+				follow(node.direct);
 			}
 		}
 		for (field in fields) {
@@ -961,6 +1148,19 @@ class RubyStaticInitOrder {
 			var dependencies = dependenciesOf(initializer);
 			node.direct = node.direct.concat(dependencies);
 			follow(dependencies);
+			if (!pureRuby) {
+				for (used in RailsLoadCycles.certainUses(initializer)) {
+					var key = typeKey(used.pack, used.name);
+					if (key != node.key) {
+						node.certainUses.push({key: key, field: field});
+					}
+				}
+			}
+		}
+		if (node.hasClassInit && !pureRuby) {
+			current = null;
+			reach = node.classInitReach;
+			follow(dependenciesOf(classInit));
 		}
 	}
 
@@ -982,6 +1182,7 @@ class RubyStaticInitOrder {
 				for (candidate in known) {
 					if (candidate.key == path || (candidate.type.name == path && candidate.type.module == node.type.module)) {
 						addKnown(node.hierarchy, candidate.type, node, known);
+						addKnown(node.mixins, candidate.type, node, known);
 					}
 				}
 			}
@@ -1018,6 +1219,7 @@ class RubyStaticInitOrder {
 				case TNew(ref, _, _):
 					var created = RubyTypeSnapshots.classOf(ref);
 					found.push(ClassUse(created));
+					found.push(Creation(created));
 					// A constructor runs the constructors of its superclasses.
 					var owner:Null<ClassType> = created;
 					while (owner != null) {

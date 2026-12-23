@@ -1660,6 +1660,15 @@
       "snippet": "for (line in RubyASTPrinter.printEmbeddedStatements([part.assignment])) {"
     },
     {
+      "id": "src/reflaxe/ruby/rails/RailsModelStatics.hx::lines::RubyASTPrinter.printEmbeddedStatements::210e4fd312::1",
+      "file": "src/reflaxe/ruby/rails/RailsModelStatics.hx",
+      "function": "lines",
+      "token": "RubyASTPrinter.printEmbeddedStatements",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "var afterMethods:Array<String> = classInit.length == 0 ? [] : RubyASTPrinter.printEmbeddedStatements(classInit);"
+    },
+    {
       "id": "src/reflaxe/ruby/rails/RailsTemplateCode.hx::node::RubyRawExpr::eb997bbbae::1",
       "file": "src/reflaxe/ruby/rails/RailsTemplateCode.hx",
       "function": "node",

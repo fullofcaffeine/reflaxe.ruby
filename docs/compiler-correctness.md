@@ -171,6 +171,27 @@ loader of default output puts the output directory first on `$LOAD_PATH` and
 (`-D reflaxe_ruby_namespace_root`) leaves the load path alone and keeps the
 same file names.
 
+Rails finds a class by its file name, and such a file name gives another
+constant: Zeitwerk expects `Signal` in `signal.rb`, and `Set` is `Set_` in
+`hx_set.rb`. No file name helps, because Zeitwerk reads `signal_.rb` as
+`Signal` too, and file and constant names do not change in 1.x. So a Rails
+build with such a type writes `config/initializers/railshx_constant_names.rb`.
+It gives the main autoloader the constant of each such path, for example
+`app/lib/railshx/generated/signal` with `Signal_`. The answer is for these paths only: your
+own `app/models/billing/signal.rb` still defines `Billing::Signal`. The same
+file covers acronyms (`HTTPClient` in `http_client.rb`), packages, private
+types, models, controllers, and jobs. An application that replaces the
+inflector must do that before this initializer runs.
+
+- A model with a reserved name (`models.Process`, constant `Process_`) keeps
+  the plain name for the keys that Rails derives: `params[:process]`,
+  `processes_path`, and `process_id`.
+- Rails cannot send a request to a controller in a package with a reserved
+  name (`controllers.signal.ReportsController`): it makes the constant from
+  the route, and `Signal` is a Ruby module. A typed route to it gets a warning.
+- A root type and a package cannot share a path with two constants (`HTTP` and
+  the package `http`). The build gives a warning.
+
 A type in a package can have the path of a library file too: `net.Http` is
 written to `net/http.rb`. Ruby code can require that path, so it does not
 change in 1.x. For such a build the loader puts the output directory last on
@@ -224,6 +245,18 @@ keeps the Haxe order in pure Ruby output:
   `DogPrivatePrivate`. Reflection still gives the Haxe name `_Dog.Animal`.
   Every other private type keeps its nested name and file. `RubyModuleNesting`
   makes this decision, for pure Ruby and for Rails output.
+- **`__init__`.** The code of `static function __init__` runs once, after the
+  static variables of its own class and before those of the next class, as in
+  the Haxe interpreter. It is written to `def self.__hx_class_init`, which the
+  class body calls in its last line. The classes that it uses count for the
+  load order and for cycles. An extern class has no generated Ruby class, so
+  its `__init__` gets a compile warning and does not run.
+- **Overrides and interfaces.** An initializer can call a method through an
+  interface or a base class. The search for the load order does not follow the
+  override, because that would change the order of programs that work. If the
+  override names a class that loads later, the loader registers that class
+  with Ruby's `autoload` just before the initializer, and Ruby loads it on
+  first use.
 - **Requires.** A class file requires the classes and enums that its
   initializer expressions name. The names come from the typed expression. A
   file is required only if the build emitted it.
@@ -283,9 +316,9 @@ Limits:
 - The dependency search also follows instance methods, because Ruby must load
   a constant before code can name it. Haxe does not follow them. A program
   that reads a static variable through an instance method before Haxe
-  initialized it gets `null` from Haxe and the initialized value here.
-- A method that is reached only through an override or an interface is not
-  followed.
+  initialized it gets `null` from Haxe and the initialized value here. The
+  same is true for a class that `autoload` loads. A program that works keeps
+  its load order in 1.x (differential fixture `static_init_dispatch_statics`).
 - The loader is the supported way to load the output. One class file
   requires only its superclass, its interfaces, its mixin modules, and the
   types that its inline initializers name. It does not require the types
@@ -318,14 +351,31 @@ Limits:
     Rails loads `Circle` first, the body of `Shape` runs before `Circle`
     exists. Compute such a value on first use, in a static function that
     caches its result.
-  - Not checked: the same shape in a Rails artifact class (a controller, a
-    job), and two classes whose initializers use each other without
-    inheritance.
+  - Two plain classes whose static initializers always use each other
+    (`Left.total = Right.seed + 1` and `Right.copy = Left.base`) get a
+    warning, because no load order works: the first use of either class raises
+    `NameError`, and so does eager loading in production. The warning names
+    each step of the cycle. `-D reflaxe_ruby_strict_rails_load_cycles` makes
+    it an error. A cycle through a branch, a loop, a `try`, or the body of a function
+    can work in some load orders, so it is not reported.
+  - `__init__` runs in the last line of the class body. Classes that only
+    `__init__` uses are required just above that line. The code is left out,
+    with a warning, when a class that it uses needs this class loaded first (a
+    subclass, for example): Rails can load that class first, and the code
+    would stop it from loading.
+  - Not checked: static initializers of a Rails artifact class (a controller,
+    a job) that use a subclass or each other.
+  - `ruby run.rb` has no autoloader. A class that is reached only through an
+    override or an interface is not registered there, as it is in
+    `hx_loader.rb`. In a Rails application Zeitwerk loads it.
   - A compiled std type keeps the earlier untyped requires.
 
   `npm run test:rails-autoload` covers these rules: it runs `run.rb`, loads
   the output with a Zeitwerk loader in every first-load order, and compiles
-  the negative fixture `test/fixtures/rails_autoload/invalid_static_cycle`.
+  the fixtures `invalid_static_cycle` and `certain_static_cycle` in
+  `test/fixtures/rails_autoload`. It also loads every reserved name through
+  the generated name initializer, and with `REQUIRE_RAILS=1` it boots
+  `test/fixtures/rails_constant_names` in a Rails application.
 
 The differential fixture `area_static_init` and the snapshot case
 `static_init_order` use one program for these cases. `npm run

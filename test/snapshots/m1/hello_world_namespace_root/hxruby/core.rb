@@ -822,12 +822,12 @@ module HXRuby
     renamed = HAXE_STD_CONSTANTS[name.to_s]
     return (::Hx.const_get(renamed) if ::Hx.const_defined?(renamed, false)) if renamed
 
-    constant = resolve_haxe_constant(name)
+    constant = resolve_haxe_type(name)
     constant.is_a?(Class) ? constant : nil
   end
 
   def type_resolve_enum(name)
-    constant = resolve_haxe_constant(name)
+    constant = resolve_haxe_type(name)
     constant.is_a?(Module) && !constant.is_a?(Class) ? constant : nil
   end
 
@@ -1426,11 +1426,42 @@ module HXRuby
     resolve_constant_path(["Hx"] + parts) || resolve_constant_path(parts)
   end
 
-  def resolve_constant_path(parts)
-    parts.reduce(Object) do |scope, part|
-      return nil unless scope.const_defined?(part, false)
+  # The Ruby constant of the Haxe type `name`. Some constants are not spelled
+  # like the Haxe name: `_Dog.Animal` is `Dog::Animal`, or `DogPrivate::Animal`
+  # when `Dog` extends it; `Queue` is `Queue_`; `Foo_Bar` is `FooBar`. Such a
+  # constant counts only when the type has that Haxe name. The first lookup
+  # keeps its answer when there is no such type.
+  def resolve_haxe_type(name)
+    constant = resolve_haxe_constant(name)
+    return constant if name.nil? || haxe_type_named?(constant, name)
 
-      scope.const_get(part, false)
+    root = resolve_constant_path(self.name.split("::")[0...-1])
+    renamed_haxe_type(root, name.to_s.split("."), name) || constant
+  end
+
+  def renamed_haxe_type(scope, parts, name)
+    return (scope if haxe_type_named?(scope, name)) if parts.empty?
+
+    base = parts[0].split("_").map { |word| haxe_constant_part(word) }.join
+    names = [base, "#{base}_"]
+    names.push("#{base}Private", "#{base}PrivatePrivate") if parts[0].start_with?("_")
+    names.each do |part|
+      child = resolve_constant_path([part], scope) unless base.empty?
+      found = child.is_a?(Module) ? renamed_haxe_type(child, parts[1..], name) : nil
+      return found if found
+    end
+    nil
+  end
+
+  def haxe_type_named?(type, name)
+    type.respond_to?(:__hx_name) && type.__hx_name == name.to_s
+  end
+
+  def resolve_constant_path(parts, scope = Object)
+    parts.reduce(scope) do |parent, part|
+      return nil unless parent.const_defined?(part, false)
+
+      parent.const_get(part, false)
     end
   rescue NameError
     nil

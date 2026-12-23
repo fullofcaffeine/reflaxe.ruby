@@ -6,6 +6,7 @@ import haxe.macro.Context;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import reflaxe.ruby.naming.RubyNaming;
 import sys.FileSystem;
 
 /**
@@ -127,10 +128,19 @@ class RubyReflectionReach {
 		"type_get_class",
 		"type_get_enum",
 		"type_get_super_class",
-		"type_resolve_class",
-		"type_resolve_enum",
 		"typeof"
 	];
+
+	/**
+		The hxruby helpers that find a type by its Haxe name. They read
+		`__hx_name` only to find a class whose Ruby constant has another
+		spelling (`_Dog.Animal`, `Queue_`), so they keep the metadata only in a
+		build with such a class (`hasRenamedClass`).
+	**/
+	static final NAME_LOOKUP_HELPERS = ["type_resolve_class", "type_resolve_enum"];
+
+	/** True when this build has a class of its own whose Ruby constant is not the Haxe path with capitals. **/
+	static var hasRenamedClass:Bool = false;
 
 	/** The Haxe core types whose values print without a class name. **/
 	static final BASIC_TYPES = ["Int", "Float", "Bool", "Void"];
@@ -178,6 +188,12 @@ class RubyReflectionReach {
 				case _:
 			}
 		}
+		hasRenamedClass = Lambda.exists(classes, type -> !type.kind.match(KAbstractImpl(_)) && !isStdDeclaration(type) && isRenamed(type));
+	}
+
+	static function isRenamed(type:ClassType):Bool {
+		return Lambda.exists(type.pack.concat([type.name]),
+			part -> part.charAt(0) == "_" || RubyNaming.toConstantName(part) != part.charAt(0).toUpperCase() + part.substr(1));
 	}
 
 	function reachesMetadata():Bool {
@@ -692,7 +708,8 @@ class RubyReflectionReach {
 		var helper = ~/HXRuby\s*\.\s*([A-Za-z0-9_]+[?!]?)/;
 		var rest = code;
 		while (helper.match(rest)) {
-			if (METADATA_FREE_HELPERS.indexOf(helper.matched(1)) == -1) {
+			var name = helper.matched(1);
+			if (NAME_LOOKUP_HELPERS.contains(name) ? hasRenamedClass : METADATA_FREE_HELPERS.indexOf(name) == -1) {
 				return true;
 			}
 			rest = helper.matchedRight();

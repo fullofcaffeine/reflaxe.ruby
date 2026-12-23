@@ -106,6 +106,7 @@ import reflaxe.ruby.rails.RailsTemplateCode.primary;
 import reflaxe.ruby.rails.RailsTemplateExpressionLowering;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsArtifactPaths;
+import reflaxe.ruby.rails.RailsConstantNames;
 import reflaxe.ruby.rails.RailsCableConnectionIdentifiers;
 import reflaxe.ruby.rails.RailsCallArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsLocalsArgumentPlan;
@@ -251,7 +252,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
 		RubyStageTimes.phase("reflaxe_setup");
 		reflaxe.ruby.compiler.RubyTypeSnapshots.reset();
-		RubyStaticInitOrder.reset(moduleTypes);
+		RubyStaticInitOrder.reset(moduleTypes, method -> compileMethod(method));
 		RubyModuleNesting.reset(moduleTypes, rubyClassConstantPath);
 		RailsRuntimeConstants.reset(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
@@ -395,6 +396,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	function writeRuntimeAndRunner(railsStdPaths:Array<String>):Void {
 		if (buildContext.railsMode && !buildContext.usesRailsNativeLayout()) {
 			setRailsAutoloadInitializer();
+		}
+		if (buildContext.railsMode) {
+			RailsConstantNames.write(emittedAppRubyPaths, quoteRubyStringForCode, (path, text) -> setRailsExtraFile(path, text, Context.currentPos()));
 		}
 		if (needsCoreRuntime) {
 			setRuntimeExtraFile("core.rb");
@@ -1400,7 +1404,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// An inline-only class that code still names keeps its constant.
 		return !railsStdSupport.isolating
 			&& (std
-				|| (RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields) && !RailsRuntimeConstants.isNamedByCode(classType)));
+				|| (reflaxe.ruby.compiler.RubyClassInit.codeOf(classType) == null
+					&& RubyErasedTypes.isInlineOnlySupportType(varFields, funcFields)
+					&& !RailsRuntimeConstants.isNamedByCode(classType)));
 	}
 
 	static function isRailsArtifactType(classType:ClassType):Bool {
@@ -1925,6 +1931,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (tableName != null) {
 			body.push("self.table_name = " + quoteRubyStringForCode(tableName));
 		}
+		body = body.concat(buildContext.usesRailsNativeLayout() ? RailsArtifactNamespace.modelNameLines(rubyClassConstantPath(classType)) : []);
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
 		body = body.concat(railsClassMacroLines(classType));
 		// Static variables: `RailsModelStatics` owns the selection and the Ruby shape.
@@ -1932,7 +1939,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		for (field in reflaxe.ruby.rails.RailsModelStatics.emitted(varFields)) {
 			compileVarField(field, null, staticParts);
 		}
-		var staticLines = reflaxe.ruby.rails.RailsModelStatics.lines(staticParts, RubyStaticInitOrder.placement(classType, false));
+		var staticLines = reflaxe.ruby.rails.RailsModelStatics.lines(staticParts, RubyStaticInitOrder.placement(classType, false),
+			RubyStaticInitOrder.classInitStatements(classType));
 		body = body.concat(staticLines.beforeMethods);
 		for (field in varFields) {
 			if (hasMeta(field.field.meta, ":belongsTo")) {

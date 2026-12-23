@@ -227,6 +227,9 @@ class RubyOutputLayout {
 	static var claimedPaths:Map<String, String> = [];
 	static var claimedConstants:Map<String, String> = [];
 
+	/** The Ruby constant that each claimed file defines first. **/
+	static var constantsByPath:Map<String, String> = [];
+
 	/**
 		While true, `claim` records nothing. Rails mode sets it while a Haxe std
 		candidate compiles: most candidates are never written, so they must not
@@ -239,7 +242,13 @@ class RubyOutputLayout {
 	public static function reset():Void {
 		claimedPaths = [];
 		claimedConstants = [];
+		constantsByPath = [];
 		claimsSuspended = false;
+	}
+
+	/** The Ruby constant of the type in file `path`, or null when no type claimed it. **/
+	public static function constantOf(path:String):Null<String> {
+		return constantsByPath.get(path);
 	}
 
 	/**
@@ -271,6 +280,7 @@ class RubyOutputLayout {
 		}
 		claimedPaths.set(path, typeName);
 		claimedConstants.set(constantPath, typeName);
+		constantsByPath.set(path, constantPath);
 	}
 
 	/**
