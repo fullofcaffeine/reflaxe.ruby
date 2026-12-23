@@ -267,13 +267,17 @@ jobs:
       - name: Install Playwright Chromium
         # The install takes about 40 s. A download that hangs used all 20 minutes
         # of the job and blocked a release, so each attempt has a limit.
+        # The system packages have their own command: `--with-deps` starts apt-get
+        # through sudo, and a timeout that is not root cannot stop it. It then kept
+        # the package lock, and the next attempts failed at once.
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            if timeout --kill-after=10s 4m ./node_modules/.bin/playwright install --with-deps chromium; then
+            if sudo env "PATH=$PATH" timeout --kill-after=10s 150s ./node_modules/.bin/playwright install-deps chromium &&
+              timeout --kill-after=10s 90s ./node_modules/.bin/playwright install chromium; then
               exit 0
             fi
-            echo "::warning::Playwright install attempt ${attempt} of 3 failed or reached its 4-minute limit"
+            echo "::warning::Playwright install attempt ${attempt} of 3 failed or reached its time limit"
           done
           exit 1
 

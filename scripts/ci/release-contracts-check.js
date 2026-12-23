@@ -499,7 +499,7 @@ const CI_JOBS = [
   {
     id: "rails-browser",
     name: "RailsHx browser sentinel",
-    commands: ["./node_modules/.bin/playwright install --with-deps chromium", "npm run test:todoapp-playwright"],
+    commands: ["./node_modules/.bin/playwright install-deps chromium", "./node_modules/.bin/playwright install chromium", "npm run test:todoapp-playwright"],
   },
   {
     id: "rails-runtime",
