@@ -313,8 +313,9 @@ in one small Rails app without Haxe (`npm run test:plain-rails-claims`, part of
 it says nothing, add a test there.
 
 Each case is a cold compile, because a compile stops at its first error, and four
-run at once. The check starts no compile server: a server keeps files of an
-earlier compile, and a mistake then sometimes compiles without an error.
+run at once. The check starts no compile server. A server does not repeat a macro
+warning for a module that it kept, and it answers with success and no output
+when the directory of its last compile was deleted.
 
 ## Interpreter-Versus-Ruby Differential Lane
 

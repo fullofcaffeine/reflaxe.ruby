@@ -14,8 +14,10 @@
 //   1. test/docs_diagnostics/cases.json names each mistake as an edit of a
 //      correct source tree (an example, or test/docs_diagnostics/app);
 //   2. each case is a separate cold compile, because a compile stops at its
-//      first error. Four compiles run at once. There is no compile server that
-//      could keep an old state or stay behind;
+//      first error. Four compiles run at once. A compile server does not fit:
+//      it does not repeat a macro warning for a module that it kept, and it
+//      answers with success and no output after the directory of its last
+//      compile was deleted;
 //   3. a quoted message, or a snippet with rejected lines, that has no mark
 //      fails the check;
 //   4. the page docs/diagnostic-examples.md is written from the same compiles,
