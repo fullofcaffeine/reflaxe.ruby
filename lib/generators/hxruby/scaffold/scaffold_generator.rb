@@ -9,7 +9,7 @@ if defined?(Rails::Generators::Base)
       include GeneratorSupport
 
       desc "Generate a RailsHx Haxe model/controller/migration scaffold"
-      argument :attributes, type: :array, default: [], banner: "field:Type field:Type"
+      argument :attributes, type: :array, default: [], banner: "field:type[!][:index|:uniq] field:type[!][:index|:uniq]"
       class_option :validate, type: :string, default: "", desc: "Comma-separated fields with presence validation"
       class_option :controller, type: :boolean, default: false, desc: "Generate a typed controller scaffold"
       class_option :routes, type: :string, default: "haxe", desc: "Route mode: haxe, snippet, rails, or none"
@@ -23,7 +23,7 @@ if defined?(Rails::Generators::Base)
       def generate_scaffold
         args = [
           "--model", class_name,
-          "--fields", attributes.join(","),
+          *attributes,
           "--output", File.expand_path(hxruby_option(:output, "."), hxruby_destination_root),
         ]
         args += ["--validate", hxruby_option(:validate, "")] unless hxruby_option(:validate, "").to_s.empty?
@@ -34,7 +34,7 @@ if defined?(Rails::Generators::Base)
         args << "--skip-tests" if hxruby_flag?(:skip_tests)
         args << "--hotwire" if hxruby_flag?(:hotwire)
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::Scaffold.run(args)
+        hxruby_generate { HXRuby::Generators::Scaffold.run(args) }
       end
     end
   end

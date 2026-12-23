@@ -1162,6 +1162,78 @@ Correct, in `migrations/CreateTodos.hx`:
 AddForeignKey("todos", "users", {column: "user_id"})
 ```
 
+### RHX2060: migration-unique-without-index
+
+`unique: true` without `index: true` makes no unique index.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `models/Tag.hx`:
+
+```haxe
+@:railsColumn({unique: true})
+```
+
+The message:
+
+```text
+[RHX2060] @:railsColumn({unique: true}) of Tag.name makes no unique index, so the database accepts two rows with the same value: migrations.CreateTags writes an index only for index: true. If migrations.CreateTags has not run yet, write @:railsColumn({index: true, unique: true}). If it has run, add a migration with AddIndex("tags", "name", {unique: true}), and first remove the rows with equal values. Define reflaxe_ruby_strict_migration_models to make this an error.
+```
+
+Correct:
+
+```haxe
+@:railsColumn({index: true, unique: true})
+```
+
+### RHX2061: migration-model-column-missing
+
+A migration removes a column that a new database never gets.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `migrations/UpdateTags.hx`:
+
+```haxe
+RemoveColumnWithType("tags", "label", StringColumn({})),
+```
+
+The message:
+
+```text
+[RHX2061] @:railsMigration RemoveColumnWithType of tags.label in migrations.UpdateTags fails in a new database. migrations.CreateTags creates "tags" with models, so from the model of today, which has no label. Write RemoveColumnIfExistsWithType, which does nothing in a new database, or replace models in migrations.CreateTags with CreateTable and the columns that the table had when that migration ran. Define reflaxe_ruby_strict_migration_models to make this an error.
+```
+
+Correct:
+
+```haxe
+Reversible([RemoveColumnIfExists("tags", "label")], []),
+```
+
+### RHX2062: migration-sqlite-existence-ignored
+
+`ifNotExists` on a foreign key has no effect on SQLite.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `migrations/CreateTodos.hx`:
+
+```haxe
+AddForeignKey("todos", "users", {column: "user_id", ifNotExists: true})
+```
+
+The message:
+
+```text
+[RHX2062] @:railsMigration AddForeignKey on "todos": Rails before 8.2 ignores ifNotExists on SQLite. If the table already has the foreign key, it gets a second one, and Rails gives no error. Put Reversible([RemoveForeignKeyIfExists(...)], []) before this operation. An app that never runs its migrations on SQLite can define reflaxe_ruby_no_sqlite_migrations. Define reflaxe_ruby_strict_sqlite_existence to make this an error.
+```
+
+Correct:
+
+```haxe
+AddForeignKey("todos", "users", {column: "user_id"})
+```
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.
@@ -1657,7 +1729,7 @@ AddIndex("todos", "missing_title", {unique: false, name: "index_todos_on_priorit
 The message:
 
 ```text
-@:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.
+[RHX2062] @:railsMigration AddCheckConstraint on "todos": Rails before 8.2 ignores ifNotExists on SQLite. If the table already has the check constraint, it gets a second one, and Rails gives no error. Put Reversible([RemoveCheckConstraintIfExists(...)], []) before this operation. An app that never runs its migrations on SQLite can define reflaxe_ruby_no_sqlite_migrations. Define reflaxe_ruby_strict_sqlite_existence to make this an error.
 ```
 
 Correct:
@@ -1857,7 +1929,7 @@ AddColumn("userz", "email", StringColumn({nullable: true})),
 The message:
 
 ```text
-@:railsMigration AddColumn table references unknown table "userz". Add the model to knownModels/models or list the Rails-owned table in externalTables.
+[RHX2062] @:railsMigration AddCheckConstraint on "todos": Rails before 8.2 ignores ifNotExists on SQLite. If the table already has the check constraint, it gets a second one, and Rails gives no error. Put Reversible([RemoveCheckConstraintIfExists(...)], []) before this operation. An app that never runs its migrations on SQLite can define reflaxe_ruby_no_sqlite_migrations. Define reflaxe_ruby_strict_sqlite_existence to make this an error.
 ```
 
 Correct:

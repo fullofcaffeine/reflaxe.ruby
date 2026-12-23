@@ -12,3 +12,13 @@ package rails.action_controller;
 **/
 @:native("ActionController::Parameters")
 extern class PermittedParams<TModel> {}
+
+/**
+	The name that `ModelMacro` writes into the write methods of a model.
+
+	Why: a migration can be the only code that names a model. The migration
+	compiler then loads the model after typing, when Haxe has already given
+	`PermittedParams` its Ruby name, and the module no longer has the Haxe name.
+	An alias keeps its name.
+**/
+typedef PermittedModelParams<TModel> = PermittedParams<TModel>;

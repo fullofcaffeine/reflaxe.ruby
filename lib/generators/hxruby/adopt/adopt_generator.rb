@@ -69,7 +69,7 @@ if defined?(Rails::Generators::Base)
         args += ["--locals", hxruby_option(:locals, "")] unless hxruby_option(:locals, "").to_s.empty?
         args << "--force" if hxruby_flag?(:force)
         args << "--discover" if hxruby_flag?(:discover)
-        HXRuby::Generators::Adopt.run(args)
+        hxruby_generate { HXRuby::Generators::Adopt.run(args) }
       end
     end
   end

@@ -319,6 +319,8 @@ assertIncludes("src_haxe/interop/LegacyPriceFormatter.hx", [
   '@:native("LegacyPriceFormatter")',
   "extern class LegacyPriceFormatter",
   "public function new(?currency:String):Void;",
+  '// If a value can really have any type, write @:rubyAllowUntyped("reason") before the method.',
+  "// Review: the Ruby source gives no type for `kind` and the return value. Read badge_label and replace Dynamic.",
   "public function badgeLabel(kind:Dynamic, ?cents:Int):Dynamic;",
   "TODO: ambiguous uses splat",
   "public static function call(cents:Dynamic, ?includeSymbol:Bool):Dynamic;",
@@ -365,6 +367,7 @@ assertIncludes("src_haxe/interop/extensions/SluggableInstance.hx", [
   '@:rubyMixin({module: "Sluggable"})',
   "extern interface SluggableInstance",
   "public function slug():Dynamic;",
+  "// Review: the Ruby source gives no type for `prefix`, `tone` and the return value. Read decorated_title and replace Dynamic.",
   "public function decoratedTitle(prefix:Dynamic, ?tone:Dynamic):Dynamic;",
   "Skipped dynamic_tags",
 ]);
@@ -462,6 +465,8 @@ writeFileSync(join(outputDir, "db", "schema_unknown.rb"), [
   "ActiveRecord::Schema[7.2].define(version: 2026_01_01_000002) do",
   '  create_table "widgets", force: :cascade do |t|',
   '    t.citext "slug", null: false',
+  '    t.date "made_on"',
+  '    t.datetime "sold_at", null: false',
   "  end",
   "end",
   "",
@@ -492,9 +497,13 @@ assertIncludes("src_haxe/models/Widget.hx", [
   "package models;",
   '@:railsModel("widgets")',
   "class Widget extends rails.active_record.Base<Widget>",
-  "TODO: Column slug used unsupported type citext; generated Dynamic because --allow-dynamic was explicit.",
+  "TODO: Column slug used unsupported type citext; generated Dynamic because --allow-dynamic was explicit. Use the Haxe type of the value that Rails returns, for example String.",
   '@:railsColumn({nullable: false, dbType: "citext"})',
   "public var slug:Dynamic;",
+  // The values that ActiveRecord returns. The Haxe `Date` has other methods, and
+  // Rails cannot write it to a column.
+  "public var madeOn:Null<ruby.Date>;",
+  "public var soldAt:rails.active_support.TimeWithZone;",
 ]);
 assertManifest([
   ["src_haxe/models/Widget.hx", "haxe_adopted_schema_model"],

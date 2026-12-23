@@ -183,6 +183,8 @@ const railsModelContracts = selectForPaths(manifest, [
   "scripts/ci/rails-migration-keys-smoke.js",
   "scripts/ci/lib/active-record-sqlite.js",
   "test/fixtures/rails_migration_keys/runtime.rb",
+  "scripts/ci/rails-migration-models-smoke.js",
+  "test/fixtures/rails_migration_models/runtime.rb",
 ]);
 assert(!railsModelContracts.fullFallback && ids(railsModelContracts).has("rails-runtime"), "Rails-owned model smoke lost its Rails owner");
 

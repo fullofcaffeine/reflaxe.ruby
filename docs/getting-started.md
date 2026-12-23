@@ -260,6 +260,15 @@ source-checkout classpaths and macro wiring. See
   the wrong one, a compile error (`RHX2047`). Without the define it prints a
   warning. See
   [Foreign keys](railshx-generator-workflows.md#foreign-keys).
+- `reflaxe_ruby_strict_migration_models`: in Rails mode, makes two faults of a
+  table that `models: [...]` creates a compile error: a `unique: true` column
+  without a unique index (`RHX2060`), and a later migration that removes or
+  renames a column that a new database never gets (`RHX2061`). Without the
+  define it prints a warning. See
+  [Tables from models](railshx-generator-workflows.md#tables-from-models).
+- `reflaxe_ruby_strict_sqlite_existence`: in Rails mode, makes `ifNotExists` on
+  a foreign key or a check constraint a compile error (`RHX2062`), because Rails
+  before 8.2 ignores it on SQLite. Without the define it prints a warning.
 - `reflaxe_ruby_strict_view_roots`: makes `Template.existing`,
   `Component.existing`, or `StreamTarget.existing` a compile error (`RHX2015`)
   when it finds its Rails ERB file only outside the project, for example in an
@@ -378,8 +387,8 @@ source-checkout classpaths and macro wiring. See
   loads page content; a `String` value for a route whose path starts with a glob
   (`/*page`); and a `String` target in `<meta http-equiv="refresh">`. Without the define the compiler prints a
   warning. See [typed views](railshx-typed-views.md#the-host-of-a-url).
-- `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` check off, for an
-  app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
+- `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` and `RHX2062` checks
+  off, for an app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
   table in place.
 - `reflaxe_ruby_namespace_root=<Module>`: in pure Ruby output, declares every
   generated type, package module, and the `hxruby` runtime below one Ruby

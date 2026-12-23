@@ -151,9 +151,11 @@ class RailsMigrationModelKeys {
 		line of its own: the caller then writes a plain column and its index.
 
 		`options` are the column options, such as `null: false`. `later` lists the
-		tables that this migration creates after `table`.
+		tables that this migration creates after `table`. `indexedLater` is true
+		when a later migration adds the index of the column.
 	**/
-	public function lines(table:String, key:RailsModelKey, info:RailsColumnInfo, options:Array<String>, later:Array<String>):Null<RailsModelKeyLines> {
+	public function lines(table:String, key:RailsModelKey, info:RailsColumnInfo, options:Array<String>, later:Array<String>,
+			indexedLater:Bool):Null<RailsModelKeyLines> {
 		var name = StringTools.endsWith(key.column, "_id") ? key.column.substr(0, key.column.length - 3) : null;
 		var derived = name == null ? null : derivedTable(name);
 		if (key.wasReference && derived != key.referencedTable && removesKey(table, key.column, derived)) {
@@ -190,7 +192,9 @@ class RailsMigrationModelKeys {
 			all.push("type: :" + keyType(key, info));
 		}
 		all = all.concat(options);
-		if (info.index && info.unique) {
+		if (indexedLater) {
+			all.push("index: false");
+		} else if (info.index && info.unique) {
 			all.push("index: { unique: true }");
 		} else if (!key.wasReference && !info.index && changes().addedIndexes.exists(table + "." + key.column)) {
 			all.push("index: false");

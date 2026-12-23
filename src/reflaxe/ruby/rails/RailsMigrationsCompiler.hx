@@ -19,6 +19,7 @@ import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsMigrationForeignKeyLedger.RailsForeignKeyEvent;
 import reflaxe.ruby.rails.RailsMigrationModelKeys.RailsModelKey;
 import reflaxe.ruby.rails.RailsMigrationModelKeys.RailsModelKeyLines;
+import reflaxe.ruby.rails.RailsMigrationModelTables.RailsLaterAdditions;
 import reflaxe.ruby.rails.RailsMigrationNameHistory.RailsMigrationUnknownName;
 import reflaxe.ruby.rails.RailsMigrationSchemaReplay.RailsMigrationHistoryEntry;
 import reflaxe.ruby.rails.RailsMigrationSchemaReplay.RailsMigrationModelTypes;
@@ -56,6 +57,9 @@ typedef RailsMigrationArtifactPlan = {
 
 /** The parsed `@:railsMigration(...)` options plus the lowered operations. **/
 typedef RailsMigrationConfig = {
+	/** The full Haxe type name of the migration class. **/
+	source:String,
+
 	timestamp:String,
 	className:String,
 	version:String,
@@ -146,11 +150,13 @@ private typedef RubyMetadataField = {
 	  `RailsMigrationModelMetadata`. The module never imports `RubyCompiler`.
 	- Every diagnostic is a `Context.error` at the position of the offending
 	  Haxe value. The functions then return a placeholder so that one compile
-	  reports all the errors it can. Four cross-migration reports are
+	  reports all the errors it can. Most cross-migration reports are
 	  warnings unless their strict define is set: the duplicate foreign key of
 	  `RailsMigrationForeignKeyLedger`, the SQLite table rebuild that fires an
 	  `ON DELETE` action of `RailsMigrationSqliteRebuilds`, the default that
-	  does not fit its column of `RailsMigrationDefaultTypes`, and the misspelled
+	  does not fit its column of `RailsMigrationDefaultTypes`, the faults of
+	  `RailsMigrationModelTables`, the ignored `ifNotExists` of
+	  `RailsMigrationSqliteExistence`, and the misspelled
 	  table name of `RailsMigrationTableNames` in a migration without `models`
 	  or `knownModels`. The last one reads the tables of all `@:railsModel`
 	  classes of the compilation, in `finish` only.
@@ -158,12 +164,14 @@ private typedef RubyMetadataField = {
 class RailsMigrationsCompiler {
 	final modelMetadata:RailsMigrationModelMetadata;
 	final modelKeys:RailsMigrationModelKeys;
+	final modelTables:RailsMigrationModelTables;
 	var emittedRailsMigrationPaths:Map<String, String> = [];
 	var emittedRailsMigrations:Array<RailsEmittedMigration> = [];
 
 	public function new(modelMetadata:RailsMigrationModelMetadata) {
 		this.modelMetadata = modelMetadata;
 		modelKeys = new RailsMigrationModelKeys(modelMetadata);
+		modelTables = new RailsMigrationModelTables(modelMetadata, railsMigrationModelTypes);
 	}
 
 	/** Clears the per-compilation registry before Reflaxe starts a new run. **/
@@ -171,6 +179,7 @@ class RailsMigrationsCompiler {
 		emittedRailsMigrationPaths = [];
 		emittedRailsMigrations = [];
 		modelKeys.reset();
+		modelTables.reset();
 	}
 
 	/**
@@ -270,7 +279,7 @@ class RailsMigrationsCompiler {
 		var out:Array<RailsForeignKeyEvent> = [];
 		for (model in config.models) {
 			var table = railsModelTableName(model);
-			for (key in railsMigrationKeyLines(model, config.models)) {
+			for (key in railsMigrationKeyLines(model, config)) {
 				if (key.toTable != null) {
 					out.push(Add({
 						fromTable: table,
@@ -295,10 +304,11 @@ class RailsMigrationsCompiler {
 		calls this once, after the last `prepare`.
 	**/
 	public function finish():Void {
-		RailsMigrationForeignKeyLedger.check([
+		var duplicates = RailsMigrationForeignKeyLedger.check([
 			for (migration in emittedRailsMigrations)
 				{timestamp: migration.timestamp, source: migration.source, events: migration.foreignKeyEvents}
 		]);
+		RailsMigrationSqliteExistence.check([for (migration in emittedRailsMigrations) migration.history], duplicates);
 		RailsMigrationSqliteRebuilds.check([
 			for (migration in emittedRailsMigrations)
 				{
@@ -322,6 +332,7 @@ class RailsMigrationsCompiler {
 			for (migration in emittedRailsMigrations)
 				{history: migration.history, unknown: migration.unknownNames}
 		], railsMigrationModelTypes);
+		modelTables.check([for (migration in emittedRailsMigrations) migration.history]);
 	}
 
 	/** The table of a model and the types of its columns, for the checks that replay the history. **/
@@ -422,8 +433,11 @@ class RailsMigrationsCompiler {
 		var out:Array<RailsMigrationForeignKeyRef> = [];
 		for (model in config.models) {
 			var table = railsModelTableName(model);
+			var later = modelTables.laterAdditions(config.source, model);
 			for (key in modelKeys.of(model)) {
-				out.push({fromTable: table, toTable: key.referencedTable});
+				if (!later.columns.exists(key.column)) {
+					out.push({fromTable: table, toTable: key.referencedTable});
+				}
 			}
 		}
 		for (operation in config.operations) {
@@ -502,6 +516,7 @@ class RailsMigrationsCompiler {
 			return null;
 		}
 		return {
+			source: classType.pack.concat([classType.name]).join("."),
 			timestamp: timestamp,
 			className: className,
 			version: version,
@@ -634,12 +649,12 @@ class RailsMigrationsCompiler {
 			if (index > 0) {
 				lines.push("");
 			}
-			appendRailsCreateTableMigration(lines, config.models[index], config.models);
+			appendRailsCreateTableMigration(lines, config.models[index], config);
 		}
 		// A foreign key needs its target table, so a key to a later table comes last.
 		var laterKeys = [
 			for (model in config.models)
-				for (key in railsMigrationKeyLines(model, config.models))
+				for (key in railsMigrationKeyLines(model, config))
 					if (key.afterTables != null)
 						"    " + key.afterTables
 		];
@@ -661,18 +676,26 @@ class RailsMigrationsCompiler {
 		return lines.join("\n");
 	}
 
-	/** Appends the `create_table` block and the `add_index` lines of one model snapshot. **/
-	function appendRailsCreateTableMigration(lines:Array<String>, model:ClassType, models:Array<ClassType>):Void {
+	/**
+		Appends the `create_table` block and the `add_index` lines of one model.
+		A column or index that a later migration adds is not in the block; see
+		`RailsMigrationModelTables`.
+	**/
+	function appendRailsCreateTableMigration(lines:Array<String>, model:ClassType, config:RailsMigrationConfig):Void {
 		var tableName = railsModelTableName(model);
-		var keys = railsMigrationKeyLines(model, models);
-		var polymorphicReferences = railsPolymorphicReferences(model);
+		var keys = railsMigrationKeyLines(model, config);
+		var later = modelTables.laterAdditions(config.source, model);
+		var polymorphicReferences = railsPolymorphicReferences(model, later);
+		for (comment in RailsMigrationModelTables.comments(later)) {
+			lines.push("    " + comment);
+		}
 		lines.push("    create_table :" + tableName + modelKeys.tableOptions(model) + " do |t|");
 		for (field in model.fields.get()) {
 			if (!hasMeta(field.meta, ":railsColumn")) {
 				continue;
 			}
 			var info = railsColumnInfoFromField(field);
-			if (info.primaryKey && info.rubyName == "id") {
+			if ((info.primaryKey && info.rubyName == "id") || later.columns.exists(info.rubyName)) {
 				continue;
 			}
 			var key = Lambda.find(keys, key -> key.name == info.rubyName);
@@ -693,12 +716,17 @@ class RailsMigrationsCompiler {
 					+ railsMigrationOptionSuffix(railsMigrationColumnOptions(info, field.pos)));
 			}
 		}
-		if (hasMeta(model.meta, ":railsTimestamps")) {
+		var timestamps = hasMeta(model.meta, ":railsTimestamps") ? RailsMigrationModelTables.timestampLines(later) : [];
+		if (timestamps.length > 0) {
 			lines.push("");
-			lines.push("      t.timestamps");
+			for (line in timestamps) {
+				lines.push("      " + line);
+			}
 		}
 		var indexed = railsMigrationIndexes(model,
-			name -> StringTools.endsWith(name, "_id")
+			name -> later.columns.exists(name)
+				|| later.indexes.exists(name)
+				|| StringTools.endsWith(name, "_id")
 				&& Lambda.exists(keys, key -> key.name == name)
 				|| polymorphicReferences.exists(name));
 		for (key in keys) {
@@ -716,18 +744,21 @@ class RailsMigrationsCompiler {
 	}
 
 	/** The Ruby of each key column of a model that is not a plain column, in the order of the fields. **/
-	function railsMigrationKeyLines(model:ClassType, models:Array<ClassType>):Array<RailsModelKeyLines> {
+	function railsMigrationKeyLines(model:ClassType, config:RailsMigrationConfig):Array<RailsModelKeyLines> {
+		var additions = modelTables.laterAdditions(config.source, model);
 		var out:Array<RailsModelKeyLines> = [];
 		var table = railsModelTableName(model);
 		var keys = modelKeys.of(model);
 		var later = [
-			for (other in models.slice(models.indexOf(model) + 1))
+			for (other in config.models.slice(config.models.indexOf(model) + 1))
 				railsModelTableName(other)
 		];
 		for (field in model.fields.get()) {
 			var info = hasMeta(field.meta, ":railsColumn") ? railsColumnInfoFromField(field) : null;
-			var key = info == null ? null : Lambda.find(keys, key -> key.column == info.rubyName);
-			var lines = key == null ? null : modelKeys.lines(table, key, info, railsMigrationColumnOptions(info, field.pos), later);
+			var key = info == null
+				|| additions.columns.exists(info.rubyName) ? null : Lambda.find(keys, key -> key.column == info.rubyName);
+			var lines = key == null ? null : modelKeys.lines(table, key, info, railsMigrationColumnOptions(info, field.pos), later,
+				additions.indexes.exists(key.column));
 			if (lines != null) {
 				out.push(lines);
 			}
@@ -4148,7 +4179,7 @@ class RailsMigrationsCompiler {
 		Rails gives both columns the same options and the type of `id`, so a
 		`String` key, or two columns with different options, stay plain columns.
 	**/
-	function railsPolymorphicReferences(model:ClassType):Map<String, {name:String, writes:Bool}> {
+	function railsPolymorphicReferences(model:ClassType, later:RailsLaterAdditions):Map<String, {name:String, writes:Bool}> {
 		var out:Map<String, {name:String, writes:Bool}> = [];
 		var columns = [
 			for (field in model.fields.get())
@@ -4164,6 +4195,9 @@ class RailsMigrationsCompiler {
 			}
 			var id = Lambda.find(columns, column -> railsColumnInfoFromField(column).rubyName == name + "_id");
 			var type = Lambda.find(columns, column -> railsColumnInfoFromField(column).rubyName == name + "_type");
+			if (later.columns.exists(name + "_id") || later.columns.exists(name + "_type")) {
+				continue;
+			}
 			if (id == null || type == null || RailsAssociationColumns.baseTypeName(id.type) != "Int") {
 				continue;
 			}

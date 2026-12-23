@@ -249,7 +249,7 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:railsColumn({index: true})
 	public var completed:Null<Bool>;
 
-	@:railsColumn({dbType: "decimal"})
+	@:railsColumn({dbType: "decimal", precision: 10, scale: 2})
 	public var price:Null<Float>;
 
 	@:railsColumn({nullable: false})
@@ -380,8 +380,10 @@ Limits:
   reports it. For an app with users, write `CreateTable` with explicit columns, as
   `hxruby:migration` does, or replace `models` with those operations before you
   rename.
-- For the same reason, `models` together with a later `AddColumn` of the same
-  column fails on a new database. The compiler does not report this today.
+- For the same reason, the create migration gets a column that a later
+  `AddColumn` also adds. The compiler finds this and leaves the column out of the
+  create migration (`RailsMigrationModelTables`). The old text of that file could
+  not run on a new database, so no database needs it.
 - A new migration can still name a column that only an older schema has when a
   known model of today has it under that name. Rails reports that when it runs.
 

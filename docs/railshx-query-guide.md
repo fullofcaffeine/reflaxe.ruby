@@ -37,7 +37,7 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:railsColumn({defaultValue: false})
 	public var completed:Bool;
 
-	@:railsColumn({unique: true})
+	@:railsColumn({index: true, unique: true})
 	public var externalId:String;
 
 	@:railsColumn({index: true})

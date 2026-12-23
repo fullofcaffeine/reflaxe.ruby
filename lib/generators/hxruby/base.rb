@@ -8,6 +8,44 @@ end
 
 module Hxruby
   module GeneratorSupport
+    # Rails generators exit with status 0 after a Thor::Error. A refused
+    # generator must fail the command, so scripts and CI can see it.
+    module FailureStatus
+      def exit_on_failure?
+        true
+      end
+    end
+
+    def self.included(generator)
+      generator.extend(FailureStatus)
+    end
+
+    # Runs a generator. Thor prints a Thor::Error as a message with no backtrace
+    # and exits with a failure status.
+    def hxruby_generate
+      yield
+    rescue HXRuby::Generators::Error => error
+      raise error unless defined?(Thor::Error)
+
+      raise Thor::Error, error.message
+    end
+
+    # Rails parses each `name:type` argument itself before a generator runs, and
+    # stops on every type that it does not know: `title:String` always, and
+    # `count:bigint` on SQLite. `HXRuby::Generators::Field` reads the arguments,
+    # so they stay as the user wrote them. The name check of Rails stays.
+    def parse_attributes!
+      attribute = Rails::Generators::GeneratedAttribute if defined?(Rails::Generators::GeneratedAttribute)
+      return unless attribute.respond_to?(:dangerous_name?)
+
+      Array(attributes).each do |entry|
+        name = entry.to_s[/\A[^:]*/]
+        next unless attribute.dangerous_name?(name)
+
+        raise Thor::Error, "Could not generate field '#{name}', as it is already defined by Active Record."
+      end
+    end
+
     def hxruby_destination_root
       if respond_to?(:destination_root) && destination_root
         destination_root
