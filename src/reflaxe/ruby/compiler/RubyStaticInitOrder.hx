@@ -147,10 +147,10 @@ private typedef PendingPrelude = {
 class RubyStaticInitOrder {
 	static inline final DEFERRED_METHOD = "__hx_static_init";
 
-	/** The loader. `RubyOutputLayout.claimGenerated` keeps a Haxe type from writing the same file. **/
-	static inline final LOADER_FILE = "hx_loader.rb";
+	/** The loader. `RubyOutputLayout.refuseGeneratedPath` keeps a Haxe type from writing the same file. **/
+	public static inline final LOADER_FILE = "hx_loader.rb";
 
-	static inline final RUNNER_FILE = "run.rb";
+	public static inline final RUNNER_FILE = "run.rb";
 
 	/**
 		Local variable of the loader file: the paths of the files that Ruby is
@@ -522,7 +522,6 @@ class RubyStaticInitOrder {
 				{path: RUNNER_FILE, content: prelude.concat(order).concat(["Main.main", ""]).join("\n")}
 			];
 		}
-		RubyOutputLayout.claimGenerated(LOADER_FILE, "the loader of the generated files");
 		var loader = [
 			prelude[0],
 			"# Loads every generated file in the order in which Haxe initializes the classes.",
@@ -538,7 +537,6 @@ class RubyStaticInitOrder {
 		}
 		var files = [{path: LOADER_FILE, content: loader.concat(order).concat([""]).join("\n")}];
 		if (hasMain) {
-			RubyOutputLayout.claimGenerated(RUNNER_FILE, "the runner that calls Main.main");
 			files.push({
 				path: RUNNER_FILE,
 				content: [

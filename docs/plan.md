@@ -48,7 +48,7 @@ Rails artifacts, and CI health the bottlenecks. Since then:
   output. Rails-owned migrations can move to Haxe ownership with a
   digest-bound journal, and the compiler stops on drift instead of
   overwriting them (`zsf.8`, `w7fn.2`, `w7fn.3`).
-- **Compiler size.** `RubyCompiler.hx` went from 14,485 to 8,766 lines as
+- **Compiler size.** `RubyCompiler.hx` went from 14,485 to 8,714 lines as
   migrations, routes, declarations, the controller lifecycle, Rails tests,
   mailer lifecycle and action visibility moved to their own modules. The
   ceilings in `scripts/ci/ruby-compiler-decomposition-check.js` only go down.

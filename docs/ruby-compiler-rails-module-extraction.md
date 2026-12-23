@@ -350,8 +350,8 @@ Run `npm run test:ruby-compiler-decomposition` to enforce the extraction
 boundary. The guard requires the documented service modules and typed root
 delegation, rejects any Rails service dependency back on `RubyCompiler`, blocks
 reintroduction of moved helpers, and caps both root lines and root function
-count at the post-extraction values. The current exact ceilings are 8,766
-lines and 534 functions. The same guard enforces the one-way, no-raw/no-printer
+count near the post-extraction values. The current ceilings are 8,740 lines
+and 534 functions. The same guard enforces the one-way, no-raw/no-printer
 contracts for target-neutral `RubyReferenceLowering` and Rails-owned
 `RailsActiveRecordResultLowering`. Those ceilings should
 move downward as later slices land; raising them requires an explicit reviewed
@@ -395,6 +395,7 @@ contract of each new module and blocks every moved function from the root.
 | Test declarations and helpers (`RailsTestDeclarations`, `RailsTestHelpers`) with the Int text proof | 8,816 | 535 |
 | Private artifact variables (`RailsActionVisibility.memberLines`) and typed mailer lifecycle | 8,768 | 534 |
 | Core method values from the call lowering (`RubySpecialCalls.methodValue`) | 8,766 | 534 |
+| The list of files to write (`RubyWritePlan.of`) | 8,740 | 534 |
 
 The guard also rejects a private copy of a shared helper in any Rails
 service, and it requires the shared helpers to stay pure: no diagnostics, no

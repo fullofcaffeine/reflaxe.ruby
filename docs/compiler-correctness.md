@@ -152,6 +152,11 @@ root: `controllers.admin.PostsController` is `Admin::PostsController` in
 namespace, so two classes can still map to one file. That stops the compile
 too, and the message says to move one class to a sub-package of the root.
 
+A type cannot take the file of something that the compiler writes itself, such
+as `run.rb` or `hxruby/core.rb`, and two Rails artifacts cannot write one path.
+Both stop the compile with `RHX2039` (see
+[Two writers for one file](railshx-generated-artifact-ownership.md#two-writers-for-one-file)).
+
 A type that has the name of a Ruby core or standard library constant gets a
 trailing underscore (`Queue` becomes `Queue_`, `app.URI` becomes `App::URI_`).
 At the root, the Haxe class would otherwise reopen the Ruby class. In a

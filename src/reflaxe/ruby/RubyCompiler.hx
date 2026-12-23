@@ -89,6 +89,8 @@ import reflaxe.ruby.compiler.RubySuperCallLowering;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.compiler.RubyValueReads;
+import reflaxe.ruby.compiler.RubyWritePlan;
+import reflaxe.ruby.compiler.RubyWritePlan.RailsOutputDetail;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
@@ -118,7 +120,6 @@ import reflaxe.ruby.rails.RailsColumnInfo;
 import reflaxe.ruby.rails.RailsDiagnosticText;
 import reflaxe.ruby.rails.RailsMigrationsCompiler;
 import reflaxe.ruby.rails.RailsOutputOwnership;
-import reflaxe.ruby.rails.RailsOutputOwnership.RailsPlannedOutput;
 import reflaxe.ruby.rails.RailsTestAdapter;
 import reflaxe.ruby.rails.RailsTestArtifacts;
 import reflaxe.ruby.rails.RailsTestAssertionLowering;
@@ -133,13 +134,6 @@ import sys.FileSystem;
 import sys.io.File;
 
 using reflaxe.helpers.ClassFieldHelper;
-
-/** Position and manifest labels recorded when a Rails extra file is planned. **/
-typedef RailsOutputDetail = {
-	pos:Position,
-	kind:Null<String>,
-	source:Null<String>
-}
 
 typedef RubyMetadataField = {
 	field:String,
@@ -428,7 +422,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			lines.push("require_relative " + quoteRubyStringForCode(value));
 		}
 		for (file in RubyStaticInitOrder.entryFiles(lines, emittedRubyPaths, !buildContext.railsMode, didEmitMain, quoteRubyStringForCode)) {
-			setExtraFile(OutputPath.fromStr(file.path), file.content);
+			setRailsExtraFile(file.path, file.content, Context.currentPos());
 		}
 	}
 
@@ -5257,7 +5251,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	function setRuntimeExtraFile(name:String):Void {
-		setExtraFile(OutputPath.fromStr(outputRelativePath("hxruby/" + name, true)), RubyNamespaceRoot.runtimeFile(name, runtimeFileContent(name)));
+		setRailsExtraFile(outputRelativePath("hxruby/" + name, true), RubyNamespaceRoot.runtimeFile(name, runtimeFileContent(name)), Context.currentPos());
 	}
 
 	function setRailsAutoloadInitializer():Void {
@@ -5371,11 +5365,17 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	/**
-		Plans a Rails artifact. Nothing is checked or written here: the ownership
-		check for every planned file runs once in `applyOutputBoundary`.
+		Plans a file that is not a class file: a Rails artifact, an initializer,
+		a runtime file, or `run.rb`. A second writer with other text stops the
+		build. Nothing else is checked or written here: the ownership check for
+		every planned file runs once in `applyOutputBoundary`.
 		`pos` is kept so a refused path is reported at its Haxe source.
 	**/
 	function setRailsExtraFile(outputPath:String, content:String, pos:Position, ?kind:String, ?source:String):Void {
+		var first = railsOutputDetails.get(outputPath);
+		if (first != null && getExtraFileContent(OutputPath.fromStr(outputPath)) != content) {
+			RubyOutputLayout.refuseSecondArtifact(outputPath, first.source, source, pos);
+		}
 		railsOutputDetails.set(outputPath, {pos: pos, kind: kind, source: source});
 		setExtraFile(OutputPath.fromStr(outputPath), content);
 	}
@@ -5383,11 +5383,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	/**
 		The single output boundary. It runs after compilation, when the write
 		plan is complete (printed class files plus every extra file), and
-		before Reflaxe writes the first file. In Rails mode
-		`RailsOutputOwnership` refuses paths that leave the output root through
-		a symbolic link, refuses existing files that RailsHx does not own, and
-		renders the manifest that records every output of this compile. Pure
-		Ruby output gets the containment check only.
+		before Reflaxe writes the first file. A class file at the path of a file
+		that the compiler writes itself stops the build. `RailsOutputOwnership`
+		refuses paths that leave the output root through a symbolic link and
+		existing files that the compiler does not own. In Rails mode it also
+		renders the manifest that records every output of this compile.
 	**/
 	function applyOutputBoundary(printed:Array<DataAndFileInfo<StringOrBytes>>):Void {
 		var outputRoot = Context.definedValue(buildContext.outputDirDefineName);
@@ -5395,64 +5395,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		var fallbackPos = Context.currentPos();
-		var planned:Array<RailsPlannedOutput> = [];
-
-		// Mirror reflaxe.output.OutputManager.generateFilePerModule: outputs that
-		// share a file name are joined with a blank line.
-		var classPaths:Array<String> = [];
-		var classParts = new Map<String, Array<String>>();
-		var classPositions = new Map<String, Position>();
-		for (info in printed) {
-			var name = info.overrideFileName != null ? info.overrideFileName : reflaxe.helpers.BaseTypeHelper.moduleId(info.baseType);
-			var path = (info.overrideDirectory != null ? info.overrideDirectory + "/" : "") + name + options.fileOutputExtension;
-			var parts = classParts.get(path);
-			if (parts == null) {
-				parts = [];
-				classParts.set(path, parts);
-				classPaths.push(path);
-				classPositions.set(path, info.baseType.pos);
-			}
-			switch (info.data.data()) {
-				case String(text):
-					parts.push(text);
-				case Bytes(_):
-					Context.fatalError("RailsHx output ownership expects text output for " + path + ".", info.baseType.pos);
-			}
+		var planned = RubyWritePlan.of(printed, options.fileOutputExtension, extraFiles, railsOutputDetails, fallbackPos);
+		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos,
+			buildContext.railsMode);
+		RailsOutputOwnership.keepReplacedStaleFiles(output, outputRoot, planned, fallbackPos);
+		if (manifest != null) {
+			setExtraFile(OutputPath.fromStr(RailsOutputOwnership.MANIFEST_PATH), manifest);
 		}
-		for (path in classPaths) {
-			planned.push({
-				output: path,
-				content: classParts.get(path).join("\n\n"),
-				pos: classPositions.get(path),
-				kind: RailsOutputOwnership.kindForPath(path),
-				source: RailsOutputOwnership.COMPILER_SOURCE
-			});
-		}
-
-		// Mirror OutputManager.generateFiles for extra files: non-blank priority
-		// chunks are joined with a blank line; a blank file is written empty.
-		for (path in extraFiles.keys()) {
-			var chunks = extraFiles.get(path);
-			var priorities = [
-				for (priority in chunks.keys())
-					if (StringTools.trim(chunks.get(priority)).length > 0) priority
-			];
-			priorities.sort((a, b) -> a - b);
-			var detail = railsOutputDetails.get(path);
-			planned.push({
-				output: path,
-				content: [for (priority in priorities) chunks.get(priority)].join("\n\n"),
-				pos: detail == null ? fallbackPos : detail.pos,
-				kind: detail == null || detail.kind == null ? RailsOutputOwnership.kindForPath(path) : detail.kind,
-				source: detail == null || detail.source == null ? RailsOutputOwnership.COMPILER_SOURCE : detail.source});
-		}
-
-		if (!buildContext.railsMode) {
-			RailsOutputOwnership.enforceContainment(outputRoot, planned, fallbackPos);
-			return;
-		}
-		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos);
-		setExtraFile(OutputPath.fromStr(RailsOutputOwnership.MANIFEST_PATH), manifest);
 	}
 
 	static function compileRailsTestDecl(decl:RailsTestDecl, adapter:RailsTestAdapter):RubyStatement {

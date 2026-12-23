@@ -169,6 +169,15 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_runtime`: emits/copies required `hxruby` helpers.
 - `reflaxe_ruby_profile=ruby_first|portable`: selects the semantic profile.
   `ruby_first` is the default; `idiomatic` remains a compatibility alias.
+- `railshx_force_output_ownership`: lets one compile replace files at emitted
+  paths that the compiler did not write, in Rails mode and in pure Ruby output.
+  Without it such a file stops the compile (`RHX2020`, `RHX2038`). Use it once
+  on the command line, not in an `.hxml` file (see
+  [Pure Ruby output](railshx-generated-artifact-ownership.md#pure-ruby-output)).
+- `reflaxe_ruby_strict_output_ownership`: in pure Ruby output, makes the
+  `RHX2038` warning an error. The compiler prints the warning when it replaces
+  a file that has no generated header but can still be old compiler output. A
+  file that is certainly hand-written is always an error.
 - `reflaxe_ruby_rails`: enables Rails output. The default layout is
   Rails-native: models, controllers, views, migrations, and routes go to
   `app/models`, `app/controllers`, `app/views`, `db/migrate`, and

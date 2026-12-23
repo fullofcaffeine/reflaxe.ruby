@@ -4,6 +4,7 @@ package reflaxe.ruby.compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 #end
+import rails.macros.RailsDiagnosticCodes;
 import reflaxe.ruby.naming.RubyNaming;
 
 /**
@@ -39,8 +40,10 @@ import reflaxe.ruby.naming.RubyNaming;
 	have the name of a Ruby standard library feature (`uri.rb`, `set.rb`,
 	`json.rb`): `outputFileName` gives those files an `hx_` prefix.
 
-	`claimGenerated` protects the files that the compiler writes at the output
-	root without a Haxe type (`hx_loader.rb`, `run.rb`).
+	`refuseGeneratedPath` and `refuseSecondArtifact` protect the files that are
+	not type files: the ones that the compiler writes itself (`hx_loader.rb`,
+	`run.rb`, the hxruby runtime, Rails initializers) and Rails artifacts such
+	as ERB templates. `RubyCompiler` calls them for the complete write plan.
 
 	`claim` is the per-output allocator for types: each Ruby file and each Ruby
 	constant belongs to one Haxe type. Two types that map to one of them
@@ -145,7 +148,6 @@ class RubyOutputLayout {
 	#if (macro || reflaxe_runtime)
 	static var claimedPaths:Map<String, String> = [];
 	static var claimedConstants:Map<String, String> = [];
-	static var claimedPositions:Map<String, Position> = [];
 
 	/**
 		While true, `claim` records nothing. Rails mode sets it while a Haxe std
@@ -159,7 +161,6 @@ class RubyOutputLayout {
 	public static function reset():Void {
 		claimedPaths = [];
 		claimedConstants = [];
-		claimedPositions = [];
 		claimsSuspended = false;
 	}
 
@@ -192,28 +193,55 @@ class RubyOutputLayout {
 		}
 		claimedPaths.set(path, typeName);
 		claimedConstants.set(constantPath, typeName);
-		claimedPositions.set(path, pos);
 	}
 
 	/**
-		Stops the build when a Haxe type owns `path`, a file that the compiler
-		writes itself (`role` says what it is). The loader and `run.rb` are
-		written when the build ends, after every type has claimed its file, so
-		one check there sees all of them. Before this check the generated file
-		silently replaced the file of the type.
+		Stops the build when the Ruby file of Haxe type `owner` is a file that
+		the compiler writes itself. The output boundary calls this for each such
+		file, before the first write. Before this check the file of the type was
+		replaced without a message.
 	**/
-	public static function claimGenerated(path:String, role:String):Void {
-		var owner = claimedPaths.get(path);
-		if (owner != null) {
-			Context.error("Type `"
-				+ owner
-				+ "` compiles to the Ruby file `"
-				+ path
-				+ "`, but the compiler writes "
-				+ role
-				+ " to that file. Rename the type, or give it a different Ruby name with @:native(\"...\").",
-				claimedPositions.get(path));
+	public static function refuseGeneratedPath(path:String, owner:String, pos:Position):Void {
+		Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_PATH_COLLISION)
+			+ "Type `"
+			+ owner
+			+ "` compiles to the Ruby file `"
+			+ path
+			+ "`, but the compiler writes "
+			+ generatedRole(path)
+			+ " to that file. Rename the type, or give it a different Ruby name with @:native(\"...\").",
+			pos);
+	}
+
+	/**
+		Stops the build when two Rails artifacts write different text to `path`,
+		for example two `@:railsTemplate` classes with one template path. Before
+		this check only one of them reached the disk. `first` and `second` are
+		the manifest sources (`@:railsTemplate views.Show`), or null.
+	**/
+	public static function refuseSecondArtifact(path:String, first:Null<String>, second:Null<String>, pos:Position):Void {
+		Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.OUTPUT_PATH_COLLISION)
+			+ (second == null ? "The compiler" : "`" + second + "`")
+			+ " writes `"
+			+ path
+			+ "`, but "
+			+ (first == null ? "the compiler" : "`" + first + "`")
+			+ " already writes that file, so one of the two would be lost. Give one of them another path.",
+			pos);
+	}
+
+	/** Says what the compiler writes to `path`, a file without a Haxe type. **/
+	static function generatedRole(path:String):String {
+		if (path == RubyStaticInitOrder.LOADER_FILE) {
+			return "the loader of the generated files";
 		}
+		if (path == RubyStaticInitOrder.RUNNER_FILE) {
+			return "the runner that calls Main.main";
+		}
+		if (StringTools.startsWith(path, "config/initializers/")) {
+			return "a Rails initializer";
+		}
+		return StringTools.startsWith(path, "hxruby/") || path.indexOf("/hxruby/") != -1 ? "the hxruby runtime" : "a generated Rails file";
 	}
 	#end
 

@@ -49,6 +49,9 @@ class RailsDiagnosticCodes {
 	public static inline final VIEW_HELPER_RECURSION:String = "RHX2035";
 	public static inline final MIGRATION_DATE_DEFAULT_INVALID:String = "RHX2036";
 	public static inline final VIEW_STATE_CHANGE:String = "RHX2037";
+	public static inline final PLAIN_OUTPUT_OWNERSHIP:String = "RHX2038";
+	public static inline final OUTPUT_PATH_COLLISION:String = "RHX2039";
+	public static inline final REPLACED_STALE_OUTPUT_KEPT:String = "RHX2040";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {
