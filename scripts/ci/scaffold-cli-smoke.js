@@ -66,10 +66,15 @@ for (const file of [
   "src_haxe/migrations/CreateTodos.hx",
   "src_haxe/controllers/TodosController.hx",
   "src_haxe/views/todos/IndexView.hx",
-  "src_haxe/views/todos/CreateView.hx",
+  "src_haxe/views/todos/ShowView.hx",
+  "src_haxe/views/todos/NewView.hx",
+  "src_haxe/views/todos/EditView.hx",
+  "src_haxe/views/todos/FormView.hx",
+  "src_haxe/views/todos/TodoView.hx",
   "src_haxe/routes/AppRoutes.hx",
   "src_haxe/routes/Routes.hx",
   "test_haxe/models/TodoHaxeTest.hx",
+  "test_haxe/controllers/TodosControllerHaxeTest.hx",
   "build.hxml",
 ]) {
   const fullPath = join(outputDir, file);
@@ -82,8 +87,8 @@ for (const file of [
 assertIncludes("src_haxe/models/Todo.hx", [
   '@:railsModel("todos")',
   "class Todo extends rails.active_record.Base<Todo>",
-  "@:railsColumn public var title:String;",
-  "@:validates({presence: true})",
+  "@:railsColumn({primaryKey: true}) public var id:Int;",
+  "@:validates({presence: true})\n\t@:railsColumn public var title:String;",
 ]);
 assertIncludes("src_haxe/migrations/CreateTodos.hx", [
   "import rails.migration.Migration;",
@@ -97,31 +102,41 @@ assertIncludes("src_haxe/migrations/CreateTodos.hx", [
 ]);
 assertIncludes("src_haxe/controllers/TodosController.hx", [
   "class TodosController extends rails.action_controller.Base",
-  "renderView(IndexView, {title: \"TodosController#index\", todos: todos})",
-  "Todo.create(permit(Todo, [title, isCompleted]))",
-  'redirectToOptions({action: "index"})',
+  "renderView(IndexView, {todos: Todo.all().toArray()});",
+  "renderView(NewView, {todo: Todo.build({})});",
+  "var todo = Todo.build(todoParams());",
+  "renderView(NewView, {todo: todo}, {status: Status.unprocessableEntity});",
+  "renderView(EditView, {todo: todo}, {status: Status.unprocessableEntity});",
+  'redirectToLocation(Routes.todosPath(), {notice: "Todo was successfully destroyed.", status: Status.seeOther});',
+  "return permit(Todo, [title, isCompleted]);",
 ]);
 assertIncludes("src_haxe/views/todos/IndexView.hx", [
   '@:railsTemplate("controllers/todos/index")',
-  "public static function render(title:String, todos:Array<Todo>):HtmlNode",
-  "This scaffold view receives typed Todo records from the controller.",
+  "public static function render(todos:Array<Todo>):HtmlNode",
   "<for ${todo in todos}>",
-  "<li>${todo.title}</li>",
+  "<partial template=${TodoView} locals=${{todo: todo}} />",
+]);
+assertIncludes("src_haxe/views/todos/FormView.hx", [
+  '@:railsTemplate("controllers/todos/_form")',
+  "<form_with model=${todo} url=${todo.persisted() ? Routes.todoPath(todo.id) : Routes.todosPath()}>",
+  "<text_field name=${Todo.f.title} />",
+  "<check_box name=${Todo.f.isCompleted} />",
 ]);
 assertIncludes("src_haxe/routes/AppRoutes.hx", [
   "@:railsRoutes",
-  "resources(Todo, TodosController, {only: [index, create]});",
+  "resources(Todo, TodosController);",
 ]);
 assertIncludes("src_haxe/routes/Routes.hx", [
   '@:native("self")',
-  "Generated route helpers will be written here.",
+  '@:railsRoutePath("/todos/:id/edit")',
+  "public static function editTodoPath(id:RouteParam):String;",
 ]);
 assertIncludes("test_haxe/models/TodoHaxeTest.hx", [
   '@:railsTest("models/todo_haxe_test")',
   "class TodoHaxeTest extends ModelTestCase",
   "@:railsTests",
-  'test("generated model relation is typed", () -> {',
-  "notNil(Todo.all());",
+  'test("title is required", () -> {',
+  "falsy(Todo.build({}).valid());",
 ]);
 assertIncludes("build.hxml", [
   "-cp src_haxe",
@@ -202,7 +217,7 @@ assertIncludesFrom(hotwireScaffoldDir, "src_haxe/shared/TodoHotwireContract.hx",
 assertIncludesFrom(hotwireScaffoldDir, "src_haxe/views/todos/IndexView.hx", [
   "@:railsDomTargets(TodoHotwireHooks.targetId())",
   "<turbo_stream_from stream=${TodoHotwireContract.streamName()} />",
-  "<ul id=${TodoHotwireHooks.targetId()}>",
+  "<div id=${TodoHotwireHooks.targetId()}>",
   "<partial template=${TodoHotwireContract.rowTemplate()} locals=${TodoHotwireContract.rowLocals(todo)} />",
 ]);
 assertIncludesFrom(hotwireScaffoldDir, "test_haxe/controllers/TodoHotwireHaxeTest.hx", [
@@ -235,12 +250,12 @@ if (!compileWithFirstAvailableReflaxe(join(hotwireScaffoldDir, "ruby"), { projec
   process.exit(1);
 }
 assertIncludesFrom(hotwireScaffoldDir, "ruby/app/controllers/todos_controller.rb", [
-  "if todo.persisted?()",
+  "if todo.save()\n      Turbo::StreamsChannel.broadcast_prepend_to",
   'Turbo::StreamsChannel.broadcast_prepend_to("todos", target: "todos_list", partial: "todos/todo", locals: {todo: todo})',
 ]);
 assertIncludesFrom(hotwireScaffoldDir, "ruby/app/views/controllers/todos/index.html.erb", [
   '<%= turbo_stream_from "todos" %>',
-  '<ul id="todos_list">',
+  '<div id="todos_list">',
   '<%= render partial: "todos/todo", locals: {todo: todo} %>',
 ]);
 // Text contract only: the runtime app of this lane has no turbo-rails, so
@@ -270,10 +285,10 @@ if (
 }
 
 for (const [label, args, diagnostic] of [
-  ["controller", ["--model", "Todo", "--hotwire"], "--hotwire requires --controller"],
+  ["controller", ["--model", "Todo", "--fields", "title:string", "--skip-controller", "--hotwire"], "--hotwire requires --controller"],
   [
     "rspec",
-    ["--model", "Todo", "--controller", "--hotwire", "--test-adapter", "rspec"],
+    ["--model", "Todo", "--fields", "title:string", "--controller", "--hotwire", "--test-adapter", "rspec"],
     "--hotwire generated broadcast tests currently require --test-adapter minitest",
   ],
 ]) {
@@ -345,7 +360,7 @@ assertIncludesFrom(rspecScaffoldDir, "test_haxe/models/CommentHaxeSpec.hx", [
   '@:railsTestAdapter("rails.rspec")',
   '@:railsTest("models/comment_haxe_spec")',
   "class CommentHaxeSpec extends ModelTestCase",
-  "notNil(Comment.all());",
+  "falsy(Comment.build({}).valid());",
 ]);
 if (!compileWithFirstAvailableReflaxe(join(rspecScaffoldDir, "ruby"), { projectDir: rspecScaffoldDir })) {
   console.error("Unable to compile RSpec scaffolded Haxe project through Reflaxe.");
@@ -355,8 +370,7 @@ if (!compileWithFirstAvailableReflaxe(join(rspecScaffoldDir, "ruby"), { projectD
 assertIncludesFrom(rspecScaffoldDir, "ruby/spec/generated/models/comment_haxe_spec.rb", [
   "# Generated by RailsHx from @:railsTest.",
   'RSpec.describe "CommentHaxeSpec", type: :model do',
-  'it "generated model relation is typed" do',
-  "expect(Comment.all()).not_to be_nil",
+  'it "body is required" do',
 ]);
 
 // The specs of examples/rails_test_adapters contain every expectation that
@@ -381,6 +395,8 @@ const manifest = JSON.parse(readFileSync(join(outputDir, ".railshx", "manifest.j
 for (const [output, kind] of [
   ["src_haxe/models/Todo.hx", "haxe_source"],
   ["src_haxe/migrations/CreateTodos.hx", "haxe_migration_source"],
+  ["src_haxe/controllers/TodosController.hx", "haxe_controller_source"],
+  ["src_haxe/views/todos/FormView.hx", "haxe_source"],
   ["src_haxe/routes/AppRoutes.hx", "haxe_source"],
   ["src_haxe/routes/Routes.hx", "haxe_source"],
   ["test_haxe/models/TodoHaxeTest.hx", "haxe_test_source"],
@@ -415,7 +431,7 @@ if (!railsRoutesExtern.includes("public static function todosPath():String;")) {
   process.exit(1);
 }
 const railsRoutesController = readFileSync(join(railsRoutesDir, "src_haxe", "controllers", "TodosController.hx"), "utf8");
-if (!railsRoutesController.includes("redirectTo(Routes.todosPath())")) {
+if (!railsRoutesController.includes("redirectToLocation(Routes.todosPath()")) {
   console.error("--routes=rails controller did not use generated route helper extern.");
   process.exit(1);
 }
@@ -537,18 +553,17 @@ assertIncludes("ruby/db/migrate/20260101000000_create_todos.rb", [
   "t.boolean :is_completed",
 ]);
 assertIncludes("ruby/app/controllers/todos_controller.rb", [
-  "todos = Todo.all().to_a()",
-  'self.render(template: "controllers/todos/index", locals: {title: "TodosController#index", todos: todos})',
+  'self.render(template: "controllers/todos/index", locals: {todos: Todo.all().to_a()})',
+  'self.render(template: "controllers/todos/new", locals: {todo: todo}, status: :unprocessable_entity)',
   'self.params().require("todo").permit([:title, :is_completed])',
 ]);
 assertIncludes("ruby/app/views/controllers/todos/index.html.erb", [
   "<% todos.each do |todo| %>",
-  "<%= todo.title %>",
+  '<%= render partial: "controllers/todos/todo", locals: {todo: todo} %>',
 ]);
 assertIncludes("ruby/test/generated/models/todo_haxe_test.rb", [
   "# Generated by RailsHx from @:railsTest.",
-  'test "generated model relation is typed" do',
-  "assert_not_nil(Todo.all())",
+  'test "title is required" do',
 ]);
 
 // This is a seam smoke, not a broad Rails behavior test: it verifies that
@@ -563,6 +578,7 @@ syntaxCheckRuntime([
   "config/routes.rb",
   "db/migrate/20260101000000_create_todos.rb",
   "test/generated/models/todo_haxe_test.rb",
+  "test/generated/controllers/todos_controller_haxe_test.rb",
   adapterExampleTest,
   "test/controllers/todos_controller_test.rb",
 ]);
@@ -595,13 +611,14 @@ if (railsProbe.status === 0 || requireRails) {
   requireRailsRanTests({
     label: "scaffold-cli",
     appDir: runtimeDir,
-    requiredFiles: ["test/generated/models/todo_haxe_test.rb", adapterExampleTest],
+    requiredFiles: ["test/generated/models/todo_haxe_test.rb", "test/generated/controllers/todos_controller_haxe_test.rb", adapterExampleTest],
     output: `${scaffoldTests.stdout}${scaffoldTests.stderr}`,
   });
 }
 
 expectRspecScaffoldRuns(railsProbe.status === 0 || requireRails);
 expectUniqueMigrationVersions();
+expectGuidesShowTheScaffold();
 expectRailsNamesAndTimestamps();
 expectSharedHotwireHooksBuild();
 expectScaffoldKeepsInstalledApp(railsProbe.status === 0 || requireRails);
@@ -699,15 +716,18 @@ function expectRailsNamesAndTimestamps() {
     return readFileSync(join(directory, readdirSync(directory).find((file) => file.endsWith(`_${name}.rb`))), "utf8");
   };
 
-  scaffoldInto(appDir, ["--model", "Category", "--fields", "title:string,prefs:json", "--controller"]);
+  scaffoldInto(appDir, ["--model", "Category", "--fields", "title:string,prefs:json"]);
   const admin = scaffoldInto(appDir, ["--model", "Admin::Category", "--fields", "title:string", "--controller"]);
-  if (!admin.stdout.includes("namespace(")) failInstalledNames(`the scaffold must print the namespace route:\n${admin.stdout}`);
+  // One file cannot import both classes with the name Category.
+  const adminRoute = 'namespace("admin", { resources(models.admin.Category, controllers.admin.CategoriesController); });';
+  if (!admin.stdout.includes(adminRoute) || !read("src_haxe/routes/AppRoutes.hx").includes(adminRoute)) failInstalledNames(`the scaffold must add the namespace route:\n${admin.stdout}`);
   build();
   assertIncludesFrom(appDir, "ruby/app/models/category.rb", ['self.table_name = "categories"']);
   assertIncludesFrom(appDir, "ruby/app/models/admin/category.rb", ["class Admin::Category < ApplicationRecord", 'self.table_name = "admin_categories"']);
-  assertIncludesFrom(appDir, "ruby/config/routes.rb", ["resources :categories"]);
+  assertIncludesFrom(appDir, "ruby/config/routes.rb", ["  resources :categories\n  namespace :admin do\n    resources :categories\n  end"]);
   assertIncludesFrom(appDir, "ruby/app/controllers/categories_controller.rb", [
-    "attributes.except(:prefs).permit([:title]).merge(attributes.slice(:prefs).to_unsafe_h())",
+    // The form has no input for a JSON column.
+    'self.params().require("category").permit([:title])',
   ]);
   assertIncludesFrom(appDir, "src_haxe/models/Category.hx", ["@:railsTimestamps", "public var createdAt:rails.active_support.TimeWithZone;"]);
   for (const [name, table] of [["create_categories", "categories"], ["create_admin_categories", "admin_categories"]]) {
@@ -745,6 +765,23 @@ function expectRailsNamesAndTimestamps() {
   }
   if (existsSync(join(appDir, "src_haxe", "migrations", "CreateCategories.hx"))) failInstalledNames("a second run made a second table");
   if (!again.stdout.includes("The table categorys has no timestamps")) failInstalledNames(`the scaffold must say that the timestamps are missing:\n${again.stdout}`);
+}
+
+// The guides show code of the scaffold. Each block after `<!-- scaffold: PATH -->`
+// is a part of the file that the commands of the guide write.
+function expectGuidesShowTheScaffold() {
+  const appDir = join(root, "test", ".generated", "scaffold_cli_guides");
+  rmSync(appDir, { force: true, recursive: true });
+  for (const guide of ["getting-started.md", "railshx-generator-workflows.md"]) {
+    const text = readFileSync(join(root, "docs", guide), "utf8");
+    const commands = [...text.matchAll(/^bin\/rails generate hxruby:scaffold (City|Trip) (.*)$/gm)];
+    const blocks = [...text.matchAll(/^<!-- scaffold: (\S+) -->\n```haxe\n([^]*?)```$/gm)];
+    if (commands.length !== 2 || blocks.length === 0) failInstalledNames(`docs/${guide} must have the two scaffold commands and their code`);
+    for (const [, model, fields] of commands) scaffoldInto(appDir, ["--model", model, ...fields.replaceAll("'", "").split(" ")]);
+    for (const [, path, code] of blocks) {
+      if (!readFileSync(join(appDir, path), "utf8").includes(code)) failInstalledNames(`docs/${guide} shows code that ${path} does not have:\n${code}`);
+    }
+  }
 }
 
 function failInstalledNames(message) {
@@ -840,12 +877,14 @@ function expectSharedHotwireHooksBuild() {
 // compiler macros, so the app did not compile and the scaffold's test never
 // reached `bin/rails test`.
 //
-// This check plays the user: install into a Rails app, scaffold, add the
-// route that the scaffold prints, compile with the installed build.hxml,
-// and let Rails run the scaffold's Haxe-authored test.
+// This check plays the user: install into a Rails app, scaffold, compile with
+// the installed build.hxml, and let Rails run the scaffold's Haxe-authored tests
+// of the model and of the seven actions.
 function expectScaffoldKeepsInstalledApp(railsAvailable) {
   const appDir = join(root, "test", ".generated", "scaffold_cli_installed");
   const shared = ["build.hxml", "src_haxe/routes/Routes.hx", "config/routes.rb"];
+  // A line of the user stays, and the scaffold adds its route below its marker.
+  const withRoute = 'Rails.application.routes.draw do\n  # RailsHx pages (added by hxruby:scaffold).\n  resources :notes\n  get "/mine", to: "home#index"\nend\n';
   const read = (file) => readFileSync(join(appDir, file), "utf8");
   const failInstalled = (message) => {
     console.error(`[scaffold-cli] installed app: ${message}`);
@@ -869,7 +908,7 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
   writeRailsHostFiles(appDir);
   // Rails-owned routes and layout, as in an app from `rails new`. The install
   // keeps both, so the scaffold must not claim config/routes.rb either.
-  writeRuntimeFile(appDir, "config/routes.rb", "Rails.application.routes.draw do\nend\n");
+  writeRuntimeFile(appDir, "config/routes.rb", withRoute.replace(/  # RailsHx.*\n.*\n/, ""));
   writeRuntimeFile(appDir, "app/views/layouts/application.html.erb", "<!DOCTYPE html>\n<html>\n  <body>\n    <%= yield %>\n  </body>\n</html>\n");
   run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "app.rb"), "--output", appDir, "--name", "InstalledApp"]);
   const installed = Object.fromEntries(shared.map((file) => [file, read(file)]));
@@ -879,7 +918,8 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
     }
   }
 
-  // With and without --force: the files of the app stay byte for byte.
+  // The first run adds the route and its helpers. Each later run, with and
+  // without --force, keeps every shared file byte for byte.
   let notices = "";
   let notesVersion = null;
   for (const extraArgs of [[], ["--force"]]) {
@@ -888,10 +928,10 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
     if (migrationVersion(appDir, "CreateNotes") !== notesVersion) {
       failInstalled(`hxruby:scaffold ${extraArgs.join(" ")} changed the version of the existing CreateNotes migration`);
     }
-    for (const file of shared) {
-      if (read(file) !== installed[file]) {
-        failInstalled(`hxruby:scaffold ${extraArgs.join(" ")} changed ${file}`);
-      }
+    if (read("build.hxml") !== installed["build.hxml"]) failInstalled("hxruby:scaffold changed build.hxml");
+    if (read("config/routes.rb") !== withRoute) failInstalled(`config/routes.rb must have the route once:\n${read("config/routes.rb")}`);
+    for (const helper of ["notesPath():String", "newNotePath():String", "editNotePath(id:RouteParam):String", "notePath(id:RouteParam):String"]) {
+      if (read("src_haxe/routes/Routes.hx").split(`function ${helper}`).length !== 2) failInstalled(`Routes.hx must have ${helper} once`);
     }
     if (existsSync(join(appDir, "src_haxe", "routes", "AppRoutes.hx"))) {
       failInstalled("hxruby:scaffold wrote a Haxe route source for the Rails-owned config/routes.rb");
@@ -908,10 +948,8 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
       failInstalled(`hxruby:scaffold did not write ${file}`);
     }
   }
-  const routeLine = "resources :notes, only: [:index, :create]";
   for (const notice of [
     "Kept the existing build.hxml. The build already compiles the new classes.",
-    `config/routes.rb is Rails-owned, so no Haxe route source was written. Add \`${routeLine}\` to config/routes.rb`,
   ]) {
     if (!notices.includes(notice)) {
       process.stdout.write(notices);
@@ -940,8 +978,6 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
   rmSync(join(appDir, "src_haxe", "Main.hx"));
   writeFileSync(join(appDir, "build.hxml"), installed["build.hxml"]);
 
-  writeFileSync(join(appDir, "config", "routes.rb"), installed["config/routes.rb"].replace("draw do\n", `draw do\n  ${routeLine}\n`));
-
   // A second scaffold in the same app (haxe_ruby-5ef1.37). Its migration
   // needs its own version: Rails raises on a duplicate one in `db:migrate`.
   const tagNotices = scaffoldInto(appDir, ["--model", "Tag", "--fields", "name:String"]).stdout;
@@ -953,6 +989,20 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
   if (!(tagsVersion > notesVersion)) {
     failInstalled(`the second scaffold has the migration version ${tagsVersion}, not later than ${notesVersion} of the first`);
   }
+
+  // Every kind of input, a reference with and without `!`, a namespace and an
+  // irregular plural. Rails runs the generated request tests of both below.
+  const trip = scaffoldInto(appDir, ["--model", "Trip", "title:string!", "body:text", "count:integer!", "order:integer", "price:decimal", "open:boolean", "starts_on:date", "leaves_at:datetime", "opens_at:time", "tag:references", "status:enum{draft,in_review}", "settings:json"]).stdout;
+  if (!trip.includes("The pages leave out settings.")) failInstalled(`the scaffold must name the field without an input:\n${trip}`);
+  scaffoldInto(appDir, ["--model", "Admin::Person", "name:string!", "trip:references!", "kind:enum{boss,worker}!", "born_on:date!"]);
+  assertIncludesFrom(appDir, "src_haxe/views/trips/FormView.hx", [
+    "<number_field name=${Trip.f.count} />",
+    '<number_field name=${Trip.f.price} step="any" />',
+    "<date_field name=${Trip.f.starts_on} />",
+    "<datetime_field name=${Trip.f.leaves_at} />",
+    "<select name=${Trip.f.tagId} options=${tags} value=${Tag.f.id} label=${Tag.f.name} include_blank />",
+    "<select name=${Trip.f.status} options=${TripStatus} include_blank />",
+  ]);
 
   // Compile with the installed build.hxml. Only the library line is replaced,
   // by the class paths of this checkout.
@@ -974,6 +1024,7 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
   }
   const noteTest = "test/generated/models/note_haxe_test.rb";
   const tagTest = "test/generated/models/tag_haxe_test.rb";
+  const requestTests = ["notes", "tags", "trips", "admin/people"].map((name) => `test/generated/controllers/${name}_controller_haxe_test.rb`);
   for (const file of [
     "app/controllers/home_controller.rb",
     "app/controllers/notes_controller.rb",
@@ -983,6 +1034,7 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
     `db/migrate/${tagsVersion}_create_tags.rb`,
     noteTest,
     tagTest,
+    ...requestTests,
   ]) {
     if (!existsSync(join(appDir, file))) {
       failInstalled(`the compile did not emit ${file}`);
@@ -999,19 +1051,6 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
     process.stdout.write("[scaffold-cli] Skipped the Rails test run of the installed app; Rails gems are unavailable.\n");
     return;
   }
-  writeRuntimeFile(appDir, "test/controllers/notes_controller_test.rb", `require "test_helper"
-
-class NotesControllerTest < ActionDispatch::IntegrationTest
-  test "renders the scaffold index in the installed app" do
-    Note.create!(title: "Kept build")
-
-    get "/notes"
-
-    assert_response :success
-    assert_includes @response.body, "Kept build"
-  end
-end
-`);
   const env = { ...process.env, RAILS_ENV: "test" };
   run("bundle", ["exec", "ruby", "bin/rails", "db:migrate"], { cwd: appDir, env });
   // Rails applied both versions, each from its own migration.
@@ -1024,7 +1063,7 @@ end
   requireRailsRanTests({
     label: "scaffold-cli installed app",
     appDir,
-    requiredFiles: [noteTest, tagTest],
+    requiredFiles: [noteTest, tagTest, ...requestTests],
     output: `${tests.stdout}${tests.stderr}`,
   });
 }
@@ -1085,7 +1124,7 @@ end
 // example, so the lane cannot pass with no spec run.
 function expectRspecScaffoldRuns(railsAvailable) {
   const appDir = join(root, "test", ".generated", "scaffold_cli_rspec_runtime");
-  const scaffoldSpec = "spec/generated/models/comment_haxe_spec.rb";
+  const scaffoldSpecs = ["spec/generated/models/comment_haxe_spec.rb", "spec/generated/controllers/comments_controller_haxe_spec.rb"];
   rmSync(appDir, { force: true, recursive: true });
   copyTree(join(rspecScaffoldDir, "ruby", "app"), join(appDir, "app"));
   copyTree(join(rspecScaffoldDir, "ruby", "db", "migrate"), join(appDir, "db", "migrate"));
@@ -1095,14 +1134,15 @@ function expectRspecScaffoldRuns(railsAvailable) {
   }
   writeRailsHostFiles(appDir, { rspec: true });
   // Rails-owned host routes for the example request spec: it expects a page
-  // with the heading "ok" at "/" and a redirect from "/legacy" to "/". The example and the
-  // RSpec scaffold have no routes of their own.
+  // with the heading "ok" at "/" and a redirect from "/legacy" to "/". The pages
+  // of the RSpec scaffold need the route that the scaffold wrote in Haxe.
   writeRuntimeFile(appDir, "config/routes.rb", `Rails.application.routes.draw do
   root to: ->(_env) { [200, {"content-type" => "text/html"}, ["<h1>ok</h1>"]] }
   get "/legacy", to: redirect("/")
+  resources :comments
 end
 `);
-  for (const file of [scaffoldSpec, ...adapterExampleSpecs, "config/routes.rb"]) {
+  for (const file of [...scaffoldSpecs, ...adapterExampleSpecs, "config/routes.rb"]) {
     run("ruby", ["-c", join(appDir, file)]);
   }
 
@@ -1134,7 +1174,7 @@ end
     label: "scaffold-cli rspec",
     framework: "rspec",
     appDir,
-    requiredFiles: [scaffoldSpec, ...adapterExampleSpecs],
+    requiredFiles: [...scaffoldSpecs, ...adapterExampleSpecs],
     output: `${specs.stdout}${specs.stderr}`,
   });
 }

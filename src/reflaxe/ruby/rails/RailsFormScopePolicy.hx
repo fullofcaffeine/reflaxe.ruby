@@ -33,8 +33,9 @@ typedef RailsFormScopeModel = {
 	  keeps Rails-owned and Devise forms (`scope="user"` with
 	  `DeviseFormFields.email`) working.
 	- The field name must be a model-owned ref: `Field<TModel, TValue>`
-	  (`Todo.f.title`, `Todo.fields.title`, `Todo.titleField`) or an Active
-	  Storage `One<TModel>`/`Many<TModel>` attachment ref. A string literal
+	  (`Todo.f.title`, `Todo.fields.title`, `Todo.titleField`), an Active
+	  Storage `One<TModel>`/`Many<TModel>` attachment ref, or the association
+	  ref of a `<field_errors>` tag (`Todo.a.user`). A string literal
 	  name or a plain `@:railsField` String marker carries no model and is
 	  accepted in any form.
 
@@ -126,6 +127,7 @@ class RailsFormScopePolicy {
 
 	static function isModelFieldRef(abstractPath:String):Bool {
 		return abstractPath == "rails.active_record.Field"
+			|| abstractPath == "rails.active_record.Association"
 			|| abstractPath == "rails.active_storage.One"
 			|| abstractPath == "rails.active_storage.Many";
 	}

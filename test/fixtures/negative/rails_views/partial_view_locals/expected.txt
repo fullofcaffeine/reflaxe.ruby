@@ -1,0 +1,3 @@
+compile fails
+Main.hx:11: characters 62-66 : models.City should be models.Trip
+Main.hx:11: characters 62-66 : ... For function argument 'locals'

@@ -388,6 +388,22 @@ class H {
 		return macro rails.action_view.HtmlNode.FormPasswordField($name, $attrs);
 	}
 
+	public static macro function numberField(name:Expr, attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormNumberField($name, $attrs);
+	}
+
+	public static macro function dateField(name:Expr, attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormDateField($name, $attrs);
+	}
+
+	public static macro function datetimeField(name:Expr, attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormDatetimeField($name, $attrs);
+	}
+
+	public static macro function timeField(name:Expr, attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormTimeField($name, $attrs);
+	}
+
 	public static macro function fileField(name:Expr, attrs:Expr):Expr {
 		return macro rails.action_view.HtmlNode.FormFileField($name, $attrs);
 	}

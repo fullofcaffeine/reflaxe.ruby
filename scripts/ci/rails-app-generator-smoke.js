@@ -147,7 +147,7 @@ try {
   expectFileOmits("docs/railshx/gem_layers.md", ["GPT", "gpt55"]);
   expectFile("docs/railshx/hotwire.md", [
     "RailsHx Typed Hotwire Scaffold",
-    "bin/rails generate hxruby:scaffold Message body:String --controller --hotwire",
+    "bin/rails generate hxruby:scaffold Message body:string! --hotwire",
     "haxe hotwire-hooks.hxml",
     "@:hotwireHooks",
     "@:hotwireContract",

@@ -218,7 +218,9 @@ module HXRuby
 
           desc "Generate a typed RailsHx HHX template or partial"
           task :template do
-            path = ENV["PATH"] || abort("PATH is required, for example: rake hxruby:gen:template PATH=controllers/todos/index LOCALS=title:String")
+            # Without the argument, ENV["PATH"] is the search path of the shell.
+            path = ENV["PATH"].to_s
+            abort("PATH is required, for example: rake hxruby:gen:template PATH=controllers/todos/index LOCALS=title:String") if path.empty? || path.start_with?("/") || path.include?(File::PATH_SEPARATOR)
             args = [path]
             args += ["--output", ENV["OUTPUT"]] if ENV["OUTPUT"]
             args += ["--haxe-dir", ENV["HAXE_DIR"]] if ENV["HAXE_DIR"]
@@ -251,7 +253,7 @@ module HXRuby
             args += ["--output", ENV["OUTPUT"]] if ENV["OUTPUT"]
             args += ["--routes", ENV["ROUTES"]] if ENV["ROUTES"]
             args += ["--test-adapter", ENV["TEST_ADAPTER"]] if ENV["TEST_ADAPTER"]
-            args << "--controller" if truthy?(ENV["CONTROLLER"])
+            args << (truthy?(ENV["CONTROLLER"]) ? "--controller" : "--skip-controller")
             args << "--skip-tests" if truthy?(ENV["SKIP_TESTS"])
             args << "--force" if truthy?(ENV["FORCE"])
             HXRuby::Generators::Scaffold.run(args)

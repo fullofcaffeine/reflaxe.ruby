@@ -315,6 +315,12 @@ for (const negative of [
     what: "a nested <field_errors> field ref of another model in a model-scoped <form_with>",
   },
   {
+    main: "InvalidFormScopeAssociationMain",
+    classPath: formScopeSourceDir,
+    diagnostic: formScopeDiagnostic("CrossModelAssociationErrorsView", "editor", "ScopeAuthor"),
+    what: "a <field_errors> association ref of another model in a model-scoped <form_with>",
+  },
+  {
     main: "InvalidFormScopeAttachmentMain",
     classPath: formScopeSourceDir,
     diagnostic: formScopeDiagnostic("CrossModelAttachmentView", "avatar", "ScopeAuthor"),

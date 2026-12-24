@@ -54,6 +54,21 @@ class Template<TLocals> {
 	}
 
 	/**
+		The template of a `<partial template=${...}>` tag: a view class, as
+		`renderView` takes it, or a `Template` value.
+	**/
+	public static macro function ofView(template:Expr):Expr {
+		#if macro
+		return switch (Context.typeExpr(template).expr) {
+			case TTypeExpr(_): macro rails.action_view.Template.of($template);
+			case _: template;
+		}
+		#else
+		return macro null;
+		#end
+	}
+
+	/**
 		Build a Rails layout name from a RailsHx-owned layout view class.
 	**/
 	public static macro function layout(view:Expr):ExprOf<Layout> {

@@ -290,6 +290,7 @@ same way:
 | `date` | `Date` | `ruby.Date` | `date` |
 | `datetime`, `time` | | `rails.active_support.TimeWithZone` | `datetime`, `time` |
 | `json`, `jsonb` | `Dynamic` | A typedef that you complete, for example `TodoMeta` | `json`, `jsonb` |
+| `'enum{draft,published}'` | | An `enum abstract`, for example `TodoStatus` | `string` |
 | `references`, `belongs_to` | | `userId:Int` and `user:BelongsTo<User>` | `user_id` |
 
 - A Rails spelling accepts NULL, and `!` after the type gives `NOT NULL`:
@@ -774,70 +775,135 @@ clearer; the choice is per test, not per app.
 ## Scaffold
 
 ```bash
-bin/rails generate hxruby:scaffold Todo title:string! completed:boolean \
-  --controller --routes=haxe
+bin/rails generate hxruby:scaffold City 'name:string!'
+bin/rails generate hxruby:scaffold Trip 'title:string!' 'seats:integer!' 'city:references!'
+bundle exec rake hxruby:compile
+bin/rails db:migrate
+bin/rails server
 ```
 
-Composes model, migration snapshot, controller, HHX views, route declarations,
-and a Haxe-authored Rails test. The generated test compiles into ordinary
-Minitest output under `test/generated/**` by default. Pass
-`--test-adapter=rspec` or `TEST_ADAPTER=rspec` when generating to target
-RSpec output under `spec/generated/**`.
+The scaffold writes what `rails generate scaffold` writes, in Haxe: the model, the
+migration, a controller with the seven actions, the views, the routes, and tests.
 
-The model has `createdAt` and `updatedAt`, and the migration writes
-`t.timestamps`, as `rails generate` does. When you run the scaffold again for a
-model from an older version, the model and the migration stay without them, and
+| File | Content |
+| --- | --- |
+| `src_haxe/models/Trip.hx` | The columns, the reference, and a presence validation for each `!` |
+| `src_haxe/migrations/CreateTrips.hx` | The table, with timestamps |
+| `src_haxe/controllers/TripsController.hx` | `index`, `show`, `new`, `create`, `edit`, `update`, `destroy` |
+| `src_haxe/views/trips/FormView.hx` | The form that the pages for a new trip and for a change share |
+| `src_haxe/views/trips/TripView.hx` | One trip, on the list and on its own page |
+| `src_haxe/views/trips/{Index,Show,New,Edit}View.hx` | The pages |
+| `test_haxe/models/**`, `test_haxe/controllers/**` | A test of the model, and a request test for each action |
+
+The create action redirects with a flash notice. When the trip is not valid, it
+shows the form again with status 422, the values, and the messages:
+
+<!-- scaffold: src_haxe/controllers/TripsController.hx -->
+```haxe
+	public function create() {
+		var trip = Trip.build(tripParams());
+		if (trip.save()) {
+			redirectToLocation(Routes.tripPath(trip.id), {notice: "Trip was successfully created."});
+		} else {
+			renderView(NewView, {trip: trip, cities: cities()}, {status: Status.unprocessableEntity});
+		}
+	}
+```
+
+The generated test covers that case:
+
+<!-- scaffold: test_haxe/controllers/TripsControllerHaxeTest.hx -->
+```haxe
+		test("shows why a trip is not saved", () -> {
+			assertNoDifference(() -> Trip.count(), () -> {
+				post(Routes.tripsPath(), {params: params(Trip, {title: ""})});
+			});
+			assertResponse(Status.unprocessableEntity);
+			assertSelect("p", {text: "can't be blank"});
+		});
+```
+
+### Inputs
+
+| Field | Input |
+| --- | --- |
+| `string` | `<text_field>` |
+| `text` | `<text_area>` |
+| `integer`, `bigint`, `float`, `decimal` | `<number_field>` |
+| `boolean` | `<check_box>` |
+| `date`, `datetime`, `time` | `<date_field>`, `<datetime_field>`, `<time_field>` |
+| `references` | `<select>` with the rows of the other model |
+| `'enum{draft,published}'` | `<select>` with the values of the enum |
+
+- The label of a row is its `name`, `title`, or `label` column, or else its first
+  text column.
+- The pages leave out a `json` column and a polymorphic reference, and the
+  scaffold prints how to add them. The permit list does not have them either.
+
+### Options
+
+- `--skip-controller` writes only the model, its migration, and its test. The
+  scaffold also does that, and prints the reason, when it has no fields, when the
+  app is API-only, or when the form has no input for a required field. With
+  `--controller` these cases are errors.
+- `--hotwire` also sends each new record to the open list pages.
+- `--skip-tests` writes no tests. `--test-adapter=rspec` or `TEST_ADAPTER=rspec`
+  writes RSpec tests under `spec/generated/**`, not Minitest tests under
+  `test/generated/**`.
+- `--routes=haxe` is the default: the route goes into `AppRoutes.hx`. An app with
+  its own `config/routes.rb` gets it there, as with `--routes=rails`.
+  `--routes=snippet` writes instructions, and `--routes=none` only prints them.
+
+### A Second Run
+
+A second run of the same command changes nothing. When you changed a file of the
+scaffold, the run stops before it writes a file, and names each changed file.
+`--force` replaces them.
+
+A second run with new fields also stops, because Rails does not run a migration
+twice. The message has the command for the migration that adds the columns:
+
+```text
+src_haxe/migrations/CreateTrips.hx already makes the table trips with other columns, and Rails does not run a migration twice. Add the new columns with their own migration: bin/rails generate hxruby:migration AddPriceToTrips price:decimal. Then add the fields to the model. If no database has run it, use --force to write it again.
+```
+
+A scaffold of an earlier release had only `index` and `create`. If you did not
+change its files, a second run replaces them with the new ones. `CreateView.hx`
+stays, and you can delete it. A model without timestamps stays without them, and
 the scaffold prints how to add them.
 
-What runs: `REQUIRE_RAILS=1 npm run test:scaffold-cli` runs the generated test
-of a Minitest scaffold with `bin/rails test -v`, and the generated spec of an
+What runs: `REQUIRE_RAILS=1 npm run test:scaffold-cli` runs the generated tests of
+Minitest scaffolds with `bin/rails test -v`, and the generated specs of an
 RSpec scaffold with `bundle exec rspec` in an app with `rspec-rails` and the
 files of `rails generate rspec:install`. That is the command that
 `rake hxruby:test HXRUBY_TEST_ADAPTER=rspec` runs after its compile; the lane
-does not run the rake task itself.
+does not run the rake task itself. It also checks the code on this page.
 
-Run:
+### Files Of The Whole App
 
-```bash
-bundle exec rake hxruby:db:migrate
-bundle exec rake hxruby:test
-```
-
-Route modes:
-
-- `--routes=haxe`: generate typed `@:railsRoutes` as source of truth.
-- `--routes=rails`: keep Rails-owned routes and regenerate externs.
-- `--routes=snippet`: write reviewable instructions, no mutation.
-- `--routes=none`: leave route files untouched.
-
-Failure example: `--routes=patch`-style silent mutation is intentionally not the
-default; unowned `config/routes.rb` files are not overwritten.
-
-### Scaffold In An App That Has A Build
-
-`build.hxml`, `src_haxe/routes/AppRoutes.hx`, and
-`src_haxe/routes/Routes.hx` are files of the whole app. `hxruby:install` or
-you wrote them. The scaffold writes one of them only when it is absent. It
-does not replace an existing one, and `--force` does not change that.
-
-The scaffold writes the new model, migration, controller, view, and test
-sources. Then it prints the lines that connect them:
+`build.hxml` and the route files belong to the whole app. The scaffold never
+replaces them, also with `--force`. It adds the lines of the new pages, and prints
+what it did:
 
 ```text
-[rails:scaffold] config/routes.rb is Rails-owned, so no Haxe route source was written. Add `resources :notes, only: [:index, :create]` to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`.
+[rails:scaffold] Added `resources :trips` to config/routes.rb.
+[rails:scaffold] Added the helpers of the new routes to src_haxe/routes/Routes.hx.
 [rails:scaffold] Kept the existing build.hxml. The build already compiles the new classes.
 ```
 
-- A build from an older version can have a main class that imports each class.
-  The scaffold then prints the imports to add. To need no more imports, put
-  the `AppSources.include` line of
+- `AppRoutes.hx` and `Routes.hx` get the lines only when RailsHx wrote the file and
+  you did not change it. After a change by hand the file stays as it is, and the
+  scaffold prints the line to add.
+- A `config/routes.rb` of Rails gets the route below the comment `# RailsHx pages
+  (added by hxruby:scaffold).` Your own lines stay. If the file has no
+  `Rails.application.routes.draw do` line, the scaffold prints the route to add.
+- The scaffold does not change `build.hxml`. A build from an older version can
+  have a main class that imports each class. The scaffold then prints the imports
+  to add. To need no more imports, put the `AppSources.include` line of
   [App Sources Without A Main Class](#app-sources-without-a-main-class) in
   `build.hxml` and delete the main class.
 - A build without the line `--macro include("test_haxe")` gets an import line
-  for the test.
-- When `AppRoutes.hx` exists, the scaffold prints the `resources(...)` line to
-  add to its `routes` block. When `config/routes.rb` is Rails-owned, the
-  scaffold writes no Haxe route source and prints the Rails route to add.
+  for each test.
 
 In an empty directory the scaffold writes its own `build.hxml`.
 

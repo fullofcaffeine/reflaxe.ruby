@@ -156,7 +156,7 @@
     "test:controller-generator": "node scripts/ci/controller-generator-smoke.js",
     "test:scaffold-cli": "node scripts/ci/scaffold-cli-smoke.js",
     "test:template-test-generator": "node scripts/ci/template-test-generator-smoke.js",
-    "test:generator-common": "ruby -Ilib test/generators/common_test.rb && ruby -Ilib test/generators/model_names_test.rb && ruby -Ilib test/generators/field_test.rb && ruby -Ilib test/importmap_imports_test.rb",
+    "test:generator-common": "ruby -Ilib test/generators/common_test.rb && ruby -Ilib test/generators/model_names_test.rb && ruby -Ilib test/generators/field_test.rb && ruby -Ilib test/generators/scaffold_test.rb && ruby -Ilib test/importmap_imports_test.rb",
     "test:rails-app-generator": "node scripts/ci/rails-app-generator-smoke.js",
     "test:rails-adopt-generator": "node scripts/ci/rails-adopt-generator-smoke.js",
     "test:migration-inventory": "node scripts/ci/migration-inventory-smoke.js",

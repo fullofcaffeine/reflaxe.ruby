@@ -25,7 +25,7 @@ module HXRuby
           package: "models",
           migration_package: "migrations",
           timestamp: nil,
-          migration_version: "7.1",
+          migration_version: nil,
           known_models: "",
           validate: [],
           skip_migration: false,
@@ -114,7 +114,7 @@ module HXRuby
       def validate_static_options!
         raise Error, "--package must be a safe Haxe package" unless @package_name.match?(PACKAGE_PATTERN)
         raise Error, "--migration-package must be a safe Haxe package" unless @migration_package.match?(PACKAGE_PATTERN)
-        raise Error, "--migration-version must look like 7.1 or 8.1" unless @migration_version.match?(/\A[0-9]+[.][0-9]+\z/)
+        raise Error, "--migration-version must look like 7.1 or 8.1" unless @migration_version.nil? || @migration_version.match?(/\A[0-9]+[.][0-9]+\z/)
         if @timestamp && !@timestamp.match?(/\A[0-9]{14}\z/)
           raise Error, "--timestamp must be a 14-digit Rails migration timestamp"
         end
@@ -141,6 +141,7 @@ module HXRuby
           "@:railsModel(#{Common.haxe_string(@names.table)})",
           "@:railsTimestamps",
           "class #{@model_name} extends rails.active_record.Base<#{@model_name}> {",
+          Field::ID_LINE,
         ]
         @fields.each do |field|
           lines << ""
@@ -154,7 +155,7 @@ module HXRuby
         lines << ""
         lines.concat(Field.timestamp_lines)
         lines << "}"
-        lines.concat(@fields.flat_map { |field| field.json_typedef(@model_name) })
+        lines.concat(@fields.flat_map { |field| field.declared_types(@model_name) })
         lines << ""
         lines.join("\n")
       end
@@ -178,8 +179,8 @@ module HXRuby
           "--output", @output_dir,
           "--haxe-dir", @migration_dir,
           "--package", @migration_package,
-          "--migration-version", @migration_version,
         ]
+        args += ["--migration-version", @migration_version] if @migration_version
         args += ["--timestamp", @timestamp] if @timestamp
         args += ["--known-models", @known_models.join(",")] unless @known_models.empty?
         args << "--force" if @force

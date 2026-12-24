@@ -16,7 +16,7 @@ if defined?(Rails::Generators::Base)
       class_option :package, type: :string, default: "models", desc: "Haxe package for model classes"
       class_option :migration_package, type: :string, default: "migrations", desc: "Haxe package for migration classes"
       class_option :timestamp, type: :string, desc: "Rails migration timestamp"
-      class_option :migration_version, type: :string, default: "7.1", desc: "ActiveRecord migration version"
+      class_option :migration_version, type: :string, desc: "ActiveRecord migration version (default: the version of the installed Rails)"
       class_option :known_models, type: :string, default: "", desc: "Comma-separated Haxe model type paths for migration validation"
       class_option :validate, type: :array, default: [], desc: "Validation rules such as title,presence or email,uniqueness"
       class_option :skip_migration, type: :boolean, default: false, desc: "Generate only the typed Haxe model"
@@ -33,8 +33,8 @@ if defined?(Rails::Generators::Base)
           "--migration-dir", hxruby_option(:migration_dir, "src_haxe/migrations"),
           "--package", hxruby_option(:package, "models"),
           "--migration-package", hxruby_option(:migration_package, "migrations"),
-          "--migration-version", hxruby_option(:migration_version, "7.1"),
         ]
+        args += ["--migration-version", hxruby_option(:migration_version)] unless hxruby_option(:migration_version).to_s.empty?
         args += ["--timestamp", hxruby_option(:timestamp)] unless hxruby_option(:timestamp).to_s.empty?
         args += ["--known-models", hxruby_option(:known_models, "")] unless hxruby_option(:known_models, "").to_s.empty?
         Array(hxruby_option(:validate, [])).each do |rule|

@@ -114,6 +114,10 @@ enum HtmlNode {
 	FormSearchField(name:String, attrs:Array<HtmlAttr>);
 	FormEmailField(name:String, attrs:Array<HtmlAttr>);
 	FormPasswordField(name:String, attrs:Array<HtmlAttr>);
+	FormNumberField(name:String, attrs:Array<HtmlAttr>);
+	FormDateField(name:String, attrs:Array<HtmlAttr>);
+	FormDatetimeField(name:String, attrs:Array<HtmlAttr>);
+	FormTimeField(name:String, attrs:Array<HtmlAttr>);
 	FormFileField(name:String, attrs:Array<HtmlAttr>);
 	FormTextArea(name:String, attrs:Array<HtmlAttr>);
 	FormCheckBox(name:String, attrs:Array<HtmlAttr>);

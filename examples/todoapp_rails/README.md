@@ -297,7 +297,7 @@ Route ownership is explicit in generated starters and scaffolds:
 
 ```bash
 bin/rails generate hxruby:install MyApp --routes=haxe
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=snippet
+bin/rails generate hxruby:scaffold Todo title:string! --routes=snippet
 ```
 
 Use `haxe` for greenfield RailsHx routes, `rails` when an existing

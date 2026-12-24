@@ -117,6 +117,7 @@ import reflaxe.ruby.rails.RailsStdSupport;
 import reflaxe.ruby.rails.RailsFormChoices;
 import reflaxe.ruby.rails.RailsFormChoices.RailsFormChoicesHost;
 import reflaxe.ruby.rails.RailsFormChoices.RailsTemplateAttr;
+import reflaxe.ruby.rails.RailsFormInputs;
 import reflaxe.ruby.rails.RailsTemplateArithmetic;
 import reflaxe.ruby.rails.RailsTemplateCode;
 import reflaxe.ruby.rails.RailsTemplateCode.primary;
@@ -5823,54 +5824,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							lowerTemplateFormLabel(params[0], params[1], params[2], scope);
 						}
-					case "FormTextField":
+					case input if (RailsFormInputs.helperOf(input) != null):
 						if (params.length != 2) {
-							Context.error("HtmlNode.FormTextField expects name and attrs arguments.", node.pos);
+							Context.error("HtmlNode." + input + " expects name and attrs arguments.", node.pos);
 							"";
 						} else {
-							lowerTemplateFormTextField(params[0], params[1], scope);
-						}
-					case "FormSearchField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormSearchField expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormSearchField(params[0], params[1], scope);
-						}
-					case "FormEmailField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormEmailField expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormEmailField(params[0], params[1], scope);
-						}
-					case "FormPasswordField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormPasswordField expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormPasswordField(params[0], params[1], scope);
-						}
-					case "FormFileField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormFileField expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormFileField(params[0], params[1], scope);
-						}
-					case "FormTextArea":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormTextArea expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormTextArea(params[0], params[1], scope);
-						}
-					case "FormCheckBox":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormCheckBox expects name and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormCheckBox(params[0], params[1], scope);
+							lowerTemplateFormInput(RailsFormInputs.helperOf(input), params[0], params[1], scope);
 						}
 					case "FormSelect" if (params.length == 3):
 						lowerTemplateFormChoices(null, params[0], params[1], params[2], scope);
@@ -6067,61 +6026,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return "<%= " + form + ".label " + args.join(", ") + " %>";
 	}
 
-	static function lowerTemplateFormTextField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
+	static function lowerTemplateFormInput(helper:String, name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
 		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.textField name must be a string literal or RailsHx model field ref."))
+			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, RailsFormInputs.nameMessage(helper)))
 		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".text_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormSearchField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.searchField name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".search_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormEmailField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.emailField name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".email_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormPasswordField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.passwordField name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".password_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormFileField(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope,
-				"H.fileField name must be a string literal, RailsHx model field ref, or RailsHx attachment ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".file_field " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormTextArea(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.textArea name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".text_area " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateFormCheckBox(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
-		var form = requireFormBuilder(scope, name);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.checkBox name must be a string literal or RailsHx model field ref."))
-		].concat(lowerTemplateHelperAttrs(attrs, scope));
-		return "<%= " + form + ".check_box " + args.join(", ") + " %>";
+		return "<%= " + form + "." + helper + " " + args.join(", ") + " %>";
 	}
 
 	static function lowerTemplateFormChoices(control:Null<TypedExpr>, name:TypedExpr, source:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
@@ -6143,7 +6053,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function lowerTemplateFormFieldErrors(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
-		var fieldName = rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.fieldErrors name must be a string literal or RailsHx model field ref."));
+		// Rails puts the error of a missing `belongs_to` record under the association, not under the column.
+		var fieldName = rubySymbolLiteral(expectTemplateFormFieldName(name, scope,
+			"H.fieldErrors name must be a string literal, RailsHx model field ref, or association ref.", true));
 		var attrText = [
 			for (attr in expectTemplateArray(attrs, "HtmlNode.FormFieldErrors attrs must be an array literal."))
 				lowerTemplateAttr(attr, scope)
@@ -7096,13 +7008,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		rejects a model field ref that does not belong to the model of the
 		enclosing typed `<form_with>` scope (`RailsFormScopePolicy`).
 	**/
-	static function expectTemplateFormFieldName(expr:TypedExpr, scope:RailsTemplateScope, message:String):String {
-		var fieldName = expectTemplateFieldName(expr, message);
+	static function expectTemplateFormFieldName(expr:TypedExpr, scope:RailsTemplateScope, message:String, allowAssociation:Bool = false):String {
+		var fieldName = expectTemplateFieldName(expr, message, allowAssociation);
 		reflaxe.ruby.rails.RailsFormScopePolicy.checkFieldRef(scope.formScopeModel, expr, fieldName);
 		return fieldName;
 	}
 
-	static function expectTemplateFieldName(expr:TypedExpr, message:String):String {
+	static function expectTemplateFieldName(expr:TypedExpr, message:String, allowAssociation:Bool = false):String {
 		var unwrapped = unwrapTemplateExpr(expr);
 		return switch (unwrapped.expr) {
 			case TConst(TString(value)):
@@ -7111,6 +7023,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var value = fieldAccessRailsFieldName(access);
 				if (value == null) {
 					value = fieldAccessRailsAttachmentName(access);
+				}
+				if (value == null && allowAssociation) {
+					value = fieldAccessRailsAssociationName(access);
 				}
 				if (value == null) {
 					Context.error(message, expr.pos);
