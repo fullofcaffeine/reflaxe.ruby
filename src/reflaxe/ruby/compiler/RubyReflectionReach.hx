@@ -56,6 +56,8 @@ import sys.FileSystem;
 	  bodies, which name the hxruby helper that the compiler also emits for a
 	  direct call: `Type.getClassName` and `Reflect.field` read the metadata,
 	  `Type.enumIndex` and `Reflect.compare` do not;
+	- a call of a `Dynamic` function value, or `Reflect.callMethod`: only a
+	  Haxe method gets null for an argument that the call leaves out;
 	- a field read of a `Dynamic` value, or of a structure type whose required
 	  fields some created class has (only an object of such a class can be the
 	  value; any other value is a Ruby Hash);
@@ -114,7 +116,6 @@ class RubyReflectionReach {
 		"native_iterator",
 		"parse_float",
 		"parse_int",
-		"reflect_call_method",
 		"reflect_compare",
 		"reflect_compare_methods",
 		"reflect_is_enum_value",
@@ -271,6 +272,9 @@ class RubyReflectionReach {
 				visit(target);
 				visitAll(args);
 				return;
+			case TCall(callee, _) if (!callee.expr.match(TConst(TSuper) | TIdent(_)) && RubyFunctionCalls.isUntyped(callee)):
+				// `HXRuby.callable` asks whether a bound method is a Haxe method.
+				found = true;
 			case TField(target, access):
 				fieldAccess(target, access);
 				if (!target.expr.match(TTypeExpr(_))) {
@@ -324,7 +328,8 @@ class RubyReflectionReach {
 				if (owner == null) {
 					if (isDynamic(target.t)) {
 						found = true;
-					} else if (readsCoreMember(target, fieldRef.get().name)) {
+					} else if (readsCoreMember(target, fieldRef.get().name)
+						|| RubyFunctionCalls.fitsLiteral(target.t, fieldRef.get().name)) {
 						structureRead(target);
 					}
 					callEverywhere(null, fieldRef.get().name);

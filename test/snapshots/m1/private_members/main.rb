@@ -60,7 +60,7 @@ class Main
     puts(HXRuby.stringify(HXRuby.reflect_get_property(a, "limit")))
     puts(((HXRuby.stringify(HXRuby.reflect_get_property(booster, "secret")) + " ") + HXRuby.stringify(HXRuby.reflect_call_method(booster, HXRuby.reflect_field(booster, "bump"), [1]))))
     dynamic_counter = a
-    puts(HXRuby.stringify(HXRuby.reflect_field(dynamic_counter, "bump").call(1)))
+    puts(HXRuby.stringify(HXRuby.called_field(dynamic_counter, "bump", 1).call(1)))
     puts(HXRuby.stringify(HXRuby.attribute_field(dynamic_counter, "count")))
     HXRuby.set_field(dynamic_counter, "count", 3)
     puts(HXRuby.stringify(a.describe()))

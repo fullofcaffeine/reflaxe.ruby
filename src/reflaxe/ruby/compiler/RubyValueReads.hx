@@ -7,11 +7,15 @@ import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
+import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 
 /** What the code around an expression does with its result. **/
 private enum ReadUse {
 	/** Keeps it, passes it on as `Dynamic`, or calls it. A function is a good result. **/
 	Kept;
+
+	/** Stores it where a function type is expected. **/
+	NeedsFunction;
 
 	/** Computes with it, or stores it where a known type that is no function is expected. **/
 	NeedsValue;
@@ -44,8 +48,12 @@ private enum ReadUse {
 	- it flows to a type that is known and is no function, or to one of the
 	  library functions in `libraryUse`.
 
-	It stays a plain lookup when it flows to `Dynamic`, a type parameter, or a
-	function type, when it is called, and when its result is not used.
+	A member that flows to a function type uses `HXRuby.function_field`: a Struct
+	member that holds a function gives that function, and any other method is
+	the function.
+
+	It stays a plain lookup when it flows to `Dynamic` or a type parameter, when
+	it is called, and when its result is not used.
 
 	The typed nodes are the keys, as in RubyArrayIndexLowering: the compiler
 	lowers the trees that it passes here, so nothing is rebuilt or marked.
@@ -54,7 +62,7 @@ class RubyValueReads {
 	/** The names of the locals in `isValueTemporary`. **/
 	static final VALUE_TEMPORARY = ~/^(tmp|_g[0-9]*|fh|base)$/;
 
-	static var reads:ObjectMap<TypedExpr, Bool> = new ObjectMap();
+	static var reads:ObjectMap<TypedExpr, RubyRuntimeHelper> = new ObjectMap();
 
 	/** Forgets the typed nodes of a finished build, which a compilation server would keep. **/
 	public static function reset():Void {
@@ -78,9 +86,9 @@ class RubyValueReads {
 		return value;
 	}
 
-	/** Reports a member of an untyped value whose value the code needs. **/
-	public static function needsValue(read:TypedExpr):Bool {
-		return reads.exists(read);
+	/** The helper that gives what the code needs from a member of an untyped value, or null for a plain lookup. **/
+	public static function neededReader(read:TypedExpr):Null<RubyRuntimeHelper> {
+		return reads.get(read);
 	}
 
 	/** Most bodies have no untyped member. This check reads no types, so they cost one short walk. **/
@@ -111,7 +119,7 @@ class RubyValueReads {
 		switch (expr.expr) {
 			case TField(target, access):
 				if (use != Kept && access.match(FDynamic(_))) {
-					reads.set(expr, true);
+					reads.set(expr, use == NeedsFunction ? RubyRuntimeHelper.FunctionField : RubyRuntimeHelper.AttributeField);
 				}
 				// `d.name.call()` runs the method `name` of a Ruby object. `call` is
 				// no member of a Haxe value.
@@ -129,8 +137,9 @@ class RubyValueReads {
 				value(operand);
 			// `d.save == action` compares functions, so the member stays one.
 			case TBinop(OpEq | OpNotEq, left, right) if (isFunction(left.t) || isFunction(right.t)):
-				kept(left);
-				kept(right);
+				var compared = useAs(isFunction(left.t) ? left.t : right.t);
+				visit(left, compared, returnType);
+				visit(right, compared, returnType);
 			case TUnop(OpIncrement | OpDecrement, _, target):
 				kept(target);
 			case TBinop(_, _, _) | TUnop(_, _, _) | TArray(_, _) | TEnumParameter(_, _, _) | TEnumIndex(_) | TThrow(_):
@@ -202,19 +211,20 @@ class RubyValueReads {
 		}
 	}
 
-	/** A place of a known type that is no function needs the value. **/
+	/** A place of a known type needs the value, or the function. **/
 	static function useAs(type:Type):ReadUse {
-		return RubyReflectiveFieldSemantics.holdsOnlyValues(type) ? NeedsValue : Kept;
+		return
+			RubyReflectiveFieldSemantics.holdsOnlyValues(type) ? NeedsValue : RubyReflectiveFieldSemantics.readerOf(type) == FunctionField ? NeedsFunction : Kept;
 	}
 
 	/**
 		The use of the result of `expr`, a cast or a branching expression. Its own
 		type decides when it is known: `(d.count : Int)` needs the value also where
-		the result goes to a `Dynamic` place, and `(d.save : Void->Bool)` keeps the
-		method. Else the surrounding code decides.
+		the result goes to a `Dynamic` place, and `(d.save : Void->Bool)` needs the
+		function. Else the surrounding code decides.
 	**/
 	static function useOf(expr:TypedExpr, use:ReadUse):ReadUse {
-		return isFunction(expr.t) ? Kept : use == Kept ? useAs(expr.t) : use;
+		return isFunction(expr.t) || use == Kept ? useAs(expr.t) : use;
 	}
 
 	static function isFunction(type:Type):Bool {

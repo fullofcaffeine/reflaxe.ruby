@@ -332,7 +332,9 @@ interpreter.
 
 A member that is read or called on a value without a static Array or String
 type is looked up at run time, in both profiles. The compiler emits
-`HXRuby.reflect_field(value, "name")`, and a call adds `.call(...)`. Where the
+`HXRuby.reflect_field(value, "name")` for a read, and
+`HXRuby.called_field(value, "name", 2).call(a, b)` for a call with two
+arguments; see [Arguments Of An Untyped Call](#arguments-of-an-untyped-call). Where the
 code needs the value of the member, as in `d.count == 2`, the compiler emits
 `HXRuby.attribute_field(value, "name")`; see
 [Untyped Members As Values](#untyped-members-as-values). The value decides the
@@ -373,13 +375,62 @@ fixture `dynamic_to_string` checks the rule.
 
 A method that a structure type declares (`function size():Int;`) is a direct
 Ruby call on the value, because the value is usually an object of a class
-with that method. A structure whose every field is a String member, or whose
+with that method. The value can also be an object literal, which is a Ruby Hash.
+An iterator is the most frequent example: `{hasNext: () -> i < n, next: () -> i++}`
+is an `Iterator<Int>`. When some object literal of the program has the fields of
+the structure, the compiler emits
+`HXRuby.method_receiver(value, "hasNext").has_next()`. The helper gives an object
+back as it is, and for a literal it runs the function of the field, also when a
+Hash has a method of that name (`size`, `delete`). In a program without such a
+literal the call stays direct. The compiler looks at literals only: a structure
+that code fills later with `Reflect.setField`, or a Hash that Ruby code makes,
+does not count. The differential fixture `structure_method_literals` checks the
+rule.
+
+A structure whose every field is a String member, or whose
 every field is an Array member, can also hold a String or an Array, which do
 not define the Haxe names. A call and a method value of such a structure
 (`{function toString():String;}`, `{function push(x:Int):Int;}`) look up the
 member as above. Field types are not compared.
 The differential fixture `area_dynamic_dispatch` checks the rule against the
 interpreter, and `core_method_values` checks the structure calls.
+
+## Arguments Of An Untyped Call
+
+A call is untyped when Haxe does not know the type of the function: `f(1)` with
+`f:Dynamic`, `d.run(1)` with `d:Dynamic`, `d[0](1)`, and `Reflect.callMethod`.
+Haxe passes null for each argument that such a call leaves out, and Ruby raises
+`ArgumentError`. Both profiles use the Haxe rule, and `HXRuby.callable` has it:
+
+```haxe
+var plain:Dynamic = (a:Int, b:Null<Int>) -> '$a $b';
+plain(1); // 1 null
+```
+
+```ruby
+HXRuby.callable(plain, 1).call(1)
+```
+
+- A lambda, a method of a Haxe class, a static function, a constructor, and an
+  enum constructor get nil for each missing argument. A parameter with a default
+  value uses the default.
+- A method that Ruby code defines keeps the Ruby rule: a missing argument raises
+  `ArgumentError`. A member of a String or an Array does too: `d.join()` without
+  a separator is an error, as on the interpreter.
+- A call with too many arguments raises, as on the interpreter. JavaScript
+  ignores the extra arguments.
+- When a Ruby object declares the member as data (a Struct member, an
+  `attr_accessor`, a Data member) and the member holds a function, a call with
+  arguments runs that function: `d.handler(4)`. `d.handler()(4)` does the same.
+  `d.handler()` without arguments gives the function, because it is also the way
+  to read a member (`d.name()`). Give `d` a structure type with
+  `var handler:Void->Void;` to run a function without parameters.
+
+A call through a function type (`f:Int->Void`) is a plain `f.call(1)`, because
+the compiler checked the arguments. A write `d.length = 1` on an Array in a
+`Dynamic` value changes its size, as on the interpreter. The differential
+fixture `untyped_call_arguments` checks these rules, and
+`test/fixtures/ruby_interop/structure_objects` checks Ruby objects.
 
 ## Method Values Of String And Array Members
 
@@ -473,7 +524,11 @@ object is a method, so the static type of the field selects the read helper:
 | --- | --- | --- |
 | Not a function, such as `String` | `HXRuby.value_field` | Its value. The method runs. A method that every Ruby object has, such as `freeze`, is no field and gives null. |
 | `Dynamic`, an abstract over `Dynamic`, or a type parameter | `HXRuby.attribute_field` | Its value if Ruby declares it as data: it has a writer (`name=`) or is a Data member. Else the method, not run. |
-| A function | `HXRuby.reflect_field` | The method, not run. |
+| A function | `HXRuby.function_field` | The function that a data member holds. Else the method, not run. |
+
+So `options.onDone()` runs the function that a Struct keeps in `on_done`. A field
+type without parameters whose result can be a function (`Void->Dynamic`,
+`Void->(Int->Int)`) names the Ruby reader itself and stays the method.
 
 A compound write (`+=`, `++`, `??=`, and the others) needs the value of its
 field, so it reads with `HXRuby.value_field` for every type of the field:
@@ -542,7 +597,9 @@ member is:
 The code keeps the member, and a method is not run, when the member goes to a
 `Dynamic` place, a type parameter, or a function type:
 `var action:Dynamic = d.save;`, `keep(d.save)`, `return d.save;` in a function
-that gives `Dynamic`, and `var action:Void->Bool = d.save;`.
+that gives `Dynamic`, and `var action:Void->Bool = d.save;`. For a function type
+the read is `HXRuby.function_field`: when a data member holds a function, the
+code gets that function.
 `Reflect.isFunction`, `Reflect.compareMethods`, and `Type.typeof` also get the
 member itself.
 
@@ -557,8 +614,8 @@ These cases need care:
   `var member:Dynamic = d.count;`, `member == d.count` compares a method with a
   value and is false. When one side has a function type, both sides stay
   functions, so `action == d.save` works.
-- `d.handler(4)` calls the method `handler` with one argument. When a Struct
-  member holds a lambda, write `d.handler()(4)`.
+- `d.handler(4)` calls the function that a Struct member holds; see
+  [Arguments Of An Untyped Call](#arguments-of-an-untyped-call).
 
 A Haxe value (a structure, an object, a class, an Array, a String, or null)
 gives the same result with either helper. The differential fixture
@@ -567,7 +624,7 @@ gives the same result with either helper. The differential fixture
 
 ### Names Of Ruby Members
 
-A call such as `user.greet()` always uses the method. The three helpers give
+A call such as `user.greet()` uses the method. The four helpers give
 the same result for Haxe values, and a method of a Haxe object stays a
 function value.
 

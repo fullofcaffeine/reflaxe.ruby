@@ -26,9 +26,9 @@
 			<i id="stock"><%= Shop::Goods.stock()&.then { |value| HXRuby.stringify(value) } %></i>
 			<i id="date"><%= HxDate.from_string("2026-01-02 03:04:05").to_s %></i>
 			<i id="untyped-date"><%= Shop::Goods.untyped_date() %></i>
-			<i id="untyped-upper"><%= HXRuby.reflect_field(any_text, "toUpperCase").call() %></i>
-			<i id="untyped-index"><%= HXRuby.reflect_field(any_text, "indexOf").call("l") %></i>
-			<i id="untyped-contains"><%= HXRuby.reflect_field(any_list, "contains").call(2) %></i>
+			<i id="untyped-upper"><%= HXRuby.called_field(any_text, "toUpperCase", 0).call() %></i>
+			<i id="untyped-index"><%= HXRuby.called_field(any_text, "indexOf", 1).call("l") %></i>
+			<i id="untyped-contains"><%= HXRuby.called_field(any_list, "contains", 1).call(2) %></i>
 			<i id="untyped-join"><%= any_list.join("|") %></i>
 			<i id="same-list"><%= tags.equal?(tags) %></i>
 			<i id="equal-list"><%= tags.equal?(["a", "b", "c"]) %></i>

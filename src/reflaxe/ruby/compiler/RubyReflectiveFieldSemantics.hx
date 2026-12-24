@@ -22,6 +22,10 @@ import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 	member of each: `o.toString()` on a `{function toString():String;}` that
 	holds a String is `HXRuby.reflect_field(o, "toString").call`, where
 	`o.to_string()` would raise NoMethodError.
+
+	So is the value of a structure method (`var f = runner.run;`) in a program
+	with an object literal that can be the structure (`RubyFunctionCalls`): the
+	literal is a Hash, and `runner.method(:run)` would raise NameError.
 **/
 class RubyReflectiveFieldSemantics {
 	/** The Haxe members of a String: the names that `string_member` in `runtime/hxruby/core.rb` reads. **/
@@ -81,6 +85,7 @@ class RubyReflectiveFieldSemantics {
 		return switch (access) {
 			case FDynamic(_): true;
 			case _ if (isArrayReceiver): false;
+			case FClosure(null, field) if (RubyFunctionCalls.fitsLiteral(target.t, field.get().name)): true;
 			case FAnon(_) | FClosure(_, _): isDynamic(target) || holdsCoreValue(target.t);
 			case FInstance(_, _, _) | FStatic(_, _) | FEnum(_, _): false;
 		}
@@ -132,14 +137,20 @@ class RubyReflectiveFieldSemantics {
 		- a type that a function can have (Dynamic, an abstract over Dynamic, a
 		  type parameter): `HXRuby.attribute_field` gives the value of a member
 		  that Ruby declares as data, and never runs another method;
-		- a function type, or a member of an untyped value: `HXRuby.reflect_field`.
+		- a function type: `HXRuby.function_field` gives the function that a data
+		  member holds, and else the method, not run;
+		- a declared method, a function type of a reader that gives a function (see
+		  `readerOf`), or a member of an untyped value: `HXRuby.reflect_field`.
 		  RubyValueReads finds the untyped members whose value the code needs, and
-		  they use `HXRuby.attribute_field`.
+		  they use `HXRuby.attribute_field` or `HXRuby.function_field`.
 
-		The three agree on every value that Haxe code can make.
+		The four agree on every value that Haxe code can make.
 	**/
 	public static function reader(access:FieldAccess, type:Type):RubyRuntimeHelper {
-		return access.match(FAnon(_)) ? readerOf(type) : RubyRuntimeHelper.ReflectField;
+		return switch (access) {
+			case FAnon(_.get().kind => FVar(_, _)): readerOf(type);
+			case _: RubyRuntimeHelper.ReflectField;
+		}
 	}
 
 	/** Marks the read half of a compound assignment. Haxe source cannot spell a name with spaces. **/
@@ -213,12 +224,24 @@ class RubyReflectiveFieldSemantics {
 		can tell. `Void` has no value.
 	**/
 	public static function holdsOnlyValues(type:Type):Bool {
-		return !TypeTools.follow(type).match(TAbstract(_.toString() => "Void", _)) && readerOf(type) == RubyRuntimeHelper.ValueField;
+		return !isVoid(type) && readerOf(type) == RubyRuntimeHelper.ValueField;
 	}
 
-	static function readerOf(type:Type):RubyRuntimeHelper {
+	static function isVoid(type:Type):Bool {
+		return TypeTools.follow(type).match(TAbstract(_.toString() => "Void", _));
+	}
+
+	/**
+		The helper that gives a member of a Ruby object as a value of `type`.
+
+		A `Void->Dynamic` or a `Void->(Int->Int)` can be the Ruby reader itself,
+		whose result is then the function: `options.handler()(4)`. It stays the
+		method.
+	**/
+	public static function readerOf(type:Type):RubyRuntimeHelper {
 		return switch (TypeTools.followWithAbstracts(type)) {
-			case TFun(_, _): RubyRuntimeHelper.ReflectField;
+			case TFun([], result) if (!isVoid(result) && !holdsOnlyValues(result)): RubyRuntimeHelper.ReflectField;
+			case TFun(_, _): RubyRuntimeHelper.FunctionField;
 			case TDynamic(_) | TMono(_): RubyRuntimeHelper.AttributeField;
 			case TInst(_.get().kind => KTypeParameter(_), _): RubyRuntimeHelper.AttributeField;
 			case _: RubyRuntimeHelper.ValueField;

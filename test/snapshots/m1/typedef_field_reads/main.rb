@@ -65,7 +65,7 @@ class Main
       ((("bounds " + HXRuby.stringify(HXRuby.value_field(limits, "lowest"))) + "..") + HXRuby.stringify(HXRuby.value_field(limits, "highest")))
     when 4
       ops = payload.ops
-      (((HXRuby.value_field(ops, "label") || "null") + "=") + HXRuby.stringify(HXRuby.reflect_field(ops, "step").call(Main.ret(4))))
+      (((HXRuby.value_field(ops, "label") || "null") + "=") + HXRuby.stringify(HXRuby.function_field(ops, "step").call(Main.ret(4))))
     end
   end
   def self.bump(outer)

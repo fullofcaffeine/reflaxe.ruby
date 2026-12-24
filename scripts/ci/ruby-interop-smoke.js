@@ -26,7 +26,9 @@
 //   for each read and write, and a compound write through Dynamic reads the
 //   value, as every read does where the code needs the value
 //   (haxe_ruby-jlqg.95, haxe_ruby-jlqg.96, haxe_ruby-jlqg.99,
-//   haxe_ruby-jlqg.103, test/fixtures/ruby_interop/structure_objects).
+//   haxe_ruby-jlqg.103, test/fixtures/ruby_interop/structure_objects). A call
+//   of a member that holds a function runs that function, and a Ruby method
+//   keeps its own argument count (haxe_ruby-jlqg.97, haxe_ruby-jlqg.105).
 // - Reflection finds a `@:native` variable or method by its Haxe name and by
 //   its Ruby name, and haxe.Json, haxe.Serializer, and Reflect.copy keep its
 //   value (haxe_ruby-jlqg.39,

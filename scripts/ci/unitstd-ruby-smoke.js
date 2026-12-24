@@ -113,8 +113,8 @@ for (const expectedShape of [
 // object is a Hash-backed field carrier, so its callable field must be looked
 // up before either invocation's arguments are evaluated.
 for (const expectedShape of [
-  /HXRuby\.reflect_field\(d(?:__hx\d+)?, "f1"\)\.call\(\)\.call\(f3(?:__hx\d+)?\.call\(\)\)/,
-  /HXRuby\.reflect_field\(d(?:__hx\d+)?, "f1"\)\.call\(f2(?:__hx\d+)?\.call\(\)\)/,
+  /HXRuby\.callable\(HXRuby\.called_field\(d(?:__hx\d+)?, "f1", 0\)\.call\(\), 1\)\.call\(f3(?:__hx\d+)?\.call\(\)\)/,
+  /HXRuby\.called_field\(d(?:__hx\d+)?, "f1", 1\)\.call\(f2(?:__hx\d+)?\.call\(\)\)/,
 ]) {
   if (!expectedShape.test(mainRuby)) {
     console.error(`Expected reflective Dynamic callable-field shape missing: ${expectedShape}`);
@@ -126,9 +126,9 @@ if (/d(?:__hx\d+)?\.f1\(/.test(mainRuby)) {
   process.exit(1);
 }
 // A Dynamic receiver can hold a structure with a `filter` or `map` field, so
-// the value decides at run time (haxe_ruby-jlqg.37). `HXRuby.reflect_field`
+// the value decides at run time (haxe_ruby-jlqg.37). `HXRuby.called_field`
 // gives the Haxe Array method for an Array; typed Arrays keep native blocks.
-if (!/HXRuby\.reflect_field\(HXRuby\.reflect_field\(a(?:__hx\d+)?, "filter"\)\.call\(->\(x\) \{ \(\(x & 1\) == 0\) \}\), "map"\)\.call\(/.test(mainRuby)) {
+if (!/HXRuby\.called_field\(HXRuby\.called_field\(a(?:__hx\d+)?, "filter", 1\)\.call\(->\(x\) \{ \(\(x & 1\) == 0\) \}\), "map", 1\)\.call\(/.test(mainRuby)) {
   console.error("Expected provenance-locked Dynamic Array map/filter fixture to look up filter and map on the value at run time.");
   process.exit(1);
 }
