@@ -332,15 +332,15 @@ test('re-renders the todo form with its validation error and submitted values', 
 
   const form = page.locator(hooks.selectors.form)
   const beforeCount = await page.locator(hooks.selectors.listItems).count()
-  const notes = `Rejected note ${Date.now()}`
+  const notes = `Rejected note ${Date.now()} `.padEnd(501, 'x')
 
-  // Spaces pass the browser's `required` check; Rails trims them and rejects the record.
-  await form.getByLabel('What should ship next?').fill('   ')
+  // The browser does not check the length of the note, so Rails rejects the record.
+  await form.getByLabel('What should ship next?').fill('Rejected task')
   await form.getByLabel('Why does it matter?').fill(notes)
   await form.getByRole('button', { name: 'Add task' }).click()
 
   // Rails answers 422 with the bound form; Turbo renders it without custom JS.
-  await expect(form.locator('.field-error')).toHaveText("can't be blank", { timeout: 20_000 })
+  await expect(form.locator('.field-error')).toHaveText('is too long (maximum is 500 characters)', { timeout: 20_000 })
   await expect(page).toHaveURL(/\/todos$/)
   await expect(form.getByLabel('Why does it matter?')).toHaveValue(notes)
   await expect(page.locator(hooks.selectors.listItems)).toHaveCount(beforeCount)
@@ -349,8 +349,56 @@ test('re-renders the todo form with its validation error and submitted values', 
   // The same form still creates a task once the title is valid.
   const title = `Recovered task ${Date.now()}`
   await form.getByLabel('What should ship next?').fill(title)
+  await form.getByLabel('Why does it matter?').fill('Short note')
   await form.getByRole('button', { name: 'Add task' }).click()
   await expect(page.locator(hooks.selectors.items).filter({ hasText: title }).first()).toBeVisible({ timeout: 20_000 })
+})
+
+// `TodoRules.titleProblem` runs as JavaScript in the form and as Ruby in the model.
+test('checks the title in the browser with the rule of the server', async ({ page }) => {
+  await gotoAuthenticatedTodos(page)
+
+  const form = page.locator(hooks.selectors.form)
+  const input = form.getByLabel('What should ship next?')
+  const browserMessage = () => input.evaluate((element: HTMLInputElement) => element.validationMessage)
+  const posts: string[] = []
+  page.on('request', (request) => {
+    if (request.method() === 'POST') posts.push(request.url())
+  })
+  // The answer of Rails to the same title, sent without the browser check.
+  const serverMessage = () => input.evaluate(async (element: HTMLInputElement) => {
+    const token = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''
+    const body = new URLSearchParams({ 'todo[title]': element.value })
+    const response = await fetch('/todos', { method: 'POST', body, headers: { Accept: 'text/html', 'X-CSRF-Token': token } })
+    const answer = new DOMParser().parseFromString(await response.text(), 'text/html')
+    return `${response.status} ${answer.querySelector('.field-error')?.textContent}`
+  })
+
+  for (const [title, message] of [
+    ['   ', "can't be blank"],
+    ['x'.repeat(121), 'is too long (maximum is 120 characters)'],
+    ['\u{1F680}'.repeat(121), 'is too long (maximum is 120 characters)'],
+  ]) {
+    await input.fill(title)
+    expect(await browserMessage()).toBe(`Title ${message}`)
+    expect(await serverMessage()).toBe(`422 ${message}`)
+    posts.length = 0
+    await form.getByRole('button', { name: 'Add task' }).click()
+    await expect(input).toBeFocused()
+    expect(posts).toEqual([])
+  }
+
+  // 120 emoji are 240 UTF-16 units. Both sides count characters, so the title is good.
+  const title = `${Date.now()} `.padEnd(20, '-') + '\u{1F680}'.repeat(100)
+  await input.fill(title)
+  expect(await browserMessage()).toBe('')
+  await form.getByRole('button', { name: 'Add task' }).click()
+  await expect(page.locator(hooks.selectors.items).filter({ hasText: title }).first()).toBeVisible({ timeout: 20_000 })
+
+  // The Turbo Stream replaced the form. The new input has the check too.
+  await expect(input).toHaveValue('')
+  await input.fill('  ')
+  expect(await browserMessage()).toBe("Title can't be blank")
 })
 
 test('posts a typed RailsHx room note through Turbo-backed Haxe client hooks', async ({ page }) => {

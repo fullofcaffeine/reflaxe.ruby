@@ -105,6 +105,7 @@ import reflaxe.ruby.rails.RailsQueryExpressions.RailsQueryExpressionHost;
 import reflaxe.ruby.rails.RailsQueryJoinCheck;
 import reflaxe.ruby.rails.RailsQueryOrder;
 import rails.macros.QueryRefs;
+import reflaxe.ruby.rails.RailsRouteParams;
 import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
@@ -393,6 +394,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		railsMigrations.finish();
+		railsRoutes.params.finish();
 		// Rails mode prints the class files before `finalizeRailsStdSupport`
 		// runs, so the typed requires of the application classes are written here.
 		RubyStaticInitOrder.finishPreludes(emittedRubyPaths, requirePreludeStatements, rubyRequireRelativePathFrom, {
@@ -1613,6 +1615,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var lifecycle = RailsControllerLifecycle.declaration(varFields);
 		validateRequiredControllerFilters(lifecycle, funcFields);
+		railsRoutes.params.collect(classType, lifecycle, funcFields);
 		RailsArtifactConstructors.check(RailsConstructedArtifact.Controller, funcFields);
 		var body:Array<String> = [];
 		body = body.concat(rubyExtensionLines(classType.meta, classType));
@@ -3874,9 +3877,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileActionControllerParamsCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
-			case TField(target, access) if (isActionControllerParams(target)):
+			case TField(target, access) if (RailsRouteParams.isParams(target)):
 				switch (fieldAccessRawName(access)) {
-					case "get" if (params.length == 1):
+					case "get" | "route" if (params.length == 1):
 						RubyRawExpr(printReceiver(target) + "[" + railsStoreKey(params[0]) + "]");
 					case _:
 						null;
@@ -3897,14 +3900,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return RubyRawExpr("nil");
 		}
 		return RubyRawExpr(printReceiver(params[0]) + ".merge(" + RubyNaming.toMethodName(field) + ": " + printInlineExpr(params[2]) + ")");
-	}
-
-	static function isActionControllerParams(expr:TypedExpr):Bool {
-		return switch (expr.t) {
-			case TInst(classRef, _): var classType = classRef.get(); classType.pack.join(".") == "rails.action_controller" && classType.name == "Params";
-			case _:
-				false;
-		}
 	}
 
 	static function railsStoreKey(expr:TypedExpr):String {
@@ -8032,6 +8027,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		var names:Array<String> = [];
 		var callbackPairs:Array<{metaName:String, rubyName:String}> = [
+			{metaName: ":validate", rubyName: "validate"},
 			{metaName: ":beforeValidation", rubyName: "before_validation"},
 			{metaName: ":afterValidation", rubyName: "after_validation"},
 			{metaName: ":beforeSave", rubyName: "before_save"},

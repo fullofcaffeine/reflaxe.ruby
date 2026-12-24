@@ -386,6 +386,12 @@
       "summary": "A migration adds a foreign key or a check constraint with ifNotExists. Rails before 8.2 ignores that option on SQLite and can add a second one. A warning; -D reflaxe_ruby_strict_sqlite_existence makes it an error, and -D reflaxe_ruby_no_sqlite_migrations turns it off."
     },
     {
+      "code": "RHX2063",
+      "name": "route-param-unknown",
+      "origin": "compiler",
+      "summary": "params().route(name) reads a segment that a route of the action does not have, or that is optional in the route."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

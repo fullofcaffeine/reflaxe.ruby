@@ -3,11 +3,13 @@ package rails.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.Type.ClassType;
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.MetaAccess;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import reflaxe.macros.UserCode;
+import reflaxe.ruby.naming.RubyNameSuggestions;
 #else
 import haxe.macro.Expr;
 #end
@@ -61,6 +63,43 @@ class ParamsMacro {
 	}
 
 	#if macro
+	/** The expansion of `ControllerDsl.permit`. **/
+	public static function permit(model:Expr, attributes:Expr):Expr {
+		return UserCode.expand(() -> {
+			var type = switch (UserCode.typeExpr(model).expr) {
+				case TTypeExpr(TClassDecl(ref)) if (ref.get().meta.has(":railsModel")): ref.get();
+				case _: Context.error("permit expects a @:railsModel class, for example permit(Todo, [title, notes]).", model.pos);
+			}
+			var names = switch (attributes.expr) {
+				case EArrayDecl(values): [for (value in values) permittedAttribute(type, value)];
+				case _: Context.error("permit expects a list of attribute names, for example permit(Todo, [title, notes]).", attributes.pos);
+			}
+			var owner = Context.toComplexType(Context.getType(type.pack.concat([type.name]).join(".")));
+			return macro(this.params()
+				.requireParam($model.railsParamKey)
+				.permit($e{permitArrayExpr(names)}) : rails.action_controller.PermittedParams<$owner>);
+		});
+	}
+
+	static function permittedAttribute(model:ClassType, expr:Expr):PermitSpec {
+		var known = model.fields.get().filter(field -> field.meta.has(":railsColumn") || field.meta.has(":railsExternalAttribute"));
+		var name = switch (expr.expr) {
+			case EConst(CIdent(name)): name;
+			case _: Context.error("permit expects the name of an attribute of "
+					+ model.name
+					+ ", such as title. For nested params, use ParamsMacro.requirePermit.", expr.pos);
+		}
+		for (field in known) {
+			if (field.name == name) {
+				return {name: metaStringParam(field.meta, ":native", 0) ?? name, model: null, children: null};
+			}
+		}
+		return Context.error('permit: ${model.name} has no attribute "$name".'
+			+ RubyNameSuggestions.hint(name, [for (field in known) field.name])
+			+ " Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.",
+			expr.pos);
+	}
+
 	static function permitSpecs(expr:Expr):Array<PermitSpec> {
 		return switch (expr.expr) {
 			case EArrayDecl(values):

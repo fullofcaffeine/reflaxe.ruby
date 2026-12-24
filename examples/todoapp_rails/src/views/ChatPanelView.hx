@@ -6,33 +6,13 @@ import routes.Routes;
 import shared.ChatRoomContract;
 import shared.TodoHooks;
 
-typedef ChatPanelLocals = {
-	var messages:Array<ChatMessage>;
-}
-
-// Typed chat panel partial.
-//
-// Demonstrates: classic Hotwire realtime UI authored through typed HHX. The
-// panel subscribes with `<turbo_stream_from>`, Rails broadcasts server-rendered
-// `_chat_message` partials, and Haxe JS does not maintain a duplicate room DOM.
-// Type safety: chat form fields use `ChatMessage.f.*`; authorship comes from
-// the authenticated user in the controller, not a spoofable hidden field; the
-// loop body sees each message as a `ChatMessage` with typed fields.
-// IntelliSense: editors should complete `locals.messages`, `message.body`,
-// `message.user.name`, `ChatMessage.f.body`, `Routes.chatMessagesPath`, and chat
-// room contract helpers.
-// Ruby/Rails output: normal ERB with `turbo_stream_from`, `form_with`, typed
-// partial renders, loops, conditionals, and Rails route helpers.
+// New messages arrive in the `<ul>`. Try it: change its id to
+// "railshx-chat-lst". Haxe stops with `@:railsDomTargets could not find static
+// id="railshx-chat-list"`. In Rails the Turbo Stream finds no target and does nothing.
 @:railsTemplate("todos/_chat_panel")
-@:railsTemplateAst("render")
-// `@:railsDomTargets` proves that this template renders the element a Turbo
-// Stream will target. Try it: change the `<ul id=...>` below to the literal
-// "railshx-chat-lst" and recompile. Haxe fails with
-// `@:railsDomTargets could not find static id="railshx-chat-list"`.
-// In plain Rails a Turbo Stream aimed at a missing target is a silent no-op.
 @:railsDomTargets(TodoHooks.chatListId)
 class ChatPanelView {
-	public static function render(locals:ChatPanelLocals):HtmlNode {
+	public static function render(messages:Array<ChatMessage>):HtmlNode {
 		return <section id=${TodoHooks.chatPanelId} class="card chat-panel" aria-label="RailsHx typed chatroom">
 			<div class="chat-panel-header">
 				<div class="chat-panel-kicker">
@@ -48,12 +28,12 @@ class ChatPanelView {
 			</div>
 
 			<ul id=${TodoHooks.chatListId} class=${TodoHooks.chatListClass}>
-				<for ${message in locals.messages}>
+				<for ${message in messages}>
 					<partial template=${ChatRoomContract.rowTemplate()} locals=${ChatRoomContract.messageLocals(message)} />
 				</for>
 			</ul>
 
-			<if ${locals.messages.length == 0}>
+			<if ${messages.length == 0}>
 				<div class="empty-state">No room notes yet. The standup is suspiciously quiet.</div>
 			</if>
 

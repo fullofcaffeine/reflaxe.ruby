@@ -4,6 +4,7 @@ const { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync 
 const { dirname, join, relative, resolve, sep } = require("node:path");
 const { reflaxeCandidates, spawnBounded } = require("./lib/haxe-compile");
 const { unreachableRuntimeUses } = require("./lib/runtime-reach");
+const { appSourcesArgs, todoappSourcesArgs } = require("../rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 const update = process.env.UPDATE_SNAPSHOTS === "1";
@@ -1001,6 +1002,26 @@ const cases = [
     files: ["app/controllers/low_level_controller.rb"],
   },
   {
+    // An app without a main class: `AppSources.include` compiles a controller
+    // and a class that nothing refers to, and leaves out `client`. The
+    // controller has the short forms `renderView`, `permit` and
+    // `params().route(...)`, with a nested route and a UUID key.
+    name: "rails_short_forms",
+    sourceRoot: "test/fixtures/rails_short_forms/src_haxe",
+    entry: appSourcesArgs(join(root, "test", "fixtures", "rails_short_forms", "src_haxe"), ["client"]),
+    defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters", "reflaxe_ruby_strict_types"],
+    files: [
+      "app/controllers/documents_controller.rb",
+      "app/lib/railshx/generated/rules/page_rule.rb",
+      "app/models/document.rb",
+      "app/models/folder.rb",
+      "app/views/documents/empty.html.erb",
+      "app/views/documents/show.html.erb",
+      "app/views/layouts/plain.html.erb",
+      "config/routes.rb",
+    ],
+  },
+  {
     // A channel whose public Haxe lifecycle callbacks `subscribed` and
     // `unsubscribed` (also one named with `@:native`) are below the Ruby
     // `private` line, so a client cannot perform them (haxe_ruby-fj0j.42),
@@ -1054,8 +1075,10 @@ const cases = [
     // One more define: the migrations hold a duplicate foreign key (CreateTodos, UpdateTodos) and its
     // repair (DeduplicateTodosUserForeignKey). The strict define proves that the repair ends the report.
     defines: ["reflaxe_ruby_rails", "railshx_strict_required_filters", "reflaxe_ruby_strict_types", "reflaxe_ruby_strict_duplicate_foreign_keys"],
-	    extraClassPaths: ["examples/todoapp_rails/src"],
+	    sourceRoot: "examples/todoapp_rails/src",
+	    entry: todoappSourcesArgs(join(root, "examples", "todoapp_rails", "src")),
 	    files: [
+	      "app/lib/railshx/generated/shared/todo_rules.rb",
 	      "app/models/todo.rb",
 	      "app/models/user.rb",
 	      "app/models/chat_message.rb",
@@ -1073,12 +1096,12 @@ const cases = [
 	      "app/views/todos/_card.html.erb",
 	      "app/views/todos/_chat_message.html.erb",
 	      "app/views/todos/_chat_panel.html.erb",
-	      "app/views/todos/_composer.html.erb",
 	      "app/views/todos/_dashboard.html.erb",
 	      "app/views/todos/_list.html.erb",
 	      "app/views/todos/_summary.html.erb",
 	      "app/views/todos/_typed_form.html.erb",
 	      "app/views/devise/sessions/new.html.erb",
+	      "app/views/users/_errors.html.erb",
 	      "app/views/users/index.html.erb",
 	      "app/views/layouts/application.html.erb",
 	      "db/migrate/20260101000000_create_todos.rb",
@@ -1123,6 +1146,7 @@ const cases = [
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_hash_entry.rb",
       "app/lib/railshx/runtime/haxe_std/ruby/native_iterator.rb",
+      "app/lib/railshx/runtime/haxe_std/unicode_string/unicode_string_impl.rb",
       "app/views/inventory/_names.html.erb",
       "app/views/inventory/_summary.html.erb",
       "config/initializers/railshx_haxe_std.rb",
@@ -1380,7 +1404,7 @@ function compileCase(testCase, outputDir) {
   if (testCase.dceFull) {
     args.push("--macro", 'haxe.macro.Compiler.keep("Main")', "--dce", "full");
   }
-  args.push("-main", "Main");
+  args.push(...(testCase.entry ?? ["-main", "Main"]));
   return run(testCase.name, "haxe", args);
 }
 

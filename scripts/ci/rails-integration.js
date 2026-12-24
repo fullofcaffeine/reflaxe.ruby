@@ -59,14 +59,9 @@ stage("ruby syntax", () => syntaxCheck([
 stage("template materialization", () => viewContentCheck("app/views/todos/index.html.erb", [
   "RailsHx sample",
   "Typed Rails, polished Ruby.",
-  'render partial: "todos/composer"',
-  'render partial: "todos/dashboard"',
-  "typed_column_count",
-]));
-stage("template materialization", () => viewContentCheck("app/views/todos/_composer.html.erb", [
-  "current_user.name",
   'render partial: "todos/typed_form"',
-  "current_user_name",
+  'render partial: "todos/dashboard"',
+  "current_user_name: current_user.name",
 ]));
 
 const railsProbe = stage("bundle probe", () => run("bundle", ["exec", "ruby", "-e", "require 'rails'; puts Rails.version"], {

@@ -79,14 +79,20 @@ class RailsRoutePattern {
 		if (count == 0 || path == null || !StringTools.startsWith(path, "(")) {
 			return null;
 		}
+		var names = segments(required(path));
+		return names.length == count ? names : null;
+	}
+
+	/** The names of the `:name` and `*name` segments of `path`, also of the optional ones. **/
+	public static function segments(path:String):Array<String> {
 		var names = [];
-		var rest = required(path);
+		var rest = path;
 		var segment = ~/[:*]([A-Za-z_][A-Za-z0-9_]*)/;
 		while (segment.match(rest)) {
 			names.push(segment.matched(1));
 			rest = segment.matchedRight();
 		}
-		return names.length == count ? names : null;
+		return names;
 	}
 
 	/** The call of a route helper that passes its arguments by name, or null for every other call. **/

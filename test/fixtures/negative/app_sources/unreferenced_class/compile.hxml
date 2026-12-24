@@ -1,0 +1,1 @@
+--macro reflaxe.ruby.AppSources.include('test/fixtures/negative/app_sources/unreferenced_class')

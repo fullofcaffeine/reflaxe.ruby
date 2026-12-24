@@ -69,8 +69,14 @@ Main.hx:16: characters 16-23 : { missing : String } has extra field missing
 Main.hx:16: characters 16-23 : ... For function argument 'attrs'
 Main.hx:17: characters 16-23 : { missing : String } has extra field missing
 Main.hx:17: characters 16-23 : ... For optional function argument 'criteria'
+Main.hx:18: characters 3-20 : Could not find a suitable overload, reasons follow
+Main.hx:18: characters 3-20 : Overload resolution failed for (id : Int) -> models.Todo
 Main.hx:18: characters 13-19 : String should be Int
-Main.hx:18: characters 13-19 : ... For function argument 'attrs'
+Main.hx:18: characters 13-19 : ... For function argument 'id'
+Main.hx:18: characters 3-20 : Overload resolution failed for (id : rails.routing.PathParam) -> models.Todo
+Main.hx:18: characters 13-19 : String should be rails.routing.PathParam
+Main.hx:18: characters 13-19 : ... For function argument 'id'
+Main.hx:18: characters 3-20 : End of overload failure reasons
 Main.hx:19: characters 3-45 : Could not find a suitable overload, reasons follow
 Main.hx:19: characters 3-45 : Overload resolution failed for (id : Int) -> rails.active_record.Relation.TModel
 Main.hx:19: characters 37-44 : { id : Int } should be Int

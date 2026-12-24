@@ -52,24 +52,24 @@ Todo.create(attrs) # Rails filters out the real :title key. Nothing fails on thi
 ```
 
 **2. RailsHx source**, from [`TodosController.hx`](examples/todoapp_rails/src/controllers/TodosController.hx),
-with the same typo. The permit list uses field references that the `Todo` model generates:
+with the same typo. `permit` accepts only names that the `Todo` model declares:
 
-<!-- error: permit-field-typo -->
+<!-- error: permit-attribute-typo -->
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.titel, Todo.f.notes]);
+var todo = user.todos.build(permit(Todo, [titel, priority, notes]));
 ```
 
-**3. The compile error.** The compiler prints every `Todo` field; the list is shortened to `…` here:
+**3. The compile error.** The Rails test suite does not have to run:
 
-<!-- error: permit-field-typo -->
+<!-- error: permit-attribute-typo -->
 ```text
-examples/todoapp_rails/src/controllers/TodosController.hx:69: characters 84-89 : { userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel
+examples/todoapp_rails/src/controllers/TodosController.hx:34: characters 45-50 : permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 **4. The emitted Ruby**, after the fix ([snapshot](test/snapshots/m1/todoapp_rails/app/controllers/todos_controller.rb)):
 
 ```ruby
-attrs = self.params().require("todo").permit([:title, :notes])
+todo = user.todos.build(self.params().require("todo").permit([:title, :priority, :notes]))
 ```
 
 The form in [`TodoFormView.hx`](examples/todoapp_rails/src/views/TodoFormView.hx) and the Haxe request

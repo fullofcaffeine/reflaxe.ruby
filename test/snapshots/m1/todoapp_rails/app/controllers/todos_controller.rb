@@ -6,15 +6,13 @@ require_relative "../lib/railshx/runtime/hxruby/core"
 class TodosController < ApplicationController
   before_action :authenticate_user!
   def index()
-    self.render_board(current_user(), Todo.new(), "ok")
+    self.render_board(Todo.new(), "ok")
   end
   def create()
     user = current_user()
-    attrs = self.params().require("todo").permit([:title, :priority, :notes])
-    attrs = attrs.merge(user_id: user.id)
-    todo = Todo.new(attrs)
+    todo = user.todos.build(self.params().require("todo").permit([:title, :priority, :notes]))
     if (!todo.save())
-      self.render_board(user, todo, "unprocessable_entity")
+      self.render_board(todo, "unprocessable_entity")
       return
     end
     self.respond_to do |format|
@@ -25,40 +23,25 @@ class TodosController < ApplicationController
   def completed()
     user = current_user()
     titles = user.todos.where(is_completed: true).order(title: :asc).pluck(:title)
-    self.render(plain: ("Completed todos: " + titles.join(", ")), status: :ok)
+    self.render(plain: ("Completed todos: " + titles.join(", ")))
   end
   def complete()
-    user = current_user()
-    todo = Todo.where(id: self.param_id(), user_id: user.id).first()
-    if (todo == nil)
-      self.render(plain: "Todo not found", status: :not_found)
-      return
-    end
+    todo = current_user().todos.find(self.params()[:id])
     todo.update(is_completed: true)
     self.flash()[:notice] = "Todo completed"
     self.redirect_to(self.todos_path(), status: :see_other)
   end
   def optional_report()
-    user = current_user()
+    count = current_user().todos.count()
     year = self.params()[:year]
-    label = ((year == nil) ? "all years" : year)
-    count = user.todos.count()
-    self.render(plain: (((("Todo report for " + (label || "null")) + ": ") + count.to_s) + " todos"), status: :ok)
+    self.render(plain: (((("Todo report for " + (((year == nil) ? "all years" : year) || "null")) + ": ") + count.to_s) + " todos"))
   end
   def file()
-    path = self.params()[:path]
-    label = ((path == nil) ? "root" : path)
-    self.send_data((("RailsHx file route: " + (label || "null")) + "\n"), filename: "todoapp-route.txt", type: "text/plain", disposition: "inline", status: :ok)
+    self.send_data((("RailsHx file route: " + HXRuby.stringify(self.params()[:path])) + "\n"), filename: "todoapp-route.txt", type: "text/plain", disposition: "inline")
   end
   private
-  def render_board(user, form_todo, status)
-    todos = Todo.open_for(user.id).to_a()
-    chat_messages = ChatMessage.latest().to_a()
-    self.render(template: "todos/index", locals: {todos: todos, chat_messages: chat_messages, todo_count: todos.length, typed_column_count: 6, current_user: user, form_todo: form_todo}, layout: "application", status: status.to_sym())
-  end
-  def param_id()
-    raw = self.params()[:id]
-    parsed = ((raw == nil) ? nil : HXRuby.parse_int(raw))
-    return ((parsed == nil) ? 0 : parsed)
+  def render_board(form_todo, status)
+    user = current_user()
+    self.render(template: "todos/index", locals: {todos: Todo.open_for(user.id).to_a(), chat_messages: ChatMessage.latest().to_a(), current_user: user, form_todo: form_todo}, status: status.to_sym())
   end
 end

@@ -70,7 +70,6 @@ for (const file of [
   "src_haxe/routes/AppRoutes.hx",
   "src_haxe/routes/Routes.hx",
   "test_haxe/models/TodoHaxeTest.hx",
-  "src_haxe/Main.hx",
   "build.hxml",
 ]) {
   const fullPath = join(outputDir, file);
@@ -90,7 +89,6 @@ assertIncludes("src_haxe/migrations/CreateTodos.hx", [
   "import rails.migration.Migration;",
   "@:railsMigration({",
   'timestamp: "20260101000000"',
-  'className: "CreateTodos"',
   // Explicit columns: with `models: ["models.Todo"]` the table would follow
   // each later change of the model.
   'knownModels: ["models.Todo"]',
@@ -99,19 +97,15 @@ assertIncludes("src_haxe/migrations/CreateTodos.hx", [
 ]);
 assertIncludes("src_haxe/controllers/TodosController.hx", [
   "class TodosController extends rails.action_controller.Base",
-  "static final lifecycle = [];",
-  "typedef IndexLocals = {",
-  "var todos:Array<Todo>;",
-  "ViewMacro.renderTemplate(this, Template.of(IndexView), {title: \"TodosController#index\", todos: todos})",
-  "ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.isCompleted])",
+  "renderView(IndexView, {title: \"TodosController#index\", todos: todos})",
+  "Todo.create(permit(Todo, [title, isCompleted]))",
   'redirectToOptions({action: "index"})',
 ]);
 assertIncludes("src_haxe/views/todos/IndexView.hx", [
-  "import controllers.TodosController.IndexLocals;",
   '@:railsTemplate("controllers/todos/index")',
-  '@:railsTemplateAst("render")',
+  "public static function render(title:String, todos:Array<Todo>):HtmlNode",
   "This scaffold view receives typed Todo records from the controller.",
-  "<for ${todo in locals.todos}>",
+  "<for ${todo in todos}>",
   "<li>${todo.title}</li>",
 ]);
 assertIncludes("src_haxe/routes/AppRoutes.hx", [
@@ -129,13 +123,11 @@ assertIncludes("test_haxe/models/TodoHaxeTest.hx", [
   'test("generated model relation is typed", () -> {',
   "notNil(Todo.all());",
 ]);
-assertIncludes("src_haxe/Main.hx", [
-  "import test_haxe.models.TodoHaxeTest;",
-  "var modelTest:Class<TodoHaxeTest> = null;",
-]);
 assertIncludes("build.hxml", [
   "-cp src_haxe",
   "-cp .",
+  '--macro reflaxe.ruby.AppSources.include("src_haxe", ["client", "tools"])',
+  '--macro include("test_haxe")',
 ]);
 if (!compileWithFirstAvailableReflaxe(join(outputDir, "ruby"))) {
   console.error("Unable to compile scaffolded Haxe project through Reflaxe.");
@@ -354,10 +346,6 @@ assertIncludesFrom(rspecScaffoldDir, "test_haxe/models/CommentHaxeSpec.hx", [
   '@:railsTest("models/comment_haxe_spec")',
   "class CommentHaxeSpec extends ModelTestCase",
   "notNil(Comment.all());",
-]);
-assertIncludesFrom(rspecScaffoldDir, "src_haxe/Main.hx", [
-  "import test_haxe.models.CommentHaxeSpec;",
-  "var modelTest:Class<CommentHaxeSpec> = null;",
 ]);
 if (!compileWithFirstAvailableReflaxe(join(rspecScaffoldDir, "ruby"), { projectDir: rspecScaffoldDir })) {
   console.error("Unable to compile RSpec scaffolded Haxe project through Reflaxe.");
@@ -785,12 +773,12 @@ function expectSharedHotwireHooksBuild() {
 // compiler macros, so the app did not compile and the scaffold's test never
 // reached `bin/rails test`.
 //
-// This check plays the user: install into a Rails app, scaffold, add exactly
-// the lines that the scaffold prints, compile with the installed build.hxml,
+// This check plays the user: install into a Rails app, scaffold, add the
+// route that the scaffold prints, compile with the installed build.hxml,
 // and let Rails run the scaffold's Haxe-authored test.
 function expectScaffoldKeepsInstalledApp(railsAvailable) {
   const appDir = join(root, "test", ".generated", "scaffold_cli_installed");
-  const shared = ["build.hxml", "src_haxe/Main.hx", "src_haxe/routes/Routes.hx", "config/routes.rb"];
+  const shared = ["build.hxml", "src_haxe/routes/Routes.hx", "config/routes.rb"];
   const read = (file) => readFileSync(join(appDir, file), "utf8");
   const failInstalled = (message) => {
     console.error(`[scaffold-cli] installed app: ${message}`);
@@ -818,7 +806,7 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
   writeRuntimeFile(appDir, "app/views/layouts/application.html.erb", "<!DOCTYPE html>\n<html>\n  <body>\n    <%= yield %>\n  </body>\n</html>\n");
   run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "app.rb"), "--output", appDir, "--name", "InstalledApp"]);
   const installed = Object.fromEntries(shared.map((file) => [file, read(file)]));
-  for (const expected of ["-lib reflaxe.ruby", "-D ruby_output=.", "--macro reflaxe.ruby.CompilerInit.Start()", '--macro include("test_haxe")']) {
+  for (const expected of ["-lib reflaxe.ruby", "-D ruby_output=.", "--macro reflaxe.ruby.CompilerInit.Start()", '--macro reflaxe.ruby.AppSources.include("src_haxe", ["client", "tools"])', '--macro include("test_haxe")']) {
     if (!installed["build.hxml"].includes(expected)) {
       failInstalled(`the install did not write the build line ${expected}`);
     }
@@ -853,17 +841,9 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
       failInstalled(`hxruby:scaffold did not write ${file}`);
     }
   }
-  const imports = notices.split(/\r?\n/).map((line) => /^\[rails:scaffold\]   (import [A-Za-z0-9_.]+;)$/.exec(line)).filter(Boolean).map((match) => match[1]);
-  const expectedImports = ["import controllers.NotesController;", "import migrations.CreateNotes;", "import models.Note;"];
-  // The installed build includes test_haxe, so the test needs no import.
-  if (JSON.stringify(imports) !== JSON.stringify(expectedImports)) {
-    process.stdout.write(notices);
-    failInstalled(`hxruby:scaffold printed the imports ${JSON.stringify(imports)}, expected ${JSON.stringify(expectedImports)}`);
-  }
   const routeLine = "resources :notes, only: [:index, :create]";
   for (const notice of [
-    "Kept the existing build.hxml and src_haxe/Main.hx.",
-    "Add these lines to src_haxe/Main.hx:",
+    "Kept the existing build.hxml. The build already compiles the new classes.",
     `config/routes.rb is Rails-owned, so no Haxe route source was written. Add \`${routeLine}\` to config/routes.rb`,
   ]) {
     if (!notices.includes(notice)) {
@@ -872,24 +852,36 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
     }
   }
 
-  // The user adds the printed lines. Nothing else changes.
-  writeFileSync(join(appDir, "src_haxe", "Main.hx"), `${imports.join("\n")}\n${installed["src_haxe/Main.hx"]}`);
-  writeFileSync(join(appDir, "config", "routes.rb"), installed["config/routes.rb"].replace("draw do\n", `draw do\n  ${routeLine}\n`));
-  const quiet = scaffold().stdout;
-  if (!quiet.includes("The build already compiles the new classes.") || quiet.includes("import ")) {
-    process.stdout.write(quiet);
+  // An app from an older version has a main class and no AppSources line. The
+  // scaffold prints exactly the imports that the main class needs.
+  const readImports = (text) => text.split(/\r?\n/).map((line) => /^\[rails:scaffold\]   (import [A-Za-z0-9_.]+;)$/.exec(line)).filter(Boolean).map((match) => match[1]);
+  const olderBuild = installed["build.hxml"].replace(/^--macro reflaxe\.ruby\.AppSources.*$/m, "-main Main");
+  writeFileSync(join(appDir, "build.hxml"), olderBuild);
+  writeFileSync(join(appDir, "src_haxe", "Main.hx"), "class Main {\n\tstatic function main() {}\n}\n");
+  const olderNotices = scaffold().stdout;
+  const imports = readImports(olderNotices);
+  const expectedImports = ["import controllers.NotesController;", "import migrations.CreateNotes;", "import models.Note;"];
+  // The build includes test_haxe, so the test needs no import.
+  if (JSON.stringify(imports) !== JSON.stringify(expectedImports) || !olderNotices.includes("Add these lines to src_haxe/Main.hx:")) {
+    process.stdout.write(olderNotices);
+    failInstalled(`hxruby:scaffold printed the imports ${JSON.stringify(imports)}, expected ${JSON.stringify(expectedImports)}`);
+  }
+  writeFileSync(join(appDir, "src_haxe", "Main.hx"), `${imports.join("\n")}\n${read("src_haxe/Main.hx")}`);
+  if (readImports(scaffold().stdout).length > 0) {
     failInstalled("hxruby:scaffold still asks for imports that src_haxe/Main.hx has");
   }
+  rmSync(join(appDir, "src_haxe", "Main.hx"));
+  writeFileSync(join(appDir, "build.hxml"), installed["build.hxml"]);
+
+  writeFileSync(join(appDir, "config", "routes.rb"), installed["config/routes.rb"].replace("draw do\n", `draw do\n  ${routeLine}\n`));
 
   // A second scaffold in the same app (haxe_ruby-5ef1.37). Its migration
   // needs its own version: Rails raises on a duplicate one in `db:migrate`.
   const tagNotices = scaffoldInto(appDir, ["--model", "Tag", "--fields", "name:String"]).stdout;
-  const tagImports = tagNotices.split(/\r?\n/).map((line) => /^\[rails:scaffold\]   (import [A-Za-z0-9_.]+;)$/.exec(line)).filter(Boolean).map((match) => match[1]);
-  if (JSON.stringify(tagImports) !== JSON.stringify(["import migrations.CreateTags;", "import models.Tag;"])) {
+  if (readImports(tagNotices).length > 0) {
     process.stdout.write(tagNotices);
-    failInstalled(`the second scaffold printed the imports ${JSON.stringify(tagImports)}`);
+    failInstalled("the second scaffold asks for imports, but the build compiles each class");
   }
-  writeFileSync(join(appDir, "src_haxe", "Main.hx"), `${tagImports.join("\n")}\n${read("src_haxe/Main.hx")}`);
   const tagsVersion = migrationVersion(appDir, "CreateTags");
   if (!(tagsVersion > notesVersion)) {
     failInstalled(`the second scaffold has the migration version ${tagsVersion}, not later than ${notesVersion} of the first`);
@@ -1208,8 +1200,9 @@ function compileWithFirstAvailableReflaxe(rubyOutput, options = {}) {
       "reflaxe.ruby.CompilerBootstrap.Start()",
       "--macro",
       "reflaxe.ruby.CompilerInit.Start()",
-      "-main",
-      "Main",
+      ...(classPaths.some((classPath) => existsSync(join(classPath, "Main.hx")))
+        ? ["-main", "Main"]
+        : ["--macro", `reflaxe.ruby.AppSources.include(${JSON.stringify(classPaths[0])}, ["client", "tools"])`, "--macro", 'include("test_haxe")']),
     ], { allowFailure: true });
     if (result.status === 0 || options.allowFailure) {
       return result;

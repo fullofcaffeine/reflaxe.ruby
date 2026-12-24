@@ -83,7 +83,6 @@ build.hxml
 build-client.hxml
 .haxerc
 haxe_libraries/*.hxml
-src_haxe/Main.hx
 src_haxe/controllers/HomeController.hx
 src_haxe/views/HomeIndexView.hx
 src_haxe/client/Boot.hx
@@ -783,7 +782,7 @@ default; unowned `config/routes.rb` files are not overwritten.
 
 ### Scaffold In An App That Has A Build
 
-`build.hxml`, the main class, `src_haxe/routes/AppRoutes.hx`, and
+`build.hxml`, `src_haxe/routes/AppRoutes.hx`, and
 `src_haxe/routes/Routes.hx` are files of the whole app. `hxruby:install` or
 you wrote them. The scaffold writes one of them only when it is absent. It
 does not replace an existing one, and `--force` does not change that.
@@ -793,25 +792,46 @@ sources. Then it prints the lines that connect them:
 
 ```text
 [rails:scaffold] config/routes.rb is Rails-owned, so no Haxe route source was written. Add `resources :notes, only: [:index, :create]` to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`.
-[rails:scaffold] Kept the existing build.hxml and src_haxe/Main.hx. The build does not compile these new classes yet. Add these lines to src_haxe/Main.hx:
-[rails:scaffold]   import controllers.NotesController;
-[rails:scaffold]   import migrations.CreateNotes;
-[rails:scaffold]   import models.Note;
-[rails:scaffold] Without them the compile passes, but it writes no Rails file for these classes.
+[rails:scaffold] Kept the existing build.hxml. The build already compiles the new classes.
 ```
 
-- Add the imports to the main class. Haxe compiles a class only when a source
-  refers to it or the build includes its package. A `--macro include("...")`
-  line in `build.hxml` for the package is an alternative to an import.
-- The test needs no import in an installed app: the installed `build.hxml`
-  has `--macro include("test_haxe")`. A build without that line gets an import
-  line for the test.
+- A build from an older version can have a main class that imports each class.
+  The scaffold then prints the imports to add. To need no more imports, put
+  the `AppSources.include` line of
+  [App Sources Without A Main Class](#app-sources-without-a-main-class) in
+  `build.hxml` and delete the main class.
+- A build without the line `--macro include("test_haxe")` gets an import line
+  for the test.
 - When `AppRoutes.hx` exists, the scaffold prints the `resources(...)` line to
   add to its `routes` block. When `config/routes.rb` is Rails-owned, the
   scaffold writes no Haxe route source and prints the Rails route to add.
 
-In an empty directory the scaffold still writes its own `build.hxml` and
-`src_haxe/Main.hx`.
+In an empty directory the scaffold writes its own `build.hxml`.
+
+### App Sources Without A Main Class
+
+Haxe compiles only the classes that something refers to. In a Rails app,
+nothing refers to a migration, a mailer preview, or a controller that only
+`config/routes.rb` names. This line of `build.hxml` compiles all of them:
+
+```hxml
+-cp src_haxe
+--macro reflaxe.ruby.AppSources.include("src_haxe", ["client", "tools"])
+```
+
+The first argument is a class path of the build. The second one lists the
+packages that this build does not compile: `client` is for the browser build,
+and `tools` is for programs that you run with Haxe. The macro compiles each
+file whose name starts with a capital letter, in the order of the names.
+
+- The compile stops when the directory does not exist or is not a class path.
+- Every file in the directory must compile. Put an unfinished file in an
+  excluded package, or delete it.
+- The line does not replace `-dce full`. It keeps the classes that it names,
+  and Haxe still removes unused code from libraries.
+- `bin/rails generate hxruby:install --main Boot` also writes an empty main
+  class and a `-main Boot` line, for a build that needs one.
+- An older app with a main class continues to work. You can use both.
 
 ## Adopt Existing Rails Code
 
@@ -892,7 +912,7 @@ differs. It then writes `src_haxe/migrations/<Class>.hx`, replaces the Rails
 migration with the reviewed generated Ruby, and records both in
 `.railshx/manifest.json` as one journaled operation. `--recover` completes or
 rolls back a transfer that a crash interrupted. Add the printed
-`import migrations.<Class>;` to the main class so each compile emits the same
+`import migrations.<Class>;` to the main class, if the build has one, so each compile emits the same
 migration bytes. From then on, a compile that would change those bytes or no
 longer emit the migration stops with `RHX2025`, and `hxruby:clean` keeps the
 migration; see [Compiler drift](railshx-migration-adoption-authority.md#compiler-drift).

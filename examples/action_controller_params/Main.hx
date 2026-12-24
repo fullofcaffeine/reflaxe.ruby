@@ -14,7 +14,7 @@ import test_haxe.controllers.StatusAssertionHaxeTest;
 // `beforeAction(authenticateUsr, ...)`
 // -> before_action references missing controller method "authenticateUsr".
 // Negative fixtures: `scripts/ci/action-controller-params-smoke.js`
-// (`invalidLifecycleMissing`, `invalidLifecycleAction`, `invalidRender`,
+// (`invalidLifecycleHandler`, `invalidLifecycleAction`, `invalidRender`,
 // `invalidRedirect` and others).
 // Mistake prevented too: a permitted field that is not a column of `Todo`
 // (`Todo.f.titel`), and a redirect to a route helper that does not exist.

@@ -1,0 +1,4 @@
+compile fails
+Main.hx:20: characters 29-34 : permit: Post has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
+Main.hx:24: characters 29-36 : permit expects the name of an attribute of Post, such as title. For nested params, use ParamsMacro.requirePermit.
+Main.hx:28: characters 22-28 : permit expects a @:railsModel class, for example permit(Todo, [title, notes]).

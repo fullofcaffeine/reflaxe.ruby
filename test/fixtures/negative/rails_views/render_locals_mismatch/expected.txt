@@ -1,2 +1,2 @@
 compile fails
-Main.hx:12: characters 62-76 : [RHX2009] ViewMacro.renderTemplate locals do not match the Template<TLocals> contract. Missing: chatMessages, currentUser, formTodo, todoCount, todos, typedColumnCount. Not declared by the template: items. Pass exactly the locals that the locals type of the view class declares.
+Main.hx:12: characters 62-76 : [RHX2009] ViewMacro.renderTemplate locals do not match the Template<TLocals> contract. Missing: chatMessages, currentUser, formTodo, todos. Not declared by the template: items. Pass exactly the locals that the locals type of the view class declares.

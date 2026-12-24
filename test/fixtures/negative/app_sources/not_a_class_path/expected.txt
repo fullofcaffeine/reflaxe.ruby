@@ -1,0 +1,2 @@
+compile fails
+(unknown) : AppSources.include: "examples/todoapp_rails/src/models" is not a class path. Add the line `-cp examples/todoapp_rails/src/models` to the build file.

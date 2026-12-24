@@ -43,6 +43,7 @@ try {
     "-D reflaxe_ruby_rails",
     "-D reflaxe_ruby_rails_output_root=engines/blog/app/haxe_gen",
     "-cp app_haxe",
+    '--macro reflaxe.ruby.AppSources.include("app_haxe", ["client", "tools"])',
     // Compiles the Haxe-authored tests under test_haxe/. See
     // expectGeneratedHaxeTestRuns for the proof that Rails then runs them.
     '--macro include("test_haxe")',
@@ -50,30 +51,24 @@ try {
   ]);
   expectFile("app_haxe/Boot.hx", [
     "class Boot",
-    "import controllers.HomeController;",
-    "import routes.AppRoutes;",
-    "import views.ApplicationLayoutView;",
-    "import views.HomeIndexView;",
+    "static function main() {}",
   ]);
   expectFile("app_haxe/controllers/HomeController.hx", [
     "package controllers;",
     "@:railsController",
     "class HomeController extends rails.action_controller.Base",
-    "ViewMacro.renderTemplateWithLayout",
-    "Template.layout(ApplicationLayoutView)",
+    'renderView(HomeIndexView, {appName: "TypedTasks"}, {layout: ApplicationLayoutView});',
   ]);
   expectFile("app_haxe/views/ApplicationLayoutView.hx", [
     "package views;",
     '@:railsTemplate("layouts/application")',
-    '@:railsTemplateAst("render")',
     "<csrf_meta_tags />",
     "<rails_yield />",
   ]);
   expectFile("app_haxe/views/HomeIndexView.hx", [
     "package views;",
     '@:railsTemplate("controllers/home/index")',
-    '@:railsTemplateAst("render")',
-    "${locals.appName}",
+    "${appName}",
     "bin/railshx-dev",
   ]);
   expectFile("app_haxe/routes/AppRoutes.hx", [
@@ -647,7 +642,6 @@ function expectExistingRailsAppInstall() {
     for (const file of [
       "build.hxml",
       "build-client.hxml",
-      "src_haxe/Main.hx",
       "src_haxe/controllers/HomeController.hx",
       "src_haxe/views/HomeIndexView.hx",
       "src_haxe/routes/Routes.hx",
@@ -668,7 +662,7 @@ function expectExistingRailsAppInstall() {
         fail(`install into an existing app wrote ${file} for a Rails-owned artifact`);
       }
     }
-    if (read("src_haxe/Main.hx").includes("ApplicationLayoutView") || read("src_haxe/controllers/HomeController.hx").includes("ApplicationLayoutView")) {
+    if (read("src_haxe/controllers/HomeController.hx").includes("ApplicationLayoutView")) {
       fail("the starter sources refer to a Haxe layout in an app with a Rails-owned layout");
     }
     if (!read("docs/railshx/agent_rules.md").includes("# RailsHx App Agent Instructions") || !read("CLAUDE.md").includes("@docs/railshx/agent_rules.md")) {
@@ -718,7 +712,7 @@ function expectExistingRailsAppInstall() {
     writeFileSync(controllerPath, installed["src_haxe/controllers/HomeController.hx"]);
 
     // haxe_ruby-z3lb.17: a test from `hxruby:test` must reach `bin/rails test`.
-    // The starter Main does not import it, so only the `include("test_haxe")`
+    // Nothing imports it, so only the `include("test_haxe")`
     // line of build.hxml makes the compiler emit it. Before that line, this
     // compile passed and wrote no test file.
     run(ruby, ["-I", join(root, "lib"), join(root, "scripts", "rails", "test.rb"), "models/starter", "--output", appRoot]);
@@ -732,12 +726,21 @@ function expectExistingRailsAppInstall() {
       abort("the watcher does not watch test_haxe: #{paths.inspect}") unless paths.include?(File.expand_path("test_haxe"))
     `], { cwd: appRoot });
 
+    // Nothing refers to this service, as in Rails. The build compiles it, and
+    // Zeitwerk finds it in `app/lib/railshx/generated`. There is no main class.
+    mkdirSync(join(appRoot, "src_haxe", "services"), { recursive: true });
+    writeFileSync(join(appRoot, "src_haxe", "services", "Greeter.hx"),
+      'package services;\n\nclass Greeter {\n\tpublic static function greet(name:String):String {\n\t\treturn "Hello " + name;\n\t}\n}\n');
+    if (existsSync(join(appRoot, "src_haxe", "Main.hx")) || read("build.hxml").includes("-main")) {
+      fail("the install wrote a main class without --main");
+    }
+
     compileServerBuild(appRoot);
     expectRailsOwnedIntact("the server compile");
     for (const file of [
       "app/controllers/home_controller.rb",
       "app/views/controllers/home/index.html.erb",
-      "app/lib/railshx/generated/main.rb",
+      "app/lib/railshx/generated/services/greeter.rb",
       generatedHaxeTest,
     ]) {
       if (!existsSync(join(appRoot, file))) {
@@ -827,7 +830,7 @@ function expectZeitwerkCheck(appRoot) {
   expectGeneratedHaxeTestRuns(appRoot, spawnOptions);
   rmSync(join(appRoot, "config", "initializers", "railshx_autoload.rb"));
   const withoutInitializer = zeitwerkCheck();
-  if (withoutInitializer.status === 0 || !`${withoutInitializer.stdout}${withoutInitializer.stderr}`.includes("Railshx::Generated::Main")) {
+  if (withoutInitializer.status === 0 || !`${withoutInitializer.stdout}${withoutInitializer.stderr}`.includes("Railshx::Generated::Services")) {
     process.stdout.write(withoutInitializer.stdout);
     process.stderr.write(withoutInitializer.stderr);
     fail("zeitwerk:check passed without config/initializers/railshx_autoload.rb, so it does not prove the autoload wiring");

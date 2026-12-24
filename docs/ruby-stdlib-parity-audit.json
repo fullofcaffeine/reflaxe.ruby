@@ -202,10 +202,10 @@
     {
       "module": "UnicodeString",
       "source": "UnicodeString.unit.hx",
-      "classification": "ruby-override-needed",
-      "unitstdStatus": "not-tracked",
-      "next": "Audit with Unicode and String iterator fixtures.",
-      "notes": "The upstream UTF-16 branch follows the code point rule through the StringTools override (docs/string-index-units.md); test/differential/string_index_units covers length, charAt, charCodeAt, search, substr, and the iterators."
+      "classification": "covered-upstream-fallback",
+      "unitstdStatus": "adapted",
+      "next": "Keep covered by npm run test:unitstd-ruby and test/differential/string_index_units. Add haxe.io.Bytes.ofHex to run the UnicodeString.validate assertions.",
+      "notes": "The official expectations execute through generated Ruby, except those of UnicodeString.validate, which need haxe.io.Bytes.ofHex. The upstream UTF-16 branch follows the code point rule through the StringTools override (docs/string-index-units.md), and length lowers to the Ruby length."
     },
     {
       "module": "haxe.CallStack",

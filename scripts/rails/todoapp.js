@@ -16,6 +16,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("../ci/lib/tracked-schema-guard");
 const { sourceMapProblems } = require("../ci/lib/source-map-evidence");
 const { dependencyDumpArgs, diffSnapshots, inside, readBaseline, readDependencyDump, rebuildReason, saveBaseline } = require("./lib/watch-targets");
+const { todoappSourcesArgs } = require("./lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -155,8 +156,7 @@ function serverHaxeArgs(reflaxeSrc) {
     "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro",
     "reflaxe.ruby.CompilerInit.Start()",
-    "-main",
-    "Main",
+    ...todoappSourcesArgs(sourceDir),
     // The define changes no output; the watcher reads which files the compile used.
     ...(usesCompileServer() ? dependencyDumpArgs(dependencyDumpDir("server")) : []),
   ];
@@ -436,16 +436,18 @@ module HXRubyTodoapp
     config.load_defaults 7.0
     config.eager_load = false
     config.root = File.expand_path("..", __dir__)
-    config.autoload_paths << Rails.root.join("app/lib")
-    config.eager_load_paths << Rails.root.join("app/lib")
     config.assets.paths << Rails.root.join("app/javascript")
     config.action_controller.allow_forgery_protection = false
-
-    initializer "railshx.ignore_runtime", before: :set_autoload_paths do
-      Rails.autoloaders.main.ignore(Rails.root.join("app/lib/railshx/runtime"))
-    end
   end
 end
+`);
+
+  // The same wiring as in an installed app: `render_autoload_initializer` in lib/hxruby/generators/app.rb.
+  writeFile("config/initializers/hxruby_autoload.rb", `# Zeitwerk wiring for the RailsHx support directories.
+# Haxe classes that are no Rails class, such as \`Shared::TodoRules\`, are in
+# \`generated\`. The files in \`runtime\` are loaded with \`require\`.
+Rails.autoloaders.main.ignore(Rails.root.join("app/lib/railshx/runtime"))
+Rails.autoloaders.main.push_dir(Rails.root.join("app/lib/railshx/generated"))
 `);
 
   writeFile("config/initializers/devise.rb", `Devise.setup do |config|

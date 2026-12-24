@@ -6,19 +6,6 @@ import models.User;
 import rails.test.Assert.*;
 import rails.test.Dsl.*;
 
-// Haxe-authored Rails model test for the `Role` enum column.
-//
-// Demonstrates: a `@:railsEnum` column typed as a Haxe enum abstract, used in
-// typed create attributes, a typed `where`, and model helpers.
-// Type safety: `role: Admin` and `User.where({role: Admin})` only accept a
-// `Role`. `Role.Owner`, or the String "admin", is a compile error here, so a
-// test cannot drift from the roles the model declares.
-// IntelliSense: editors should complete `Role` values inside the `role:`
-// attribute and the `where` criteria.
-// Ruby/Rails output: `test/generated/models/user_haxe_test.rb`, where each
-// `Role` value is the plain Rails enum name, such as `where(role: "admin")`.
-// `TodoappModelTest.createUser` comes from the shared Haxe base of the model
-// tests and becomes a private method of this test's Rails class.
 @:railsTest("models/user_haxe_test")
 class UserHaxeTest extends TodoappModelTest {
 	@:railsTests

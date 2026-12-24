@@ -69,8 +69,33 @@ class RailsInlineMarkup {
 		for (field in fields) {
 			rewriteField(field);
 		}
+		declareRenderMethod(fields);
 		validateDeclaredDomTargets(fields);
 		return fields;
+	}
+
+	/**
+		A `@:railsTemplate("path")` class with a static `render` method is a typed
+		view, so it does not have to say `@:railsTemplateAst("render")` too. This
+		adds the metadata that the compiler and the other macros read.
+
+		A class with a second argument (a source file) or with a static `body`,
+		`erb` or `template` field has another source, and it stays as it is.
+	**/
+	static function declareRenderMethod(fields:Array<Field>):Void {
+		var meta = Context.getLocalClass().get().meta;
+		var template = meta.extract(":railsTemplate")[0];
+		if (template == null || template.params == null || template.params.length != 1 || meta.has(":railsTemplateAst")) {
+			return;
+		}
+		var statics = fields.filter(field -> field.access != null && field.access.contains(AStatic));
+		if (Lambda.exists(statics, field -> ["body", "erb", "template"].contains(field.name))) {
+			return;
+		}
+		var render = Lambda.find(statics, field -> field.name == "render");
+		if (render != null && render.kind.match(FFun(_))) {
+			meta.add(":railsTemplateAst", [macro "render"], template.pos);
+		}
 	}
 
 	/**

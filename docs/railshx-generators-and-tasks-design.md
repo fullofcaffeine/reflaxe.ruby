@@ -146,8 +146,8 @@ RailsHx build files, app-local Rake entrypoints, and a small typed app graph:
 - `src_haxe/views/ApplicationLayoutView.hx`: typed HHX layout that emits
   `app/views/layouts/application.html.erb` with Rails CSRF/CSP, stylesheet, and
   importmap helpers.
-- `src_haxe/views/HomeIndexView.hx`: typed HHX page with a `HomeIndexLocals`
-  object, proving locals/completion before Rails receives ERB.
+- `src_haxe/views/HomeIndexView.hx`: typed HHX page whose `render` parameters are its
+  locals, so Haxe checks them before Rails receives ERB.
 - `src_haxe/routes/AppRoutes.hx`: Haxe-owned `@:railsRoutes` root route that
   emits normal `config/routes.rb`.
 - `src_haxe/routes/Routes.hx`: placeholder typed route-helper extern file. It

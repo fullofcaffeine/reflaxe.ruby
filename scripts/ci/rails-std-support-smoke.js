@@ -82,6 +82,7 @@ const expectedStdFiles = [
   "ruby/native_hash.rb",
   "ruby/native_hash_entry.rb",
   "ruby/native_iterator.rb",
+  "unicode_string/unicode_string_impl.rb",
 ];
 const actualStdFiles = listFiles(join(outputDir, stdRoot));
 if (JSON.stringify(actualStdFiles) !== JSON.stringify(expectedStdFiles)) {

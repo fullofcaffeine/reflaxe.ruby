@@ -93,7 +93,7 @@ class ModelMacro {
 		addNoArgNativeStub(fields, "reverseOrder", "reverse_order", relationComplexType(selfType, criteriaType, pos), pos);
 		addNoArgNativeStub(fields, "readOnly", "readonly", relationComplexType(selfType, criteriaType, pos), pos);
 		addFieldRelationStub(fields, "select", selfType, relationComplexType(selfType, criteriaType, pos), pos);
-		addStub(fields, "find", primaryKeyComplexType(fields), selfType, pos);
+		addFindStub(fields, selfType, pos);
 		addStub(fields, "findBy", criteriaType, nullableSelf, pos, true);
 		addOptionalStub(fields, "exists", criteriaType, macro :Bool, "criteria", "exists?", pos);
 		addNoArgStub(fields, "count", macro :Int, pos);
@@ -130,6 +130,7 @@ class ModelMacro {
 	**/
 	static final emittedModelOnlyMetadata = [
 		":validates" => "a validation",
+		":validate" => "a validation",
 		":railsEnum" => "an enum declaration",
 		":railsScope" => "a scope",
 		":railsDefaultScope" => "a default scope",
@@ -516,8 +517,8 @@ class ModelMacro {
 								meta.pos);
 						}
 						validateValidationMetadata(field, fields, meta);
-					case ":beforeValidation" | ":afterValidation" | ":beforeSave" | ":afterSave" | ":beforeCreate" | ":afterCreate" | ":beforeUpdate" |
-						":afterUpdate" | ":beforeDestroy" | ":afterDestroy" | ":afterCommit" | ":afterRollback" | ":railsCallback":
+					case ":validate" | ":beforeValidation" | ":afterValidation" | ":beforeSave" | ":afterSave" | ":beforeCreate" | ":afterCreate" |
+						":beforeUpdate" | ":afterUpdate" | ":beforeDestroy" | ":afterDestroy" | ":afterCommit" | ":afterRollback" | ":railsCallback":
 						validateCallbackMetadata(field, meta);
 					case _:
 				}
@@ -923,7 +924,7 @@ class ModelMacro {
 			UserCode.fail("@" + meta.name + " callback methods must be instance methods. Remove `static`.", field.pos);
 		}
 		var callbackName = callbackRubyName(meta);
-		if (!isAllowedCallbackName(callbackName)) {
+		if (meta.name == ":railsCallback" && !isAllowedCallbackName(callbackName)) {
 			UserCode.fail("@:railsCallback unknown callback "
 				+ callbackName
 				+ "."
@@ -961,6 +962,7 @@ class ModelMacro {
 
 	static function callbackRubyName(meta:MetadataEntry):String {
 		return switch (meta.name) {
+			case ":validate": "validate";
 			case ":beforeValidation": "before_validation";
 			case ":afterValidation": "after_validation";
 			case ":beforeSave": "before_save";
@@ -2266,6 +2268,15 @@ class ModelMacro {
 		});
 	}
 
+	/** `find` takes the type of the primary key, or a required route segment (`params().route("id")`), which Rails converts. **/
+	static function addFindStub(fields:Array<Field>, selfType:ComplexType, pos:Position):Void {
+		if (findFieldNamed(fields, "find") != null) {
+			return;
+		}
+		addPlainStub(fields, "find", primaryKeyComplexType(fields), selfType, "id", pos);
+		findFieldNamed(fields, "find").meta.push(overloadMeta("id", macro :rails.routing.PathParam, selfType, pos));
+	}
+
 	static function addCriteriaOrPredicateStub(fields:Array<Field>, name:String, criteriaType:ComplexType, selfType:ComplexType, ret:ComplexType,
 			pos:Position):Void {
 		for (field in fields) {
@@ -2415,12 +2426,16 @@ class ModelMacro {
 			sub: "PermittedModelParams",
 			params: [TPType(modelType)]
 		});
+		return overloadMeta(argName, permittedType, ret, pos);
+	}
+
+	static function overloadMeta(argName:String, argType:ComplexType, ret:ComplexType, pos:Position):MetadataEntry {
 		return {
 			name: ":overload",
 			params: [
 				{
 					expr: EFunction(null, {
-						args: [{name: argName, type: permittedType}],
+						args: [{name: argName, type: argType}],
 						ret: ret,
 						expr: macro {}
 					}),

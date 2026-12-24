@@ -119,9 +119,9 @@ which `FORMAT=json` sends to the error stream.
 
 A compile error has this shape:
 
-<!-- error: permit-other-model -->
+<!-- error: permit-attribute-typo -->
 ```text
-examples/todoapp_rails/src/controllers/TodosController.hx:69: characters 76-103 : ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.
+examples/todoapp_rails/src/controllers/TodosController.hx:34: characters 45-50 : permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 The parts are: the Haxe file, the line, the character range on that line, and
@@ -155,7 +155,8 @@ Three patterns need a second look:
   | `Class<routes.Routes> has no field missingPath`<!-- error: view-route-missing --> | No such route helper. Add the route, then refresh the externs with `bundle exec rake hxruby:gen:routes`. |
   | `Not enough arguments, expected id:rails.routing.RouteParam`<!-- error: route-helper-id --> | The route helper needs its `id`. |
   | `Object requires field todos`<!-- error: partial-local-missing --> | A partial or Turbo Stream render does not pass a required local. |
-  | `views.TodoFormLocals has no field currentUserNam (Suggestion: currentUserName)`<!-- error: template-local-typo --> | A template uses a local that its locals type does not declare. |
+  | `Unknown identifier : currentUserNam`<!-- error: template-local-typo --> | A view uses a local that is not a parameter of its `render` function. |
+  | `views.TodoFormLocals has no field hnt (Suggestion: hint)`<!-- error: locals-type-typo --> | A view uses a local that its locals type does not declare. |
   | `{ … } has no field titel`<!-- error: permit-field-typo --> | No such model column. The braces list the real field names. |
   | `String should be Int`<!-- error: job-argument-type --> … `For function argument 'userId'` | Wrong argument type, here for a job's `performLater`. |
 
@@ -219,13 +220,13 @@ this line to `build.hxml`, or pass it on the command line:
 
 The same error then prints like this (colour codes removed):
 
-<!-- error: permit-other-model-pretty -->
+<!-- error: permit-attribute-typo-pretty -->
 ```text
- ERROR  examples/todoapp_rails/src/controllers/TodosController.hx:69: characters 76-103
+ ERROR  examples/todoapp_rails/src/controllers/TodosController.hx:34: characters 45-50
 
- 69 |   var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, User.f.name]);
-    |                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    | ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.
+ 34 |   var todo = user.todos.build(permit(Todo, [titel, priority, notes]));
+    |                                             ^^^^^
+    | permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 This format is easier for a person. It uses terminal colour codes, so an

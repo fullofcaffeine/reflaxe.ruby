@@ -388,20 +388,15 @@ if (invalidRequestSetVariant == null || invalidRequestSetVariant.status === 0) {
   process.exit(1);
 }
 
-const invalidLifecycleMissing = compileWithFirstAvailableReflaxe({
+const withoutLifecycle = compileWithFirstAvailableReflaxe({
   outputDir: invalidOutputDir,
   classPath: invalidSourceDir,
-  main: "InvalidLifecycleMissingMain",
+  main: "WithoutLifecycleMain",
   allowFailure: true,
 });
-if (invalidLifecycleMissing == null || invalidLifecycleMissing.status === 0) {
-  console.error("Expected missing ActionController lifecycle compile to fail.");
-  process.exit(1);
-}
-if (!/must declare `static final lifecycle/.test(invalidLifecycleMissing.stderr + invalidLifecycleMissing.stdout)) {
-  process.stdout.write(invalidLifecycleMissing.stdout);
-  process.stderr.write(invalidLifecycleMissing.stderr);
-  console.error("Missing ActionController lifecycle failed for an unexpected reason.");
+if (withoutLifecycle == null || withoutLifecycle.status !== 0) {
+  reportHaxeFailure(withoutLifecycle);
+  console.error("A controller without filters needs no `static final lifecycle`.");
   process.exit(1);
 }
 
@@ -1004,11 +999,11 @@ function writeInvalidFixtures() {
     "}",
     "",
   ].join("\n"));
-  writeFileSync(join(invalidSourceDir, "InvalidLifecycleMissingMain.hx"), [
-    "import invalid_controllers.MissingLifecycleController;",
-    "class InvalidLifecycleMissingMain {",
+  writeFileSync(join(invalidSourceDir, "WithoutLifecycleMain.hx"), [
+    "import invalid_controllers.WithoutLifecycleController;",
+    "class WithoutLifecycleMain {",
     "\tstatic function main():Void {",
-    "\t\tvar controller:MissingLifecycleController = null;",
+    "\t\tvar controller:WithoutLifecycleController = null;",
     "\t\tSys.println(controller == null);",
     "\t}",
     "}",
@@ -1075,11 +1070,11 @@ function writeInvalidFixtures() {
     "",
   ].join("\n"));
   mkdirSync(join(invalidSourceDir, "invalid_controllers"), { recursive: true });
-  writeFileSync(join(invalidSourceDir, "invalid_controllers", "MissingLifecycleController.hx"), [
+  writeFileSync(join(invalidSourceDir, "invalid_controllers", "WithoutLifecycleController.hx"), [
     "package invalid_controllers;",
     "",
     "@:railsController",
-    "class MissingLifecycleController extends rails.action_controller.Base {",
+    "class WithoutLifecycleController extends rails.action_controller.Base {",
     "\tpublic function index() {}",
     "}",
     "",

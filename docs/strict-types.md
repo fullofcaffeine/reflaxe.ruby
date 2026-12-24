@@ -25,7 +25,7 @@ The compiler prints:
 
 <!-- error: strict-types-dynamic -->
 ```text
-controllers/SessionsController.hx:24: characters 7-12 : [RHX2048] guest has the type Dynamic. Use a precise type: a typedef, an enum, a type parameter, or a typed extern. To allow this one place, write @:rubyAllowUntyped("reason") before it.
+controllers/SessionsController.hx:12: characters 7-12 : [RHX2048] guest has the type Dynamic. Use a precise type: a typedef, an enum, a type parameter, or a typed extern. To allow this one place, write @:rubyAllowUntyped("reason") before it.
 ```
 
 The todoapp compiles with the define, for the server, for the browser client and

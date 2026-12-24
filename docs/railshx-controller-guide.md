@@ -35,45 +35,30 @@ package controllers;
 
 import models.Todo;
 import rails.action_controller.Status;
-import rails.action_view.Template;
-import rails.macros.ParamsMacro;
-import rails.macros.ViewMacro;
+import rails.macros.ControllerDsl.*;
 import routes.Routes;
 import views.TodoIndexView;
-import views.TodoIndexLocals;
 
 @:railsController
 class TodosController extends rails.action_controller.Base {
-	static final lifecycle = [];
-
 	public function index() {
 		var todos = Todo.incomplete()
 			.includes(Todo.a.user)
 			.order(Todo.f.title.asc())
 			.limit(10)
 			.toArray();
-
-		var locals:TodoIndexLocals = {
-			todos: todos,
-			todoCount: todos.length,
-			typedColumnCount: Todo.typedColumnCount(),
-			sampleUser: null
-		};
-
-		ViewMacro.renderTemplate(this, Template.of(TodoIndexView), locals);
+		renderView(TodoIndexView, {todos: todos, todoCount: todos.length});
 	}
 
 	public function create() {
-		var attrs = ParamsMacro.requirePermit(
-			this.params(),
-			Todo.railsParamKey,
-			[Todo.f.title, Todo.f.notes, Todo.f.userId],
-			{metadata: ["source"], tags: []}
-		);
-
-		Todo.create(attrs);
+		Todo.create(permit(Todo, [title, notes]));
 		flash.notice("Todo queued");
-		redirectToOptions({action: "index", status: Status.seeOther});
+		redirectToLocation(Routes.todosPath(), {status: Status.seeOther});
+	}
+
+	public function show() {
+		var todo = Todo.find(params().route("id"));
+		render({plain: todo.title});
 	}
 }
 ```
@@ -84,18 +69,42 @@ Generated Ruby is Rails-shaped:
 class TodosController < ApplicationController
   def index()
     todos = Todo.incomplete().includes(:user).order(title: :asc).limit(10).to_a()
-    locals = {todos: todos, todo_count: todos.length, typed_column_count: 5, sample_user: nil}
-    self.render(template: "controllers/todos/index", locals: locals)
+    self.render(template: "controllers/todos/index", locals: {todos: todos, todo_count: todos.length})
   end
-
   def create()
-    attrs = self.params().require("todo").permit([:title, :notes, :user_id, {metadata: [:source]}, {tags: []}])
-    Todo.create(attrs)
+    Todo.create(self.params().require("todo").permit([:title, :notes]))
     self.flash()[:notice] = "Todo queued"
-    self.redirect_to(action: "index", status: :see_other)
+    self.redirect_to(self.todos_path(), status: :see_other)
+  end
+  def show()
+    todo = Todo.find(self.params()[:id])
+    self.render(plain: todo.title)
   end
 end
 ```
+
+### Route Params
+
+`params().route("id")` reads a segment of the route. Its type is `PathParam`:
+the text of the URL, which is never null. `find` takes it for an integer key
+and for a `String` key such as a UUID.
+
+- Rails converts the text, as in `Todo.find(params[:id])`. When the text names
+  no record, for example `/todos/abc`, Rails answers 404. You write no
+  conversion and no fallback.
+- When a `@:railsRoutes` class routes to the action, the compiler checks the
+  name. In an action below `/projects/:project_id/todos/:id`, the names are
+  `"project_id"` and `"id"`.
+
+<!-- error: route-param-typo -->
+```text
+[RHX2063] TodosController.complete: the route /todos/:id/complete has no segment "idd". Did you mean "id"? For a query parameter, use params().get("idd").
+```
+
+- An optional segment, such as `:year` in `reports(/:year)`, can be absent.
+  Read it with `params().get("year")`, which is a `Null<String>`.
+- In an app with a Rails-owned `config/routes.rb`, the compiler does not know
+  the segments and does not check the name.
 
 ### The `new` Action
 
@@ -107,7 +116,7 @@ reaches a `newAction` method without the metadata:
 ```haxe
 @:native("new")
 public function newAction():Void {
-	ViewMacro.renderTemplate(this, Template.of(InvoiceNewView), {
+	renderView(InvoiceNewView, {
 		formInvoice: Invoice.build({})
 	});
 }
@@ -274,7 +283,22 @@ namespace from these names only when the module calls `isolate_namespace`
 
 ## Strong Params
 
-Prefer model-owned field refs:
+`permit` of `rails.macros.ControllerDsl` names the model and its attributes:
+
+```haxe
+var todo = Todo.build(permit(Todo, [title, notes]));
+```
+
+```ruby
+todo = Todo.new(self.params().require("todo").permit([:title, :notes]))
+```
+
+Each name must be a `@:railsColumn` or a `@:railsExternalAttribute` of the
+model. Rails drops a misspelled name and gives no error. Haxe stops the compile at the
+name and proposes the correct one.
+
+`ParamsMacro.requirePermit` does the same with field refs. Use it for nested
+params, or outside a controller:
 
 ```haxe
 ParamsMacro.requirePermit(
@@ -334,12 +358,8 @@ the permitted field belongs to a different model than the typed params root.
 
 ## Lifecycle
 
-Every `@:railsController` class must declare a static `lifecycle` field. Use an
-empty declaration list when the controller has no filters or rescues:
-
-```haxe
-static final lifecycle = [];
-```
+A controller declares its filters and rescues in a static `lifecycle` field. A
+controller without filters needs no such field.
 
 Lifecycle declarations are contextual to `@:railsController`. Haxe does not
 allow arbitrary function calls directly in a class body, so RailsHx uses the
@@ -661,18 +681,20 @@ Rails response branch.
 
 ## Rendering Typed Templates
 
-Controllers render RailsHx-owned templates through `Template<TLocals>`:
+`renderView` of `rails.macros.ControllerDsl` renders a view class:
 
 ```haxe
-var locals:TodoIndexLocals = {
-	todos: todos,
-	todoCount: todos.length,
-	typedColumnCount: Todo.typedColumnCount(),
-	sampleUser: User.first()
-};
+renderView(TodoIndexView, {todos: todos, todoCount: todos.length});
 
-ViewMacro.renderTemplate(this, Template.of(TodoIndexView), locals);
+// With a status, for a form with errors. `layout` is a view class or `false`.
+renderView(TodoIndexView, {todos: todos, todoCount: todos.length}, {
+	status: Status.unprocessableEntity,
+	layout: AdminLayoutView
+});
 ```
+
+`ViewMacro.renderTemplate(controller, Template.of(TodoIndexView), locals)` has
+the same checks. Use it when the controller is not `this`.
 
 Haxe checks the locals object before Rails runs. Generated Ruby is ordinary
 Action View rendering:
@@ -680,9 +702,7 @@ Action View rendering:
 ```ruby
 self.render(template: "controllers/todos/index", locals: {
   todos: todos,
-  todo_count: todos.length,
-  typed_column_count: 5,
-  sample_user: User.first()
+  todo_count: todos.length
 })
 ```
 

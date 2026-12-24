@@ -156,8 +156,37 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     patch "/todos/#{other_todo.id}/complete"
 
     assert_response :not_found
-    assert_equal "Todo not found", @response.body
     assert_not Todo.find(other_todo.id).is_completed
+  end
+
+  test "an id that is not a number is a normal Rails 404" do
+    user = create_user!(name: "owner", email: "owner-bad-id@example.test", role: "admin")
+    sign_in user
+    get "/todos"
+
+    patch "/todos/abc/complete"
+    assert_response :not_found
+
+    patch "/users/abc", params: { user: { name: "Nobody" } }
+    assert_response :not_found
+
+    delete "/users/0"
+    assert_response :not_found
+  end
+
+  test "the users page lists the users with the most open work first" do
+    admin = create_user!(name: "Busy Admin", email: "busy-admin@example.test", role: "admin")
+    member = create_user!(name: "Calm Member", email: "calm-member@example.test", role: "member")
+    sign_in admin
+
+    get "/users"
+    assert_select "section[aria-label='Open work']", count: 0
+
+    2.times { |index| Todo.create!(title: "busy #{index}", user: admin) }
+    Todo.create!(title: "calm", user: member)
+    Todo.create!(title: "done", user: member, is_completed: true)
+    get "/users"
+    assert_equal ["Busy Admin: 2 open", "Calm Member: 1 open"], css_select(".open-work-list li").map(&:text)
   end
 
   test "optional and glob route actions expose typed route params" do
@@ -257,6 +286,17 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     message = ChatMessage.order(:id).last
     assert_equal "from typed room", message.body
     assert_equal user, message.user
+  end
+
+  test "a chat message without text is not stored" do
+    user = create_user!(name: "quiet owner", email: "room-blank@example.test", role: "member")
+    sign_in user
+
+    assert_no_difference "ChatMessage.count" do
+      post "/chat_messages", params: { chat_message: { body: "  " } }, headers: { "Accept" => "text/vnd.turbo-stream.html" }
+    end
+
+    assert_response :unprocessable_entity
   end
 
   test "chat message create broadcasts through Turbo Streams for turbo clients" do

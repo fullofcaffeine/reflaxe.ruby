@@ -3,6 +3,7 @@
 const { existsSync, readdirSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { todoappSourcesArgs } = require("../rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 const outputRoot = join(root, "test", ".generated", "examples_compile");
@@ -193,7 +194,7 @@ function compileExample(example, reflaxeSrc) {
   for (const includedPackage of included?.packages ?? []) {
     args.push("--macro", `include("${includedPackage}")`);
   }
-  args.push("-main", "Main");
+  args.push(...(example === "todoapp_rails" ? todoappSourcesArgs(join(exampleDir, "src")) : ["-main", "Main"]));
 
   const result = spawnSync("haxe", args, {
     cwd: root,

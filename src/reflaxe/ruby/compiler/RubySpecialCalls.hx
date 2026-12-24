@@ -460,13 +460,17 @@ class RubySpecialCalls {
 			call(fields(STRING_METHODS), compileStringCall),
 			call(fields(ARRAY_METHODS), compileArrayCall),
 			call(fields(["notice", "alert", "noticeNow", "alertNow", "get", "set", "delete"]), m.actionControllerStore),
-			call([Field("get")], m.actionControllerParams),
+			call(fields(["get", "route"]), m.actionControllerParams),
 			call([StaticOwner("rails.action_controller.ParamsRuntime")], m.actionControllerParamsRuntime),
 			call([Field("head")], m.actionControllerResponse),
 			call(fields(ACTIVE_STORAGE_ATTACHMENT_METHODS), m.activeStorage),
 			call([Unindexed], m.actionCable),
 			call(fields(["param", "add", "addUnchecked"]), m.actionMailer),
 			staticCall([StaticOwner("String")], compileStringStaticCall),
+			// The length of a Ruby String is its number of characters, so the loop of the std is not necessary.
+			staticCall([StaticOwner("_UnicodeString.UnicodeString_Impl_")],
+				(info, params) -> info.name == "get_length"
+					&& params.length == 1 ? RubyCall(host.compileParam(params, 0), "length", []) : null),
 			staticCall([
 				StaticOwner("rails.test.Assert"),
 				StaticOwner("rails.test.ActionCableAssert"),
