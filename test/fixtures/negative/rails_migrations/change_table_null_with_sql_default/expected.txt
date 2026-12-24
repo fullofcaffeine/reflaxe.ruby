@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 85-108 : [RHX2042] @:railsMigration ChangeTable changeNulls defaultValue cannot be SqlDefault: Rails writes this value to the rows that have none, and raises TypeError for it on SQLite and MySQL. Fill the rows with DataMigration(up, down) first, then change the column without a default value.

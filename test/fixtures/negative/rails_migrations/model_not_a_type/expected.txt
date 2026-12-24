@@ -1,0 +1,2 @@
+compile fails
+migrations/BadNonModelMigration.hx:8: characters 11-18 : @:railsMigration model "Plain" is not a Haxe type. Write the full path of the model class, for example "models.Todo".

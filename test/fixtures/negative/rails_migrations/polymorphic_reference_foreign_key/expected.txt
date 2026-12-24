@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 96-133 : @:railsMigration Reference cannot combine polymorphic: true with foreign-key options.

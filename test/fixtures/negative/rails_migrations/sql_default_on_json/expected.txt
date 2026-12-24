@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 48-71 : [RHX2042] @:railsMigration ChangeDefault of the json column visits.data gives SqlDefault, which is a date or a time stamp and not a json. Write a value of the column type, or use ExecuteSql(up, down) for another SQL expression. WrongDefault gives the column this type.

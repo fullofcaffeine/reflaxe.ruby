@@ -1,0 +1,16 @@
+compile fails
+ForeignKeyMissing.hx:5: characters 2-13 : @:belongsTo field user requires a @:railsColumn foreign key named userId. Declare `@:railsColumn public var userId:Int;` on this model, or set foreignKey to an existing column field.
+ForeignKeyOfOtherType.hx:5: characters 16-41 : @:belongsTo foreign key userId must be Int for the current RailsHx association validator. Declare it as `public var userId:Int;` (or Null<Int> for an optional association). If the target model has a key of another type, name that key, for example primaryKey: "id".
+TargetNotAModel.hx:4: characters 14-87 : @:belongsTo target TargetNotAModelPlainOwner must be a @:railsModel class. Add @:railsModel("table_name") to it, or declare an extern @:railsModel contract for a Rails-owned model.
+UnknownAssociationOption.hx:6: characters 22-26 : @:association unknown option magic. Supported options: dependent, optional, foreignKey, inverseOf, className, through, source, counterCache, touch, primaryKey, polymorphic, as.
+MisspelledAssociationOption.hx:7: characters 23-29 : @:association unknown option inversOf. Did you mean "inverseOf"? Supported options: dependent, optional, foreignKey, inverseOf, className, through, source, counterCache, touch, primaryKey, polymorphic, as.
+UnknownDependent.hx:5: characters 24-33 : @:association option dependent has unsupported value explode. Supported values: destroy, deleteAll, nullify, restrictWithError, restrictWithException.
+MisspelledDependent.hx:8: characters 24-33 : @:association option dependent has unsupported value destory. Did you mean "destroy"? Supported values: destroy, deleteAll, nullify, restrictWithError, restrictWithException.
+NamedForeignKeyMissing.hx:6: characters 27-36 : @:belongsTo field user requires a @:railsColumn foreign key named ownerId. Declare `@:railsColumn public var ownerId:Int;` on this model, or set foreignKey to an existing column field.
+MisspelledForeignKey.hx:7: characters 27-34 : @:belongsTo field user requires a @:railsColumn foreign key named usrId. Did you mean "userId"? Declare `@:railsColumn public var usrId:Int;` on this model, or set foreignKey to an existing column field.
+DerivedForeignKeyMissing.hx:7: characters 2-13 : @:belongsTo field owner requires a @:railsColumn foreign key named ownerId. Declare `@:railsColumn public var ownerId:Int;` on this model, or set foreignKey to an existing column field.
+UnknownThrough.hx:5: characters 22-31 : @:association through option on todoOwners must reference a model association named missing. Declare that @:hasMany or @:hasOne association on this model first.
+MisspelledThrough.hx:9: characters 22-29 : @:association through option on owners must reference a model association named todoz. Did you mean "todos"? Declare that @:hasMany or @:hasOne association on this model first.
+ThroughOnBelongsTo.hx:6: characters 24-31 : @:association option through is not valid for @:belongsTo. Rails supports through only on has_many and has_one.
+SourceNotAString.hx:7: characters 39-43 : @:association option source must be a String literal.
+ClassNameNotAConstant.hx:7: characters 26-42 : @:association option className must be a Ruby constant path such as "User" or "Billing::Invoice", but is "not a constant".

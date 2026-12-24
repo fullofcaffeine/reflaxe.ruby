@@ -913,7 +913,7 @@ npm run test:controller-generator
 npm run test:scaffold-cli
 npm run test:rails-adopt-generator
 npm run test:yard-adopt-generator
-npm run test:todoapp-rails
+npm run test:negative
 npm run test:todoapp-playwright
 ```
 

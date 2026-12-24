@@ -112,6 +112,14 @@ test:snapshots` fails when a case directory contains a file that the case in
 case nor an entry in `externalSnapshotOwners`. An unlisted file is never
 compared, so it stays in the tree after the compiler stops writing it.
 
+A program that must not compile is a directory in
+[`test/fixtures/negative`](../test/fixtures/negative/README.md) with real Haxe
+files and the expected diagnostics. `npm run test:negative` finds the cases, so a
+new case needs no script. Run one case with
+`npm run test:negative -- <area>/<case>`. An example can also keep a mistake in its
+own `negative/` directory, next to the claim in its README
+(`scripts/ci/lib/negative-fixtures.js`).
+
 For a new capability, prove one narrow real tracer bullet before multiplying
 fixtures. The usual compiler path is authored Haxe -> custom backend -> Ruby
 syntax/build check -> real MRI observation; add package, Rails, or browser
@@ -218,17 +226,21 @@ sixth of the suite time.
 
 | Shard | Ruby branches | Lanes | Hosted estimate |
 | --- | --- | --- | --- |
-| `compile-contracts` | 3.4 (one primary branch) | Haxe compiles and diagnostics, interpreter tests, snapshots, static checks | 3 to 4.5 minutes |
+| `compile-contracts` | 3.4 (one primary branch) | Haxe compiles and diagnostics, interpreter tests, snapshots, negative cases, static checks | 7.5 to 8.5 minutes |
 | `ruby-compiler` | 3.3, 3.4, 4.0 | Ruby-sensitive compiler, runtime, std facade, Rails lowering, generator, migration, and package lanes | 7 to 11 minutes |
-| `ruby-rails` | 3.3, 3.4, 4.0 | Ruby-sensitive ActiveRecord, ActionController, ActionMailer, ActiveJob, ActiveStorage, todoapp, Rails integration and interop, and routes lanes | 7 to 10.5 minutes |
+| `ruby-rails` | 3.3, 3.4, 4.0 | Ruby-sensitive ActiveRecord, ActionController, ActionMailer, ActiveJob, ActiveStorage, todoapp, Rails integration and interop, and routes lanes | 5.5 to 8 minutes |
 
 The estimates are the per-lane times of main run
 [`50960609222`](https://github.com/fullofcaffeine/reflaxe.ruby/actions/runs/50960609222),
 summed per shard, plus about 35 seconds of setup per job. In that run one
 runner needed 15.4 to 23.4 minutes for the whole chain. The estimates are not a
-service objective. They do not include `test:docs-diagnostics`, which is newer
-and adds one to two and a half minutes to `compile-contracts`. The 7 legs replace 3 legs of the whole chain and use
-slightly less runner time in total.
+service objective. The values for `compile-contracts` and `ruby-rails` are newer.
+They start from main run
+[`51361825251`](https://github.com/fullofcaffeine/reflaxe.ruby/actions/runs/51361825251)
+and are changed by calculation, not measured, for the negative compiles that moved
+from `ruby-rails` (four to six minutes on each Ruby branch) to `test:negative` in
+`compile-contracts` (about one minute). The 7 legs replace 3 legs of the whole
+chain and use slightly less runner time in total.
 
 The release job needs `test` as one dependency. GitHub reports one result for a
 matrix job, and that result is `success` only when every leg succeeded: in run

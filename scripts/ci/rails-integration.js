@@ -28,8 +28,8 @@ const trackedSchema = captureTrackedSchema(appDir);
 
 // This lane proves that Rails consumes the generated todoapp. `todoapp.js compile` is its only input:
 // it compiles the Haxe server and client sources and materializes build/rails from scratch.
-// The todoapp compile contract and its negative-compile battery are a separate gate
-// (`npm run test:todoapp-rails`, mandatory in `npm test`) and must not be repeated here.
+// The generated text and the code that must not compile have their own gates
+// (`npm run test:snapshots` and `npm run test:negative`) and must not be repeated here.
 stage("materialization", () => run(process.execPath, [join(root, "scripts", "rails", "todoapp.js"), "compile"]));
 stage("ruby syntax", () => syntaxCheck([
   "app/models/application_record.rb",
@@ -86,10 +86,8 @@ if (railsProbe.status !== 0) {
   }
 }
 
-// The exact-removal runtime contract loads migrations that the todoapp smoke compiles into
-// tmp/smoke/migration_exact_removal_out. Build only those fixtures here (three compiles), so this
-// lane does not depend on test:todoapp-rails having run earlier in the same job.
-stage("migration rollback fixtures", () => run(process.execPath, [join(root, "scripts", "ci", "todoapp-rails-smoke.js"), "--migration-rollback-safety-only"]));
+// This runs two migrations of the snapshot rails_migration_operations. test:snapshots proves that
+// the compiler still writes them.
 stage("exact migration rollback contract", () => run("bundle", ["exec", "ruby", join(root, "scripts", "ci", "migration-exact-removal-runtime.rb")], {
   cwd: appDir,
   env: { ...process.env, RAILS_ENV: "test" },
@@ -104,7 +102,7 @@ stage("exact migration rollback contract", () => run("bundle", ["exec", "ruby", 
 // start from an empty schema.
 // This gate found a real data loss: with an ON DELETE CASCADE foreign key from todos to users, the
 // SQLite table rebuild behind `change_column_null :users, ...` deleted every todo. The compiler now
-// reports that shape as warning RHX2014 (scripts/ci/todoapp-rails-smoke.js owns its negative test).
+// reports that shape as warning RHX2014 (test/fixtures/negative/rails_migrations/sqlite_cascade_rebuild).
 stage("migration reset", () => run("bundle", ["exec", "rails", "db:migrate"], {
   cwd: appDir,
   env: { ...process.env, RAILS_ENV: "test", VERSION: "0" },

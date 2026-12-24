@@ -1,0 +1,2 @@
+compile fails
+Main.hx:15: characters 1-45 : @:railsMigration emits duplicate migration file db/migrate/20260101000002_bad_duplicate_file.rb; first emitted by BadDuplicateFileA.

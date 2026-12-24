@@ -1,0 +1,16 @@
+{
+	"filesGenerated": [
+		"app/models/user.rb",
+		"app/models/todo.rb",
+		"app/models/audit_log.rb",
+		"app/lib/railshx/generated/main.rb",
+		"run.rb",
+		"config/initializers/hxruby_active_record_maps.rb",
+		"app/lib/railshx/runtime/hxruby/maps.rb",
+		"app/lib/railshx/runtime/hxruby/core.rb",
+		".railshx/manifest.json"
+	],
+	"id": 1,
+	"wasCached": false,
+	"version": 1
+}

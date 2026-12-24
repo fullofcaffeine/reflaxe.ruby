@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: lines 7-9 : [RHX2023] @:railsScope cannot define a scope named `superclass`: Active Record's `scope` raises ArgumentError when the model class loads, because Active Record reserves these class method names: private, public, protected, allocate, new, name, superclass. Rename the method, or give the scope another name with @:railsScope("...").

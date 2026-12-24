@@ -1,0 +1,16 @@
+compile fails
+models/Reply.hx:6: characters 60-65 : Type not found : Entri
+Main.hx:11: characters 20-47 : Could not find a suitable overload, reasons follow
+Main.hx:11: characters 20-47 : Overload resolution failed for (attrs : { ?title : Null<String>, ?id : Null<Int> }) -> rails.active_record.Relation<models.Entry, { ?title : Null<String>, ?id : Null<Int> }>
+Main.hx:11: characters 33-40 : { inPluck : String } has extra field inPluck
+Main.hx:11: characters 33-40 : ... For function argument 'attrs'
+Main.hx:11: characters 20-47 : Overload resolution failed for (predicate : rails.active_record.Predicate<models.Entry>) -> rails.active_record.Relation<models.Entry, { ?title : Null<String>, ?id : Null<Int> }>
+Main.hx:11: characters 32-46 : { inPluck : String } should be rails.active_record.Predicate<models.Entry>
+Main.hx:11: characters 32-46 : ... For function argument 'predicate'
+Main.hx:11: characters 20-47 : End of overload failure reasons
+Main.hx:12: characters 43-53 : { title : rails.active_record.Field<models.Entry, String>, id : rails.active_record.Field<models.Entry, Int> } has no field pluckField
+Main.hx:13: characters 35-45 : { title : rails.active_record.Field<models.Entry, String>, id : rails.active_record.Field<models.Entry, Int> } has no field groupField
+Main.hx:14: characters 74-88 : { title : rails.active_record.Field<models.Entry, String>, id : rails.active_record.Field<models.Entry, Int> } has no field aggregateField
+Main.hx:15: characters 30-40 : { title : rails.active_record.Field<models.Entry, String>, id : rails.active_record.Field<models.Entry, Int> } has no field countField
+Main.hx:16: characters 67-78 : { title : rails.active_record.Field<models.Entry, String>, id : rails.active_record.Field<models.Entry, Int> } has no field havingField
+Main.hx:17: characters 35-42 : Projection.pluck specs must use generated RailsHx model field refs such as Todo.f.title.

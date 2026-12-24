@@ -150,7 +150,7 @@ end
 
 namespace :test do
   namespace :todoapp do
-    desc "Run the fast RailsHx todoapp compiler/static smoke"
+    desc "Check the todoapp client build, hooks, and sources"
     task :static do
       npm_run("test:todoapp-rails")
     end

@@ -581,7 +581,7 @@ for a full page, typed partials, forms, routes, Turbo, and production workflow.
 
 ```bash
 npm run test:components
-npm run test:todoapp-rails
+npm run test:negative -- rails_views   # mistakes and their messages
 npm run test:rails-literal-escaping   # sink rules and the form-scope rule
 rake test:rails:runtime
 rake todoapp:playwright

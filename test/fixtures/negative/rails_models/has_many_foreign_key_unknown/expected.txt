@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 25-34 : @:hasMany option foreignKey on BadTodo.todos names "ownerId", but Todo has no @:railsColumn field with that name. The foreign key of a has-many or has-one association is a column of the target model Todo.

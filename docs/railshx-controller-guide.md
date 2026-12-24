@@ -712,7 +712,7 @@ Use the todoapp as the executable controller reference:
 
 ```bash
 npm run test:action-controller-params
-npm run test:todoapp-rails
+npm run test:negative -- rails_params
 npm run test:rails-integration
 npm run test:rails-runtime
 ```
