@@ -109,7 +109,6 @@ typedef RubySpecialCallMatchers = {
 	var actionMailer:RubyCallMatcher;
 	var railsTestAssertion:RubyStaticCallMatcher;
 	var railsTestRequest:RubyStaticCallMatcher;
-	var railsTestRequestParams:RubyStaticCallMatcher;
 	var railsTestDeclarationOutsideTests:(name:String, pos:Position) -> RubyExpr;
 	var actionCableStatic:RubyStaticCallMatcher;
 	var turboStreams:RubyStaticCallMatcher;
@@ -474,11 +473,11 @@ class RubySpecialCalls {
 			staticCall([
 				StaticOwner("rails.test.Assert"),
 				StaticOwner("rails.test.ActionCableAssert"),
-				StaticOwner("rails.test.ActiveJobAssert")
-			],
-				m.railsTestAssertion),
-			staticCall([StaticOwner("rails.test.Request")], m.railsTestRequest),
-			staticCall([StaticOwner("rails.test.RequestParams")], m.railsTestRequestParams),
+				StaticOwner("rails.test.ActiveJobAssert"),
+				StaticOwner("rails.test.ActionMailerAssert"),
+				StaticOwner("rails.test.Fixtures")
+			], m.railsTestAssertion),
+			staticCall([StaticOwner("rails.test.Request"), StaticOwner("rails.test.RequestParams")], m.railsTestRequest),
 			{
 				keys: [StaticOwner("rails.test.Dsl")],
 				lower: site -> switch (site.info.name) {

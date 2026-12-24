@@ -339,8 +339,14 @@ RailsHx
 trimmed):
 
 ```haxe
-test("signed-in users can view their board", () -> {
+static var user:User;
+
+setup(() -> {
+	user = User.create({name: "Haxe Request User", role: Member});
 	IntegrationHelpers.signIn(UserAuth.scope, user);
+});
+
+test("signed-in users can view their board", () -> {
 	assertNoDifference(() -> Todo.count(), () -> {
 		get(Routes.todosPath());
 		assertResponse(Status.ok);
@@ -353,8 +359,11 @@ Emitted Minitest (trimmed):
 ```ruby
 class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
+  setup do
+    @user = User.create(name: "Haxe Request User", role: "member")
+    sign_in(@user, scope: :user)
+  end
   test "signed-in users can view their board" do
-    sign_in(user, scope: :user)
     assert_no_difference(-> { Todo.count() }) do
       get(self.todos_path())
       assert_response(:ok)
@@ -407,7 +416,7 @@ haxe -D ruby_output=out/probe -D reflaxe_runtime -D reflaxe_ruby_rails \
 | Index on a missing column | `db:migrate` fails | `@:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.`<!-- error: index-column-missing --> | Edit in `UpdateTodos`. Gate: `test:negative` |
 | Foreign key to a table created later | `db:migrate` fails on a database that enforces the key | `@:railsMigration foreign key target table "users" is created by migrations.BadCreateUsersLater at 20260101000008, after migrations.BadCreateTodosFirst at 20260101000007. Move the foreign key to a later migration or adjust timestamps.`<!-- error: foreign-key-order --> | Fixture: `test/fixtures/negative/rails_migrations/foreign_key_before_table`. Gate: `test:negative` |
 | Wrong job argument type | No check; the job fails or misbehaves in the worker | `String should be Int`<!-- error: job-argument-type --> … `For function argument 'userId'` | Gate: `test:active-job` (same shape) |
-| Unknown field in request-test params | The test posts a key that the app ignores | `RequestParams.model field "missing" is not a @:railsColumn field on Todo.`<!-- error: request-params-field --> | Edit in `TodosHaxeRequestTest`. Gate: `test:negative` |
+| Unknown field in request-test params | The test posts a key that the app ignores | `params field "titel" is not a column or an external attribute of Todo.`<!-- error: request-params-field --> | Edit in `TodosHaxeRequestTest`. Gate: `test:negative` |
 | Turbo Stream target id not in the view | The browser ignores the stream action | `@:railsDomTargets could not find static id="missing-room-rows" in this HHX view.`<!-- error: stream-target-not-in-view --> | Fixture: `test/hotwire_contract/invalid/hhx_missing`. Gate: `test:hotwire-contract` |
 | Reference to a missing Rails-owned ERB file | `ActionView::MissingTemplate` at render time | `StreamTarget.existing could not find Rails ERB template "rooms/missing" under app/views or rails/app/views.`<!-- error: stream-erb-missing --> | Fixture: `test/hotwire_contract/invalid/erb_missing`. Gate: `test:hotwire-contract` |
 | `switch` that omits an enum case | `case/in` raises `NoMatchingPatternError` at run time | `Unmatched patterns: Refunded`<!-- error: order-state-missing --> | A three-case Haxe enum with a two-case `switch` (plain Haxe typing) |

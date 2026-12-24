@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 14-51 : [RHX2031] rescueFrom(DeserializationError) cannot run a method of the mailer: Rails raises this error before it creates the mailer, and then raises NameError for the method. Send the mail from a job with `discardOn(DeserializationError)`.

@@ -8,7 +8,6 @@ import rails.action_controller.Status;
 import rails.test.Assert.*;
 import rails.test.Dsl.*;
 import rails.test.Request.*;
-import rails.test.RequestParams;
 import rails.test.RequestTestCase;
 import routes.Routes;
 
@@ -51,8 +50,8 @@ class UsersHaxeRequestTest extends RequestTestCase {
 				includes(responseBody(), text);
 			}
 			// Rails filled the inputs from the bound record.
-			includes(responseBody(), 'value="users-page-member@example.test"');
-			includes(responseBody(), '<option selected="selected" value="maintainer">Maintainer</option>');
+			assertSelect("input[value='users-page-member@example.test']");
+			assertSelect("option[selected][value=maintainer]", {text: "Maintainer"});
 		});
 
 		test("an admin creates a user", () -> {
@@ -60,10 +59,10 @@ class UsersHaxeRequestTest extends RequestTestCase {
 
 			assertDifference(() -> User.count(), 1, () -> {
 				post(Routes.usersPath(), {
-					params: RequestParams.model(User.railsParamKey, {
+					params: params(User, {
 						name: "New Admin",
 						email: "users-create-new@example.test",
-						role: Role.Admin,
+						role: Admin,
 						password: "password123",
 						passwordConfirmation: "password123"
 					})
@@ -72,7 +71,7 @@ class UsersHaxeRequestTest extends RequestTestCase {
 
 			assertRedirectedTo(Routes.usersPath());
 			equal([Role.Admin], User.where({email: "users-create-new@example.test"}).pluck(User.f.role));
-			get(Routes.usersPath());
+			followRedirect();
 			includes(responseBody(), "User saved");
 		});
 
@@ -81,10 +80,10 @@ class UsersHaxeRequestTest extends RequestTestCase {
 
 			assertNoDifference(() -> User.count(), () -> {
 				post(Routes.usersPath(), {
-					params: RequestParams.model(User.railsParamKey, {
+					params: params(User, {
 						name: "Second Admin",
 						email: "users-invalid-admin@example.test",
-						role: Role.Guest,
+						role: Guest,
 						password: "password123",
 						passwordConfirmation: "different-password"
 					})
@@ -96,8 +95,8 @@ class UsersHaxeRequestTest extends RequestTestCase {
 			includes(responseBody(), "Review user details");
 			includes(responseBody(), "Email has already been taken");
 			includes(responseBody(), "Password confirmation doesn&#39;t match Password");
-			includes(responseBody(), 'value="Second Admin"');
-			includes(responseBody(), '<option selected="selected" value="guest">Guest</option>');
+			assertSelect("input[value='Second Admin']");
+			assertSelect("option[selected][value=guest]", {text: "Guest"});
 		});
 
 		test("an admin updates a user", () -> {
@@ -105,7 +104,7 @@ class UsersHaxeRequestTest extends RequestTestCase {
 			var member = createUser("Haxe Member", "users-update-member@example.test", Member);
 
 			patch(Routes.userPath(member.id), {
-				params: RequestParams.model(User.railsParamKey, {name: "Renamed Member", email: "users-update-renamed@example.test", role: Role.Maintainer})
+				params: params(User, {name: "Renamed Member", email: "users-update-renamed@example.test", role: Maintainer})
 			});
 
 			assertRedirectedTo(Routes.usersPath());
@@ -113,7 +112,7 @@ class UsersHaxeRequestTest extends RequestTestCase {
 			equal("Renamed Member", updated.name);
 			equal("users-update-renamed@example.test", updated.email);
 			equal(Role.Maintainer, updated.role);
-			get(Routes.usersPath());
+			followRedirect();
 			includes(responseBody(), "User updated");
 		});
 
@@ -122,7 +121,7 @@ class UsersHaxeRequestTest extends RequestTestCase {
 			var member = createUser("Haxe Member", "users-reject-member@example.test", Member);
 
 			patch(Routes.userPath(member.id), {
-				params: RequestParams.model(User.railsParamKey, {name: "Rejected Name", email: "users-reject-admin@example.test", role: Role.Member})
+				params: params(User, {name: "Rejected Name", email: "users-reject-admin@example.test", role: Member})
 			});
 
 			assertResponse(Status.unprocessableEntity);
@@ -138,11 +137,11 @@ class UsersHaxeRequestTest extends RequestTestCase {
 
 			assertDifference(() -> User.count(), -1, () -> delete(Routes.userPath(member.id)));
 			assertRedirectedTo(Routes.usersPath());
-			get(Routes.usersPath());
+			followRedirect();
 			includes(responseBody(), "User removed");
 
 			assertNoDifference(() -> User.count(), () -> delete(Routes.userPath(admin.id)));
-			get(Routes.usersPath());
+			followRedirect();
 			includes(responseBody(), "Admins cannot delete their own active session");
 		});
 
@@ -152,7 +151,7 @@ class UsersHaxeRequestTest extends RequestTestCase {
 
 			get(Routes.usersPath());
 			assertRedirectedTo(Routes.todosPath());
-			patch(Routes.userPath(member.id), {params: RequestParams.model(User.railsParamKey, {role: Role.Admin})});
+			patch(Routes.userPath(member.id), {params: params(User, {role: Admin})});
 			assertRedirectedTo(Routes.todosPath());
 			equal(Role.Member, User.find(member.id).role);
 		});

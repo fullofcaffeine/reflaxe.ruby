@@ -16,6 +16,11 @@
       "file": "controllers/SnippetController.hx",
       "replace": "\t\tsnippet();\n"
     },
+    "request-test": {
+      "base": "examples/todoapp_rails/src",
+      "file": "test_haxe/controllers/TodosHaxeRequestTest.hx",
+      "replace": "\t\t\tget(Routes.completedTodosPath());\n"
+    },
     "query": {
       "base": "examples/active_record_model",
       "file": "Main.hx",
@@ -378,6 +383,25 @@
       "fix": "give the migration that creates `users` the earlier timestamp."
     },
     {
+      "id": "fixture-label",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "test_haxe/models/TodoHaxeTest.hx",
+          "replace": "equal([\"ship haxe tests\"], Todo.incomplete().pluck(Todo.f.title));",
+          "with": "equal(\"Ship\", rails.test.Fixtures.fixture(Todo, \"shpi\").title);"
+        }
+      ],
+      "files": {
+        "test/fixtures/todos.yml": [
+          "ship:",
+          "  title: Ship",
+          "write_docs:",
+          "  title: Write the docs"
+        ]
+      }
+    },
+    {
       "id": "request-params-field",
       "title": "A request test posts a field that the model does not have.",
       "base": "examples/todoapp_rails/src",
@@ -385,7 +409,7 @@
         {
           "file": "test_haxe/controllers/TodosHaxeRequestTest.hx",
           "replace": "title: \"from haxe request\",",
-          "with": "missing: \"from haxe request\","
+          "with": "titel: \"from haxe request\","
         }
       ]
     },

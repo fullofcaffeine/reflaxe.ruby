@@ -85,6 +85,13 @@ class UserCode {
 		return field.expr();
 	}
 
+	/** True when `expr` uses the identifier `name`. A macro asks this before it declares a variable around code of the user. **/
+	public static function mentions(expr:Expr, name:String):Bool {
+		var found = expr.expr.match(EConst(CIdent(_ == name => true)));
+		ExprTools.iter(expr, part -> found = found || mentions(part, name));
+		return found;
+	}
+
 	/**
 		Types the bodies that Haxe needs for the type of `expr`, as the ordinary
 		compile does: `Context.follow` resolves the type of a field without the

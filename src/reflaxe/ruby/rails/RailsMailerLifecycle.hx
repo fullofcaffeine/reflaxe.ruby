@@ -20,12 +20,12 @@ using reflaxe.helpers.ClassFieldHelper;
 	lines (haxe_ruby-5ef1.49).
 
 	The source is `static final lifecycle = { defaults({...}); beforeAction(...);
-	afterAction(...); aroundAction(...); }`. The `rails.macros.MailerDsl` macros
+	afterAction(...); aroundAction(...); beforeDeliver(...); rescueFrom(...); }`. The `rails.macros.MailerDsl` macros
 	check every reference and value against the mailer and rewrite the block
 	into `rails.action_mailer.LifecycleDecl` marker calls whose arguments are
 	literals. This module reads the markers back, in source order, into
-	`default`, `before_action`, `after_action`, and `around_action` lines, and
-	the root emits no Ruby for the field itself.
+	`default`, `before_action`, `before_deliver`, `rescue_from`, and the other
+	callback lines, and the root emits no Ruby for the field itself.
 
 	A method name becomes the Ruby name that the compiler gives the method
 	(`@:native`, else `RubyMemberNames`), so a callback such as
@@ -80,9 +80,17 @@ class RailsMailerLifecycle {
 						+ actionOptions(classType, "only", params[2])
 						+ actionOptions(classType, "except", params[3]));
 				case TCall(callee, params) if (isMarker(callee, "defaults") && params.length == 1):
-					lines.push("default " + [for (header in arrayValues(params[0])) headerOption(header, headers)].join(", "));
+					lines.push("default " + [
+						for (header in arrayValues(params[0]))
+							headerOption(classType, header, headers)
+					].join(", "));
+				case TCall(callee, params) if (isMarker(callee, "rescue") && params.length == 2):
+					lines.push("rescue_from "
+						+ exceptionConstant(params[0])
+						+ ", with: "
+						+ rubySymbolLiteral(rubyMethodName(classType, stringValue(params[1]))));
 				case _:
-					Context.error("Rails mailer lifecycle entries must be produced by rails.macros.MailerDsl declarations (defaults, beforeAction, afterAction, aroundAction).",
+					Context.error("Rails mailer lifecycle entries must be declarations of rails.macros.MailerDsl, such as defaults, beforeAction, beforeDeliver, or rescueFrom.",
 						entry.pos);
 			}
 		}
@@ -108,21 +116,16 @@ class RailsMailerLifecycle {
 	}
 
 	/** One `key: value` option of a `default` line; `seen` holds the headers set so far. **/
-	static function headerOption(header:TypedExpr, seen:Array<String>):String {
+	static function headerOption(classType:ClassType, header:TypedExpr, seen:Array<String>):String {
 		return switch (unwrapTypedExpr(header).expr) {
+			case TCall(callee, params) if (isMarker(callee, "computed") && params.length == 2):
+				// Rails runs the lambda on the mailer object, for each message.
+				headerName(header, params[0], seen)
+				+ ": -> { "
+				+ rubyMethodName(classType, stringValue(params[1]))
+				+ "() }";
 			case TCall(callee, params) if (isMarker(callee, "header") && params.length == 3):
-				var name = stringValue(params[0]);
-				if (!~/^[a-z][a-z0-9_]*$/.match(name)) {
-					Context.error("Rails mailer defaults header \"" + name + "\" is not a Rails header option name.", header.pos);
-				}
-				if (seen.indexOf(name) != -1) {
-					Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MAILER_DEFAULT_INVALID)
-						+ "defaults sets the header \""
-						+ name
-						+ "\" a second time. Rails would keep the later value: set each header in one place.",
-						header.pos);
-				}
-				seen.push(name);
+				var name = headerName(header, params[0], seen);
 				var values = [
 					for (value in arrayValues(params[1]))
 						RubyStringLiteral.quote(stringValue(value))
@@ -138,14 +141,42 @@ class RailsMailerLifecycle {
 		}
 	}
 
-	/** The Rails class macro of a callback marker; the name is emitted as code, so only the three kinds pass. **/
+	static function headerName(header:TypedExpr, value:TypedExpr, seen:Array<String>):String {
+		var name = stringValue(value);
+		if (!~/^[a-z][a-z0-9_]*$/.match(name)) {
+			Context.error("Rails mailer defaults header \"" + name + "\" is not a Rails header option name.", header.pos);
+		}
+		if (seen.indexOf(name) != -1) {
+			Context.error(RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MAILER_DEFAULT_INVALID)
+				+ "defaults sets the header \""
+				+ name
+				+ "\" a second time. Rails would keep the later value: set each header in one place.",
+				header.pos);
+		}
+		seen.push(name);
+		return name;
+	}
+
+	/** The constant is emitted as code, so only a constant path passes. **/
+	static function exceptionConstant(expr:TypedExpr):String {
+		var constant = stringValue(expr);
+		if (!~/^[A-Z][A-Za-z0-9_]*(::[A-Z][A-Za-z0-9_]*)*$/.match(constant)) {
+			Context.error("Rails mailer rescueFrom exception \"" + constant + "\" is not a Ruby constant path.", expr.pos);
+		}
+		return constant;
+	}
+
+	/** The Rails class macro of a callback marker; the name is emitted as code, so only the known kinds pass. **/
 	static function callbackKind(expr:TypedExpr):String {
 		var kind = stringValue(expr);
 		return switch (kind) {
-			case "before_action" | "after_action" | "around_action":
+			case "before_action" | "after_action" | "around_action" | "before_deliver" | "after_deliver" | "around_deliver":
 				kind;
 			case _:
-				Context.error("Unsupported Rails mailer lifecycle callback \"" + kind + "\". Use beforeAction, afterAction, or aroundAction.", expr.pos);
+				Context.error("Unsupported Rails mailer lifecycle callback \""
+					+ kind
+					+ "\". Use beforeAction, afterAction, aroundAction, beforeDeliver, afterDeliver, or aroundDeliver.",
+					expr.pos);
 				"before_action";
 		}
 	}

@@ -1,0 +1,3 @@
+compile fails
+Main.hx:11: characters 74-75 : Int should be Bool
+Main.hx:11: characters 74-75 : ... For function argument 'attrs'

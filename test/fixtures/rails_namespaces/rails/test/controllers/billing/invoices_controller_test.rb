@@ -8,8 +8,8 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
     get billing_invoices_path
 
     assert_response :success
-    assert_select "ul.invoices li.invoice", count: 2
-    assert_equal %w[A-1 B-2], css_select("li.invoice").map(&:text)
+    assert_select "ul.invoices li.invoice", count: 3
+    assert_equal %w[A-1 B-2 C-3], css_select("li.invoice").map(&:text)
     assert_select "a.new-invoice[href=?]", new_billing_invoice_path
   end
 
@@ -28,7 +28,7 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
   # method, and Rails' action list leaves it out. The `@:native("new")` method
   # is public and stays the `new` action.
   test "the private Haxe helper is not an action" do
-    assert_equal %w[create index new settle], Billing::InvoicesController.action_methods.to_a.sort
+    assert_equal %w[create index new replace_number settle], Billing::InvoicesController.action_methods.to_a.sort
     assert_includes Billing::InvoicesController.private_instance_methods(false), :param_id
   end
 
@@ -86,7 +86,7 @@ class Billing::InvoicesControllerTest < ActionDispatch::IntegrationTest
       post action, params: names.to_h { |name| [name, "F-1"] }
     end
     assert_redirected_to billing_invoices_path
-    assert_equal ["F-1"], Billing::Invoice.pluck(:number)
+    assert_equal %w[C-3 F-1], Billing::Invoice.order(:number).pluck(:number)
   end
 
   # The request that `rails generate scaffold billing/invoice` writes.

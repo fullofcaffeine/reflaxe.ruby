@@ -1027,11 +1027,11 @@ function expectRspecScaffoldRuns(railsAvailable) {
     writeRuntimeFile(appDir, spec, readFileSync(join(adapterExampleOutput, spec), "utf8"));
   }
   writeRailsHostFiles(appDir, { rspec: true });
-  // Rails-owned host routes for the example request spec: it expects "ok" in
-  // the body of "/" and a redirect from "/legacy" to "/". The example and the
+  // Rails-owned host routes for the example request spec: it expects a page
+  // with the heading "ok" at "/" and a redirect from "/legacy" to "/". The example and the
   // RSpec scaffold have no routes of their own.
   writeRuntimeFile(appDir, "config/routes.rb", `Rails.application.routes.draw do
-  root to: ->(_env) { [200, {"content-type" => "text/plain"}, ["ok"]] }
+  root to: ->(_env) { [200, {"content-type" => "text/html"}, ["<h1>ok</h1>"]] }
   get "/legacy", to: redirect("/")
 end
 `);

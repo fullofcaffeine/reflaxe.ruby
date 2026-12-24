@@ -5,11 +5,11 @@ class UserMailer < ActionMailer::Base
   default from: "railshx@example.test"
   def welcome()
     user = params[:user]
-    locals_name = user.name
-    locals_role_label = user.role_label()
     return self.mail(to: user.email, subject: "Welcome to RailsHx Todo") do |format|
-      format.html { self.render(template: "user_mailer/welcome", locals: {name: locals_name, role_label: locals_role_label}) }
-      format.text { self.render(template: "user_mailer/welcome", locals: {name: locals_name, role_label: locals_role_label}) }
+      view_locals_name = user.name
+      view_locals_role_label = user.role_label()
+      format.html { self.render(template: "user_mailer/welcome", locals: {name: view_locals_name, role_label: view_locals_role_label}) }
+      format.text { self.render(template: "user_mailer/welcome", locals: {name: view_locals_name, role_label: view_locals_role_label}) }
     end
   end
 end

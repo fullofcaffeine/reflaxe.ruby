@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 50-57 : [RHX2031] rescueFrom method NoteMailer.onStale takes rails.active_record.StaleObjectError, but Rails passes rails.active_record.RecordNotFound.

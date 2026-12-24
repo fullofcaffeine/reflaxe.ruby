@@ -57,7 +57,7 @@
     {
       "output": "app/mailers/user_mailer.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "018bbef9b93093f5144deca46c5d38667898ca71dfffb1edc311b98643f56f2e",
+      "sha256": "1dbd5809347c92e4f440c46abdb87ee57ddce5739d5ba97924a5154dea5d5f47",
       "kind": "ruby_source"
     },
     {
@@ -213,19 +213,19 @@
     {
       "output": "test/generated/controllers/todos_haxe_request_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "faa9cc245fc09b31a993d4a56ad7b854f9a7e664835405dff5be68fa1b346807",
+      "sha256": "32ee16d9b4841cb4ceda59236205cee5ae4ec1f875ad8d68d92851c9f548ac05",
       "kind": "rails_test"
     },
     {
       "output": "test/generated/controllers/users_haxe_request_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "77f2bd9d8a1c6b18b1bd670d53083824434cd195f4a9ba155728a5907cde275c",
+      "sha256": "570f05b755350088325eaad3e73a2e2a7c66cf9971f05411b3109c0d21604d2f",
       "kind": "rails_test"
     },
     {
       "output": "test/generated/mailers/welcome_mail_haxe_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "0d8d835f357c23475384c340d313aa4e53df119b4aa289019c1f8b81dec43ca9",
+      "sha256": "198940258871627bfd8c315332cd2035f89926d0e6086b8acd8e47fc84c0e034",
       "kind": "rails_test"
     },
     {

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:31: characters 93-106 : [RHX2009] mailViews html locals do not match the Template<TLocals> contract. Missing: role. Pass exactly the locals that the locals type of the view class declares.

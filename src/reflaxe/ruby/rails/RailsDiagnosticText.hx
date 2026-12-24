@@ -170,10 +170,20 @@ class RailsDiagnosticText {
 			+ " "
 			+ member
 			+ " has no storage in the generated Rails test. "
+			+ "Rails makes a new test object for each test, so an initial value would never run. "
 			+
-			"RailsHx emits the functions of a @:railsTest class and of its Haxe base classes as private methods of the Rails test class and declares no variables, "
-			+ "because each test runs on a new test object. "
-			+ "Use a local variable in the test, a `static inline final` constant, or a function that returns the value.";
+			"Declare the variable without a value and set it in a setup block, use a `static inline final` constant, or use a function that returns the value.";
+	}
+
+	/** `name` is the Ruby name of the variable, without `@`. **/
+	public static function testVariableReserved(kind:String, member:String, name:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEST_CLASS_VARIABLE)
+			+ kind
+			+ " "
+			+ member
+			+ " would be @"
+			+ name
+			+ ", which Rails uses for its own state in a test. Rename the variable.";
 	}
 
 	/** `helper` is the Haxe name `OtherTest.helper`, and `test` the Haxe name of the test class that uses it. **/

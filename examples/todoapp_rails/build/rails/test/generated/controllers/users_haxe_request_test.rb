@@ -18,15 +18,15 @@ class UsersHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_includes(response.body, text__hx3)
     text__hx4 = "Remove user"
     assert_includes(response.body, text__hx4)
-    assert_includes(response.body, "value=\"users-page-member@example.test\"")
-    assert_includes(response.body, "<option selected=\"selected\" value=\"maintainer\">Maintainer</option>")
+    assert_select("input[value='users-page-member@example.test']")
+    assert_select("option[selected][value=maintainer]", text: "Maintainer")
   end
   test "an admin creates a user" do
     self.sign_in_admin("users-create-admin@example.test")
     assert_difference(-> { User.count() }, 1) { post(self.users_path(), params: {"user" => {name: "New Admin", email: "users-create-new@example.test", role: "admin", password: "password123", password_confirmation: "password123"}}) }
     assert_redirected_to(self.users_path())
     assert_equal(["admin"], User.where(email: "users-create-new@example.test").pluck(:role))
-    get(self.users_path())
+    follow_redirect!
     assert_includes(response.body, "User saved")
   end
   test "an invalid create shows the errors and keeps the submitted values" do
@@ -37,8 +37,8 @@ class UsersHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_includes(response.body, "Review user details")
     assert_includes(response.body, "Email has already been taken")
     assert_includes(response.body, "Password confirmation doesn&#39;t match Password")
-    assert_includes(response.body, "value=\"Second Admin\"")
-    assert_includes(response.body, "<option selected=\"selected\" value=\"guest\">Guest</option>")
+    assert_select("input[value='Second Admin']")
+    assert_select("option[selected][value=guest]", text: "Guest")
   end
   test "an admin updates a user" do
     self.sign_in_admin("users-update-admin@example.test")
@@ -49,7 +49,7 @@ class UsersHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_equal("Renamed Member", updated.name)
     assert_equal("users-update-renamed@example.test", updated.email)
     assert_equal("maintainer", updated.role)
-    get(self.users_path())
+    follow_redirect!
     assert_includes(response.body, "User updated")
   end
   test "an invalid update shows the errors in the card of that user" do
@@ -67,10 +67,10 @@ class UsersHaxeRequestTest < ActionDispatch::IntegrationTest
     member = self.create_user("Haxe Member", "users-destroy-member@example.test", "member")
     assert_difference(-> { User.count() }, -1) { delete(self.user_path(member.id)) }
     assert_redirected_to(self.users_path())
-    get(self.users_path())
+    follow_redirect!
     assert_includes(response.body, "User removed")
     assert_no_difference(-> { User.count() }) { delete(self.user_path(admin.id)) }
-    get(self.users_path())
+    follow_redirect!
     assert_includes(response.body, "Admins cannot delete their own active session")
   end
   test "a member cannot manage users" do

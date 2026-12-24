@@ -8,7 +8,7 @@ package rails.active_job;
 	time instead of requiring a repeated string literal.
 **/
 @:native("ActiveJob::DeserializationError")
-extern class DeserializationError {
+extern class DeserializationError extends ruby.StandardError {
 	/**
 		Raises Rails' own `ActiveJob::DeserializationError`, so that
 		`discardOn(DeserializationError)` or `retryOn(...)` applies.

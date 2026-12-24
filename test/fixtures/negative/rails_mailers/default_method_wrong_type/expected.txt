@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 19-25 : Int should be Null<rails.action_mailer.MailAddress>

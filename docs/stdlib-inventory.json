@@ -943,6 +943,22 @@
       "reason": "Typed Minitest-only Active Job helpers that request Rails' ActiveJob::TestHelper include and lower to assert_enqueued_jobs and perform_enqueued_jobs; RSpec is rejected until a contract is verified."
     },
     {
+      "id": "std.rails.test_action_mailer_assert",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/ActionMailerAssert.hx",
+      "surface": "rails.test.ActionMailerAssert",
+      "reason": "Typed Minitest-only Action Mailer helpers that request Rails' ActionMailer::TestHelper include and lower to assert_emails and assert_enqueued_emails; RSpec is rejected until a contract is verified."
+    },
+    {
+      "id": "std.rails.test_fixtures",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/Fixtures.hx",
+      "surface": "rails.test.Fixtures",
+      "reason": "Typed access to Rails-owned YAML fixtures. The macro checks the file and the label at compile time and lowers to the Rails fixture accessor, such as todos(:ship)."
+    },
+    {
       "id": "std.rails.test_mail_deliveries",
       "owner": "std",
       "status": "implemented",
@@ -2261,6 +2277,14 @@
       "path": "std/rails/macros/RailsDiagnosticCodes.hx",
       "surface": "rails.macros.RailsDiagnosticCodes",
       "reason": "Macro-only stable codes (RHX2xxx) of RailsHx compiler and macro diagnostics, generated from lib/hxruby/diagnostic_codes.json by scripts/ci/diagnostic-codes-check.js; lives in std so the std macros and the compiler share it without std importing src."
+    },
+    {
+      "id": "std.rails.active_support_callbacks",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_support/Callbacks.hx",
+      "surface": "rails.active_support.Callbacks",
+      "reason": "Typed form of throw :abort, the signal that a before callback of a model or a mailer delivery gives to stop the work."
     },
     {
       "id": "std.rails.active_support_object_presence",

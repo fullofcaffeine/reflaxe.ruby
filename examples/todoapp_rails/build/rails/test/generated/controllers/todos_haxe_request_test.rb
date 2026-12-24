@@ -4,41 +4,33 @@ require "test_helper"
 class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
   include ActionCable::TestHelper
+  setup do
+    @user = User.create(name: "Haxe Request User", email: "haxe-request@example.test", role: "member", password: "password123", password_confirmation: "password123")
+    sign_in(@user, scope: :user)
+  end
   test "signed-in users can view their board" do
-    user = self.create_user("Haxe Request User", "request-viewer@example.test", "member")
-    sign_in(user, scope: :user)
     assert_no_difference(-> { Todo.count() }) do
       get(self.todos_path())
       assert_response(:ok)
     end
-    assert_includes(response.body, "Typed Rails, polished Ruby.")
+    assert_select("h1", text: "Typed Rails, polished Ruby.")
     assert_includes(response.body, "Haxe Request User")
-    sign_out(:user)
   end
   test "create accepts typed route and request params" do
-    user = self.create_user("Haxe Request User", "request-creator@example.test", "member")
-    sign_in(user, scope: :user)
     assert_difference(-> { Todo.count() }, 1) { post(self.todos_path(), params: {"todo" => {title: "from haxe request", priority: "urgent", notes: "typed request params"}}) }
     assert_redirected_to(self.todos_path())
-    assert_equal(["from haxe request"], Todo.where(user_id: user.id, priority: "urgent").pluck(:title))
+    assert_equal(["from haxe request"], Todo.where(user_id: @user.id, priority: "urgent").pluck(:title))
     get(self.todos_path())
-    assert_includes(response.body, "<span class=\"priority-pill is-urgent\">Urgent</span>")
-    sign_out(:user)
+    assert_select("span.priority-pill.is-urgent", text: "Urgent")
   end
   test "invalid create re-renders the bound form with its errors" do
-    user = self.create_user("Haxe Request User", "request-invalid-creator@example.test", "member")
-    sign_in(user, scope: :user)
     assert_no_difference(-> { Todo.count() }) { post(self.todos_path(), params: {"todo" => {title: "   ", priority: "high", notes: "kept after the failed save"}}) }
     assert_response(:unprocessable_entity)
-    assert_includes(response.body, "field-error")
-    assert_includes(response.body, "can&#39;t be blank")
+    assert_select("p.field-error", text: "can't be blank")
     assert_includes(response.body, "kept after the failed save")
-    assert_includes(response.body, "<option selected=\"selected\" value=\"high\">High</option>")
-    sign_out(:user)
+    assert_select("option[selected]", text: "High")
   end
   test "the server gives the title error of the shared rule" do
-    user = self.create_user("Haxe Request User", "request-title-rule@example.test", "member")
-    sign_in(user, scope: :user)
     too_long = begin
       g = []
       g1 = 0
@@ -54,13 +46,10 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_equal("is too long (maximum is 120 characters)", problem)
     assert_no_difference(-> { Todo.count() }) { post(self.todos_path(), params: {"todo" => {title: too_long}}) }
     assert_response(:unprocessable_entity)
-    assert_includes(response.body, (("<p class=\"field-error\" aria-live=\"polite\">" + (problem || "null")) + "</p>"))
-    sign_out(:user)
+    assert_select("p.field-error", text: problem)
   end
   test "route param actions expose typed response helpers" do
-    user = self.create_user("Haxe Route User", "request-routes@example.test", "member")
-    Todo.create(title: "haxe completed route", notes: "typed response helper", is_completed: true, user_id: user.id)
-    sign_in(user, scope: :user)
+    Todo.create(title: "haxe completed route", notes: "typed response helper", is_completed: true, user_id: @user.id)
     get(self.completed_todos_path())
     assert_response(:ok)
     assert_equal("Completed todos: haxe completed route", response.body)
@@ -68,29 +57,18 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_response(:ok)
     assert_equal("text/plain", response.media_type)
     assert_equal("RailsHx file route: docs/readme\n", response.body)
-    sign_out(:user)
   end
   test "chat rows show the author through the typed association" do
-    user = self.create_user("Haxe Chat Author", "request-chat-author@example.test", "member")
-    message = ChatMessage.create(body: "typed association row", user_id: user.id)
-    assert_equal("Haxe Chat Author", message.user.name)
-    assert_equal(["typed association row"], user.chat_messages.pluck(:body))
-    sign_in(user, scope: :user)
+    message = ChatMessage.create(body: "typed association row", user_id: @user.id)
+    assert_equal("Haxe Request User", message.user.name)
+    assert_equal(["typed association row"], @user.chat_messages.pluck(:body))
     get(self.todos_path())
     assert_response(:ok)
-    assert_includes(response.body, "<strong>Haxe Chat Author</strong>")
+    assert_includes(response.body, "<strong>Haxe Request User</strong>")
     assert_includes(response.body, "typed association row")
-    sign_out(:user)
   end
   test "chat create broadcasts through the typed Hotwire stream" do
-    user = self.create_user("Haxe Cable User", "request-cable@example.test", "member")
-    sign_in(user, scope: :user)
-    assert_broadcasts("todoapp:chat", 1) { post(self.chat_messages_path(), params: {"chat_message" => {body: "typed broadcast"}}, headers: {"Accept" => "text/vnd.turbo-stream.html"}) }
+    assert_broadcasts("todoapp:chat", 1) { post(self.chat_messages_path(), params: {"chat_message" => {body: "typed broadcast"}}, as: :turbo_stream) }
     assert_response(:no_content)
-    sign_out(:user)
-  end
-  private
-  def create_user(name, email, role)
-    return User.create(name: name, email: email, role: role, password: "password123", password_confirmation: "password123")
   end
 end

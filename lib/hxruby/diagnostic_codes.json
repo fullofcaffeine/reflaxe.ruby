@@ -227,7 +227,7 @@
       "code": "RHX2026",
       "name": "test-class-variable",
       "origin": "compiler",
-      "summary": "A Haxe-authored Rails test reads or writes a variable or dynamic function of its @:railsTest class. The generated test class declares no variables: use a local, a static inline final constant, or a function."
+      "summary": "A Haxe-authored Rails test uses a variable of its class that has an initial value or a name that Rails uses for its own state in a test, or a dynamic function. Rails makes a new test object for each test, so nothing would run the initial value. Set the variable in a setup block, or use a static inline final constant or a function."
     },
     {
       "code": "RHX2027",
@@ -257,13 +257,13 @@
       "code": "RHX2031",
       "name": "mailer-lifecycle-reference",
       "origin": "compiler",
-      "summary": "A beforeAction, afterAction, or aroundAction declaration in the lifecycle of a @:railsMailer names no private instance method of the mailer with the shape Rails calls (no arguments; aroundAction: one Void->Void block argument and @:rubyBlockArg), or an only/except list names no public mail action. Declare the method on the mailer, or correct the name."
+      "summary": "A callback, rescueFrom, or computed default in the lifecycle of a @:railsMailer names no private instance method of the mailer with the shape Rails calls (no arguments; aroundAction and aroundDeliver: one Void->Void block argument and @:rubyBlockArg; rescueFrom: no argument, or the exception), or an only/except list names no public mail action, or a delivery callback has options, which Rails ignores. Declare the method on the mailer, or correct the declaration."
     },
     {
       "code": "RHX2032",
       "name": "mailer-default-invalid",
       "origin": "compiler",
-      "summary": "A defaults declaration in the lifecycle of a @:railsMailer uses a key that is not a typed ActionMailer header option (MailDefaults), sets a header twice, or has a value that is not known at compile time. Use a MailDefaults key, and pass a value that changes per message to mail(...) in the action."
+      "summary": "A defaults declaration in the lifecycle of a @:railsMailer uses a key that is not a typed ActionMailer header option (MailDefaults), sets a header twice, or has a value that is not known at compile time. Use a MailDefaults key. For a value that changes per message, name a private method that returns it."
     },
     {
       "code": "RHX2033",

@@ -133,7 +133,7 @@
     },
     {
       "id": "action-mailer",
-      "scope": "Typed mailers, parameterized mailers, lifecycle callbacks and header defaults, multipart templates, attachments, previews, delivery, and documented ActiveJob handoff.",
+      "scope": "Typed mailers, parameterized mailers, lifecycle, delivery, and exception callbacks, header defaults, multipart templates, attachments, previews, delivery, and documented ActiveJob handoff.",
       "claimMarkers": [
         {
           "path": "docs/compatibility-matrix.md",
@@ -143,7 +143,9 @@
       "sourceRoots": [
         "std/rails/action_mailer",
         "std/rails/ActionMailer.hx",
+        "std/rails/test/ActionMailerAssert.hx",
         "std/rails/test/MailDeliveries.hx",
+        "std/rails/active_support/Callbacks.hx",
         "std/rails/macros/MailerDsl.hx",
         "std/rails/macros/MailerMacro.hx",
         "std/rails/macros/RailsViewRoots.hx",
@@ -152,6 +154,7 @@
       "targetDependencies": [
         "Rails ActionMailer 8.1",
         "Rails ActiveJob 8.1",
+        "ruby.StandardError",
         "hxruby runtime"
       ],
       "evidence": [

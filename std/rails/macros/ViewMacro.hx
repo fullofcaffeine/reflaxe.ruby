@@ -73,9 +73,18 @@ class ViewMacro {
 	}
 
 	static function isClass(expr:Expr):Bool {
+		return viewClass(expr) != null;
+	}
+
+	/** The class that `expr` names, or null when it is a value such as `Template.existing("page")`. **/
+	public static function viewClass(expr:Expr):Null<ClassType> {
 		return switch (expr.expr) {
-			case EConst(CIdent(_)) | EField(_, _): UserCode.typeExpr(expr).expr.match(TTypeExpr(TClassDecl(_)));
-			case _: false;
+			case EConst(CIdent(_)) | EField(_, _):
+				switch (UserCode.typeExpr(expr).expr) {
+					case TTypeExpr(TClassDecl(ref)): ref.get();
+					case _: null;
+				}
+			case _: null;
 		}
 	}
 

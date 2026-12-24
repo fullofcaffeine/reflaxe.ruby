@@ -12,10 +12,10 @@ package rails.action_mailer;
 	cannot become a custom mail header in silence.
 
 	The values are written into the class body, which Ruby runs once when it
-	loads the mailer, so each one must be known at compile time: a `String`
-	literal, an `Array<String>` literal, or a `static inline final` constant.
-	A value that changes per message belongs in the `mail(...)` options of the
-	action.
+	loads the mailer. So a value is known at compile time: a `String` literal, an
+	`Array<String>` literal, or a `static inline final` constant. For a value that
+	changes per message, name a private method of the mailer that returns it.
+	Rails calls the method when `mail(...)` does not pass the header.
 **/
 typedef MailDefaults = {
 	@:optional var from:MailAddress;

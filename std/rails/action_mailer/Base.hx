@@ -38,4 +38,13 @@ class Base {
 	public function actionName():String {
 		return cast null;
 	}
+
+	/**
+		The message of the action, Rails' `message`. A delivery callback reads its
+		headers and body here. Only a message that `mail(...)` has built has them.
+	**/
+	@:native("message")
+	public function message():MailMessage {
+		return cast null;
+	}
 }
