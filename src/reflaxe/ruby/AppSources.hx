@@ -2,6 +2,7 @@ package reflaxe.ruby;
 
 #if macro
 import haxe.io.Path;
+import haxe.macro.Compiler;
 import haxe.macro.Context;
 import sys.FileSystem;
 #end
@@ -38,7 +39,7 @@ class AppSources {
 	**/
 	public static function include(directory:String, ?without:Array<String>):Void {
 		// An editor request compiles the file of the request and what it needs.
-		if (Context.defined("display") && Context.definedValue("display") != "usage") {
+		if (isRequestForOneFile()) {
 			return;
 		}
 		var pos = Context.currentPos();
@@ -53,9 +54,37 @@ class AppSources {
 		}
 		Context.onAfterInitMacros(() -> {
 			for (name in modules(directory, "", without ?? [])) {
-				Context.getModule(name);
+				if (Context.getDisplayMode().match(None)) {
+					Context.getModule(name);
+				} else {
+					// One file with an error must not hide the usages in the other files.
+					try {
+						Context.getModule(name);
+					} catch (_:haxe.macro.Expr.Error) {}
+				}
 			}
 		});
+	}
+
+	/**
+		True when an editor asks about one file. A search for usages, and the errors
+		of the whole app, need all files.
+
+		This class reads only `haxe.macro`. A build file can call it before the line
+		that adds the other macros of the compiler to the class path.
+	**/
+	static function isRequestForOneFile():Bool {
+		return switch (Context.getDisplayMode()) {
+			case None: isErrorRequestForOneFile(Compiler.getConfiguration().args);
+			case References(_, _, _) | Implementation: false;
+			case _: true;
+		}
+	}
+
+	/** A request for errors has no display mode. Only its text names the file. **/
+	static function isErrorRequestForOneFile(args:Array<String>):Bool {
+		var request = args.indexOf("--display") + 1;
+		return request > 0 && ~/diagnostics.*"file": *"|"fileContents": *\[|@diagnostics/.match(args[request]);
 	}
 
 	static function modules(directory:String, pack:String, without:Array<String>):Array<String> {

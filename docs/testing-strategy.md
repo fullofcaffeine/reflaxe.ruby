@@ -411,6 +411,27 @@ the client output directory before each compile, as the todoapp watcher does,
 so a skipped module is a missing file. Use `--only NAME`, `--keep-going` and `--timings`
 to work on one scenario.
 
+## Editor Requests
+
+`npm run test:editor-requests` (`scripts/ci/editor-requests-smoke.js`, part of
+`npm test`) sends the requests of an editor to the real todoapp and to a new
+starter app: completion, the type under the cursor, go to definition, find
+usages, signature help, and the errors of one file. Each app has its server
+build and its browser build, and each build has a compile server of its own.
+
+Haxe answers an editor with a compile that types only a part of the program, and
+the build macros run in it too. Such a macro can work in every compile and still
+end every request. So the gate has a table of requests with the names that each
+answer must have, and it sends them in four states: before the first compile,
+after an edit of a model that most classes use, with unfinished code at the
+cursor, and with faults in other files. It also checks that each fault is shown
+in its own file.
+
+Add a request to the table when you add a build macro or a DSL. Give the name of
+a build to run one build: `npm run test:editor-requests -- "starter client"`.
+The `editor` scenario of the warm-server gate owns the exact positions in
+markup.
+
 ## Managed Compile-Server Lifecycle
 
 `npm run test:compile-server` (`test/compile_server_test.rb`, part of

@@ -4,6 +4,7 @@ package rails.action_view;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.StaticStrings;
 #end
 
 class Component<TLocals> {
@@ -118,34 +119,13 @@ class Component<TLocals> {
 		return switch (expr.expr) {
 			case EConst(CString(value, _)): value;
 			case _:
-				var typedValue = typedStaticString(Context.typeExpr(expr));
+				var typedValue = StaticStrings.of(Context.typeExpr(expr), field -> field.isFinal);
 				if (typedValue != null) {
 					typedValue;
 				} else {
 					Context.error(message, expr.pos);
 					"";
 				}
-		}
-	}
-
-	static function extractTypedStaticString(expr:Expr):Null<String> {
-		return switch (Context.typeExpr(expr).expr) {
-			case TField(_, FStatic(_, fieldRef)):
-				var fieldExpr = fieldRef.get().expr();
-				fieldExpr == null ? null : typedStaticString(fieldExpr);
-			case _:
-				null;
-		}
-	}
-
-	static function typedStaticString(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TConst(TString(value)):
-				value;
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _):
-				typedStaticString(inner);
-			case _:
-				null;
 		}
 	}
 

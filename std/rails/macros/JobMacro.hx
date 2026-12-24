@@ -3,10 +3,15 @@ package rails.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 
 class JobMacro {
-	public static function build():Array<Field> {
+	public static function build():Null<Array<Field>> {
+		return EditorRequest.declare(buildFields);
+	}
+
+	static function buildFields():Null<Array<Field>> {
 		var fields = Context.getBuildFields();
 		var pos = Context.currentPos();
 		var perform = findPerform(fields);

@@ -10,6 +10,7 @@ import haxe.macro.Expr.Position;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypeNames;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.compiler.RubyStageTimes;
@@ -17,7 +18,7 @@ import reflaxe.ruby.compiler.RubyStageTimes;
 class RubyExtensionMacro {
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
 	public static function build():Null<Array<Field>> {
-		return RubyStageTimes.measure(RubyStageSection.RubyExtensionBuild, buildFields);
+		return RubyStageTimes.measure(RubyStageSection.RubyExtensionBuild, () -> EditorRequest.declare(buildFields));
 	}
 
 	/** The metadata that this macro reads. A type without any of it keeps its fields. **/

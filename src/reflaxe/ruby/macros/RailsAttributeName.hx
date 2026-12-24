@@ -3,8 +3,9 @@ package reflaxe.ruby.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
-import haxe.macro.Type;
 import rails.macros.RailsDiagnosticCodes;
+import reflaxe.macros.EditorRequest;
+import reflaxe.macros.StaticStrings;
 import reflaxe.macros.UserCode;
 
 /**
@@ -23,8 +24,19 @@ import reflaxe.macros.UserCode;
 class RailsAttributeName {
 	static inline final EXAMPLE = "for example `<div ${TodoHooks.flashAttr}>` with `static inline final flashAttr = \"data-flash\"` in TodoHooks";
 
-	/** The attribute name that `expr` stands for. Stops the compile when it is not one. **/
+	/**
+		The attribute name that `expr` stands for. Stops the compile when it is not
+		one. For an editor request the name is then empty, as for an unfinished one,
+		so the rest of the view has completion.
+	**/
 	public static function resolve(expr:Expr):String {
+		if (!EditorRequest.active()) {
+			return checkedName(expr);
+		}
+		return try checkedName(expr) catch (_:haxe.macro.Expr.Error) "";
+	}
+
+	static function checkedName(expr:Expr):String {
 		var name = switch (expr.expr) {
 			case EField(_, _): constant(expr);
 			case _: null;
@@ -58,7 +70,7 @@ class RailsAttributeName {
 			}
 			throw error;
 		}
-		return typedConstant(typed);
+		return StaticStrings.of(typed, field -> field.isFinal);
 	}
 
 	/** The field when `expr` names a member of the class that is being built. Haxe cannot type that class yet. **/
@@ -79,17 +91,6 @@ class RailsAttributeName {
 		return switch (field.kind) {
 			case FVar(_, {expr: EConst(CString(value, DoubleQuotes))}): value;
 			case FVar(_, value) if (value != null && value.expr.match(EField(_, _))): constant(value);
-			case _: null;
-		}
-	}
-
-	static function typedConstant(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TConst(TString(value)): value;
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _): typedConstant(inner);
-			case TField(_, FStatic(_, _.get() => field)) if (field.isFinal):
-				var value = UserCode.body(field);
-				value == null ? null : typedConstant(value);
 			case _: null;
 		}
 	}

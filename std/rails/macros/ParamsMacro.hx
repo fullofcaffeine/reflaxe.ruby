@@ -3,11 +3,13 @@ package rails.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.MetaAccess;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 #else
@@ -64,11 +66,23 @@ class ParamsMacro {
 
 	#if macro
 	/** The expansion of `ControllerDsl.permit`. **/
-	public static function permit(model:Expr, attributes:Expr):Expr {
+	public static function permit(model:Expr, attributes:Null<Expr>):Expr {
+		var unfinished = EditorRequest.unfinishedCall(attributes, "attributes:Expr", [model]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			var type = switch (UserCode.typeExpr(model).expr) {
 				case TTypeExpr(TClassDecl(ref)) if (ref.get().meta.has(":railsModel")): ref.get();
 				case _: Context.error("permit expects a @:railsModel class, for example permit(Todo, [title, notes]).", model.pos);
+			}
+			switch (attributes.expr) {
+				case EArrayDecl(Lambda.find(_, EditorRequest.atCursor) => name) if (name != null):
+					return EditorRequest.nameAtCursor(name, TAnonymous([
+						for (field in permittable(type))
+							{name: field.name, kind: FVar(Context.toComplexType(field.type)), pos: field.pos}
+					]));
+				case _:
 			}
 			var names = switch (attributes.expr) {
 				case EArrayDecl(values): [for (value in values) permittedAttribute(type, value)];
@@ -81,8 +95,12 @@ class ParamsMacro {
 		});
 	}
 
+	static function permittable(model:ClassType):Array<ClassField> {
+		return model.fields.get().filter(field -> field.meta.has(":railsColumn") || field.meta.has(":railsExternalAttribute"));
+	}
+
 	static function permittedAttribute(model:ClassType, expr:Expr):PermitSpec {
-		var known = model.fields.get().filter(field -> field.meta.has(":railsColumn") || field.meta.has(":railsExternalAttribute"));
+		var known = permittable(model);
 		var name = switch (expr.expr) {
 			case EConst(CIdent(name)): name;
 			case _: Context.error("permit expects the name of an attribute of "

@@ -68,6 +68,7 @@ for (const remoteOwner of [
 // own the same two lanes and claim nothing about Rails or the examples.
 for (const path of [
   "scripts/ci/warm-server-parity.js",
+  "scripts/ci/editor-requests-smoke.js",
   "test/warm_server_parity/pure/Main.hx",
   "test/compile_server_test.rb",
 ]) {

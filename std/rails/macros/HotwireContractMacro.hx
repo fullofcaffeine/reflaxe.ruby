@@ -6,6 +6,8 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.EditorRequest;
+import reflaxe.macros.StaticStrings;
 import reflaxe.macros.UserCode;
 
 /**
@@ -59,6 +61,10 @@ class HotwireContractMacro {
 		runs on every type, and converting all their fields costs compile time.
 	**/
 	public static function build():Null<Array<Field>> {
+		return EditorRequest.declare(buildFields);
+	}
+
+	static function buildFields():Null<Array<Field>> {
 		var localClass = Context.getLocalClass();
 		if (localClass == null) {
 			return null;
@@ -91,8 +97,10 @@ class HotwireContractMacro {
 		var targetSource = fieldInitializer(target);
 		var rowSource = fieldInitializer(row);
 
-		rejectDynamicSource(stream, "stream");
-		rejectDynamicSource(target, "target");
+		EditorRequest.check(() -> {
+			rejectDynamicSource(stream, "stream");
+			rejectDynamicSource(target, "target");
+		});
 		reserveGeneratedNames(fields);
 
 		var retained = [
@@ -132,16 +140,18 @@ class HotwireContractMacro {
 		var targetType = declaredFieldType(target, "@:hotwireHooks");
 		var selectorType = declaredFieldType(ready, "@:hotwireHooks");
 
-		rejectStringCompatibleSource(stream, "stream", "@:hotwireHooks");
-		rejectStringCompatibleSource(target, "target", "@:hotwireHooks");
-		rejectStringCompatibleSource(ready, "ready", "@:hotwireHooks");
-		requiredHookToken(stream, "stream");
-		var targetValue = requiredHookToken(target, "target");
-		requiredHookToken(ready, "ready");
-		if (!~/^[A-Za-z_][A-Za-z0-9_-]*$/.match(targetValue)) {
-			UserCode.fail("@:hotwireHooks `target` must be a selector-safe DOM id containing only letters, digits, `_`, or `-` and starting with a letter or `_`.",
-				target.pos);
-		}
+		EditorRequest.check(() -> {
+			rejectStringCompatibleSource(stream, "stream", "@:hotwireHooks");
+			rejectStringCompatibleSource(target, "target", "@:hotwireHooks");
+			rejectStringCompatibleSource(ready, "ready", "@:hotwireHooks");
+			requiredHookToken(stream, "stream");
+			var targetValue = requiredHookToken(target, "target");
+			requiredHookToken(ready, "ready");
+			if (!~/^[A-Za-z_][A-Za-z0-9_-]*$/.match(targetValue)) {
+				UserCode.fail("@:hotwireHooks `target` must be a selector-safe DOM id containing only letters, digits, `_`, or `-` and starting with a letter or `_`.",
+					target.pos);
+			}
+		});
 		reserveHooksGeneratedNames(fields);
 
 		var retained = [
@@ -262,7 +272,7 @@ class HotwireContractMacro {
 	}
 
 	static function requiredHookToken(field:Field, role:String):String {
-		var value = staticString(fieldInitializer(field));
+		var value = StaticStrings.of(Context.typeExpr(fieldInitializer(field)));
 		if (value == null) {
 			return UserCode.fail("@:hotwireHooks `" + role + "` must be a compile-time String token.", field.pos);
 		}
@@ -339,28 +349,6 @@ class HotwireContractMacro {
 		return switch (field.kind) {
 			case FVar(_, initializer) if (initializer != null): initializer;
 			case _: UserCode.fail("@:hotwireContract declaration is missing its required initializer.", field.pos);
-		}
-	}
-
-	static function staticString(expr:Expr):Null<String> {
-		return switch (expr.expr) {
-			case EConst(CString(value, _)): value;
-			case _:
-				typedStaticString(Context.typeExpr(expr));
-		}
-	}
-
-	static function typedStaticString(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TConst(TString(value)):
-				value;
-			case TField(_, FStatic(_, fieldRef)):
-				var fieldExpr = fieldRef.get().expr();
-				fieldExpr == null ? null : typedStaticString(fieldExpr);
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _):
-				typedStaticString(inner);
-			case _:
-				null;
 		}
 	}
 

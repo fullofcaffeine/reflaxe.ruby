@@ -4,12 +4,17 @@ package devisehx.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import rails.macros.RailsOwnedModelClassMacros;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 
 /** Moves Devise model-token and schema validation into the companion layer. **/
 class DeviseModelMacro {
-	public static function build():Array<Field> {
+	public static function build():Null<Array<Field>> {
+		return EditorRequest.declare(buildFields);
+	}
+
+	static function buildFields():Null<Array<Field>> {
 		var fields = Context.getBuildFields();
 		var classType = Context.getLocalClass().get();
 		var entries = classType.meta.extract(":devise");

@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.StaticStrings;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 
@@ -175,7 +176,7 @@ class ModelEnumMacro {
 					continue;
 				}
 				var label = enumType.name + "." + value.name;
-				var name = constantString(value.expr());
+				var name = StaticStrings.ofField(value, impl);
 				if (name == null) {
 					UserCode.fail("@:railsEnum " + field.name + ": " + label + " must have a String literal value.", value.pos);
 				}
@@ -217,18 +218,6 @@ class ModelEnumMacro {
 				field.pos);
 		}
 		return names;
-	}
-
-	/** Unwraps the implicit cast that Haxe puts around an enum abstract value. **/
-	static function constantString(expr:Null<TypedExpr>):Null<String> {
-		if (expr == null) {
-			return null;
-		}
-		return switch (expr.expr) {
-			case TConst(TString(value)): value;
-			case TCast(inner, _) | TParenthesis(inner) | TMeta(_, inner): constantString(inner);
-			case _: null;
-		}
 	}
 
 	/** The inferred mapping: each name is stored as itself in a string column. **/
