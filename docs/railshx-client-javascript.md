@@ -221,8 +221,8 @@ What these prove, and what they do not:
   checks the file list of the release archive. It does not run a browser.
 - `npm run test:full-stack-shared-behavior` uses the stock Haxe JavaScript
   emitter under Node, not Genes.
-- The typed ActionCable client is compile-checked by `npm run test:action-cable`.
-  No browser test runs it.
+- The typed ActionCable client is compile-checked by `npm run test:action-cable`, and
+  `npm run test:action-cable-browser` runs it against its channel in Chromium.
 
 See [RailsHx Turbo](railshx-turbo-guide.md) for the app-facing Hotwire APIs and
 [RailsHx Full-Stack Hotwire](railshx-full-stack-hotwire-design.md) for shared

@@ -75,7 +75,7 @@
     {
       "output": "app/models/user.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "81a159fbd38acbf7f16ebb9bbc258b847b0414352aa9face3e0fad7cc7add785",
+      "sha256": "df97fa2af1d43400fb3ac331dd42e80ffb7cc7d51c0e1743e4981536e3e33e46",
       "kind": "ruby_source"
     },
     {
@@ -165,7 +165,7 @@
     {
       "output": "app/views/users/index.html.erb",
       "source": "@:railsTemplate views.UserManagementView",
-      "sha256": "1a4c228fdd0b519ced7ca1cf9835b744ae5ed7fee62588e126508ee2b4d82247",
+      "sha256": "ef83a0081c03d716d05367d45ffa426422612f2d8902b5860f4662c4685d14bf",
       "kind": "rails_template"
     },
     {
@@ -183,7 +183,7 @@
     {
       "output": "db/migrate/20260101000001_update_todos.rb",
       "source": "@:railsMigration migrations.UpdateTodos",
-      "sha256": "9ba83966737966791d7ce0af5e53c92355bafdef4d3c04ae73828e6d1e3315ba",
+      "sha256": "b27e5d2f511eab65a82a1caaff5a35ed6561c6acc8b2b79bfc645673d7454ff1",
       "kind": "rails_migration"
     },
     {

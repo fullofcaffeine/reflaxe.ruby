@@ -113,6 +113,16 @@ class Main {
 			raw.set(2, 0x30);
 			p(raw.toString());
 		});
+		t("bytes of hex", () -> {
+			p(Bytes.ofHex(s("6aFf00")).toHex());
+			p(Bytes.ofHex(s("")).length);
+			p(Bytes.ofHex(s("zz")).toHex());
+			try {
+				Bytes.ofHex(s("abc"));
+			} catch (e:Dynamic) {
+				p(Std.string(e));
+			}
+		});
 		t("bytes io", () -> {
 			var buffer = new haxe.io.BytesBuffer();
 			buffer.addString(s("é€"));

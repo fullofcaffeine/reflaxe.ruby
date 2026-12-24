@@ -1135,8 +1135,18 @@ private class RailsMarkupParser {
 				rejectChildren(name, children, pos);
 				var selectName = requireAttrValue(attrs, "name", pos);
 				var selectOptions = requireAttrValue(attrs, "options", pos);
-				var selectAttrs = attrsExcept(attrs, ["name", "options"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormSelect($selectName, $selectOptions, ${mkArray(selectAttrs.map(mkAttr), pos)});
+				if (isPairList(selectOptions)) {
+					var selectAttrs = attrsExcept(attrs, ["name", "options"]);
+					macro @:pos(pos) rails.action_view.HtmlNode.FormSelect($selectName, $selectOptions, ${mkArray(selectAttrs.map(mkAttr), pos)});
+				} else {
+					formChoices(name, macro Select, attrs, pos);
+				}
+			case "collection_radio_buttons":
+				rejectChildren(name, children, pos);
+				formChoices(name, macro RadioButtons, attrs, pos);
+			case "collection_check_boxes":
+				rejectChildren(name, children, pos);
+				formChoices(name, macro CheckBoxes, attrs, pos);
 			case "field_errors":
 				rejectChildren(name, children, pos);
 				var errorFieldName = requireAttrValue(attrs, "name", pos);
@@ -1796,6 +1806,35 @@ private class RailsMarkupParser {
 		var call = scope == null ? macro @:pos(startOf(pos)) rails.macros.FormScopeMacro.ofRecord($model) : macro @:pos(startOf(pos))
 			rails.macros.FormScopeMacro.checked($model, $scope);
 		return placeCallee(call, startOf(pos));
+	}
+
+	/** The attributes that say how to read a choice from a row. `FormChoicesMacro` checks them when Haxe knows the type of the rows. **/
+	static final CHOICE_PARTS = ["value", "label", "group", "group_label"];
+
+	function formChoices(tag:String, control:Expr, attrs:Array<RailsParsedAttr>, pos:Position):Expr {
+		var field = requireAttrValue(attrs, "name", pos);
+		var options = requireAttrValue(attrs, "options", pos);
+		var parts:Array<ObjectField> = [];
+		for (part in CHOICE_PARTS) {
+			var value = attrValue(attrs, part);
+			if (value != null) {
+				parts.push({field: part, expr: value});
+			}
+		}
+		var partsObject:Expr = {expr: EObjectDecl(parts), pos: pos};
+		var many = tag == "collection_check_boxes"
+			|| Lambda.exists(attrs, attr -> attr.name == "multiple" && !attr.kind.match(Static("false")));
+		var others = mkArray(attrsExcept(attrs, ["name", "options"].concat(CHOICE_PARTS)).map(mkAttr), pos);
+		var call = macro @:pos(startOf(pos)) rails.macros.FormChoicesMacro.node($v{tag}, $control, $field, $options, $partsObject, $v{many}, $others);
+		return placeCallee(call, startOf(pos));
+	}
+
+	/** `[{label: ..., value: ...}, ...]`, which needs no type to read. An attribute such as `value` is an HTML attribute there, as in 1.0. **/
+	static function isPairList(options:Expr):Bool {
+		return switch (options.expr) {
+			case EArrayDecl(values): !Lambda.exists(values, value -> !value.expr.match(EObjectDecl(_)));
+			case _: false;
+		}
 	}
 
 	function requireAttrValue(attrs:Array<RailsParsedAttr>, name:String, pos:Position):Expr {

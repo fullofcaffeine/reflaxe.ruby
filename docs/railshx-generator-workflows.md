@@ -657,9 +657,8 @@ With `--templates`, it also creates typed HHX view classes:
 
 ```haxe
 @:railsTemplate("controllers/todos/index")
-@:railsTemplateAst("render")
 class IndexView {
-	public static function render(locals:IndexLocals):HtmlNode {
+	public static function render():HtmlNode {
 		return <main><h1>Todos</h1></main>;
 	}
 }
@@ -678,6 +677,9 @@ For focused template work without generating a controller, use:
 bin/rails generate hxruby:template controllers/todos/_card \
   --locals title:String,count:Int
 ```
+
+The generated `CardView` has `render(title:String, count:Int)`. Each argument is
+one local of the template.
 
 This writes `src_haxe/views/controllers/todos/CardView.hx`, not ERB. The
 generated source uses `@:railsTemplate("controllers/todos/_card")` and

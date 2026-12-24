@@ -42,6 +42,7 @@ class Main {
 		Sys.println(haxe.crypto.Base64.encode(haxe.io.Bytes.ofString("std")));
 		Sys.println(new haxe.Template("::name::!").execute({name: "x"}));
 		Sys.println(Xml.parse("<a b=\"1\">&lt;</a>").firstElement().get("b"));
+		Sys.println(DateTools.format(new Date(2024, 0, 15, 0, 0, 0), "%Y-%m-%d"));
 		Sys.println(Math.round(Math.PI));
 		Sys.exit(0);
 	}

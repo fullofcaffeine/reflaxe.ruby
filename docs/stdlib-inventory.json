@@ -1095,6 +1095,22 @@
       "reason": "Macro-only report (RHX2046) of a Rails class macro on an extern @:railsModel, for which RailsHx emits no Ruby."
     },
     {
+      "id": "std.rails.macros_form_choices",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/FormChoicesMacro.hx",
+      "surface": "rails.macros.FormChoicesMacro",
+      "reason": "Types the choices of <select>, <collection_radio_buttons>, and <collection_check_boxes> from rows, an enum abstract, or a list, and compares the posted value with the column."
+    },
+    {
+      "id": "std.rails.action_view_choice_source",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/ChoiceSource.hx",
+      "surface": "rails.action_view.ChoiceSource",
+      "reason": "Typed source of form choices: a list, rows, or grouped rows, with a column ref, an association ref, or a function for each part."
+    },
+    {
       "id": "std.rails.macros_form_scope",
       "owner": "std",
       "status": "implemented",
@@ -1653,6 +1669,14 @@
       "path": "std/rails/action_cable/Stream.hx",
       "surface": "rails.action_cable.Stream",
       "reason": "Typed stream name wrapper carrying the broadcast payload shape for ActionCable stream_from and server broadcasts; no implicit String conversion so channel stream names must use typed boundaries."
+    },
+    {
+      "id": "std.rails.action_cable_subscription_params",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_cable/SubscriptionParams.hx",
+      "surface": "rails.action_cable.SubscriptionParams",
+      "reason": "Gives the params of a typed browser subscription the snake_case keys that the compiled channel reads."
     },
     {
       "id": "std.rails.action_cable_subscription_param",

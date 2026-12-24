@@ -21,7 +21,7 @@ end }) %>
 			<% end %>
 			<p id="countdown"><%= begin
   countdown = nil
-  countdown = ->(n) { ((n <= 0) ? "go" : ((HXRuby.stringify(n) + " ") + (countdown.call((n - 1)) || "null"))) }
+  countdown = ->(n) { ((n <= 0) ? "go" : ((n.to_s + " ") + (countdown.call((n - 1)) || ""))) }
   countdown
 end.call(depth) %></p>
 		</section>

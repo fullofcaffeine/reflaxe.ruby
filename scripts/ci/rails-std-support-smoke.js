@@ -287,6 +287,12 @@ function verifyStaticInitializers() {
       fail(`Std classes with static initializers in Rails output (${variant.name}) differ from the Haxe interpreter.`);
     }
   }
+  // `Xml` and `DateTools` are Haxe std classes without a package. They are not
+  // files of the application, although Zeitwerk could load them.
+  const generated = readdirSync(join(staticInitOutputDir, "app", "lib", "railshx", "generated"));
+  if (["xml", "xml.rb", "date_tools.rb"].some((file) => generated.includes(file))) {
+    fail(`A Haxe std class is among the classes of the application: ${generated.join(", ")}.`);
+  }
   const initializer = readFileSync(join(staticInitOutputDir, "config", "initializers", "railshx_haxe_std.rb"), "utf8");
   if (!initializer.endsWith("# These static initializers need more than one of the files above.\nHaxe::EntryPoint.__hx_static_init\nHaxe::Unserializer.__hx_static_init\n")) {
     fail(`The initializer must run the static initializers that wait for other files, after the last file:\n${initializer}`);

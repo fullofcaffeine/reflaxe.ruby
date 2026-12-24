@@ -1,3 +1,4 @@
+import shop.Counter;
 import shop.Goods;
 
 /** The expressions of `ValueViews` on the Haxe interpreter, as JSON. **/
@@ -7,7 +8,8 @@ class Oracle {
 			values: object(values()),
 			helpers: object(helpers()),
 			state: object(state()),
-			defaults: object(defaults())
+			defaults: object(defaults()),
+			same: object(same())
 		}));
 	}
 
@@ -174,6 +176,35 @@ class Oracle {
 		out["once-after"] = Std.string(counts.length);
 		out["other-view"] = tagged(null);
 		out["other-view-omitted"] = tagged();
+		return out;
+	}
+
+	static function same():Map<String, String> {
+		var whole:Float = 7;
+		var two:Float = 2;
+		var tags = ["a", "b", "c", "d"];
+		var before = -1;
+		var last = 3;
+		var low = "a";
+		var out:Map<String, String> = [];
+		out["whole"] = Std.string(whole / 2);
+		out["whole-by-float"] = Std.string(whole / two);
+		out["int-by-float"] = Std.string(last / two);
+		out["element"] = Std.string([whole][0] / 2);
+		out["result"] = Std.string(Counter.weight() / 2);
+		out["helper"] = Std.string(whole / 2);
+		out["sum"] = Std.string((whole + 2) / 2);
+		out["nested-whole"] = Std.string(whole / 2);
+		out["before"] = Std.string(tags[-1] == null);
+		out["before-local"] = Std.string(tags[before] == null);
+		out["at"] = tags[last];
+		out["less"] = Std.string(low < "B");
+		out["more"] = Std.string(low >= "a");
+		var added = Counter.add(tags, "n");
+		out["calls"] = added + "," + added;
+		out["calls-after"] = Std.string(tags.length);
+		Counter.add(tags, "m");
+		out["calls-markup-after"] = Std.string(tags.length);
 		return out;
 	}
 

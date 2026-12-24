@@ -7,27 +7,21 @@ import devisehx.hhx.DeviseFormFields;
 import models.User;
 import rails.action_view.HtmlNode;
 
-typedef UnlocksNewLocals = {
-	var resource:User;
-}
-
 // Generated DeviseHx HHX unlock request view skeleton.
 // Lockable account state stays in Devise/Rails; this checked HHX view
 // emits the ordinary `user_unlock_path` request form with typed field refs.
-
 @:railsTemplate("devise/unlocks/new")
-@:railsTemplateAst("render")
 class UnlocksNewView {
-	public static function render(locals:UnlocksNewLocals):HtmlNode {
+	public static function render(resource:User):HtmlNode {
 		return <main class="devisehx-auth-shell">
 			<section class="devisehx-auth-card">
 				<span class="eyebrow">DeviseHx unlock</span>
 				<h1>Resend unlock instructions</h1>
 				<p>Devise owns lock/unlock semantics; RailsHx keeps the route and errors typed.</p>
-				<if ${DeviseErrors.hasAny(locals.resource)}>
+				<if ${DeviseErrors.hasAny(resource)}>
 					<section class="devisehx-errors" aria-label="Unlock errors">
 						<ul>
-							<for ${message in DeviseErrors.fullMessages(locals.resource)}>
+							<for ${message in DeviseErrors.fullMessages(resource)}>
 								<li>${message}</li>
 							</for>
 						</ul>

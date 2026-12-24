@@ -155,7 +155,8 @@ class RailsViewHelperInlining {
 		than once. These need the ordinary compiler, which gives an argument a
 		local: a body that changes a value, an argument with an effect that the
 		body reads twice, perhaps never, or in another order, and a body with such
-		a call. `active` stops the walk in a helper that calls itself, which is an
+		a call. Nothing here knows what a function of the application does, so its
+		call counts as an effect. `active` stops the walk in a helper that calls itself, which is an
 		error of its own.
 	**/
 	public static function runsInPlace(helper:RailsTemplateHelper, params:Array<TypedExpr>,
@@ -165,7 +166,10 @@ class RailsViewHelperInlining {
 		if (active != null && active.contains(name)) {
 			return true;
 		}
-		var effects = [for (param in params) RailsTemplateEffects.hasEffect(param)];
+		var effects = [
+			for (param in params)
+				RailsTemplateEffects.hasEffect(param) || callsApplication(param, find, inside)
+		];
 		var hasEffects = effects.contains(true);
 		// Markup has conditions and loops as data, so its reads have no fixed order.
 		if (hasEffects && !returnsScalar(helper)) {
@@ -218,6 +222,45 @@ class RailsViewHelperInlining {
 			}
 		}
 		return true;
+	}
+
+	/**
+		True when `expr` calls a function that the application wrote in Haxe, itself
+		or through a view-local helper. Such a function can change a value. The
+		functions of Haxe, RubyHx, and RailsHx that do are in `RailsTemplateEffects`.
+	**/
+	static function callsApplication(expr:TypedExpr, find:(owner:ClassType, field:ClassField) -> Null<RailsTemplateHelper>, active:Array<String>):Bool {
+		var calls = switch (expr.expr) {
+			case TCall({expr: TField(_, FStatic(_.get() => owner, field) | FInstance(_.get() => owner, _, field))}, _):
+				var helper = find(owner, field.get());
+				var name = helper == null ? null : helper.owner + "." + helper.field.name;
+				helper == null ? !owner.isExtern
+				&& !field.get().meta.has(":rubyExternStub")
+				&& !isLibrary(owner) : !active.contains(name) && callsApplication(helper.body, find, active.concat([name]));
+			case _: false;
+		}
+		if (!calls) {
+			TypedExprTools.iter(expr, part -> calls = calls || callsApplication(part, find, active));
+		}
+		return calls;
+	}
+
+	/** True for a class of the Haxe std, RubyHx, or RailsHx. **/
+	static function isLibrary(owner:ClassType):Bool {
+		return owner.pack.length == 0 ? [
+			"Array",
+			"Date",
+			"DateTools",
+			"EReg",
+			"Lambda",
+			"Math",
+			"Reflect",
+			"Std",
+			"String",
+			"StringTools",
+			"Type",
+			"Xml"
+		].contains(owner.name) : ["haxe", "ruby", "rails"].contains(owner.pack[0]);
 	}
 
 	/** A name for the ERB local that holds `argument` of a markup helper. It differs from every name in `used`. **/

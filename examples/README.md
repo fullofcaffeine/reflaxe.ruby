@@ -110,6 +110,7 @@ and with a badge or a card that has no style.
 | [`action_mailer`](action_mailer/README.md) | A mailer with HHX templates. | A local that the mail template needs is missing. | The error is raised when the mail renders, often in a job. |
 | [`active_job`](active_job/README.md) | Jobs with typed `performLater`. | `performLater("42", ...)` when `perform` takes an `Int`. | The job is enqueued. Any failure comes later, in the worker. |
 | [`action_cable`](action_cable/README.md) | A channel with a typed broadcast payload. | A payload field of the wrong type. | The browser receives the bad payload. Nothing fails on the server. |
+| [`action_cable_browser`](action_cable_browser/README.md) | The browser side of a channel, and a browser test written in Haxe. | A param, an action, or a payload field that the channel does not have. | The browser shows `undefined`, or the subscription gets no message. |
 | [`turbo_streams`](turbo_streams/README.md) | Turbo Stream renders and broadcasts. | A missing partial local. A target id repeated as a loose String. | The partial raises when it renders. A misspelled target id matches no element, and nothing reports it. |
 | [`components`](components/README.md) | A partial used as a component with a slot. | A missing component local. A misspelled card style. | The missing local raises when the partial renders. Nothing reports the style. |
 | [`active_storage`](active_storage/Main.hx) | Attachment refs generated from the model. | A misspelled attachment name. | `NoMethodError` when the line runs. |

@@ -39,7 +39,7 @@
 							</div>
 							<div>
 								<%= form.label :role, "Role" %>
-								<%= form.select :role, [["Member", "member"], ["Maintainer", "maintainer"], ["Admin", "admin"], ["Guest", "guest"]], {}, {required: true} %>
+								<%= form.select :role, [["Member", "member"], ["Admin", "admin"], ["Maintainer", "maintainer"], ["Guest", "guest"]], {}, {required: true} %>
 							</div>
 							<div>
 								<%= form.label :password, "Password" %>
@@ -90,7 +90,7 @@
 									</div>
 									<div>
 										<%= form.label :role, "Role" %>
-										<%= form.select :role, [["Member", "member"], ["Maintainer", "maintainer"], ["Admin", "admin"], ["Guest", "guest"]], {}, {required: true} %>
+										<%= form.select :role, [["Member", "member"], ["Admin", "admin"], ["Maintainer", "maintainer"], ["Guest", "guest"]], {}, {required: true} %>
 									</div>
 									<%= form.submit "Save user", type: "submit" %>
 								<% end %>

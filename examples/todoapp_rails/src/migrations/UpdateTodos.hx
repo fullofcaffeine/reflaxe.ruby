@@ -30,6 +30,9 @@ class UpdateTodos extends Migration {
 		]),
 		AddColumnIfNotExists("todos", "priority", IntegerColumn({nullable: false, defaultValue: 0})),
 		AddIndex("todos", "priority", {unique: false, name: "index_todos_on_priority"}),
+		// Rails before 8.2 ignores `ifNotExists` for a check constraint on SQLite,
+		// so the migration removes an existing one first.
+		Reversible([RemoveCheckConstraintIfExists("todos", "chk_todos_priority_non_negative")], []),
 		Reversible([
 			AddCheckConstraint("todos", "priority >= 0", {name: "chk_todos_priority_non_negative", ifNotExists: true, validate: false})
 		], [

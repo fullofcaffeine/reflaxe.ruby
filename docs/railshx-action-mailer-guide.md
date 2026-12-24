@@ -343,20 +343,13 @@ declarations of the delivery part that must not compile.
 Mailer templates use the same Rails HHX path as ActionView:
 
 ```haxe
-typedef WelcomeEmailLocals = {
-	var name:String;
-	var message:String;
-	var productName:String;
-}
-
 @:railsTemplate("mailers/user_mailer/welcome")
-@:railsTemplateAst("render")
 class WelcomeEmailHtmlView {
-	public static function render(locals:WelcomeEmailLocals):HtmlNode {
+	public static function render(name:String, message:String, productName:String):HtmlNode {
 		return <section>
-			<p>Hello ${locals.name},</p>
-			<h1>${locals.productName} mailers are typed.</h1>
-			<p>${locals.message}</p>
+			<p>Hello ${name},</p>
+			<h1>${productName} mailers are typed.</h1>
+			<p>${message}</p>
 		</section>;
 	}
 }

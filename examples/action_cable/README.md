@@ -64,3 +64,5 @@ The reviewed output is in `test/snapshots/m1/action_cable`:
 - The tests use `@:test` methods, which is the compatibility form. New tests
   should use `@:railsTests static function define()`.
 - This example does not start Rails. The Rails runtime tests own that.
+  [`action_cable_browser`](../action_cable_browser/README.md) runs a client and its
+  channel in a browser.

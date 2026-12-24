@@ -62,6 +62,10 @@ class AppRoutes {
 		scope("/api", {moduleName: "api", asName: routeName("api")}, {
 			get("status", to(HealthController, show), {asName: routeName("status")});
 		});
+		// An empty `{}` means no options, as in Rails.
+		scope("/internal", {}, {
+			get("health", to(HealthController, show), {asName: routeName("internal_health")});
+		});
 		controller(HealthController, {
 			get("up", to(HealthController, show), {asName: routeName("health")});
 		});

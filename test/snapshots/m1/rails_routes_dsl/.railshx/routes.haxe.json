@@ -189,13 +189,28 @@
       ]
     },
     {
-      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3554-3570",
+      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3599-3610",
+      "path": "/internal",
+      "kind": "scope",
+      "children": [
+        {
+          "name": "internal_health",
+          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3625-3633",
+          "target": "health#show",
+          "path": "health",
+          "kind": "verb",
+          "verb": "get"
+        }
+      ]
+    },
+    {
+      "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3723-3739",
       "controller": "health",
       "kind": "controller",
       "children": [
         {
           "name": "health",
-          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3581-3585",
+          "position": "examples/rails_routes_dsl/routes/AppRoutes.hx:3750-3754",
           "target": "health#show",
           "path": "up",
           "kind": "verb",

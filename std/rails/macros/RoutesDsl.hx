@@ -472,11 +472,19 @@ class RoutesDsl {
 		};
 	}
 
+	/** The options object of a route. Haxe reads an empty `{}` as a block, and it means no options. **/
+	static function optionsOf(options:Expr):ExprDef {
+		return switch (unwrap(options).expr) {
+			case EBlock([]): EObjectDecl([]);
+			case given: given;
+		}
+	}
+
 	static function resourceOptions(options:Null<Expr>):ResourceOptions {
 		if (options == null) {
 			return {only: [], except: [], param: ""};
 		}
-		return switch (unwrap(options).expr) {
+		return switch (optionsOf(options)) {
 			case EObjectDecl(fields):
 				var only:Null<Array<String>> = null;
 				var except:Null<Array<String>> = null;
@@ -510,7 +518,7 @@ class RoutesDsl {
 		if (options == null || isNullLiteral(options)) {
 			return {name: ""};
 		}
-		return switch (unwrap(options).expr) {
+		return switch (optionsOf(options)) {
 			case EObjectDecl(fields):
 				var name = "";
 				for (field in fields) {
@@ -532,7 +540,7 @@ class RoutesDsl {
 		if (options == null || isNullLiteral(options)) {
 			return {moduleName: "", name: ""};
 		}
-		return switch (unwrap(options).expr) {
+		return switch (optionsOf(options)) {
 			case EObjectDecl(fields):
 				var moduleName = "";
 				var name = "";
@@ -554,7 +562,7 @@ class RoutesDsl {
 	}
 
 	static function routeOptionFragments(options:Expr, context:String, allowRegex:Bool):Array<String> {
-		return switch (unwrap(options).expr) {
+		return switch (optionsOf(options)) {
 			case EObjectDecl(fields):
 				if (fields.length == 0) {
 					Context.error(context + " options must include at least one checked literal option.", options.pos);

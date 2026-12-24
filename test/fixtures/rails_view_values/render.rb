@@ -91,6 +91,12 @@ check_texts("defaults", html, ORACLE.fetch("defaults"))
 check("default in an attribute", html[/ title="([^"]*)"/, 1], "L5")
 check("defaults of a markup helper", html[%r{<u id="markup">(.*?)</u>}m, 1], "<b>7</b><b>7</b><b>7</b><b>2</b><b>4</b>")
 
+# `whole`, `two`, and `weights` are Float in Haxe and hold Ruby Integers.
+html = render("same", whole: 7, two: 2, weights: [7], tags: %w[a b c d], before: -1, last: 3, low: "a", none: nil)
+check_texts("same", html, ORACLE.fetch("same"))
+check("a call in a markup helper", html[%r{<u id="calls-markup">\s*(.*?)\s*</u>}m, 1], "<b>m6m6</b>")
+check("null at each level", html.scan(%r{<b id="null[^"]*">(.*?)</b>}).flatten, ["&lt;&gt;"] * 3)
+
 state = ORACLE.fetch("state")
 html = render("state")
 check("state in an attribute", html[/ title="([^"]*)"/, 1], state.delete("title"))

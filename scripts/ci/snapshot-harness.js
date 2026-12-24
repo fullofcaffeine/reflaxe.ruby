@@ -781,6 +781,21 @@ const cases = [
     ],
   },
   {
+    // <select>, radio buttons, and check boxes over rows, groups, enums, and
+    // lists (haxe_ruby-5ef1.73). scripts/ci/rails-form-choices-smoke.js renders
+    // the forms in Rails and posts them back.
+    name: "rails_form_choices",
+    sourceRoot: "test/fixtures/rails_form_choices/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    includePackages: ["views"],
+    files: [
+      "app/views/regions/_form.html.erb",
+      "app/views/regions/_list.html.erb",
+      "app/views/trips/_details.html.erb",
+      "app/views/trips/_form.html.erb",
+    ],
+  },
+  {
     // Foreign keys that Rails cannot derive from the association name, a
     // backfill, and an old migration of a renamed column (haxe_ruby-w7fn.5,
     // haxe_ruby-5ef1.25). scripts/ci/rails-migration-keys-smoke.js owns the
@@ -908,7 +923,10 @@ const cases = [
     // in labels, helper arguments with an effect, static fields, and state
     // changes (`_state`, with the warning RHX2037). `Std.isOfType(x, Int)` keeps
     // the module `Int`. `_defaults` shows the default arguments of view helpers
-    // (haxe_ruby-5ef1.67): an argument that cannot be null gets no check. scripts/ci/component-smoke.js renders these views in Rails.
+    // (haxe_ruby-5ef1.67): an argument that cannot be null gets no check. `_same`
+    // shows values that a view and ordinary code must share (haxe_ruby-5ef1.64):
+    // a Float that holds an Integer, a negative index, String order, and a call
+    // of an application function that must run once. scripts/ci/component-smoke.js renders these views in Rails.
     name: "rails_view_values",
     sourceRoot: "test/fixtures/rails_view_values/src_haxe",
     defines: ["reflaxe_ruby_rails"],
@@ -917,6 +935,7 @@ const cases = [
       "app/views/values/_defaults.html.erb",
       "app/views/values/_helpers.html.erb",
       "app/views/values/_labels.html.erb",
+      "app/views/values/_same.html.erb",
       "app/views/values/_state.html.erb",
       "app/views/values/_values.html.erb",
       "config/initializers/railshx_haxe_std.rb",

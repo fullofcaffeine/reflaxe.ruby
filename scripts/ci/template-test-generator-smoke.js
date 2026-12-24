@@ -77,13 +77,10 @@ try {
 
   expectFile("src_haxe/views/controllers/todos/CardView.hx", [
     "package views.controllers.todos;",
-    "typedef CardLocals = {",
-    "var title:String;",
-    "var count:Int;",
     '@:railsTemplate("controllers/todos/_card")',
-    '@:railsTemplateAst("render")',
-    "callers use `Template.of(CardView)`, which carries",
-    "`CardLocals`, so missing/renamed view classes",
+    "Callers use `Template.of(CardView)`, which carries those arguments,",
+    "public static function render(title:String, count:Int):HtmlNode {",
+    "<h1>${title}</h1>",
     "return <article class=\"railshx-generated-partial\">",
   ]);
 

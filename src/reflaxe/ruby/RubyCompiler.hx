@@ -110,6 +110,9 @@ import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
+import reflaxe.ruby.rails.RailsFormChoices;
+import reflaxe.ruby.rails.RailsFormChoices.RailsFormChoicesHost;
+import reflaxe.ruby.rails.RailsFormChoices.RailsTemplateAttr;
 import reflaxe.ruby.rails.RailsTemplateArithmetic;
 import reflaxe.ruby.rails.RailsTemplateCode;
 import reflaxe.ruby.rails.RailsTemplateCode.primary;
@@ -2256,8 +2259,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TBinop(OpAssign, lhs = {expr: TArray(_, _)}, rhs): RubyBinary("=", RubyPlaceLowering.read(compilePlace(lhs), hxrubyCall), compileExpr(rhs));
 			case TBinop(OpAssignOp(op), lhs, rhs):
 				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, RubyReflectiveFieldSemantics.compoundRead(lhs), rhs, lhs.t), hxrubyCall);
-			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)):
-				RubyBinary(binopToRuby(op), hxrubyCall(RubyRuntimeHelper.StringCompare, [compileExpr(lhs), compileExpr(rhs)]), RubyInt("0"));
+			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)): compileStringComparison(op, lhs, rhs, compileExpr);
 			case TBinop(op, lhs, rhs): compileBinaryOp(op, lhs, rhs, expr.t);
 			case TUnop(OpIncrement, postFix, inner):
 				compileIncrementExpr(inner, 1, postFix);
@@ -2912,7 +2914,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	/** The Haxe text of a value; RubyStringConcatSemantics decides where `HXRuby.stringify` is needed. **/
 	static function compileRubyStringifyParam(value:TypedExpr):RubyExpr {
-		return RubyStringConcatSemantics.stringify(value, compileExpr, text -> hxrubyCall(RubyRuntimeHelper.Stringify, [text]));
+		return RubyStringConcatSemantics.stringify(value, compileExpr,
+			isTemplateSubtree() ? text -> RailsTemplateExpressionLowering.textOf(value, text,
+				hxrubyCall) : text -> hxrubyCall(RubyRuntimeHelper.Stringify, [text]),
+			isTemplateSubtree() ? "" : "null");
+	}
+
+	/** True while this compiler lowers a part of a view, where null has no text (`templateRubyCode`). **/
+	static function isTemplateSubtree():Bool {
+		return localNameScope?.templateObjects != null;
 	}
 
 	static function isStringExpr(expr:TypedExpr):Bool {
@@ -2925,6 +2935,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case _:
 				false;
 		}
+	}
+
+	static function compileStringComparison(op:haxe.macro.Expr.Binop, lhs:TypedExpr, rhs:TypedExpr, compile:TypedExpr->RubyExpr):RubyExpr {
+		return RubyBinary(binopToRuby(op), hxrubyCall(RubyRuntimeHelper.StringCompare, [compile(lhs), compile(rhs)]), RubyInt("0"));
 	}
 
 	static final RAILS_QUERY_HOST:RailsQueryExpressionHost = {
@@ -5879,13 +5893,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							lowerTemplateFormCheckBox(params[0], params[1], scope);
 						}
-					case "FormSelect":
-						if (params.length != 3) {
-							Context.error("HtmlNode.FormSelect expects name, options, and attrs arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormSelect(params[0], params[1], params[2], scope);
-						}
+					case "FormSelect" if (params.length == 3):
+						lowerTemplateFormChoices(null, params[0], params[1], params[2], scope);
+					case "FormChoices" if (params.length == 4):
+						lowerTemplateFormChoices(params[0], params[1], params[2], params[3], scope);
 					case "FormFieldErrors":
 						if (params.length != 2) {
 							Context.error("HtmlNode.FormFieldErrors expects name and attrs arguments.", node.pos);
@@ -6134,121 +6145,21 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return "<%= " + form + ".check_box " + args.join(", ") + " %>";
 	}
 
-	static function lowerTemplateFormSelect(name:TypedExpr, options:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
+	static function lowerTemplateFormChoices(control:Null<TypedExpr>, name:TypedExpr, source:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
-		var selectAttrs = lowerTemplateSelectAttrs(attrs, scope);
-		var args = [
-			rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.select name must be a string literal or RailsHx model field ref.")),
-			lowerTemplateSelectOptions(options, scope)
-		];
-		if (selectAttrs.options.length > 0 || selectAttrs.html.length > 0) {
-			args.push("{" + selectAttrs.options.join(", ") + "}");
-		}
-		if (selectAttrs.html.length > 0) {
-			args.push("{" + selectAttrs.html.join(", ") + "}");
-		}
-		return "<%= " + form + ".select " + args.join(", ") + " %>";
-	}
-
-	static function lowerTemplateSelectOptions(options:TypedExpr, scope:RailsTemplateScope):String {
-		var pairs = [
-			for (option in expectTemplateArray(options, "HtmlNode.FormSelect options must be an array literal."))
-				lowerTemplateSelectOption(option, scope)
-		];
-		return "[" + pairs.join(", ") + "]";
-	}
-
-	static function lowerTemplateSelectOption(option:TypedExpr, scope:RailsTemplateScope):String {
-		var label:Null<TypedExpr> = null;
-		var value:Null<TypedExpr> = null;
-		switch (unwrapTemplateExpr(option).expr) {
-			case TObjectDecl(fields):
-				for (field in fields) {
-					switch (field.name) {
-						case "label":
-							label = field.expr;
-						case "value":
-							value = field.expr;
-						case other:
-							Context.error('HtmlNode.FormSelect option field "$other" is not supported; use label and value.', field.expr.pos);
-					}
-				}
-			case _:
-				Context.error("HtmlNode.FormSelect options must contain object literals with label and value fields.", option.pos);
-		}
-		var labelExpr = switch (label) {
-			case null:
-				Context.error("HtmlNode.FormSelect option literals must include label and value fields.", option.pos);
-				option;
-			case expr:
-				expr;
-		}
-		var valueExpr = switch (value) {
-			case null:
-				Context.error("HtmlNode.FormSelect option literals must include label and value fields.", option.pos);
-				option;
-			case expr:
-				expr;
-		}
-		return "[" + printTemplateExpr(labelExpr, scope) + ", " + printTemplateExpr(valueExpr, scope) + "]";
-	}
-
-	static function lowerTemplateSelectAttrs(attrs:TypedExpr, scope:RailsTemplateScope):{options:Array<String>, html:Array<String>} {
-		var optionAttrs:Array<String> = [];
-		var htmlAttrs:Array<String> = [];
-		var dataAttrs:Array<String> = [];
-		var ariaAttrs:Array<String> = [];
-		for (attr in expectTemplateArray(attrs, "HtmlNode.FormSelect attrs must be an array literal.")) {
-			var unwrapped = unwrapTemplateExpr(attr);
-			switch (unwrapped.expr) {
-				case TCall(fn, params):
-					switch (templateCtorName(fn, "HtmlAttr")) {
-						case "Static":
-							if (params.length != 2) {
-								Context.error("HtmlAttr.Static expects name and value arguments.", unwrapped.pos);
-							} else {
-								addTemplateSelectAttr(optionAttrs, htmlAttrs, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Static name must be a string literal."),
-									quoteRubyStringForCode(expectTemplateString(params[1], "HtmlAttr.Static value must be a string literal.")));
-							}
-						case "Bool":
-							if (params.length != 1) {
-								Context.error("HtmlAttr.Bool expects one name argument.", unwrapped.pos);
-							} else {
-								addTemplateSelectAttr(optionAttrs, htmlAttrs, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Bool name must be a string literal."), "true");
-							}
-						case "Expr":
-							if (params.length != 2) {
-								Context.error("HtmlAttr.Expr expects name and value arguments.", unwrapped.pos);
-							} else {
-								addTemplateSelectAttr(optionAttrs, htmlAttrs, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Expr name must be a string literal."), printTemplateExpr(params[1], scope));
-							}
-						case other:
-							Context.error('Unsupported HtmlAttr constructor "$other" for HtmlNode.FormSelect.', unwrapped.pos);
-					}
-				case _:
-					Context.error("HtmlNode.FormSelect attrs must contain HtmlAttr constructor expressions.", unwrapped.pos);
-			}
-		}
-		if (dataAttrs.length > 0) {
-			htmlAttrs.push("data: {" + dataAttrs.join(", ") + "}");
-		}
-		if (ariaAttrs.length > 0) {
-			htmlAttrs.push("aria: {" + ariaAttrs.join(", ") + "}");
-		}
-		return {options: optionAttrs, html: htmlAttrs};
-	}
-
-	static function addTemplateSelectAttr(optionAttrs:Array<String>, htmlAttrs:Array<String>, dataAttrs:Array<String>, ariaAttrs:Array<String>, name:String,
-			value:String):Void {
-		switch (name) {
-			case "selected" | "prompt" | "include_blank" | "include-blank":
-				optionAttrs.push(helperKwargName(name) + ": " + value);
-			case _:
-				addTemplateHelperAttr(htmlAttrs, dataAttrs, ariaAttrs, name, value);
-		}
+		var field = rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.select name must be a string literal or RailsHx model field ref."));
+		var host:RailsFormChoicesHost = {
+			print: value -> printTemplateExpr(value, scope),
+			ruby: value -> templateRubyCode(value, scope).argument(),
+			memberName: fieldAccessName,
+			keywords: templateHelperKeywords
+		};
+		var pairs = templateAttrPairs(attrs, scope);
+		return "<%= "
+			+ form
+			+ "."
+			+ (control == null ? RailsFormChoices.select(field, source, pairs, host) : RailsFormChoices.choices(control, field, source, pairs, host))
+			+ " %>";
 	}
 
 	static function lowerTemplateFormFieldErrors(name:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {
@@ -6914,42 +6825,44 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function lowerTemplateHelperAttrs(attrs:TypedExpr, scope:RailsTemplateScope):Array<String> {
+		return templateHelperKeywords(templateAttrPairs(attrs, scope));
+	}
+
+	/** Each attribute of a helper tag with its value as template Ruby. **/
+	static function templateAttrPairs(attrs:TypedExpr, scope:RailsTemplateScope):Array<RailsTemplateAttr> {
+		return [
+			for (attr in expectTemplateArray(attrs, "HtmlNode helper attrs must be an array literal.")) {
+				var unwrapped = unwrapTemplateExpr(attr);
+				var params = switch (unwrapped.expr) {
+					case TCall(_, params): params;
+					case _: [];
+				}
+				var kind = switch (unwrapped.expr) {
+					case TCall(fn, _): templateCtorName(fn, "HtmlAttr");
+					case _: null;
+				}
+				if (params.length != (kind == "Bool" ? 1 : 2)) {
+					Context.error("HtmlNode helper attrs must contain HtmlAttr constructor expressions.", unwrapped.pos);
+					continue;
+				}
+				{
+					name: expectTemplateString(params[0], "HtmlAttr name must be a string literal."),
+					value: switch (kind) {
+						case "Static": quoteRubyStringForCode(expectTemplateString(params[1], "HtmlAttr.Static value must be a string literal."));
+						case "Bool": "true";
+						case _: printTemplateExpr(params[1], scope);
+					}
+				}
+			}
+		];
+	}
+
+	static function templateHelperKeywords(attrs:Array<RailsTemplateAttr>):Array<String> {
 		var out:Array<String> = [];
 		var dataAttrs:Array<String> = [];
 		var ariaAttrs:Array<String> = [];
-		for (attr in expectTemplateArray(attrs, "HtmlNode.LinkTo attrs must be an array literal.")) {
-			var unwrapped = unwrapTemplateExpr(attr);
-			switch (unwrapped.expr) {
-				case TCall(fn, params):
-					switch (templateCtorName(fn, "HtmlAttr")) {
-						case "Static":
-							if (params.length != 2) {
-								Context.error("HtmlAttr.Static expects name and value arguments.", unwrapped.pos);
-							} else {
-								addTemplateHelperAttr(out, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Static name must be a string literal."),
-									quoteRubyStringForCode(expectTemplateString(params[1], "HtmlAttr.Static value must be a string literal.")));
-							}
-						case "Bool":
-							if (params.length != 1) {
-								Context.error("HtmlAttr.Bool expects one name argument.", unwrapped.pos);
-							} else {
-								addTemplateHelperAttr(out, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Bool name must be a string literal."), "true");
-							}
-						case "Expr":
-							if (params.length != 2) {
-								Context.error("HtmlAttr.Expr expects name and value arguments.", unwrapped.pos);
-							} else {
-								addTemplateHelperAttr(out, dataAttrs, ariaAttrs,
-									expectTemplateString(params[0], "HtmlAttr.Expr name must be a string literal."), printTemplateExpr(params[1], scope));
-							}
-						case other:
-							Context.error('Unsupported HtmlAttr constructor "$other" for HtmlNode.LinkTo.', unwrapped.pos);
-					}
-				case _:
-					Context.error("HtmlNode.LinkTo attrs must contain HtmlAttr constructor expressions.", unwrapped.pos);
-			}
+		for (attr in attrs) {
+			addTemplateHelperAttr(out, dataAttrs, ariaAttrs, attr.name, attr.value);
 		}
 		if (dataAttrs.length > 0) {
 			out.push("data: {" + dataAttrs.join(", ") + "}");
@@ -7316,7 +7229,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(_, FStatic(_, fieldRef)):
 				var staticValue = templateStaticFieldString(fieldRef.get());
 				staticValue == null ? templateRubyCode(unwrapped, scope) : primary(quoteRubyStringForCode(staticValue));
-			case TArray(target, index): templateCode(target, scope).followedBy("[" + templateCode(index, scope).argument() + "]");
+			case TArray(target, index):
+				RailsTemplateCode.ruby(reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index,
+					operand -> RailsTemplateExpressionLowering.printedOperand(operand, templateCode(operand, scope)), hxrubyCall));
+			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)):
+				RailsTemplateCode.ruby(compileStringComparison(op, lhs, rhs,
+					operand -> RailsTemplateExpressionLowering.printedOperand(operand, templateCode(operand, scope))));
 			case TArrayDecl(values): primary("[" + printTemplateArgs(values, scope) + "]");
 			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
 				primary(RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope, true), templateStaticString));
@@ -8294,8 +8212,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileBinaryOp(op:haxe.macro.Expr.Binop, lhs:TypedExpr, rhs:TypedExpr, ?resultType:haxe.macro.Type):RubyExpr {
 		return switch (op) {
 			case OpAdd if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
-				RubyBinary("+", RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam),
-					RubyStringConcatSemantics.operand(rhs, compileExpr, compileRubyStringifyParam));
+				var nullText = isTemplateSubtree() ? "" : "null";
+				RubyBinary("+", RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam, nullText),
+					RubyStringConcatSemantics.operand(rhs, compileExpr, compileRubyStringifyParam, nullText));
 			case OpEq | OpNotEq:
 				RubyEqualityLowering.compare(op == OpNotEq, lhs, rhs, compileExpr(lhs), compileExpr(rhs), markCoreRuntimeUse);
 			case _:

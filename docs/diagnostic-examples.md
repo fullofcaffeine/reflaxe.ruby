@@ -1282,6 +1282,54 @@ Correct:
 var todo = UserAuth.currentRequired(this).todos.find(params().route("id"));
 ```
 
+### RHX2064: form-choice-type
+
+A select posts a value that the column cannot hold.
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `views/TodoFormView.hx`:
+
+```haxe
+<select name=${Todo.f.priority} options=${[1, 2, 3]} />
+```
+
+The message:
+
+```text
+[RHX2064] <select> posts a value of the type Int, but the column holds models.Priority. Rails would store another value, or show no choice as selected. Choose a value of the type models.Priority.
+```
+
+Correct:
+
+```haxe
+<select name=${Todo.f.priority} options=${Priority} />
+```
+
+### RHX2065: form-choices-incomplete
+
+A select over rows does not say what to post and what to show.
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `views/TodoFormView.hx`:
+
+```haxe
+<select name=${Todo.f.priority} options=${[todo]} />
+```
+
+The message:
+
+```text
+[RHX2065] <select> cannot make its choices: it does not know which value the form posts for one Todo. Add value=${Todo.f.id} and label=${Todo.f.title}.
+```
+
+Correct:
+
+```haxe
+<select name=${Todo.f.priority} options=${Priority} />
+```
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.
@@ -1800,7 +1848,7 @@ AddIndex("todos", "missing_title", {unique: false, name: "index_todos_on_priorit
 The message:
 
 ```text
-[RHX2062] @:railsMigration AddCheckConstraint on "todos": Rails before 8.2 ignores ifNotExists on SQLite. If the table already has the check constraint, it gets a second one, and Rails gives no error. Put Reversible([RemoveCheckConstraintIfExists(...)], []) before this operation. An app that never runs its migrations on SQLite can define reflaxe_ruby_no_sqlite_migrations. Define reflaxe_ruby_strict_sqlite_existence to make this an error.
+@:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.
 ```
 
 Correct:
@@ -2000,7 +2048,7 @@ AddIndex("userz", "email", {unique: true}),
 The message:
 
 ```text
-[RHX2062] @:railsMigration AddCheckConstraint on "todos": Rails before 8.2 ignores ifNotExists on SQLite. If the table already has the check constraint, it gets a second one, and Rails gives no error. Put Reversible([RemoveCheckConstraintIfExists(...)], []) before this operation. An app that never runs its migrations on SQLite can define reflaxe_ruby_no_sqlite_migrations. Define reflaxe_ruby_strict_sqlite_existence to make this an error.
+@:railsMigration AddIndex table references unknown table "userz". Add the model to knownModels/models or list the Rails-owned table in externalTables.
 ```
 
 Correct:
