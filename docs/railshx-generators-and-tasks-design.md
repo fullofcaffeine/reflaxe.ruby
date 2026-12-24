@@ -621,7 +621,8 @@ instead.
 
 Do not silently merge generated Haxe routes into a hand-written Rails route
 file. Use explicit source-of-truth modes, generated headers, manifest entries,
-or future marker blocks. The focused compiler fixture is
+or marker blocks. The scaffold adds its route below a marker comment and prints
+that it did. The focused compiler fixture is
 `examples/rails_routes_dsl`; the full app fixture is `examples/todoapp_rails`.
 
 Scaffold follows the same mode names:
@@ -660,12 +661,12 @@ runners; it gives app authors a typed Haxe source path for the same Rails
 workflow.
 
 ```bash
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=haxe
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=snippet
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=rails
-bin/rails generate hxruby:scaffold Todo title:String --controller --routes=none
-bin/rails generate hxruby:scaffold Todo title:String --controller --skip-tests
-bin/rails generate hxruby:scaffold Message body:String --controller --hotwire
+bin/rails generate hxruby:scaffold Todo title:string! --routes=haxe
+bin/rails generate hxruby:scaffold Todo title:string! --routes=snippet
+bin/rails generate hxruby:scaffold Todo title:string! --routes=rails
+bin/rails generate hxruby:scaffold Todo title:string! --routes=none
+bin/rails generate hxruby:scaffold Todo title:string! --skip-tests
+bin/rails generate hxruby:scaffold Message body:string! --hotwire
 ```
 
 The scaffold default is `haxe` for greenfield code and emits a typed
@@ -680,12 +681,12 @@ files under `test/generated/**` for Rails to run. `--skip-tests` is an explicit
 adoption option for apps that already have a different test source of truth,
 and target-native Ruby/Rails tests can still live beside the Haxe source.
 
-With `--controller`, scaffold composes the controller generator's typed HHX
-view path: the index action renders `Template.of(IndexView)` with typed locals,
-and Rails receives normal `app/views/**/*.html.erb` output from the compiler.
+The scaffold writes the seven actions of `rails generate scaffold`, one form view
+for new and edit, and a request test for each action. `--skip-controller` leaves
+them out. Rails receives normal `app/views/**/*.html.erb` output from the compiler.
 
-`--hotwire` is an explicit realtime-resource option and therefore requires
-`--controller`; ordinary CRUD scaffolds remain free of broadcasts. It emits
+`--hotwire` is an explicit realtime-resource option and requires the pages;
+ordinary CRUD scaffolds remain free of broadcasts. It emits
 separate browser-safe `@:hotwireHooks` and server-only `@:hotwireContract`
 classes, an HHX index subscription with a statically owned target, a typed row
 partial reused for the initial list and create broadcasts, and

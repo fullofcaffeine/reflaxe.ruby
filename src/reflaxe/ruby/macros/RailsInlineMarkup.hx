@@ -10,6 +10,7 @@ import reflaxe.macros.EditorRequest;
 import reflaxe.macros.StaticStrings;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.compiler.RubyStageTimes;
+import reflaxe.ruby.rails.RailsFormInputs;
 import reflaxe.ruby.rails.RailsTemplateLiteralText;
 
 /**
@@ -1103,34 +1104,11 @@ private class RailsMarkupParser {
 				var text = attrValueOrTextChildren(attrs, children, "field_label", pos);
 				var labelAttrs = attrsExcept(attrs, ["name", "text"]);
 				macro @:pos(pos) rails.action_view.HtmlNode.FormLabel($labelName, $text, ${mkArray(labelAttrs.map(mkAttr), pos)});
-			case "text_field":
-				var textFieldName = requireAttrValue(attrs, "name", pos);
-				var textFieldAttrs = attrsExcept(attrs, ["name"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormTextField($textFieldName, ${mkArray(textFieldAttrs.map(mkAttr), pos)});
-			case "search_field":
-				var searchFieldName = requireAttrValue(attrs, "name", pos);
-				var searchFieldAttrs = attrsExcept(attrs, ["name"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormSearchField($searchFieldName, ${mkArray(searchFieldAttrs.map(mkAttr), pos)});
-			case "email_field":
-				var emailFieldName = requireAttrValue(attrs, "name", pos);
-				var emailFieldAttrs = attrsExcept(attrs, ["name"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormEmailField($emailFieldName, ${mkArray(emailFieldAttrs.map(mkAttr), pos)});
-			case "password_field":
-				var passwordFieldName = requireAttrValue(attrs, "name", pos);
-				var passwordFieldAttrs = attrsExcept(attrs, ["name"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormPasswordField($passwordFieldName, ${mkArray(passwordFieldAttrs.map(mkAttr), pos)});
-			case "file_field":
-				var fileFieldName = requireAttrValue(attrs, "name", pos);
-				var fileFieldAttrs = attrsExcept(attrs, ["name"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormFileField($fileFieldName, ${mkArray(fileFieldAttrs.map(mkAttr), pos)});
-			case "text_area":
-				var textAreaName = requireAttrValue(attrs, "name", pos);
-				var textAreaAttrs = attrsExcept(attrs, ["name"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormTextArea($textAreaName, ${mkArray(textAreaAttrs.map(mkAttr), pos)});
-			case "check_box":
-				var checkBoxName = requireAttrValue(attrs, "name", pos);
-				var checkBoxAttrs = attrsExcept(attrs, ["name"]);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormCheckBox($checkBoxName, ${mkArray(checkBoxAttrs.map(mkAttr), pos)});
+			case input if (RailsFormInputs.nodeOf(input) != null):
+				var node = RailsFormInputs.nodeOf(input);
+				var fieldName = requireAttrValue(attrs, "name", pos);
+				var fieldAttrs = attrsExcept(attrs, ["name"]);
+				macro @:pos(pos) rails.action_view.HtmlNode.$node($fieldName, ${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "select":
 				rejectChildren(name, children, pos);
 				var selectName = requireAttrValue(attrs, "name", pos);
@@ -1701,7 +1679,11 @@ private class RailsMarkupParser {
 					}
 				}
 			case "partial":
-				var template = requireAttrValue(attrs, "template", pos);
+				// `template=${CardView}` is short for `template=${Template.of(CardView)}`.
+				var view = requireAttrValue(attrs, "template", pos);
+				// The added call has no `@:pos`: an editor would look for `rails` under
+				// the cursor, and not for the class that the user wrote.
+				var template = isTypePath(view) ? macro rails.action_view.Template.ofView($view) : view;
 				var locals = requireAttrValue(attrs, "locals", pos);
 				macro @:pos(pos) rails.action_view.HtmlNode.Partial($template, $locals);
 			case "component":
@@ -1833,6 +1815,15 @@ private class RailsMarkupParser {
 	static function isPairList(options:Expr):Bool {
 		return switch (options.expr) {
 			case EArrayDecl(values): !Lambda.exists(values, value -> !value.expr.match(EObjectDecl(_)));
+			case _: false;
+		}
+	}
+
+	/** True for `CardView` and `views.CardView`: the short form of a template. **/
+	static function isTypePath(expr:Expr):Bool {
+		return switch (expr.expr) {
+			case EParenthesis(inner): isTypePath(inner);
+			case EConst(CIdent(name)) | EField(_, name): ~/^[A-Z]/.match(name);
 			case _: false;
 		}
 	}

@@ -812,6 +812,8 @@ const cases = [
       "app/views/regions/_list.html.erb",
       "app/views/trips/_details.html.erb",
       "app/views/trips/_form.html.erb",
+      "app/views/trips/_inputs.html.erb",
+      "app/views/trips/new.html.erb",
     ],
   },
   {

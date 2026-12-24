@@ -206,6 +206,7 @@ const editorRequests = [
   // Arguments that the macro gives in another order than the source.
   hover("(${locals.sto|ps.length})</link_to>", "Array", "locals.stops"),
   definition("Template.of(City|View)", "CityView.hx", "CityView"),
+  definition("<partial template=${City|View}", "CityView.hx", "CityView"),
   hover("{city: locals.ti|tle}} />", "String", "locals.title"),
   definition("RailsComponent.of(Stop|View", "StopView.hx", "StopView"),
   hover("Slot.content()}}>${locals.ti|tle}", "String", "locals.title"),

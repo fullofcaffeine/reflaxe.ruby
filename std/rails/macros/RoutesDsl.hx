@@ -486,7 +486,7 @@ class RoutesDsl {
 	}
 
 	static function resourceOptions(options:Null<Expr>):ResourceOptions {
-		if (options == null) {
+		if (options == null || isNullLiteral(options)) {
 			return {only: [], except: [], param: ""};
 		}
 		return switch (optionsOf(options)) {

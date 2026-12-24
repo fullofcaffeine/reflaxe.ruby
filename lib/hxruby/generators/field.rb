@@ -22,6 +22,9 @@ module HXRuby
       NAME_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*\z/
       INDEX_MODIFIERS = %w[index].freeze
       UNIQUE_MODIFIERS = %w[uniq unique].freeze
+      # The typed field of the primary key, which `create_table` makes.
+      ID_LINE = "\t@:railsColumn({primaryKey: true}) public var id:Int;"
+      ENUM_VALUE = /\A[a-z][a-z0-9_]*\z/
 
       # `haxe` is the type of the value that ActiveRecord returns. A `date` column
       # gives a Ruby `Date`, and `datetime` and `time` columns give a
@@ -43,6 +46,8 @@ module HXRuby
         "json" => Type.new(haxe: nil, db_type: true, column: "JsonColumn"),
         "jsonb" => Type.new(haxe: nil, db_type: true, column: "JsonbColumn"),
         "references" => Type.new(haxe: "Int", option: :polymorphic),
+        # One of a list of texts: see `enum_type`.
+        "enum" => Type.new(haxe: nil, db_type: false, column: "StringColumn", option: :constants),
       }.freeze
       # Other names that Rails and earlier releases of the generators accept.
       ALIASES = { "belongs_to" => "references", "timestamp" => "datetime", "int" => "integer", "bool" => "boolean" }.freeze
@@ -80,7 +85,7 @@ module HXRuby
       # the column would not have the name that the user gave.
       RUBY_KEYWORDS = %w[alias and begin def elsif end ensure module next nil not or redo rescue retry self then undef unless until when yield].freeze
 
-      attr_reader :name, :column, :type, :limit, :precision, :scale, :nullable, :index, :unique, :polymorphic
+      attr_reader :name, :column, :type, :values, :limit, :precision, :scale, :nullable, :index, :unique, :polymorphic
       alias_method :nullable?, :nullable
       alias_method :index?, :index
       alias_method :unique?, :unique
@@ -182,7 +187,7 @@ module HXRuby
 
           raise Error, "Field #{name.inspect} has the unknown type #{type.inspect}.#{suggestion(type)} " \
             "Accepted types: #{(TYPES.keys + ["belongs_to"]).join(", ")}. " \
-            "With options: string{40}, 'decimal{10,2}', references{polymorphic}. " \
+            "With options: string{40}, 'decimal{10,2}', 'enum{draft,published}', references{polymorphic}. " \
             "Haxe types: #{HAXE_TYPES.keys.first(5).join(", ")}, and Null<...> of them. " \
             "For another Haxe type, use the type of the column and change the generated model."
         end
@@ -191,6 +196,8 @@ module HXRuby
 
         def suggestion(type)
           bare = type.sub(/\{.*\z/m, "").delete_prefix("Null<").delete_suffix(">")
+          return " Write the values in braces and in quotes: 'status:enum{draft,published}'." if bare.match?(/\Aenum/i)
+
           digits = bare.match(/\Adecimal([0-9]+)\z/i)
           return " Your shell expanded the braces of decimal{...}. Put the argument in quotes: 'price:decimal{10,2}'." if digits
 
@@ -255,8 +262,17 @@ module HXRuby
         type.start_with?("json")
       end
 
+      def enum?
+        type == "enum"
+      end
+
+      # `InReview` for the value `in_review`.
+      def enum_constants
+        values.map { |value| Common.camelize(value) }
+      end
+
       # The Haxe type of the column itself, without `Null<...>`. `model` names the
-      # typedef of a JSON column.
+      # typedef of a JSON column and the type of an enum.
       def haxe_type(model)
         TYPES.fetch(type).haxe || "#{model}#{target}"
       end
@@ -274,6 +290,21 @@ module HXRuby
           "\tReview: declare its fields here, for example `var ?note:String;`.",
           "**/",
           "typedef #{haxe_type(model)} = {}",
+        ]
+      end
+
+      # The types that the model file declares after the model.
+      def declared_types(model)
+        enum? ? enum_type(model) : json_typedef(model)
+      end
+
+      # The type of an enum column. `@:railsEnum` reads the values from it.
+      def enum_type(model)
+        [
+          "",
+          "enum abstract #{haxe_type(model)}(String) {",
+          *values.zip(enum_constants).map { |value, constant| "\tvar #{constant} = #{Common.haxe_string(value)};" },
+          "}",
         ]
       end
 
@@ -331,9 +362,10 @@ module HXRuby
         return reference_lines(explicit_nullable) if reference?
 
         [
+          ("@:railsEnum({validate: true})" if enum?),
           "@:railsColumn#{metadata_text(column_metadata, explicit_nullable)}",
           "public var #{name}:#{field_type(haxe_type(model))};",
-        ]
+        ].compact
       end
 
       # The interface that each target model of a polymorphic reference implements.
@@ -370,6 +402,7 @@ module HXRuby
         # The model has no 64-bit constructor in a migration: a limit of 8 bytes makes the bigint column.
         @limit = 8 if @type == "bigint"
         read_options(written, options) if options
+        Field.unknown_type!(name, written) if enum? && values.nil?
       end
 
       def read_options(written, options)
@@ -384,9 +417,12 @@ module HXRuby
           end
         when :polymorphic
           return @polymorphic = true if options == "polymorphic"
+        when :constants
+          @values = options.split(/[,|]/).map(&:strip)
+          return if @values.any? && @values.uniq == @values && @values.all? { |value| value.match?(ENUM_VALUE) }
         end
         raise Error, "Field #{name.inspect} has the type #{written.inspect} with options that a RailsHx generator cannot write. " \
-          "Accepted options: string{40}, text{65535}, integer{4}, 'decimal{10,2}', references{polymorphic}. " \
+          "Accepted options: string{40}, text{65535}, integer{4}, 'decimal{10,2}', 'enum{draft,published}', references{polymorphic}. " \
           "Add other options to the generated migration."
       end
 

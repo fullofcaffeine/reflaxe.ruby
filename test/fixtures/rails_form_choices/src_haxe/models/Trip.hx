@@ -8,6 +8,9 @@ class Trip extends rails.active_record.Base<Trip> {
 	@:railsColumn
 	public var cityId:Int;
 
+	@:belongsTo({foreignKey: "cityId", optional: false})
+	public var city:rails.ActiveRecord.BelongsTo<City>;
+
 	@:railsColumn
 	public var returnCityId:Null<Int>;
 

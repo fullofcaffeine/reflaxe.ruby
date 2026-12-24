@@ -91,6 +91,10 @@ The locals type comes from CardView's @:railsTemplateAst method. Remove the
 ascription or make it match.
 ```
 
+A `<partial>` tag also takes the view class itself, so most tags need no
+`Template.of`: `<partial template=${CardView} locals=${{title: "Saved"}} />`. The
+locals must have the names and the types of the `render` function of the view.
+
 Haxe cannot read an ascription in a self-closing outer tag. The Haxe lexer finds
 the end of markup before RailsHx sees it, and after the `<` of
 `Template<CardLocals>` it does not accept a last `/>`:
@@ -260,7 +264,8 @@ params agree on one model.
 
 The rule covers every tag that takes a form-builder field name:
 `<hidden_field>`, `<field_label>`, `<text_field>`, `<search_field>`,
-`<email_field>`, `<password_field>`, `<file_field>`, `<text_area>`,
+`<email_field>`, `<password_field>`, `<number_field>`, `<date_field>`,
+`<datetime_field>`, `<time_field>`, `<file_field>`, `<text_area>`,
 `<check_box>`, `<select>`, `<collection_radio_buttons>`,
 `<collection_check_boxes>`, and `<field_errors>`. The matching `H.*` calls
 (`H.formWith`, `H.textField`, and the others) build the same nodes and get the
@@ -291,6 +296,10 @@ the record. A controller that re-renders the form after a failed `save` with
 `status: :unprocessable_entity` therefore shows the submitted values and the
 validation messages. A form with a scope but no `model` has no `form.object`,
 so its `<field_errors>` tags print nothing.
+
+Rails puts the message of a missing required record under the association, not
+under its key. For that message, give `<field_errors>` the association ref:
+`<field_errors name=${Trip.a.city} />`.
 
 `url` is always required. You can leave out `scope`: HHX takes it from the type
 of the record, so a `Todo` record gives `Todo.railsParamKey`. That is the key

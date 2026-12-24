@@ -932,7 +932,7 @@ module HXRuby
           "needed by generated realtime resources. Generate one explicitly:",
           "",
           "```bash",
-          "bin/rails generate hxruby:scaffold Message body:String --controller --hotwire",
+          "bin/rails generate hxruby:scaffold Message body:string! --hotwire",
           "bundle exec rake hxruby:compile",
           "haxe hotwire-hooks.hxml",
           "```",

@@ -38,7 +38,7 @@ class TripView {
 			<p>${locals.open ? "open" : locals.stops.length > 3 ? "long" : locals.title}</p>
 			<p>${locals.stops.map(item -> item.city).join(", ")}</p>
 			<link_to url=${TripText.STOPS_ID} class=${locals.title}>${locals.title} (${locals.stops.length})</link_to>
-			<partial template=${Template.of(CityView)} locals=${{city: locals.title}} />
+			<partial template=${Template.of(CityView)} locals=${{city: locals.title}} /> <partial template=${CityView} locals=${{city: "Porto"}} />
 			<component component=${RailsComponent.of(StopView, "body")} locals=${{city: locals.title, body: Slot.content()}}>${locals.title}</component>
 		</section>;
 	}

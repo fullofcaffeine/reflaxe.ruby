@@ -5,6 +5,7 @@ require_relative "common"
 require_relative "adopt"
 require_relative "field"
 require_relative "model_names"
+require_relative "rails_app"
 
 module HXRuby
   module Generators
@@ -23,7 +24,7 @@ module HXRuby
           haxe_dir: "src_haxe/migrations",
           package: "migrations",
           timestamp: nil,
-          migration_version: "7.1",
+          migration_version: nil,
           known_models: "",
           external_tables: [],
           from_schema: nil,
@@ -57,12 +58,16 @@ module HXRuby
 
       def initialize(options)
         @name = class_name(options.fetch(:name))
-        @attributes = Field.parse_all(options.fetch(:attributes))
+        @entries = options.fetch(:attributes)
+        @attributes = Field.parse_all(@entries)
         @output_dir = File.expand_path(options.fetch(:output))
         @haxe_dir = Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir")
         @package_name = options.fetch(:package)
-        @timestamp = options.fetch(:timestamp) || Common.next_migration_timestamp(@output_dir, [@haxe_dir])
-        @migration_version = options.fetch(:migration_version)
+        # A second run keeps both values, because a database can have run the migration.
+        earlier = File.join(@output_dir, relative_path)
+        @earlier = File.file?(earlier) ? File.read(earlier) : ""
+        @timestamp = options.fetch(:timestamp) || @earlier[/\btimestamp:\s*"([0-9]{14})"/, 1] || Common.next_migration_timestamp(@output_dir, [@haxe_dir])
+        @migration_version = options.fetch(:migration_version) || @earlier[/\bversion:\s*"([0-9.]+)"/, 1] || RailsApp.migration_version(@output_dir)
         @known_models = Common.split_csv(options.fetch(:known_models))
         @external_tables = options.fetch(:external_tables).map { |table| safe_table_name(table, "--external-table") }
         @from_schema = options.fetch(:from_schema)
@@ -81,7 +86,11 @@ module HXRuby
       # Checks the migration and its place in the app, and writes nothing. A
       # generator that writes other files first calls it before the first one.
       def prepare
-        @source ||= render_migration(migration_plan).tap { validate_existing_migrations!(relative_path) }
+        @source ||= begin
+          plan = migration_plan
+          reject_other_columns!(plan) unless @force
+          render_migration(plan).tap { validate_existing_migrations!(relative_path) }
+        end
         self
       end
 
@@ -112,6 +121,31 @@ module HXRuby
 
       def relative_path
         File.join(@haxe_dir, "#{@name}.hx")
+      end
+
+      TABLE_ITEM = /\b(?:Column|Reference|Index)\(\[?"(\w+)"[^\n]*/
+
+      # A migration that ran does not run again. So a second run with other fields
+      # would change the source and the model, but not the table.
+      def reject_other_columns!(plan)
+        return unless plan.fetch(:mode) == "create" && @earlier.include?("CreateTable(")
+
+        old, new = [@earlier, plan.fetch(:operations).join("\n")].map { |text| text.to_enum(:scan, TABLE_ITEM).map { $&.delete_suffix(",") } }
+        return if old == new
+
+        names = old.map { |item| item[TABLE_ITEM, 1] }
+        added = @attributes.each_index.reject { |index| names.include?(@attributes[index].column) }
+        camel = ->(name) { Common.camelize(name) }
+        message = "#{relative_path} already makes the table #{plan.fetch(:table)} with other columns, and Rails does not run a migration twice."
+        if added.any?
+          name = "Add#{added.map { |index| camel.call(@attributes[index].column) }.join("And")}To#{camel.call(plan.fetch(:table))}"
+          message += " Add the new columns with their own migration: bin/rails generate hxruby:migration #{name} #{added.map { |index| shell_word(@entries[index]) }.join(" ")}. Then add the fields to the model."
+        end
+        raise Error, "#{message} If no database has run it, use --force to write it again."
+      end
+
+      def shell_word(text)
+        text.match?(/[{}!<>]/) ? "'#{text}'" : text
       end
 
       def validate_static_options!

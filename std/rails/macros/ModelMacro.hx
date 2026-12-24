@@ -107,7 +107,9 @@ class ModelMacro {
 			addStub(fields, "build", attributesType, selfType, pos, true, selfType);
 			addInstanceStub(fields, "update", attributesType, macro :Bool, "attrs", pos, true, selfType);
 		}
-		addNoArgInstanceStub(fields, "destroy", macro :Bool, pos);
+		addNoArgInstanceStub(fields, "destroy", "destroy", macro :Bool, pos);
+		// Raises when a `before_destroy` callback stops it. `destroy` returns false then.
+		addNoArgInstanceStub(fields, "destroyBang", "destroy!", macro :Void, pos);
 		addNoArgStub(fields, "first", nullableSelf, pos);
 		addNoArgStub(fields, "last", nullableSelf, pos);
 		addPluckStub(fields, selfType, pos);
@@ -2450,7 +2452,7 @@ class ModelMacro {
 		};
 	}
 
-	static function addNoArgInstanceStub(fields:Array<Field>, name:String, ret:ComplexType, pos:Position):Void {
+	static function addNoArgInstanceStub(fields:Array<Field>, name:String, nativeName:String, ret:ComplexType, pos:Position):Void {
 		for (field in fields) {
 			if (field.name == name) {
 				return;
@@ -2462,10 +2464,10 @@ class ModelMacro {
 			kind: FFun({
 				args: [],
 				ret: ret,
-				expr: macro return cast null
+				expr: ret.match(TPath({name: "Void"})) ? macro {} : macro return cast null
 			}),
 			meta: [
-				{name: ":native", params: [macro $v{name}], pos: pos},
+				{name: ":native", params: [macro $v{nativeName}], pos: pos},
 				{name: ":rubyExternStub", params: [], pos: pos}
 			],
 			pos: pos

@@ -47,6 +47,29 @@ class TripDetailsView {
 	}
 }
 
+/** The inputs of the scaffold: one tag for each type of column, and the messages of a missing record. **/
+@:railsTemplate("trips/_inputs")
+class TripInputsView {
+	public static function render(trip:Trip):HtmlNode {
+		return <form_with model=${trip} url="/trips" local>
+			<number_field name=${Trip.f.nights} min=${1} />
+			<date_field name="starts_on" />
+			<datetime_field name="leaves_at" />
+			<time_field name="opens_at" class="short" />
+			<field_errors name=${Trip.a.city} style="color: red" />
+			<submit>Save</submit>
+		</form_with>;
+	}
+}
+
+/** A partial by its view class. The compiler checks the locals. **/
+@:railsTemplate("trips/new")
+class TripNewView {
+	public static function render(trip:Trip):HtmlNode {
+		return <partial template=${TripInputsView} locals=${{trip: trip}} />;
+	}
+}
+
 /** Readers that are methods, structure rows, and choices of more than one value. **/
 @:railsTemplate("regions/_form")
 class RegionFormView {

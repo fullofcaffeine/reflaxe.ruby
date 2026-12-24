@@ -817,13 +817,91 @@ entrypoints are:
 
 ```bash
 bin/rails generate hxruby:install MyApp
-bin/rails generate hxruby:scaffold Todo title:String isCompleted:Bool --controller
+bin/rails generate hxruby:scaffold Todo 'title:string!' done:boolean
 bin/rails generate hxruby:adopt --service LegacyPriceFormatter
 bin/railshx-dev # or: bundle exec rake hxruby:dev
 bundle exec rake hxruby:doctor
 bundle exec rake hxruby:check
 RAILS_ENV=production bundle exec rake hxruby:production
 ```
+
+### Your First Pages
+
+These commands give pages that list, show, create, edit, and delete trips:
+
+```bash
+bin/rails generate hxruby:scaffold City 'name:string!'
+bin/rails generate hxruby:scaffold Trip 'title:string!' 'seats:integer!' 'city:references!'
+bundle exec rake hxruby:compile
+bin/rails db:migrate
+bin/rails server
+```
+
+Open `/trips/new`. The scaffold has the seven actions of `rails generate
+scaffold`. This is the create action, and the fields that it accepts:
+
+<!-- scaffold: src_haxe/controllers/TripsController.hx -->
+```haxe
+	public function create() {
+		var trip = Trip.build(tripParams());
+		if (trip.save()) {
+			redirectToLocation(Routes.tripPath(trip.id), {notice: "Trip was successfully created."});
+		} else {
+			renderView(NewView, {trip: trip, cities: cities()}, {status: Status.unprocessableEntity});
+		}
+	}
+```
+
+<!-- scaffold: src_haxe/controllers/TripsController.hx -->
+```haxe
+	function tripParams() {
+		return permit(Trip, [title, seats, cityId]);
+	}
+```
+
+A trip that is not valid shows the form again, with the values and the messages.
+The pages for a new trip and for a change share one form:
+
+<!-- scaffold: src_haxe/views/trips/FormView.hx -->
+```haxe
+package views.trips;
+
+import models.City;
+import models.Trip;
+import rails.action_view.HtmlNode;
+import routes.Routes;
+
+@:railsTemplate("controllers/trips/_form")
+class FormView {
+	public static function render(trip:Trip, cities:Array<City>):HtmlNode {
+		return <form_with model=${trip} url=${trip.persisted() ? Routes.tripPath(trip.id) : Routes.tripsPath()}>
+			<div>
+				<field_label name=${Trip.f.title} style="display: block">Title</field_label>
+				<text_field name=${Trip.f.title} />
+				<field_errors name=${Trip.f.title} style="color: red" />
+			</div>
+			<div>
+				<field_label name=${Trip.f.seats} style="display: block">Seats</field_label>
+				<number_field name=${Trip.f.seats} />
+				<field_errors name=${Trip.f.seats} style="color: red" />
+			</div>
+			<div>
+				<field_label name=${Trip.f.cityId} style="display: block">City</field_label>
+				<select name=${Trip.f.cityId} options=${cities} value=${City.f.id} label=${City.f.name} prompt="Choose a city" />
+				<field_errors name=${Trip.a.city} style="color: red" />
+			</div>
+			<submit>Save trip</submit>
+		</form_with>;
+	}
+}
+```
+
+The compiler knows the columns, the routes, and the values that each view takes.
+Rename a column of `Trip`, and the compile names each input, permit list, and
+test that still has the old name.
+
+`bin/rails test` runs the generated tests. More about the scaffold is in
+[RailsHx Generator Workflows](railshx-generator-workflows.md#scaffold).
 
 To add RailsHx to an application that already exists, follow
 [Add RailsHx To An Existing Rails App](add-railshx-to-an-existing-app.md). It
