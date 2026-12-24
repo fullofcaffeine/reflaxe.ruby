@@ -973,12 +973,76 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_instance_of Method, HXRuby.reflect_field(object, "describe")
   end
 
+  def test_an_untyped_call_gets_a_function_for_its_argument_count
+    two = ->(a, b) { [a, b] }
+    optional = ->(a, b = 4) { [a, b] }
+
+    assert_same two, HXRuby.callable(two, 2)
+    assert_equal [1, nil], HXRuby.callable(two, 1).call(1)
+    assert_equal [nil, nil], HXRuby.callable(two, 0).call
+    assert_same optional, HXRuby.callable(optional, 1)
+    assert_equal [nil, 4], HXRuby.callable(optional, 0).call
+    assert_raises(ArgumentError) { HXRuby.callable(two, 3).call(1, 2, 3) }
+    # A block from Ruby code accepts every count, and one Array is its arguments.
+    assert_equal [1, 2], HXRuby.callable(proc { |a, b| [a, b] }, 1).call([1, 2])
+    # No function: the call itself fails, or runs the method `call`.
+    assert_nil HXRuby.callable(nil, 1)
+    assert_equal 5, HXRuby.callable(Struct.new(:value) { def call(other) = value + other }.new(2), 1).call(3)
+  end
+
+  def test_an_untyped_member_call_runs_the_function_that_the_member_holds
+    box = TestReflectBox.new("typed")
+    record = Struct.new(:handler, :name).new(->(a, b) { [a, b] }, "Ada")
+
+    assert_equal ":typed", HXRuby.called_field(box, "describe", 0).call
+    assert_equal [1, 2], HXRuby.called_field(record, "handler", 2).call(1, 2)
+    assert_equal [1, nil], HXRuby.called_field(record, "handler", 1).call(1)
+    assert_same record.handler, HXRuby.called_field(record, "handler", 0).call
+    assert_equal [1, nil], HXRuby.reflect_call_method(record, HXRuby.reflect_field(record, "handler"), [1])
+    assert_raises(ArgumentError) { HXRuby.called_field(record, "name", 1).call(1) }
+    # A method that Ruby defines, and a member of a Haxe Array, need their arguments.
+    assert_raises(ArgumentError) { HXRuby.called_field(record, "instance_variable_get", 0).call }
+    assert_raises(ArgumentError) { HXRuby.called_field([1, 2], "join", 0).call }
+
+    assert_same record.handler, HXRuby.function_field(record, "handler")
+    assert_instance_of Method, HXRuby.function_field(record, "name")
+    assert_equal "pong:typed", HXRuby.function_field(box, "ping").call
+    assert_nil HXRuby.function_field(nil, "ping")
+  end
+
+  def test_a_structure_method_runs_on_an_object_and_on_an_object_literal
+    box = TestReflectBox.new("typed")
+    literal = {"size" => -> { 9 }, "hasNext" => -> { false }, name: "Ada"}
+
+    assert_same box, HXRuby.method_receiver(box, "ping")
+    assert_nil HXRuby.method_receiver(nil, "ping")
+    assert_equal 9, HXRuby.method_receiver(literal, "size").size
+    assert_equal false, HXRuby.method_receiver(literal, "hasNext").has_next
+    # A Hash from Ruby code without such a function keeps its own methods.
+    assert_equal 3, HXRuby.method_receiver(literal, "length").length
+
+    assert_equal 3, HXRuby.iterator({"iterator" => -> { 3 }})
+    assert_equal 4, HXRuby.key_value_iterator({"keyValueIterator" => -> { 4 }})
+  end
+
+  def test_array_length_is_the_one_field_of_an_array
+    array = [1, 2, 3]
+
+    HXRuby.set_field(array, "length", 1)
+    assert_equal [1], array
+    HXRuby.reflect_set_field(array, "length", 2)
+    assert_equal [1, nil], array
+    assert_raises(ArgumentError) { HXRuby.set_field(array, "length", -1) }
+    assert HXRuby.reflect_has_field(array, "length")
+    [array, "text", 5, true].each { |value| refute HXRuby.reflect_has_field(value, "size") }
+  end
+
   def test_field_readers_agree_on_haxe_values
     box = TestReflectBox.new("typed")
     callback = -> { "called" }
     values = [{"label" => "string key"}, {label: "symbol key"}, {}, box, "text", [1, 2], nil, {"label" => callback}, {"label" => box.method(:ping)}]
 
-    %i[value_field attribute_field].each do |reader|
+    %i[value_field attribute_field function_field].each do |reader|
       values.each do |value|
         %w[label length missing].each do |field|
           expected = HXRuby.reflect_field(value, field)

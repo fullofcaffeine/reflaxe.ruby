@@ -108,7 +108,40 @@ module NativeObjects
   # Keeps arguments that Ruby code receives from Haxe.
   Kept = Struct.new(:first, :rest)
 
+  # Callbacks in a Struct, the usual shape of options in Ruby code. `log` shows
+  # the functions and the methods that ran.
+  class Callbacks < Struct.new(:on_change, :on_done, :title, :log)
+    def self.build
+      log = []
+      new(
+        ->(value, extra) { (log << "change").size && "#{value.inspect} #{extra.inspect}" },
+        -> { (log << "done").size && "finished" },
+        "callbacks",
+        log
+      )
+    end
+
+    # A writer and an optional argument: the method itself takes the argument.
+    def label(suffix = "none") = "label #{suffix}"
+
+    def label=(value)
+      log << value
+    end
+
+    def greet(word) = "#{word} #{title}"
+
+    def reset = log << "reset"
+  end
+
+  DataCallbacks = Data.define(:on_change)
+
   module_function
+
+  def callbacks = Callbacks.build
+
+  def data_callbacks = DataCallbacks.new(on_change: ->(value) { value + 1 })
+
+  def callback_log(callbacks) = callbacks.log.join(",")
 
   def entry
     inner = Entry.new("inner", 7, true, [3], nil, nil, nil)

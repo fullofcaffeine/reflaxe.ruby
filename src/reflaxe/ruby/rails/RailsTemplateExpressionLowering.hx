@@ -169,7 +169,8 @@ class RailsTemplateExpressionLowering {
 			return null;
 		}
 		var operand = value -> printedOperand(value, print(value));
-		return RailsTemplateCode.ruby(RubyCall(runtime(RubyRuntimeHelper.ReflectField, [operand(target), RubyString(name)]), "call",
+		return RailsTemplateCode.ruby(RubyCall(runtime(RubyRuntimeHelper.CalledField,
+			[operand(target), RubyString(name), RubyInt(Std.string(params.length))]), "call",
 			[for (param in params) operand(param)]));
 	}
 

@@ -72,8 +72,8 @@ class Main
     base = HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")
     base[1] = (base[1] + 5)
     HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[0] = (HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[0] + 1)
-    HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items"), "push").call(3)
-    return [HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "name"), Main.show(before), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "count")), HXRuby.value_field(HXRuby.attribute_field(value, "inner"), "name"), HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "inner"), "name"), "toUpperCase").call(), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "name"), "length")), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "items")), Main.show(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[2]), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "missing")), HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "greet").call()].join(" ")
+    HXRuby.called_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items"), "push", 1).call(3)
+    return [HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "name"), Main.show(before), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "count")), HXRuby.value_field(HXRuby.attribute_field(value, "inner"), "name"), HXRuby.called_field(HXRuby.attribute_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "inner"), "name"), "toUpperCase", 0).call(), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "name"), "length")), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "items")), Main.show(HXRuby.attribute_field(HXRuby.attribute_field(value, "inner"), "items")[2]), Main.show(HXRuby.reflect_field(HXRuby.attribute_field(value, "inner"), "missing")), HXRuby.called_field(HXRuby.attribute_field(value, "inner"), "greet", 0).call()].join(" ")
   end
   def self.attempt(label, operation)
     puts((((label || "null") + ": ") + (begin
@@ -101,7 +101,7 @@ class Main
       HXRuby.set_field(fh__hx1, "count", HXRuby.dynamic_add(HXRuby.value_field(fh__hx1, "count"), 1))
     end })
     Main.attempt("nested missing write", ->() { HXRuby.set_field(HXRuby.attribute_field(empty, "missing"), "name", "lost") })
-    Main.attempt("nested null call", ->() { HXRuby.reflect_field(HXRuby.attribute_field(empty, "inner"), "greet").call() })
+    Main.attempt("nested null call", ->() { HXRuby.called_field(HXRuby.attribute_field(empty, "inner"), "greet", 0).call() })
     fh__hx2 = HXRuby.reflect_field(node, "inner")
     HXRuby.set_field(fh__hx2, "name", (HXRuby.stringify(HXRuby.value_field(fh__hx2, "name")) + "!"))
     puts(((((("nested local: " + (node.inner.name || "null")) + " ") + (Main.show(HXRuby.reflect_field(HXRuby.attribute_field(node, "inner"), "greet")) || "null")) + " ran ") + HXRuby.stringify(node.inner.greeted)))
@@ -129,19 +129,19 @@ class Main
     puts(((("property set: " + (HXRuby.value_field(stored_named, "name") || "null")) + " ") + HXRuby.stringify(HXRuby.reflect_field(stored, "name"))))
     greeter = Greeter.new()
     greeting = greeter
-    method = greeting.method(:greet)
+    method = HXRuby.reflect_field(greeting, "greet")
     untyped_greeting = greeter
     as_text = untyped_greeting
     as_anything = untyped_greeting
     puts(((("method: " + [Main.show(method), Main.show(HXRuby.value_field(as_text, "greet")), Main.show(HXRuby.attribute_field(as_anything, "greet")), Main.show(HXRuby.reflect_field(untyped_greeting, "greet")), Main.show(HXRuby.reflect_field(greeter, "greet"))].join(" ")) + " ran ") + HXRuby.stringify(greeter.greeted)))
-    puts(((((((("method calls: " + (method.call() || "null")) + ", ") + (greeting.greet() || "null")) + ", ") + HXRuby.stringify(HXRuby.reflect_field(as_anything, "greet").call())) + ", ") + HXRuby.stringify(HXRuby.reflect_call_method(greeter, HXRuby.reflect_field(greeter, "greet"), []))))
+    puts(((((((("method calls: " + (method.call() || "null")) + ", ") + (HXRuby.method_receiver(greeting, "greet").greet() || "null")) + ", ") + HXRuby.stringify(HXRuby.called_field(as_anything, "greet", 0).call())) + ", ") + HXRuby.stringify(HXRuby.reflect_call_method(greeter, HXRuby.reflect_field(greeter, "greet"), []))))
     answering = untyped_greeting
-    first_answer = HXRuby.reflect_field(answering, "answer")
+    first_answer = HXRuby.function_field(answering, "answer")
     greeter.answer = ->() { "second answer" }
-    puts(((((("dynamic function: " + (first_answer.call() || "null")) + ", ") + (HXRuby.reflect_field(answering, "answer").call() || "null")) + ", ") + (Main.show(HXRuby.reflect_field(greeter, "answer")) || "null")))
+    puts(((((("dynamic function: " + (first_answer.call() || "null")) + ", ") + (HXRuby.function_field(answering, "answer").call() || "null")) + ", ") + (Main.show(HXRuby.reflect_field(greeter, "answer")) || "null")))
     callback = Holder.new()
-    called = HXRuby.reflect_field(callback, "name")
-    puts(((("function variable: " + (called.call(1) || "null")) + ", ") + (HXRuby.reflect_field(callback, "name").call(2) || "null")))
+    called = HXRuby.function_field(callback, "name")
+    puts(((("function variable: " + (called.call(1) || "null")) + ", ") + (HXRuby.function_field(callback, "name").call(2) || "null")))
     absent = person
     puts(((((((("absent optional fields: " + HXRuby.stringify(HXRuby.value_field(absent, "freeze"))) + " ") + (HXRuby.value_field(absent, "display") || "null")) + " ") + (HXRuby.value_field(absent, "method") || "null")) + " ") + (HXRuby.value_field(absent, "dup") || "null")))
     person.name = "not frozen"

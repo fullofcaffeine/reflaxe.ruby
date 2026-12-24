@@ -272,7 +272,8 @@ const cases = [
     // `receiver.then { |string| ... }` so the receiver is evaluated once when
     // the value is taken, and kept by `HXRuby.method_value` for
     // Reflect.compareMethods. A structure that a String or an Array can satisfy
-    // and an untyped value read their members with `HXRuby.reflect_field`. The
+    // and an untyped value read their members with `HXRuby.reflect_field`, and
+    // a call of an untyped member with `HXRuby.called_field`. The
     // source is the differential fixture, so the interpreter checks the same
     // program in both profiles.
     name: "core_method_values",
@@ -337,11 +338,11 @@ const cases = [
     ],
   },
   {
-    // The three helpers that read a structure field, chosen from its static
-    // type (RubyReflectiveFieldSemantics.reader): `value_field`,
-    // `attribute_field` for Dynamic and type parameters, and `reflect_field`
-    // for a function, a call, and an untyped member that stays a function. The source is the
-    // differential fixture.
+    // The helpers that read a structure field, chosen from its static type
+    // (RubyReflectiveFieldSemantics.reader): `value_field`, `attribute_field`
+    // for Dynamic and type parameters, `function_field` for a function, and
+    // `reflect_field` for an untyped member that stays a function. An untyped
+    // call uses `called_field`. The source is the differential fixture.
     name: "structure_reads_of_objects",
     sourceRoot: "test/differential/structure_reads_of_objects",
     files: ["main.rb"],
@@ -349,10 +350,28 @@ const cases = [
   {
     // Members of an untyped value (RubyValueReads): `attribute_field` where the
     // code needs the value (an operator, a condition, a known type, text), and
-    // `reflect_field` where it keeps, passes on, or calls the member. The source
-    // is the differential fixture.
+    // `reflect_field` where it keeps the member or passes it on. The source is
+    // the differential fixture.
     name: "untyped_value_reads",
     sourceRoot: "test/differential/untyped_value_reads",
+    files: ["main.rb"],
+  },
+  {
+    // A call without a static function type asks for a function that accepts the
+    // number of arguments (RubyFunctionCalls): `HXRuby.called_field` for a
+    // member and `HXRuby.callable` for a value. A typed call stays `.call(...)`.
+    // The source is the differential fixture.
+    name: "untyped_call_arguments",
+    sourceRoot: "test/differential/untyped_call_arguments",
+    files: ["main.rb"],
+  },
+  {
+    // A method of a structure type in a program with an object literal that fits
+    // the type: `HXRuby.method_receiver(value, "hasNext").has_next()`. Without
+    // such a literal the call is direct; the other cases show that. The source
+    // is the differential fixture.
+    name: "structure_method_literals",
+    sourceRoot: "test/differential/structure_method_literals",
     files: ["main.rb"],
   },
   {
