@@ -181,17 +181,23 @@ class QueryRefs {
 	/** The associations of `model` that lead to `target`, by Haxe name. **/
 	public static function associationsTo(model:ClassType, target:ClassType):Array<String> {
 		return [
-			for (field in model.fields.get())
-				if (field.meta.has(":belongsTo") || field.meta.has(":hasMany") || field.meta.has(":hasOne")) {
-					var leads = switch (resolve(field.type)) {
-						case TInst(_.get() => owner, [related, _]) if (isRelation(owner)): modelOf(related);
-						case TAbstract(_.get() => {pack: [], name: "Null"}, [related]): modelOf(related);
-						case related: modelOf(related);
-					}
-					if (leads != null && sameModel(leads, target))
-						field.name;
-				}
+			for (field in model.fields.get()) {
+				var leads = associationModel(field);
+				if (leads != null && sameModel(leads, target)) field.name;
+			}
 		];
+	}
+
+	/** The model that an association field leads to, or null when the field is no association. **/
+	public static function associationModel(field:ClassField):Null<ClassType> {
+		if (!field.meta.has(":belongsTo") && !field.meta.has(":hasMany") && !field.meta.has(":hasOne")) {
+			return null;
+		}
+		return switch (resolve(field.type)) {
+			case TInst(_.get() => owner, [related, _]) if (isRelation(owner)): modelOf(related);
+			case TAbstract(_.get() => {pack: [], name: "Null"}, [related]): modelOf(related);
+			case related: modelOf(related);
+		}
 	}
 
 	/** `count`, `sum`, ... for a typed aggregate such as `Todo.f.id.count()`; otherwise null. **/

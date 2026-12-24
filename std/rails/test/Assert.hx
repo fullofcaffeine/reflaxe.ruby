@@ -1,5 +1,6 @@
 package rails.test;
 
+import haxe.macro.Expr;
 import rails.action_controller.Status;
 
 /** The conditions of `assertSelect`. Without one, the page must have at least one match. **/
@@ -59,20 +60,27 @@ class Assert {
 		unlowered("assertFalse");
 	}
 
-	public static function includes<C, T>(collection:C, value:T):Void {
-		unlowered("includes");
+	/**
+		Checks that a list, a relation or a text contains `value`:
+		`includes(responseBody(), "Saved")`. The value has the type of the elements,
+		so `includes(roles, Admin)` works. See `MembershipAssert` for the message
+		about a value of another type.
+	**/
+	public static macro function includes(collection:Expr, ?value:Expr):Expr {
+		return MembershipAssert.expand(collection, value, false);
 	}
 
-	public static function assertIncludes<C, T>(collection:C, value:T):Void {
-		unlowered("assertIncludes");
+	public static macro function assertIncludes(collection:Expr, ?value:Expr):Expr {
+		return MembershipAssert.expand(collection, value, false);
 	}
 
-	public static function notIncludes<C, T>(collection:C, value:T):Void {
-		unlowered("notIncludes");
+	/** Checks that a list, a relation or a text does not contain `value`. **/
+	public static macro function notIncludes(collection:Expr, ?value:Expr):Expr {
+		return MembershipAssert.expand(collection, value, true);
 	}
 
-	public static function assertNotIncludes<C, T>(collection:C, value:T):Void {
-		unlowered("assertNotIncludes");
+	public static macro function assertNotIncludes(collection:Expr, ?value:Expr):Expr {
+		return MembershipAssert.expand(collection, value, true);
 	}
 
 	public static function nilValue<T>(value:Null<T>):Void {

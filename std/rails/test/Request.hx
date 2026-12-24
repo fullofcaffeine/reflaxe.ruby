@@ -34,6 +34,9 @@ class Request {
 		Each name is a column or an external attribute of the model. Each value has
 		the type of its column, or is a `String`, because a form sends text. A Rails
 		test drops a misspelled param without an error.
+
+		The nested attributes of an association are `cardsAttributes: [{title: "One"}]`,
+		with the columns of the model of that association, and `_destroy: true`.
 	**/
 	public static macro function params(model:Expr, ?attributes:Expr):Expr {
 		return RequestParams.modelParams(model, attributes);
@@ -76,6 +79,21 @@ class Request {
 	public static function responseMediaType():Null<String> {
 		unlowered("responseMediaType");
 		return null;
+	}
+
+	/**
+		The flash messages of the last request: `equal("Saved", flash.notice())`.
+		It is available after the first request of the test.
+	**/
+	public static var flash(get, never):RequestFlash;
+
+	static function get_flash():RequestFlash {
+		throw "rails.test.Request.flash must be lowered by reflaxe.ruby.";
+	}
+
+	/** The session after the last request: `equal(todo.id, session().get(TodoSession.lastViewedTodoId))`. **/
+	public static function session():RequestSession {
+		throw "rails.test.Request.session must be lowered by reflaxe.ruby.";
 	}
 
 	static function unlowered(name:String):Void {

@@ -473,6 +473,8 @@ class RubySpecialCalls {
 					&& params.length == 1 ? RubyCall(host.compileParam(params, 0), "length", []) : null),
 			staticCall([
 				StaticOwner("rails.test.Assert"),
+				StaticOwner("rails.test.MembershipAssert"),
+				StaticOwner("rails.test.TimeTravel"),
 				StaticOwner("rails.test.ActionCableAssert"),
 				StaticOwner("rails.test.ActiveJobAssert"),
 				StaticOwner("rails.test.ActionMailerAssert"),

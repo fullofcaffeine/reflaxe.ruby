@@ -172,7 +172,7 @@ documentation coverage gate remains complete.
 | `@:railsFilter` | Controller lifecycle handoff for already-validated filter declarations. |
 | `@:railsFilterMethod("ruby_method!")` | Generated companion field handoff that lets the controller lifecycle DSL consume a safe Ruby filter method without knowing the companion package. |
 | `@:railsRequiresFilter("ruby_method!")` / `@:railsRequiresFilterArg(index)` | Generated companion call handoff for the optional `railshx_strict_required_filters` flow check. The direct form carries a safe filter name; the argument form reads a constant string from the checked call. |
-| `@:railsTestInclude("Ruby::Module")` | Companion test-helper handoff that requests a validated Ruby module include when the marked helper is used by a generated Rails test. |
+| `@:railsTestInclude("Ruby::Module")` | Companion test-helper handoff that requests a validated Ruby module include when the marked helper is used by a generated Rails test. A second argument names the only adapter that needs the module: `"rails.minitest"` or `"rails.rspec"`. |
 | `@:railsActionCableParam` | Channel macro handoff for a checked ActionCable param accessor. |
 | `@:railsActionCableConnectionParam` | Connection macro handoff for a checked connection param accessor. |
 | `@:railsActionCableConnectionAssign` | Connection macro handoff for a typed connection assignment. |

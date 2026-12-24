@@ -112,6 +112,14 @@ return <><partial template=${(Template.existing("legacy/card") : Template<CardLo
 The same is true for each other `<` in an attribute of that tag. The `hxruby`
 Rake tasks print these fixes as a hint after the Haxe error.
 
+The `formatter` haxelib does not know the fragment `<>...</>` and breaks it. It
+knows a named tag. If the app uses the formatter, also in an editor, leave out the
+view directories in `hxformat.json`:
+
+```json
+{"excludes": ["\\.git", "\\.haxelib", "node_modules", "/views/.*\\.hx"]}
+```
+
 The ascribed type matches when it has the same required fields with compatible
 types. A different typedef with the same fields is accepted. A type that omits
 a required field, adds a required field, or is unrelated is rejected. An

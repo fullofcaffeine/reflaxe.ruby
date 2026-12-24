@@ -132,9 +132,10 @@ class RailsTestArtifacts {
 		defines it in the Rails test class. The caller passes the functions of
 		the test class and the inherited helpers that its tests reach
 		(`RailsTestHelpers`), so a helper of a Haxe base class can call such a
-		function too.
+		function too. The second parameter of the metadata is the only adapter
+		that needs the module, when the other one has it already.
 	**/
-	public static function includes(fields:Array<ClassFuncData>):Array<String> {
+	public static function includes(fields:Array<ClassFuncData>, adapter:RailsTestAdapter):Array<String> {
 		var modules:Array<String> = [];
 		function visit(expr:TypedExpr):Void {
 			switch (unwrapTypedExpr(expr).expr) {
@@ -143,7 +144,8 @@ class RailsTestArtifacts {
 						case TField(_, FStatic(_, fieldRef)):
 							var field = fieldRef.get();
 							var moduleName = metadataStringParam(field.meta, ":railsTestInclude", 0);
-							if (moduleName != null) {
+							var onlyAdapter = metadataStringParam(field.meta, ":railsTestInclude", 1);
+							if (moduleName != null && (onlyAdapter == null || (onlyAdapter == "rails.rspec") == (adapter == RailsRspec))) {
 								if (!~/^[A-Z][A-Za-z0-9_]*(::[A-Z][A-Za-z0-9_]*)*$/.match(moduleName)) {
 									Context.error("@:railsTestInclude must name a safe Ruby constant path.", field.pos);
 								}

@@ -63,6 +63,8 @@ snapshot-backed steps.
 | Foreign keys of a model-derived migration, the replay of the Haxe migrations, names that only an earlier schema has, columns that a later migration adds, and `Backfill` | `rails.RailsMigrationModelKeys`, `rails.RailsMigrationModelTables`, `rails.RailsMigrationSchemaReplay` with `rails.RailsMigrationNameHistory` and `rails.RailsMigrationDefaultTypes`, and `rails.RailsMigrationBackfill`, all called by `RailsMigrationsCompiler`; `rails.RailsMigrationModelLoading` finds and loads the models that a migration names | `test:rails-model-contracts` (a real SQLite run up, down, and up again), the `rails_migration_keys` snapshot, `test:negative -- rails_migrations` |
 | Migration rollback policy | Existing `rails.RailsMigrationSafety`, called by `RailsMigrationsCompiler` | `test:negative -- rails_migrations`, `test:migration-generator`, generated migration snapshots, and real Rails rollback |
 | Rails tests DSL: the `@:railsTests` host, `@:test` methods, and their checks | Existing `rails.RailsTestDeclarations`; `RubyCompiler` lowers the bodies it returns | `test:template-test-generator`, generated Rails test snapshots, negative DSL diagnostics |
+| Controller stores: `flash`, `session()`, and `cookies()` reads and writes with their Rails keys, and the readers of a request test | Existing `rails.RailsControllerStores`; `RubyCompiler` passes its expression compiler and printer | `test:action-controller-params`, `test:rails-test-helpers`, the `todoapp_rails` and `rails_test_helpers` snapshots |
+| Test time: `rails.test.TimeTravel` | Existing `rails.RailsTestTimeLowering`, called by `rails.RailsTestAssertionLowering` | `test:rails-test-helpers` and the `rails_test_helpers` snapshot |
 | Rails test helpers: the functions that the tests reach, also in Haxe base classes, the class and its test-only bases as `self` in its own file, and the variable, other-class, and name checks | Existing `rails.RailsTestHelpers`; `RubyCompiler` compiles the helpers it returns as private instance methods, asks it for the constant of the test class, and emits no file for a test-only base; `rails.RailsTestArtifacts.includes` reads the `@:railsTestInclude` modules of the class and the reached helpers | `test:template-test-generator` (RHX2026, RHX2027, RHX2030, an unreached helper, inherited helpers), the `todoapp_rails` and `rails_test_adapters` snapshots, `test:rails-integration` and `test:scaffold-cli` with `REQUIRE_RAILS=1` |
 | Constructor code of controllers, mailers, jobs, channels, and cable connections, which Rails creates itself | `rails.RailsArtifactConstructors`; `RubyCompiler` calls `check` once in each artifact path. `RailsModelShape` shares its statement checks | The constructor rules of `test:action-controller-params`, `test:action-mailer`, `test:active-job`, and `test:action-cable` (RHX2029), `test:devisehx-controller`, snapshots |
 | Test requests: `get`, `post`, `params`, and the `as` encoder | `rails.RailsTestRequestLowering`; `RubyCompiler` gives it its printers | `todoapp_rails` and `rails_test_adapters` snapshots, `test:todoapp-rails` |
@@ -354,8 +356,8 @@ Run `npm run test:ruby-compiler-decomposition` to enforce the extraction
 boundary. The guard requires the documented service modules and typed root
 delegation, rejects any Rails service dependency back on `RubyCompiler`, blocks
 reintroduction of moved helpers, and caps both root lines and root function
-count near the post-extraction values. The current ceilings are 8,740 lines
-and 534 functions. The same guard enforces the one-way, no-raw/no-printer
+count near the post-extraction values. The current ceilings are 8,050 lines
+and 487 functions. The same guard enforces the one-way, no-raw/no-printer
 contracts for target-neutral `RubyReferenceLowering` and Rails-owned
 `RailsActiveRecordResultLowering`. Those ceilings should
 move downward as later slices land; raising them requires an explicit reviewed
@@ -400,6 +402,7 @@ contract of each new module and blocks every moved function from the root.
 | Private artifact variables (`RailsActionVisibility.memberLines`) and typed mailer lifecycle | 8,768 | 534 |
 | Core method values from the call lowering (`RubySpecialCalls.methodValue`) | 8,766 | 534 |
 | The list of files to write (`RubyWritePlan.of`) | 8,740 | 534 |
+| Controller stores (`RailsControllerStores`) and the permit list (`RailsStrongParams`), after later slices | 8,050 | 487 |
 
 The guard also rejects a private copy of a shared helper in any Rails
 service, and it requires the shared helpers to stay pure: no diagnostics, no

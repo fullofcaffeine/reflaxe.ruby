@@ -1279,6 +1279,26 @@ The message:
 
 Correct: write `resourceName("person")` in place of the model, or `resourceName("people")` to keep the URL.
 
+### RHX2053: test-member-type
+
+A test looks for a value that the collection cannot have.
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `test_haxe/controllers/TodosHaxeRequestTest.hx`:
+
+```haxe
+includes(Todo.all().pluck(Todo.f.title), 1);
+```
+
+The message:
+
+```text
+[RHX2053] The value has the type Int, and the collection has String values. This check cannot pass.
+```
+
+Correct: give a value of the type of the elements, such as `includes(Todo.all().pluck(Todo.f.title), "Ship")`.
+
 ### RHX2060: migration-unique-without-index
 
 `unique: true` without `index: true` makes no unique index.
@@ -2008,7 +2028,7 @@ titel: "from haxe request",
 The message:
 
 ```text
-params field "titel" is not a column or an external attribute of Todo.
+params field "titel" is not a column or an external attribute of Todo. Did you mean "title"?
 ```
 
 Correct:

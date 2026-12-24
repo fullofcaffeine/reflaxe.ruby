@@ -131,6 +131,7 @@ import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsLocalsArgumentPlan;
 import reflaxe.ruby.rails.RailsCallArgumentPlan.RailsStatusArgumentPlan;
 import reflaxe.ruby.rails.RailsActionVisibility;
 import reflaxe.ruby.rails.RailsControllerLifecycle;
+import reflaxe.ruby.rails.RailsControllerStores;
 import reflaxe.ruby.rails.RailsJobLifecycle;
 import reflaxe.ruby.rails.RailsMailerLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
@@ -2871,8 +2872,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		activeStorageStatic: compileActiveStorageStaticCall,
 		activeJobStatic: compileActiveJobStaticCall,
 		actionMailerStatic: compileActionMailerStaticCall,
-		railsPermitSpecField: compileRailsPermitSpecField,
-		railsPermitSpecNested: compileRailsPermitSpecNested,
+		railsPermitSpecField: params -> RailsStrongParams.field(params[0], compileExpr),
+		railsPermitSpecNested: params -> RailsStrongParams.nested(params[0], params[1], compileExpr),
 		railsPermitSpecObject: params -> RailsStrongParams.anyObject(params[0])
 	});
 
@@ -2886,6 +2887,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			printInlineExpr: printInlineExpr,
 			renderRubyProc: expr -> renderRubyBlock(expr, true),
 			renderRubyBlock: expr -> renderRubyBlock(expr),
+			compileBlock: compileRubyBlockNode,
 			railsStatusArg: railsStatusArg,
 			keywordArgs: renderKeywordArgs
 		});
@@ -3796,77 +3798,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileActionControllerStoreCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
-		return switch (callee.expr) {
-			case TField(target, access) if (isActionControllerFlashStore(target)):
-				switch (fieldAccessRawName(access)) {
-					case "notice" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + "[:notice] = " + printInlineExpr(params[0]));
-					case "alert" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + "[:alert] = " + printInlineExpr(params[0]));
-					case "noticeNow" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + ".now[:notice] = " + printInlineExpr(params[0]));
-					case "alertNow" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + ".now[:alert] = " + printInlineExpr(params[0]));
-					case _:
-						null;
-				}
-			case TField(target, access) if (isActionControllerKeyValueStore(target)):
-				switch (fieldAccessRawName(access)) {
-					case "get" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + "[" + railsStoreKey(params[0]) + "]");
-					case "set" if (params.length == 2):
-						RubyRawExpr(printActionControllerStoreTarget(target) + "[" + railsStoreKey(params[0]) + "] = " + printInlineExpr(params[1]));
-					case "delete" if (params.length == 1):
-						RubyRawExpr(printActionControllerStoreTarget(target) + ".delete(" + railsStoreKey(params[0]) + ")");
-					case _:
-						null;
-				}
-			case _:
-				null;
-		}
-	}
-
-	static function isActionControllerKeyValueStore(expr:TypedExpr):Bool {
-		return switch (expr.t) {
-			case TInst(classRef, _): var classType = RubyTypeSnapshots.classOf(classRef); classType.pack.join(".") == "rails.action_controller" && (classType.name == "KeyValueStore"
-					|| classType.name == "FlashStore" || classType.name == "SessionStore");
-			case _:
-				false;
-		}
-	}
-
-	static function isActionControllerFlashStore(expr:TypedExpr):Bool {
-		return switch (expr.t) {
-			case TInst(classRef, _): var classType = RubyTypeSnapshots.classOf(classRef); classType.pack.join(".") == "rails.action_controller" && classType.name == "FlashStore";
-			case _:
-				false;
-		}
-	}
-
-	static function printActionControllerStoreTarget(expr:TypedExpr):String {
-		return switch (unwrapTypedExpr(expr).expr) {
-			case TCall(fn, []) if (isActionControllerFlashStore(expr)):
-				switch (unwrapTypedExpr(fn).expr) {
-					case TField(receiver, access):
-						var name = fieldAccessRawName(access);
-						if (name == "get_flash" || name == "flash") {
-							printReceiver(receiver) + ".flash()";
-						} else {
-							printReceiver(expr);
-						}
-					case _:
-						printReceiver(expr);
-				}
-			case TField(receiver, access) if (isActionControllerFlashStore(expr)):
-				var name = fieldAccessRawName(access);
-				if (name == "get_flash" || name == "flash") {
-					printReceiver(receiver) + ".flash()";
-				} else {
-					printReceiver(expr);
-				}
-			case _:
-				printReceiver(expr);
-		}
+		return RailsControllerStores.compile(callee, params, {
+			compileExpr: compileExpr,
+			printReceiver: RubyASTPrinter.printEmbeddedReceiver,
+			printInlineExpr: printInlineExpr
+		});
 	}
 
 	static function compileActionControllerParamsCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -3874,7 +3810,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(target, access) if (RailsRouteParams.isParams(target)):
 				switch (fieldAccessRawName(access)) {
 					case "get" | "route" if (params.length == 1):
-						RubyRawExpr(printReceiver(target) + "[" + railsStoreKey(params[0]) + "]");
+						RubyIndex(compileExpr(target), RailsControllerStores.key(params[0], compileExpr));
 					case _:
 						null;
 				}
@@ -3897,17 +3833,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return RubyRawExpr("nil");
 		}
 		return RubyRawExpr(printReceiver(params[0]) + ".merge(" + RubyNaming.toMethodName(field) + ": " + printInlineExpr(params[2]) + ")");
-	}
-
-	static function railsStoreKey(expr:TypedExpr):String {
-		// A typed `SessionKey` names its Rails key verbatim; a String literal keeps the old snake_case rule.
-		var sessionKey = reflaxe.ruby.rails.RailsSessionKeys.railsName(expr);
-		return sessionKey != null ? rubySymbolLiteral(sessionKey) : switch (expr.expr) {
-			case TConst(TString(value)):
-				rubySymbolLiteral(RubyNaming.toLocalName(value));
-			case _:
-				printInlineExpr(expr);
-		}
 	}
 
 	static function compileActionControllerResponseCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -4396,32 +4321,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubySymbol(value);
 			case _:
 				RubyCall(compileExpr(params[0]), "to_sym", []);
-		}
-	}
-
-	static function compileRailsPermitSpecField(params:Array<TypedExpr>):RubyExpr {
-		return params.length == 0 ? RubySymbol("") : switch (unwrapTypedExpr(params[0]).expr) {
-			case TConst(TString(value)):
-				RubySymbol(RubyNaming.toMethodName(value));
-			case _:
-				RubyCall(compileExpr(params[0]), "to_sym", []);
-		}
-	}
-
-	static function compileRailsPermitSpecNested(params:Array<TypedExpr>):RubyExpr {
-		if (params.length < 2) {
-			return RubySymbolHash([]);
-		}
-		var children = compileExpr(params[1]);
-		return switch (unwrapTypedExpr(params[0]).expr) {
-			case TConst(TString(value)):
-				RubySymbolHash([{key: RubyNaming.toMethodName(value), value: children}]);
-			case _:
-				// RubyAST hash nodes require static keys. Hash.[] or staged []= would add
-				// observable, monkey-patchable dispatch unlike a literal, so keep this
-				// non-canonical expression-key path as one inventoried raw/print fallback.
-				var key = RubyCall(compileExpr(params[0]), "to_sym", []);
-				RubyRawExpr("{" + RubyASTPrinter.printEmbeddedExpr(key) + " => " + RubyASTPrinter.printEmbeddedExpr(children) + "}");
 		}
 	}
 
@@ -4942,7 +4841,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				for (line in renderStatements([compileRailsTestDecl(decl, plan.adapter)]))
 					line
 		].concat(RailsTestHelpers.section(renderStatements([for (field in helpers) compileMethodAs(field, false, classType)])))));
-		var lines = RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers)));
+		var lines = RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers), plan.adapter));
 		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(lines.join("\n")), classType.pos);
 	}
 

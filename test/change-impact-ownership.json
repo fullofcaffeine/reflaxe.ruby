@@ -134,6 +134,30 @@
       "artifacts": ["examples/todoapp_rails/tmp"]
     },
     {
+      "id": "compile-output",
+      "localCommand": "npm run test:snapshots && npm run test:negative",
+      "localScripts": ["test:snapshots", "test:negative"],
+      "remoteOwner": "Ruby full suite",
+      "ring": "R2",
+      "surfaces": ["compiler-conformance"],
+      "axes": ["generated-ruby", "negative-compiles", "diagnostics"],
+      "profiles": ["ruby_first", "portable"],
+      "timeoutSeconds": 600,
+      "artifacts": ["test/snapshots", "test/fixtures/negative"]
+    },
+    {
+      "id": "scaffold-generators",
+      "localCommand": "npm run test:generator-common && npm run test:model-generator && npm run test:controller-generator && npm run test:scaffold-cli && npm run test:template-test-generator",
+      "localScripts": ["test:generator-common", "test:model-generator", "test:controller-generator", "test:scaffold-cli", "test:template-test-generator"],
+      "remoteOwner": "Ruby full suite",
+      "ring": "R2",
+      "surfaces": ["ruby-native-gem-package"],
+      "axes": ["rails-generator", "scaffold", "generated-tests"],
+      "profiles": ["ruby_first"],
+      "timeoutSeconds": 300,
+      "artifacts": ["test/.generated/scaffold_cli"]
+    },
+    {
       "id": "rails-generators",
       "localCommand": "npm run test:migration-inventory && npm run test:migration-parser && npm run test:migration-adoption-dry-run && npm run test:migration-ownership-transfer && npm run test:migration-rewrite-review && npm run test:rails-adopt-generator",
       "localScripts": ["test:migration-inventory", "test:migration-parser", "test:migration-adoption-dry-run", "test:migration-ownership-transfer", "test:migration-rewrite-review", "test:rails-adopt-generator"],
@@ -224,7 +248,7 @@
       "owners": ["todoapp-browser-contract"],
       "surfaces": ["examples-downstream"],
       "reason": "The change touches the browser-observed contract of the Todoapp or of the ActionCable browser example.",
-      "prefixes": ["examples/todoapp_rails/src/client/", "examples/todoapp_rails/src/e2e/", "examples/todoapp_rails/src/e2e_haxe/", "scripts/ci/haxe-playwright", "scripts/ci/todoapp-playwright", "scripts/ci/action-cable-browser", "examples/action_cable_browser/"],
+      "prefixes": ["examples/todoapp_rails/src/client/", "examples/todoapp_rails/src/e2e/", "examples/todoapp_rails/src/e2e_haxe/", "scripts/ci/haxe-playwright", "scripts/ci/todoapp-playwright", "scripts/ci/action-cable-browser", "scripts/ci/scaffold-browser", "scripts/ci/lib/rails-browser-server", "examples/action_cable_browser/"],
       "select": ["examples", "rails-runtime", "rails-browser"]
     },
     {
@@ -299,7 +323,39 @@
       "surfaces": ["ruby-native-gem-package", "examples-downstream"],
       "reason": "The change touches RailsHx compiler, facade, generator, or application behavior.",
       "prefixes": ["src/reflaxe/ruby/rails/", "std/rails/", "std/devisehx/", "lib/generators/", "lib/hxruby/generators/", "scripts/rails/", "scripts/ci/rails-owned-model", "scripts/ci/rails-association-", "scripts/ci/rails-migration-keys", "scripts/ci/rails-migration-models", "scripts/ci/rails-typed-queries", "scripts/ci/rails-form-choices", "scripts/ci/rails-macro-positions", "scripts/ci/lib/position-cases", "scripts/ci/lib/active-record-sqlite", "test/fixtures/rails_owned_model/", "test/fixtures/rails_association_", "test/fixtures/rails_migration_keys/", "test/fixtures/rails_migration_models/", "test/fixtures/rails_typed_queries/", "test/fixtures/rails_form_choices/", "test/fixtures/rails_macro_positions/", "scripts/ci/todoapp-watch-targets", "examples/todoapp_rails/"],
-      "select": ["examples", "rails-generators", "rails-runtime", "docs-diagnostics"]
+      "select": ["examples", "compile-output", "scaffold-generators", "rails-generators", "rails-runtime", "docs-diagnostics"]
+    },
+    {
+      "id": "negative-compiles-owned",
+      "owners": ["negative-compile-cases"],
+      "surfaces": ["compiler-conformance"],
+      "reason": "The change touches a program that must not compile, or the runner that compares its diagnostics.",
+      "exact": ["scripts/ci/negative-compile.js", "scripts/ci/lib/negative-fixtures.js"],
+      "prefixes": ["test/fixtures/negative/"],
+      "select": ["compile-output"]
+    },
+    {
+      "id": "rails-fixtures-owned",
+      "owners": ["railshx-compile-and-runtime-fixtures"],
+      "surfaces": ["ruby-native-gem-package"],
+      "reason": "The change touches a RailsHx fixture. Its snapshot is in the snapshot gate, and a script of the Rails runtime lane runs it.",
+      "prefixes": ["test/fixtures/rails_", "scripts/ci/rails-test-helpers", "scripts/ci/rails-model-columns"],
+      "select": ["compile-output", "rails-runtime"]
+    },
+    {
+      "id": "scaffold-generator-tests-owned",
+      "owners": ["rails-scaffold-generators"],
+      "surfaces": ["ruby-native-gem-package"],
+      "reason": "The change touches a test of the names, fields, and files that the Rails generators write.",
+      "exact": [
+        "test/generators/common_test.rb",
+        "test/generators/field_test.rb",
+        "test/generators/model_names_test.rb",
+        "test/generators/scaffold_test.rb",
+        "test/importmap_imports_test.rb"
+      ],
+      "prefixes": ["scripts/ci/scaffold-", "scripts/ci/model-generator", "scripts/ci/controller-generator", "scripts/ci/template-test-generator"],
+      "select": ["scaffold-generators"]
     },
     {
       "id": "examples-owned",

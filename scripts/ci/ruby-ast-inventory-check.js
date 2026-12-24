@@ -385,6 +385,7 @@ const ast = readFileSync(join(sourceRoot, "ast", "RubyAST.hx"), "utf8");
 const printer = readFileSync(join(sourceRoot, "ast", "RubyASTPrinter.hx"), "utf8");
 const arrayIndexLowering = readFileSync(join(sourceRoot, "compiler", "RubyArrayIndexLowering.hx"), "utf8");
 const castLowering = readFileSync(join(sourceRoot, "compiler", "RubyCastLowering.hx"), "utf8");
+const railsStrongParams = readFileSync(join(sourceRoot, "rails", "RailsStrongParams.hx"), "utf8");
 const callablePlan = readFileSync(join(sourceRoot, "compiler", "RubyCallablePlan.hx"), "utf8");
 const exceptionLowering = readFileSync(join(sourceRoot, "compiler", "RubyExceptionLowering.hx"), "utf8");
 const int32Lowering = readFileSync(join(sourceRoot, "compiler", "RubyInt32Lowering.hx"), "utf8");
@@ -421,11 +422,7 @@ for (const expected of [
 	"RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));",
 	"return RubyExprStatement(RubyBreak);",
 	"return RubyExprStatement(RubyNext);",
-	'return params.length == 0 ? RubySymbol("") : switch (unwrapTypedExpr(params[0]).expr)',
-	"RubySymbol(RubyNaming.toMethodName(value));",
-	'RubyCall(compileExpr(params[0]), "to_sym", []);',
-	"return RubySymbolHash([]);",
-	"RubySymbolHash([{key: RubyNaming.toMethodName(value), value: children}]);",
+	"railsPermitSpecField: params -> RailsStrongParams.field(params[0], compileExpr)",
 	"allocateSyntheticLocalName(\"hx_iter_\" + variableName + \"_\" + pos.min)",
 	"var callablePlan = RubyCallablePlan.resolve(field, contract);",
 	"return compileRubyCallableCall(compileExpr(target), method, params, contract);",
@@ -547,6 +544,13 @@ for (const expected of [
 	"RubyIndex(receiver, raisingRuntime(RubyRuntimeHelper.ArrayWriteIndex, arguments));",
 ]) {
 	requireIncludes(arrayIndexLowering, expected, "RubyArrayIndexLowering");
+}
+for (const expected of [
+	"case TConst(TString(value)): RubySymbol(keyName(value));",
+	'case _: RubyCall(compileExpr(name), "to_sym", []);',
+	"RubySymbolHash([{key: keyName(value), value: children}]);",
+]) {
+	requireIncludes(railsStrongParams, expected, "RailsStrongParams");
 }
 requireIncludes(castLowering, "return raisingRuntime(RubyRuntimeHelper.CheckedCast, [value, typeReference()]);", "RubyCastLowering");
 // An instance variable place stays structural: `receiver.name` through

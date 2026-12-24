@@ -597,6 +597,12 @@
       "reason": "Syntax-checks generated jobs; runs them in Rails when the bundle is present."
     },
     {
+      "script": "test:rails-test-helpers",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Checks the syntax of the generated tests, and runs them in Rails when the gems are there."
+    },
+    {
       "script": "test:active-storage",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",

@@ -192,6 +192,23 @@ const railsModelContracts = selectForPaths(manifest, [
 ]);
 assert(!railsModelContracts.fullFallback && ids(railsModelContracts).has("rails-runtime"), "Rails-owned model smoke lost its Rails owner");
 
+// A fixture or a generator test selects the lanes that read it, not the full suite.
+for (const [path, ...shards] of [
+  ["test/fixtures/negative/rails_tests/params_wrong_type/Main.hx", "compile-output"],
+  ["test/fixtures/rails_view_values/src_haxe/Main.hx", "compile-output", "rails-runtime"],
+  ["test/fixtures/rails_model_columns/runtime.rb", "compile-output", "rails-runtime"],
+  ["test/fixtures/rails_test_helpers/src_haxe/Main.hx", "compile-output", "rails-runtime"],
+  ["test/fixtures/rails_form_choices/runtime.rb", "examples", "compile-output", "scaffold-generators", "rails-generators", "rails-runtime", "docs-diagnostics"],
+  ["test/generators/field_test.rb", "scaffold-generators"],
+  ["scripts/ci/scaffold-cli-smoke.js", "scaffold-generators"],
+  ["scripts/ci/scaffold-browser.js", "examples", "rails-runtime", "rails-browser"],
+]) {
+  const selection = selectForPaths(manifest, [path]);
+  assert(!selection.fullFallback, `${path} has no owner`);
+  const focused = [...ids(selection)].filter((id) => !manifest.alwaysRun.includes(id)).sort();
+  assert(focused.join() === shards.sort().join(), `${path} selected ${focused.join(", ")}, expected ${shards.join(", ")}`);
+}
+
 const browser = selectForPaths(manifest, ["examples/todoapp_rails/src/client/Main.hx"]);
 assert(ids(browser).has("rails-browser") && ids(browser).has("rails-runtime"), "browser vertical owner mapping drifted");
 

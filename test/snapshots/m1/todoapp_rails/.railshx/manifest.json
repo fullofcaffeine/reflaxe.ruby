@@ -219,7 +219,7 @@
     {
       "output": "test/generated/controllers/users_haxe_request_test.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "570f05b755350088325eaad3e73a2e2a7c66cf9971f05411b3109c0d21604d2f",
+      "sha256": "dedfb73f5dd6fc45c9f4490b0b6f2c5fcacfab6cd8280aa64e478c58fa4a3d2b",
       "kind": "rails_test"
     },
     {

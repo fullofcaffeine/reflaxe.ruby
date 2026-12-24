@@ -4,9 +4,11 @@ package rails.test;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import rails.macros.QueryRefs;
 import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypeNames;
 import reflaxe.macros.UserCode;
+import reflaxe.ruby.naming.RubyNameSuggestions;
 
 using haxe.macro.TypeTools;
 #end
@@ -52,6 +54,16 @@ class RequestParams {
 		});
 	}
 
+	/** Only for the expansion of `params`: the attributes of one record of an association. **/
+	public static function nested<TAttrs>(attrs:TAttrs):RequestParamsPayload<Void> {
+		throw "rails.test.RequestParams.nested must be lowered by reflaxe.ruby.";
+	}
+
+	/** Only for the expansion of `params`: the attributes of a `hasMany` association, as `{"0" => {...}, "1" => {...}}`. **/
+	public static function nestedList(rows:Array<RequestParamsPayload<Void>>):RequestParamsPayload<Void> {
+		throw "rails.test.RequestParams.nestedList must be lowered by reflaxe.ruby.";
+	}
+
 	public static function modelRoot<TAttrs>(root:String, attrs:TAttrs):RequestParamsPayload<TAttrs> {
 		throw "rails.test.RequestParams.modelRoot must be lowered by reflaxe.ruby.";
 	}
@@ -72,36 +84,89 @@ class RequestParams {
 				var names = EditorRequest.unfinishedObject(type.fields.get().filter(isWritable));
 				return macro @:pos(attributes.pos) ($attributes : $names);
 			}
-			var fields = switch (attributes.expr) {
-				case EObjectDecl(fields): fields;
-				case EBlock([]): [];
-				case _: Context.error("params attributes must be an object literal, for example params(Todo, {title: \"Ship\"}).", attributes.pos);
-			}
-			var checked:Array<ObjectField> = [
-				for (field in fields)
-					{field: field.field, quotes: field.quotes, expr: formValue(type, field)}
-			];
-			var literal:Expr = {expr: EObjectDecl(checked), pos: attributes.pos};
+			var literal = attributesOf(type, attributes, false);
 			return macro @:pos(model.pos) rails.test.RequestParams.modelRoot($model.railsParamKey, $literal);
 		});
+	}
+
+	/**
+		The checked attributes of `model`. `nested` is true for the attributes of
+		an association, where Rails also reads `id` and `_destroy`.
+	**/
+	static function attributesOf(model:ClassType, attributes:Expr, nested:Bool):Expr {
+		var fields = switch (attributes.expr) {
+			case EObjectDecl(fields): fields;
+			case EBlock([]): [];
+			case EDisplay(_, _) if (nested):
+				var names = EditorRequest.unfinishedObject(model.fields.get().filter(isWritable));
+				return macro @:pos(attributes.pos) ($attributes : $names);
+			case _: Context.error("params attributes must be an object literal, for example params(Todo, {title: \"Ship\"}).", attributes.pos);
+		}
+		var checked:Array<ObjectField> = [
+			for (field in fields)
+				{
+					field: field.field,
+					quotes: field.quotes,
+					expr: switch (field.field) {
+						case "_destroy" if (nested): textOr(field.expr, macro :Bool);
+						case "id" if (nested): textOr(field.expr, macro :Int);
+						case _: formValue(model, field);
+					}
+				}
+		];
+		return {expr: EObjectDecl(checked), pos: attributes.pos};
 	}
 
 	/** The value of `field`, typed as its column. Text is also correct: a form sends each value as text. **/
 	static function formValue(model:ClassType, field:ObjectField):Expr {
 		var column = Lambda.find(model.fields.get(), column -> column.name == field.field && isWritable(column));
-		if (column == null) {
-			Context.error("params field \"" + field.field + "\" is not a column or an external attribute of " + model.name + ".", field.expr.pos);
-		}
-		var isText = switch (try Context.follow(Context.typeof(field.expr)) catch (_:haxe.macro.Expr.Error) null) {
+		return column != null ? textOr(field.expr, column.type.toComplexType()) : nestedAttributes(model, field);
+	}
+
+	static function textOr(value:Expr, expected:ComplexType):Expr {
+		var isText = switch (try Context.follow(Context.typeof(value)) catch (_:haxe.macro.Expr.Error) null) {
 			case TInst(_.get() => {pack: [], name: "String"}, _): true;
 			case _: false;
 		}
-		if (isText) {
-			return field.expr;
-		}
-		var expected = column.type.toComplexType();
-		return macro @:pos(field.expr.pos) ($e{field.expr} : $expected);
+		return isText ? value : macro @:pos(value.pos) ($value : $expected);
 	}
+
+	/**
+		The attributes of an association: `cardsAttributes: [{title: "One"}]`, the
+		value that a form with `fields_for` sends. Rails names it after the
+		association, and the attributes are those of its model.
+
+		Rails reads them only when the model has `accepts_nested_attributes_for` and
+		the controller permits them. The test fails when one is missing, because no
+		record is written.
+	**/
+	static function nestedAttributes(model:ClassType, field:ObjectField):Expr {
+		var name = StringTools.endsWith(field.field, NESTED_SUFFIX) ? field.field.substr(0, field.field.length - NESTED_SUFFIX.length) : null;
+		var association = name == null ? null : Lambda.find(model.fields.get(), candidate -> candidate.name == name);
+		var target = association == null ? null : QueryRefs.associationModel(association);
+		if (target == null) {
+			var known = [for (column in model.fields.get()) if (isWritable(column)) column.name];
+			Context.error('params field "${field.field}" is not a column or an external attribute of ${model.name}.'
+				+ RubyNameSuggestions.hint(field.field, known),
+				field.expr.pos);
+		}
+		return if (!association.meta.has(":hasMany")) {
+			nestedRow(target, field.expr);
+		} else switch (field.expr.expr) {
+			case EArrayDecl(rows):
+				macro @:pos(field.expr.pos) rails.test.RequestParams.nestedList([$a{rows.map(row -> nestedRow(target, row))}]);
+			case _:
+				Context.error('params field "${field.field}" needs a list of attributes, for example [{id: 1}], because ${model.name} has many $name.',
+					field.expr.pos);
+		}
+	}
+
+	static function nestedRow(model:ClassType, attributes:Expr):Expr {
+		var checked = attributesOf(model, attributes, true);
+		return macro @:pos(attributes.pos) rails.test.RequestParams.nested($checked);
+	}
+
+	static inline final NESTED_SUFFIX = "Attributes";
 
 	static function isWritable(field:ClassField):Bool {
 		return field.meta.has(":railsColumn") || field.meta.has(":railsExternalAttribute");

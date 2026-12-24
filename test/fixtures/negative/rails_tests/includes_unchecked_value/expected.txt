@@ -1,0 +1,5 @@
+compile passes
+Main.hx:13: characters 25-26 : Warning : [RHX2053] The value has the type Int, and the collection has String values. This check always passes, so it tests nothing. -D reflaxe_ruby_strict_test_values makes this warning an error.
+Main.hx:14: characters 29-36 : Warning : [RHX2053] The value has the type Array<String>, and the collection has String values. This check always passes, so it tests nothing. -D reflaxe_ruby_strict_test_values makes this warning an error.
+Main.hx:15: characters 25-38 : Warning : [RHX2053] The value has the type Null<models.Board>, and the collection has models.Card values. Haxe cannot check that the two can be equal. -D reflaxe_ruby_strict_test_values makes this warning an error.
+Main.hx:16: characters 62-68 : Warning : [RHX2053] The value has the type String, and the collection has models.CardState values. Haxe cannot check that the two can be equal. -D reflaxe_ruby_strict_test_values makes this warning an error.

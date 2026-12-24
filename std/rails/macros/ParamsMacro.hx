@@ -12,6 +12,7 @@ import haxe.macro.TypeTools;
 import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNameSuggestions;
+import reflaxe.ruby.rails.RailsStrongParams;
 #else
 import haxe.macro.Expr;
 #end
@@ -311,7 +312,7 @@ class ParamsMacro {
 	}
 
 	static function permitFilters(spec:PermitSpec, owner:Null<ClassType>, siblings:Array<PermitSpec>):Array<Expr> {
-		var name = RubyNaming.toMethodName(spec.name);
+		var name = RailsStrongParams.keyName(spec.name);
 		if (spec.children != null) {
 			return [nestedFilter(name, spec.children)];
 		}

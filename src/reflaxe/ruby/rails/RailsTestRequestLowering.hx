@@ -34,12 +34,22 @@ typedef RailsTestRequestRenderers = {
 class RailsTestRequestLowering {
 	public static function compile(owner:String, name:String, params:Array<TypedExpr>, renderers:RailsTestRequestRenderers):Null<RubyExpr> {
 		if (owner == "rails.test.RequestParams") {
-			return name == "modelRoot" && params.length == 2 ? modelParams(params, renderers) : null;
+			return switch (name) {
+				case "modelRoot" if (params.length == 2): modelParams(params, renderers);
+				case "nested" if (params.length == 1): nested(params[0], renderers);
+				case "nestedList" if (params.length == 1): nestedList(params[0], renderers);
+				case _: null;
+			}
 		}
 		return switch (name) {
 			case "get" | "post" | "patch" | "put" | "delete" | "head" if (params.length == 1 || params.length == 2):
 				var args = [renderers.printPath(params[0])];
 				RubyRawExpr(name + "(" + args.concat(params.length == 2 ? options(params[1], renderers) : []).join(", ") + ")");
+			// The integration session of Rails has both. RailsControllerStores reads from them.
+			case "get_flash" if (params.length == 0):
+				RubyCall(null, "flash", []);
+			case "session" if (params.length == 0):
+				RubyCall(null, "session", []);
 			case "followRedirect" if (params.length == 0):
 				RubyRawExpr("follow_redirect!");
 			case "responseBody" if (params.length == 0):
@@ -78,6 +88,38 @@ class RailsTestRequestLowering {
 			return RubyNil;
 		}
 		return RubyRawExpr("{" + RubyStringLiteral.quote(root) + " => {" + attributes + "}}");
+	}
+
+	/** The attributes of one record of an association. `_destroy` keeps its underscore: Rails reads that name. **/
+	static function nested(expr:TypedExpr, renderers:RailsTestRequestRenderers):Null<RubyExpr> {
+		return switch (unwrapTypedExpr(expr)) {
+			case {expr: TObjectDecl(fields), pos: pos, t: type}:
+				var columns = [for (field in fields) if (field.name != "_destroy") field];
+				var args = columns.length == 0 ? [] : [renderers.attributes({expr: TObjectDecl(columns), pos: pos, t: type})];
+				for (field in fields) {
+					if (field.name == "_destroy") {
+						args.push("_destroy: " + renderers.printInlineExpr(field.expr));
+					}
+				}
+				RubyRawExpr("{" + args.join(", ") + "}");
+			case _: null;
+		}
+	}
+
+	/**
+		`{"0" => {...}, "1" => {...}}`, the names that `fields_for` gives the inputs
+		of a form. With an Array of Hashes, Rack puts two records without a common
+		attribute into one.
+	**/
+	static function nestedList(expr:TypedExpr, renderers:RailsTestRequestRenderers):Null<RubyExpr> {
+		return switch (unwrapTypedExpr(expr).expr) {
+			case TArrayDecl(rows):
+				RubyHash([
+					for (index => row in rows)
+						{key: Std.string(index), value: RubyRawExpr(renderers.printInlineExpr(row))}
+				]);
+			case _: null;
+		}
 	}
 }
 #end

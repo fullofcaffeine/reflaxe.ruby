@@ -294,6 +294,10 @@ source-checkout classpaths and macro wiring. See
   the Haxe type `Date` a compile error (`RHX2051`). Rails returns a `ruby.Date`
   or a `rails.active_support.TimeWithZone`, so `getTime()` fails when the code
   runs. Without the define the compiler prints a warning.
+- `reflaxe_ruby_strict_test_values`: makes an `includes` or `notIncludes` in a
+  Haxe-authored test a compile error (`RHX2053`) when the value has another type
+  than the collection and the test can still pass. Without the define the compiler
+  prints a warning. A test that never passes is an error in each case.
 - `reflaxe_ruby_strict_resource_names`: in Rails mode, makes `resource(Model)`
   in Haxe routes a compile error (`RHX2052`) when its name is not the singular
   of Rails. RailsHx only removes the last `s` of the table, so `Person` gives

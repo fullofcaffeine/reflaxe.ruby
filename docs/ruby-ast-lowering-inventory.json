@@ -328,24 +328,6 @@
       "snippet": "RubyRawExpr(\"ActionCable.server.broadcast(\" + printParam(params, 0) + \", \" + printParam(params, 1) + \")\");"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerParamsCall::RubyRawExpr::833c042a73::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerParamsCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(printReceiver(target) + \"[\" + railsStoreKey(params[0]) + \"]\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerParamsCall::printReceiver::833c042a73::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerParamsCall",
-      "token": "printReceiver",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(printReceiver(target) + \"[\" + railsStoreKey(params[0]) + \"]\");"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerParamsRuntimeCall::RubyRawExpr::e703d63906::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileActionControllerParamsRuntimeCall",
@@ -380,114 +362,6 @@
       "occurrence": 1,
       "category": "print-reembed-debt",
       "snippet": "return RubyRawExpr(printReceiver(params[0]) + \".merge(\" + RubyNaming.toMethodName(field) + \": \" + printInlineExpr(params[2]) + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::RubyRawExpr::ed58d7a234::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \".delete(\" + railsStoreKey(params[0]) + \")\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::RubyRawExpr::8262394baf::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \".now[:alert] = \" + printInlineExpr(params[0]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::RubyRawExpr::71c59fdf0b::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \".now[:notice] = \" + printInlineExpr(params[0]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::RubyRawExpr::cc14ba9dc9::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \"[\" + railsStoreKey(params[0]) + \"] = \" + printInlineExpr(params[1]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::RubyRawExpr::fd5924291d::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \"[\" + railsStoreKey(params[0]) + \"]\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::RubyRawExpr::d7feb32ded::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \"[:alert] = \" + printInlineExpr(params[0]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::RubyRawExpr::0099eea49a::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \"[:notice] = \" + printInlineExpr(params[0]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::printInlineExpr::8262394baf::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \".now[:alert] = \" + printInlineExpr(params[0]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::printInlineExpr::71c59fdf0b::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \".now[:notice] = \" + printInlineExpr(params[0]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::printInlineExpr::cc14ba9dc9::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \"[\" + railsStoreKey(params[0]) + \"] = \" + printInlineExpr(params[1]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::printInlineExpr::d7feb32ded::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \"[:alert] = \" + printInlineExpr(params[0]));"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionControllerStoreCall::printInlineExpr::0099eea49a::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActionControllerStoreCall",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(printActionControllerStoreTarget(target) + \"[:notice] = \" + printInlineExpr(params[0]));"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActionMailerCall::RubyRawExpr::3875a6599e::1",
@@ -886,33 +760,6 @@
       "snippet": "return text == null ? null : RubyRawStatement(text);"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsPermitSpecNested::RubyASTPrinter.printEmbeddedExpr::e6c6dba833::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileRailsPermitSpecNested",
-      "token": "RubyASTPrinter.printEmbeddedExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(\"{\" + RubyASTPrinter.printEmbeddedExpr(key) + \" => \" + RubyASTPrinter.printEmbeddedExpr(children) + \"}\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsPermitSpecNested::RubyASTPrinter.printEmbeddedExpr::e6c6dba833::2",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileRailsPermitSpecNested",
-      "token": "RubyASTPrinter.printEmbeddedExpr",
-      "occurrence": 2,
-      "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(\"{\" + RubyASTPrinter.printEmbeddedExpr(key) + \" => \" + RubyASTPrinter.printEmbeddedExpr(children) + \"}\");"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsPermitSpecNested::RubyRawExpr::e6c6dba833::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileRailsPermitSpecNested",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(\"{\" + RubyASTPrinter.printEmbeddedExpr(key) + \" => \" + RubyASTPrinter.printEmbeddedExpr(children) + \"}\");"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestDecl::RubyRawStatement::9756780906::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileRailsTestDecl",
@@ -1021,60 +868,6 @@
       "snippet": "segments == null ? RubyNil : RubyRawExpr(untypedStaticPathValue(owner, expectedType, segments));"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::printActionControllerStoreTarget::printReceiver::aa09dd8e07::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "printActionControllerStoreTarget",
-      "token": "printReceiver",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "printReceiver(expr);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::printActionControllerStoreTarget::printReceiver::aa09dd8e07::2",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "printActionControllerStoreTarget",
-      "token": "printReceiver",
-      "occurrence": 2,
-      "category": "print-reembed-debt",
-      "snippet": "printReceiver(expr);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::printActionControllerStoreTarget::printReceiver::aa09dd8e07::3",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "printActionControllerStoreTarget",
-      "token": "printReceiver",
-      "occurrence": 3,
-      "category": "print-reembed-debt",
-      "snippet": "printReceiver(expr);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::printActionControllerStoreTarget::printReceiver::aa09dd8e07::4",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "printActionControllerStoreTarget",
-      "token": "printReceiver",
-      "occurrence": 4,
-      "category": "print-reembed-debt",
-      "snippet": "printReceiver(expr);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::printActionControllerStoreTarget::printReceiver::53a9dba873::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "printActionControllerStoreTarget",
-      "token": "printReceiver",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "printReceiver(receiver) + \".flash()\";"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::printActionControllerStoreTarget::printReceiver::53a9dba873::2",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "printActionControllerStoreTarget",
-      "token": "printReceiver",
-      "occurrence": 2,
-      "category": "print-reembed-debt",
-      "snippet": "printReceiver(receiver) + \".flash()\";"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::printInlineExpr::RubyASTPrinter.printEmbeddedExpr::b657a41023::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "printInlineExpr",
@@ -1145,15 +938,6 @@
       "occurrence": 1,
       "category": "print-reembed-debt",
       "snippet": "return status == null ? null : RubyASTPrinter.printEmbeddedExpr(status);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::railsStoreKey::printInlineExpr::28aafc7b6f::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "railsStoreKey",
-      "token": "printInlineExpr",
-      "occurrence": 1,
-      "category": "print-reembed-debt",
-      "snippet": "printInlineExpr(expr);"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::renderKeywordArgs::RubyASTPrinter.printEmbeddedExpr::971ed598db::1",
@@ -1462,6 +1246,33 @@
       "snippet": "RubyRawStatement(\"if __FILE__ == $PROGRAM_NAME\\n  $LOAD_PATH.unshift(__dir__)\\n  Main.main()\\nend\")"
     },
     {
+      "id": "src/reflaxe/ruby/rails/RailsControllerStores.hx::assign::RubyRawExpr::9c76545586::1",
+      "file": "src/reflaxe/ruby/rails/RailsControllerStores.hx",
+      "function": "assign",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "return RubyRawExpr(renderers.printReceiver(RubyIndex(target, key)) + \" = \" + renderers.printInlineExpr(value));"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsControllerStores.hx::assign::printInlineExpr::9c76545586::1",
+      "file": "src/reflaxe/ruby/rails/RailsControllerStores.hx",
+      "function": "assign",
+      "token": "printInlineExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "return RubyRawExpr(renderers.printReceiver(RubyIndex(target, key)) + \" = \" + renderers.printInlineExpr(value));"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsControllerStores.hx::assign::printReceiver::9c76545586::1",
+      "file": "src/reflaxe/ruby/rails/RailsControllerStores.hx",
+      "function": "assign",
+      "token": "printReceiver",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "return RubyRawExpr(renderers.printReceiver(RubyIndex(target, key)) + \" = \" + renderers.printInlineExpr(value));"
+    },
+    {
       "id": "src/reflaxe/ruby/rails/RailsModelStatics.hx::lines::RubyASTPrinter.printEmbeddedStatements::b0618af687::1",
       "file": "src/reflaxe/ruby/rails/RailsModelStatics.hx",
       "function": "lines",
@@ -1478,6 +1289,33 @@
       "occurrence": 1,
       "category": "print-reembed-debt",
       "snippet": "var afterMethods:Array<String> = classInit.length == 0 ? [] : RubyASTPrinter.printEmbeddedStatements(classInit);"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsStrongParams.hx::nested::RubyASTPrinter.printEmbeddedExpr::e6c6dba833::1",
+      "file": "src/reflaxe/ruby/rails/RailsStrongParams.hx",
+      "function": "nested",
+      "token": "RubyASTPrinter.printEmbeddedExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "RubyRawExpr(\"{\" + RubyASTPrinter.printEmbeddedExpr(key) + \" => \" + RubyASTPrinter.printEmbeddedExpr(children) + \"}\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsStrongParams.hx::nested::RubyASTPrinter.printEmbeddedExpr::e6c6dba833::2",
+      "file": "src/reflaxe/ruby/rails/RailsStrongParams.hx",
+      "function": "nested",
+      "token": "RubyASTPrinter.printEmbeddedExpr",
+      "occurrence": 2,
+      "category": "print-reembed-debt",
+      "snippet": "RubyRawExpr(\"{\" + RubyASTPrinter.printEmbeddedExpr(key) + \" => \" + RubyASTPrinter.printEmbeddedExpr(children) + \"}\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsStrongParams.hx::nested::RubyRawExpr::e6c6dba833::1",
+      "file": "src/reflaxe/ruby/rails/RailsStrongParams.hx",
+      "function": "nested",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "RubyRawExpr(\"{\" + RubyASTPrinter.printEmbeddedExpr(key) + \" => \" + RubyASTPrinter.printEmbeddedExpr(children) + \"}\");"
     },
     {
       "id": "src/reflaxe/ruby/rails/RailsTemplateCode.hx::node::RubyRawExpr::eb997bbbae::1",
@@ -1561,31 +1399,31 @@
       "snippet": "RubyRawExpr(\"assert_broadcasts(\" + renderers.printInlineExpr(params[0]) + \", \" + renderers.printInlineExpr(params[1]) + \") \""
     },
     {
-      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActionMailer::RubyRawExpr::3888f58325::1",
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActionMailer::RubyRawExpr::15e0112745::1",
       "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
       "function": "compileActionMailer",
       "token": "RubyRawExpr",
       "occurrence": 1,
       "category": "validated-framework-artifact",
-      "snippet": "return RubyRawExpr(rubyName + \"(\" + renderers.printInlineExpr(params[0]) + \") \" + renderers.renderRubyBlock(params[1]));"
+      "snippet": "RubyRawExpr(rubyName + \"(\" + renderers.printInlineExpr(params[0]) + \") \" + renderers.renderRubyBlock(params[1]));"
     },
     {
-      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActionMailer::printInlineExpr::3888f58325::1",
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActionMailer::printInlineExpr::15e0112745::1",
       "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
       "function": "compileActionMailer",
       "token": "printInlineExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "return RubyRawExpr(rubyName + \"(\" + renderers.printInlineExpr(params[0]) + \") \" + renderers.renderRubyBlock(params[1]));"
+      "snippet": "RubyRawExpr(rubyName + \"(\" + renderers.printInlineExpr(params[0]) + \") \" + renderers.renderRubyBlock(params[1]));"
     },
     {
-      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::RubyRawExpr::f7b461996d::1",
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::RubyRawExpr::06bf17d79b::1",
       "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
       "function": "compileActiveJob",
       "token": "RubyRawExpr",
       "occurrence": 1,
       "category": "validated-framework-artifact",
-      "snippet": "RubyRawExpr(\"assert_enqueued_jobs(\" + renderers.printInlineExpr(params[0]) + \", only: \" + renderers.printInlineExpr(params[1]) + \") \""
+      "snippet": "RubyRawExpr(\"assert_enqueued_jobs(\" + renderers.printInlineExpr(params[0]) + \", only: \" + job + \") \""
     },
     {
       "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::RubyRawExpr::1bdb2f7f00::1",
@@ -1597,22 +1435,22 @@
       "snippet": "RubyRawExpr(\"perform_enqueued_jobs \" + renderers.renderRubyBlock(params[0]));"
     },
     {
-      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::printInlineExpr::f7b461996d::1",
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::printInlineExpr::06bf17d79b::1",
       "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
       "function": "compileActiveJob",
       "token": "printInlineExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(\"assert_enqueued_jobs(\" + renderers.printInlineExpr(params[0]) + \", only: \" + renderers.printInlineExpr(params[1]) + \") \""
+      "snippet": "RubyRawExpr(\"assert_enqueued_jobs(\" + renderers.printInlineExpr(params[0]) + \", only: \" + job + \") \""
     },
     {
-      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::printInlineExpr::f7b461996d::2",
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileActiveJob::printInlineExpr::41e7b6cc5d::1",
       "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
       "function": "compileActiveJob",
       "token": "printInlineExpr",
-      "occurrence": 2,
+      "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "RubyRawExpr(\"assert_enqueued_jobs(\" + renderers.printInlineExpr(params[0]) + \", only: \" + renderers.printInlineExpr(params[1]) + \") \""
+      "snippet": "var job = renderers.printInlineExpr(params[1]);"
     },
     {
       "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::compileMinitest::RubyRawExpr::bc4c9989cc::1",
@@ -1930,6 +1768,24 @@
       "snippet": "RubyRawExpr(\"expect(response).to redirect_to(\" + renderers.printInlineExpr(params[0]) + \")\");"
     },
     {
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::expectCount::RubyRawExpr::094d52f7ec::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
+      "function": "expectCount",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "return RubyRawExpr(\"expect \" + renderers.renderRubyBlock(body) + expectation);"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::expectCount::printInlineExpr::be84e9649c::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx",
+      "function": "expectCount",
+      "token": "printInlineExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "case _: \".to \" + matcher + \".exactly(\" + renderers.printInlineExpr(count) + \").times\";"
+    },
+    {
       "id": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx::compile::RubyRawExpr::be4a05e4a5::1",
       "file": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx",
       "function": "compile",
@@ -1973,6 +1829,42 @@
       "occurrence": 1,
       "category": "validated-framework-artifact",
       "snippet": "return RubyRawExpr(\"{\" + RubyStringLiteral.quote(root) + \" => {\" + attributes + \"}}\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx::nested::RubyRawExpr::d0bbcc1b25::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx",
+      "function": "nested",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "RubyRawExpr(\"{\" + args.join(\", \") + \"}\");"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx::nested::printInlineExpr::84d07edfaa::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx",
+      "function": "nested",
+      "token": "printInlineExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "args.push(\"_destroy: \" + renderers.printInlineExpr(field.expr));"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx::nestedList::RubyRawExpr::e6ca1e0b29::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx",
+      "function": "nestedList",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "{key: Std.string(index), value: RubyRawExpr(renderers.printInlineExpr(row))}"
+    },
+    {
+      "id": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx::nestedList::printInlineExpr::e6ca1e0b29::1",
+      "file": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx",
+      "function": "nestedList",
+      "token": "printInlineExpr",
+      "occurrence": 1,
+      "category": "print-reembed-debt",
+      "snippet": "{key: Std.string(index), value: RubyRawExpr(renderers.printInlineExpr(row))}"
     },
     {
       "id": "src/reflaxe/ruby/rails/RailsTestRequestLowering.hx::options::printInlineExpr::8a63f2421c::1",

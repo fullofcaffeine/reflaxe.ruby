@@ -1020,7 +1020,39 @@
       "status": "implemented",
       "path": "std/rails/test/RequestParams.hx",
       "surface": "rails.test.RequestParams",
-      "reason": "Macro-backed request params helper that validates model param keys against @:railsColumn fields and lowers to Rails-native params hashes."
+      "reason": "Macro-backed request params helper that validates model param keys, and the nested attributes of an association, against @:railsColumn fields and lowers to Rails-native params hashes."
+    },
+    {
+      "id": "std.rails.test_request_flash",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/RequestFlash.hx",
+      "surface": "rails.test.RequestFlash",
+      "reason": "Typed reader of the flash after a test request, with the keys of the controller."
+    },
+    {
+      "id": "std.rails.test_request_session",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/RequestSession.hx",
+      "surface": "rails.test.RequestSession",
+      "reason": "Typed reader of the session after a test request, with the SessionKey values of the controller."
+    },
+    {
+      "id": "std.rails.test_time_travel",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/TimeTravel.hx",
+      "surface": "rails.test.TimeTravel",
+      "reason": "Typed travel_to, travel, travel_back and freeze_time, with block forms and Rails time values."
+    },
+    {
+      "id": "std.rails.test_membership_assert",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/MembershipAssert.hx",
+      "surface": "rails.test.MembershipAssert",
+      "reason": "Checked form of includes and notIncludes: the value gets the type of the elements, and a value of another type is an error or a warning."
     },
     {
       "id": "std.rails.test_playwright_api",
@@ -1261,6 +1293,14 @@
       "path": "std/rails/action_controller/SessionKey.hx",
       "surface": "rails.action_controller.SessionKey",
       "reason": "Typed session key: a checked Rails name and a value type that survives the JSON cookie serializer (String, Int, Float, Bool, or an array of one), lowered to session[:name]."
+    },
+    {
+      "id": "std.rails.action_controller_flash_key",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/FlashKey.hx",
+      "surface": "rails.action_controller.FlashKey",
+      "reason": "Typed flash key: the checked name of a message other than notice and alert, for the controller and its request tests."
     },
     {
       "id": "std.rails.action_controller_session_store",
@@ -2365,6 +2405,22 @@
       "path": "std/rails/active_support/TimeWithZone.hx",
       "surface": "rails.active_support.TimeWithZone",
       "reason": "Read-only zoned-time result contract for calendar/zone reads, formatting, native Time conversion, and seconds arithmetic without direct construction or DateTime."
+    },
+    {
+      "id": "std.rails.active_support_duration",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_support/Duration.hx",
+      "surface": "rails.active_support.Duration",
+      "reason": "Extern of ActiveSupport::Duration for sums and for a time before or after now."
+    },
+    {
+      "id": "std.rails.active_support_durations",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_support/Durations.hx",
+      "surface": "rails.active_support.Durations",
+      "reason": "Integer patch for the Rails durations, such as 2.days."
     },
     {
       "id": "std.rails.active_support_event_name",
