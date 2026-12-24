@@ -247,6 +247,32 @@ bundle exec rake hxruby:test
 Failure example: rerunning over a non-owned model file fails unless ownership is
 explicit, preventing a generator from rewriting a hand-written app model.
 
+### Names
+
+The generators take their names from Rails, so `hxruby:scaffold Category` gives
+the same table, routes, and files as `rails generate scaffold Category`:
+
+| You write | Model | Table | Route |
+| --- | --- | --- | --- |
+| `Category` | `Category` | `categories` | `/categories` |
+| `Person` | `Person` | `people` | `/people` |
+| `News` | `News` | `news` | `/news` |
+| `order_item` | `OrderItem` | `order_items` | `/order_items` |
+| `Admin::Category` | `Admin::Category` | `admin_categories` | `/admin/categories` |
+
+- The rules of your app count: the generators read
+  `config/initializers/inflections.rb`. Without Rails they use the default rules
+  of Rails.
+- The model writes its table name, for example `@:railsModel("categories")`,
+  because the compiler does not read the rules of your app.
+- A plural model name becomes singular, with a message. `--force-plural` keeps
+  it.
+- A model in a namespace is in a package: `models.admin.Category`.
+
+RailsHx 1.x used to add an `s` to each name. An app with a table `categorys`
+keeps it: when the model exists, the generators read its table name and use it.
+They do not rename a table or a file.
+
 ### Field Types
 
 `hxruby:model`, `hxruby:scaffold`, and `hxruby:migration` read `name:type` in the
@@ -757,6 +783,11 @@ and a Haxe-authored Rails test. The generated test compiles into ordinary
 Minitest output under `test/generated/**` by default. Pass
 `--test-adapter=rspec` or `TEST_ADAPTER=rspec` when generating to target
 RSpec output under `spec/generated/**`.
+
+The model has `createdAt` and `updatedAt`, and the migration writes
+`t.timestamps`, as `rails generate` does. When you run the scaffold again for a
+model from an older version, the model and the migration stay without them, and
+the scaffold prints how to add them.
 
 What runs: `REQUIRE_RAILS=1 npm run test:scaffold-cli` runs the generated test
 of a Minitest scaffold with `bin/rails test -v`, and the generated spec of an

@@ -199,14 +199,26 @@ writeHeadersFixture("Typed", [
   "\t\tvar headers = blob.serviceHeadersForDirectUpload();",
   "\t\tvar type:Null<String> = headers[\"Content-Type\"];",
   "\t\ttrace(type, headers.names().join(\",\"));",
+  "\t\tvar metadata = blob.metadata();",
+  "\t\tvar width:Null<Float> = metadata.width;",
+  "\t\ttrace(width, metadata.analyzed, metadata.custom(\"owner\"));",
 ]);
 compileActiveStorage(headersOutputDir, { classPath: headersSourceDir, main: "TypedHeadersMain", defines: ["reflaxe_ruby_strict_types"] });
+// The runtime test below reads the same keys from a real blob.
+const typedMetadata = readFileSync(join(headersOutputDir, "app", "lib", "railshx", "generated", "typed_headers_main.rb"), "utf8");
+for (const read of [/metadata(?:__hx\d+)?\["width"\]/, /metadata(?:__hx\d+)?\["analyzed"\] == true/, /metadata(?:__hx\d+)?\.dig\("custom", "owner"\)&\.to_s/]) {
+  if (!read.test(typedMetadata)) {
+    console.error(`Typed blob metadata must read ${read}:\n${typedMetadata}`);
+    process.exit(1);
+  }
+}
 // Code of 1.x that keeps the headers as another type compiles without the define.
 writeHeadersFixture("Old", [
   "\t\tvar access:haxe.DynamicAccess<String> = blob.serviceHeadersForDirectUpload();",
   "\t\ttrace(access.get(\"Content-Type\"), blob.serviceHeadersForDirectUpload().size());",
   "\t\tvar typed:rails.active_storage.DirectUploadHeaders = blob.serviceHeadersForDirectUpload();",
   "\t\ttrace(typed.names().length);",
+  "\t\ttrace(blob.metadata().width, (blob.metadata() : haxe.DynamicAccess<String>).get(\"width\"));",
 ]);
 compileActiveStorage(headersOutputDir, { classPath: headersSourceDir, main: "OldHeadersMain" });
 
@@ -513,6 +525,15 @@ class ProfileAttachmentTest < ActiveSupport::TestCase
 
     assert profile.avatar.attached?
     assert_equal "direct.txt", profile.avatar.filename.to_s
+  end
+
+  test "blob metadata has text keys" do
+    blob = ActiveStorage::Blob.new(metadata: { width: 20.5, analyzed: true, custom: { owner: "Mary" } })
+
+    assert_equal 20.5, blob.metadata["width"]
+    assert_equal true, blob.metadata["analyzed"]
+    assert_equal "Mary", blob.metadata.dig("custom", "owner")&.to_s
+    assert_nil ActiveStorage::Blob.new.metadata.dig("custom", "owner")&.to_s
   end
 
   test "direct upload file field renders through Rails helpers" do

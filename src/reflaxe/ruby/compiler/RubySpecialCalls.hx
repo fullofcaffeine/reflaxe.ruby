@@ -118,6 +118,7 @@ typedef RubySpecialCallMatchers = {
 	var actionMailerStatic:RubyStaticCallMatcher;
 	var railsPermitSpecField:Array<TypedExpr>->RubyExpr;
 	var railsPermitSpecNested:Array<TypedExpr>->RubyExpr;
+	var railsPermitSpecObject:Array<TypedExpr>->RubyExpr;
 }
 
 /**
@@ -512,6 +513,7 @@ class RubySpecialCalls {
 			staticCall([StaticOwner("rails.action_controller.PermitSpec")], (info, params) -> switch (info.name) {
 				case "field": m.railsPermitSpecField(params);
 				case "nested": m.railsPermitSpecNested(params);
+				case "object": m.railsPermitSpecObject(params);
 				case _: null;
 			}),
 			staticCall([

@@ -46,6 +46,19 @@ module Hxruby
       end
     end
 
+    # The model name of the command line. Rails writes the singular of a plural
+    # name and says so. A model source that exists keeps its name.
+    def hxruby_model_name(models_dir = "src_haxe/models")
+      return class_name if hxruby_flag?(:force_plural)
+
+      output = File.expand_path(hxruby_option(:output, "."), hxruby_destination_root)
+      singular = HXRuby::Generators::ModelNames.singular_of_plural(class_name, root: output, models_dir: models_dir)
+      return class_name unless singular
+
+      puts "[hxruby] The model name #{class_name} is a plural, so the singular #{singular} is used, as in Rails. Use --force-plural to keep #{class_name}."
+      singular
+    end
+
     def hxruby_destination_root
       if respond_to?(:destination_root) && destination_root
         destination_root

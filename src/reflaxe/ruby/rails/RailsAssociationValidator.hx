@@ -204,10 +204,13 @@ class RailsAssociationValidator {
 					+ throughModel.name
 					+ " directly.",
 					(source ?? through).pos);
+			} else {
+				checkThroughPlace(model, field, entry, fields, throughField, subject, through.pos);
 			}
 			return;
 		}
 		if (source != null || !isHaxeOwned(throughModel) || Lambda.exists(hiddenDeclarationMeta, name -> throughModel.meta.has(name))) {
+			checkThroughPlace(model, field, entry, fields, throughField, subject, through.pos);
 			return;
 		}
 		var target = targetModel(field.type);
@@ -234,6 +237,33 @@ class RailsAssociationValidator {
 			report(message, through.pos);
 		} else {
 			Context.error(message, through.pos);
+		}
+	}
+
+	/** What Rails raises for the through association itself, when the association is first used. **/
+	static function checkThroughPlace(model:ClassType, field:ClassField, entry:MetadataEntry, fields:Array<ClassField>, throughField:ClassField,
+			subject:String, pos:Position):Void {
+		if (entry.name == ":hasOne" && associationEntry(throughField).name == ":hasMany") {
+			Context.error(subject
+				+ ' names "'
+				+ throughField.name
+				+
+				'", which is a @:hasMany. Rails cannot choose one of its records and raises HasOneThroughCantAssociateThroughCollection. Use @:hasMany here, or go through a @:hasOne or a @:belongsTo.',
+				pos);
+		}
+		// The class body declares the associations in the order of the fields.
+		if (fields.indexOf(throughField) > fields.indexOf(field)) {
+			Context.error(subject
+				+ ' names "'
+				+ throughField.name
+				+ '", which '
+				+ model.name
+				+ " declares later. Rails raises HasManyThroughOrderError when the association is used. Move the field "
+				+ throughField.name
+				+ " above "
+				+ field.name
+				+ ".",
+				pos);
 		}
 	}
 

@@ -368,6 +368,24 @@
       "summary": "An ActiveRecord query filters or sorts by a column of an association that it does not join. The database would report an unknown column each time the query runs."
     },
     {
+      "code": "RHX2050",
+      "name": "model-table-name-default",
+      "origin": "compiler",
+      "summary": "A @:railsModel without a table name gets a default name that is not the one of Rails, such as categorys for Category. A warning; -D reflaxe_ruby_strict_model_table_names makes it an error."
+    },
+    {
+      "code": "RHX2051",
+      "name": "model-date-column",
+      "origin": "compiler",
+      "summary": "A @:railsColumn has the type Date of the Haxe standard library, and Rails returns a ruby.Date or a TimeWithZone. A warning; -D reflaxe_ruby_strict_date_columns makes it an error."
+    },
+    {
+      "code": "RHX2052",
+      "name": "route-resource-name",
+      "origin": "compiler",
+      "summary": "resource(Model) gets a route name that is not the singular of Rails, such as people for Person. A warning; -D reflaxe_ruby_strict_resource_names makes it an error."
+    },
+    {
       "code": "RHX2060",
       "name": "migration-unique-without-index",
       "origin": "compiler",

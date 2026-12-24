@@ -12,7 +12,8 @@
 //      under -D reflaxe_ruby_strict_associations.
 //   3. The generated models work on ActiveRecord with SQLite (`runtime.rb`),
 //      which also shows that Rails fails on what the compiler rejects, and
-//      compares RailsInflections with Active Support. Without the gems the run
+//      compares RailsInflections and the copy in the generators with Active
+//      Support. Without the gems the run
 //      is skipped; REQUIRE_RAILS=1 makes it mandatory.
 
 const { readFileSync, rmSync, writeFileSync } = require("node:fs");
@@ -27,7 +28,7 @@ const sourceDir = join(fixtureRoot, "src_haxe");
 const workRoot = join(root, "test", ".generated", "rails_association_options");
 const strictDefine = "reflaxe_ruby_strict_associations";
 // The number of `check` and `raises` calls in runtime.rb.
-const expectedRuntimeChecks = 20;
+const expectedRuntimeChecks = 23;
 const inflectionWords = [
   "todo", "user", "status", "address", "person", "people", "child", "children", "woman", "women", "news", "series", "fish",
   "quiz", "quizzes", "box", "boxes", "bus", "buses", "alias", "octopus", "octopi", "ox", "oxen", "axis", "axes", "analysis",

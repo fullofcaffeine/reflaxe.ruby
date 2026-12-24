@@ -3,6 +3,7 @@
 require "optparse"
 require "ripper"
 require_relative "common"
+require_relative "model_names"
 require_relative "field"
 require_relative "migration_adoption_dry_run"
 require_relative "migration_inventory"
@@ -802,7 +803,16 @@ module HXRuby
       end
 
       def schema_inventory
-        @schema_inventory ||= SchemaParser.new(schema_path, allow_dynamic: @allow_dynamic).inventory
+        @schema_inventory ||= SchemaParser.new(schema_path, allow_dynamic: @allow_dynamic).inventory.tap do |inventory|
+          inventory.fetch(:tables).each { |table| table[:model] = adopted_model_name(table.fetch(:name)) || table.fetch(:model) }
+        end
+      end
+
+      # Earlier releases removed the last `s` of a table name: `Boxe` for `boxes`.
+      # An app that has such a contract keeps it.
+      def adopted_model_name(table)
+        earlier = Common.camelize(table.end_with?("ies") ? "#{table[0...-3]}y" : table.delete_suffix("s"))
+        earlier if ModelNames.table_of(File.join(@output_dir, "src_haxe", "models", "#{earlier}.hx")) == table
       end
 
       def schema_path
@@ -1172,7 +1182,7 @@ module HXRuby
 
         declarations.map do |declaration|
           resource = declaration.fetch(:resource)
-          scope = singular_resource_name(resource)
+          scope = Inflections.singularize(resource)
           {
             scope: scope,
             route_resource: resource,
@@ -1811,14 +1821,6 @@ module HXRuby
         lines.join("\n")
       end
 
-      def singular_resource_name(resource)
-        name = resource.to_s
-        return "#{name[0...-3]}y" if name.end_with?("ies")
-        return name[0...-1] if name.end_with?("s")
-
-        name
-      end
-
       def ruby_identifier_pattern
         "[A-Za-z_][A-Za-z0-9_]*"
       end
@@ -1872,7 +1874,7 @@ module HXRuby
               columns.any? { |column| column.fetch(:name) == "updated_at" }
             {
               name: name,
-              model: class_name(singular(name)),
+              model: Common.camelize(Inflections.singularize(name)),
               columns: columns,
               indexes: indexes,
               foreign_keys: [],
@@ -1968,7 +1970,7 @@ module HXRuby
 
         def parse_foreign_keys
           @source.scan(/^\s*add_foreign_key\s+["']([^"']+)["'],\s+["']([^"']+)["'](.*)$/).each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |(from, to, options), by_table|
-            column = options[/\bcolumn:\s+["']([^"']+)["']/, 1] || "#{singular(to)}_id"
+            column = options[/\bcolumn:\s+["']([^"']+)["']/, 1] || "#{Inflections.singularize(to)}_id"
             assert_safe_schema_identifier!(from, "schema foreign-key source table")
             assert_safe_schema_identifier!(to, "schema foreign-key target table")
             assert_safe_schema_identifier!(column, "schema foreign-key column")
@@ -2042,18 +2044,6 @@ module HXRuby
           haxe_name, entries = collision
           names = entries.map { |entry| entry.fetch(:name) }.join(", ")
           raise Error, "Schema table #{table_name.inspect} maps multiple columns to Haxe field #{haxe_name}: #{names}."
-        end
-
-        def class_name(value)
-          value.to_s.split("_").map { |part| part[0].upcase + part[1..] }.join
-        end
-
-        def singular(value)
-          name = value.to_s
-          return "#{name[0...-3]}y" if name.end_with?("ies")
-          return name[0...-1] if name.end_with?("s")
-
-          name
         end
       end
 

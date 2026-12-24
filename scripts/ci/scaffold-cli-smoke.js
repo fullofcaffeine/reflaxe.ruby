@@ -602,6 +602,7 @@ if (railsProbe.status === 0 || requireRails) {
 
 expectRspecScaffoldRuns(railsProbe.status === 0 || requireRails);
 expectUniqueMigrationVersions();
+expectRailsNamesAndTimestamps();
 expectSharedHotwireHooksBuild();
 expectScaffoldKeepsInstalledApp(railsProbe.status === 0 || requireRails);
 
@@ -683,6 +684,72 @@ function expectUniqueMigrationVersions() {
       failVersions(`--timestamp ${value} was not rejected before the first scaffold file was written`, rejected);
     }
   }
+}
+
+// haxe_ruby-fj0j.51: a scaffold has the names and the timestamps of
+// `rails generate scaffold`, and an app of an earlier release keeps its table.
+// The names of more words are in test/generators/model_names_test.rb.
+function expectRailsNamesAndTimestamps() {
+  const appDir = join(root, "test", ".generated", "scaffold_cli_names");
+  rmSync(appDir, { force: true, recursive: true });
+  const build = () => compileWithFirstAvailableReflaxe(join(appDir, "ruby"), { projectDir: appDir });
+  const read = (path) => readFileSync(join(appDir, path), "utf8");
+  const migration = (name) => {
+    const directory = join(appDir, "ruby", "db", "migrate");
+    return readFileSync(join(directory, readdirSync(directory).find((file) => file.endsWith(`_${name}.rb`))), "utf8");
+  };
+
+  scaffoldInto(appDir, ["--model", "Category", "--fields", "title:string,prefs:json", "--controller"]);
+  const admin = scaffoldInto(appDir, ["--model", "Admin::Category", "--fields", "title:string", "--controller"]);
+  if (!admin.stdout.includes("namespace(")) failInstalledNames(`the scaffold must print the namespace route:\n${admin.stdout}`);
+  build();
+  assertIncludesFrom(appDir, "ruby/app/models/category.rb", ['self.table_name = "categories"']);
+  assertIncludesFrom(appDir, "ruby/app/models/admin/category.rb", ["class Admin::Category < ApplicationRecord", 'self.table_name = "admin_categories"']);
+  assertIncludesFrom(appDir, "ruby/config/routes.rb", ["resources :categories"]);
+  assertIncludesFrom(appDir, "ruby/app/controllers/categories_controller.rb", [
+    "attributes.except(:prefs).permit([:title]).merge(attributes.slice(:prefs).to_unsafe_h())",
+  ]);
+  assertIncludesFrom(appDir, "src_haxe/models/Category.hx", ["@:railsTimestamps", "public var createdAt:rails.active_support.TimeWithZone;"]);
+  for (const [name, table] of [["create_categories", "categories"], ["create_admin_categories", "admin_categories"]]) {
+    const text = migration(name);
+    if (!text.includes(`create_table :${table} `) || text.split("t.timestamps").length !== 2 || text.includes("created_at")) {
+      failInstalledNames(`${name} must create ${table} with the timestamps once:\n${text}`);
+    }
+  }
+
+  // The files of an earlier release: the table `categorys` without timestamps.
+  rmSync(appDir, { force: true, recursive: true });
+  scaffoldInto(appDir, ["--model", "Category", "--fields", "title:string", "--controller"]);
+  const earlier = (text) => text.replace(/\n@:railsTimestamps/, "").replace(/\n\n\t@:railsColumn[^\n]*\n\tpublic var (created|updated)At[^\n]*/g, "")
+    .replace(/,\n[^\n]*timestamps: true/, "").replaceAll("categories", "categorys").replaceAll("Categories", "Categorys");
+  const files = {};
+  const manifestPath = join(appDir, ".railshx", "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  for (const [from, to] of [
+    ["models/Category.hx", "models/Category.hx"],
+    ["migrations/CreateCategories.hx", "migrations/CreateCategorys.hx"],
+    ["controllers/CategoriesController.hx", "controllers/CategorysController.hx"],
+  ]) {
+    files[to] = earlier(read(`src_haxe/${from}`));
+    rmSync(join(appDir, "src_haxe", from));
+    writeFileSync(join(appDir, "src_haxe", to), files[to]);
+    const entry = manifest.outputs.find((candidate) => candidate.output === `src_haxe/${from}`);
+    entry.output = `src_haxe/${to}`;
+    entry.sha256 = createHash("sha256").update(files[to]).digest("hex");
+  }
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  rmSync(join(appDir, "src_haxe", "views", "categories"), { recursive: true });
+  const again = scaffoldInto(appDir, ["--model", "Category", "--fields", "title:string", "--controller"]);
+  for (const [path, text] of Object.entries(files)) {
+    if (read(`src_haxe/${path}`) !== text) failInstalledNames(`a second run changed ${path} of an earlier release:\n${read(`src_haxe/${path}`)}`);
+  }
+  if (existsSync(join(appDir, "src_haxe", "migrations", "CreateCategories.hx"))) failInstalledNames("a second run made a second table");
+  if (!again.stdout.includes("The table categorys has no timestamps")) failInstalledNames(`the scaffold must say that the timestamps are missing:\n${again.stdout}`);
+}
+
+function failInstalledNames(message) {
+  console.error(`[scaffold-cli] names: ${message}`);
+  process.exit(1);
 }
 
 // haxe_ruby-5ef1.37 part 2: `hotwire-hooks.hxml` is one file for the whole

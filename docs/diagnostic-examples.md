@@ -1186,6 +1186,99 @@ Correct:
 var users = User.order(User.f.name.asc()).toArray();
 ```
 
+### RHX2050: model-table-name-default
+
+A model names no table, and Rails has another plural.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `models/Category.hx`:
+
+```haxe
+package models;
+
+@:railsModel
+class Category extends rails.active_record.Base<Category> {
+	@:railsColumn
+	public var name:String;
+}
+```
+
+The mistake, in `models/CategoryMain.hx`:
+
+```haxe
+package models;
+
+class CategoryMain {
+	static function main():Void {
+		Category.where({name: "books"});
+	}
+}
+```
+
+The message:
+
+```text
+[RHX2050] @:railsModel of Category names no table, so RailsHx uses "categorys". Rails uses "categories". Write @:railsModel("categorys") if the database has that table, or @:railsModel("categories") for a new one. Define reflaxe_ruby_strict_model_table_names to make this an error.
+```
+
+Correct: write the name of the table: `@:railsModel("categories")`, or `@:railsModel("categorys")` when the database already has that table.
+
+### RHX2051: model-date-column
+
+A column has the Haxe type `Date`.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `models/User.hx`:
+
+```haxe
+public var email:String;
+@:railsColumn
+public var birthday:Null<Date>;
+```
+
+The message:
+
+```text
+[RHX2051] @:railsColumn birthday has the Haxe type Date, and Rails returns a ruby.Date. A method such as getTime() then fails when the code runs, and Rails cannot save a Haxe Date. Declare the field as ruby.Date. Define reflaxe_ruby_strict_date_columns to make this an error.
+```
+
+Correct: write `Null<ruby.Date>` for a date, or `Null<rails.active_support.TimeWithZone>` for a date with a time.
+
+### RHX2052: route-resource-name
+
+A singular `resource` names a model with an irregular plural.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `routes/AppRoutes.hx`:
+
+```haxe
+root(to(HomeController, index));
+resource(models.Person, HomeController, {only: []});
+```
+
+The mistake, in `models/Person.hx`:
+
+```haxe
+package models;
+
+@:railsModel("people")
+class Person extends rails.active_record.Base<Person> {
+	@:railsColumn
+	public var name:String;
+}
+```
+
+The message:
+
+```text
+[RHX2052] resource(Person) makes the route "people". Rails has the singular "person". Write resourceName("person") in place of Person, or resourceName("people") to keep the URL. Define reflaxe_ruby_strict_resource_names to make this an error.
+```
+
+Correct: write `resourceName("person")` in place of the model, or `resourceName("people")` to keep the URL.
+
 ### RHX2060: migration-unique-without-index
 
 `unique: true` without `index: true` makes no unique index.

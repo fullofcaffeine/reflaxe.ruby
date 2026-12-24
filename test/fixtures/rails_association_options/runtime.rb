@@ -84,6 +84,20 @@ class WrongSource < ApplicationRecord
 end
 raises("Rails finds no source for the through association", ActiveRecord::HasManyThroughSourceAssociationNotFoundError) { WrongSource.first.readers.to_a }
 
+class OneOfMany < ApplicationRecord
+  self.table_name = "authors"
+  has_many :posts, primary_key: "handle", foreign_key: "author_handle"
+  has_one :comment, through: :posts, source: :comments
+end
+raises("Rails refuses a has_one through a collection", ActiveRecord::HasOneThroughCantAssociateThroughCollection) { OneOfMany.first.comment }
+
+class ThroughFirst < ApplicationRecord
+  self.table_name = "authors"
+  has_many :comments, through: :posts
+  has_many :posts, primary_key: "handle", foreign_key: "author_handle"
+end
+raises("Rails refuses through before its association", ActiveRecord::HasManyThroughOrderError) { ThroughFirst.first.comments.to_a }
+
 class OwnInverse < ApplicationRecord
   self.table_name = "authors"
   has_many :posts, class_name: "OwnInverse", inverse_of: :posts
@@ -100,3 +114,9 @@ raises("Rails fails on create with a missing counter column", ActiveRecord::Stat
 words = JSON.parse(File.read(inflections_file))
 drift = words.reject { |word, singular, plural| word.singularize == singular && word.pluralize == plural }
 check("RailsInflections equals Active Support for #{words.size} words", drift, [])
+
+# The generators use a Ruby copy of the same rules when they run without Rails.
+require File.expand_path("../../../lib/hxruby/generators/inflections", __dir__)
+copy = HXRuby::Generators::Inflections
+drift = words.reject { |word, singular, plural| copy.default_singularize(word) == singular && copy.default_pluralize(word) == plural }
+check("the rules of the generators equal Active Support", drift, [])

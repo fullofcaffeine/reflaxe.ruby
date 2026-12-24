@@ -8,9 +8,12 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
 import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypingWarnings;
+import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsDiagnosticText;
+import reflaxe.ruby.rails.RailsInflections;
+import reflaxe.ruby.rails.RailsModelTables;
 import rails.macros.RailsDiagnosticCodes;
 
 typedef ResourceOptions = {
@@ -50,6 +53,8 @@ typedef ScopeOptions = {
 	and does not generate a Ruby `AppRoutes` class.
 **/
 class RoutesDsl {
+	public static inline final STRICT_RESOURCE_NAMES_DEFINE = "reflaxe_ruby_strict_resource_names";
+
 	public static macro function to(controller:Expr, ?action:Expr):Expr {
 		#if macro
 		var unfinished = EditorRequest.unfinishedCall(action, "action:Expr", [controller]);
@@ -467,7 +472,7 @@ class RoutesDsl {
 		}
 		var classType = modelClass(expr, context);
 		return {
-			name: singular ? modelSingularRouteName(classType) : modelRouteName(classType),
+			name: singular ? modelSingularRouteName(classType, expr.pos) : modelRouteName(classType),
 			modelNamespace: RailsArtifactNamespace.modelKeyPrefix(classType.pack)
 		};
 	}
@@ -914,19 +919,24 @@ class RoutesDsl {
 	}
 
 	static function modelRouteName(classType:ClassType):String {
-		var explicit = metaString(classType.meta, ":railsModel");
-		if (explicit != null) {
-			return explicit;
-		}
-		return RubyNaming.fileName(classType.name) + "s";
+		return RailsModelTables.tableName(classType);
 	}
 
-	static function modelSingularRouteName(classType:ClassType):String {
+	/** `todo` for the table `todos`. An app can use the URL and the helpers of an irregular name such as `categorie`, so it stays, with a warning. **/
+	static function modelSingularRouteName(classType:ClassType, pos:Position):String {
 		var plural = modelRouteName(classType);
-		if (StringTools.endsWith(plural, "s") && plural.length > 1) {
-			return plural.substr(0, plural.length - 1);
+		var name = StringTools.endsWith(plural, "s") && plural.length > 1 ? plural.substr(0, plural.length - 1) : plural;
+		var railsName = RailsInflections.singularize(plural);
+		if (name != railsName) {
+			var message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ROUTE_RESOURCE_NAME)
+				+ 'resource(${classType.name}) makes the route "$name". Rails has the singular "$railsName".'
+				+ ' Write resourceName("$railsName") in place of ${classType.name}, or resourceName("$name") to keep the URL.';
+			if (Context.defined(STRICT_RESOURCE_NAMES_DEFINE)) {
+				UserCode.fail(message, pos);
+			}
+			TypingWarnings.warn(message + " Define " + STRICT_RESOURCE_NAMES_DEFINE + " to make this an error.", pos);
 		}
-		return plural;
+		return name;
 	}
 
 	static function identifier(expr:Expr, message:String):String {

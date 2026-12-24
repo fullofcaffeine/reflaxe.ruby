@@ -517,7 +517,7 @@ for (const expected of [
   "import reflaxe.ruby.rails.RailsTestArtifacts;",
   "railsMailerPreviewArtifacts.prepare(classType, buildContext.railsMode)",
   "RailsMailerPreviewArtifacts.render(plan, body)",
-  "new RailsMigrationsCompiler({tableName: railsModelTableName, columnInfo: railsColumnInfoFromField})",
+  "new RailsMigrationsCompiler({tableName: RailsModelTables.tableName, columnInfo: railsColumnInfoFromField})",
   "railsMigrations.reset();",
   "railsMigrations.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
   "new RailsCableConnectionIdentifiers({",

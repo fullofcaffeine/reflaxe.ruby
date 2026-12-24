@@ -543,8 +543,11 @@ module HXRuby
         ]
       end
 
+      # The rule of `String#underscore` in Rails and of `RubyNaming` in the
+      # compiler: `HTMLPage` is `html_page`.
       def file_name(value)
         value.to_s
+          .gsub(/([A-Z]+)([A-Z][a-z])/, "\\1_\\2")
           .gsub(/([a-z0-9])([A-Z])/, "\\1_\\2")
           .gsub(/[-\s]+/, "_")
           .downcase
@@ -554,8 +557,9 @@ module HXRuby
         value.to_s.split(/[\/_:-]/).reject(&:empty?).map { |part| part[0].upcase + part[1..] }.join
       end
 
-      def pluralize(value)
-        value.to_s.end_with?("s") ? value.to_s : "#{value}s"
+      # `BackOffice` for `back_office`.
+      def camelize(value)
+        value.to_s.split("_").reject(&:empty?).map { |part| part[0].upcase + part[1..] }.join
       end
 
       def package_path(package_name)

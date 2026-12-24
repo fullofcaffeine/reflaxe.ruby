@@ -100,6 +100,8 @@ import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsModelShape;
+import reflaxe.ruby.rails.RailsModelTables;
+import reflaxe.ruby.rails.RailsStrongParams;
 import reflaxe.ruby.rails.RailsAssociationColumns;
 import reflaxe.ruby.rails.RailsQueryCalls;
 import reflaxe.ruby.rails.RailsQueryExpressions;
@@ -216,7 +218,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		identifierName: actionCableConnectionIdentifierName
 	});
 	var railsControllerLifecycle:RailsControllerLifecycle = new RailsControllerLifecycle({metadataValueCode: expr -> metadataValueCode(expr)});
-	var railsMigrations:RailsMigrationsCompiler = new RailsMigrationsCompiler({tableName: railsModelTableName, columnInfo: railsColumnInfoFromField});
+	var railsMigrations:RailsMigrationsCompiler = new RailsMigrationsCompiler({tableName: RailsModelTables.tableName, columnInfo: railsColumnInfoFromField});
 	var requireRegistry:RequireRegistry = new RequireRegistry();
 	var buildContext:RubyBuildContext;
 	var didEmitMain:Bool = false;
@@ -1886,7 +1888,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		reflaxe.ruby.rails.RailsAssociationValidator.validateModel(classType);
 		var hxrubyCallsBefore = hxrubyCallCount;
 		var body:Array<String> = [];
-		var tableName = railsModelTableName(classType);
+		var tableName = RailsModelTables.tableName(classType);
 		if (tableName != null) {
 			body.push("self.table_name = " + quoteRubyStringForCode(tableName));
 		}
@@ -2869,7 +2871,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		activeJobStatic: compileActiveJobStaticCall,
 		actionMailerStatic: compileActionMailerStaticCall,
 		railsPermitSpecField: compileRailsPermitSpecField,
-		railsPermitSpecNested: compileRailsPermitSpecNested
+		railsPermitSpecNested: compileRailsPermitSpecNested,
+		railsPermitSpecObject: params -> RailsStrongParams.anyObject(params[0])
 	});
 
 	static function compileSpecialCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -3881,8 +3884,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileActionControllerParamsRuntimeCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		var info = staticCallInfo(callee);
-		if (info == null || info.owner != "rails.action_controller.ParamsRuntime" || info.name != "mergeField" || params.length != 3) {
+		if (info == null || info.owner != "rails.action_controller.ParamsRuntime" || params.length != 3) {
 			return null;
+		}
+		if (info.name == "permitWithColumns") {
+			return RailsStrongParams.permitWithColumns(compileExpr(params[0]), compileExpr(params[1]), params[2]);
 		}
 		var field = activeRecordFieldName(params[1]);
 		if (field == null) {
@@ -7673,14 +7679,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		// authoring facades. `@:railsNoEmit` remains as a compatibility alias for
 		// early RailsHx sources, but new code should prefer the Ruby-wide name.
 		return hasMeta(meta, ":rubyNoEmit") || hasMeta(meta, ":railsNoEmit");
-	}
-
-	static function railsModelTableName(classType:ClassType):Null<String> {
-		var explicit = metaStringValue(classType.meta, ":railsModel");
-		if (explicit != null) {
-			return explicit;
-		}
-		return RubyNaming.fileName(classType.name) + "s";
 	}
 
 	static function railsModelHasAttachments(classType:ClassType):Bool {

@@ -686,6 +686,7 @@ class RailsMigrationsCompiler {
 		var keys = railsMigrationKeyLines(model, config);
 		var later = modelTables.laterAdditions(config.source, model);
 		var polymorphicReferences = railsPolymorphicReferences(model, later);
+		var timestamped = hasMeta(model.meta, ":railsTimestamps");
 		for (comment in RailsMigrationModelTables.comments(later)) {
 			lines.push("    " + comment);
 		}
@@ -695,7 +696,10 @@ class RailsMigrationsCompiler {
 				continue;
 			}
 			var info = railsColumnInfoFromField(field);
-			if ((info.primaryKey && info.rubyName == "id") || later.columns.exists(info.rubyName)) {
+			// `t.timestamps` writes the columns of the typed `createdAt` and `updatedAt`.
+			var writtenElsewhere = (info.primaryKey && info.rubyName == "id")
+				|| (timestamped && (info.rubyName == "created_at" || info.rubyName == "updated_at"));
+			if (writtenElsewhere || later.columns.exists(info.rubyName)) {
 				continue;
 			}
 			var key = Lambda.find(keys, key -> key.name == info.rubyName);
@@ -716,7 +720,7 @@ class RailsMigrationsCompiler {
 					+ railsMigrationOptionSuffix(railsMigrationColumnOptions(info, field.pos)));
 			}
 		}
-		var timestamps = hasMeta(model.meta, ":railsTimestamps") ? RailsMigrationModelTables.timestampLines(later) : [];
+		var timestamps = timestamped ? RailsMigrationModelTables.timestampLines(later) : [];
 		if (timestamps.length > 0) {
 			lines.push("");
 			for (line in timestamps) {
@@ -946,13 +950,7 @@ class RailsMigrationsCompiler {
 						railsMigrationValidateNewColumn(validation, table, name, "AddColumnIfNotExists name", args[1]);
 						var column = railsMigrationColumnDsl(args[2]);
 						railsMigrationRegisterColumn(validation, table, name);
-						railsMigrationOperation(["add_column :"
-							+ table
-							+ ", :"
-							+ name
-							+ ", :"
-							+ column.type
-							+ railsMigrationOptionSuffix(column.options.concat(["if_not_exists: true"]))]);
+						railsMigrationOperation(RailsMigrationColumnGuard.addColumnLines(table, name, column.type, column.options));
 					case "AddColumnIfNotExistsWithDdl" if (args.length == 4):
 						var table = railsMigrationSymbolArg(args[0], "AddColumnIfNotExistsWithDdl table");
 						var name = railsMigrationSymbolArg(args[1], "AddColumnIfNotExistsWithDdl name");
@@ -961,13 +959,7 @@ class RailsMigrationsCompiler {
 						var column = railsMigrationColumnDsl(args[2]);
 						var ddlOptions = railsMigrationMysqlDdlOptions(args[3], "AddColumnIfNotExistsWithDdl options");
 						railsMigrationRegisterColumn(validation, table, name);
-						railsMigrationOperation(["add_column :"
-							+ table
-							+ ", :"
-							+ name
-							+ ", :"
-							+ column.type
-							+ railsMigrationOptionSuffix(column.options.concat(ddlOptions).concat(["if_not_exists: true"]))]);
+						railsMigrationOperation(RailsMigrationColumnGuard.addColumnLines(table, name, column.type, column.options.concat(ddlOptions)));
 					case "RemoveColumn" if (args.length == 2):
 						RailsMigrationSafety.requireExplicit("RemoveColumn", allowIrreversible, expr);
 						var table = railsMigrationSymbolArg(args[0], "RemoveColumn table");
@@ -1410,9 +1402,7 @@ class RailsMigrationsCompiler {
 					case "AddTimestampsIfNotExists" if (args.length == 2):
 						var table = railsMigrationSymbolArg(args[0], "AddTimestampsIfNotExists table");
 						railsMigrationValidateTable(validation, table, "AddTimestampsIfNotExists table", args[0]);
-						railsMigrationOperation([
-							"add_timestamps :" + table + railsMigrationOptionSuffix(railsMigrationTimestampDslOptions(args[1]).concat(["if_not_exists: true"]))
-						]);
+						railsMigrationOperation(RailsMigrationColumnGuard.addTimestampsLines(table, railsMigrationTimestampDslOptions(args[1])));
 					case "RemoveTimestamps" if (args.length == 2):
 						var table = railsMigrationSymbolArg(args[0], "RemoveTimestamps table");
 						railsMigrationValidateTable(validation, table, "RemoveTimestamps table", args[0]);

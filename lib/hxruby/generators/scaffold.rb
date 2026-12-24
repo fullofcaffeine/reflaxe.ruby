@@ -5,6 +5,7 @@ require_relative "common"
 require_relative "controller"
 require_relative "field"
 require_relative "migration"
+require_relative "model_names"
 require_relative "test_adapter"
 
 module HXRuby
@@ -16,6 +17,8 @@ module HXRuby
       HAXE_SOURCE_DIR = "src_haxe"
       MODELS_DIR = "src_haxe/models"
       HOTWIRE_HOOKS_BUILD_PATH = "hotwire-hooks.hxml"
+      # A migration that takes its columns from the model.
+      MODELS_MIGRATION = /^\s*models:\s*\[\s*"/
 
       def self.run(argv)
         new(parse(argv)).run
@@ -56,8 +59,9 @@ module HXRuby
       end
 
       def initialize(options)
-        @model_name = options.fetch(:model)
         @output_dir = File.expand_path(options.fetch(:output))
+        @names = ModelNames.new(options.fetch(:model), root: @output_dir)
+        @model_name = @names.model
         @entries = Field.split_list(options.fetch(:fields)) + options.fetch(:attributes)
         @fields = Field.parse_all(@entries)
         @validations = Common.split_csv(options.fetch(:validate))
@@ -68,14 +72,20 @@ module HXRuby
         @with_hotwire = options.fetch(:hotwire)
         @force = options.fetch(:force)
         @requested_timestamp = options.fetch(:timestamp)
-        @table_name = Common.pluralize(Common.file_name(@model_name))
-        @controller_name = "#{Common.pluralize(@model_name)}Controller"
-        @migration_name = "Create#{Common.pluralize(@model_name)}"
-        @resource_name = Common.file_name(@model_name)
-        @controller_file = Common.file_name(@controller_name)
+        @model_package = @names.package("models")
+        @model_dir = @names.directory(MODELS_DIR)
+        @controller_name = @names.controller
+        @migration_name = @names.migration
+        @resource_name = @names.resource
+        # The views and the hooks of a namespaced model, such as `views.admin.categories`.
+        @views_package = "#{@names.package("views")}.#{@names.collection}"
+        @views_path = [*@names.namespace, @names.collection].join("/")
+        @shared_package = @names.package("shared")
+        @tools_package = @names.package("tools")
         validate_hotwire_options!
         validate_timestamp_option!
-        Field.reject_model_names!(@fields, timestamps: false)
+        @timestamps = timestamps?
+        Field.reject_model_names!(@fields, timestamps: @timestamps)
         validate_validation_fields!
       end
 
@@ -91,15 +101,16 @@ module HXRuby
         # Checked before the first write: a `--timestamp` that another migration
         # has stops the scaffold with no file written.
         migration = create_migration
-        write("#{MODELS_DIR}/#{@model_name}.hx", render_model)
+        write("#{@model_dir}/#{@model_name}.hx", render_model)
         write_target_interfaces
         migration ? migration.run : write(migration_source_path, render_model_migration)
         write_route_files
-        write("test_haxe/models/#{scaffold_test_class}.hx", render_model_test) if @with_tests
+        write("#{@names.directory("test_haxe/models")}/#{scaffold_test_class}.hx", render_model_test) if @with_tests
         write_entrypoint
         write_controller if @with_controller
         write_hotwire_files if @with_hotwire
-        @notices.concat(Field.missing_target_notices(@fields, File.join(@output_dir, MODELS_DIR), "models", own_model: @model_name))
+        explain_missing_timestamps
+        @notices.concat(Field.missing_target_notices(@fields, @output_dir, [@model_dir, MODELS_DIR], @model_package, own_model: @model_name))
         @notices.each { |notice| puts "[rails:scaffold] #{notice}" }
       end
 
@@ -127,7 +138,7 @@ module HXRuby
       # The interface of each polymorphic reference that the app does not have yet.
       def write_target_interfaces
         @fields.select(&:polymorphic?).each do |field|
-          write_shared("#{MODELS_DIR}/#{field.target}.hx", field.target_interface_source("models"))
+          write_shared("#{@model_dir}/#{field.target}.hx", field.target_interface_source(@model_package))
         end
       end
 
@@ -135,6 +146,27 @@ module HXRuby
         return if @requested_timestamp.nil? || @requested_timestamp.match?(Common::MIGRATION_TIMESTAMP_PATTERN)
 
         raise Error, "--timestamp must be a 14-digit Rails migration timestamp"
+      end
+
+      # A new table has timestamps, as in Rails. The table of an earlier release
+      # has none, and a database can have run its migration. A second run then
+      # keeps both sources without them.
+      def timestamps?
+        source = File.join(@output_dir, migration_source_path)
+        return true unless File.file?(source)
+
+        migration = File.read(source)
+        return true if migration.match?(/^\s*timestamps:\s*true\b/)
+
+        model = File.join(@output_dir, @model_dir, "#{@model_name}.hx")
+        migration.match?(MODELS_MIGRATION) && File.file?(model) && File.read(model).include?("@:railsTimestamps")
+      end
+
+      def explain_missing_timestamps
+        return if @timestamps
+
+        @notices << "The table #{@names.table} has no timestamps: an earlier release made its migration, and a database can have run it. " \
+          "To add them, write a migration with AddTimestamps(#{Common.haxe_string(@names.table)}, {nullable: true}), and add @:railsTimestamps, createdAt and updatedAt to #{@model_name}."
       end
 
       def migration_source_path
@@ -210,7 +242,7 @@ module HXRuby
         if shared_file?(path)
           return if File.read(path).include?(haxe_route_line)
 
-          @notices << "Kept the existing #{APP_ROUTES_PATH}. Add `import controllers.#{@controller_name};` and `import models.#{@model_name};` to it, and this line to its `routes` block: #{haxe_route_line}"
+          @notices << "Kept the existing #{APP_ROUTES_PATH}. Add `import #{controller_ref};` and `import #{model_ref};` to it, and this line to its `routes` block: #{haxe_route_line}"
           return
         end
 
@@ -258,12 +290,12 @@ module HXRuby
 
       def scaffold_class_refs
         [
-          ("controllers.#{@controller_name}" if @with_controller),
+          (controller_ref if @with_controller),
           "migrations.#{@migration_name}",
-          "models.#{@model_name}",
+          model_ref,
           ("routes.AppRoutes" if @wrote_app_routes),
-          ("test_haxe.models.#{scaffold_test_class}" if @with_tests),
-          ("test_haxe.controllers.#{hotwire_test_class}" if @with_hotwire && @with_tests),
+          ("#{@names.package("test_haxe.models")}.#{scaffold_test_class}" if @with_tests),
+          ("#{@names.package("test_haxe.controllers")}.#{hotwire_test_class}" if @with_hotwire && @with_tests),
         ].compact
       end
 
@@ -312,16 +344,28 @@ module HXRuby
         true
       end
 
+      def model_ref
+        "#{@model_package}.#{@model_name}"
+      end
+
+      def controller_ref
+        "#{@names.package("controllers")}.#{@controller_name}"
+      end
+
       def haxe_route_line
-        "resources(#{@model_name}, #{@controller_name}, {only: [index, create]});"
+        @names.namespace.reverse.reduce("resources(#{@model_name}, #{@controller_name}, {only: [index, create]});") do |route, part|
+          "namespace(#{Common.haxe_string(part)}, { #{route} });"
+        end
       end
 
       def rails_route_line
-        "resources :#{@table_name}, only: [:index, :create]"
+        @names.namespace.reverse.reduce("resources :#{@names.collection}, only: [:index, :create]") do |route, part|
+          "namespace(:#{part}) { #{route} }"
+        end
       end
 
       def route_method_prefix
-        Common.pluralize(@model_name[0].downcase + @model_name[1..])
+        Common.haxe_method_name(@names.collection_route)
       end
 
       def write(relative_path, content)
@@ -352,11 +396,12 @@ module HXRuby
 
       def render_model
         lines = [
-          "package models;",
+          "package #{@model_package};",
           "",
-          "@:railsModel(\"#{@table_name}\")",
+          "@:railsModel(\"#{@names.table}\")",
+          ("@:railsTimestamps" if @timestamps),
           "class #{@model_name} extends rails.active_record.Base<#{@model_name}> {",
-        ]
+        ].compact
         @fields.each { |field| lines.concat(model_field_lines(field)) }
         @validations.each do |field_name|
           type = @fields.find { |field| field.name == field_name }.haxe_type(@model_name)
@@ -364,6 +409,7 @@ module HXRuby
           lines << "\t@:validates({presence: true})"
           lines << "\tpublic var #{field_name}Validation:rails.ActiveRecord.Validation<#{type}>;"
         end
+        lines.concat(["", *Field.timestamp_lines]) if @timestamps
         lines << "}"
         lines.concat(@fields.flat_map { |field| field.json_typedef(@model_name) })
         lines << ""
@@ -379,11 +425,11 @@ module HXRuby
 
       def write_controller
         Controller.run([
-          @controller_name,
+          [*@names.namespace, @controller_name].join("::"),
           "index",
           "create",
           "--output", @output_dir,
-          "--model", @model_name,
+          "--model", @names.ruby_class,
           "--fields", @fields.flat_map(&:haxe_columns).join(","),
           "--routes", @route_mode,
           "--templates",
@@ -392,20 +438,20 @@ module HXRuby
       end
 
       def write_hotwire_files
-        write("src_haxe/shared/#{hotwire_hooks_class}.hx", render_hotwire_hooks)
-        write("src_haxe/shared/#{hotwire_contract_class}.hx", render_hotwire_contract)
-        write("src_haxe/views/#{@table_name}/#{hotwire_row_view_class}.hx", render_hotwire_row_view)
-        write("src_haxe/tools/Export#{@model_name}HotwireHooks.hx", render_hotwire_exporter)
+        write("#{@names.directory("src_haxe/shared")}/#{hotwire_hooks_class}.hx", render_hotwire_hooks)
+        write("#{@names.directory("src_haxe/shared")}/#{hotwire_contract_class}.hx", render_hotwire_contract)
+        write("src_haxe/views/#{@views_path}/#{hotwire_row_view_class}.hx", render_hotwire_row_view)
+        write("#{@names.directory("src_haxe/tools")}/Export#{@model_name}HotwireHooks.hx", render_hotwire_exporter)
         write_hotwire_export_build
-        write("test_haxe/controllers/#{hotwire_test_class}.hx", render_hotwire_test) if @with_tests
+        write("#{@names.directory("test_haxe/controllers")}/#{hotwire_test_class}.hx", render_hotwire_test) if @with_tests
       end
 
       def render_app_routes
         [
           "package routes;",
           "",
-          "import controllers.#{@controller_name};",
-          "import models.#{@model_name};",
+          "import #{controller_ref};",
+          "import #{model_ref};",
           "import rails.macros.RoutesDsl.*;",
           "",
           "// The compiler writes config/routes.rb from this file. After a change, run",
@@ -433,10 +479,10 @@ module HXRuby
           "// Ruby/Rails output: direct calls to Rails route helper methods.",
           '@:native("self")',
           "extern class Routes {",
-          "\t@:native(\"#{@table_name}_path\")",
+          "\t@:native(\"#{@names.collection_route}_path\")",
           "\tpublic static function #{method_prefix}Path():String;",
           "",
-          "\t@:native(\"#{@table_name}_url\")",
+          "\t@:native(\"#{@names.collection_route}_url\")",
           "\tpublic static function #{method_prefix}Url():String;",
           "",
           "}",
@@ -475,14 +521,14 @@ module HXRuby
           "```haxe",
           "package routes;",
           "",
-          "import controllers.#{@controller_name};",
-          "import models.#{@model_name};",
+          "import #{controller_ref};",
+          "import #{model_ref};",
           "import rails.macros.RoutesDsl.*;",
           "",
           "@:railsRoutes",
           "class AppRoutes {",
           "\tstatic final routes = {",
-          "\t\tresources(#{@model_name}, #{@controller_name}, {only: [index, create]});",
+          "\t\t#{haxe_route_line}",
           "\t};",
           "}",
           "```",
@@ -504,9 +550,9 @@ module HXRuby
 
       def render_model_test
         [
-          "package test_haxe.models;",
+          "package #{@names.package("test_haxe.models")};",
           "",
-          "import models.#{@model_name};",
+          "import #{model_ref};",
           "import rails.test.Assert.*;",
           "import rails.test.Dsl.*;",
           "import rails.test.ModelTestCase;",
@@ -527,11 +573,16 @@ module HXRuby
       end
 
       def scaffold_test_path
-        "models/#{@resource_name}_haxe_#{TestAdapter.file_suffix(@test_adapter)}"
+        "#{@names.directory("models")}/#{@resource_name}_haxe_#{TestAdapter.file_suffix(@test_adapter)}"
+      end
+
+      # Ruby test classes have no namespace: `AdminCategory` for `Admin::Category`.
+      def test_subject
+        @names.ruby_class.delete(":")
       end
 
       def scaffold_test_class
-        "#{@model_name}#{TestAdapter.class_suffix(@test_adapter)}"
+        "#{test_subject}#{TestAdapter.class_suffix(@test_adapter)}"
       end
 
       # The migration lists its columns itself. With `models: [...]` it would
@@ -543,7 +594,7 @@ module HXRuby
       def create_migration
         timestamp = migration_timestamp
         source = File.join(@output_dir, migration_source_path)
-        return nil if File.file?(source) && File.read(source).match?(/^\s*models:\s*\[\s*"/)
+        return nil if File.file?(source) && File.read(source).match?(MODELS_MIGRATION)
 
         Migration.new(
           Migration.parse([
@@ -551,9 +602,9 @@ module HXRuby
             *@entries,
             "--output", @output_dir,
             "--timestamp", timestamp,
-            "--known-models", "models.#{@model_name}",
+            "--known-models", model_ref,
             ("--force" if @force),
-          ].compact).merge(timestamps: false, owner: "hxruby:scaffold")
+          ].compact).merge(timestamps: @timestamps, owner: "hxruby:scaffold", table: @names.table, target_dirs: [@model_dir, MODELS_DIR])
         ).prepare
       end
 
@@ -561,12 +612,12 @@ module HXRuby
         [
           "package migrations;",
           "",
-          "import models.#{@model_name};",
+          "import #{model_ref};",
           "import rails.migration.Migration;",
           "",
           "@:railsMigration({",
           "\ttimestamp: #{Common.haxe_string(migration_timestamp)},",
-          "\tmodels: [\"models.#{@model_name}\"]",
+          "\tmodels: [\"#{model_ref}\"]",
           "})",
           "class #{@migration_name} extends Migration {",
           "\tstatic final model:Class<#{@model_name}> = #{@model_name};",
@@ -589,7 +640,7 @@ module HXRuby
 
       def render_hotwire_hooks
         [
-          "package shared;",
+          "package #{@shared_package};",
           "",
           "/**",
           "\tBrowser-safe selectors for the generated #{@model_name} realtime resource.",
@@ -599,8 +650,8 @@ module HXRuby
           "**/",
           "@:hotwireHooks",
           "class #{hotwire_hooks_class} {",
-          "\tstatic final stream:#{@model_name}HotwireStream = \"#{@table_name}\";",
-          "\tstatic final target:#{@model_name}HotwireDomId = \"#{@table_name}_list\";",
+          "\tstatic final stream:#{@model_name}HotwireStream = \"#{dom_name}\";",
+          "\tstatic final target:#{@model_name}HotwireDomId = \"#{dom_name}_list\";",
           "\tstatic final ready:#{@model_name}HotwireSelector = \"turbo-cable-stream-source[connected]\";",
           "}",
           "",
@@ -613,14 +664,14 @@ module HXRuby
 
       def render_hotwire_contract
         [
-          "package shared;",
+          "package #{@shared_package};",
           "",
-          "import models.#{@model_name};",
+          "import #{model_ref};",
           "import rails.action_view.Template;",
           "import rails.turbo.TurboStreams;",
-          "import shared.#{hotwire_hooks_class};",
-          "import views.#{@table_name}.#{hotwire_row_view_class};",
-          "import views.#{@table_name}.#{hotwire_row_view_class}.#{hotwire_row_locals};",
+          "import #{@shared_package}.#{hotwire_hooks_class};",
+          "import #{@views_package}.#{hotwire_row_view_class};",
+          "import #{@views_package}.#{hotwire_row_view_class}.#{hotwire_row_locals};",
           "",
           "/**",
           "\tServer-side stream, target, template, and locals contract.",
@@ -651,9 +702,9 @@ module HXRuby
         value = @fields.flat_map(&:haxe_columns).first
         value_markup = value ? "<span>${#{@resource_name}.#{value}}</span>" : "<span>Generated #{@model_name} row</span>"
         [
-          "package views.#{@table_name};",
+          "package #{@views_package};",
           "",
-          "import models.#{@model_name};",
+          "import #{model_ref};",
           "import rails.action_view.HtmlNode;",
           "",
           "typedef #{hotwire_row_locals} = {",
@@ -661,7 +712,7 @@ module HXRuby
           "}",
           "",
           "/** Typed row partial reused for initial render and Turbo broadcasts. */",
-          "@:railsTemplate(\"#{@table_name}/_#{@resource_name}\")",
+          "@:railsTemplate(\"#{@views_path}/_#{@resource_name}\")",
           "class #{hotwire_row_view_class} {",
           "\tpublic static function render(#{@resource_name}:#{@model_name}):HtmlNode {",
           "\t\treturn <li>#{value_markup}</li>;",
@@ -673,10 +724,10 @@ module HXRuby
 
       def render_hotwire_exporter
         [
-          "package tools;",
+          "package #{@tools_package};",
           "",
           "import haxe.Json;",
-          "import shared.#{hotwire_hooks_class};",
+          "import #{@shared_package}.#{hotwire_hooks_class};",
           "import StringTools;",
           "import sys.FileSystem;",
           "import sys.io.File;",
@@ -686,8 +737,8 @@ module HXRuby
           "\tpublic static function main():Void {",
           "\t\tif (!FileSystem.exists(\"test\")) FileSystem.createDirectory(\"test\");",
           "\t\tif (!FileSystem.exists(\"test/e2e\")) FileSystem.createDirectory(\"test/e2e\");",
-          "\t\tfinal path = \"test/e2e/#{@resource_name}_hotwire_hooks.ts\";",
-          "\t\tfinal owner = \"// Generated from shared.#{hotwire_hooks_class}; do not edit.\";",
+          "\t\tfinal path = \"test/e2e/#{[*@names.namespace, @resource_name].join("_")}_hotwire_hooks.ts\";",
+          "\t\tfinal owner = \"// Generated from #{@shared_package}.#{hotwire_hooks_class}; do not edit.\";",
           "\t\t// The exporter may refresh its own artifact, but must not take over",
           "\t\t// an app-owned Playwright module at the deterministic output path.",
           "\t\tif (FileSystem.exists(path) && !StringTools.startsWith(File.getContent(path), owner))",
@@ -759,19 +810,19 @@ module HXRuby
 
       def render_hotwire_test
         [
-          "package test_haxe.controllers;",
+          "package #{@names.package("test_haxe.controllers")};",
           "",
           "import rails.test.ActionCableAssert.assertBroadcasts;",
           "import rails.test.Dsl.*;",
           "import rails.test.ModelTestCase;",
           "import rails.turbo.TurboStreams;",
-          "import shared.#{hotwire_contract_class};",
+          "import #{@shared_package}.#{hotwire_contract_class};",
           "",
           "/**",
           "\tVerifies the generated stream through Rails' native ActionCable helper.",
           "\tController behavior and the assertion share the same typed contract.",
           "**/",
-          "@:railsTest(\"controllers/#{@resource_name}_hotwire_haxe_test\")",
+          "@:railsTest(\"#{@names.directory("controllers")}/#{@resource_name}_hotwire_haxe_test\")",
           "class #{hotwire_test_class} extends ModelTestCase {",
           "\t@:railsTests",
           "\tstatic function define():Void {",
@@ -786,12 +837,17 @@ module HXRuby
         ].join("\n")
       end
 
+      # The stream and the DOM id. A namespace keeps two resources apart.
+      def dom_name
+        [*@names.namespace, @names.collection].join("_")
+      end
+
       def hotwire_hooks_class
         "#{@model_name}HotwireHooks"
       end
 
       def hotwire_exporter_class
-        "tools.Export#{@model_name}HotwireHooks"
+        "#{@tools_package}.Export#{@model_name}HotwireHooks"
       end
 
       def hotwire_contract_class
@@ -807,7 +863,7 @@ module HXRuby
       end
 
       def hotwire_test_class
-        "#{@model_name}HotwireHaxeTest"
+        "#{test_subject}HotwireHaxeTest"
       end
     end
   end

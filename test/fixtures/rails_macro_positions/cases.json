@@ -346,7 +346,7 @@
       "with": "[Entry.f.title, Other.f.note]",
       "at": [
         "controllers/EntriesController.hx",
-        "[Entry.f.title, Other"
+        "[Entry.f.title, ", "Other.f.note"
       ],
       "message": "ParamsMacro.requirePermit field refs must belong to the same model as the typed params root."
     },

@@ -2,6 +2,7 @@
 
 require "optparse"
 require_relative "common"
+require_relative "model_names"
 
 module HXRuby
   module Generators
@@ -50,21 +51,23 @@ module HXRuby
       end
 
       def initialize(options)
-        @controller_name = class_name(options.fetch(:name))
+        namespace, name = split_namespace(options.fetch(:name))
+        @controller_name = class_name(name)
         @actions = normalize_actions(options.fetch(:actions))
         @output_dir = File.expand_path(options.fetch(:output))
-        @haxe_dir = Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir")
-        @package_name = options.fetch(:package)
+        @haxe_dir = File.join(Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir"), *namespace)
+        @package_name = [options.fetch(:package), *namespace].join(".")
         @with_templates = options.fetch(:templates)
-        @views_dir = Common.safe_relative_path(options.fetch(:views_dir), label: "--views-dir")
-        @views_package = options.fetch(:views_package)
-        @model_name = options.fetch(:model)
+        @views_dir = File.join(Common.safe_relative_path(options.fetch(:views_dir), label: "--views-dir"), *namespace)
+        @views_package = [options.fetch(:views_package), *namespace].join(".")
+        @names = ModelNames.new(options.fetch(:model), root: @output_dir) if options.fetch(:model)
+        @model_name = @names&.model
         @fields = Common.split_csv(options.fetch(:fields))
         @route_mode = validate_route_mode(options.fetch(:routes))
         @with_hotwire = options.fetch(:hotwire)
         @force = options.fetch(:force)
-        @resource_name = @model_name ? Common.file_name(@model_name) : nil
-        @table_name = @model_name ? Common.pluralize(Common.file_name(@model_name)) : nil
+        @resource_name = @names&.resource
+        @collection_name = @names&.collection
         validate_static_options!
       end
 
@@ -87,9 +90,6 @@ module HXRuby
         raise Error, "Controller name must be a safe Haxe class name" unless @controller_name.match?(/\A[A-Z][A-Za-z0-9_]*Controller\z/)
         raise Error, "--package must be a safe Haxe package" unless @package_name.match?(PACKAGE_PATTERN)
         raise Error, "--views-package must be a safe Haxe package" unless @views_package.match?(PACKAGE_PATTERN)
-        if @model_name && !@model_name.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
-          raise Error, "--model must be a safe Haxe class name"
-        end
         @fields.each do |field|
           raise Error, "--fields entries must be safe Haxe field names" unless field.match?(ACTION_PATTERN)
         end
@@ -105,6 +105,19 @@ module HXRuby
           raise Error, "Controller actions must be safe Haxe method names" unless action.match?(ACTION_PATTERN)
         end
         normalized.uniq
+      end
+
+      # The namespace of `Admin::Reports`. Without `::`, a path such as
+      # `admin/reports` is the name `AdminReportsController`, as in earlier
+      # releases. The scaffold writes both parts itself.
+      def split_namespace(raw)
+        return [[], raw] unless raw.to_s.include?("::")
+
+        ModelNames.split_namespace(raw)
+      end
+
+      def model_ref
+        "#{@names.package("models")}.#{@model_name}"
       end
 
       def class_name(raw)
@@ -133,10 +146,10 @@ module HXRuby
 
       def render_controller
         imports = []
-        imports << "import models.#{@model_name};" if @model_name
+        imports << "import #{model_ref};" if @model_name
         imports << "import rails.macros.ControllerDsl.*;" if @with_templates || (@model_name && @actions.include?("create"))
         imports << "import routes.Routes;" if @route_mode == "rails" && @actions.include?("create")
-        imports << "import shared.#{hotwire_contract_class};" if @with_hotwire
+        imports << "import #{@names.package("shared")}.#{hotwire_contract_class};" if @with_hotwire
         @actions.each { |action| imports << "import #{@views_package}.#{controller_view_package}.#{view_class(action)};" } if @with_templates
         [
           "package #{@package_name};",
@@ -155,13 +168,13 @@ module HXRuby
       def render_action(action)
         body = if @model_name && action == "index" && @with_templates
                  [
-                   "\t\tvar #{@table_name} = #{@model_name}.all().toArray();",
-                   "\t\trenderView(#{view_class(action)}, {title: #{Common.haxe_string("#{@controller_name}##{action}")}, #{@table_name}: #{@table_name}});",
+                   "\t\tvar #{@collection_name} = #{@model_name}.all().toArray();",
+                   "\t\trenderView(#{view_class(action)}, {title: #{Common.haxe_string("#{@controller_name}##{action}")}, #{@collection_name}: #{@collection_name}});",
                  ]
                elsif @model_name && action == "index"
                  [
-                   "\t\tvar #{@table_name} = #{@model_name}.all().toArray();",
-                   "\t\trender({json: #{@table_name}});",
+                   "\t\tvar #{@collection_name} = #{@model_name}.all().toArray();",
+                   "\t\trender({json: #{@collection_name}});",
                  ]
                elsif @model_name && action == "create"
                  [
@@ -185,8 +198,7 @@ module HXRuby
 
       def redirect_line
         if @route_mode == "rails"
-          method_prefix = Common.pluralize(@model_name[0].downcase + @model_name[1..])
-          "\t\tredirectTo(Routes.#{method_prefix}Path());"
+          "\t\tredirectTo(Routes.#{Common.haxe_method_name(@names.collection_route)}Path());"
         else
           "\t\tredirectToOptions({action: \"index\"});"
         end
@@ -206,10 +218,10 @@ module HXRuby
         [
           "package #{@views_package}.#{controller_view_package};",
           "",
-          ("import models.#{@model_name};" if @model_name && action == "index"),
+          ("import #{model_ref};" if @model_name && action == "index"),
           "import rails.action_view.HtmlNode;",
-          ("import shared.#{hotwire_contract_class};" if @with_hotwire && action == "index"),
-          ("import shared.#{hotwire_hooks_class};" if @with_hotwire && action == "index"),
+          ("import #{@names.package("shared")}.#{hotwire_contract_class};" if @with_hotwire && action == "index"),
+          ("import #{@names.package("shared")}.#{hotwire_hooks_class};" if @with_hotwire && action == "index"),
           "",
           "// The compiler writes this view to app/views/#{template_path(action)}.html.erb.",
           "@:railsTemplate(#{Common.haxe_string(template_path(action))})",
@@ -231,7 +243,7 @@ module HXRuby
             "\t\t\t<p>This realtime scaffold renders and broadcasts one typed HHX row partial.</p>",
             "\t\t\t<turbo_stream_from stream=${#{hotwire_contract_class}.streamName()} />",
             "\t\t\t<ul id=${#{hotwire_hooks_class}.targetId()}>",
-            "\t\t\t\t<for \${#{@resource_name} in #{@table_name}}>",
+            "\t\t\t\t<for \${#{@resource_name} in #{@collection_name}}>",
             "\t\t\t\t\t<partial template=${#{hotwire_contract_class}.rowTemplate()} locals=${#{hotwire_contract_class}.rowLocals(#{@resource_name})} />",
             "\t\t\t\t</for>",
             "\t\t\t</ul>",
@@ -249,7 +261,7 @@ module HXRuby
           "\t\t\t<h1>${title}</h1>",
           "\t\t\t<p>This scaffold view receives typed #{@model_name} records from the controller.</p>",
           "\t\t\t<ul>",
-          "\t\t\t\t<for \${#{@resource_name} in #{@table_name}}>",
+          "\t\t\t\t<for \${#{@resource_name} in #{@collection_name}}>",
           row,
           "\t\t\t\t</for>",
           "\t\t\t</ul>",
@@ -259,7 +271,7 @@ module HXRuby
 
       # The parameters of `render` are the locals that the controller must pass.
       def view_params(action)
-        records = ", #{@table_name}:Array<#{@model_name}>" if @model_name && action == "index"
+        records = ", #{@collection_name}:Array<#{@model_name}>" if @model_name && action == "index"
         "title:String#{records}"
       end
 

@@ -325,6 +325,32 @@ string-key anonymous-object carrier used by inline typed writes, and no
 `ParamsMacro.mergeField(attrs, Todo.f.userId, currentUser.id)` preserves the
 same model scope and rejects a field ref from another model.
 
+### JSON Columns
+
+A column with `dbType: "json"` or `"jsonb"` takes any JSON value: an object, an
+array, or a plain value. Name it like each other column:
+
+```haxe
+Category.create(permit(Category, [title, prefs]));
+```
+
+```ruby
+self.params().require("category").then { |attributes| attributes.except(:prefs).permit([:title]).merge(attributes.slice(:prefs).to_unsafe_h()) }
+```
+
+Only `prefs` arrives in full. `permit` still checks each other key, so a request
+cannot set a column that you did not name. RailsHx does not use
+`permit(prefs: {})`, because Rails then drops an array of objects.
+
+The keys in `prefs` come from the request. To accept only some of them, name
+them in the fourth argument of `ParamsMacro.requirePermit`. Then only these
+keys arrive.
+
+A JSON column inside nested params takes a plain value, an object, or an array
+of plain values. Rails drops an array of objects there.
+
+### Nested Params
+
 Nested strong params use the optional fourth argument:
 
 ```haxe

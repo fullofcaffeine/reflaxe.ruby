@@ -17,7 +17,7 @@ class Author extends rails.active_record.Base<Author> {
 	public var postsCount:Int;
 
 	@:railsColumn({dbType: "datetime"})
-	public var lastPostAt:Null<Date>;
+	public var lastPostAt:Null<rails.active_support.TimeWithZone>;
 
 	@:hasMany({
 		primaryKey: "handle",

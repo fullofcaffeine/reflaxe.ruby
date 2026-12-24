@@ -20,13 +20,30 @@ import reflaxe.ruby.naming.RubyNaming;
 #if macro
 private typedef FieldInfo = {
 	name:String,
-	model:Null<String>
+	model:Null<String>,
+	?owner:ClassType,
+	pos:Position
 }
 
 private typedef PermitSpec = {
 	name:String,
 	model:Null<String>,
-	children:Null<Array<PermitSpec>>
+
+	/** The model of a field ref. **/
+	?owner:ClassType,
+	children:Null<Array<PermitSpec>>,
+	pos:Position
+}
+
+/** What `permit` must accept in a column beyond one plain value. **/
+private enum ColumnShape {
+	Scalar;
+
+	/** An array of strings, numbers or booleans: `tags: []`. **/
+	ScalarList;
+
+	/** A JSON column, which can hold any JSON value. **/
+	Json;
 }
 #end
 
@@ -38,8 +55,8 @@ class ParamsMacro {
 			if (nested != null && !isNullExpr(nested)) {
 				permit = permit.concat(nestedPermitRootSpecs(nested));
 			}
-			validateFieldModels(root, rootModel, topLevelFieldInfos(permit), fields.pos);
-			var permitted = macro $params.requireParam($root).permit($e{permitArrayExpr(permit)});
+			validateFieldModels(root, rootModel, topLevelFieldInfos(permit));
+			var permitted = permitCall(macro $params.requireParam($root), rootClass(root), permit);
 			// The macro knows the ModelKey<T> owner. Feed that type back as an expected
 			// `PermittedParams<T>` result so Haxe retains the Rails strong-params runtime
 			// object without a Dynamic/cast boundary.
@@ -89,9 +106,8 @@ class ParamsMacro {
 				case _: Context.error("permit expects a list of attribute names, for example permit(Todo, [title, notes]).", attributes.pos);
 			}
 			var owner = Context.toComplexType(Context.getType(type.pack.concat([type.name]).join(".")));
-			return macro(this.params()
-				.requireParam($model.railsParamKey)
-				.permit($e{permitArrayExpr(names)}) : rails.action_controller.PermittedParams<$owner>);
+			var permitted = permitCall(macro this.params().requireParam($model.railsParamKey), type, names);
+			return macro($permitted : rails.action_controller.PermittedParams<$owner>);
 		});
 	}
 
@@ -109,7 +125,12 @@ class ParamsMacro {
 		}
 		for (field in known) {
 			if (field.name == name) {
-				return {name: metaStringParam(field.meta, ":native", 0) ?? name, model: null, children: null};
+				return {
+					name: metaStringParam(field.meta, ":native", 0) ?? name,
+					model: null,
+					children: null,
+					pos: expr.pos
+				};
 			}
 		}
 		return Context.error('permit: ${model.name} has no attribute "$name".'
@@ -150,12 +171,21 @@ class ParamsMacro {
 						{
 							name: field.field,
 							model: null,
-							children: nestedPermitSpecs(field.expr)
+							children: nestedPermitSpecs(field.expr),
+							pos: field.expr.pos
 						}
 				];
 			case _:
 				var info = fieldInfo(expr);
-				[{name: info.name, model: info.model, children: null}];
+				[
+					{
+						name: info.name,
+						model: info.model,
+						owner: info.owner,
+						children: null,
+						pos: expr.pos
+					}
+				];
 		}
 	}
 
@@ -181,7 +211,8 @@ class ParamsMacro {
 						{
 							name: field.field,
 							model: null,
-							children: nestedPermitSpecs(field.expr)
+							children: nestedPermitSpecs(field.expr),
+							pos: field.expr.pos
 						}
 				];
 			case _:
@@ -193,29 +224,117 @@ class ParamsMacro {
 	static function topLevelFieldInfos(specs:Array<PermitSpec>):Array<FieldInfo> {
 		return [
 			for (spec in specs)
-				if (spec.children == null) {name: spec.name, model: spec.model}
+				if (spec.children == null) {name: spec.name, model: spec.model, pos: spec.pos}
 		];
 	}
 
-	static function permitArrayExpr(specs:Array<PermitSpec>):Expr {
+	/** The typed `permit` call. `owner` holds the columns of the top-level names. **/
+	static function permitCall(params:Expr, owner:Null<ClassType>, specs:Array<PermitSpec>):Expr {
+		var json = [
+			for (spec in specs)
+				if (spec.children == null && columnShape(owner, spec, specs) == Json) spec
+		];
+		if (json.length == 0) {
+			return macro $params.permit($e{permitArrayExpr(specs, owner)});
+		}
+		var filters = permitArrayExpr(specs.filter(spec -> !json.contains(spec)), owner);
+		var columns = macro $v{[for (spec in json) RubyNaming.toMethodName(spec.name)]};
+		return macro rails.action_controller.ParamsRuntime.permitWithColumns($params, $filters, $columns);
+	}
+
+	/** `siblings` is the list with `spec`: an object for the same name in it is the exact choice of the author. **/
+	static function columnShape(owner:Null<ClassType>, spec:PermitSpec, siblings:Array<PermitSpec>):ColumnShape {
+		if (owner == null || Lambda.exists(siblings, other -> other.children != null && sameRubyName(other.name, spec.name))) {
+			return Scalar;
+		}
+		var column = Lambda.find(permittable(owner), field -> sameRubyName(field.name, spec.name)
+			|| metaStringParam(field.meta, ":native", 0) == spec.name);
+		if (column == null) {
+			return Scalar;
+		}
+		var type = Context.followWithAbstracts(column.type);
+		if (column.meta.has(":railsColumn")) {
+			switch (columnDbType(column.meta)) {
+				case "json" | "jsonb":
+					return Json;
+				case null if (type.match(TDynamic(_))):
+					return Json;
+				case _:
+			}
+		}
+		return switch (type) {
+			case TInst(_.get() => {pack: [], name: "Array"}, [element]) if (isScalar(element)): ScalarList;
+			case _: Scalar;
+		}
+	}
+
+	/** `cardData` and `card_data` are one key of the request. **/
+	static function sameRubyName(left:String, right:String):Bool {
+		return RubyNaming.toMethodName(left) == RubyNaming.toMethodName(right);
+	}
+
+	static function columnDbType(meta:MetaAccess):Null<String> {
+		return switch (meta.extract(":railsColumn")[0]?.params) {
+			case [{expr: EObjectDecl(options)}]:
+				switch (Lambda.find(options, option -> option.field == "dbType")?.expr.expr) {
+					case EConst(CString(name, _)): name;
+					case _: null;
+				}
+			case _: null;
+		}
+	}
+
+	static function isScalar(type:haxe.macro.Type):Bool {
+		return switch (Context.followWithAbstracts(type)) {
+			case TInst(_.get() => {pack: [], name: "String"}, _) | TAbstract(_.get() => {pack: [], name: "Int" | "Float" | "Bool"}, _): true;
+			case _: false;
+		}
+	}
+
+	static function rootClass(root:Expr):Null<ClassType> {
+		var model = railsModelComplexType(root);
+		return model == null ? null : modelClass(Context.resolveType(model, root.pos));
+	}
+
+	static function modelClass(type:Null<haxe.macro.Type>):Null<ClassType> {
+		return switch (type == null ? null : TypeTools.follow(type)) {
+			case TInst(ref, _): ref.get();
+			case _: null;
+		}
+	}
+
+	static function permitArrayExpr(specs:Array<PermitSpec>, ?owner:ClassType):Expr {
 		return {
-			expr: EArrayDecl([for (spec in specs) permitSpecExpr(spec)]),
+			expr: EArrayDecl([for (spec in specs) for (filter in permitFilters(spec, owner, specs)) filter]),
 			pos: Context.currentPos()
 		};
 	}
 
-	static function permitSpecExpr(spec:PermitSpec):Expr {
+	static function permitFilters(spec:PermitSpec, owner:Null<ClassType>, siblings:Array<PermitSpec>):Array<Expr> {
 		var name = RubyNaming.toMethodName(spec.name);
-		if (spec.children == null) {
-			return macro rails.action_controller.PermitSpec.field($v{name});
+		if (spec.children != null) {
+			return [nestedFilter(name, spec.children)];
 		}
-		return macro rails.action_controller.PermitSpec.nested($v{name}, $e{permitArrayExpr(spec.children)});
+		var scalar = macro rails.action_controller.PermitSpec.field($v{name});
+		return switch (columnShape(owner ?? spec.owner, spec, siblings)) {
+			case Scalar: [scalar];
+			case ScalarList: [scalar, nestedFilter(name, [])];
+			case Json: [
+					scalar,
+					macro rails.action_controller.PermitSpec.object($v{name}),
+					nestedFilter(name, [])
+				];
+		}
+	}
+
+	static function nestedFilter(name:String, children:Array<PermitSpec>):Expr {
+		return macro rails.action_controller.PermitSpec.nested($v{name}, $e{permitArrayExpr(children)});
 	}
 
 	static function fieldInfo(expr:Expr):FieldInfo {
 		return switch (expr.expr) {
 			case EConst(CString(value, _)):
-				{name: value, model: null};
+				{name: value, model: null, pos: expr.pos};
 			case _:
 				var sourceInfo = sourceRailsFieldInfo(expr);
 				var info = sourceInfo == null ? typedRailsFieldInfo(expr) : extractRailsFieldInfo(UserCode.typeExpr(expr));
@@ -315,9 +434,9 @@ class ParamsMacro {
 	static function sourceRailsFieldInfo(expr:Expr):Null<FieldInfo> {
 		return switch (expr.expr) {
 			case EField(owner, field) if (sourceFieldsOwnerModel(owner) != null):
-				{name: field, model: sourceFieldsOwnerModel(owner)};
+				{name: field, model: sourceFieldsOwnerModel(owner), pos: expr.pos};
 			case EField(owner, field) if (StringTools.endsWith(field, "Field")):
-				{name: field.substr(0, field.length - "Field".length), model: sourceExprName(owner)};
+				{name: field.substr(0, field.length - "Field".length), model: sourceExprName(owner), pos: expr.pos};
 			case EParenthesis(inner) | ECheckType(inner, _):
 				sourceRailsFieldInfo(inner);
 			case _:
@@ -384,15 +503,20 @@ class ParamsMacro {
 				if (name != null && model == null) {
 					model = fieldAccessOwnerModelName(access);
 				}
-				name == null ? null : {name: name, model: model};
+				name == null ? null : {
+					name: name,
+					model: model,
+					owner: modelClass(genericModelType(expr.t, "Field") ?? genericModelType(expr.t, "NullableField")),
+					pos: expr.pos
+				};
 			case TConst(TString(value)):
-				{name: value, model: null};
+				{name: value, model: null, pos: expr.pos};
 			case _:
 				null;
 		}
 	}
 
-	static function validateFieldModels(root:Expr, rootModel:Null<String>, fields:Array<FieldInfo>, pos:Position):Void {
+	static function validateFieldModels(root:Expr, rootModel:Null<String>, fields:Array<FieldInfo>):Void {
 		var expected = rootModel;
 		for (field in fields) {
 			if (field.model == null) {
@@ -405,7 +529,7 @@ class ParamsMacro {
 			if (!sameModelName(field.model, expected)) {
 				// `rootModel` comes from the source text when `root` has an error.
 				UserCode.typeExpr(root);
-				Context.error("ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.", pos);
+				Context.error("ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.", field.pos);
 			}
 		}
 	}

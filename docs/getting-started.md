@@ -285,6 +285,20 @@ source-checkout classpaths and macro wiring. See
   is still being built) and whose type the file neither imports nor writes
   with its full path, for example a type named only by an `import.hx`.
   Without the define the compiler prints a warning.
+- `reflaxe_ruby_strict_model_table_names`: in Rails mode, makes a bare
+  `@:railsModel` a compile error (`RHX2050`) when Rails has another plural for
+  the class. RailsHx adds an `s` to such a name, so `Category` uses `categorys`.
+  Without the define the compiler prints a warning and keeps that table. See
+  [Names](railshx-generator-workflows.md#names).
+- `reflaxe_ruby_strict_date_columns`: in Rails mode, makes a `@:railsColumn` of
+  the Haxe type `Date` a compile error (`RHX2051`). Rails returns a `ruby.Date`
+  or a `rails.active_support.TimeWithZone`, so `getTime()` fails when the code
+  runs. Without the define the compiler prints a warning.
+- `reflaxe_ruby_strict_resource_names`: in Rails mode, makes `resource(Model)`
+  in Haxe routes a compile error (`RHX2052`) when its name is not the singular
+  of Rails. RailsHx only removes the last `s` of the table, so `Person` gives
+  the URL `/people`. Without the define the compiler prints a warning and keeps
+  the URL. Write `resourceName("person")` to choose the name.
 - `reflaxe_ruby_strict_model_criteria`: in Rails mode, makes a query criteria
   call (`where`, `whereNot`, `rewhere`, `findBy`, `exists`) on a model that
   declares no `@:railsColumn` a compile error. Without columns the compiler
