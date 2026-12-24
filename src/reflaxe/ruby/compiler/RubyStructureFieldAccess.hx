@@ -242,7 +242,7 @@ private class ShapeCollector {
 	public function addModuleType(moduleType:ModuleType):Void {
 		switch (moduleType) {
 			case TClassDecl(classRef):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				var names:Array<String> = [];
 				instanceFieldNames(classType, names, []);
 				add(names);
@@ -310,10 +310,10 @@ private class ShapeCollector {
 			names.push(field.name);
 		}
 		if (classType.superClass != null) {
-			instanceFieldNames(classType.superClass.t.get(), names, visited);
+			instanceFieldNames(RubyTypeSnapshots.classOf(classType.superClass.t), names, visited);
 		}
 		for (parent in classType.interfaces) {
-			instanceFieldNames(parent.t.get(), names, visited);
+			instanceFieldNames(RubyTypeSnapshots.classOf(parent.t), names, visited);
 		}
 	}
 

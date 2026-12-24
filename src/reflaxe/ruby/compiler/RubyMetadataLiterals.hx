@@ -84,8 +84,8 @@ class RubyMetadataLiterals {
 	public static function staticCallInfo(callee:TypedExpr):Null<{owner:String, name:String}> {
 		return switch (callee.expr) {
 			case TField(_, FStatic(classRef, fieldRef)):
-				var classType = classRef.get();
-				{owner: fullTypeName(classType.pack, classType.name), name: fieldRef.get().name};
+				var classType = RubyTypeSnapshots.classOf(classRef);
+				{owner: fullTypeName(classType.pack, classType.name), name: fieldRef.toString()};
 			case _:
 				null;
 		}

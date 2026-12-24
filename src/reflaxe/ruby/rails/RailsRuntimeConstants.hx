@@ -7,6 +7,7 @@ import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
 import reflaxe.helpers.ModuleTypeHelper;
 import reflaxe.ruby.compiler.RubyFieldBodies;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 
 /**
 	Keeps Rails-mode output from naming a Ruby constant that no file defines.
@@ -151,7 +152,7 @@ class RailsRuntimeConstants {
 	public static function requireConstant(moduleType:ModuleType, pos:Position):Void {
 		switch (moduleType) {
 			case TClassDecl(ref):
-				var type = ref.get();
+				var type = RubyTypeSnapshots.classOf(ref);
 				noteUse(type, pos);
 				// In its own Rails test file a test class is `self` (RailsTestHelpers).
 				if (type.isExtern || RailsTestHelpers.selfOwner(type) != null) {
@@ -209,7 +210,7 @@ class RailsRuntimeConstants {
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
 				case TClassDecl(ref):
-					var owner = ref.get();
+					var owner = RubyTypeSnapshots.classOf(ref);
 					// Extern classes have no code. Compiler source (`reflaxe.*`)
 					// is typed in a `reflaxe_runtime` build but never emitted.
 					if (owner.isExtern || RailsStdSupport.isCompilerInternalType(owner.pack)) {

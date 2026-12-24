@@ -414,7 +414,7 @@ for (const expected of [
 	"return RubyLoopLowering.compileFor(iteratorName, variableName, compileExpr(iterable), compileFunctionBody(body),",
 	"RubyBlockSemantics.loopPassCaptures(body, null, localName), allocateSyntheticLocalName);",
 	"RubyBlockSemantics.loopPassCaptures(body, v, localName));",
-	"RailsStaticReferenceLowering.token(fullTypeName(classRef.get().pack, classRef.get().name), fieldRef.get().name)",
+	"RailsStaticReferenceLowering.token(classRef.toString(), fieldRef.toString())",
 	"RailsStaticReferenceLowering.token(fullTypeName(classType.pack, classType.name),",
 	"RubyReferenceLowering.knownStaticValue(fullTypeName(classType.pack, classType.name), field.name)",
 	"RubyPlaceLowering.read(RailsActionVisibility.reachVariable(access, place, false), hxrubyCall);",

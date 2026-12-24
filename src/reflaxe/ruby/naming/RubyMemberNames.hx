@@ -254,9 +254,9 @@ class RubyMemberNames {
 	public static function forAccess(access:FieldAccess):Null<String> {
 		return switch (access) {
 			case FInstance(classRef, _, fieldRef) | FStatic(classRef, fieldRef):
-				lookup(RubyTypeSnapshots.classOf(classRef), fieldRef.get().name);
+				lookup(RubyTypeSnapshots.classOf(classRef), fieldRef.toString());
 			case FClosure(owner, fieldRef) if (owner != null):
-				lookup(RubyTypeSnapshots.classOf(owner.c), fieldRef.get().name);
+				lookup(RubyTypeSnapshots.classOf(owner.c), fieldRef.toString());
 			case _:
 				null;
 		}
@@ -399,7 +399,7 @@ class RubyMemberNames {
 		// owner with a constructor reports above, and so does a parent between.
 		var parent = classType.superClass;
 		while (parent != null) {
-			var ancestor = parent.t.get();
+			var ancestor = RubyTypeSnapshots.classOf(parent.t);
 			var inherited = ancestor.isExtern ? null : classMethodNew(ancestor);
 			var inheritedExtend = ancestor.isExtern || inherited != null ? null : extendedMethodNew(ancestor);
 			if ((inherited != null || inheritedExtend != null) && !hasConstructor(ancestor)) {
@@ -535,7 +535,7 @@ class RubyMemberNames {
 			if (current.constructor != null) {
 				return true;
 			}
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 		return false;
 	}
@@ -594,7 +594,7 @@ class RubyMemberNames {
 		// type and a call through this type must reach one Ruby method.
 		var parents:Array<ClassType> = [];
 		if (classType.superClass != null) {
-			parents.push(classType.superClass.t.get());
+			parents.push(RubyTypeSnapshots.classOf(classType.superClass.t));
 		}
 		if (classType.isInterface && classType.interfaces != null) {
 			for (extended in classType.interfaces) {
@@ -795,13 +795,13 @@ class RubyMemberNames {
 	static function implementedInterfaces(classType:ClassType, out:Array<ClassType>):Array<ClassType> {
 		if (classType.interfaces != null) {
 			for (implemented in classType.interfaces) {
-				var target = implemented.t.get();
+				var target = RubyTypeSnapshots.classOf(implemented.t);
 				out.push(target);
 				implementedInterfaces(target, out);
 			}
 		}
 		if (!classType.isInterface && classType.superClass != null) {
-			implementedInterfaces(classType.superClass.t.get(), out);
+			implementedInterfaces(RubyTypeSnapshots.classOf(classType.superClass.t), out);
 		}
 		return out;
 	}
@@ -824,7 +824,7 @@ class RubyMemberNames {
 	static function externAncestorName(classType:ClassType, haxeName:String):Null<String> {
 		var parent = classType.superClass;
 		while (parent != null) {
-			var ancestor = parent.t.get();
+			var ancestor = RubyTypeSnapshots.classOf(parent.t);
 			if (ancestor.isExtern) {
 				var declared = externMemberName(ancestor, haxeName);
 				if (declared != null) {

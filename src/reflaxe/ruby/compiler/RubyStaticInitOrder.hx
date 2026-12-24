@@ -252,7 +252,7 @@ class RubyStaticInitOrder {
 		return owner.superClass != null
 			&& isNestedIn(owner, target)
 			&& usesTypedRequires(owner, pureRuby)
-			&& namesSuperclass(owner.superClass.t.get());
+			&& namesSuperclass(RubyTypeSnapshots.classOf(owner.superClass.t));
 	}
 
 	/** True when the file of `target` reopens the class `owner` to hold the private type. **/
@@ -575,9 +575,9 @@ class RubyStaticInitOrder {
 				return answer;
 			}
 			needs.set(node.key, false);
-			var targets = node.type.interfaces.map(implemented -> implemented.t.get());
+			var targets = node.type.interfaces.map(implemented -> RubyTypeSnapshots.classOf(implemented.t));
 			if (node.type.superClass != null) {
-				targets.push(node.type.superClass.t.get());
+				targets.push(RubyTypeSnapshots.classOf(node.type.superClass.t));
 			}
 			if (!deferredConstants.exists(node.key)) {
 				for (dependency in node.direct) {
@@ -640,9 +640,9 @@ class RubyStaticInitOrder {
 		if (ownPath == null) {
 			return;
 		}
-		var parents = node.type.interfaces.map(implemented -> implemented.t.get());
+		var parents = node.type.interfaces.map(implemented -> RubyTypeSnapshots.classOf(implemented.t));
 		if (node.type.superClass != null) {
-			parents.unshift(node.type.superClass.t.get());
+			parents.unshift(RubyTypeSnapshots.classOf(node.type.superClass.t));
 		}
 		var parentKeys = [for (parent in parents) typeKey(parent.pack, parent.name)].concat(node.mixins);
 		var nested:Array<String> = [];
@@ -978,7 +978,7 @@ class RubyStaticInitOrder {
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
 				case TClassDecl(ref):
-					var type = ref.get();
+					var type = RubyTypeSnapshots.classOf(ref);
 					if (!built.exists(typeKey(type.pack, type.name))) {
 						var modulePath = type.module.split(".");
 						var node:InitNode = {

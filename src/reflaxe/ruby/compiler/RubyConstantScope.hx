@@ -94,9 +94,9 @@ class RubyConstantScope {
 		while (current != null && !current.isExtern) {
 			inBody = hiddenBy(names.ofClass(current), inBody);
 			for (implemented in current.interfaces) {
-				inBody = hiddenBy(names.ofClass(implemented.t.get()), inBody);
+				inBody = hiddenBy(names.ofClass(RubyTypeSnapshots.classOf(implemented.t)), inBody);
 			}
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 	}
 
@@ -175,9 +175,9 @@ class RubyConstantScope {
 		members = [];
 		for (type in types) {
 			switch (type) {
-				case TClassDecl(_.get() => found) if (found.isExtern):
+				case TClassDecl(RubyTypeSnapshots.classOf(_) => found) if (found.isExtern):
 					addExtern(RubyMemberNames.nativeNameOf(found.meta) ?? names.ofClass(found));
-				case TClassDecl(_.get() => found) if (isWritten(found.meta)):
+				case TClassDecl(RubyTypeSnapshots.classOf(_) => found) if (isWritten(found.meta)):
 					add(names.ofClass(found));
 				case TEnumDecl(_.get() => found) if (found.isExtern):
 					addExtern(names.ofEnum(found));

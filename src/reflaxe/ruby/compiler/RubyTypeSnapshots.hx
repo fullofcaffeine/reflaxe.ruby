@@ -22,6 +22,10 @@ import reflaxe.helpers.ModuleTypeHelper;
 	  window. Such a type is read each time.
 	- A snapshot is for reading. Names, metadata, superclasses and fields do
 	  not change after typing.
+	- `fields.get()` and `statics.get()` of a snapshot give the same array each
+	  time. Copy it before you sort it or add to it. On a declaration that comes
+	  straight from `Ref.get()`, each of these calls encodes every field of the
+	  class again, so prefer a snapshot in a check that runs for each use.
 	- `reset` empties the memo at the start of each build, so a compile server
 	  never serves a declaration of an earlier compile.
 **/
@@ -43,6 +47,8 @@ class RubyTypeSnapshots {
 		var type = classes.get(key);
 		if (type == null) {
 			type = ref.get();
+			type.fields = once(type.fields);
+			type.statics = once(type.statics);
 			classes.set(key, type);
 		}
 		return type;
@@ -59,6 +65,15 @@ class RubyTypeSnapshots {
 			enums.set(key, type);
 		}
 		return type;
+	}
+
+	/** `ref`, with one conversion of its value for all calls of `get`. **/
+	static function once<T>(ref:Ref<T>):Ref<T> {
+		var value:Null<T> = null;
+		return {
+			get: () -> value ?? (value = ref.get()),
+			toString: ref.toString
+		};
 	}
 }
 #end

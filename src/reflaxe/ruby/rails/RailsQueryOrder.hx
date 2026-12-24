@@ -7,6 +7,7 @@ import rails.macros.QueryRefs;
 import reflaxe.ruby.ast.RubyAST.RubyCallArgument;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyHashField;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNaming;
 
 /** An association whose columns a query reads, with the place that names it. **/
@@ -130,7 +131,8 @@ class RailsQueryOrder {
 	/** The name and the arguments of a call that makes an order. A receiver is the first argument. **/
 	static function orderCall(order:TypedExpr):Null<{name:String, args:Array<TypedExpr>}> {
 		return switch (QueryRefs.strip(order).expr) {
-			case TCall({expr: TField(_, FStatic(_.get() => {pack: ["rails", "active_record", _]}, field))}, args): {name: field.get().name, args: args};
+			case TCall({expr: TField(_, FStatic(RubyTypeSnapshots.classOf(_) => {pack: ["rails", "active_record", _]}, field))},
+				args): {name: field.toString(), args: args};
 			case _: null;
 		}
 	}

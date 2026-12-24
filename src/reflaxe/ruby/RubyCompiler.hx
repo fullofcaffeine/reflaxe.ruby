@@ -89,6 +89,7 @@ import reflaxe.ruby.compiler.RubySpecialCalls;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
 import reflaxe.ruby.compiler.RubySuperCallLowering;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.compiler.RubyValueTailLowering;
 import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;
 import reflaxe.ruby.compiler.RubyValueReads;
@@ -266,7 +267,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	// Reflaxe calls this once per build, before any type is compiled.
 	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
 		RubyStageTimes.phase("reflaxe_setup");
-		reflaxe.ruby.compiler.RubyTypeSnapshots.reset();
+		RubyTypeSnapshots.reset();
 		RubyStaticInitOrder.reset(moduleTypes, method -> compileMethod(method));
 		RubyModuleNesting.reset(moduleTypes, rubyClassConstantPath);
 		RailsRuntimeConstants.reset(moduleTypes);
@@ -750,7 +751,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		return [
 			for (implemented in classType.interfaces) {
-				var interfaceType = implemented.t.get();
+				var interfaceType = RubyTypeSnapshots.classOf(implemented.t);
 				RubyModuleMixinDecl(RubyIncludeModule, rubyClassConstantPath(interfaceType));
 			}
 		];
@@ -758,7 +759,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function addHaxeHierarchyRequires(moduleRequires:RequireRegistry, classType:ClassType):Void {
 		if (classType.superClass != null) {
-			var superclass = classType.superClass.t.get();
+			var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 			if (!superclass.isExtern) {
 				moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(classType.pack, superclass.pack, superclass.name));
 			}
@@ -767,7 +768,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		for (implemented in classType.interfaces) {
-			var interfaceType = implemented.t.get();
+			var interfaceType = RubyTypeSnapshots.classOf(implemented.t);
 			if (!interfaceType.isExtern && !RubyStaticInitOrder.requiredInBody(classType, interfaceType, !activeBuildContext.railsMode)) {
 				moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(classType.pack, interfaceType.pack, interfaceType.name));
 			}
@@ -834,7 +835,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function addRequireForType(moduleRequires:RequireRegistry, fromClassType:ClassType, type:haxe.macro.Type):Void {
 		switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				var target = classRef.get();
+				var target = RubyTypeSnapshots.classOf(classRef);
 				if (!target.isExtern && !sameClassType(fromClassType, target) && coreRubyTypeName(target.pack, target.name) == null) {
 					moduleRequires.addRequireRelative(rubyRequireRelativePathFrom(fromClassType.pack, target.pack, target.name));
 				}
@@ -882,7 +883,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (classType.superClass == null) {
 			return null;
 		}
-		var superclass = classType.superClass.t.get();
+		var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 		if (superclass.isExtern) {
 			return null;
 		}
@@ -893,7 +894,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (classType.superClass == null) {
 			return null;
 		}
-		var superclass = classType.superClass.t.get();
+		var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 		if (!superclass.isExtern) {
 			return null;
 		}
@@ -1390,7 +1391,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function inheritedRailsMailerSuperclass(classType:ClassType):Null<String> {
 		var superClass = classType.superClass;
 		while (superClass != null) {
-			var superType = superClass.t.get();
+			var superType = RubyTypeSnapshots.classOf(superClass.t);
 			var superclass = metaStringParam(superType.meta, ":railsMailerSuperclass", 0);
 			if (superclass != null) {
 				return superclass;
@@ -1603,7 +1604,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return "ActionController::Base";
 		}
 		if (classType.superClass != null) {
-			var superclass = classType.superClass.t.get();
+			var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 			if (fullTypeName(superclass.pack, superclass.name) != "rails.action_controller.Base") {
 				return rubyNativeName(superclass.meta) ?? rubyClassConstantPath(superclass);
 			}
@@ -2280,7 +2281,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyLocalNames.blockParameters(currentLocalNames(), [for (arg in fn.args) arg.v],
 					names -> RubyDefaultArguments.functionValue(fn, expr.t, names, compileExpr, compileRubyBlockBody(fn.expr)));
 			case TNew(classRef, _, params):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				RailsRuntimeConstants.noteUse(classType, expr.pos);
 				var receiver = RubyReferenceLowering.resolvedOwner(coreRubyTypeName(classType.pack,
 					classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType));
@@ -2321,8 +2322,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyCall(RubyReferenceLowering.constant(enumRubyConstantPath(enumRef.get())), RubyNaming.toMethodName(field.name),
 					[for (param in params) compileExpr(param)]);
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [])
-				if (RailsStaticReferenceLowering.token(fullTypeName(classRef.get().pack, classRef.get().name), fieldRef.get().name) != null):
-				RailsStaticReferenceLowering.token(fullTypeName(classRef.get().pack, classRef.get().name), fieldRef.get().name);
+				if (RailsStaticReferenceLowering.token(classRef.toString(), fieldRef.toString()) != null):
+				RailsStaticReferenceLowering.token(classRef.toString(), fieldRef.toString());
 			case TCall({expr: TField(target, access)}, []) if (fieldAccessRawName(access) == "iterator"):
 				// Reflaxe expands Haxe `for` loops into `.iterator()` calls before
 				// Ruby lowering. Route those through the compact runtime bridge so
@@ -2357,7 +2358,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(_, _) if (reflaxe.ruby.rails.RailsModelRefValuePolicy.reject(expr)):
 				RubyNil;
 			case TField(_, FStatic(classRef, fieldRef)):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				var field = fieldRef.get();
 				RailsRuntimeConstants.noteUse(classType, expr.pos);
 				var owner = coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
@@ -2673,7 +2674,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function findStaticField(type:haxe.macro.Type, name:String):Null<ClassField> {
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				var found:Null<ClassField> = null;
 				for (field in classType.statics.get()) {
 					if (field.name == name) {
@@ -2732,7 +2733,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function rubyTypeNameFromType(type:haxe.macro.Type):Null<String> {
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
 			case TEnum(enumRef, _):
 				var enumType = enumRef.get();
@@ -2754,7 +2755,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function typeShortName(type:haxe.macro.Type):Null<String> {
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				classRef.get().name;
+				RubyTypeSnapshots.classOf(classRef).name;
 			case TEnum(enumRef, _):
 				enumRef.get().name;
 			case TType(typeRef, _):
@@ -2771,7 +2772,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function typeFullName(type:haxe.macro.Type):Null<String> {
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				fullTypeName(classType.pack, classType.name);
 			case TEnum(enumRef, _):
 				var enumType = enumRef.get();
@@ -3532,7 +3533,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isActionMailerBaseType(type:haxe.macro.Type):Bool {
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): var classType = classRef.get(); fullTypeName(classType.pack,
+			case TInst(classRef, _): var classType = RubyTypeSnapshots.classOf(classRef); fullTypeName(classType.pack,
 					classType.name) == "rails.action_mailer.Base" || classExtends(classType, "rails.action_mailer.Base");
 			case _:
 				false;
@@ -3704,8 +3705,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function isActiveSupportNotificationEventExpr(expr:TypedExpr):Bool {
 		return switch (expr.t) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) == "rails.active_support.NotificationEvent";
+				classRef.toString() == "rails.active_support.NotificationEvent";
 			case _:
 				false;
 		}
@@ -3824,7 +3824,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isActionControllerKeyValueStore(expr:TypedExpr):Bool {
 		return switch (expr.t) {
-			case TInst(classRef, _): var classType = classRef.get(); classType.pack.join(".") == "rails.action_controller" && (classType.name == "KeyValueStore"
+			case TInst(classRef, _): var classType = RubyTypeSnapshots.classOf(classRef); classType.pack.join(".") == "rails.action_controller" && (classType.name == "KeyValueStore"
 					|| classType.name == "FlashStore" || classType.name == "SessionStore");
 			case _:
 				false;
@@ -3833,7 +3833,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isActionControllerFlashStore(expr:TypedExpr):Bool {
 		return switch (expr.t) {
-			case TInst(classRef, _): var classType = classRef.get(); classType.pack.join(".") == "rails.action_controller" && classType.name == "FlashStore";
+			case TInst(classRef, _): var classType = RubyTypeSnapshots.classOf(classRef); classType.pack.join(".") == "rails.action_controller" && classType.name == "FlashStore";
 			case _:
 				false;
 		}
@@ -4176,7 +4176,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function rubyPatchCallInfo(callee:TypedExpr):Null<{className:String, field:ClassField}> {
 		return switch (callee.expr) {
 			case TField(_, FStatic(classRef, fieldRef)):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				if (!hasMeta(classType.meta, ":rubyPatch")) {
 					null;
 				} else {
@@ -4469,7 +4469,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (contract == null) {
 					null;
 				} else {
-					var owner = classRef.get();
+					var owner = RubyTypeSnapshots.classOf(classRef);
 					if (!hasRubyNoEmit(owner.meta) || !hasMeta(owner.meta, ":rubyAllowRaw")) {
 						Context.error("@:rubyExtensionExpr requires an owning compile-time facade marked with both @:rubyNoEmit and @:rubyAllowRaw.",
 							field.pos);
@@ -4815,8 +4815,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function staticFieldInfo(expr:TypedExpr):Null<{typeName:String, fieldName:String, field:ClassField}> {
 		return switch (unwrapTypedExpr(expr).expr) {
 			case TField(_, FStatic(classRef, fieldRef)):
-				var classType = classRef.get();
-				{typeName: fullTypeName(classType.pack, classType.name), fieldName: fieldRef.get().name, field: fieldRef.get()};
+				var classType = RubyTypeSnapshots.classOf(classRef);
+				{typeName: fullTypeName(classType.pack, classType.name), fieldName: fieldRef.toString(), field: fieldRef.get()};
 			case _:
 				null;
 		}
@@ -4962,7 +4962,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function classExtends(classType:ClassType, expectedFullName:String):Bool {
 		var cursor = classType.superClass;
 		while (cursor != null) {
-			var superClass = cursor.t.get();
+			var superClass = RubyTypeSnapshots.classOf(cursor.t);
 			if (fullTypeName(superClass.pack, superClass.name) == expectedFullName) {
 				return true;
 			}
@@ -6991,8 +6991,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isComponentPathCall(callee:TypedExpr):Bool {
 		return switch (unwrapTemplateExpr(callee).expr) {
-			case TField(_, FStatic(classRef, fieldRef)): var classType = classRef.get(); fullTypeName(classType.pack,
-					classType.name) == "rails.action_view.Component" && ["named", "external"].indexOf(fieldRef.get().name) != -1;
+			case TField(_, FStatic(classRef, fieldRef)): var classType = RubyTypeSnapshots.classOf(classRef); fullTypeName(classType.pack,
+					classType.name) == "rails.action_view.Component" && ["named", "external"].indexOf(fieldRef.toString()) != -1;
 			case _:
 				false;
 		}
@@ -7178,7 +7178,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TLocal(v) if (scope.substitutedLocals.exists(v.id)): scope.substitutedLocals.get(v.id);
 			case TLocal(v) if (scope.localNames.exists(v.id)): primary(scope.localNames.get(v.id));
 			case TLocal(v): primary(v.name);
-			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (isSlotContentCall(classRef.get(), fieldRef.get())):
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (isSlotContentCall(RubyTypeSnapshots.classOf(classRef), fieldRef.get())):
 				Context.error("Slot.content() may only be used as the matching slot local for HtmlNode.Component.", unwrapped.pos);
 				primary("nil");
 			case TConst(TNull): primary("nil");
@@ -7191,7 +7191,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (RailsTemplateExpressionLowering.isStdString(classRef, fieldRef)):
 				RailsTemplateExpressionLowering.shown(value, templateCode(value, scope), hxrubyCall).toText();
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (classRef.toString() == "rails.action_view.FlashMessages"):
-				RailsTemplateExpressionLowering.flash(classRef.toString(), fieldRef.get().name);
+				RailsTemplateExpressionLowering.flash(classRef.toString(), fieldRef.toString());
 			case TCall({expr: TField(_, FEnum(enumRef, ctor))}, _) | TField(_, FEnum(enumRef, ctor))
 				if (RailsTemplateExpressionLowering.rejectMarkup(enumRef, ctor, unwrapped.pos)):
 				primary("nil");
@@ -7225,15 +7225,15 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				if (extensionExpr != null) {
 					RailsTemplateCode.text(extensionExpr);
 				} else {
-					var helperExpr = templateViewHelperExpr(classRef.get(), fieldRef.get(), unwrapped, params, scope);
+					var helperExpr = templateViewHelperExpr(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), unwrapped, params, scope);
 					if (helperExpr != null) {
 						helperExpr;
 					} else {
-						var classType = classRef.get();
+						var classType = RubyTypeSnapshots.classOf(classRef);
 						var args = RailsTemplateArithmetic.callArguments(classType, fieldRef.get(), params, param -> templateCode(param, scope));
 						var native = rubyNativeName(classType.meta);
 						var receiver = native ?? rubyClassConstantPath(classType);
-						var method = rubyFieldName(fieldRef.get().name, fieldRef.get().meta, classType);
+						var method = rubyFieldName(fieldRef.toString(), fieldRef.get().meta, classType);
 						var hasRubyReceiver = native != null || classType.isExtern || !hasRubyNoEmit(classType.meta);
 						RailsTemplateExpressionLowering.rejectUnemittedCall(classType, fieldRef.get(), unwrapped.t, hasRubyReceiver,
 							unwrapped.pos) ? primary("nil") : RailsTemplateArithmetic.callResult(classType, fieldRef.get(), params, args,
@@ -7333,7 +7333,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var unwrapped = unwrapTemplateExpr(expr);
 		return switch (unwrapped.expr) {
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, params):
-				var helper = templateViewHelper(classRef.get(), fieldRef.get(), scope);
+				var helper = templateViewHelper(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), scope);
 				params = helper == null ? params : RailsViewHelperInlining.withDefaults(helper, params, unwrapped.pos);
 				if (helper == null || !isTemplateHtmlNodeType(helper.ret)) {
 					null;
@@ -7403,8 +7403,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				case TLocal(v) if (!allowedLocals.exists(v.id)):
 					invalidLocal = v;
 				case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, _)
-					if (isRailsModelType(classRef.get()) && isUnsafeTemplateViewHelperMethod(fieldRef.get().name)):
-					unsafeCall = {method: fieldRef.get().name, pos: unwrapped.pos};
+					if (isRailsModelType(RubyTypeSnapshots.classOf(classRef)) && isUnsafeTemplateViewHelperMethod(fieldRef.toString())):
+					unsafeCall = {method: fieldRef.toString(), pos: unwrapped.pos};
 				case TCall({expr: TField(_, access)}, _) if (isUnsafeTemplateViewHelperMethod(fieldAccessRawName(access))):
 					unsafeCall = {method: fieldAccessRawName(access), pos: unwrapped.pos};
 				case _:
@@ -7565,8 +7565,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function isArrayFieldAccess(access:haxe.macro.Type.FieldAccess):Bool {
 		return switch (access) {
 			case FInstance(classRef, _, _):
-				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) == "Array";
+				classRef.toString() == "Array";
 			case _:
 				false;
 		}
@@ -7602,7 +7601,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function moduleTypeName(moduleType:ModuleType):String {
 		return switch (moduleType) {
 			case TClassDecl(classRef):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
 			case TEnumDecl(enumRef):
 				var enumType = enumRef.get();
@@ -8204,8 +8203,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function isArrayExpr(expr:TypedExpr):Bool {
 		return switch (TypeTools.follow(expr.t)) {
 			case TInst(classRef, _):
-				var classType = classRef.get();
-				fullTypeName(classType.pack, classType.name) == "Array";
+				classRef.toString() == "Array";
 			case _:
 				false;
 		}

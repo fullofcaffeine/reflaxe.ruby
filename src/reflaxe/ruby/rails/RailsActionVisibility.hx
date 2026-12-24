@@ -15,6 +15,7 @@ import reflaxe.ruby.ast.RubyAST.RubyMemberVisibility;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.compiler.RubyPlaceLowering.RubyPlace;
 import reflaxe.ruby.compiler.RubyPrivateFields;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.rails.RailsArtifactConstructors.RailsConstructedArtifact;
 
@@ -253,12 +254,12 @@ class RailsActionVisibility {
 		if (owner.meta.has(":railsChannel")) {
 			return Channel;
 		}
-		var current = owner.superClass == null ? null : owner.superClass.t.get();
+		var current = owner.superClass == null ? null : RubyTypeSnapshots.classOf(owner.superClass.t);
 		while (current != null) {
 			if (current.pack.join(".") == "rails.action_mailer" && current.name == "Base") {
 				return Mailer;
 			}
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 		return Controller;
 	}
@@ -287,7 +288,7 @@ class RailsActionVisibility {
 				if (!field.kind.match(FVar(_, _))) {
 					return false;
 				}
-				var owner = declaringClass(classRef.get(), field.name);
+				var owner = declaringClass(RubyTypeSnapshots.classOf(classRef), field.name);
 				if (owner.isExtern || !holdsPrivateState(owner)) {
 					return false;
 				}
@@ -360,7 +361,7 @@ class RailsActionVisibility {
 				if (!field.kind.match(FMethod(_)) || (field.isPublic && !CHANNEL_CALLBACKS.contains(rubyName))) {
 					return false;
 				}
-				var owner = declaringClass(classRef.get(), field.name);
+				var owner = declaringClass(RubyTypeSnapshots.classOf(classRef), field.name);
 				if (owner.isExtern || !dispatchesByName(owner)) {
 					return false;
 				}
@@ -394,7 +395,7 @@ class RailsActionVisibility {
 					return current;
 				}
 			}
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 		return start;
 	}

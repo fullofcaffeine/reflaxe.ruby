@@ -193,7 +193,7 @@ class RubyExceptionLowering {
 			if (isStdExceptionClass(cursor)) {
 				return true;
 			}
-			cursor = cursor.superClass == null ? null : cursor.superClass.t.get();
+			cursor = cursor.superClass == null ? null : RubyTypeSnapshots.classOf(cursor.superClass.t);
 		}
 		return false;
 	}
@@ -269,7 +269,7 @@ class RubyExceptionLowering {
 	static function constructsHaxeException(thrown:TypedExpr):Bool {
 		return switch (thrown.expr) {
 			case TParenthesis(inner) | TMeta(_, inner): constructsHaxeException(inner);
-			case TNew(classRef, _, _): isHaxeExceptionClass(classRef.get());
+			case TNew(classRef, _, _): isHaxeExceptionClass(RubyTypeSnapshots.classOf(classRef));
 			case _: false;
 		}
 	}
@@ -284,14 +284,14 @@ class RubyExceptionLowering {
 
 	static function isExactHaxeExceptionType(type:Type):Bool {
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): isStdExceptionClass(classRef.get());
+			case TInst(classRef, _): isStdExceptionClass(RubyTypeSnapshots.classOf(classRef));
 			case _: false;
 		}
 	}
 
 	static function isHaxeExceptionType(type:Type):Bool {
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): isHaxeExceptionClass(classRef.get());
+			case TInst(classRef, _): isHaxeExceptionClass(RubyTypeSnapshots.classOf(classRef));
 			case _: false;
 		}
 	}

@@ -9,6 +9,7 @@ import reflaxe.data.ClassFuncData;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 
@@ -160,9 +161,10 @@ class RailsTestHelpers {
 			return null;
 		}
 		return switch (access) {
-			case FStatic(_.get() => owner, _.get() => field) if (field.kind.match(FVar(_, _)) && selfOwner(owner) != null):
+			case FStatic(RubyTypeSnapshots.classOf(_) => owner, _.get() => field) if (field.kind.match(FVar(_, _)) && selfOwner(owner) != null):
 				RubyInstanceVariable(variableName(field));
-			case FInstance(_.get() => owner, _, _.get() => field) if (field.kind.match(FVar(_, _)) && variableOwners.contains(typeKey(owner))):
+			case FInstance(RubyTypeSnapshots.classOf(_) => owner, _, _.get() => field)
+				if (field.kind.match(FVar(_, _)) && variableOwners.contains(typeKey(owner))):
 				RubyInstanceVariable(variableName(field));
 			case _:
 				null;
@@ -225,7 +227,7 @@ class RailsTestHelpers {
 		var found = false;
 		var cursor = classType.superClass;
 		while (cursor != null && !found) {
-			var parent = cursor.t.get();
+			var parent = RubyTypeSnapshots.classOf(cursor.t);
 			found = isRailsTestBase(parent);
 			cursor = parent.superClass;
 		}
@@ -335,21 +337,21 @@ class RailsTestHelpers {
 		function visit(expr:TypedExpr):Void {
 			switch (expr.expr) {
 				case TField(receiver, FStatic(classRef, fieldRef)):
-					use(classRef.get(), fieldRef.get(), true, expr.pos, false);
+					use(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), true, expr.pos, false);
 					// The class here only owns the member; it is not a value.
 					if (!receiver.expr.match(TTypeExpr(_))) {
 						visit(receiver);
 					}
 					return;
-				case TTypeExpr(moduleType = TClassDecl(classRef)) if (sources.get(typeKey(classRef.get()))?.ownsStatics == true):
+				case TTypeExpr(moduleType = TClassDecl(classRef)) if (sources.get(typeKey(RubyTypeSnapshots.classOf(classRef)))?.ownsStatics == true):
 					// The class as a value is still not the test object. This runs
 					// before `within`, so `RailsRuntimeConstants` reports it as before.
 					RailsRuntimeConstants.requireConstant(moduleType, expr.pos);
 				case TField({expr: TConst(TSuper)}, FInstance(classRef, _, fieldRef)):
-					use(classRef.get(), fieldRef.get(), false, expr.pos, true);
+					use(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), false, expr.pos, true);
 					return;
 				case TField(_, FInstance(classRef, _, fieldRef)):
-					use(classRef.get(), fieldRef.get(), false, expr.pos, false);
+					use(RubyTypeSnapshots.classOf(classRef), fieldRef.get(), false, expr.pos, false);
 				case TField(_, FClosure(closureOwner, fieldRef)) if (closureOwner != null):
 					use(closureOwner.c.get(), fieldRef.get(), false, expr.pos, false);
 				case _:
@@ -382,7 +384,7 @@ class RailsTestHelpers {
 		var out:Array<ClassType> = [];
 		var cursor = classType.superClass;
 		while (cursor != null) {
-			var parent = cursor.t.get();
+			var parent = RubyTypeSnapshots.classOf(cursor.t);
 			if (parent.isExtern || isRailsTestBase(parent)) {
 				break;
 			}

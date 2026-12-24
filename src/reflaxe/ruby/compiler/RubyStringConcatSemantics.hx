@@ -158,10 +158,10 @@ class RubyStringConcatSemantics {
 			case TBinop(OpAssign, _, value):
 				isPresent(value);
 			case TCall({expr: TField(_, FStatic(owner, field))}, _):
-				isStringProducer(owner.get(), field.get().name);
+				isStringProducer(owner.get(), field.toString());
 			case TCall({expr: TField(_, FInstance(owner, _, field))}, _): // Every String method that yields a String, and `Array.join`, yield a value.
 				owner.get().pack.length == 0
-				&& (owner.get().name == "String" || (owner.get().name == "Array" && field.get().name == "join"));
+				&& (owner.get().name == "String" || (owner.get().name == "Array" && field.toString() == "join"));
 			case _:
 				false;
 		}
@@ -223,7 +223,7 @@ class RubyStringConcatSemantics {
 			return false;
 		}
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): classRef.get().pack.length == 0 && classRef.get().name == "String";
+			case TInst(classRef, _): classRef.toString() == "String";
 			case TAbstract(abstractRef, [inner]) if (abstractRef.get().pack.length == 0 && abstractRef.get().name == "Null"):
 				isStringType(inner);
 			case _:

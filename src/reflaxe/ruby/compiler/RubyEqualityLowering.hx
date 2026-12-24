@@ -79,7 +79,7 @@ class RubyEqualityLowering {
 	**/
 	public static function hasOnlyHaxeText(type:Type):Bool {
 		return switch (TypeTools.followWithAbstracts(type)) {
-			case TInst(_.get() => classType, _): classifyClass(classType) == Reference && !(classType.pack.length == 0
+			case TInst(RubyTypeSnapshots.classOf(_) => classType, _): classifyClass(classType) == Reference && !(classType.pack.length == 0
 					&& (classType.name == "Array" || classType.name == "Date"));
 			case TEnum(_.get() => enumType, _): classifyEnum(enumType) != Native;
 			case _: false;
@@ -224,7 +224,7 @@ class RubyEqualityLowering {
 			return Unknown;
 		}
 		return switch (TypeTools.follow(type)) {
-			case TInst(classRef, _): classifyClass(classRef.get());
+			case TInst(classRef, _): classifyClass(RubyTypeSnapshots.classOf(classRef));
 			case TAbstract(abstractRef, params): classifyAbstract(abstractRef.get(), params);
 			case TEnum(enumRef, _): classifyEnum(enumRef.get());
 			case TAnonymous(anonRef):
@@ -266,11 +266,11 @@ class RubyEqualityLowering {
 			return true;
 		}
 		for (implemented in classType.interfaces) {
-			if (implemented.t.get().isExtern) {
+			if (RubyTypeSnapshots.classOf(implemented.t).isExtern) {
 				return true;
 			}
 		}
-		return classType.superClass != null && isRubyOwnedClass(classType.superClass.t.get());
+		return classType.superClass != null && isRubyOwnedClass(RubyTypeSnapshots.classOf(classType.superClass.t));
 	}
 
 	static function isRubyOwnedPack(pack:Array<String>):Bool {

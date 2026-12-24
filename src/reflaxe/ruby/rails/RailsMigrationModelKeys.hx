@@ -4,6 +4,7 @@ package reflaxe.ruby.rails;
 import haxe.macro.Context;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsMigrationSchemaReplay.arguments;
 import reflaxe.ruby.rails.RailsMigrationSchemaReplay.arrayItems;
@@ -231,7 +232,7 @@ class RailsMigrationModelKeys {
 			explicitChanges = {addedKeys: [], removedKeys: [], addedIndexes: []};
 			for (moduleType in Context.getAllModuleTypes()) {
 				switch (moduleType) {
-					case TClassDecl(_.get() => migration) if (migration.meta.has(":railsMigration")):
+					case TClassDecl(RubyTypeSnapshots.classOf(_) => migration) if (migration.meta.has(":railsMigration")):
 						var operations = Lambda.find(migration.statics.get(), field -> field.name == "operations");
 						readAll(operations == null ? null : operations.expr(), explicitChanges);
 					case _:
