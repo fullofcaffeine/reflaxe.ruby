@@ -260,6 +260,9 @@ class HotwireContractMacro {
 	}
 
 	static function rejectStringCompatibleSource(field:Field, role:String, owner:String):Void {
+		if (StaticStrings.literal(fieldInitializer(field)) != null) {
+			return;
+		}
 		var sourceType = TypeTools.follow(Context.typeof(fieldInitializer(field)));
 		switch (sourceType) {
 			case TDynamic(_):
@@ -272,7 +275,7 @@ class HotwireContractMacro {
 	}
 
 	static function requiredHookToken(field:Field, role:String):String {
-		var value = StaticStrings.of(Context.typeExpr(fieldInitializer(field)));
+		var value = StaticStrings.ofCode(fieldInitializer(field));
 		if (value == null) {
 			return UserCode.fail("@:hotwireHooks `" + role + "` must be a compile-time String token.", field.pos);
 		}

@@ -24,8 +24,62 @@ class StaticStrings {
 		}
 	}
 
+	/**
+		The text of source code in a build macro, or null when it is not a constant.
+
+		Why not `Context.typeExpr` alone: Haxe builds every waiting class before it
+		types an expression in a build macro. Each view of an app did that while the
+		next view was built, one call inside the other. An app with about 60 views
+		then stopped with "Stack overflow". The text of a public constant with a
+		literal value is in the declaration of its class, so nothing is typed for
+		it. All other code is typed as before, with the same errors.
+	**/
+	public static function ofCode(expr:Expr, ?accepts:ClassField->Bool):Null<String> {
+		return literal(expr) ?? ofPublicLiteral(expr, accepts) ?? of(Context.typeExpr(expr), accepts);
+	}
+
+	static function ofPublicLiteral(expr:Expr, accepts:Null<ClassField->Bool>):Null<String> {
+		// An editor needs the typed code at its cursor.
+		if (EditorRequest.active()) {
+			return null;
+		}
+		return switch (expr.expr) {
+			case EField({expr: EConst(CIdent(owner))}, name) if (~/^[A-Z]/.match(owner)):
+				switch (try Context.getType(owner) catch (_:haxe.macro.Expr.Error) null) {
+					case TInst(classRef, _): var field = Lambda.find(classRef.get().statics.get(),
+							field -> field.name == name); // A typed use of an inline field is its value, so `accepts` does not see the field.
+						field != null && field.isPublic && (accepts == null
+							|| field.kind.match(FVar(AccInline, _))
+							|| accepts(field)) ? sourceLiteral(field) : null;
+					case _: null;
+				}
+			case _: null;
+		}
+	}
+
+	/** The text of a String literal without interpolation, or null for other code. **/
+	public static function literal(expr:Null<Expr>):Null<String> {
+		return switch (expr?.expr) {
+			case EConst(CString(value, quotes)) if (quotes != SingleQuotes || value.indexOf("$") < 0): value;
+			case EParenthesis(inner) | ECast(inner, null): literal(inner);
+			case _: null;
+		}
+	}
+
+	/** The literal that Haxe keeps in the first `@:value` of an initialized field. An entry that a user wrote has a file. **/
+	static function sourceLiteral(field:ClassField):Null<String> {
+		var source = field.meta.extract(":value")[0];
+		return source == null
+			|| Context.getPosInfos(source.pos).file != "?" ? null : literal(source.params == null ? null : source.params[0]);
+	}
+
 	/** The text of the static field `field` of `owner`, or null. **/
 	public static function ofField(field:ClassField, owner:ClassType, ?accepts:ClassField->Bool):Null<String> {
+		// Haxe also builds every waiting class before it types the value of a field.
+		var written = sourceLiteral(field);
+		if (written != null) {
+			return written;
+		}
 		var value = UserCode.body(field);
 		var text = value == null ? null : of(value, accepts);
 		if (text != null || !EditorRequest.active()) {
@@ -41,7 +95,7 @@ class StaticStrings {
 	**/
 	static function ofSource(expr:Expr, owner:ClassType, accepts:Null<ClassField->Bool>):Null<String> {
 		return switch (expr.expr) {
-			case EConst(CString(value, quotes)) if (quotes != SingleQuotes || value.indexOf("$") < 0): value;
+			case EConst(CString(_, _)): literal(expr);
 			case EParenthesis(inner) | EMeta(_, inner) | ECheckType(inner, _) | ECast(inner, _): ofSource(inner, owner, accepts);
 			case EConst(CIdent(name)): var own = Lambda.find(owner.statics.get(),
 					field -> field.name == name); own == null || (accepts != null && !accepts(own)) ? null : ofField(own, owner, accepts);

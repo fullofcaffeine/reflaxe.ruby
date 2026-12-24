@@ -315,6 +315,10 @@ class StrictTypes {
 					checkCatch(entry.v, place);
 					visit(entry.expr, place, used, false);
 				}
+			// The body of `() -> value`. A compile server keeps it as a block with
+			// the type Dynamic; the value is the operand of the `return`.
+			case TBlock([body = {expr: TReturn(_)}]):
+				visit(body, place, used, accounted);
 			case TBlock(items):
 				checkResult(expr, place, outermost, used, accounted);
 				for (index => item in items) {
