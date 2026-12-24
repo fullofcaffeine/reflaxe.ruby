@@ -24,7 +24,7 @@ if defined?(Rails::Generators::Base)
         ]
         args += ["--locals", hxruby_option(:locals, "")] unless hxruby_option(:locals, "").to_s.empty?
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::Template.run(args)
+        hxruby_generate { HXRuby::Generators::Template.run(args) }
       end
     end
   end

@@ -10,7 +10,7 @@ class Author extends rails.active_record.Base<Author> {
 	@:railsColumn({primaryKey: true, dbType: "bigint"})
 	public var id:Int;
 
-	@:railsColumn({unique: true})
+	@:railsColumn({index: true, unique: true})
 	public var handle:String;
 
 	@:railsColumn({defaultValue: 0})

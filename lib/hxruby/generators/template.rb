@@ -2,6 +2,7 @@
 
 require "optparse"
 require_relative "common"
+require_relative "field"
 
 module HXRuby
   module Generators
@@ -60,12 +61,12 @@ module HXRuby
       end
 
       def parse_locals(raw)
-        Common.split_csv(raw).map do |entry|
+        Field.split_list(raw).map do |entry|
           unless entry.match?(LOCAL_PATTERN)
             raise Error, "--locals entries must look like name:Type using safe Haxe identifiers"
           end
           name, type = entry.split(":", 2)
-          { name: Common.haxe_identifier(name, fallback: "value"), type: type.strip }
+          { name: Common.haxe_identifier(name, fallback: "value"), type: Field.local_type(name, type.strip) }
         end
       end
 

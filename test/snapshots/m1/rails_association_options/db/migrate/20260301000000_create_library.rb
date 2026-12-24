@@ -7,6 +7,8 @@ class CreateLibrary < ActiveRecord::Migration[7.1]
       t.datetime :last_post_at
 
       t.timestamps
+
+      t.index :handle, unique: true
     end
 
     create_table :posts do |t|

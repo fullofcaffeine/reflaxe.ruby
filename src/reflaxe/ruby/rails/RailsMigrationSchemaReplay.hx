@@ -257,7 +257,7 @@ class RailsMigrationSchemaReplay {
 		return literal == null || literal == "" ? "" : RubyNaming.toMethodName(literal);
 	}
 
-	static function isBool(expr:Null<TypedExpr>, value:Bool):Bool {
+	public static function isBool(expr:Null<TypedExpr>, value:Bool):Bool {
 		return switch (expr == null ? null : unwrap(expr).expr) {
 			case TConst(TBool(found)): found == value;
 			case _: false;

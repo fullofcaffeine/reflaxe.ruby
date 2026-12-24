@@ -116,4 +116,7 @@ client compile about 0.05 seconds.
 Set the define on one compile and read the list. Fix the declarations first: a
 precise type on one function often removes several reports of its uses. The Ruby
 adoption generators write `Dynamic` where they cannot infer a type, and the check
-reports those places too. They are the places to review.
+reports those places too. A comment before each one names the arguments and the
+result without a type, and the Ruby method to read. The generators do not write
+`@:rubyAllowUntyped` there: only the person who reads the method knows whether a
+precise type exists.

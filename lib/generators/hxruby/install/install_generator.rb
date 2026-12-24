@@ -18,12 +18,6 @@ if defined?(Rails::Generators::Base)
       class_option :routes, type: :string, default: "auto", desc: "Route mode: auto, haxe, snippet, rails, or none. auto keeps a Rails-owned config/routes.rb (rails) and uses haxe when the app has none"
       class_option :force, type: :boolean, default: false, desc: HXRuby::Generators::App::FORCE_HELP
 
-      # Rails generators exit with status 0 after a Thor::Error. A refused
-      # install must fail the command, so scripts and CI can see it.
-      def self.exit_on_failure?
-        true
-      end
-
       def install_railshx
         args = [
           "--output", hxruby_destination_root,
@@ -34,14 +28,8 @@ if defined?(Rails::Generators::Base)
           "--routes", hxruby_option(:routes, "auto"),
         ]
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::App.run(args)
-      rescue HXRuby::Generators::Error => error
-        # The install checks every target before it writes, so this is a clean
-        # refusal. Thor prints a Thor::Error as a message with no backtrace
-        # and exits with a failure status.
-        raise error unless defined?(Thor::Error)
-
-        raise Thor::Error, error.message
+        # The install checks every target before it writes, so an error is a clean refusal.
+        hxruby_generate { HXRuby::Generators::App.run(args) }
       end
     end
   end

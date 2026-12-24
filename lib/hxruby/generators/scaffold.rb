@@ -3,6 +3,8 @@
 require "optparse"
 require_relative "common"
 require_relative "controller"
+require_relative "field"
+require_relative "migration"
 require_relative "test_adapter"
 
 module HXRuby
@@ -13,6 +15,7 @@ module HXRuby
       APP_ROUTES_PATH = "src_haxe/routes/AppRoutes.hx"
       ROUTES_EXTERN_PATH = "src_haxe/routes/Routes.hx"
       HAXE_SOURCE_DIR = "src_haxe"
+      MODELS_DIR = "src_haxe/models"
       HOTWIRE_HOOKS_BUILD_PATH = "hotwire-hooks.hxml"
 
       def self.run(argv)
@@ -36,7 +39,7 @@ module HXRuby
         OptionParser.new do |parser|
           parser.on("--model NAME") { |value| options[:model] = value }
           parser.on("--output PATH") { |value| options[:output] = value }
-          parser.on("--fields FIELDS") { |value| options[:fields] = value }
+          parser.on("--fields FIELDS", "Comma-separated name:type fields, for example title:string!,price:decimal{10,2}") { |value| options[:fields] = value }
           parser.on("--validate FIELDS") { |value| options[:validate] = value }
           parser.on("--controller") { options[:controller] = true }
           parser.on("--routes MODE", "Route mode: haxe, snippet, rails, or none") { |value| options[:routes] = value }
@@ -46,6 +49,8 @@ module HXRuby
           parser.on("--timestamp VALUE", "Rails migration timestamp (default: the current time, after every existing migration)") { |value| options[:timestamp] = value }
           parser.on("--force") { options[:force] = true }
         end.parse!(argv)
+        # The Rails generator passes each `name:type` as its own argument.
+        options[:attributes] = argv.dup
         raise Error, "Missing required argument --model" unless options[:model]
 
         options
@@ -54,7 +59,8 @@ module HXRuby
       def initialize(options)
         @model_name = options.fetch(:model)
         @output_dir = File.expand_path(options.fetch(:output))
-        @fields = parse_fields(options.fetch(:fields))
+        @entries = Field.split_list(options.fetch(:fields)) + options.fetch(:attributes)
+        @fields = Field.parse_all(@entries)
         @validations = Common.split_csv(options.fetch(:validate))
         @with_controller = options.fetch(:controller)
         @route_mode = validate_route_mode(options.fetch(:routes))
@@ -70,6 +76,8 @@ module HXRuby
         @controller_file = Common.file_name(@controller_name)
         validate_hotwire_options!
         validate_timestamp_option!
+        Field.reject_model_names!(@fields, timestamps: false)
+        validate_validation_fields!
       end
 
       # The model, migration, test, controller and view sources are new files
@@ -82,16 +90,18 @@ module HXRuby
       # lines that connect the new classes.
       def run
         @notices = []
-        # Resolved before the first write: a `--timestamp` that another
-        # migration has stops the scaffold with no file written.
-        migration_timestamp
-        write("src_haxe/models/#{@model_name}.hx", render_model)
-        write(migration_source_path, render_migration)
+        # Checked before the first write: a `--timestamp` that another migration
+        # has stops the scaffold with no file written.
+        migration = create_migration
+        write("#{MODELS_DIR}/#{@model_name}.hx", render_model)
+        write_target_interfaces
+        migration ? migration.run : write(migration_source_path, render_model_migration)
         write_route_files
         write("test_haxe/models/#{scaffold_test_class}.hx", render_model_test) if @with_tests
         write_entrypoint
         write_controller if @with_controller
         write_hotwire_files if @with_hotwire
+        @notices.concat(Field.missing_target_notices(@fields, File.join(@output_dir, MODELS_DIR), "models", own_model: @model_name))
         @notices.each { |notice| puts "[rails:scaffold] #{notice}" }
       end
 
@@ -103,6 +113,23 @@ module HXRuby
         raise Error, "--hotwire requires --controller so generated create/index actions own the broadcast and subscription" unless @with_controller
         if @with_tests && @test_adapter != "rails.minitest"
           raise Error, "--hotwire generated broadcast tests currently require --test-adapter minitest; use --skip-tests for an RSpec-owned test seam"
+        end
+      end
+
+      def validate_validation_fields!
+        raise Error, "--controller needs at least one field for its create action. Add a field such as title:string." if @with_controller && @fields.empty?
+
+        @validations.each do |name|
+          field = @fields.find { |candidate| candidate.name == name }
+          raise Error, "--validate names #{name}, which is not one of the fields" unless field
+          raise Error, "--validate cannot check the reference #{name}. Write #{name}:references! to require it." if field.reference?
+        end
+      end
+
+      # The interface of each polymorphic reference that the app does not have yet.
+      def write_target_interfaces
+        @fields.select(&:polymorphic?).each do |field|
+          write_shared("#{MODELS_DIR}/#{field.target}.hx", field.target_interface_source("models"))
         end
       end
 
@@ -304,15 +331,6 @@ module HXRuby
         Common.pluralize(@model_name[0].downcase + @model_name[1..])
       end
 
-      def parse_fields(raw)
-        Common.split_csv(raw).map do |entry|
-          name, type = entry.split(":", 2).map(&:strip)
-          raise Error, "Invalid field #{entry.inspect}. Expected name:Type." if name.to_s.empty? || type.to_s.empty?
-
-          { name: name, type: type }
-        end
-      end
-
       def write(relative_path, content)
         Common.write_file(
           File.join(@output_dir, relative_path),
@@ -346,17 +364,24 @@ module HXRuby
           "@:railsModel(\"#{@table_name}\")",
           "class #{@model_name} extends rails.active_record.Base<#{@model_name}> {",
         ]
-        @fields.each do |field|
-          lines << "\t@:railsColumn public var #{field.fetch(:name)}:#{field.fetch(:type)};"
-        end
+        @fields.each { |field| lines.concat(model_field_lines(field)) }
         @validations.each do |field_name|
+          type = @fields.find { |field| field.name == field_name }.haxe_type(@model_name)
           lines << ""
           lines << "\t@:validates({presence: true})"
-          lines << "\tpublic var #{field_name}Validation:rails.ActiveRecord.Validation<String>;"
+          lines << "\tpublic var #{field_name}Validation:rails.ActiveRecord.Validation<#{type}>;"
         end
         lines << "}"
+        lines.concat(@fields.flat_map { |field| field.json_typedef(@model_name) })
         lines << ""
         lines.join("\n")
+      end
+
+      # A plain column is one line, as in earlier releases of the scaffold.
+      def model_field_lines(field)
+        lines = field.model_lines(@model_name, explicit_nullable: false)
+        lines = field.reference? ? ["", *lines] : [lines.join(" ")]
+        lines.map { |line| line.empty? ? line : "\t#{line}" }
       end
 
       def write_controller
@@ -366,7 +391,7 @@ module HXRuby
           "create",
           "--output", @output_dir,
           "--model", @model_name,
-          "--fields", @fields.map { |field| field.fetch(:name) }.join(","),
+          "--fields", @fields.flat_map(&:haxe_columns).join(","),
           "--routes", @route_mode,
           "--templates",
           ("--force" if @force),
@@ -558,7 +583,30 @@ module HXRuby
         "#{@model_name}#{TestAdapter.class_suffix(@test_adapter)}"
       end
 
-      def render_migration
+      # The migration lists its columns itself. With `models: [...]` it would
+      # follow every later change of the model, and a later `AddColumn` of a new
+      # field would then add the column a second time in a new database.
+      #
+      # A second run keeps the `models` form of a migration that an earlier
+      # release wrote. Returns nil for that form.
+      def create_migration
+        timestamp = migration_timestamp
+        source = File.join(@output_dir, migration_source_path)
+        return nil if File.file?(source) && File.read(source).match?(/^\s*models:\s*\[\s*"/)
+
+        Migration.new(
+          Migration.parse([
+            @migration_name,
+            *@entries,
+            "--output", @output_dir,
+            "--timestamp", timestamp,
+            "--known-models", "models.#{@model_name}",
+            ("--force" if @force),
+          ].compact).merge(timestamps: false, owner: "hxruby:scaffold")
+        ).prepare
+      end
+
+      def render_model_migration
         [
           "package migrations;",
           "",
@@ -649,8 +697,8 @@ module HXRuby
       end
 
       def render_hotwire_row_view
-        value = @fields.first
-        value_markup = value ? "<span>${locals.#{@resource_name}.#{value.fetch(:name)}}</span>" : "<span>Generated #{@model_name} row</span>"
+        value = @fields.flat_map(&:haxe_columns).first
+        value_markup = value ? "<span>${locals.#{@resource_name}.#{value}}</span>" : "<span>Generated #{@model_name} row</span>"
         [
           "package views.#{@table_name};",
           "",

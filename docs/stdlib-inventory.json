@@ -1679,6 +1679,14 @@
       "reason": "Typed facade for Rails ActiveStorage::Blob metadata, signed id, and direct-upload service URL/header helpers."
     },
     {
+      "id": "std.rails.active_storage_direct_upload_headers",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_storage/DirectUploadHeaders.hx",
+      "surface": "rails.active_storage.DirectUploadHeaders",
+      "reason": "The text headers that a browser sends with a direct upload; the exact result of Blob.serviceHeadersForDirectUpload with -D reflaxe_ruby_strict_types."
+    },
+    {
       "id": "std.rails.active_storage_filename",
       "owner": "std",
       "status": "implemented",

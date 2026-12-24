@@ -3,6 +3,7 @@
 require "optparse"
 require "ripper"
 require_relative "common"
+require_relative "field"
 require_relative "migration_adoption_dry_run"
 require_relative "migration_inventory"
 require_relative "migration_ownership_transfer"
@@ -12,6 +13,9 @@ require_relative "../rbs"
 module HXRuby
   module Generators
     class Adopt
+      # The generator never writes the metadata itself: it would hide a place that nobody reviewed.
+      ALLOW_UNTYPED_NOTE = '// If a value can really have any type, write @:rubyAllowUntyped("reason") before the method.'
+
       def self.run(argv)
         new(parse(argv)).run
       end
@@ -379,13 +383,13 @@ module HXRuby
       end
 
       def parse_locals(raw)
-        Common.split_csv(raw).map do |entry|
+        Field.split_list(raw).map do |entry|
           name, type = entry.split(":", 2).map(&:strip)
           raise Error, "Invalid local #{entry.inspect}. Expected name:Type." if name.to_s.empty? || type.to_s.empty?
           raise Error, "Invalid local name #{name.inspect}. Expected a safe Haxe field identifier." unless safe_haxe_identifier?(name)
           raise Error, "Invalid local type #{type.inspect}. Expected a safe Haxe type reference." unless safe_haxe_type?(type)
 
-          { name: name, type: type }
+          { name: name, type: Field.local_type(name, type) }
         end
       end
 
@@ -429,6 +433,7 @@ module HXRuby
             lines += [
               "// Review required: Ruby source does not carry complete Haxe type metadata.",
               "// Replace Dynamic placeholders with precise types as this boundary stabilizes.",
+              ALLOW_UNTYPED_NOTE,
             ]
           end
         else
@@ -549,7 +554,7 @@ module HXRuby
         case kind
         when :constructor
           [
-            "\t// #{method.fetch(:comment, "Inferred from Ruby initialize; tighten argument types after review.")}",
+            "\t// #{method.fetch(:comment) { untyped_review_note(method, args_only: true) || "Inferred from Ruby initialize; tighten argument types after review." }}",
             "\tpublic function new(#{args.join(", ")}):Void;",
           ]
         when :class_method
@@ -559,12 +564,24 @@ module HXRuby
         end
       end
 
+      # Says which types the reviewer must find. The strict types check reports
+      # each of these places, and the generator does not allow them itself: only
+      # the person who reads the Ruby method knows if a precise type exists.
+      def untyped_review_note(method, args_only: false)
+        unknown = method.fetch(:args).select { |arg| arg.fetch(:type) == "Dynamic" }.map { |arg| "`#{arg.fetch(:name)}`" }
+        unknown << "the return value" if !args_only && method.fetch(:return_type, "Dynamic") == "Dynamic"
+        return nil if unknown.empty?
+
+        list = unknown.length == 1 ? unknown.first : "#{unknown[0...-1].join(", ")} and #{unknown.last}"
+        "Review: the Ruby source gives no type for #{list}. Read #{method.fetch(:ruby_name)} and replace Dynamic."
+      end
+
       def inferred_function_lines(method, access, args)
         ruby_name = method.fetch(:ruby_name)
         haxe_name = Common.haxe_method_name(ruby_name)
         return_type = method.fetch(:return_type, "Dynamic")
         lines = [
-          "\t// #{method.fetch(:comment, "Inferred from Ruby source; tighten Dynamic types after review.")}",
+          "\t// #{method.fetch(:comment) { untyped_review_note(method) || "Inferred from Ruby source; check the types after review." }}",
         ]
         lines << "\t@:native(#{Common.haxe_string(ruby_name)})" if haxe_name != ruby_name
         lines << "\t#{access} #{haxe_name}(#{args.join(", ")}):#{return_type};"
@@ -1844,18 +1861,9 @@ module HXRuby
 
       class SchemaParser
         SAFE_RAILS_IDENTIFIER = /\A[a-z][a-z0-9_]*\z/
-        COLUMN_TYPE_MAP = {
-          "string" => ["String", false],
-          "text" => ["String", true],
-          "integer" => ["Int", false],
-          "bigint" => ["Int", true],
-          "boolean" => ["Bool", false],
-          "float" => ["Float", false],
-          "decimal" => ["Float", true],
-          "datetime" => ["Date", true],
-          "date" => ["Date", true],
-          "time" => ["Date", true],
-        }.freeze
+        # The scalar types of the shared generator mapping. A JSON column has no
+        # type in the schema, so it needs a person.
+        COLUMN_TYPE_MAP = Field::TYPES.except("json", "jsonb", "references").freeze
         # Lines of a table block whose first text is SQL, not a column name:
         # `t.index "lower(email)"`, `t.check_constraint "price > 0"`.
         TABLE_RULES = %w[index check_constraint exclusion_constraint unique_constraint foreign_key].freeze
@@ -2006,7 +2014,7 @@ module HXRuby
 
         def haxe_type(rails_type)
           mapped = COLUMN_TYPE_MAP[rails_type]
-          return { haxe: mapped[0], db_type: mapped[1] } if mapped
+          return { haxe: mapped.haxe, db_type: mapped.db_type } if mapped
           if @allow_dynamic
             return { haxe: "Dynamic", db_type: true, dynamic: true }
           end
@@ -2028,7 +2036,10 @@ module HXRuby
 
         def review_notes_for_column(name, rails_type, type, options)
           notes = []
-          notes << "Column #{name} used unsupported type #{rails_type}; generated Dynamic because --allow-dynamic was explicit." if type[:dynamic]
+          if type[:dynamic]
+            advice = %w[json jsonb].include?(rails_type) ? "Declare a typedef with the fields of the JSON value" : "Use the Haxe type of the value that Rails returns, for example String"
+            notes << "Column #{name} used unsupported type #{rails_type}; generated Dynamic because --allow-dynamic was explicit. #{advice}."
+          end
           notes << "Column #{name} looks like a foreign key; add a typed association after reviewing the target model." if name.end_with?("_id")
           notes
         end
@@ -2143,6 +2154,7 @@ module HXRuby
           "// Generated by HXRuby::Generators::Adopt from #{source_label}.",
           "// Review required: Ruby source does not carry Haxe return/argument types.",
           "// Replace Dynamic placeholders with precise types as this boundary stabilizes.",
+          ALLOW_UNTYPED_NOTE,
           "@:rubyMixin({module: #{Common.haxe_string(module_name)}})",
           "extern #{type_kind} #{haxe_class} {",
         ]
@@ -2169,9 +2181,10 @@ module HXRuby
           prefix = arg.fetch(:optional) ? "?" : ""
           "#{prefix}#{Common.haxe_identifier(Common.haxe_method_name(arg.fetch(:name)), fallback: "arg")}:Dynamic"
         end
+        unknown = method.merge(return_type: "Dynamic", args: method.fetch(:args).map { |arg| arg.merge(type: "Dynamic") })
         access = kind == :instance ? "public function" : "public static function"
         lines = [
-          "\t// Inferred from Ruby source; tighten Dynamic types after review.",
+          "\t// #{untyped_review_note(unknown)}",
         ]
         lines << "\t@:native(#{Common.haxe_string(ruby_name)})" if haxe_name != ruby_name
         lines << "\t#{access} #{haxe_name}(#{args.join(", ")}):Dynamic;"

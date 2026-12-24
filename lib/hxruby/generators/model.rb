@@ -2,12 +2,12 @@
 
 require "optparse"
 require_relative "common"
+require_relative "field"
 require_relative "migration"
 
 module HXRuby
   module Generators
     class Model
-      ATTRIBUTE_PATTERN = /\A([A-Za-z_][A-Za-z0-9_]*):([^:]+)(?::(.+))?\z/
       PACKAGE_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)*\z/
 
       def self.run(argv)
@@ -32,7 +32,7 @@ module HXRuby
           force: false,
         }
         parser = OptionParser.new do |opts|
-          opts.banner = "Usage: hxruby:model NAME [field:type ...] [options]"
+          opts.banner = "Usage: hxruby:model NAME [field:type[!][:index|:uniq] ...] [options]"
           opts.on("--output PATH") { |value| options[:output] = value }
           opts.on("--haxe-dir PATH") { |value| options[:haxe_dir] = value }
           opts.on("--migration-dir PATH") { |value| options[:migration_dir] = value }
@@ -56,7 +56,8 @@ module HXRuby
 
       def initialize(options)
         @model_name = class_name(options.fetch(:name))
-        @attributes = options.fetch(:attributes).map { |entry| parse_attribute(entry) }
+        @entries = options.fetch(:attributes)
+        @fields = Field.parse_all(@entries)
         @output_dir = File.expand_path(options.fetch(:output))
         @haxe_dir = Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir")
         @migration_dir = Common.safe_relative_path(options.fetch(:migration_dir), label: "--migration-dir")
@@ -76,13 +77,16 @@ module HXRuby
       def run
         model_source = render_model
         model_relative_path = File.join(@haxe_dir, "#{@model_name}.hx")
+        # A migration that cannot be written stops the generator before the model is.
+        migration = Migration.new(Migration.parse(migration_args)).prepare unless @skip_migration
 
         if @pretend
           puts "# #{model_relative_path}"
           puts model_source
-          unless @skip_migration
+          target_interfaces.each { |path, source| puts "", "# #{path}", source }
+          if migration
             puts
-            Migration.run(migration_args + ["--pretend"])
+            migration.run
           end
           return
         end
@@ -95,7 +99,11 @@ module HXRuby
           kind: "haxe_model_source",
           source: "hxruby:model"
         )
-        Migration.run(migration_args) unless @skip_migration
+        target_interfaces.each do |path, source|
+          Common.write_file(File.join(@output_dir, path), source, force: false, root: @output_dir, kind: "haxe_model_source", source: "hxruby:model")
+        end
+        migration&.run
+        missing_target_notices.each { |notice| puts "[hxruby:model] #{notice}" }
       end
 
       private
@@ -111,10 +119,13 @@ module HXRuby
         @known_models.each do |model|
           raise Error, "--known-models entries must be Haxe type paths" unless model.match?(PACKAGE_PATTERN)
         end
+        Field.reject_model_names!(@fields, timestamps: true)
         @validations.each do |validation|
-          unless @attributes.any? { |attribute| attribute.fetch(:name) == validation.fetch(:field) }
-            raise Error, "--validate target #{validation.fetch(:field)} must match a generated attribute"
-          end
+          field = field_named(validation.fetch(:field))
+          raise Error, "--validate target #{validation.fetch(:field)} must match a generated attribute" unless field
+          next unless field.reference?
+
+          raise Error, "--validate cannot check the reference #{field.name}. Write #{field.name}:references! to require it, or #{field.name}:references:uniq for a unique index."
         end
       end
 
@@ -129,49 +140,37 @@ module HXRuby
           "@:railsTimestamps",
           "class #{@model_name} extends rails.active_record.Base<#{@model_name}> {",
         ]
-        @attributes.each do |attribute|
-          lines.concat(render_attribute(attribute))
+        @fields.each do |field|
+          lines << ""
+          lines.concat(field.model_lines(@model_name).map { |line| line.empty? ? line : "\t#{line}" })
         end
         @validations.each do |validation|
           lines << ""
-          lines << "\t@:validates(#{validation_options(validation)})"
-          lines << "\tpublic var #{validation.fetch(:field)}Validation:rails.ActiveRecord.Validation<#{field_type_for(attribute_named(validation.fetch(:field)), validation: true)}>;"
+          lines << "\t@:validates({#{validation.fetch(:kind)}: true})"
+          lines << "\tpublic var #{validation.fetch(:field)}Validation:rails.ActiveRecord.Validation<#{field_named(validation.fetch(:field)).haxe_type(@model_name)}>;"
         end
         lines << "}"
+        lines.concat(@fields.flat_map { |field| field.json_typedef(@model_name) })
         lines << ""
         lines.join("\n")
       end
 
-      def render_attribute(attribute)
-        if reference_attribute?(attribute)
-          render_reference(attribute)
-        else
-          [
-            "",
-            "\t@:railsColumn#{column_metadata(attribute)}",
-            "\tpublic var #{attribute.fetch(:name)}:#{field_type_for(attribute)};",
-          ]
-        end
+      # The interface of each polymorphic reference that the app does not have yet.
+      def target_interfaces
+        @target_interfaces ||= @fields.select(&:polymorphic?).filter_map do |field|
+          path = File.join(@haxe_dir, "#{field.target}.hx")
+          [path, field.target_interface_source(@package_name)] unless File.exist?(File.join(@output_dir, path))
+        end.to_h
       end
 
-      def render_reference(attribute)
-        target = class_name(attribute.fetch(:name))
-        foreign_key = "#{attribute.fetch(:name)}Id"
-        foreign_key_attribute = attribute.merge(name: foreign_key, type: "integer", nullable: attribute.fetch(:nullable))
-        [
-          "",
-          "\t@:railsColumn#{column_metadata(foreign_key_attribute)}",
-          "\tpublic var #{foreign_key}:#{attribute.fetch(:nullable) ? "Null<Int>" : "Int"};",
-          "",
-          "\t@:belongsTo({foreignKey: #{Common.haxe_string(foreign_key)}, optional: #{attribute.fetch(:nullable) ? "true" : "false"}})",
-          "\tpublic var #{attribute.fetch(:name)}:rails.ActiveRecord.BelongsTo<#{target}>;",
-        ]
+      def missing_target_notices
+        Field.missing_target_notices(@fields, File.join(@output_dir, @haxe_dir), @package_name, own_model: @model_name)
       end
 
       def migration_args
         args = [
           "Create#{Common.pluralize(@model_name)}",
-          *@attributes.map { |attribute| attribute.fetch(:raw) },
+          *@entries,
           "--output", @output_dir,
           "--haxe-dir", @migration_dir,
           "--package", @migration_package,
@@ -180,47 +179,8 @@ module HXRuby
         args += ["--timestamp", @timestamp] if @timestamp
         args += ["--known-models", @known_models.join(",")] unless @known_models.empty?
         args << "--force" if @force
+        args << "--pretend" if @pretend
         args
-      end
-
-      def parse_attribute(entry)
-        match = ATTRIBUTE_PATTERN.match(entry.to_s)
-        raise Error, "Invalid attribute #{entry.inspect}. Expected field:type, field:type!, or field:type:index." unless match
-
-        raw_name = match[1]
-        raw_type = match[2]
-        nullable = true
-        if raw_type.end_with?("!")
-          raw_type = raw_type.delete_suffix("!")
-          nullable = false
-        end
-        type, type_options = parse_type(raw_type)
-        modifiers = match[3].to_s.split(":").map(&:strip).reject(&:empty?)
-        name = Common.haxe_identifier(raw_name)
-        {
-          raw: entry.to_s,
-          name: name,
-          ruby_name: Common.file_name(raw_name),
-          type: type,
-          type_options: type_options,
-          nullable: nullable,
-          index: modifiers.any? { |modifier| %w[index uniq unique].include?(modifier) },
-          unique: modifiers.any? { |modifier| %w[uniq unique].include?(modifier) },
-        }
-      end
-
-      def parse_type(raw_type)
-        normalized = raw_type.to_s.strip.downcase
-        case normalized
-        when /\Adecimal\{([0-9]+),([0-9]+)\}\z/
-          ["decimal", { precision: Regexp.last_match(1).to_i, scale: Regexp.last_match(2).to_i }]
-        when /\Areferences(?:\{polymorphic\})?\z/, /\Abelongs_to(?:\{polymorphic\})?\z/
-          ["references", { polymorphic: normalized.include?("polymorphic") }]
-        when "string", "text", "integer", "int", "boolean", "bool", "float", "decimal"
-          [normalized, {}]
-        else
-          raise Error, "Unsupported model attribute type #{raw_type.inspect}"
-        end
       end
 
       def parse_validation(entry)
@@ -230,49 +190,11 @@ module HXRuby
           raise Error, "Unsupported validation #{kind.inspect}. Supported validations: presence, uniqueness."
         end
 
-        { field: Common.haxe_identifier(field), kind: kind }
+        { field: field, kind: kind }
       end
 
-      def column_metadata(attribute)
-        options = []
-        options << "nullable: false" unless attribute.fetch(:nullable)
-        options << "dbType: #{Common.haxe_string("decimal")}" if attribute.fetch(:type) == "decimal"
-        options << "dbType: #{Common.haxe_string("text")}" if attribute.fetch(:type) == "text"
-        options << "index: true" if attribute.fetch(:index) && !reference_attribute?(attribute)
-        options << "unique: true" if attribute.fetch(:unique) && !reference_attribute?(attribute)
-        return "" if options.empty?
-
-        "({#{options.join(", ")}})"
-      end
-
-      def validation_options(validation)
-        "{#{validation.fetch(:kind)}: true}"
-      end
-
-      def field_type_for(attribute, validation: false)
-        base = case attribute.fetch(:type)
-        when "string", "text"
-          "String"
-        when "integer", "int"
-          "Int"
-        when "boolean", "bool"
-          "Bool"
-        when "float", "decimal"
-          "Float"
-        else
-          "Dynamic"
-        end
-        return base if validation || !attribute.fetch(:nullable)
-
-        "Null<#{base}>"
-      end
-
-      def attribute_named(name)
-        @attributes.find { |attribute| attribute.fetch(:name) == name }
-      end
-
-      def reference_attribute?(attribute)
-        attribute.fetch(:type) == "references"
+      def field_named(name)
+        @fields.find { |field| field.name == name }
       end
 
       def class_name(value)

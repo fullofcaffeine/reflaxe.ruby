@@ -2053,6 +2053,48 @@
       ]
     },
     {
+      "id": "migration-unique-without-index",
+      "title": "`unique: true` without `index: true` makes no unique index.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2060",
+      "warning": true,
+      "edits": [
+        {
+          "file": "models/Tag.hx",
+          "replace": "{index: true, unique: true}",
+          "with": "{unique: true}"
+        }
+      ]
+    },
+    {
+      "id": "migration-model-column-missing",
+      "title": "A migration removes a column that a new database never gets.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2061",
+      "warning": true,
+      "edits": [
+        {
+          "file": "migrations/UpdateTags.hx",
+          "replace": "Reversible([RemoveColumnIfExists(\"tags\", \"label\")], [])",
+          "with": "RemoveColumnWithType(\"tags\", \"label\", StringColumn({}))"
+        }
+      ]
+    },
+    {
+      "id": "migration-sqlite-existence",
+      "title": "`ifNotExists` on a foreign key has no effect on SQLite.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2062",
+      "warning": true,
+      "edits": [
+        {
+          "file": "migrations/CreateTodos.hx",
+          "replace": "{column: \"user_id\"}",
+          "with": "{column: \"user_id\", ifNotExists: true}"
+        }
+      ]
+    },
+    {
       "id": "attribute-name-not-constant",
       "title": "A typed attribute name is not a constant.",
       "base": "test/docs_diagnostics/app",

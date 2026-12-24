@@ -2,6 +2,7 @@ import models.Profile;
 import rails.active_storage.Attachable;
 import rails.active_storage.Attachables;
 import rails.active_storage.Blob;
+import rails.active_storage.DirectUploadHeaders;
 import ruby.File;
 import views.ProfileUploadView;
 
@@ -47,7 +48,7 @@ class Main {
 		var uploadedFilename = uploadedBlob.filename().toString();
 		var uploadedContentType = uploadedBlob.contentType();
 		var directUploadUrl = uploadedBlob.serviceUrlForDirectUpload();
-		var directUploadHeaders = uploadedBlob.serviceHeadersForDirectUpload();
+		var directUploadHeaders:DirectUploadHeaders = uploadedBlob.serviceHeadersForDirectUpload();
 		Profile.attachments.avatar.attach(profile, uploadedSignedId);
 		Profile.attachments.avatar.attach(profile, uploadedBlob);
 	}

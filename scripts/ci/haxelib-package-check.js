@@ -198,6 +198,7 @@ for (const required of [
   "src/rails/active_storage/Attachable.hx",
   "src/rails/active_storage/Attachables.hx",
   "src/rails/active_storage/Blob.hx",
+  "src/rails/active_storage/DirectUploadHeaders.hx",
   "src/rails/active_storage/Filename.hx",
   "src/rails/active_job/Base.hx",
   "src/rails/active_job/DeserializationError.hx",

@@ -3,11 +3,11 @@
 require "optparse"
 require_relative "common"
 require_relative "adopt"
+require_relative "field"
 
 module HXRuby
   module Generators
     class Migration
-      ATTRIBUTE_PATTERN = /\A([A-Za-z_][A-Za-z0-9_]*):([^:]+)(?::(.+))?\z/
       PACKAGE_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)*\z/
 
       def self.run(argv)
@@ -28,9 +28,11 @@ module HXRuby
           from_schema: nil,
           pretend: false,
           force: false,
+          timestamps: true,
+          owner: "hxruby:migration",
         }
         parser = OptionParser.new do |opts|
-          opts.banner = "Usage: hxruby:migration NAME [field:type ...] [options]"
+          opts.banner = "Usage: hxruby:migration NAME [field:type[!][:index|:uniq] ...] [options]"
           opts.on("--output PATH") { |value| options[:output] = value }
           opts.on("--haxe-dir PATH") { |value| options[:haxe_dir] = value }
           opts.on("--package NAME") { |value| options[:package] = value }
@@ -52,7 +54,7 @@ module HXRuby
 
       def initialize(options)
         @name = class_name(options.fetch(:name))
-        @attributes = options.fetch(:attributes).map { |entry| parse_attribute(entry) }
+        @attributes = Field.parse_all(options.fetch(:attributes))
         @output_dir = File.expand_path(options.fetch(:output))
         @haxe_dir = Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir")
         @package_name = options.fetch(:package)
@@ -64,14 +66,22 @@ module HXRuby
         @schema_path = nil
         @pretend = options.fetch(:pretend)
         @force = options.fetch(:force)
+        # `hxruby:model` and `hxruby:scaffold` compose this generator. The two
+        # options are not command-line flags.
+        @timestamps = options.fetch(:timestamps)
+        @owner = options.fetch(:owner)
         validate_static_options!
       end
 
+      # Checks the migration and its place in the app, and writes nothing. A
+      # generator that writes other files first calls it before the first one.
+      def prepare
+        @source ||= render_migration(migration_plan).tap { validate_existing_migrations!(relative_path) }
+        self
+      end
+
       def run
-        plan = migration_plan
-        source = render_migration(plan)
-        relative_path = File.join(@haxe_dir, "#{@name}.hx")
-        validate_existing_migrations!(relative_path, plan)
+        source = prepare.source
 
         if @pretend
           puts "# #{relative_path}"
@@ -85,11 +95,19 @@ module HXRuby
           force: @force,
           root: @output_dir,
           kind: "haxe_migration_source",
-          source: "hxruby:migration"
+          source: @owner
         )
       end
 
+      protected
+
+      attr_reader :source
+
       private
+
+      def relative_path
+        File.join(@haxe_dir, "#{@name}.hx")
+      end
 
       def validate_static_options!
         raise Error, "Migration name must be a safe Ruby/Haxe class name" unless @name.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
@@ -112,13 +130,13 @@ module HXRuby
         case @name
         when /\ACreate(.+)\z/
           create_table_plan(Regexp.last_match(1))
+        when /\AAdd(.+?)RefTo(.+)\z/
+          reference_name = Common.file_name(Regexp.last_match(1))
+          alter_table_plan("add", Regexp.last_match(2), default_attributes: (["#{reference_name}:references"] if @attributes.empty?))
         when /\AAdd(.+?)To(.+)\z/
           alter_table_plan("add", Regexp.last_match(2))
         when /\ARemove(.+?)From(.+)\z/
           alter_table_plan("remove", Regexp.last_match(2))
-        when /\AAdd(.+?)RefTo(.+)\z/
-          reference_name = Common.file_name(Regexp.last_match(1)).sub(/_ref\z/, "")
-          alter_table_plan("add", Regexp.last_match(2), default_attributes: ["#{reference_name}:references"])
         else
           raise Error, "Unsupported migration name #{@name}. Use CreateTableName, AddFieldToTable, RemoveFieldFromTable, or AddUserRefToTodos style names."
         end
@@ -126,7 +144,8 @@ module HXRuby
 
       def create_table_plan(raw_table)
         table = safe_table_name(Common.file_name(raw_table), "table")
-        raise Error, "Create migrations require at least one attribute" if @attributes.empty?
+        raise Error, "Create migrations require at least one attribute" if @attributes.empty? && @owner == "hxruby:migration"
+        Field.reject_generated_columns!(@attributes, timestamps: @timestamps)
         validate_schema_create!(table) if @from_schema
 
         {
@@ -136,16 +155,16 @@ module HXRuby
             "CreateTable(#{Common.haxe_string(table)}, {",
             "\t\t\tcolumns: [",
             *@attributes.flat_map { |attribute| create_table_items(attribute) },
-            "\t\t\t],",
-            "\t\t\ttimestamps: true",
+            "\t\t\t]#{"," if @timestamps}",
+            ("\t\t\ttimestamps: true" if @timestamps),
             "\t\t})",
-          ].join("\n")],
+          ].compact.join("\n")],
         }
       end
 
       def alter_table_plan(mode, raw_table, default_attributes: nil)
         table = safe_table_name(Common.file_name(raw_table), "table")
-        attrs = default_attributes ? default_attributes.map { |entry| parse_attribute(entry) } : @attributes
+        attrs = default_attributes ? Field.parse_all(default_attributes) : @attributes
         raise Error, "#{mode.capitalize} migrations require at least one attribute" if attrs.empty?
         validate_schema_alter!(mode, table, attrs) if @from_schema
 
@@ -166,40 +185,37 @@ module HXRuby
         }
       end
 
-      def add_operations(table, attribute)
-        if reference_attribute?(attribute)
-          ["AddReference(#{Common.haxe_string(table)}, #{Common.haxe_string(attribute.fetch(:name))}, #{reference_options(attribute)})"]
-        else
-          lines = ["AddColumn(#{Common.haxe_string(table)}, #{Common.haxe_string(attribute.fetch(:column))}, #{column_constructor(attribute)})"]
-          lines << "AddIndex(#{Common.haxe_string(table)}, #{Common.haxe_string(attribute.fetch(:column))}, #{index_options(attribute)})" if attribute.fetch(:index)
-          lines
-        end
+      def add_operations(table, field)
+        return ["AddReference(#{reference_arguments(table, field)})"] if field.reference?
+
+        lines = [add_column(table, field)]
+        lines << "AddIndex(#{Common.haxe_string(table)}, #{Common.haxe_string(field.column)}, #{field.migration_index})" if field.index?
+        lines
       end
 
-      def remove_operations(table, attribute)
-        up = if reference_attribute?(attribute)
-          "RemoveReference(#{Common.haxe_string(table)}, #{Common.haxe_string(attribute.fetch(:name))}, #{reference_options(attribute)})"
+      def remove_operations(table, field)
+        up, down = if field.reference?
+          ["RemoveReference(#{reference_arguments(table, field)})", "AddReference(#{reference_arguments(table, field)})"]
         else
-          "RemoveColumn(#{Common.haxe_string(table)}, #{Common.haxe_string(attribute.fetch(:column))})"
-        end
-        down = if reference_attribute?(attribute)
-          "AddReference(#{Common.haxe_string(table)}, #{Common.haxe_string(attribute.fetch(:name))}, #{reference_options(attribute)})"
-        else
-          "AddColumn(#{Common.haxe_string(table)}, #{Common.haxe_string(attribute.fetch(:column))}, #{column_constructor(attribute)})"
+          ["RemoveColumn(#{Common.haxe_string(table)}, #{Common.haxe_string(field.column)})", add_column(table, field)]
         end
         ["Reversible([#{up}], [#{down}])"]
       end
 
-      def create_table_items(attribute)
-        item = if reference_attribute?(attribute)
-          "Reference(#{Common.haxe_string(attribute.fetch(:name))}, #{reference_options(attribute)})"
-        else
-          "Column(#{Common.haxe_string(attribute.fetch(:column))}, #{column_constructor(attribute)})"
-        end
-        lines = ["\t\t\t\t#{item},"]
-        if attribute.fetch(:index) && !reference_attribute?(attribute)
-          lines << "\t\t\t\tIndex([#{Common.haxe_string(attribute.fetch(:column))}], #{index_options(attribute)}),"
-        end
+      def add_column(table, field)
+        "AddColumn(#{Common.haxe_string(table)}, #{Common.haxe_string(field.column)}, #{field.migration_column})"
+      end
+
+      def reference_arguments(table, field)
+        "#{Common.haxe_string(table)}, #{Common.haxe_string(field.column)}, #{field.migration_reference}"
+      end
+
+      def create_table_items(field)
+        name = Common.haxe_string(field.column)
+        return ["\t\t\t\tReference(#{name}, #{field.migration_reference}),"] if field.reference?
+
+        lines = ["\t\t\t\tColumn(#{name}, #{field.migration_column}),"]
+        lines << "\t\t\t\tIndex([#{name}], #{field.migration_index})," if field.index?
         lines
       end
 
@@ -267,8 +283,7 @@ module HXRuby
         end
 
         columns = table_info.fetch(:columns).to_h { |column| [column.fetch(:name), column] }
-        attributes.each do |attribute|
-          column = schema_column_name(attribute)
+        attributes.flat_map(&:columns).each do |column|
           exists = columns.key?(column)
           case mode
           when "add"
@@ -297,15 +312,11 @@ module HXRuby
         raise Error, "--from-schema #{error.message}"
       end
 
-      def schema_column_name(attribute)
-        reference_attribute?(attribute) ? "#{attribute.fetch(:name)}_id" : attribute.fetch(:column)
-      end
-
       def relative_schema_path
         Common.relative_path(@output_dir, @schema_path)
       end
 
-      def validate_existing_migrations!(relative_path, plan)
+      def validate_existing_migrations!(relative_path)
         haxe_path = File.expand_path(relative_path, @output_dir)
         scan_root = File.expand_path(@haxe_dir, @output_dir)
         if Dir.exist?(scan_root)
@@ -340,106 +351,9 @@ module HXRuby
         end
       end
 
-      def parse_attribute(entry)
-        match = ATTRIBUTE_PATTERN.match(entry.to_s)
-        raise Error, "Invalid attribute #{entry.inspect}. Expected field:type, field:type!, or field:type:index." unless match
-
-        raw_name = match[1]
-        raw_type = match[2]
-        raw_modifiers = match[3].to_s.split(":")
-        nullable = true
-        if raw_type.end_with?("!")
-          raw_type = raw_type.delete_suffix("!")
-          nullable = false
-        end
-        type, type_options = parse_type(raw_type)
-        modifiers = raw_modifiers.map(&:strip).reject(&:empty?)
-        {
-          name: Common.haxe_identifier(raw_name),
-          column: safe_column_name(Common.file_name(raw_name), "attribute"),
-          type: type,
-          type_options: type_options,
-          nullable: nullable,
-          index: modifiers.any? { |modifier| modifier == "index" || modifier == "uniq" || modifier == "unique" },
-          unique: modifiers.any? { |modifier| modifier == "uniq" || modifier == "unique" },
-        }
-      end
-
-      def parse_type(raw_type)
-        normalized = raw_type.to_s.strip.downcase
-        case normalized
-        when /\Adecimal\{([0-9]+),([0-9]+)\}\z/
-          ["decimal", { precision: Regexp.last_match(1).to_i, scale: Regexp.last_match(2).to_i }]
-        when /\Areferences(?:\{polymorphic\})?\z/, /\Abelongs_to(?:\{polymorphic\})?\z/
-          ["references", { polymorphic: normalized.include?("polymorphic") }]
-        when "string", "text", "integer", "int", "boolean", "bool", "float", "decimal"
-          [normalized, {}]
-        else
-          raise Error, "Unsupported migration attribute type #{raw_type.inspect}"
-        end
-      end
-
-      def column_constructor(attribute)
-        options = column_options(attribute)
-        case attribute.fetch(:type)
-        when "string"
-          "StringColumn(#{options})"
-        when "text"
-          "TextColumn(#{options})"
-        when "integer", "int"
-          "IntegerColumn(#{options})"
-        when "boolean", "bool"
-          "BooleanColumn(#{options})"
-        when "float"
-          "FloatColumn(#{options})"
-        when "decimal"
-          "DecimalColumn(#{decimal_options(attribute)})"
-        else
-          raise Error, "Unsupported column type #{attribute.fetch(:type)}"
-        end
-      end
-
-      def column_options(attribute)
-        options = []
-        options << "nullable: false" unless attribute.fetch(:nullable)
-        "{#{options.join(", ")}}"
-      end
-
-      def decimal_options(attribute)
-        options = []
-        options << "nullable: false" unless attribute.fetch(:nullable)
-        type_options = attribute.fetch(:type_options)
-        options << "precision: #{type_options.fetch(:precision)}" if type_options[:precision]
-        options << "scale: #{type_options.fetch(:scale)}" if type_options[:scale]
-        "{#{options.join(", ")}}"
-      end
-
-      def reference_options(attribute)
-        options = []
-        options << "nullable: false" unless attribute.fetch(:nullable)
-        # A polymorphic reference has no single target table, so it cannot have a foreign key.
-        options << (attribute.fetch(:type_options)[:polymorphic] ? "polymorphic: true" : "foreignKey: true")
-        "{#{options.join(", ")}}"
-      end
-
-      def index_options(attribute)
-        attribute.fetch(:unique) ? "{unique: true}" : "{}"
-      end
-
-      def reference_attribute?(attribute)
-        attribute.fetch(:type) == "references"
-      end
-
       def safe_table_name(value, label)
         safe = Common.file_name(value)
         raise Error, "#{label} must be a safe Rails table name" unless safe.match?(/\A[a-z][a-z0-9_]*\z/)
-
-        safe
-      end
-
-      def safe_column_name(value, label)
-        safe = Common.file_name(value)
-        raise Error, "#{label} must be a safe Rails column name" unless safe.match?(/\A[a-z][a-z0-9_]*\z/)
 
         safe
       end

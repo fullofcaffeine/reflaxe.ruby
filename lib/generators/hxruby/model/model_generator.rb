@@ -9,7 +9,7 @@ if defined?(Rails::Generators::Base)
       include GeneratorSupport
 
       desc "Generate a typed RailsHx ActiveRecord model and optional migration snapshot"
-      argument :attributes, type: :array, default: [], banner: "field:type field:type"
+      argument :attributes, type: :array, default: [], banner: "field:type[!][:index|:uniq] field:type[!][:index|:uniq]"
       class_option :output, type: :string, default: ".", desc: "Output root"
       class_option :haxe_dir, type: :string, default: "src_haxe/models", desc: "Haxe model source directory"
       class_option :migration_dir, type: :string, default: "src_haxe/migrations", desc: "Haxe migration source directory"
@@ -42,7 +42,7 @@ if defined?(Rails::Generators::Base)
         args << "--skip-migration" if hxruby_flag?(:skip_migration)
         args << "--pretend" if hxruby_flag?(:pretend)
         args << "--force" if hxruby_flag?(:force)
-        HXRuby::Generators::Model.run(args)
+        hxruby_generate { HXRuby::Generators::Model.run(args) }
       end
     end
   end

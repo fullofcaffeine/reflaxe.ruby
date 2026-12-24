@@ -1,0 +1,2 @@
+compile fails
+test/fixtures/negative/rails_migrations/sqlite_existence/Main.hx : [RHX2062] @:railsMigration AddForeignKey on "todos": Rails before 8.2 ignores ifNotExists on SQLite. If the table already has the foreign key, it gets a second one, and Rails gives no error. Put Reversible([RemoveForeignKeyIfExists(...)], []) before this operation. An app that never runs its migrations on SQLite can define reflaxe_ruby_no_sqlite_migrations.

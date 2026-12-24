@@ -248,6 +248,43 @@ bundle exec rake hxruby:test
 Failure example: rerunning over a non-owned model file fails unless ownership is
 explicit, preventing a generator from rewriting a hand-written app model.
 
+### Field Types
+
+`hxruby:model`, `hxruby:scaffold`, and `hxruby:migration` read `name:type` in the
+same way:
+
+| Rails spelling | Haxe spelling | Field type | Column |
+| --- | --- | --- | --- |
+| `string`, `string{80}`, or no type | `String` | `String` | `string` |
+| `text` | | `String` | `text` |
+| `integer`, `integer{8}` | `Int` | `Int` | `integer` |
+| `bigint` | | `Int` | `bigint` |
+| `float` | `Float` | `Float` | `float` |
+| `decimal`, `decimal{10,2}` | | `Float` | `decimal` |
+| `boolean` | `Bool` | `Bool` | `boolean` |
+| `date` | `Date` | `ruby.Date` | `date` |
+| `datetime`, `time` | | `rails.active_support.TimeWithZone` | `datetime`, `time` |
+| `json`, `jsonb` | `Dynamic` | A typedef that you complete, for example `TodoMeta` | `json`, `jsonb` |
+| `references`, `belongs_to` | | `userId:Int` and `user:BelongsTo<User>` | `user_id` |
+
+- A Rails spelling accepts NULL, and `!` after the type gives `NOT NULL`:
+  `title:string!`.
+- A Haxe spelling is `NOT NULL`, because a `String` field always has a value.
+  `title:Null<String>` accepts NULL.
+- `:index` adds an index, and `:uniq` adds a unique one: `email:string!:uniq`.
+- `subject:references{polymorphic}` writes `subjectId`, `subjectType`, and the
+  polymorphic association. Its type is an interface that the generator also
+  writes. Let each model that can be the target implement it.
+- The model of a `references` field must exist before you compile. The generator
+  names the ones that it does not find.
+
+An unknown type, a name that the model cannot have, and a column that is there
+twice stop the generator before it writes a file:
+
+```text
+Field "title" has the unknown type "strng". Did you mean string? Accepted types: string, text, ...
+```
+
 ## Migration
 
 ```bash
@@ -355,6 +392,52 @@ key of the table, and `ExecuteSql` clears all keys. For a `Reference` without
 `foreignKeyToTable`, the check uses the plural that Rails derives (`user` to
 `users`).
 
+### Tables From Models
+
+`@:railsMigration({models: ["models.Todo"]})` creates the table from the model of
+today. Rails runs a migration only one time in each database, so a later change
+of the model needs a migration of its own.
+
+**A new column.** Add the field to the model, and write
+`AddColumn("todos", "status", StringColumn({}))` in a new migration. The compiler
+sees the `AddColumn` and leaves the column out of the create migration, which
+then has the text that it had when it ran. The same is true for `AddIndex`,
+`AddReference`, `AddTimestamps`, and `ChangeTable`. A comment in the create
+migration says which migration adds what:
+
+```ruby
+# AddStatusToTodos adds status later.
+create_table :todos do |t|
+```
+
+Earlier releases wrote the column in both migrations. A new database, for example
+in CI, then stopped with "duplicate column name".
+
+**A column that you remove or rename.** The model of today does not have it, so a
+new database never gets it, and the later migration fails there. The compiler
+warns:
+
+<!-- error: migration-model-column-missing -->
+```text
+[RHX2061] @:railsMigration RemoveColumnWithType of tags.label in migrations.UpdateTags fails in a new database. ...
+```
+
+Write `RemoveColumnIfExistsWithType`, or replace `models` with a `CreateTable`
+that lists the columns of that time. `hxruby:migration` and `hxruby:scaffold`
+write a `CreateTable`, so they do not have this problem.
+
+**A unique column.** `@:railsColumn({unique: true})` says that the values are
+unique. `index: true` makes the index that enforces it, so write both:
+`@:railsColumn({index: true, unique: true})`. `unique: true` alone makes no index,
+and the compiler warns with `RHX2060`. If the create migration has run, do not
+change the column: add a migration with
+`AddIndex("todos", "code", {unique: true})`. The index fails if the table has rows
+with equal values, so remove these first.
+
+`-D reflaxe_ruby_strict_migration_models` makes both warnings errors. The
+compiler reads Haxe migrations only. It leaves a column alone when an earlier
+`ExecuteSql` names it.
+
 ### Foreign Keys
 
 A migration with `models` writes the foreign key of each `@:belongsTo` from the
@@ -438,8 +521,24 @@ once. It also sees a migration that you wrote for an earlier release, and keeps
 the old text of the create migration for it. It cannot see a repair that you wrote
 in Ruby: remove the key with `if_exists: true` there before you add it.
 
-Do not use `ifNotExists` for this. The SQLite adapter of Rails ignores
-`if_not_exists` in `add_foreign_key` and adds a second key.
+Do not use `ifNotExists` for this. The SQLite adapter of Rails before 8.2 ignores
+`if_not_exists` for a foreign key and for a check constraint, and adds a second
+one without an error. The compiler warns about `AddForeignKey` and
+`AddCheckConstraint` with `ifNotExists`, and about `AddReferenceIfNotExists` with
+a foreign key (`RHX2062`). Remove the constraint first, which is the same on each
+database:
+
+<!-- source: test/fixtures/negative/rails_migrations/sqlite_existence/Main.hx -->
+```haxe
+Reversible([
+	RemoveForeignKeyIfExists("posts", "users"),
+	RemoveCheckConstraintIfExists("posts", "posts_title")
+], []),
+```
+
+`-D reflaxe_ruby_strict_sqlite_existence` makes the report an error, and
+`-D reflaxe_ruby_no_sqlite_migrations` turns it off.
+
 An old migration that created an `integer` key column keeps that type.
 
 To give a foreign key a name, replace it. Rails can roll this back, and

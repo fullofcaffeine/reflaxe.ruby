@@ -91,7 +91,10 @@ assertIncludes("src_haxe/migrations/CreateTodos.hx", [
   "@:railsMigration({",
   'timestamp: "20260101000000"',
   'className: "CreateTodos"',
-  'models: ["models.Todo"]',
+  // Explicit columns: with `models: ["models.Todo"]` the table would follow
+  // each later change of the model.
+  'knownModels: ["models.Todo"]',
+  'Column("title", StringColumn({nullable: false})),',
   "class CreateTodos extends Migration",
 ]);
 assertIncludes("src_haxe/controllers/TodosController.hx", [
@@ -137,6 +140,31 @@ assertIncludes("build.hxml", [
 if (!compileWithFirstAvailableReflaxe(join(outputDir, "ruby"))) {
   console.error("Unable to compile scaffolded Haxe project through Reflaxe.");
   process.exit(1);
+}
+
+// The Rails spellings of the types, with every type that a form can send.
+for (const flags of [[], ["--hotwire"]]) {
+  const typesDir = join(root, "test", ".generated", "scaffold_cli_types");
+  rmSync(typesDir, { force: true, recursive: true });
+  run("ruby", [
+    "-I",
+    join(root, "lib"),
+    join(root, "scripts", "rails", "scaffold.rb"),
+    "--model",
+    "Event",
+    "--fields",
+    "name:string!,body:text,count:integer,total:bigint,ratio:float,price:decimal{10,2},open:boolean,heldOn:date,startsAt:datetime,opensAt:time,settings:json,subject:references{polymorphic}",
+    "--validate",
+    "name",
+    "--controller",
+    ...flags,
+    "--output",
+    typesDir,
+  ]);
+  if (!compileWithFirstAvailableReflaxe(join(typesDir, "ruby"), { projectDir: typesDir })) {
+    console.error(`Unable to compile a scaffold with every field type ${flags.join(" ")}.`);
+    process.exit(1);
+  }
 }
 
 const hotwireScaffoldDir = join(root, "test", ".generated", "scaffold_cli_hotwire");
