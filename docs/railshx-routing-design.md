@@ -394,7 +394,8 @@ Implemented:
 - `resources(Model, Controller, {param: paramName("slug")})`
 - `resources(resourceName("legacy_posts"), Controller, {only: [...]})`
 - `resources(..., ..., ..., { collection({ ... }); member({ ... }); })`
-- `resource(Model, Controller, {only: [...]})`
+- `resource(Model, Controller, {only: [...]})`. An irregular plural gives warning
+  `RHX2052`, because the name is the table without its last `s`
 - `resource(resourceName("legacy_profile"), Controller, {only: [...]})`
 - `namespace("admin", { ... })`
 - `scope("/api", {moduleName: "api", asName: routeName("api")}, { ... })`

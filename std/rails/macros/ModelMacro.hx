@@ -48,6 +48,7 @@ class ModelMacro {
 				RailsOwnedModelClassMacros.check(cls);
 			}
 			validateModelMetadata(fields);
+			ModelDeclarationChecks.check(cls, fields);
 		});
 		addModelFieldRefs(fields, selfType, cls.pack, cls.name, pos);
 		addModelAssociationRefs(fields, selfType, pos);

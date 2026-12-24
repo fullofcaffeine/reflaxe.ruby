@@ -141,6 +141,13 @@ module HXRuby
           raise Error, "Rails adds the column #{field.column.inspect} to the new table. Remove the field #{field.name}." if field
         end
 
+        # The typed fields of the two columns that `t.timestamps` makes.
+        def timestamp_lines
+          %w[createdAt updatedAt].flat_map do |name|
+            ["\t@:railsColumn({nullable: false, dbType: \"datetime\"})", "\tpublic var #{name}:rails.active_support.TimeWithZone;", ""]
+          end[0...-1]
+        end
+
         # The Haxe type of a `name:Type` local of a view. A local has any Haxe
         # type, so only the Rails spellings have a mapping here.
         def local_type(name, type)
@@ -155,12 +162,18 @@ module HXRuby
 
         # A model does not compile when the class of a reference is missing. The
         # generators cannot know its fields, so they say what to create.
-        def missing_target_notices(fields, models_dir, package, own_model:)
+        # `directories` are the places where Haxe looks for the class, first the
+        # package of the model and then its parents.
+        def missing_target_notices(fields, root, directories, package, own_model:)
           fields.select { |field| field.reference? && !field.polymorphic? && field.target != own_model }.filter_map do |field|
-            next if File.exist?(File.join(models_dir, "#{field.target}.hx"))
+            next if target_source(field, root, directories)
 
             "#{package}.#{field.target} does not exist yet, and #{own_model} needs it for #{field.name}. Create it before you compile: bin/rails generate hxruby:model #{field.target} ..."
           end
+        end
+
+        def target_source(field, root, directories)
+          directories.map { |directory| File.join(root, directory, "#{field.target}.hx") }.find { |path| File.file?(path) }
         end
 
         def unknown_type!(name, type)
@@ -294,12 +307,14 @@ module HXRuby
         "#{TYPES.fetch(type).column}({#{options.join(", ")}})"
       end
 
-      # The `ReferenceOptions` of a reference.
-      def migration_reference
+      # The `ReferenceOptions` of a reference. `target_table` is the table of the
+      # target when Rails derives another one from the name of the reference.
+      def migration_reference(target_table = nil)
         options = []
         options << "nullable: false" unless nullable?
         # A polymorphic reference has no single target table, so it has no foreign key.
         options << (polymorphic? ? "polymorphic: true" : "foreignKey: true")
+        options << "foreignKeyToTable: #{Common.haxe_string(target_table)}" if target_table && !polymorphic?
         # `t.references` makes an ordinary index without this option.
         options << "indexUnique: true" if unique?
         "{#{options.join(", ")}}"

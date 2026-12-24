@@ -4,6 +4,7 @@ require "optparse"
 require_relative "common"
 require_relative "adopt"
 require_relative "field"
+require_relative "model_names"
 
 module HXRuby
   module Generators
@@ -30,6 +31,8 @@ module HXRuby
           force: false,
           timestamps: true,
           owner: "hxruby:migration",
+          table: nil,
+          target_dirs: ["src_haxe/models"],
         }
         parser = OptionParser.new do |opts|
           opts.banner = "Usage: hxruby:migration NAME [field:type[!][:index|:uniq] ...] [options]"
@@ -66,10 +69,12 @@ module HXRuby
         @schema_path = nil
         @pretend = options.fetch(:pretend)
         @force = options.fetch(:force)
-        # `hxruby:model` and `hxruby:scaffold` compose this generator. The two
+        # `hxruby:model` and `hxruby:scaffold` compose this generator. These
         # options are not command-line flags.
         @timestamps = options.fetch(:timestamps)
         @owner = options.fetch(:owner)
+        @table = options.fetch(:table)
+        @target_dirs = options.fetch(:target_dirs)
         validate_static_options!
       end
 
@@ -143,7 +148,7 @@ module HXRuby
       end
 
       def create_table_plan(raw_table)
-        table = safe_table_name(Common.file_name(raw_table), "table")
+        table = table_name(raw_table)
         raise Error, "Create migrations require at least one attribute" if @attributes.empty? && @owner == "hxruby:migration"
         Field.reject_generated_columns!(@attributes, timestamps: @timestamps)
         validate_schema_create!(table) if @from_schema
@@ -163,7 +168,7 @@ module HXRuby
       end
 
       def alter_table_plan(mode, raw_table, default_attributes: nil)
-        table = safe_table_name(Common.file_name(raw_table), "table")
+        table = table_name(raw_table)
         attrs = default_attributes ? Field.parse_all(default_attributes) : @attributes
         raise Error, "#{mode.capitalize} migrations require at least one attribute" if attrs.empty?
         validate_schema_alter!(mode, table, attrs) if @from_schema
@@ -207,12 +212,12 @@ module HXRuby
       end
 
       def reference_arguments(table, field)
-        "#{Common.haxe_string(table)}, #{Common.haxe_string(field.column)}, #{field.migration_reference}"
+        "#{Common.haxe_string(table)}, #{Common.haxe_string(field.column)}, #{field.migration_reference(target_table(field))}"
       end
 
       def create_table_items(field)
         name = Common.haxe_string(field.column)
-        return ["\t\t\t\tReference(#{name}, #{field.migration_reference}),"] if field.reference?
+        return ["\t\t\t\tReference(#{name}, #{field.migration_reference(target_table(field))}),"] if field.reference?
 
         lines = ["\t\t\t\tColumn(#{name}, #{field.migration_column}),"]
         lines << "\t\t\t\tIndex([#{name}], #{field.migration_index})," if field.index?
@@ -350,6 +355,34 @@ module HXRuby
             raise Error, "Migration class #{@name} is already used by #{Common.relative_path(@output_dir, path)}"
           end
         end
+      end
+
+      # Rails writes the plural, so `CreateCategory` and `AddTitleToCategory` name
+      # `categories`. A table that the app has already keeps its name.
+      def table_name(raw_table)
+        return @table if @table
+
+        name = safe_table_name(raw_table, "table")
+        plural = Inflections.pluralize(name)
+        name == plural || app_table?(name) ? name : plural
+      end
+
+      def app_table?(name)
+        return true if @external_tables.include?(name)
+
+        schema = File.join(@output_dir, "db", "schema.rb")
+        return true if File.file?(schema) && File.read(schema).match?(/^\s*create_table "#{name}"/)
+
+        sources = Dir.glob(File.join(@output_dir, "{#{[@haxe_dir, *@target_dirs].uniq.join(",")}}", "**", "*.hx"))
+        sources.any? { |path| File.read(path).match?(/(?:@:railsModel|\bCreateTable)\(\s*"#{name}"/) }
+      end
+
+      # The table of the model that a reference points at, when it is not the one
+      # that Rails derives from the name of the reference.
+      def target_table(field)
+        source = Field.target_source(field, @output_dir, @target_dirs)
+        table = source && ModelNames.table_of(source)
+        table unless table == Inflections.pluralize(field.column)
       end
 
       def safe_table_name(value, label)

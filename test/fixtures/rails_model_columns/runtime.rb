@@ -1,0 +1,78 @@
+# Sends requests to the permit lists of the generated controller, and saves the
+# result with real ActiveRecord on in-memory SQLite.
+output_root = File.expand_path(ARGV.fetch(0))
+
+require "active_record"
+require "action_controller"
+require "sqlite3"
+
+ActiveRecord::Base.establish_connection(adapter: "sqlite3", database: ":memory:")
+ActiveRecord::Migration.verbose = false
+
+class ApplicationRecord < ActiveRecord::Base
+  self.abstract_class = true
+end
+
+class ApplicationController < ActionController::Base
+end
+
+require Dir[File.join(output_root, "db/migrate/*_create_boards.rb")].fetch(0)
+CreateBoards.new.migrate(:up)
+Dir[File.join(output_root, "app/models/*.rb")].sort.each { |file| require file }
+require File.join(output_root, "app/controllers/boards_controller")
+
+def check(label, actual, expected)
+  raise "#{label}: got #{actual.inspect}, expected #{expected.inspect}" unless actual == expected
+
+  puts "ok #{label}"
+end
+
+def attributes(action, board)
+  controller = BoardsController.new
+  controller.params = ActionController::Parameters.new("board" => board)
+  controller.public_send(action)
+end
+
+# Keys that no permit list names.
+HOSTILE = {
+  "id" => 99, "secrets" => { "admin" => true }, "created_at" => "2000-01-01", "board_id" => 1,
+  "prefs_other" => { "a" => 1 }, "PREFS" => { "a" => 1 }, "prefs(1i)" => "2",
+  "admin" => { "prefs" => { "a" => 1 } }, "permitted" => true
+}.freeze
+PREFS = { "theme" => "dark", "list" => [1, [2, 3]], "rows" => [{ "a" => { "b" => nil } }] }.freeze
+STEPS = [{ "name" => "one", "more" => [{ "x" => 1 }] }, { "name" => "two" }].freeze
+
+given = attributes(:short, HOSTILE.merge("title" => "T", "prefs" => PREFS, "steps" => STEPS, "card_ids" => []))
+check("a JSON object and an array of objects arrive, and no other key", given.to_h, { "title" => "T", "card_ids" => [], "prefs" => PREFS, "steps" => STEPS })
+check("the result is permitted", given.permitted?, true)
+
+board = Board.create!(given).reload
+check("Rails saves the whole JSON", [board.title, board.prefs, board.steps], ["T", PREFS, STEPS])
+check("a hostile key changes nothing", [board.id, board.secrets, board.created_at.year == 2000], [1, nil, false])
+
+check("a missing JSON key stays missing", attributes(:short, "title" => "T").to_h, { "title" => "T" })
+check("plain values and null still arrive", attributes(:short, "prefs" => "text", "steps" => nil).to_h, { "prefs" => "text", "steps" => nil })
+check("an object cannot replace a text column", attributes(:short, "title" => { "a" => 1 }, "prefs" => {}).to_h, { "prefs" => {} })
+check("an array that is not JSON takes plain values only",
+  [attributes(:short, "card_ids" => [1, 2]).to_h, attributes(:short, "card_ids" => [{ "id" => 1 }]).to_h, attributes(:short, "card_ids" => { "a" => 1 }).to_h],
+  [{ "card_ids" => [1, 2] }, {}, {}])
+
+nested = HOSTILE.merge("title" => "T", "prefs" => PREFS, "steps" => STEPS,
+  "cards_attributes" => [{ "id" => 1, "data" => { "a" => [1, { "b" => 2 }] }, "board_id" => 7, "day" => "2026-01-01" }])
+check("field refs take the JSON columns of each model", attributes(:field_refs, nested).to_h,
+  { "title" => "T", "cards_attributes" => [{ "id" => 1, "data" => { "a" => [1, { "b" => 2 }] } }], "prefs" => PREFS })
+
+check("chosen keys stay the only keys", attributes(:chosen_keys, "prefs" => PREFS).to_h, { "prefs" => { "theme" => "dark" } })
+check("chosen keys have the name of the column in each spelling",
+  attributes(:chosen_keys_in_ruby_spelling, "view_state" => PREFS).to_h, { "view_state" => { "theme" => "dark" } })
+check("a list without JSON is the plain Rails call", attributes(:plain, HOSTILE.merge("title" => "T", "prefs" => PREFS)).to_h, { "title" => "T" })
+
+# An app can make each unpermitted key an error. The JSON column is not one.
+ActionController::Parameters.action_on_unpermitted_parameters = :raise
+check("the JSON column is not an unpermitted key", attributes(:short, "prefs" => PREFS).to_h, { "prefs" => PREFS })
+begin
+  attributes(:short, "prefs" => PREFS, "secrets" => PREFS)
+  raise "an unpermitted key raised nothing"
+rescue ActionController::UnpermittedParameters => error
+  check("an unpermitted key still raises", error.params, ["secrets"])
+end

@@ -486,6 +486,8 @@ class Timestamps extends Migration {
 	static final operations:Array<MigrationOperation> = [
 		AddTimestamps("accounts", {nullable: true}),
 		AddTimestampsIfNotExists("widgets", {nullable: true, precision: 3}),
+		// Both columns exist now, so this does nothing on each database.
+		AddTimestampsIfNotExists("widgets", {}),
 		RemoveTimestamps("accounts", {nullable: true})
 	];
 }

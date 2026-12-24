@@ -1055,6 +1055,14 @@
       "reason": "Typed description token for RailsHx test declarations so test labels stay explicit and compiler validated before lowering to the selected Rails test adapter."
     },
     {
+      "id": "std.rails.model_declaration_checks",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/ModelDeclarationChecks.hx",
+      "surface": "rails.macros.ModelDeclarationChecks",
+      "reason": "Warnings for a model without a table name and for a column of the Haxe type Date."
+    },
+    {
       "id": "std.rails.model_macro",
       "owner": "std",
       "status": "implemented",
@@ -1789,6 +1797,14 @@
       "path": "std/rails/active_storage/DirectUploadHeaders.hx",
       "surface": "rails.active_storage.DirectUploadHeaders",
       "reason": "The text headers that a browser sends with a direct upload; the exact result of Blob.serviceHeadersForDirectUpload with -D reflaxe_ruby_strict_types."
+    },
+    {
+      "id": "std.rails.active_storage_blob_metadata",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_storage/BlobMetadata.hx",
+      "surface": "rails.active_storage.BlobMetadata",
+      "reason": "What the ActiveStorage analyzers found in a file; the exact result of Blob.metadata with -D reflaxe_ruby_strict_types."
     },
     {
       "id": "std.rails.active_storage_filename",

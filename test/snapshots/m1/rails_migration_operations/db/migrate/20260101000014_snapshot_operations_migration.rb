@@ -99,7 +99,10 @@ class SnapshotOperationsMigration < ActiveRecord::Migration[8.1]
     end
     reversible do |dir|
       dir.up do
-        add_timestamps :audit_events, null: false, precision: 6, if_not_exists: true
+        # Rails on SQLite does not read if_not_exists for a NOT NULL column.
+        add_column :audit_events, :created_at, :datetime, null: false, precision: 6, if_not_exists: true if reverting? || !column_exists?(:audit_events, :created_at)
+        # Rails on SQLite does not read if_not_exists for a NOT NULL column.
+        add_column :audit_events, :updated_at, :datetime, null: false, precision: 6, if_not_exists: true if reverting? || !column_exists?(:audit_events, :updated_at)
       end
       dir.down do
         remove_timestamps :audit_events, null: false, precision: 6

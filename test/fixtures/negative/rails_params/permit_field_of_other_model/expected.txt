@@ -1,2 +1,2 @@
 compile fails
-Main.hx:10: characters 64-91 : ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.
+Main.hx:10: characters 79-90 : ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.

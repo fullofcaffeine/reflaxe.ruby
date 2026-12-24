@@ -308,6 +308,28 @@
         "\"parent\""
       ],
       "message": "which is the association itself. Rails raises InverseOfAssociationRecursiveError when it is used."
+    },
+    {
+      "name": "has_one through a has_many",
+      "file": "models/Author.hx",
+      "replace": "\t@:hasMany({through: \"posts\"})\n",
+      "with": "\t@:hasOne({through: \"posts\", source: \"comments\"})\n\tpublic var comment:rails.ActiveRecord.HasOne<Comment>;\n\n\t@:hasMany({through: \"posts\"})\n",
+      "at": [
+        "models/Author.hx",
+        "\"posts\""
+      ],
+      "message": "@:hasOne option through on Author.comment names \"posts\", which is a @:hasMany. Rails cannot choose one of its records and raises HasOneThroughCantAssociateThroughCollection. Use @:hasMany here, or go through a @:hasOne or a @:belongsTo."
+    },
+    {
+      "name": "through an association that is declared later",
+      "file": "models/Author.hx",
+      "replace": "\t@:hasMany({\n\t\tprimaryKey",
+      "with": "\t@:hasMany({through: \"posts\", source: \"comments\"})\n\tpublic var notes:HasMany<Comment>;\n\n\t@:hasMany({\n\t\tprimaryKey",
+      "at": [
+        "models/Author.hx",
+        "\"posts\""
+      ],
+      "message": "which Author declares later. Rails raises HasManyThroughOrderError when the association is used. Move the field posts above notes."
     }
   ],
   "warnings": [

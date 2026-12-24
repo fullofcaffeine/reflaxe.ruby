@@ -1657,6 +1657,76 @@
       ]
     },
     {
+      "id": "model-without-table-name",
+      "title": "A model names no table, and Rails has another plural.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2050",
+      "warning": true,
+      "files": {
+        "models/Category.hx": [
+          "package models;",
+          "",
+          "@:railsModel",
+          "class Category extends rails.active_record.Base<Category> {",
+          "\t@:railsColumn",
+          "\tpublic var name:String;",
+          "}"
+        ],
+        "models/CategoryMain.hx": [
+          "package models;",
+          "",
+          "class CategoryMain {",
+          "\tstatic function main():Void {",
+          "\t\tCategory.where({name: \"books\"});",
+          "\t}",
+          "}"
+        ]
+      },
+      "main": "models.CategoryMain",
+      "fix": "write the name of the table: `@:railsModel(\"categories\")`, or `@:railsModel(\"categorys\")` when the database already has that table."
+    },
+    {
+      "id": "date-column-of-haxe",
+      "title": "A column has the Haxe type `Date`.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2051",
+      "warning": true,
+      "edits": [
+        {
+          "file": "models/User.hx",
+          "replace": "\tpublic var email:String;",
+          "with": "\tpublic var email:String;\n\n\t@:railsColumn\n\tpublic var birthday:Null<Date>;"
+        }
+      ],
+      "fix": "write `Null<ruby.Date>` for a date, or `Null<rails.active_support.TimeWithZone>` for a date with a time."
+    },
+    {
+      "id": "resource-of-irregular-plural",
+      "title": "A singular `resource` names a model with an irregular plural.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2052",
+      "warning": true,
+      "files": {
+        "models/Person.hx": [
+          "package models;",
+          "",
+          "@:railsModel(\"people\")",
+          "class Person extends rails.active_record.Base<Person> {",
+          "\t@:railsColumn",
+          "\tpublic var name:String;",
+          "}"
+        ]
+      },
+      "edits": [
+        {
+          "file": "routes/AppRoutes.hx",
+          "replace": "\t\troot(to(HomeController, index));",
+          "with": "\t\troot(to(HomeController, index));\n\t\tresource(models.Person, HomeController, {only: []});"
+        }
+      ],
+      "fix": "write `resourceName(\"person\")` in place of the model, or `resourceName(\"people\")` to keep the URL."
+    },
+    {
       "id": "model-without-columns",
       "title": "A model declares no column.",
       "base": "test/docs_diagnostics/app",

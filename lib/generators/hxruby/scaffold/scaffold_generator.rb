@@ -18,11 +18,12 @@ if defined?(Rails::Generators::Base)
       class_option :hotwire, type: :boolean, default: false, desc: "Generate a typed Rails/Turbo realtime resource contract"
       class_option :timestamp, type: :string, desc: "Rails migration timestamp"
       class_option :output, type: :string, default: ".", desc: "Output root"
+      class_option :force_plural, type: :boolean, default: false, desc: "Keep a model name that is a plural"
       class_option :force, type: :boolean, default: false, desc: "Overwrite non-owned files and take RailsHx ownership"
 
       def generate_scaffold
         args = [
-          "--model", class_name,
+          "--model", hxruby_model_name,
           *attributes,
           "--output", File.expand_path(hxruby_option(:output, "."), hxruby_destination_root),
         ]

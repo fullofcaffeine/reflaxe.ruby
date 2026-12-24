@@ -20,7 +20,11 @@ extern class Blob {
 	@:native("byte_size")
 	public function byteSize():Int;
 
-	public function metadata():Dynamic;
+	/**
+		What the analyzers found in the file. Give the variable the type
+		`BlobMetadata` to read it.
+	**/
+	public function metadata():MetadataResult;
 
 	@:native("service_url_for_direct_upload")
 	public function serviceUrlForDirectUpload():String;
@@ -34,8 +38,10 @@ extern class Blob {
 }
 
 /**
-	1.x gave the headers the type `Dynamic`, so code that keeps them in another type
-	compiles. That stays the default. With `-D reflaxe_ruby_strict_types` they have
-	the exact type.
+	1.x gave the headers and the metadata the type `Dynamic`, so code that keeps them
+	in another type compiles. That stays the default. With
+	`-D reflaxe_ruby_strict_types` they have the exact type.
 **/
 private typedef HeadersResult = #if reflaxe_ruby_strict_types DirectUploadHeaders #else Dynamic #end;
+
+private typedef MetadataResult = #if reflaxe_ruby_strict_types BlobMetadata #else Dynamic #end;

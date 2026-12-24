@@ -255,7 +255,7 @@ const schemaUnknownTable = run("ruby", [
   "--output",
   outputDir,
 ], { allowFailure: true });
-if (schemaUnknownTable.status === 0 || !schemaUnknownTable.stderr.includes('--from-schema db/schema.rb does not contain table "todoss"')) {
+if (schemaUnknownTable.status === 0 || !schemaUnknownTable.stderr.includes('--from-schema db/schema.rb does not contain table "todosses"')) {
   process.stdout.write(schemaUnknownTable.stdout);
   process.stderr.write(schemaUnknownTable.stderr);
   console.error("Migration generator did not reject --from-schema unknown table.");

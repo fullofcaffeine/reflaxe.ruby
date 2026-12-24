@@ -8,5 +8,9 @@ package rails.action_controller;
 **/
 extern class PermitSpec {
 	public static function field(name:String):PermitSpec;
+
+	/** `{name: {}}`: an object with any keys. The macros write it for a JSON column in nested params. **/
+	public static function object(name:String):PermitSpec;
+
 	public static function nested(name:String, children:Array<PermitSpec>):PermitSpec;
 }

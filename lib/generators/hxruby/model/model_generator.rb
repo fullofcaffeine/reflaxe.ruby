@@ -21,11 +21,12 @@ if defined?(Rails::Generators::Base)
       class_option :validate, type: :array, default: [], desc: "Validation rules such as title,presence or email,uniqueness"
       class_option :skip_migration, type: :boolean, default: false, desc: "Generate only the typed Haxe model"
       class_option :pretend, type: :boolean, default: false, desc: "Print generated Haxe source instead of writing it"
+      class_option :force_plural, type: :boolean, default: false, desc: "Keep a model name that is a plural"
       class_option :force, type: :boolean, default: false, desc: "Overwrite non-owned files and take RailsHx ownership"
 
       def generate_model
         args = [
-          class_name,
+          hxruby_model_name(hxruby_option(:haxe_dir, "src_haxe/models")),
           *attributes,
           "--output", File.expand_path(hxruby_option(:output, "."), hxruby_destination_root),
           "--haxe-dir", hxruby_option(:haxe_dir, "src_haxe/models"),

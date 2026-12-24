@@ -80,6 +80,11 @@ class ReviewTodos extends Migration {
 class CreateAudits extends Migration {}
 
 class Main {
+	/** Uses the type of `Audit.seenAt`, so Haxe gives it its Ruby name before the migration is written. **/
+	static function year(time:rails.active_support.TimeWithZone):Int {
+		return time.year();
+	}
+
 	static function main() {
 		Sys.println(new legacy.Code("1").shown());
 	}

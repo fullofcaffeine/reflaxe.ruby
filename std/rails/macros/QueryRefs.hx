@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.rails.RailsModelTables;
 
 /** A generated column ref such as `Todo.f.title`. `valueType` of a nullable column is `Null<T>`. **/
 typedef QueryColumn = {
@@ -220,7 +221,7 @@ class QueryRefs {
 
 	/** The table of a model. Null for a Rails-owned model that does not name it: Rails then derives the name. **/
 	public static function tableName(model:ClassType):Null<String> {
-		return metaString(model.meta, ":railsModel") ?? (model.isExtern ? null : RubyNaming.fileName(model.name) + "s");
+		return model.isExtern ? RailsModelTables.explicitName(model) : RailsModelTables.tableName(model);
 	}
 
 	/**
