@@ -2298,6 +2298,20 @@
       ]
     },
     {
+      "id": "test-includes-type",
+      "title": "A test looks for a value that the collection cannot have.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2053",
+      "edits": [
+        {
+          "file": "test_haxe/controllers/TodosHaxeRequestTest.hx",
+          "replace": "\t\t\tget(Routes.completedTodosPath());\n",
+          "with": "\t\t\tincludes(Todo.all().pluck(Todo.f.title), 1);\n"
+        }
+      ],
+      "fix": "give a value of the type of the elements, such as `includes(Todo.all().pluck(Todo.f.title), \"Ship\")`."
+    },
+    {
       "id": "session-value-type",
       "title": "A session value has another type than its key.",
       "base": "test/docs_diagnostics/app",

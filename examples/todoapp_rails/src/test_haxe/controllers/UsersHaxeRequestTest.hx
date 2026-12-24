@@ -112,8 +112,7 @@ class UsersHaxeRequestTest extends RequestTestCase {
 			equal("Renamed Member", updated.name);
 			equal("users-update-renamed@example.test", updated.email);
 			equal(Role.Maintainer, updated.role);
-			followRedirect();
-			includes(responseBody(), "User updated");
+			equal("User updated", flash.notice());
 		});
 
 		test("an invalid update shows the errors in the card of that user", () -> {
@@ -137,12 +136,10 @@ class UsersHaxeRequestTest extends RequestTestCase {
 
 			assertDifference(() -> User.count(), -1, () -> delete(Routes.userPath(member.id)));
 			assertRedirectedTo(Routes.usersPath());
-			followRedirect();
-			includes(responseBody(), "User removed");
+			equal("User removed", flash.notice());
 
 			assertNoDifference(() -> User.count(), () -> delete(Routes.userPath(admin.id)));
-			followRedirect();
-			includes(responseBody(), "Admins cannot delete their own active session");
+			equal("Admins cannot delete their own active session", flash.alert());
 		});
 
 		test("a member cannot manage users", () -> {
@@ -151,6 +148,7 @@ class UsersHaxeRequestTest extends RequestTestCase {
 
 			get(Routes.usersPath());
 			assertRedirectedTo(Routes.todosPath());
+			equal("Admin access is required for user management", flash.alert());
 			patch(Routes.userPath(member.id), {params: params(User, {role: Admin})});
 			assertRedirectedTo(Routes.todosPath());
 			equal(Role.Member, User.find(member.id).role);

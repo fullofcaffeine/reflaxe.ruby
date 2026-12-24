@@ -386,6 +386,12 @@
       "summary": "resource(Model) gets a route name that is not the singular of Rails, such as people for Person. A warning; -D reflaxe_ruby_strict_resource_names makes it an error."
     },
     {
+      "code": "RHX2053",
+      "name": "test-member-type",
+      "origin": "compiler",
+      "summary": "The value of includes or notIncludes has a type that no element of the collection has. -D reflaxe_ruby_strict_test_values makes the warning an error."
+    },
+    {
       "code": "RHX2060",
       "name": "migration-unique-without-index",
       "origin": "compiler",

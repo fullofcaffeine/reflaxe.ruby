@@ -112,6 +112,13 @@ const cases = {
     write("complete the attributes of new params", requests, newRequest, "post(Routes.todosPath(), {params: params(Todo, {|})});", ["title", "isCompleted"]),
     write("complete the next attribute of new params", requests, newRequest, "post(Routes.todosPath(), {params: params(Todo, {title: tooLong, |})});", ["isCompleted"]),
     write("complete the value of a param", requests, newRequest, "post(Routes.todosPath(), {params: params(Todo, {title: user.|})});", ["name", "email"]),
+    write("complete the attributes of an association", requests, newRequest, "post(Routes.todosPath(), {params: params(User, {todosAttributes: [{|}]})});", ["title", "isCompleted"]),
+    write("complete the next attribute of an association", requests, newRequest, "post(Routes.todosPath(), {params: params(User, {todosAttributes: [{title: tooLong, |}]})});", ["isCompleted"]),
+    write("complete the value of an attribute of an association", requests, newRequest, "post(Routes.todosPath(), {params: params(User, {todosAttributes: [{title: user.|}]})});", ["name", "email"]),
+    write("complete a member of a collection", requests, newRequest, "includes([user], |);", ["user"]),
+    write("complete a field of a member", requests, newRequest, "includes([\"Ada\"], user.|);", ["name", "email"]),
+    write("complete the messages of the flash", requests, newRequest, "flash.|\n", ["notice", "alert"]),
+    write("complete the time to travel to", requests, newRequest, "rails.test.TimeTravel.travelTo(rails.active_support.Durations.days(2).|);", ["fromNow", "ago"]),
     write("complete the model of a fixture", requests, newRequest, "rails.test.Fixtures.fixture(|);", ["Todo", "user"]),
     write("complete a field of a fixture", requests, newRequest, "rails.test.Fixtures.fixture(Todo, \"ship\").|\n", ["title", "save"]),
     // The views and callbacks of a mailer.

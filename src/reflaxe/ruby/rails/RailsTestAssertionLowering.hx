@@ -4,6 +4,7 @@ package reflaxe.ruby.rails;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type.TypedExpr;
+import reflaxe.ruby.ast.RubyAST.RubyBlock;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
@@ -13,6 +14,7 @@ typedef RailsTestAssertionRenderers = {
 	final printInlineExpr:TypedExpr->String;
 	final renderRubyProc:TypedExpr->String;
 	final renderRubyBlock:TypedExpr->String;
+	final compileBlock:TypedExpr->RubyBlock;
 	final railsStatusArg:TypedExpr->Null<String>;
 	final keywordArgs:TypedExpr->Array<String>;
 }
@@ -40,7 +42,10 @@ class RailsTestAssertionLowering {
 		if (owner == "rails.test.Fixtures") {
 			return compileFixture(name, params);
 		}
-		if (owner != "rails.test.Assert") {
+		if (owner == "rails.test.TimeTravel") {
+			return RailsTestTimeLowering.compile(name, params, renderers.compileExpr, renderers.compileBlock);
+		}
+		if (owner != "rails.test.Assert" && owner != "rails.test.MembershipAssert") {
 			return null;
 		}
 		return switch (adapter) {
@@ -86,17 +91,16 @@ class RailsTestAssertionLowering {
 	}
 
 	static function compileActiveJob(name:String, params:Array<TypedExpr>, adapter:RailsTestAdapter, renderers:RailsTestAssertionRenderers):Null<RubyExpr> {
-		if (adapter != RailsMinitest) {
-			Context.error("rails.test.ActiveJobAssert."
-				+ name
-				+ " currently supports only the rails.minitest adapter; RailsHx has no verified RSpec ActiveJob contract yet.",
-				params[0].pos);
-			return RubyNil;
-		}
 		return switch (name) {
 			case "assertEnqueuedJobs" if (params.length == 3):
-				RubyRawExpr("assert_enqueued_jobs(" + renderers.printInlineExpr(params[0]) + ", only: " + renderers.printInlineExpr(params[1]) + ") "
-					+ renderers.renderRubyBlock(params[2]));
+				var job = renderers.printInlineExpr(params[1]);
+				switch (adapter) {
+					case RailsMinitest:
+						RubyRawExpr("assert_enqueued_jobs(" + renderers.printInlineExpr(params[0]) + ", only: " + job + ") "
+							+ renderers.renderRubyBlock(params[2]));
+					case RailsRspec: expectCount("have_enqueued_job(" + job + ")", params[0], params[2], renderers);
+				}
+			// `rspec-rails` has no matcher for it. The method of Rails takes a block in both adapters.
 			case "performEnqueuedJobs" if (params.length == 1):
 				RubyRawExpr("perform_enqueued_jobs " + renderers.renderRubyBlock(params[0]));
 			case _:
@@ -104,20 +108,29 @@ class RailsTestAssertionLowering {
 		}
 	}
 
+	/**
+		`assertEmails` is the method of Rails in both adapters. It also sends the
+		mails of `deliver_later`, but runs no other job, and `rspec-rails` has no
+		matcher with that meaning.
+	**/
 	static function compileActionMailer(name:String, params:Array<TypedExpr>, adapter:RailsTestAdapter, renderers:RailsTestAssertionRenderers):Null<RubyExpr> {
-		var rubyName = switch (name) {
-			case "assertEmails": "assert_emails";
-			case "assertEnqueuedEmails": "assert_enqueued_emails";
-			case _: return null;
+		return switch (name) {
+			case "assertEnqueuedEmails" if (adapter == RailsRspec): expectCount("have_enqueued_mail", params[0], params[1], renderers);
+			case "assertEnqueuedEmails" | "assertEmails":
+				var rubyName = name == "assertEmails" ? "assert_emails" : "assert_enqueued_emails";
+				RubyRawExpr(rubyName + "(" + renderers.printInlineExpr(params[0]) + ") " + renderers.renderRubyBlock(params[1]));
+			case _: null;
 		}
-		if (adapter != RailsMinitest) {
-			Context.error("rails.test.ActionMailerAssert."
-				+ name
-				+ " currently supports only the rails.minitest adapter; RailsHx has no verified RSpec ActionMailer contract yet.",
-				params[0].pos);
-			return RubyNil;
+	}
+
+	/** `expect { ... }.to matcher.exactly(2).times`, and `.not_to matcher` or `.once` when the count is the literal 0 or 1. **/
+	static function expectCount(matcher:String, count:TypedExpr, body:TypedExpr, renderers:RailsTestAssertionRenderers):RubyExpr {
+		var expectation = switch (unwrapTypedExpr(count).expr) {
+			case TConst(TInt(0)): ".not_to " + matcher;
+			case TConst(TInt(1)): ".to " + matcher + ".once";
+			case _: ".to " + matcher + ".exactly(" + renderers.printInlineExpr(count) + ").times";
 		}
-		return RubyRawExpr(rubyName + "(" + renderers.printInlineExpr(params[0]) + ") " + renderers.renderRubyBlock(params[1]));
+		return RubyRawExpr("expect " + renderers.renderRubyBlock(body) + expectation);
 	}
 
 	/** `todos(:one)`: Rails defines a method for each fixture file. The macro `Fixtures.fixture` has checked both names. **/

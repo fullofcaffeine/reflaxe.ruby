@@ -12,10 +12,9 @@
 // `npm run test:todoapp-playwright`.
 
 const { cpSync, existsSync, rmSync, writeFileSync } = require("node:fs");
-const net = require("node:net");
 const { join, resolve } = require("node:path");
-const { spawn } = require("node:child_process");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { startRailsServer } = require("./lib/rails-browser-server");
 
 const root = resolve(__dirname, "..", "..");
 const example = join(root, "examples", "action_cable_browser");
@@ -24,19 +23,11 @@ const appDir = join(root, "test", ".generated", "action_cable_browser");
 const gemfile = join(root, "examples", "todoapp_rails", "build", "rails", "Gemfile");
 const env = { ...process.env, BUNDLE_GEMFILE: gemfile, RAILS_ENV: "development" };
 let server = null;
-let serverLog = "";
-
-for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => {
-    server?.kill("SIGTERM");
-    process.exit(1);
-  });
-}
 
 main().catch((error) => {
   console.error(`[action-cable-browser] ${error.message}`);
-  if (serverLog !== "") console.error(serverLog);
-  server?.kill("SIGTERM");
+  if (server !== null) console.error(server.log());
+  server?.stop();
   process.exit(1);
 });
 
@@ -61,53 +52,17 @@ async function main() {
   if (run("bundle", ["check"], { allowFailure: true }).status !== 0) {
     run("bundle", ["install"]);
   }
-  const port = await freePort();
-  server = spawn("bundle", ["exec", "puma", "-b", `tcp://127.0.0.1:${port}`, "-t", "1:8", "config.ru"], {
-    cwd: appDir, env, stdio: ["ignore", "pipe", "pipe"],
-  });
-  server.stdout.on("data", (chunk) => (serverLog += chunk));
-  server.stderr.on("data", (chunk) => (serverLog += chunk));
-
-  const baseUrl = `http://127.0.0.1:${port}`;
-  await ready(`${baseUrl}/rooms/haxe`);
+  server = await startRailsServer({ appDir, env, path: "/rooms/haxe" });
   const specs = run(join(root, "node_modules", ".bin", "playwright"), ["test", "--config", join(example, "playwright.config.mjs"), "--workers=1"], {
     allowFailure: true,
-    env: { ...process.env, BASE_URL: baseUrl },
+    env: { ...process.env, BASE_URL: server.baseUrl },
   });
   process.stdout.write(specs.stdout);
   if (specs.status !== 0) {
     throw new Error(`the browser test failed.\n${specs.stderr}`);
   }
-  server.kill("SIGTERM");
+  server.stop();
   console.log("[action-cable-browser] OK");
-}
-
-async function ready(url) {
-  const deadline = Date.now() + 45_000;
-  let last = "no answer";
-  while (Date.now() < deadline) {
-    if (server.exitCode !== null) throw new Error(`the server stopped with ${server.exitCode}.`);
-    try {
-      const response = await fetch(url);
-      if (response.ok) return;
-      last = `HTTP ${response.status}`;
-    } catch (error) {
-      last = error.message;
-    }
-    await new Promise((done) => setTimeout(done, 300));
-  }
-  throw new Error(`${url} was not ready: ${last}.`);
-}
-
-function freePort() {
-  return new Promise((done, failed) => {
-    const probe = net.createServer();
-    probe.once("error", failed);
-    probe.listen(0, "127.0.0.1", () => {
-      const { port } = probe.address();
-      probe.close(() => done(port));
-    });
-  });
 }
 
 function run(command, args, options = {}) {

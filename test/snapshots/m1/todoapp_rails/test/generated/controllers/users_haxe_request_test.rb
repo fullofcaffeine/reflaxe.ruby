@@ -49,8 +49,7 @@ class UsersHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_equal("Renamed Member", updated.name)
     assert_equal("users-update-renamed@example.test", updated.email)
     assert_equal("maintainer", updated.role)
-    follow_redirect!
-    assert_includes(response.body, "User updated")
+    assert_equal("User updated", flash()[:notice])
   end
   test "an invalid update shows the errors in the card of that user" do
     self.sign_in_admin("users-reject-admin@example.test")
@@ -67,17 +66,16 @@ class UsersHaxeRequestTest < ActionDispatch::IntegrationTest
     member = self.create_user("Haxe Member", "users-destroy-member@example.test", "member")
     assert_difference(-> { User.count() }, -1) { delete(self.user_path(member.id)) }
     assert_redirected_to(self.users_path())
-    follow_redirect!
-    assert_includes(response.body, "User removed")
+    assert_equal("User removed", flash()[:notice])
     assert_no_difference(-> { User.count() }) { delete(self.user_path(admin.id)) }
-    follow_redirect!
-    assert_includes(response.body, "Admins cannot delete their own active session")
+    assert_equal("Admins cannot delete their own active session", flash()[:alert])
   end
   test "a member cannot manage users" do
     member = self.create_user("Haxe Member", "users-denied-member@example.test", "member")
     sign_in(member, scope: :user)
     get(self.users_path())
     assert_redirected_to(self.todos_path())
+    assert_equal("Admin access is required for user management", flash()[:alert])
     patch(self.user_path(member.id), params: {"user" => {role: "admin"}})
     assert_redirected_to(self.todos_path())
     assert_equal("member", User.find(member.id).role)

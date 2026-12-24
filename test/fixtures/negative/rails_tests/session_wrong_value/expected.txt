@@ -1,0 +1,6 @@
+compile fails
+Main.hx:12: characters 15-51 : Null<Int> should be String
+Main.hx:12: characters 15-51 : ... For function argument 'actual'
+Main.hx:13: characters 52-53 : [RHX2053] The value has the type Int, and the collection has String values. This check cannot pass.
+Main.hx:14: characters 27-42 : String should be rails.action_controller.SessionKey<Unknown<0>>
+Main.hx:14: characters 27-42 : ... For function argument 'key'

@@ -1,0 +1,5 @@
+compile fails
+test/fixtures/negative/rails_tests/includes_unchecked_value/Main.hx : [RHX2053] The value has the type Int, and the collection has String values. This check always passes, so it tests nothing.
+test/fixtures/negative/rails_tests/includes_unchecked_value/Main.hx : [RHX2053] The value has the type Array<String>, and the collection has String values. This check always passes, so it tests nothing.
+test/fixtures/negative/rails_tests/includes_unchecked_value/Main.hx : [RHX2053] The value has the type Null<models.Board>, and the collection has models.Card values. Haxe cannot check that the two can be equal.
+test/fixtures/negative/rails_tests/includes_unchecked_value/Main.hx : [RHX2053] The value has the type String, and the collection has models.CardState values. Haxe cannot check that the two can be equal.

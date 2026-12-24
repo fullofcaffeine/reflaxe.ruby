@@ -1112,6 +1112,14 @@ const cases = [
     files: ["app/mailers/alert_mailer.rb", "app/mailers/digest_mailer.rb", "test/generated/mailers/alert_mailer_haxe_test.rb"],
   },
   {
+    // The test helpers in Minitest and in RSpec, from one set of checks.
+    // test:rails-test-helpers runs both files in Rails.
+    name: "rails_test_helpers",
+    sourceRoot: "test/fixtures/rails_test_helpers/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/controllers/boards_controller.rb", "test/generated/helpers_haxe_test.rb", "spec/generated/helpers_haxe_spec.rb"],
+  },
+  {
     name: "todoapp_rails",
     // Same defines as `scripts/rails/todoapp.js compile`, so the snapshot is the app the gates run.
     // One more define: the migrations hold a duplicate foreign key (CreateTodos, UpdateTodos) and its

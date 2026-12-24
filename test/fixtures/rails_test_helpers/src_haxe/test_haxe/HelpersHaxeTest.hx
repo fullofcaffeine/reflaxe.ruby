@@ -1,0 +1,21 @@
+package test_haxe;
+
+import rails.test.Dsl.*;
+
+@:native("Minitest::Assertion")
+extern class MinitestFailure {}
+
+@:railsTest("helpers_haxe_test")
+class HelpersHaxeTest extends HelperChecks {
+	@:railsTests
+	static function define():Void {
+		setup(() -> HelperChecks.realTime());
+		test("includes and notIncludes compare values", () -> HelperChecks.membership(MinitestFailure));
+		test("a request test reads the flash and the session", () -> HelperChecks.flashAndSession(MinitestFailure));
+		test("params sends nested attributes", () -> HelperChecks.nestedAttributes(MinitestFailure));
+		test("a test counts and runs jobs", () -> HelperChecks.jobs(MinitestFailure));
+		test("a test counts mails", () -> HelperChecks.mails(MinitestFailure, MinitestFailure));
+		test("the time changes until the end of the test", () -> HelperChecks.travelsAndStays(MinitestFailure));
+		test("the time changes in a block", () -> HelperChecks.travelsInABlock(MinitestFailure));
+	}
+}

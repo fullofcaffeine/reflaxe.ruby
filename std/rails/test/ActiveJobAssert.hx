@@ -1,14 +1,14 @@
 package rails.test;
 
 /**
-	Typed Minitest helpers for Active Job.
+	Typed test helpers for Active Job.
 
 	Using one of these helpers in an `@:railsTest` body asks the compiler to
 	include Rails' own `ActiveJob::TestHelper` in the generated test. The
 	compiler lowers the call to the block form of the Rails helper; no RailsHx
 	runtime is emitted. Rails swaps in its test queue for these tests, so a job
-	runs only inside `performEnqueuedJobs`. RSpec is rejected until RailsHx has a
-	verified contract for it.
+	runs only inside `performEnqueuedJobs`. An RSpec file has
+	`expect { ... }.to have_enqueued_job(Job).once` for `assertEnqueuedJobs`.
 **/
 class ActiveJobAssert {
 	/** `assert_enqueued_jobs(count, only: job) { ... }`: `body` enqueues `job` exactly `count` times. **/

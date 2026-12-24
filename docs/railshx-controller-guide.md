@@ -523,6 +523,11 @@ ActiveSupport writes it as `null`.
   itself (`session_id`, `_csrf_token`, `flash`).
 - `get` and `delete` return `Null<T>`; `set` takes a `T`. A wrong value type
   is a compile error (`String should be Int`<!-- error: session-value-type -->).
+- A flash message other than `notice` and `alert` can have a declared name too:
+  `static inline final warning = FlashKey.of("warning");`, then
+  `flash.set(TodoFlash.warning, "...")`. A
+  [request test](railshx-haxe-authored-testing-design.md#flash-and-session) reads the
+  flash and the session with the same keys.
 - Declare keys `static inline final`: Haxe copies each key into its uses, so no
   Ruby code holds it. A `static final` key works the same way in session
   calls, and its class keeps the name as a class-level `String`. A key passed

@@ -1,0 +1,11 @@
+compile fails
+Main.hx:12: characters 70-75 : params field "titel" is not a column or an external attribute of Card. Did you mean "title"?
+Main.hx:13: characters 70-71 : Int should be Null<String>
+Main.hx:13: characters 70-71 : ... For function argument 'attrs'
+Main.hx:14: characters 61-75 : params field "cardsAttributes" needs a list of attributes, for example [{id: 1}], because Board has many cards.
+Main.hx:15: characters 61-77 : params attributes must be an object literal, for example params(Todo, {title: "Ship"}).
+Main.hx:16: characters 61-75 : params field "ownerAttributes" is not a column or an external attribute of Board.
+Main.hx:17: characters 61-75 : params field "titleAttributes" is not a column or an external attribute of Board.
+Main.hx:18: characters 54-58 : params field "_destroy" is not a column or an external attribute of Board.
+Main.hx:19: characters 80-81 : Int should be Bool
+Main.hx:19: characters 80-81 : ... For function argument 'attrs'

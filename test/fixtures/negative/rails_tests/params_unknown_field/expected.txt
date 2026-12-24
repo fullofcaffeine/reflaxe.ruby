@@ -1,2 +1,2 @@
 compile fails
-Main.hx:11: characters 68-74 : params field "titel" is not a column or an external attribute of Todo.
+Main.hx:11: characters 68-74 : params field "titel" is not a column or an external attribute of Todo. Did you mean "title"?

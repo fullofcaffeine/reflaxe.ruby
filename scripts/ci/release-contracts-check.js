@@ -324,7 +324,7 @@ const railsRangeFixtures = [
   "scripts/rails/todoapp.js",
   "scripts/ci/rails-interop-smoke.js",
   "scripts/ci/action-controller-params-smoke.js",
-  "scripts/ci/scaffold-cli-smoke.js",
+  "scripts/ci/lib/rails-host-app.js",
 ];
 const railsExactFixtures = [
   "scripts/ci/active-storage-smoke.js",
@@ -347,7 +347,7 @@ for (const [gem, patchedFloor, fixtures] of [
     "scripts/rails/todoapp.js",
     "scripts/ci/rails-interop-smoke.js",
     "scripts/ci/active-storage-smoke.js",
-    "scripts/ci/scaffold-cli-smoke.js",
+    "scripts/ci/lib/rails-host-app.js",
   ]],
   ["json", "2.21.2", ["examples/todoapp_rails/build/rails/Gemfile", "scripts/rails/todoapp.js"]],
 ]) {

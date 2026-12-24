@@ -878,6 +878,8 @@ RSpec scaffold with `bundle exec rspec` in an app with `rspec-rails` and the
 files of `rails generate rspec:install`. That is the command that
 `rake hxruby:test HXRUBY_TEST_ADAPTER=rspec` runs after its compile; the lane
 does not run the rake task itself. It also checks the code on this page.
+`npm run test:scaffold-browser` uses the pages of a plain and of a `--hotwire` scaffold
+in Chromium: it creates, corrects, edits, and deletes a record.
 
 ### Files Of The Whole App
 

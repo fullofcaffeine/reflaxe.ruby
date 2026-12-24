@@ -195,8 +195,11 @@ assert_enqueued_jobs(1, only: SendWelcomeEmailJob) { self.create_user("Ada") }
 perform_enqueued_jobs { self.create_user("Grace") }
 ```
 
-The helpers support the Minitest adapter only. An RSpec test that uses them
-does not compile.
+A spec gets the matcher of rspec-rails:
+
+```ruby
+expect { self.create_user("Ada") }.to have_enqueued_job(SendWelcomeEmailJob).once
+```
 
 ## Runtime Strategy
 

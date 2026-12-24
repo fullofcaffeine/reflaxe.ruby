@@ -148,7 +148,10 @@ job, makes such an app with `rspec-rails` and `rails generate rspec:install`.
 It runs `bundle exec rspec --format documentation` on the spec of an
 `hxruby:scaffold --test-adapter rspec` model and on the two specs of
 `examples/rails_test_adapters`. Those two specs contain every RSpec expectation
-that the adapter emits, in model and request specs. The lane fails unless RSpec prints
+for a value, a response, and a page, in model and request specs. `REQUIRE_RAILS=1 npm run
+test:rails-test-helpers` does the same for the mail, job, time, flash, and session
+helpers, in Minitest and in RSpec, and it proves that each helper can fail. A lane
+fails unless RSpec prints
 a passing line for each example. ActionCable channel and connection tests have
 no RSpec form: the compiler rejects them.
 
@@ -186,8 +189,14 @@ Playwright still runs generated JavaScript from `e2e/generated/**`.
 | `post(path, {params: {page: "2"}, as: "json"})` | `post path, params: {"page" => "2"}, as: :json` |
 | `followRedirect()` | `follow_redirect!` |
 | `assertSelect("h1", {text: "Todos"})` | `assert_select "h1", text: "Todos"` |
+| `includes(titles, "Ship")` | `assert_includes titles, "Ship"`, or `expect(titles).to include("Ship")` |
+| `equal("Saved", flash.notice())` | `assert_equal "Saved", flash[:notice]` |
+| `session().get(TodoSession.visitCount)` | `session[:visit_count]` |
+| `travelTo(time)`, `travel(2.days(), () -> ...)`, `freezeTime()` | `travel_to time`, `travel(2.days) { ... }`, `freeze_time` |
 | `assertRaises(RecordNotFound, () -> ...)` | `assert_raises(ActiveRecord::RecordNotFound) { ... }`, or `expect { ... }.to raise_error(...)` |
 | `assertEmails(1, () -> ...)` | `assert_emails(1) { ... }` |
+| `assertEnqueuedJobs(1, SomeJob, () -> ...)` | `assert_enqueued_jobs(1, only: SomeJob) { ... }`, or `expect { ... }.to have_enqueued_job(SomeJob).once` |
+| `params(User, {todosAttributes: [{title: "Ship"}]})` | `{"user" => {todos_attributes: {"0" => {title: "Ship"}}}}` |
 | `fixture(Todo, "ship")` | `todos(:ship)` |
 | `static var user:User;`, set in `setup` | `@user` |
 | `Todo.f.title`, `Todo.railsParamKey` | Rails symbols/param roots such as `:title`, `todo` |
@@ -211,12 +220,10 @@ new gap as a focused bead before you widen an API:
 
 - FactoryBot has no typed wrapper. `Todo.create({...})` in a function of the test
   class is checked by Haxe and gives the same result.
-- `flash`, `session`, and `cookies` have no typed reader in a request test. Check
-  the page after `followRedirect()`.
-- Time travel (`travel_to`, `freeze_time`) has no typed form.
-- `params(...)` has no nested attributes (`tags_attributes`). A plain object can
-  send them, without a check.
-- `includes` accepts a value of any type.
+- `cookies` has no typed reader in a request test. Check the page after
+  `followRedirect()`.
+- A model has no typed form of `accepts_nested_attributes_for`. Add that line in
+  Ruby.
 - Browser tests: typed helpers for common Playwright waits, route assertions,
   Turbo lifecycle waits, and shared hook exports.
 - Output modes: decide later whether Haxe-authored browser tests need direct
@@ -457,6 +464,61 @@ For params that are not a model form, pass a plain object. RailsHx sends its
 names as you write them, and nested objects stay nested:
 `get(path, {params: {filter: {due_on: "2027-01-01"}}})`.
 
+### Nested attributes
+
+A form with `fields_for` sends the attributes of an association too. Name them as
+Rails does, `<association>Attributes`: a list for a `@:hasMany`, and one object for
+a `@:hasOne` or a `@:belongsTo`. Each name and value is checked against the model of
+the association:
+
+<!-- compile: request-test -->
+```haxe
+post(Routes.todosPath(), {
+	params: params(User, {
+		name: "Ada",
+		todosAttributes: [{title: "Ship"}, {id: Todo.first().id, _destroy: true}]
+	})
+});
+```
+
+```ruby
+post("/todos", params: {"user" => {name: "Ada", todos_attributes: {"0" => {title: "Ship"}, "1" => {id: Todo.first().id, _destroy: true}}}})
+```
+
+Haxe has one limit. When all values in the whole call are literals, it reports
+`Arrays of mixed types` for records with different fields. Write one value as a
+variable, or give the records the same fields.
+
+A form numbers the records of a list in the same way. The model needs
+`accepts_nested_attributes_for` in Ruby, and the action must permit the names.
+`ParamsMacro.requirePermit` has a nested form:
+`{todosAttributes: [Todo.f.id, Todo.f.title, "_destroy"]}`.
+
+### Flash and session
+
+`flash` and `session()` read what the last request left, with the names that the
+controller uses. Declare a name once, with `FlashKey.of` or with a factory of
+`SessionKey`. A misspelled name or a value of another type does not compile. See the
+[controller guide](railshx-controller-guide.md#stores-request-response-and-status):
+
+<!-- unchecked: the keys are in the controller guide; test/fixtures/rails_test_helpers compiles and runs these calls -->
+```haxe
+post(Routes.todosPath(), {params: params(Todo, {title: "Ship"})});
+equal("Todo created", flash.notice());
+nilValue(flash.get(TodoFlash.warning));
+equal(1, session().get(TodoSession.visitCount));
+```
+
+```ruby
+assert_equal("Todo created", flash()[:notice])
+assert_nil(flash()[:warning])
+assert_equal(1, session()[:visit_count])
+```
+
+Read them after the first request. Before it, Rails has no session.
+
+### Encoders
+
 `as` names a request encoder of Rails: `"json"`, or `"turbo_stream"` with the
 `turbo-rails` gem. Earlier releases emitted the name as a String. Rails finds an
 encoder only by a Symbol, so such a test sent an ordinary form.
@@ -494,8 +556,64 @@ Haxe model/query expressions inside the measurement lambdas.
 Route helpers, model refs, assertions, and Devise test helper scopes remain
 typed Haxe inputs; Rails still receives normal Minitest/ActionDispatch output.
 
-`rails.test.ActionMailerAssert` has `assertEmails(count, body)` and
-`assertEnqueuedEmails(count, body)`, for Minitest only.
+`includes(collection, value)` and `notIncludes(collection, value)` give the value the
+type of the elements, so `includes(roles, Admin)` needs no `Role.`. A value that the
+collection cannot have does not compile, because the check never passes:
+
+<!-- error: test-includes-type -->
+```text
+[RHX2053] The value has the type Int, and the collection has String values. This check cannot pass.
+```
+
+With `notIncludes` such a check always passes and tests nothing. It is a warning, and
+`-D reflaxe_ruby_strict_test_values` makes it an error. The same warning is for a
+value that can be equal but that Haxe does not check, such as the text `"admin"` in a
+list of roles.
+
+### Mails and jobs
+
+`rails.test.ActionMailerAssert` has `assertEmails(count, body)` for the mails that
+the body sends, and `assertEnqueuedEmails(count, body)` for the mails that it puts in
+the queue. `rails.test.ActiveJobAssert` has `assertEnqueuedJobs(count, SomeJob, body)`
+and `performEnqueuedJobs(body)`. A spec gets the matchers of rspec-rails:
+
+```ruby
+expect { SendWelcomeEmailJob.perform_later(user) }.to have_enqueued_job(SendWelcomeEmailJob).once
+expect { user.save() }.not_to have_enqueued_mail
+```
+
+rspec-rails has no matcher for a mail that is sent. There `assertEmails` stays
+`assert_emails`, the method of Rails.
+
+### Time
+
+`rails.test.TimeTravel` changes the time that the app sees. A call with a function
+changes it for that function. A call without one changes it until the end of the
+test, and Rails then restores it:
+
+<!-- unchecked: the calls are in test/fixtures/rails_test_helpers, which compiles and runs them -->
+```haxe
+import rails.test.TimeTravel.*;
+import ruby.Date;
+
+using rails.active_support.Durations;
+
+freezeTime();
+travelTo(new Date(2026, 12, 24), () -> truthy(offer.isOpen()));
+travel(2.days(), () -> falsy(offer.isOpen()));
+```
+
+```ruby
+freeze_time()
+travel_to(Date.new(2026, 12, 24)) { assert(offer.is_open()) }
+travel(2.days()) { assert_not(offer.is_open()) }
+```
+
+`travelTo` takes a `ruby.Date`, a `ruby.Time`, or a
+`rails.active_support.TimeWithZone`, such as a column or `2.days().fromNow()`. It
+does not take the Haxe `Date`, which Rails cannot read. `travelBack()` restores the
+time before the end of the test. Rails does not allow `travelTo` with a function
+inside another one.
 
 Possible generated Minitest:
 

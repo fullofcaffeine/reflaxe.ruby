@@ -1,0 +1,149 @@
+package test_haxe;
+
+import jobs.CountCardsJob;
+import mailers.BoardMailer;
+import models.Board;
+import models.Card;
+import models.Cover;
+import rails.active_support.RailsTime;
+import rails.test.ActionMailerAssert.*;
+import rails.test.ActiveJobAssert.*;
+import rails.test.Assert.*;
+import rails.test.MailDeliveries;
+import rails.test.Request.*;
+import rails.test.RequestTestCase;
+import rails.test.TimeTravel.*;
+import ruby.Date;
+import ruby.Time;
+import shared.BoardKeys;
+
+using rails.active_support.Durations;
+
+// The checks of both test files. Each helper is used on the right behaviour of the
+// app and, in `assertRaises`, on a wrong one: a helper that cannot fail is
+// worthless. `Failure` is the class that the test framework raises.
+class HelperChecks extends RequestTestCase {
+	static function membership<Failure>(failure:Class<Failure>):Void {
+		var card = Card.create({title: "One"});
+		Card.create({title: "Two", state: Done});
+		includes(Card.where({state: Open}), card);
+		includes(Card.order(Card.f.id.asc()).pluck(Card.f.state), Done);
+		notIncludes(["One", "Two"], "Three");
+		assertIncludes("One, Two", "Two");
+		assertRaises(failure, () -> includes(Card.where({state: Done}), card));
+		assertRaises(failure, () -> notIncludes(Card.order(Card.f.id.asc()).pluck(Card.f.state), Done));
+	}
+
+	static function flashAndSession<Failure>(failure:Class<Failure>):Void {
+		post("/boards", {params: params(Board, {title: "Plan"})});
+		equal("Board created", flash.notice());
+		equal("The board is empty", flash.get(BoardKeys.warning));
+		nilValue(flash.alert());
+		var board = Board.order(Board.f.id.asc()).last();
+		equal(board.id, session().get(BoardKeys.lastBoardId));
+		includes(session().get(BoardKeys.recentTitles), "Plan");
+		assertRaises(failure, () -> equal("Board deleted", flash.notice()));
+		assertRaises(failure, () -> nilValue(flash.get(BoardKeys.warning)));
+		assertRaises(failure, () -> equal(0, session().get(BoardKeys.lastBoardId)));
+
+		patch("/boards/" + board.id, {params: params(Board, {title: "Plan B"})});
+		equal("Board changed", flash.alert());
+		nilValue(session().get(BoardKeys.recentTitles));
+	}
+
+	// A form with `fields_for` sends the same params.
+	static function nestedAttributes<Failure>(failure:Class<Failure>):Void {
+		post("/boards", {
+			params: params(Board, {
+				title: "Plan",
+				cardsAttributes: [{title: "One"}, {state: Done}, {title: "Three", state: "open"}],
+				coverAttributes: {color: "red"}
+			})
+		});
+		nilValue(flash.get(BoardKeys.warning));
+		var board = Board.order(Board.f.id.asc()).last();
+		equal("red", board.cover.color);
+		var cards = Card.where({boardId: board.id}).order(Card.f.id.asc());
+		equal(["One", null, "Three"], cards.pluck(Card.f.title));
+		equal([CardState.Open, CardState.Done, CardState.Open], cards.pluck(Card.f.state));
+
+		var first = cards.first();
+		patch("/boards/" + board.id, {
+			params: params(Board, {
+				cardsAttributes: [{id: first.id, _destroy: true}, {title: "Four"}]
+			})
+		});
+		equal([null, "Three", "Four"], Card.where({boardId: board.id}).order(Card.f.id.asc()).pluck(Card.f.title));
+		// The update action does not permit `state`, so the value of the test does not arrive.
+		patch("/boards/" + board.id, {params: params(Board, {cardsAttributes: [{title: "Five", state: Done}]})});
+		assertRaises(failure, () -> equal(CardState.Done, Card.order(Card.f.id.asc()).last().state));
+	}
+
+	static function jobs<Failure>(failure:Class<Failure>):Void {
+		var board = Board.create({title: "Plan"});
+		assertEnqueuedJobs(1, CountCardsJob, () -> CountCardsJob.performLater(board.id));
+		assertEnqueuedJobs(0, CountCardsJob, () -> Board.create({title: "Other"}));
+		var twice = 2;
+		assertEnqueuedJobs(twice, CountCardsJob, () -> {
+			CountCardsJob.performLater(board.id);
+			CountCardsJob.performLater(board.id);
+		});
+		equal("Plan", Board.find(board.id).title);
+		performEnqueuedJobs(() -> CountCardsJob.performLater(board.id));
+		equal("Plan (0)", Board.find(board.id).title);
+		assertRaises(failure, () -> assertEnqueuedJobs(1, CountCardsJob, () -> Board.create({title: "Other"})));
+		assertRaises(failure, () -> assertEnqueuedJobs(0, CountCardsJob, () -> CountCardsJob.performLater(board.id)));
+		// Another job does not count.
+		assertRaises(failure, () -> assertEnqueuedJobs(1, CountCardsJob, () -> BoardMailer.withParams({title: "Mail"}).created().deliverLater()));
+	}
+
+	/** `Unsent` is the failure of `assert_emails`, which is a method of Rails in both frameworks. **/
+	static function mails<Failure, Unsent>(failure:Class<Failure>, unsent:Class<Unsent>):Void {
+		var before = MailDeliveries.all().length;
+		assertEnqueuedEmails(1, () -> BoardMailer.withParams({title: "Queued"}).created().deliverLater());
+		equal(before, MailDeliveries.all().length);
+		assertEmails(1, () -> BoardMailer.withParams({title: "Sent"}).created().deliverLater());
+		equal("Sent", MailDeliveries.all().pop().subject());
+		assertEmails(0, () -> Board.create({title: "Quiet"}));
+		assertRaises(failure, () -> assertEnqueuedEmails(1, () -> Board.create({title: "Quiet"})));
+		assertRaises(failure, () -> assertEnqueuedEmails(0, () -> BoardMailer.withParams({title: "Loud"}).created().deliverLater()));
+		assertRaises(unsent, () -> assertEmails(1, () -> Board.create({title: "Quiet"})));
+	}
+
+	// `setup` proves that no test keeps the changed time of the one before it.
+	static function realTime():Void {
+		truthy(RailsTime.current().year() < 2040);
+	}
+
+	static function travelsAndStays<Failure>(failure:Class<Failure>):Void {
+		travelTo(Time.utc(2041, 2, 3, 4, 5, 6));
+		equal("2041-02-03T04:05:06Z", RailsTime.current().toIso8601());
+		equal("2041-02-03T04:05:06Z", Board.create({title: "Late"}).createdAt.toIso8601());
+		assertRaises(failure, () -> equal(2026, RailsTime.current().year()));
+		travel(2.days());
+		equal("2041-02-05T04:05:06Z", RailsTime.current().toIso8601());
+		travel((-1).hours());
+		equal("2041-02-05T03:05:06Z", RailsTime.current().toIso8601());
+		travelBack(() -> truthy(RailsTime.current().year() < 2040));
+		equal(2041, RailsTime.current().year());
+		travelBack();
+		truthy(RailsTime.current().year() < 2040);
+		travelTo(new Date(2042, 3, 4));
+	}
+
+	static function travelsInABlock<Failure>(failure:Class<Failure>):Void {
+		travelTo(new Date(2043, 3, 4), () -> equal("2043-03-04T00:00:00Z", RailsTime.current().toIso8601()));
+		truthy(RailsTime.current().year() < 2040);
+		travelTo(20.years().fromNow(), () -> truthy(RailsTime.current().year() > 2040));
+		travel(1.weeks().plus(20.years()), () -> assertRaises(failure, () -> truthy(RailsTime.current().year() < 2040)));
+		truthy(RailsTime.current().year() < 2040);
+		var body = () -> equal(2044, RailsTime.current().year());
+		travelTo(Time.utc(2044, 1, 1), body);
+		// Rails removes the fraction of the second, so a time that still runs is not equal.
+		freezeTime(() -> equal(RailsTime.current().toIso8601(6), RailsTime.current().toIso8601().split("Z")[0] + ".000000Z"));
+		freezeTime();
+		var now = RailsTime.current().toIso8601(6);
+		equal(now, RailsTime.current().toIso8601(6));
+		travel(50.years());
+	}
+}

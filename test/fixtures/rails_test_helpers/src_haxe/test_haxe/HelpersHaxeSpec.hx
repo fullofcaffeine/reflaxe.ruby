@@ -1,0 +1,23 @@
+package test_haxe;
+
+import rails.test.Dsl.*;
+import test_haxe.HelpersHaxeTest.MinitestFailure;
+
+@:native("RSpec::Expectations::ExpectationNotMetError")
+extern class RspecFailure {}
+
+@:railsTestAdapter("rails.rspec")
+@:railsTest("helpers_haxe_spec")
+class HelpersHaxeSpec extends HelperChecks {
+	@:railsTests
+	static function define():Void {
+		setup(() -> HelperChecks.realTime());
+		test("includes and notIncludes compare values", () -> HelperChecks.membership(RspecFailure));
+		test("a request test reads the flash and the session", () -> HelperChecks.flashAndSession(RspecFailure));
+		test("params sends nested attributes", () -> HelperChecks.nestedAttributes(RspecFailure));
+		test("a test counts and runs jobs", () -> HelperChecks.jobs(RspecFailure));
+		test("a test counts mails", () -> HelperChecks.mails(RspecFailure, MinitestFailure));
+		test("the time changes until the end of the test", () -> HelperChecks.travelsAndStays(RspecFailure));
+		test("the time changes in a block", () -> HelperChecks.travelsInABlock(RspecFailure));
+	}
+}

@@ -31,8 +31,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 8740;
-const MAX_ROOT_FUNCTIONS = 534;
+const MAX_ROOT_LINES = 8050;
+const MAX_ROOT_FUNCTIONS = 487;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This
@@ -43,6 +43,7 @@ const MAX_ROOT_FUNCTIONS = 534;
 const MAX_INTERPOLATION_PADDING_BYTES = 1_000_000;
 
 const requiredServices = [
+  "RailsControllerStores.hx",
   "RailsActiveJobErrorLowering.hx",
   "RailsArtifactConstructors.hx",
   "RailsArtifactPaths.hx",
@@ -69,6 +70,7 @@ const requiredServices = [
   "RailsStaticReferenceLowering.hx",
   "RailsTestAdapter.hx",
   "RailsTestArtifacts.hx",
+  "RailsTestTimeLowering.hx",
   "RailsTestDeclarations.hx",
   "RailsTestHelpers.hx",
   "RailsTestRequestLowering.hx",
@@ -80,6 +82,8 @@ const forbiddenMovedFunctions = [
   "compileDynamicMethodSetter",
   "compileNativeArrayTransform",
   "compileRailsTestRequestParamsCall",
+  "compileRailsPermitSpecField",
+  "compileRailsPermitSpecNested",
   "compileRailsTestMethod",
   "compileReflectCall",
   "compileRubyStringify",
@@ -87,6 +91,10 @@ const forbiddenMovedFunctions = [
   "compileStringStaticCall",
   "dynamicMethodValueName",
   "fieldAccessRawName",
+  "isActionControllerFlashStore",
+  "isActionControllerKeyValueStore",
+  "printActionControllerStoreTarget",
+  "railsStoreKey",
   "fullTypeName",
   "hasMeta",
   "invalidRailsRouteDecl",
@@ -539,7 +547,7 @@ for (const expected of [
   "railsRoutes.reset();",
   "railsRoutes.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
   "railsTestArtifacts.prepare(classType, buildContext.railsMode)",
-  "RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers)))",
+  "RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers), plan.adapter))",
   "RailsArtifactConstructors.check(RailsConstructedArtifact.Controller, funcFields)",
   "RailsArtifactConstructors.check(RailsConstructedArtifact.Mailer, funcFields)",
   "RailsArtifactConstructors.check(RailsConstructedArtifact.Job, funcFields)",
