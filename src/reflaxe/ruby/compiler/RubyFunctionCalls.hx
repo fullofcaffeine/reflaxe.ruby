@@ -99,8 +99,8 @@ class RubyFunctionCalls {
 	public static function methodCall(target:TypedExpr, access:FieldAccess, receiver:RubyExpr, method:String, args:Array<RubyExpr>,
 			runtime:RubyPlaceRuntime):RubyExpr {
 		var called = switch (access) {
-			case FAnon(fieldRef) if (fitsLiteral(target.t, fieldRef.get().name)):
-				runtime(RubyRuntimeHelper.MethodReceiver, [receiver, RubyString(fieldRef.get().name)]);
+			case FAnon(fieldRef) if (fitsLiteral(target.t, fieldRef.toString())):
+				runtime(RubyRuntimeHelper.MethodReceiver, [receiver, RubyString(fieldRef.toString())]);
 			case _: receiver;
 		}
 		return RubyCall(called, method, args);
@@ -151,7 +151,7 @@ class RubyFunctionCalls {
 		}
 		for (moduleType in moduleTypes) {
 			switch (moduleType) {
-				case TClassDecl(_.get() => classType) if (!classType.isExtern):
+				case TClassDecl(RubyTypeSnapshots.classOf(_) => classType) if (!classType.isExtern):
 					var fields = classType.statics.get().concat(classType.fields.get());
 					if (classType.constructor != null) {
 						fields.push(classType.constructor.get());

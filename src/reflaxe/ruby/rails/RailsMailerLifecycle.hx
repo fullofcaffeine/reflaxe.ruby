@@ -9,6 +9,7 @@ import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubySymbolLiteral.rubySymbolLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import rails.macros.RailsDiagnosticCodes;
@@ -204,15 +205,15 @@ class RailsMailerLifecycle {
 					return RubyMemberNames.nativeNameOf(field.meta) ?? RubyMemberNames.lookup(classType, field.name) ?? RubyNaming.toMethodName(haxeName);
 				}
 			}
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 		return RubyMemberNames.lookup(classType, haxeName) ?? RubyNaming.toMethodName(haxeName);
 	}
 
 	static function isMarker(expr:TypedExpr, name:String):Bool {
 		return switch (unwrapTypedExpr(expr).expr) {
-			case TField(_, FStatic(classRef, fieldRef)): fullTypeName(classRef.get().pack,
-					classRef.get().name) == "rails.action_mailer.LifecycleDecl" && fieldRef.get().name == name;
+			case TField(_, FStatic(classRef, fieldRef)): fullTypeName(RubyTypeSnapshots.classOf(classRef).pack,
+					RubyTypeSnapshots.classOf(classRef).name) == "rails.action_mailer.LifecycleDecl" && fieldRef.toString() == name;
 			case _:
 				false;
 		}

@@ -14,6 +14,7 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsMigrationForeignKeyLedger.RailsForeignKeyEvent;
 import reflaxe.ruby.rails.RailsMigrationModelKeys.RailsModelKey;
@@ -359,7 +360,7 @@ class RailsMigrationsCompiler {
 		for (moduleType in Context.getAllModuleTypes()) {
 			switch (moduleType) {
 				case TClassDecl(ref):
-					var model = ref.get();
+					var model = RubyTypeSnapshots.classOf(ref);
 					var table = hasMeta(model.meta, ":railsModel") ? railsModelTableName(model) : null;
 					if (table != null && !tables.exists(table)) {
 						tables.set(table, model.module == model.name || StringTools.endsWith(model.module,

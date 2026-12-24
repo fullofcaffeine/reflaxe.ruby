@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
 import rails.macros.RailsDiagnosticCodes;
@@ -259,7 +260,7 @@ class RailsAssociationValidator {
 			if (sameModel(current, parent)) {
 				return true;
 			}
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 		return false;
 	}
@@ -378,13 +379,13 @@ class RailsAssociationValidator {
 		return switch (TypeTools.follow(associationType)) {
 			case TAbstract(_.get() => {pack: [], name: "Null"}, [inner]):
 				targetModel(inner);
-			case TInst(_.get() => {pack: ["rails", "active_record"], name: "Relation"}, params):
+			case TInst(RubyTypeSnapshots.classOf(_) => {pack: ["rails", "active_record"], name: "Relation"}, params):
 				params.length == 0 ? null : switch (TypeTools.follow(params[0])) {
-					case TInst(ref, _): ref.get();
+					case TInst(ref, _): RubyTypeSnapshots.classOf(ref);
 					case _: null;
 				}
 			case TInst(ref, _):
-				ref.get();
+				RubyTypeSnapshots.classOf(ref);
 			case _:
 				null;
 		}

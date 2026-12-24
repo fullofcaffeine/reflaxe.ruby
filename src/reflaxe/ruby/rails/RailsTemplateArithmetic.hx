@@ -16,6 +16,7 @@ import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 import reflaxe.ruby.compiler.RubyOperators.binopToRuby;
 import reflaxe.ruby.compiler.RubyOperators.unopToRuby;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.rails.RailsTemplateCode.RailsTemplateNumber;
 
 /**
@@ -166,9 +167,10 @@ class RailsTemplateArithmetic {
 	static function isRubyFloat(expr:TypedExpr):Bool {
 		return switch (unwrap(expr).expr) {
 			case TConst(TFloat(_)): true;
-			case TField(_, FStatic(_.get() => owner, _.get().name => "PI")) if (isMath(owner)): true;
+			case TField(_, FStatic(RubyTypeSnapshots.classOf(_) => owner, _.get().name => "PI")) if (isMath(owner)): true;
 			case TField(_, FInstance(_, _, _.get().meta => meta)): meta.has(":railsColumn");
-			case TCall({expr: TField(_, FStatic(_.get() => owner, _.get().name => name))}, _): isMath(owner) && !["abs", "min", "max"].contains(name);
+			case TCall({expr: TField(_, FStatic(RubyTypeSnapshots.classOf(_) => owner, _.get().name => name))},
+				_): isMath(owner) && !["abs", "min", "max"].contains(name);
 			case _: false;
 		}
 	}

@@ -239,7 +239,7 @@ class RubyReflectionReach {
 				// The typer may give such a local a narrow type (`Int`, a structure)
 				// although it holds whatever the Dynamic value was.
 				dynamicLocals.set(variable.id, true);
-			case TCall({expr: TField(_, FStatic(owner, field))}, args) if (stringifiesArguments(owner.get(), field.get().name)):
+			case TCall({expr: TField(_, FStatic(owner, field))}, args) if (stringifiesArguments(owner.get(), field.toString())):
 				// The compiler lowers these calls in place, or (trace) runs a
 				// body that only converts the arguments to text.
 				for (arg in args) {
@@ -249,7 +249,7 @@ class RubyReflectionReach {
 				}
 				visitAll(args);
 				return;
-			case TCall({expr: TField(_, FStatic(owner, field))}, args) if (wrapsThrownValue(owner.get(), field.get().name)):
+			case TCall({expr: TField(_, FStatic(owner, field))}, args) if (wrapsThrownValue(owner.get(), field.toString())):
 				if (args.length > 0 && !throwsSafely(args[0])) {
 					found = true;
 				}
@@ -262,13 +262,13 @@ class RubyReflectionReach {
 				visit(target);
 				return;
 			case TCall({expr: TField(target, FAnon(field))}, args)
-				if (!isDynamic(target.t) && field.get().kind.match(FMethod(_)) && !readsCoreMember(target, field.get().name)):
+				if (!isDynamic(target.t) && field.get().kind.match(FMethod(_)) && !readsCoreMember(target, field.toString())):
 				// A method of a structure type is a direct Ruby call on the value:
 				// it runs the method of that name on whichever object is there. A
 				// structure that can hold a String or an Array reads the method
 				// through `HXRuby.reflect_field` (RubyReflectiveFieldSemantics), so
 				// such a call is a field read and takes the `TField` case below.
-				callEverywhere(null, field.get().name);
+				callEverywhere(null, field.toString());
 				visit(target);
 				visitAll(args);
 				return;
@@ -282,7 +282,7 @@ class RubyReflectionReach {
 				}
 				return;
 			case TNew(classRef, _, args):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				if (classType.isExtern && namesMetadataRuntimeIn(classType.meta)) {
 					found = true;
 				}
@@ -290,8 +290,8 @@ class RubyReflectionReach {
 				reachConstructors(classType);
 			case TTypeExpr(TClassDecl(classRef)):
 				// A class value can be instantiated where the tree does not show it.
-				create(classRef.get());
-				reachConstructors(classRef.get());
+				create(RubyTypeSnapshots.classOf(classRef));
+				reachConstructors(RubyTypeSnapshots.classOf(classRef));
 			case TBinop(OpAdd | OpAssignOp(OpAdd), left, right) if (!classFreeExpr(left) || !classFreeExpr(right)):
 				found = true;
 			case TThrow(value) if (!throwsSafely(value)):
@@ -328,13 +328,13 @@ class RubyReflectionReach {
 				if (owner == null) {
 					if (isDynamic(target.t)) {
 						found = true;
-					} else if (readsCoreMember(target, fieldRef.get().name)
-						|| RubyFunctionCalls.fitsLiteral(target.t, fieldRef.get().name)) {
+					} else if (readsCoreMember(target, fieldRef.toString())
+						|| RubyFunctionCalls.fitsLiteral(target.t, fieldRef.toString())) {
 						structureRead(target);
 					}
-					callEverywhere(null, fieldRef.get().name);
+					callEverywhere(null, fieldRef.toString());
 				} else {
-					instanceAccess(target, owner.c.get(), fieldRef.get());
+					instanceAccess(target, RubyTypeSnapshots.classOf(owner.c), fieldRef.get());
 				}
 			case FAnon(_):
 				structureRead(target);
@@ -483,7 +483,7 @@ class RubyReflectionReach {
 			}
 		}
 		for (implemented in classType.interfaces) {
-			for (ancestor in ancestors(implemented.t.get()).keys()) {
+			for (ancestor in ancestors(RubyTypeSnapshots.classOf(implemented.t)).keys()) {
 				keys.set(ancestor, true);
 			}
 		}
@@ -493,7 +493,7 @@ class RubyReflectionReach {
 	/** A thrown `haxe.Exception` is raised as it is; any other value goes into an HxValueException, whose message is its text. **/
 	function throwsSafely(value:TypedExpr):Bool {
 		return switch (TypeTools.follow(value.t)) {
-			case TInst(classRef, _) if (RubyExceptionLowering.isHaxeExceptionClass(classRef.get())): true;
+			case TInst(classRef, _) if (RubyExceptionLowering.isHaxeExceptionClass(RubyTypeSnapshots.classOf(classRef))): true;
 			case _: classFreeExpr(value);
 		}
 	}
@@ -543,10 +543,10 @@ class RubyReflectionReach {
 			return false;
 		}
 		return switch (TypeTools.followWithAbstracts(type)) {
-			case TInst(classRef, [element]) if (isCoreType(classRef.get(), "Array")):
+			case TInst(classRef, [element]) if (isCoreType(RubyTypeSnapshots.classOf(classRef), "Array")):
 				classFree(element);
 			case TInst(classRef, _):
-				isCoreType(classRef.get(), "String");
+				isCoreType(RubyTypeSnapshots.classOf(classRef), "String");
 			case TAbstract(abstractRef, _): abstractRef.get().pack.length == 0 && BASIC_TYPES.indexOf(abstractRef.get().name) != -1;
 			case TFun(_, _): true;
 			case TEnum(enumRef, params): enumClassFree(enumRef.get(), params, type);
@@ -660,7 +660,7 @@ class RubyReflectionReach {
 
 	static function fieldName(access:FieldAccess):String {
 		return switch (access) {
-			case FInstance(_, _, field) | FStatic(_, field) | FAnon(field) | FClosure(_, field): field.get().name;
+			case FInstance(_, _, field) | FStatic(_, field) | FAnon(field) | FClosure(_, field): field.toString();
 			case FEnum(_, field): field.name;
 			case FDynamic(name): name;
 		}
@@ -675,7 +675,7 @@ class RubyReflectionReach {
 	}
 
 	static function superClassOf(classType:ClassType):Null<ClassType> {
-		return classType.superClass == null ? null : classType.superClass.t.get();
+		return classType.superClass == null ? null : RubyTypeSnapshots.classOf(classType.superClass.t);
 	}
 
 	static function classKey(classType:ClassType):String {

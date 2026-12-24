@@ -203,7 +203,7 @@ class RubyPrivateFields {
 	/** True when reading the instance variable of `access` here needs `__send__`. **/
 	static function readNeedsSend(access:FieldAccess):Bool {
 		return switch (access) {
-			case FInstance(classRef, _, fieldRef) if (variablesEnabled): var field = fieldRef.get(); var owner = declaringClass(classRef.get(),
+			case FInstance(classRef, _, fieldRef) if (variablesEnabled): var field = fieldRef.get(); var owner = declaringClass(RubyTypeSnapshots.classOf(classRef),
 					field.name); readerProtected(owner, field) && !insideClassOf(owner);
 			case _: false;
 		}
@@ -216,8 +216,9 @@ class RubyPrivateFields {
 	**/
 	static function writeNeedsSend(access:FieldAccess):Bool {
 		return switch (access) {
-			case FInstance(classRef, _, fieldRef) if (variablesEnabled): var field = fieldRef.get(); var owner = declaringClass(classRef.get(),
-					field.name); (readerProtected(owner, field) || writerProtected(owner, field)) && !insideClassOf(owner);
+			case FInstance(classRef, _, fieldRef) if (variablesEnabled): var field = fieldRef.get(); var owner = declaringClass(RubyTypeSnapshots.classOf(classRef),
+					field.name); (readerProtected(owner, field)
+					|| writerProtected(owner, field)) && !insideClassOf(owner);
 			case _: false;
 		}
 	}
@@ -328,7 +329,7 @@ class RubyPrivateFields {
 		var field:ClassField;
 		switch (access) {
 			case FInstance(classRef, _, fieldRef):
-				receiverClass = classRef.get();
+				receiverClass = RubyTypeSnapshots.classOf(classRef);
 				field = fieldRef.get();
 			case _:
 				return false;
@@ -365,7 +366,7 @@ class RubyPrivateFields {
 			for (moduleType in moduleTypes) {
 				switch (moduleType) {
 					case TClassDecl(classRef):
-						var classType = classRef.get();
+						var classType = RubyTypeSnapshots.classOf(classRef);
 						for (fieldRef in classType.overrides) {
 							var field = fieldRef.get();
 							if (isProtectedMethod(classType, field)) {
@@ -435,7 +436,7 @@ class RubyPrivateFields {
 	}
 
 	static function superClassOf(type:ClassType):Null<ClassType> {
-		return type.superClass == null ? null : type.superClass.t.get();
+		return type.superClass == null ? null : RubyTypeSnapshots.classOf(type.superClass.t);
 	}
 
 	static function extendsOrIs(candidate:ClassType, ancestor:ClassType):Bool {

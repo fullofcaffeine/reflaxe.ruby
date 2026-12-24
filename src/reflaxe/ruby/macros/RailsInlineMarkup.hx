@@ -208,7 +208,7 @@ class RailsInlineMarkup {
 	}
 
 	static function staticString(expr:Expr):Null<String> {
-		return literalString(expr) ?? StaticStrings.of(Context.typeExpr(expr));
+		return literalString(expr) ?? StaticStrings.ofCode(expr);
 	}
 
 	static function railsTemplateAstMethod(cls:ClassType):String {

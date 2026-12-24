@@ -9,6 +9,7 @@ import reflaxe.helpers.ModuleTypeHelper;
 import reflaxe.helpers.TypeHelper;
 import reflaxe.ruby.compiler.RubyFieldBodies;
 import reflaxe.ruby.compiler.RubyStageTimes;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 
 /**
 	Finds the `@:rubyRequire` and `@:rubyRequireRelative` metadata of every
@@ -94,6 +95,20 @@ class RubyRequireCollector {
 	/** Classes whose static access this module already gave. **/
 	final seenStaticOwners:Map<String, Bool> = [];
 
+	/**
+		The text of each structure type that this module already gave, such as
+		`{ name : String, id : Int }`.
+
+		A structure type has no name to remember it by, and `get` encodes all
+		its fields again for each occurrence. Its text names each type in it by
+		path. So the same text gives the same declarations, unless one of the
+		paths is not unique (`unkeyedTypes`). Such a structure is read each time.
+	**/
+	final seenStructures:Map<String, Bool> = [];
+
+	/** Counts the references to a type whose printed path is not unique. **/
+	var unkeyedTypes = 0;
+
 	/** Printed forms of the function and structure types already read past `Dynamic<T>`. **/
 	final readPastDynamic:Map<String, Bool> = [];
 
@@ -107,7 +122,7 @@ class RubyRequireCollector {
 	function addModule(moduleType:ModuleType):Void {
 		switch (moduleType) {
 			case TClassDecl(classRef):
-				var classType = classRef.get();
+				var classType = RubyTypeSnapshots.classOf(classRef);
 				if (classType.superClass != null) {
 					addModuleType(TClassDecl(classType.superClass.t));
 					addTypes(classType.superClass.params);
@@ -276,8 +291,16 @@ class RubyRequireCollector {
 				addType(ret, readPast);
 			case TAnonymous(anonRef):
 				var readPast = firstOfPrintedForm(type) || pastDynamic;
+				var text = anonRef.toString();
+				if (!readPast && seenStructures.exists(text)) {
+					return;
+				}
+				var unkeyedBefore = unkeyedTypes;
 				for (field in anonRef.get().fields) {
 					addType(field.type, readPast);
+				}
+				if (unkeyedTypes == unkeyedBefore) {
+					seenStructures.set(text, true);
 				}
 			case TLazy(_) | TMono(_):
 				var moduleType = TypeHelper.toModuleType(type);
@@ -327,6 +350,7 @@ class RubyRequireCollector {
 		It reads the declaration each time and uses Reflaxe's identity string.
 	**/
 	function addUnkeyedModuleType(moduleType:ModuleType):Void {
+		unkeyedTypes++;
 		var id = "#" + ModuleTypeHelper.getUniqueId(moduleType);
 		if (seen.exists(id)) {
 			return;

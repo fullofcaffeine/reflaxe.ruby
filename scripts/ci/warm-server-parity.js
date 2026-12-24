@@ -380,6 +380,23 @@ const scenarios = [
         expectFiles: ["loose.rb"],
       },
       {
+        // The server gives the body of a function back as a block with another
+        // type. The rule read that type as a value of the user, so the second
+        // rebuild of an app with the define failed.
+        label: "add a function value, with reflaxe_ruby_strict_types",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => {
+          src.write("Measure.hx", "class Measure {\n\tpublic static function twice<T>(measure:Void->T):Array<T> {\n\t\treturn [measure(), measure()];\n\t}\n\n\tpublic static function run():Void {\n\t\ttwice(() -> Loose.value);\n\t}\n}\n");
+          src.replace("Main.hx", "Sys.println(\"loose\");", "Measure.run();");
+        },
+        expectFiles: ["measure.rb"],
+      },
+      {
+        label: "edit another file, and keep the function value",
+        defines: ["reflaxe_ruby_strict_types"],
+        edit: (src) => src.replace("Main.hx", "Measure.run();", "Sys.println(\"measured\");\n\t\tMeasure.run();"),
+      },
+      {
         label: "answer completion in an unsaved, incomplete buffer",
         sameOutput: true,
         // An editor first tells the server that the buffer changed.
@@ -607,6 +624,22 @@ const scenarios = [
           src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "views.NoteView", "views.BadgeView"]));
         },
         expectFiles: ["app/views/notes/_badge.html.erb"],
+      },
+      {
+        // `StaticStrings` reads these names without typing them. They are in the
+        // package of the view, so no import says that the view depends on them.
+        label: "use constants of the same package for an attribute name and an id",
+        edit: (src) => {
+          src.write("views/Names.hx", 'package views;\n\nclass Names {\n\tpublic static inline var hook = "data-badge";\n\tpublic static final id = "badge-one";\n}\n');
+          src.replace("views/BadgeView.hx", '<span class="badge">', '<span id=${Names.id} ${Names.hook} class="badge">');
+        },
+      },
+      {
+        label: "change only the constants",
+        edit: (src) => {
+          src.replace("views/Names.hx", '"data-badge"', '"data-badge-two"');
+          src.replace("views/Names.hx", '"badge-one"', '"badge-two"');
+        },
       },
       {
         label: "add a controller",

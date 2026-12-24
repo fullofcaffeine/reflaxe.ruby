@@ -61,7 +61,7 @@ class RubyKernelCallLowering {
 					declared.push(name);
 				}
 			}
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 		return declared;
 	}
@@ -109,7 +109,7 @@ class RubyKernelCallLowering {
 				}
 			}
 			first = false;
-			current = current.superClass == null ? null : current.superClass.t.get();
+			current = current.superClass == null ? null : RubyTypeSnapshots.classOf(current.superClass.t);
 		}
 		return shadowed;
 	}

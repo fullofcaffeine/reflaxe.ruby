@@ -9,6 +9,7 @@ import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
 import reflaxe.macros.TypeNames;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
@@ -251,7 +252,7 @@ class RailsTestArtifacts {
 	static function inheritedTypeArgs(classType:ClassType, expectedFullName:String):Null<Array<Type>> {
 		var cursor = classType.superClass;
 		while (cursor != null) {
-			var superClass = cursor.t.get();
+			var superClass = RubyTypeSnapshots.classOf(cursor.t);
 			var actualParams = cursor.params;
 			if (fullTypeName(superClass.pack, superClass.name) == expectedFullName) {
 				return actualParams;
@@ -312,7 +313,7 @@ class RailsTestArtifacts {
 	static function extendsType(classType:ClassType, expectedFullName:String):Bool {
 		var cursor = classType.superClass;
 		while (cursor != null) {
-			var superClass = cursor.t.get();
+			var superClass = RubyTypeSnapshots.classOf(cursor.t);
 			if (fullTypeName(superClass.pack, superClass.name) == expectedFullName) {
 				return true;
 			}

@@ -85,7 +85,7 @@ class RubyReflectiveFieldSemantics {
 		return switch (access) {
 			case FDynamic(_): true;
 			case _ if (isArrayReceiver): false;
-			case FClosure(null, field) if (RubyFunctionCalls.fitsLiteral(target.t, field.get().name)): true;
+			case FClosure(null, field) if (RubyFunctionCalls.fitsLiteral(target.t, field.toString())): true;
 			case FAnon(_) | FClosure(_, _): isDynamic(target) || holdsCoreValue(target.t);
 			case FInstance(_, _, _) | FStatic(_, _) | FEnum(_, _): false;
 		}

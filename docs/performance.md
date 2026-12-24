@@ -362,7 +362,9 @@ about 2,000 times.
 
 `npm run test:stage-times`, part of `npm test`, compiles hello world once with
 the define. It checks that the instrumented compiler builds and that the
-report has the expected phases, sections and counters. It has no time limit.
+report has the expected phases, sections and counters. It has no time limit. The
+same lane counts the work of a larger app (see
+[The todo app and an app ten times as large](#the-todo-app-and-an-app-ten-times-as-large)).
 
 ### Phases
 
@@ -617,6 +619,125 @@ What remains in a warm todo app compile:
   profile. A larger minor heap (`OCAMLRUNPARAM=s=4M`) saved 4 percent of the
   instructions, which is too little to set for every server.
 
+### The todo app and an app ten times as large
+
+On 2026-12-24 the whole edit loop was measured again, on the todo app and on a
+generated larger app. `node scripts/benchmark/larger-app.js <directory>` writes
+that app: the todo app source plus nine renamed copies of its board, each with
+two models, two controllers, eight views, migrations, tests and browser code.
+It has 267 Haxe modules, and its server build writes 214 files.
+
+**The todo app was slower than on 2026-12-22.** The same todo app source on the
+two compilers shows how much of that is the compiler, and not the new code in
+the app. The table gives millions of instructions (n=3):
+
+| Same source (the todo app of 2026-12-22) | Compiler of 2026-12-22 | Compiler of 2026-12-24, before the fixes | After the fixes |
+| --- | --- | --- | --- |
+| Cold | 19,426 | 22,734 | 22,024 |
+| Warm server, no edit | 4,077 | 5,018 | 4,251 |
+| Warm server, a view touched | 5,004 | 5,676 | 4,835 |
+| Warm server, `models/Todo.hx` touched | 6,018 | 7,492 | 6,405 |
+
+The causes:
+
+- New checks and call rules read the class of a call, its fields or a
+  structure type again for each use (`Ref.get()` in a hot path). The snapshot
+  of `RubyTypeSnapshots` now also keeps the field lists. The checks use the
+  snapshot, or `Ref.toString()` when they need only a name.
+  `RubyRequireCollector` reads a structure type with the same text once for
+  each module.
+- The sources of the compiler and of `std/` grew by 23 percent, from 2.39 to
+  2.94 million bytes. A cold compile types them, also for hello world (7,017
+  to 8,350). That part is still there. A warm server does not pay for it.
+
+One local A/B run of the current sources (Apple M2 Pro, 12 cores, shared
+machine, load average 53 to 95). The two source trees alternate. Each value is
+the median CPU seconds of 5 compiles (todo app) or 3 compiles (larger app),
+with the median instructions in millions:
+
+| Compile | Todo app before | Todo app after | Larger app before | Larger app after |
+| --- | --- | --- | --- | --- |
+| Cold | 3.41 / 24,519 | 3.51 / 23,611 | 6.73 / 49,918 | 6.07 / 42,480 |
+| First compile of a server (n=1) | 3.70 / 25,039 | 3.33 / 23,840 | 6.67 / 50,801 | 5.87 / 43,107 |
+| Warm, no edit | 0.61 / 5,324 | 0.53 / 4,316 | 3.10 / 24,216 | 2.17 / 17,656 |
+| Warm, a view | 0.74 / 6,076 | 0.59 / 5,050 | 2.81 / 24,705 | 2.38 / 18,471 |
+| Warm, a controller | 0.82 / 6,044 | 0.61 / 4,966 | 3.55 / 26,120 | 2.43 / 18,432 |
+| Warm, a model | 1.03 / 7,898 | 0.94 / 6,917 | 5.10 / 34,637 | 3.75 / 25,636 |
+| Warm, `models/User.hx`, which every board uses | - | - | 4.77 / 34,382 | 4.14 / 26,493 |
+| Warm, a shared file | 0.81 / 6,768 | 0.75 / 5,774 | 4.10 / 28,437 | 3.01 / 21,706 |
+| Warm, the route file | 0.86 / 6,791 | 0.70 / 5,781 | 4.13 / 29,620 | 3.30 / 22,769 |
+| Warm, a view with a type error | 0.15 / 966 | 0.16 / 961 | 0.27 / 1,244 | 0.23 / 1,301 |
+| Warm, the correction | 0.70 / 6,066 | 0.64 / 5,037 | 3.59 / 26,745 | 2.86 / 19,605 |
+
+The stages of a warm compile after the fixes, in CPU seconds:
+
+| Phase | Todo app, no edit | Todo app, a model | Larger app, no edit | Larger app, a model |
+| --- | --- | --- | --- | --- |
+| `program_typing` | 0.02 | 0.44 | 0.05 | 0.99 |
+| `reflaxe_setup` | 0.04 | 0.03 | 0.20 | 0.38 |
+| `compile_types` | 0.31 | 0.31 | 1.47 (was 2.28) | 1.78 (was 2.77) |
+| ...`require_collector` | 0.04 | 0.04 | 0.26 (was 0.52) | 0.30 (was 0.59) |
+| `output_boundary` | 0.07 | 0.08 | 0.29 | 0.31 |
+| All other phases | 0.03 | 0.04 | 0.14 | 0.22 |
+
+The time from a save to the changed text in the written file, with the packaged
+watcher (`rake hxruby:watch`) and its server, in seconds of wall time. The two
+versions took turns. Each value is the median with the range, of 5 saves (todo
+app, load average 62 to 108) or 4 saves (larger app, load average 63 to 78):
+
+| Saved file | Todo app before | Todo app after | Larger app before | Larger app after |
+| --- | --- | --- | --- | --- |
+| A view | 1.21 (1.11 to 1.50) | 0.98 (0.91 to 1.25) | 3.90 (3.46 to 5.01) | 2.76 (2.48 to 3.40) |
+| A controller | 1.21 (1.17 to 1.35) | 1.11 (0.85 to 1.19) | 3.89 (3.17 to 5.25) | 2.73 (2.53 to 4.19) |
+| A model | 1.56 (1.33 to 1.73) | 1.56 (1.15 to 1.95) | 5.27 (4.55 to 6.54) | 4.20 (4.12 to 4.39) |
+| A shared file | 1.37 (1.07 to 1.59) | 1.16 (0.97 to 1.20) | 4.57 (4.34 to 5.00) | 3.49 (3.28 to 5.55) |
+
+Then the app author waits for Rails. `rails test test/models` of the todo app
+takes 4.5 s of wall time and 1.1 s of CPU at a load average of 55 to 74, of
+which the 12 tests are 0.4 s. The rest is the start of Rails.
+
+**An app with many views did not compile.** The larger app stopped with
+"Stack overflow" in `RailsInlineMarkup`; six copies of the board still
+compiled. Before Haxe types an expression in a build macro, it builds every
+class that waits. Each view asked for a constant such as `TodoHooks.todoListId`
+in that way, so each view was built inside the call of the one before it, and
+Haxe allows 1,000 nested calls. A constant with a literal value is now read from
+the declaration of its class (`StaticStrings.ofCode`), without typing. The
+larger app compiles with a limit of 400 calls.
+
+**The second rebuild of the todo app failed.** The todo app watcher compiles
+with `reflaxe_ruby_strict_types`. The rule took the body of a function value,
+such as `() -> Todo.count()`, for an untyped value when the server compiled the
+module from its cache. `npm run test:warm-server-parity` and
+`scripts/ci/todoapp-watch-lane.js` now cover it.
+
+What remains:
+
+- A rebuild generates the whole program again, so its cost grows with the app:
+  about 0.18 s of CPU for each copy of the board. Only a compile that writes the
+  changed types alone could change that, and it needs state that outlives one
+  compile.
+- After an edit of a model, Haxe types each module that uses it again, with
+  its macros: 1.0 s of 3.8 s in the larger app.
+- The SHA-256 of each output file (see the end of the section before this one).
+- The server of the larger app uses much memory: its peak rose to 1.9 GB in 14
+  compiles, and then stayed there until the compiler sources changed.
+
+Tried and not kept:
+
+- Reading no body for the query functions that `ModelMacro` adds to each model
+  (about 50 for a model). It saved 1 percent of the instructions.
+- A larger minor heap for the server (`OCAMLRUNPARAM=s=1M` or `s=4M`), in
+  alternating runs on the larger app: 2 to 4 percent, and 4 to 6 percent.
+
+`npm run test:stage-times` now also runs `scripts/ci/compile-work-check.js`. It
+compiles the todo app with 2, 5 and 8 copies of the board and counts the
+allocated memory and the visited expressions for each lowered expression. The
+counts do not depend on the load of the machine. The check fails when the same
+code costs clearly more work, when the cost of a copy grows with the size of the
+app, when a compile needs more than 400 nested macro calls, and when a second
+compile without a change writes a file.
+
 ## Profiling a Slow Compile
 
 Start with [Stage Attribution](#stage-attribution), which gives the seconds of
@@ -647,19 +768,24 @@ with `/usr/bin/time -l`. Compare a change against an unmodified checkout with
 interleaved runs, because machine load changes the result more than most
 compiler changes do.
 
-Three patterns have caused large costs in this compiler:
+Four patterns have caused large costs in this compiler:
 
 - `Ref.get()` in a hot path. In the macro interpreter each call encodes the
   whole declaration again: a class with its `__init__` expression, an enum
   with every constructor and its type. `Ref.toString()` returns the type
   path or field name without that work.
   `reflaxe.helpers.ModuleTypeHelper.getCommonData` keeps a per-build memo
-  for the cases that need more than the name.
+  for the cases that need more than the name. After typing, take a class from
+  `reflaxe.ruby.compiler.RubyTypeSnapshots`, which also keeps its field lists.
 - `ClassField.expr()` for a body that another pass also reads, and
   `Context.getBuildFields()` in a macro that runs on every type. Each call
   converts the whole tree. After typing, use
   `reflaxe.ruby.compiler.RubyFieldBodies`. In a global build macro, test the
   metadata of the type first and return null when there is nothing to change.
+- `Context.typeExpr`, `Context.typeof` or `ClassField.expr()` in a build macro.
+  Haxe first builds every class that waits, inside the call. In an app with
+  many views this also uses up the call stack. For a constant, use
+  `reflaxe.macros.StaticStrings.ofCode`.
 - Lowering one sub-expression more than once. If each level of a nested
   expression lowers its child two or three times, compile time grows
   exponentially with the nesting depth. The `string_call_chain` snapshot case

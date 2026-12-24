@@ -64,13 +64,12 @@ class RailsAttributeName {
 		// A view method parameter, such as `locals`, is not known here. Haxe says
 		// "Unknown identifier" for it, which would hide the rule. Any other error,
 		// such as a misspelled constant, is the one to show.
-		var typed = try Context.typeExpr(expr) catch (error:haxe.macro.Expr.Error) {
+		return try StaticStrings.ofCode(expr, field -> field.isFinal) catch (error:haxe.macro.Expr.Error) {
 			if (~/^Unknown identifier : [a-z_]/.match(error.message)) {
 				return null;
 			}
 			throw error;
 		}
-		return StaticStrings.of(typed, field -> field.isFinal);
 	}
 
 	/** The field when `expr` names a member of the class that is being built. Haxe cannot type that class yet. **/

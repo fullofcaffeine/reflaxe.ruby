@@ -8,6 +8,7 @@ import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import rails.macros.RailsDiagnosticCodes;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.rails.RailsMigrationSchemaReplay;
 import reflaxe.ruby.rails.RailsMigrationsCompiler.RailsMigrationModelMetadata;
 
@@ -150,7 +151,7 @@ class RailsMigrationModelTables {
 		var out:Array<RailsMigrationHistoryEntry> = [];
 		for (moduleType in Context.getAllModuleTypes()) {
 			switch (moduleType) {
-				case TClassDecl(_.get() => migration) if (migration.meta.has(":railsMigration")):
+				case TClassDecl(RubyTypeSnapshots.classOf(_) => migration) if (migration.meta.has(":railsMigration")):
 					var options = migration.meta.extract(":railsMigration")[0].params;
 					if (options == null || options.length == 0) {
 						continue;
@@ -180,7 +181,7 @@ class RailsMigrationModelTables {
 						var name = text(value);
 						var type = name == null ? null : RailsMigrationModelLoading.find(name);
 						switch (type == null ? null : Context.follow(type)) {
-							case TInst(_.get() => model, _) if (model.meta.has(":railsModel")):
+							case TInst(RubyTypeSnapshots.classOf(_) => model, _) if (model.meta.has(":railsModel")):
 								model;
 							case _:
 								continue;

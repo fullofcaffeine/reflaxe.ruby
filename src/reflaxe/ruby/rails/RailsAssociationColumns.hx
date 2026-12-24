@@ -7,6 +7,7 @@ import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import rails.macros.QueryRefs;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
 
@@ -90,8 +91,8 @@ class RailsAssociationColumns {
 	/** Whether `model` or one of its parents implements `wanted`, directly or through another interface. **/
 	public static function implementsInterface(model:ClassType, wanted:ClassType):Bool {
 		return RailsAssociationValidator.sameModel(model, wanted)
-			|| Lambda.exists(model.interfaces, implemented -> implementsInterface(implemented.t.get(), wanted))
-			|| (model.superClass != null && implementsInterface(model.superClass.t.get(), wanted));
+			|| Lambda.exists(model.interfaces, implemented -> implementsInterface(RubyTypeSnapshots.classOf(implemented.t), wanted))
+			|| (model.superClass != null && implementsInterface(RubyTypeSnapshots.classOf(model.superClass.t), wanted));
 	}
 
 	/**

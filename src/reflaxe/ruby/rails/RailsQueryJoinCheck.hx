@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Type;
 import rails.macros.QueryRefs;
 import rails.macros.RailsDiagnosticCodes;
+import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.rails.RailsQueryOrder.NeededJoin;
 
 /**
@@ -156,7 +157,7 @@ class RailsQueryJoinCheck {
 	/** The model class that starts a query, or null when the model can add its own joins. **/
 	static function rootModel(source:TypedExpr):Null<ClassType> {
 		return switch (QueryRefs.strip(source).expr) {
-			case TTypeExpr(TClassDecl(_.get() => model))
+			case TTypeExpr(TClassDecl(RubyTypeSnapshots.classOf(_) => model))
 				if (!model.isExtern && !Lambda.exists(model.statics.get(), field -> field.meta.has(":railsDefaultScope"))): model;
 			case _: null;
 		}
