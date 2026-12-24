@@ -51,6 +51,7 @@ import reflaxe.ruby.compiler.RubyDynamicValueSemantics;
 import reflaxe.ruby.compiler.RubyEqualityLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyExceptionLowering.RubyExceptionLoweringResult;
+import reflaxe.ruby.compiler.RubyFunctionCalls;
 import reflaxe.ruby.compiler.RubyIdentityCarrier;
 import reflaxe.ruby.compiler.RubyLocalDeclarations;
 import reflaxe.ruby.compiler.RubyLocalNames;
@@ -271,6 +272,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		RailsRuntimeConstants.reset(moduleTypes);
 		RubyPrivateFields.useTypes(moduleTypes);
 		RubyStructureFieldAccess.useTypes(moduleTypes);
+		RubyFunctionCalls.useTypes(moduleTypes);
 		reflaxe.ruby.compiler.RubyConstantScope.reset(moduleTypes, {
 			ofClass: rubyClassConstantPath,
 			ofEnum: enumRubyConstantPath,
@@ -2343,7 +2345,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyReflectiveFieldSemantics.holdsFunctionValue(access) ? compileFunctionValueCall(callee,
 					params) : RubyPrivateFields.dispatch(access,
 						RailsActionVisibility.reach(access,
-							RubyCall(compileExpr(target), fieldAccessName(access), [for (param in params) compileExpr(param)])));
+							RubyFunctionCalls.methodCall(target, access, compileExpr(target), fieldAccessName(access),
+								[for (param in params) compileExpr(param)], hxrubyCall)));
 			case TCall({expr: TConst(TSuper)}, params):
 				RubyCall(null, "super", [for (param in params) compileExpr(param)]);
 			case TCall(callee, params):
@@ -2381,7 +2384,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyCall(compileExpr(target), dynamicMethodFieldValueName(access), []);
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				var read = RubyPlaceLowering.read(compilePlace(expr), hxrubyCall);
-				RubyValueReads.needsValue(expr) ? RubyPlaceLowering.neededValue(read, hxrubyCall) : read;
+				RubyPlaceLowering.neededValue(read, RubyValueReads.neededReader(expr), hxrubyCall);
 			case TField(target, access) if (methodFieldValueName(access) != null):
 				compileRubyInstanceMethodValue(target, access, expr.t, expr.pos);
 			case TField(target, access): // A protected or private accessor on another receiver: `__send__`.
@@ -4749,39 +4752,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return effective != null && hasStructuredRubyCallableShape(effective.contract);
 	}
 
-	/** Preserves Haxe Rest when a method has already become a function value. **/
+	/** A call of a function value, see RubyFunctionCalls. **/
 	static function compileFunctionValueCall(callee:TypedExpr, params:Array<TypedExpr>):RubyExpr {
-		var functionArgs = switch (TypeTools.follow(callee.t)) {
-			case TFun(args, _): args;
-			case _: null;
-		}
-		if (functionArgs == null || functionArgs.length == 0 || !RubyCallableShape.isRestType(functionArgs[functionArgs.length - 1].t)) {
-			return RubyCall(RubyPlaceLowering.calledValue(compileExpr(callee), hxrubyCall), "call", [for (param in params) compileExpr(param)]);
-		}
-		var restIndex = functionArgs.length - 1;
-		var args:Array<RubyCallArgument> = [];
-		for (index in 0...restIndex) {
-			if (index < params.length) {
-				args.push(RubyPositionalArgument(compileExpr(params[index])));
-			}
-		}
-		var restParams = params.slice(restIndex);
-		if (restParams.length == 1 && RubyCallableShape.isRestType(restParams[0].t)) {
-			var restSource = unwrapRubyRestCarrier(restParams[0]);
-			switch (restSource.expr) {
-				case TArrayDecl(values):
-					for (value in values) {
-						args.push(RubyPositionalArgument(compileExpr(value)));
-					}
-				case _:
-					args.push(RubySplatArgument(compileExpr(restSource)));
-			}
-		} else {
-			for (param in restParams) {
-				args.push(RubyPositionalArgument(compileExpr(param)));
-			}
-		}
-		return RubyCallableCall(compileExpr(callee), "call", args);
+		return RubyFunctionCalls.valueCall(callee, params, compileExpr, unwrapRubyRestCarrier, hxrubyCall);
 	}
 
 	static function isFunctionExpr(expr:TypedExpr):Bool {

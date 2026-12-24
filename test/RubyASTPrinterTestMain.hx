@@ -461,9 +461,10 @@ class RubyASTPrinterTestMain {
 		eq("reflective prefix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, false, allocate, runtime)),
 			'HXRuby.set_field(options, "limit", (HXRuby.value_field(options, "limit") + 1))');
 		eq("a called field is looked up as a member",
-			RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyPlaceLowering.read(reflective, runtime), runtime)),
-			'HXRuby.reflect_field(options, "limit")');
-		eq("a called local is not changed", RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyLocal("callback"), runtime)), "callback");
+			RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyPlaceLowering.read(reflective, runtime), 1, runtime)),
+			'HXRuby.called_field(options, "limit", 1)');
+		eq("an untyped local gets the argument count", RubyASTPrinter.printExpr(RubyPlaceLowering.calledValue(RubyLocal("callback"), 0, runtime)),
+			"HXRuby.callable(callback, 0)");
 		eq("reflective postfix step", RubyASTPrinter.printExpr(RubyPlaceLowering.stepValue(reflective, 1, keep, true, allocate, runtime)),
 			'begin\n  step_previous = HXRuby.value_field(options, "limit")\n  HXRuby.set_field(options, "limit", (step_previous + 1))\n  step_previous\nend');
 	}

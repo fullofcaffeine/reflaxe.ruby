@@ -82,6 +82,21 @@ module HXRuby
     end
   end
 
+  # Runs one function for a call of any method; see `method_receiver`.
+  class FunctionReceiver < BasicObject
+    def initialize(function)
+      @function = function
+    end
+
+    def method_missing(_method, *args)
+      @function.call(*args)
+    end
+
+    def respond_to_missing?(_method, _all = false)
+      true
+    end
+  end
+
   # A finite Float inside a value prepared for Ruby's JSON generator. The
   # generator calls `to_json`, which writes the Haxe text (`1` for 1.0) where
   # `Float#to_json` would write `1.0`.
@@ -463,10 +478,28 @@ module HXRuby
     NativeIterator.new(values)
   end
 
+  # An object literal can be the `Iterable`: `{iterator: () -> ...}`.
   def iterator(values)
+    if values.is_a?(Hash)
+      make = hash_field(values, "iterator")
+      return make.call if function_value?(make)
+    end
     return values.iterator if values.respond_to?(:iterator)
 
     native_iterator(values)
+  end
+
+  # The receiver of a method that a structure type declares: `plugin.run(2)` on a
+  # `{function run(x:Int):Int;}` is `HXRuby.method_receiver(plugin, "run").run(2)`.
+  # An object has that method. An object literal is a Hash that holds a function
+  # under the Haxe name `field`, and a Hash can have a Ruby method of the same
+  # name, so the function gets a receiver of its own. The compiler selects this
+  # helper only in a program with an object literal that fits the type.
+  def method_receiver(object, field)
+    return object unless object.is_a?(Hash)
+
+    function = hash_field(object, field)
+    function_value?(function) ? FunctionReceiver.new(function) : object
   end
 
   def string_tools_is_space(value, position)
@@ -514,6 +547,11 @@ module HXRuby
 
   def key_value_iterator(value)
     return ArrayKeyValueIterator.new(value) if value.is_a?(Array)
+
+    if value.is_a?(Hash)
+      make = hash_field(value, "keyValueIterator")
+      return make.call if function_value?(make)
+    end
     return value.key_value_iterator if value.respond_to?(:key_value_iterator)
 
     raise NoMethodError, "undefined keyValueIterator for #{value.inspect}"
@@ -655,6 +693,14 @@ module HXRuby
       array << nil while array.length < target
     end
     nil
+  end
+
+  # `d.length = 1` on an Array without a static type, which Haxe refuses with one.
+  def array_set_length(array, length)
+    raise ArgumentError, "Invalid array length: #{length}" if length.negative?
+
+    array_resize(array, length)
+    length
   end
 
   def normalize_array_boundary(position, length)
@@ -893,6 +939,10 @@ module HXRuby
     source_name = field.to_s
     return object.key?(source_name) || object.key?(source_name.to_sym) if object.is_a?(Hash)
     return false if object.nil?
+    # The fields that Reflect.fields lists. A Ruby method such as `Array#size` is
+    # no Haxe field, and a read of it gives null.
+    return source_name == "length" if object.is_a?(String) || object.is_a?(Array)
+    return false if object.is_a?(Numeric) || object == true || object == false
 
     return true if reflect_member?(object, reflect_member_name(object, source_name))
     return true if object.is_a?(Module) && inline_constant?(object, source_name)
@@ -992,6 +1042,79 @@ module HXRuby
     ruby_member?(object, value) && ruby_attribute?(object, value) ? value.call : value
   end
 
+  # Reads a structure field of function type: `options.onDone` on an
+  # `{onDone:Void->Void}`, and a member of an untyped value where a function type
+  # is expected. The two differ from `reflect_field` for one value: a Struct
+  # member that holds a function gives that function, not its Ruby accessor.
+  def function_field(object, field)
+    return hash_field(object, field) if object.is_a?(Hash)
+
+    value = reflect_field(object, field)
+    held_function(value) || value
+  end
+
+  # The function that `d.name(...)` calls with `count` arguments, where `d` has
+  # no static type. The compiler looks it up before it evaluates the arguments,
+  # as Haxe does. A member of a String or an Array keeps its own argument count:
+  # `d.join()` without a separator is an error, as on the interpreter.
+  def called_field(object, field, count)
+    function = reflect_field(object, field)
+    # Most calls are exact, so this check comes before the full one.
+    return function if function.is_a?(Proc) && function.arity == count
+    return function if accepts_count?(function, count) || object.is_a?(Array) || object.is_a?(String)
+
+    adapted_function(function, count)
+  end
+
+  # The function to call with `count` arguments for the untyped value `function`.
+  # The one rule for every call without a static function type:
+  #
+  # - Haxe gives null for an argument that the call leaves out, and Ruby raises.
+  #   So a Haxe function, or any lambda, gets nil for each missing argument.
+  #   A method that Ruby code defines keeps its own rule and raises.
+  # - A Struct member that holds a function is a Ruby accessor without
+  #   parameters. A call with arguments is meant for the function.
+  # - A call with too many arguments raises, as on the interpreter.
+  def callable(function, count)
+    return function if function.is_a?(Proc) && function.arity == count
+
+    accepts_count?(function, count) ? function : adapted_function(function, count)
+  end
+
+  # Also true for a value that is no function: its call then fails, or runs the
+  # `call` method of a Ruby object.
+  def accepts_count?(function, count)
+    return true unless function.is_a?(Proc) || function.is_a?(Method)
+
+    arity = function.arity
+    # Ruby gives -n-1 for n required parameters and some optional ones; `~` gives n.
+    arity.negative? ? count >= ~arity : count == arity
+  end
+
+  def adapted_function(function, count)
+    required = function.arity.negative? ? ~function.arity : function.arity
+    if count > required
+      held = held_function(function)
+      return held ? callable(held, count) : function
+    end
+    return function if function.is_a?(Method) ? ruby_member?(function.receiver, function) : !function.lambda?
+
+    missing = Array.new(required - count)
+    ->(*args) { function.call(*args, *missing) }
+  end
+
+  # The function behind a Ruby accessor, or nil. The accessor runs only when Ruby
+  # declares the member as data, so this never runs an action.
+  def held_function(function)
+    return nil unless function.is_a?(Method) && function.arity.zero?
+
+    owner = function.receiver
+    return nil unless ruby_member?(owner, function) && ruby_attribute?(owner, function)
+
+    value = function.call
+    value if function_value?(value)
+  end
+
   # A Method that `reflect_field` took from a Ruby object. The method of a
   # compiled class (or of a class value) and a Method that a variable holds are
   # Haxe function values.
@@ -1081,6 +1204,7 @@ module HXRuby
   def reflect_set_field(object, field, value)
     return object[field.to_s] = value if object.is_a?(Hash)
     return value if object.nil?
+    return array_set_length(object, value) if object.is_a?(Array) && field.to_s == "length"
 
     name = reflect_member_name(object, field.to_s)
     setter = :"#{name}="
@@ -1170,7 +1294,8 @@ module HXRuby
   def reflect_call_method(_object, function, args)
     return nil unless function_value?(function)
 
-    function.call(*(args || []))
+    args ||= []
+    callable(function, args.length).call(*args)
   end
 
   def reflect_fields(object)

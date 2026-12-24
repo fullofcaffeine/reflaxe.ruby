@@ -119,7 +119,7 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    P3. After the in-flight pair: static-init cycles and their dependency
    search (`jlqg.69`, `jlqg.44`), runtime requires for the remaining output
    kinds (`jlqg.76`), then the reflection and Dynamic-call gaps (`jlqg.39`,
-   `jlqg.55`, `jlqg.60`).
+   `jlqg.119`).
 2. **Compiler speed `haxe_ruby-o91i` (P1, owner goal).** Typing is no longer
    the bottleneck, and the warm rebuild hotspots are done (`o91i.19`; see
    Stage Attribution in `docs/performance.md`). Next: the managed-server
