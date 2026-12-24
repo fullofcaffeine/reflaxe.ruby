@@ -34,12 +34,12 @@ class Child extends rails.active_record.Base<Child> {
 
 	// Only this module can write `Grade.Top`; other modules pass a value read
 	// from a record, such as `child.grade`.
-	// Ruby output: `Parent.where(children: {grade: "top"}).count()`.
+	// Ruby output: `Parent.joins(:children).where(children: {grade: "top"}).count()`.
 	public static function topParentCount():Int {
-		return Parent.where({children: {grade: Grade.Top}}).count();
+		return Parent.joins(Parent.a.children).where({children: {grade: Grade.Top}}).count();
 	}
 
 	public static function topHouseholdCount():Int {
-		return Household.where({children: {grade: Grade.Top}}).count();
+		return Household.joins(Household.a.children).where({children: {grade: Grade.Top}}).count();
 	}
 }

@@ -14,11 +14,17 @@ class Aggregate {
 		return new Expr("count:" + field.name);
 	}
 
-	public static function sum<TModel>(field:Field<TModel, Int>):Expr<TModel, Int> {
+	/** The number of different values. Use it to count rows of the source when a join repeats them. **/
+	public static function countDistinct<TModel, TValue>(field:Field<TModel, TValue>):Expr<TModel, Int> {
+		return new Expr("count_distinct:" + field.name);
+	}
+
+	/** `TValue:Float` accepts an `Int` or a `Float` column, and the sum has the type of the column. **/
+	public static function sum<TModel, TValue:Float>(field:Field<TModel, TValue>):Expr<TModel, TValue> {
 		return new Expr("sum:" + field.name);
 	}
 
-	public static function average<TModel>(field:Field<TModel, Int>):Expr<TModel, Float> {
+	public static function average<TModel, TValue:Float>(field:Field<TModel, TValue>):Expr<TModel, Float> {
 		return new Expr("average:" + field.name);
 	}
 

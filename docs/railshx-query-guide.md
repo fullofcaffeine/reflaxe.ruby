@@ -7,11 +7,12 @@ field value types, primary-key types, and relation return shapes.
 The rule of thumb is simple:
 
 - Keep query chains Rails-shaped: `all`, `distinct`, `select`, `where`, `rewhere`, `includes`,
-  `preload`, `joins`, `eagerLoad`, `order`, `reorder`, `limit`, `offset`, `lock`, `pluck`, `minimum`,
+  `preload`, `joins`, `leftJoins`, `eagerLoad`, `order`, `reorder`, `limit`, `offset`, `lock`, `pluck`, `minimum`,
   `maximum`, `sum`, `average`, `find`, `findBy`, `exists`, `count`, `first`,
   `last`, and `toArray`.
 - Use macro facades for query results whose Haxe return type depends on more
-  than one field: `Projection.pluck(...)` for named multi-field rows and
+  than one field: `Projection.pluck(...)` for named multi-field rows,
+  `Projection.group(...)` and `Projection.aggregate(...)` for totals, and
   `Group.count(...)` for typed grouped counts.
 - Put type information at the Haxe boundary: `@:railsColumn`, associations, field
   refs such as `Todo.f.title`, and association refs such as `Todo.a.user`.
@@ -939,7 +940,9 @@ column becomes `Array<String>`, an integer primary key becomes `Array<Int>`, and
 fields from another model are rejected by Haxe before Rails runs.
 
 `Projection.pluck(...)` is for named multi-field projections. The spec must be a
-non-empty object literal of generated field refs from the source model; the
+non-empty object literal of generated field refs from the source model, or from
+a model that the source joins (see
+[Queries Over More Than One Model](#queries-over-more-than-one-model)); the
 return type is inferred from the object keys and field value types, such as
 `Array<{id:Int, title:String}>`. Generated Ruby still uses Rails `pluck(:id,
 :title)` plus an inline `map` block that returns named rows instead of
@@ -947,7 +950,7 @@ positional arrays.
 
 `Projection.group(...)` is for selected grouped aggregate result rows. The spec
 must be a non-empty object literal made from the grouped field and typed
-aggregate expressions from the same model, usually field helpers such as
+aggregate expressions, usually field helpers such as
 `Todo.f.id.count()`. The object keys become the Haxe row field names and the
 aggregate expression types become the row value types, so editors can complete
 `row.todoCount` as `Int` and `row.maxTitle` as `String`. Generated Ruby remains
@@ -957,10 +960,10 @@ inline row shaper. v1 rejects arbitrary non-grouped fields to avoid generating
 invalid SQL.
 
 `Group.count(...)` is for typed grouped counts. `String` fields return
-`haxe.ds.StringMap<Int>`, `Int` fields return `haxe.ds.IntMap<Int>`, and fields
-from another model are rejected before Rails runs. v1 deliberately rejects other
-key types, such as `Bool`, until the target has a clear map representation for
-those keys (tracked in `haxe_ruby-5ef1.42`).
+`haxe.ds.StringMap<Int>`, `Int` fields return `haxe.ds.IntMap<Int>`, and an enum abstract of one of them returns
+`Map<TodoStatus, Int>`. A field of another model needs its join in the call. A
+Haxe map cannot hold a `Bool`, a date, or a null key, so those fields are
+rejected: use `Projection.group(...)`, which takes every key type.
 
 `Group.countHaving(...)` adds a typed aggregate `having` predicate to grouped
 counts. The predicate must be a `Predicate<TModel>` produced by typed field or
@@ -988,10 +991,10 @@ Group.countHaving(Todo, Todo.f.status, "COUNT(*) > 1");
 field values because Rails may not find a row. For example, an integer field
 returns `Null<Int>` and a string field returns `Null<String>`.
 
-`sum(...)` and `average(...)` are v1 numeric aggregations for `Int` field refs.
-`sum(Todo.f.userId)` returns `Int`; `average(Todo.f.userId)` returns
-`Null<Float>` because Rails may not find a row. Non-`Int` fields, such as
-`Todo.f.title`, are rejected during Haxe compilation.
+`sum(...)` and `average(...)` take an `Int` or a `Float` field ref.
+`sum(Todo.f.userId)` returns `Int`, and the sum of a `Float` field returns
+`Float`. `average(...)` returns `Null<Float>` because Rails may not find a row.
+Other fields, such as `Todo.f.title`, are rejected during Haxe compilation.
 
 ## Association Refs
 
@@ -1019,6 +1022,217 @@ Todo
 
 Association refs are owner-typed. `Todo.includes(User.a.todos)` is rejected
 because the association belongs to `User`, not `Todo`.
+
+## Queries Over More Than One Model
+
+A column, an order, a group key, and an aggregate can also belong to a joined
+model. The call must show the join. The compiler then knows which columns the
+query has, and gives each value its type.
+
+### Joined Columns And Orders
+
+<!-- source: test/fixtures/rails_typed_queries/src_haxe/reports/InvoiceReport.hx -->
+```haxe
+public static function rows() {
+	return Projection.pluck(Invoice.joins(Invoice.a.customer).leftJoins(Invoice.a.rep).order(Invoice.f.id.asc()), {
+		customer: Customer.f.name,
+		number: Invoice.f.number,
+		status: Invoice.f.status,
+		paidAt: Invoice.f.paidAt,
+		rep: Rep.f.name,
+		archived: Customer.f.archived
+	});
+}
+```
+
+```ruby
+Invoice.joins(:customer).left_joins(:rep).order(id: :asc).pluck(:number, :status, :paid_at, customer: [:name, :archived], rep: :name)
+```
+
+`leftJoins` keeps a row that has no associated row. Each value of that
+association is then `Null<T>`: here `rep` is a `Null<String>`, and `customer` is
+a `String`. For a path of associations, use
+`joins(Association.nested(Customer.a.invoices, Invoice.a.rep))`.
+
+`Order.joined` sorts by a column of the joined model:
+
+<!-- source: test/fixtures/rails_typed_queries/src_haxe/reports/InvoiceReport.hx -->
+```haxe
+public static function page(term:String):Array<String> {
+	return [
+		for (invoice in Invoice.joins(Invoice.a.customer)
+			.includes(Invoice.a.customer)
+			.where({customer: {name: term}})
+			.order(Order.many([
+				Order.joined(Invoice.a.customer, Customer.f.name.desc()),
+				Invoice.f.issuedOn.asc(),
+				Invoice.f.number.lower().asc(),
+				Invoice.f.id.asc()
+			])))
+			invoice.customer.name + " " + invoice.number
+	];
+}
+```
+
+```ruby
+Invoice.joins(:customer).includes(:customer).where(customer: {name: term}).order({customer: {name: :desc}, issued_on: :asc}, Invoice.arel_table[:number].lower.asc, id: :asc)
+```
+
+The hash form of `pluck` and `group` fails on Rails 7.2. RailsHx tests it on the
+verified Rails line, 8.1.
+
+### Missing Joins
+
+In plain Rails, a query that names a column of an unjoined table fails when it
+runs. Haxe reports it where you wrote the column:
+
+<!-- error: query-join-missing projection-join-missing -->
+```text
+[RHX2049] This query uses columns of the association todos, but does not join it, so the database reports an unknown column. Add `.joins(User.a.todos)` to the query.
+Projection.group specs must belong to the same model as the source, or to a model that the source joins in this call. Todo is not joined: add `.joins(User.a.todos)` to the source.
+```
+
+`RHX2049` needs the whole query, from the model class to the call that runs it.
+It reports nothing when a scope, `merge`, `or`, a default scope, or a relation
+in a variable can hold the join.
+
+`Projection` and `Group` need the join in the call itself. When a variable
+already holds the join, write it again:
+`Projection.pluck(invoices.joins(Invoice.a.customer), {...})`. Rails makes one
+SQL join of the two.
+
+### Aggregates Over A Join
+
+A group can have more than one column. Write them as an array literal:
+
+<!-- source: test/fixtures/rails_typed_queries/src_haxe/reports/RevenueReport.hx -->
+```haxe
+public static function byCustomer() {
+	return Projection.group(Customer.leftJoins(Customer.a.invoices).order(Order.many([
+		Order.joined(Customer.a.invoices, Invoice.f.totalCents.sum().desc()),
+		Customer.f.name.asc()
+	])), [Customer.f.id, Customer.f.name], {
+		customer: Customer.f.name,
+		invoices: Invoice.f.id.count(),
+		revenue: Invoice.f.totalCents.sum(),
+		average: Invoice.f.totalCents.average(),
+		largest: Invoice.f.totalCents.maximum(),
+		latest: Invoice.f.issuedOn.maximum()
+	});
+}
+```
+
+```ruby
+Customer.left_joins(:invoices).order(Invoice.arel_table[:total_cents].sum.desc, name: :asc).group(:id, :name).pluck(:name, Invoice.arel_table[:id].count, Invoice.arel_table[:total_cents].sum, Invoice.arel_table[:total_cents].average, Invoice.arel_table[:total_cents].maximum, Invoice.arel_table[:issued_on].maximum)
+```
+
+The types follow the SQL result:
+
+| Value | Type |
+| --- | --- |
+| `count()`, `countDistinct()` | `Int`, 0 for no rows |
+| `sum()` | `Int` or `Float`, 0 for no rows |
+| `average()`, `minimum()`, `maximum()` over `leftJoins`, over a nullable column, or in `Projection.aggregate` | `Null<T>` |
+| `average()`, `minimum()`, `maximum()` in another group | `T`, because each group has a row |
+
+The generated Ruby converts a value when a database returns another type. For
+example, SQLite returns the latest date of a group as text, and PostgreSQL
+returns the sum of a `bigint` column as a decimal.
+
+A join repeats a row of the source for each joined row. Use
+`Customer.f.id.countDistinct()` to count the source rows, and do not sum a
+column of the source over a `hasMany` join.
+
+An aggregate names the table in SQL. The association must thus have the name of
+its table, as `invoices` has. For a `belongsTo` such as `customer`, start the
+query from the other model.
+
+The databases do not put null at the same place in an order. PostgreSQL puts it
+first for `desc()`, so a customer without an invoice comes first in the example.
+
+### Totals In One Query
+
+`Projection.aggregate` returns one row of totals for a filter. It makes one
+query, where a call of `count`, `sum`, and `maximum` makes three:
+
+<!-- source: test/fixtures/rails_typed_queries/src_haxe/reports/RevenueReport.hx -->
+```haxe
+public static function totals(region:String) {
+	return Projection.aggregate(Invoice.where({region: region}).order(Invoice.f.id.asc()), {
+		invoices: Invoice.f.id.count(),
+		customers: Invoice.f.customerId.countDistinct(),
+		revenue: Invoice.f.totalCents.sum(),
+		tax: Invoice.f.taxRate.sum(),
+		average: Invoice.f.totalCents.average(),
+		first: Invoice.f.issuedOn.minimum(),
+		lastPaid: Invoice.f.paidAt.maximum()
+	});
+}
+```
+
+```ruby
+(Invoice.where(region: region).order(id: :asc).unscope(:order).pick(Invoice.arel_table[:id].count, Invoice.arel_table[:customer_id].count(true), ...) || [])
+```
+
+### Subqueries
+
+`whereAssociationIn` keeps the rows whose associated row is in another query. It
+is one SQL query without a join, so a `hasMany` association does not repeat a
+row, and a scope of the other model works unchanged:
+
+<!-- source: test/fixtures/rails_typed_queries/src_haxe/reports/InvoiceReport.hx -->
+```haxe
+public static function customersIn(region:String):Array<String> {
+	return Customer.whereAssociationIn(Customer.a.invoices, Invoice.where({region: region})).order(Customer.f.name.asc()).pluck(Customer.f.name);
+}
+```
+
+```ruby
+Customer.where(invoices: Invoice.where(region: region)).order(name: :asc).pluck(:name)
+```
+
+There is no negative form. In SQL, `NOT IN` finds no rows when the subquery has
+a null. MySQL does not accept a `limit` in this subquery.
+
+### Changing A Relation
+
+`unscope(QueryPart.order)` removes one part of a relation. Use it for the total
+of a page:
+
+<!-- source: test/fixtures/rails_typed_queries/src_haxe/reports/InvoiceReport.hx -->
+```haxe
+public static function pageAndTotal():Array<Int> {
+	var page = Invoice.open().order(Invoice.f.issuedOn.desc()).limit(1);
+	return [
+		page.toArray().length,
+		page.unscope(QueryPart.limit).unscope(QueryPart.order).count()
+	];
+}
+```
+
+`QueryPart.where` removes every condition, also one that limits the rows to the
+current user. Start from the model again when that is not your intent.
+
+`strictLoading()` makes Rails raise an error when code reads an association that
+the query did not load, so a test finds an N+1 query.
+
+### Optimistic Locking
+
+A model with a `@:railsColumn({defaultValue: 0}) public var lockVersion:Int`
+uses the optimistic locking of Rails. A save of an old copy raises
+`StaleObjectError`, which a typed `catch` takes:
+
+<!-- source: test/fixtures/rails_typed_queries/src_haxe/reports/InvoiceReport.hx -->
+```haxe
+public static function rename(invoice:Invoice, number:String):String {
+	return try {
+		invoice.update({number: number});
+		"saved";
+	} catch (conflict:StaleObjectError) {
+		"stale " + conflict.attemptedAction();
+	}
+}
+```
 
 ## Association Readers
 
@@ -1121,7 +1335,8 @@ infer the primary-key field type. Relation-level `find(...)` intentionally uses
 IDs while rejecting accidental object-shaped arguments and still emits direct
 Rails `find(...)` calls without helper runtime. Carrying the exact primary-key
 type through
-`Relation<TModel, TCriteria>` is future work, tracked in `haxe_ruby-5ef1.42`.
+`Relation<TModel, TCriteria>` needs one more type parameter on `Relation`, which
+would break the type annotations of existing apps.
 
 `findBy({...})` uses typed criteria and returns `Null<Todo>`:
 
@@ -1316,7 +1531,10 @@ Active Record class method, such as `all`; that case is not checked yet.
 The current query slice intentionally covers the common Rails relation path:
 
 - Typed criteria for flat model columns and nested association filters.
-- Typed association refs for `includes`, `preload`, `joins`, and `eagerLoad`.
+- Typed association refs for `includes`, `preload`, `joins`, `leftJoins`, and `eagerLoad`.
+- Typed columns, orders, group keys, and aggregates of joined models.
+- Typed subqueries through `whereAssociationIn`.
+- `unscope`, `strictLoading`, and a typed `StaleObjectError`.
 - Typed association readers: `todo.user.name`, `user.todos.where(...)`.
 - Typed null relations through `none`.
 - Typed Rails query helpers through Haxe casing, such as `reverseOrder()` and `readOnly()`.
@@ -1327,11 +1545,11 @@ The current query slice intentionally covers the common Rails relation path:
 - `limit`, `offset`, `first`, `find`, `findBy`, `create`, and `toArray`.
 - Relation criteria checks that persist through assigned relation variables.
 
-Follow-up breadth remains for multi-model joins/projections, richer grouped-query
-key types, and less common Rails query APIs such as `unscope`, `only`, `except`,
-`references`, and `strict_loading` (tracked in `haxe_ruby-5ef1.42`). Until those land, prefer small
-typed externs or typed wrapper methods at the boundary rather than raw strings
-or `__ruby__` in app code.
+These Rails APIs have no typed form yet: `only`, `except`, `references`, an `or`
+of two predicates, `merge` of a scope of another model (use
+`whereAssociationIn`), and SQL functions other than `lower` and the aggregates.
+Prefer small typed externs or typed wrapper methods at the boundary rather than
+raw strings or `__ruby__` in app code.
 
 ## Example And Tests
 

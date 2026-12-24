@@ -82,6 +82,9 @@ class ModelMacro {
 		addAssociationStub(fields, "preload", "preload", selfType, relationComplexType(selfType, criteriaType, pos), pos);
 		addAssociationStub(fields, "joins", "joins", selfType, relationComplexType(selfType, criteriaType, pos), pos);
 		addAssociationStub(fields, "eagerLoad", "eager_load", selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addAssociationStub(fields, "leftJoins", "left_joins", selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addAssociationInStub(fields, selfType, relationComplexType(selfType, criteriaType, pos), pos);
+		addNoArgNativeStub(fields, "strictLoading", "strict_loading", relationComplexType(selfType, criteriaType, pos), pos);
 		addPlainStub(fields, "offset", macro :Int, relationComplexType(selfType, criteriaType, pos), "count", pos);
 		addNoArgStub(fields, "all", relationComplexType(selfType, criteriaType, pos), pos);
 		addNoArgStub(fields, "distinct", relationComplexType(selfType, criteriaType, pos), pos);
@@ -106,8 +109,8 @@ class ModelMacro {
 		addPluckStub(fields, selfType, pos);
 		addFieldProjectionStub(fields, "minimum", selfType, nullableGenericComplexType("TValue"), pos);
 		addFieldProjectionStub(fields, "maximum", selfType, nullableGenericComplexType("TValue"), pos);
-		addIntFieldProjectionStub(fields, "sum", selfType, macro :Int, pos);
-		addIntFieldProjectionStub(fields, "average", selfType, macro :Null<Float>, pos);
+		addNumericFieldProjectionStub(fields, "sum", selfType, macro :Int, macro :Float, pos);
+		addNumericFieldProjectionStub(fields, "average", selfType, macro :Null<Float>, macro :Null<Float>, pos);
 		addTransactionStub(fields, pos);
 		addTypedColumnCount(fields, pos);
 		// Last: the steps above read the association field types as written.
@@ -2479,7 +2482,8 @@ class ModelMacro {
 		addFieldRefStub(fields, name, selfType, ret, pos);
 	}
 
-	static function addIntFieldProjectionStub(fields:Array<Field>, name:String, selfType:ComplexType, ret:ComplexType, pos:Position):Void {
+	static function addNumericFieldProjectionStub(fields:Array<Field>, name:String, selfType:ComplexType, ret:ComplexType, floatRet:ComplexType,
+			pos:Position):Void {
 		if (hasFieldNamed(fields, name)) {
 			return;
 		}
@@ -2493,7 +2497,22 @@ class ModelMacro {
 			}),
 			meta: [
 				{name: ":native", params: [macro $v{name}], pos: pos},
-				{name: ":rubyExternStub", params: [], pos: pos}
+				{name: ":rubyExternStub", params: [], pos: pos},
+				// A Float column has a Float sum.
+				{
+					name: ":overload",
+					params: [
+						{
+							expr: EFunction(null, {
+								args: [{name: "field", type: typedFieldComplexType(selfType, macro :Float)}],
+								ret: floatRet,
+								expr: macro {}
+							}),
+							pos: pos
+						}
+					],
+					pos: pos
+				}
 			],
 			pos: pos
 		});
@@ -2765,6 +2784,34 @@ class ModelMacro {
 				{name: ":native", params: [macro $v{nativeName}], pos: pos},
 				{name: ":rubyExternStub", params: [], pos: pos}
 			],
+			pos: pos
+		});
+	}
+
+	/** The static form of `Relation.whereAssociationIn`. **/
+	static function addAssociationInStub(fields:Array<Field>, selfType:ComplexType, ret:ComplexType, pos:Position):Void {
+		if (hasFieldNamed(fields, "whereAssociationIn")) {
+			return;
+		}
+		var target:ComplexType = TPath({pack: [], name: "TTarget"});
+		var related:ComplexType = TPath({
+			pack: ["rails", "active_record"],
+			name: "Relation",
+			params: [TPType(target), TPType(TPath({pack: [], name: "TTargetCriteria"}))]
+		});
+		fields.push({
+			name: "whereAssociationIn",
+			access: [APublic, AStatic],
+			kind: FFun({
+				params: [{name: "TTarget"}, {name: "TTargetCriteria"}],
+				args: [
+					{name: "association", type: associationComplexType(selfType, target)},
+					{name: "related", type: related}
+				],
+				ret: ret,
+				expr: macro return cast null
+			}),
+			meta: [{name: ":rubyExternStub", params: [], pos: pos}],
 			pos: pos
 		});
 	}

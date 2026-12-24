@@ -251,6 +251,7 @@ for (const required of [
   "src/rails/action_controller/Response.hx",
   "src/rails/action_controller/Status.hx",
   "src/rails/active_record/RecordNotFound.hx",
+  "src/rails/active_record/StaleObjectError.hx",
   "src/rails/action_view/H.hx",
   "src/rails/action_view/Component.hx",
   "src/rails/action_view/HtmlAttr.hx",

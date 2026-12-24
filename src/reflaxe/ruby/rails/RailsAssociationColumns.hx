@@ -6,6 +6,7 @@ import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
+import rails.macros.QueryRefs;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
 
@@ -94,20 +95,23 @@ class RailsAssociationColumns {
 	}
 
 	/**
-		Rejects a polymorphic association in `joins` and `eagerLoad`.
+		Rejects a polymorphic association in `joins`, `leftJoins`, and `eagerLoad`.
 
 		One SQL join needs one table, so Rails raises `EagerLoadPolymorphicError`.
 		`includes` and `preload` load each target model with its own query. A ref
 		that is stored in a variable first is not seen here.
 	**/
 	public static function rejectJoin(method:String, association:TypedExpr):Void {
-		if (method != "joins" && method != "eagerLoad" && method != "eager_load") {
-			return;
+		var name = switch (method) {
+			case "joins" | "leftJoins": method;
+			case "left_joins": "leftJoins";
+			case "eagerLoad" | "eager_load": "eagerLoad";
+			case _: return;
 		}
 		function visit(expr:TypedExpr):Void {
 			switch (expr.expr) {
 				case TField(_, FAnon(_.get() => ref)) if (ref.meta.has(":railsPolymorphicAssociation")):
-					Context.error((method == "joins" ? method : "eagerLoad")
+					Context.error(name
 						+ " cannot use the polymorphic association "
 						+ ref.name
 						+ ": its rows are in more than one table, and Rails raises EagerLoadPolymorphicError. Use includes or preload.",
@@ -117,6 +121,17 @@ class RailsAssociationColumns {
 			}
 		}
 		visit(association);
+	}
+
+	/** The Ruby name of the association in `whereAssociationIn`. A subquery compares one key, so the ref must be direct. **/
+	public static function subqueryKey(association:TypedExpr):String {
+		var path = QueryRefs.associations(association);
+		if (path == null || path.length != 1) {
+			Context.error("whereAssociationIn needs one generated association ref such as Invoice.a.customer, written in the call. "
+				+ "For a longer path, use whereAssociationIn again in the related query.",
+				association.pos);
+		}
+		return RubyNaming.toMethodName(path[0].name);
 	}
 
 	/** Checks `as` on `model.field` against the `@:belongsTo({polymorphic: true})` that it names on `target`. **/

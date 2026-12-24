@@ -55,6 +55,27 @@ extern class Relation<TModel, TCriteria> {
 	public function includes<TTarget>(association:Association<TModel, TTarget>):Relation<TModel, TCriteria>;
 	public function preload<TTarget>(association:Association<TModel, TTarget>):Relation<TModel, TCriteria>;
 	public function joins<TTarget>(association:Association<TModel, TTarget>):Relation<TModel, TCriteria>;
+
+	/** `LEFT OUTER JOIN`: keeps the rows that have no associated row. **/
+	@:native("left_joins")
+	public function leftJoins<TTarget>(association:Association<TModel, TTarget>):Relation<TModel, TCriteria>;
+
+	/**
+		The rows whose associated row is in `related`, as one SQL subquery:
+		`Invoice.where({disputed: true}).whereAssociationIn(Invoice.a.customer, Customer.active())`
+		emits `.where(customer: Customer.active)`. It needs no join, and a
+		`hasMany` association does not repeat a row.
+	**/
+	public function whereAssociationIn<TTarget, TTargetCriteria>(association:Association<TModel, TTarget>,
+		related:Relation<TTarget, TTargetCriteria>):Relation<TModel, TCriteria>;
+
+	/** Removes one part of the query: `todos.unscope(QueryPart.order)`. **/
+	public function unscope(part:QueryPart):Relation<TModel, TCriteria>;
+
+	/** Rails raises `StrictLoadingViolationError` when code reads an association that the query did not load. **/
+	@:native("strict_loading")
+	public function strictLoading():Relation<TModel, TCriteria>;
+
 	@:native("eager_load")
 	public function eagerLoad<TTarget>(association:Association<TModel, TTarget>):Relation<TModel, TCriteria>;
 	@:overload(function(id:String):TModel {})
@@ -77,7 +98,9 @@ extern class Relation<TModel, TCriteria> {
 	public function pluck<TValue>(field:Field<TModel, TValue>):Array<TValue>;
 	public function minimum<TValue>(field:Field<TModel, TValue>):Null<TValue>;
 	public function maximum<TValue>(field:Field<TModel, TValue>):Null<TValue>;
+	@:overload(function(field:Field<TModel, Float>):Float {})
 	public function sum(field:Field<TModel, Int>):Int;
+	@:overload(function(field:Field<TModel, Float>):Null<Float> {})
 	public function average(field:Field<TModel, Int>):Null<Float>;
 
 	@:native("to_a")

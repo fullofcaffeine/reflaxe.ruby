@@ -180,6 +180,8 @@ const railsModelContracts = selectForPaths(manifest, [
   "scripts/ci/rails-owned-model-smoke.js",
   "test/fixtures/rails_owned_model/src_haxe/models/Post.hx",
   "test/fixtures/rails_association_options/cases.json",
+  "scripts/ci/rails-typed-queries-smoke.js",
+  "test/fixtures/rails_typed_queries/cases.json",
   "scripts/ci/rails-migration-keys-smoke.js",
   "scripts/ci/lib/active-record-sqlite.js",
   "test/fixtures/rails_migration_keys/runtime.rb",

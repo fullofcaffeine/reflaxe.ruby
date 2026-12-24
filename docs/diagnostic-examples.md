@@ -1162,6 +1162,30 @@ Correct, in `migrations/CreateTodos.hx`:
 AddForeignKey("todos", "users", {column: "user_id"})
 ```
 
+### RHX2049: query-join-missing
+
+A query filters by a column of an association that it does not join.
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `controllers/UsersController.hx`:
+
+```haxe
+for (user in User.where({todos: {isCompleted: false}}).toArray()) {
+```
+
+The message:
+
+```text
+[RHX2049] This query uses columns of the association todos, but does not join it, so the database reports an unknown column. Add `.joins(User.a.todos)` to the query.
+```
+
+Correct:
+
+```haxe
+for (user in User.order(User.f.name.asc()).toArray()) {
+```
+
 ### RHX2060: migration-unique-without-index
 
 `unique: true` without `index: true` makes no unique index.

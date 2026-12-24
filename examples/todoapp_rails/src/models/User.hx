@@ -5,6 +5,8 @@ import devisehx.model.DeviseModule.*;
 import devisehx.model.DeviseResource;
 import jobs.SendWelcomeEmailJob;
 import models.ChatMessage;
+import rails.active_record.Order;
+import rails.active_record.Projection;
 
 // User ActiveRecord model source of truth.
 //
@@ -102,6 +104,22 @@ class User extends rails.active_record.Base<User> implements DeviseResource<User
 	// `role == "owner"` is always false and nothing reports it.
 	public function canManageUsers():Bool {
 		return role == Admin;
+	}
+
+	// "Who has the most to do": one line for each user with open todos, the most
+	// open todos first. One SQL query reads two tables.
+	// Try it: delete `.joins(User.a.todos)` and recompile. Haxe stops with
+	// "Todo is not joined: add `.joins(User.a.todos)` to the source". In plain
+	// Rails the missing join is a `StatementInvalid` when the query runs.
+	public static function openWork():Array<String> {
+		var rows = Projection.group(User.joins(User.a.todos)
+			.where({todos: {isCompleted: false}})
+			.order(Order.many([Order.joined(User.a.todos, Todo.f.id.count().desc()), User.f.name.asc()])),
+			[User.f.id, User.f.name], {
+				name: User.f.name,
+				open: Todo.f.id.count()
+			});
+		return [for (row in rows) row.name + ": " + row.open + " open"];
 	}
 
 	public function initials():String {

@@ -23,6 +23,13 @@ Main.hx:15: characters 14-25 : ... want: rails.active_record.Field<models.Todo, 
 Main.hx:16: characters 16-27 : error: models.User should be models.Todo
 Main.hx:16: characters 16-27 : ... have: rails.active_record.Field<models.User, ...>
 Main.hx:16: characters 16-27 : ... want: rails.active_record.Field<models.Todo, ...>
+Main.hx:17: characters 3-25 : Could not find a suitable overload, reasons follow
+Main.hx:17: characters 3-25 : Overload resolution failed for (field : rails.active_record.Field<models.Todo, Int>) -> Int
 Main.hx:17: characters 12-24 : error: String should be Int
 Main.hx:17: characters 12-24 : ... have: rails.active_record.Field<..., String>
 Main.hx:17: characters 12-24 : ... want: rails.active_record.Field<..., Int>
+Main.hx:17: characters 3-25 : Overload resolution failed for (field : rails.active_record.Field<models.Todo, Float>) -> Float
+Main.hx:17: characters 12-24 : error: String should be Float
+Main.hx:17: characters 12-24 : ... have: rails.active_record.Field<..., String>
+Main.hx:17: characters 12-24 : ... want: rails.active_record.Field<..., Float>
+Main.hx:17: characters 3-25 : End of overload failure reasons
