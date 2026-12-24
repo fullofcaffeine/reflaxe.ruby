@@ -382,7 +382,7 @@ sources and options share one fresh compile.
 | `warnings` | `test/warm_server_parity/warnings` | Each kind of warning that is printed while Haxe types a module: the RailsHx macros and those of Haxe. Compile without a change and after an edit in another file; make and correct an error in that file; correct two of the faults. |
 | `editor` | `test/warm_server_parity/editor` | Send hover, go to definition, completion, signature help and find references at each kind of `${...}` expression in an HHX view, with a saved and an unsaved buffer, and once without a server. Each answer must be about the source text at the cursor. Then make and correct a type error in the markup and check its exact position. |
 | `projects` | `test/warm_server_parity/pure`, two copies | Two projects alternate on one server. Each has its own `build.hxml`, the same relative output path and the same module names, and finds the compiler with `-lib` through a Haxelib repository. One project gets an error, a new output directory and a class path that shadows a class. |
-| `rails` | `test/warm_server_parity/rails` | Add and delete an `@:railsTemplate` view, a controller and a model; edit a controller body. Each step also checks that `.railshx/manifest.json` lists exactly the files on disk with the checksum of their bytes. |
+| `rails` | `test/warm_server_parity/rails` | Add and delete an `@:railsTemplate` view, a controller and a model; edit a controller body; add a migration whose model the app does not use, and edit that model. Each step also checks that `.railshx/manifest.json` lists exactly the files on disk with the checksum of their bytes. |
 | `cli` | `examples/rubyhx_cli` | Edit a method body in two files, then run the CLI. This is the review reproduction: the edit dropped about 50 requires from the loader. |
 | `todoapp` | `examples/todoapp_rails/src` | Edit a controller body; add and delete a view. |
 | `client` | `examples/todoapp_rails/src` with its `build-client.hxml` | The Genes browser build: JavaScript modules, source maps and, in two steps, `.d.ts` files. Compile without an edit; edit a function body and undo it; make and correct a type error; add, rename and delete a module; call a function that dead code elimination had removed from a module that does not change; add and remove an `@:expose` export; change the extension of the entry file. One new module has a warning of the Haxe typer while another file changes. |
@@ -431,6 +431,20 @@ Add a request to the table when you add a build macro or a DSL. Give the name of
 a build to run one build: `npm run test:editor-requests -- "starter client"`.
 The `editor` scenario of the warm-server gate owns the exact positions in
 markup.
+
+## Compiles Without Output
+
+`npm run test:no-output` (`scripts/ci/no-output-smoke.js`, part of `npm test`)
+proves that a compile with `--no-output` changes no file and reports what an
+ordinary compile reports. It uses a plain Ruby program, the todoapp, and a new
+starter app, whose output directory also holds its sources. The gate compares
+the names, bytes and times of the whole directory before and after, with no
+earlier output, after an edit, and with a hand-written file in the way. It
+compiles without a server and through one. An ordinary compile on the same
+server must then write the same files as a fresh compile.
+
+The code is in `src/reflaxe/ruby/compiler/RubyCheckOnlyOutput.hx`. Code that
+writes a file outside the output step of Reflaxe must ask it first.
 
 ## Managed Compile-Server Lifecycle
 

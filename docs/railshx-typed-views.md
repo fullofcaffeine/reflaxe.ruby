@@ -498,6 +498,25 @@ The target of `<meta http-equiv="refresh">` follows the link rule:
 `"0;url=" + Routes.todosPath()` or `"0;url=" + SafeUrl.checked(locals.next)`.
 A plain `String` there is the warning `RHX2041`.
 
+An SVG `<set>` or `<animate>` with `attributeName="href"` gives a link another
+URL. So `to` and `from` follow the link rule too. `values` is a list of URLs with
+`;` between them, and a value with `;` adds a URL:
+
+<!-- compile: markup -->
+```haxe
+// Rejected: a "javascript:" URL would run when a person clicks the link.
+<svg><a href="/start"><set attributeName="href" to=${locals.next} begin="2s" /></a></svg>
+// Rejected: a value with ";" adds a URL to the list.
+<svg><a href="/start"><animate attributeName="href" values=${SafeUrl.checked(locals.next)} dur="4s" /></a></svg>
+
+// Accepted.
+<svg><a href="/start"><set attributeName="href" to=${SafeUrl.checked(locals.next)} begin="2s" /></a></svg>
+<svg><a href="/start"><animate attributeName="href" values="/one;/two" dur="4s" /></a></svg>
+```
+
+When `attributeName` is `${...}`, a `String` in these attributes is the warning
+`RHX2041`.
+
 `-D reflaxe_ruby_strict_url_origins` makes each `RHX2041` warning an error.
 
 ### Styles, Documents, And Asset Sources

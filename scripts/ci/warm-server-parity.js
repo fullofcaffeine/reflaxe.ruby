@@ -652,6 +652,27 @@ const scenarios = [
         },
         expectNoFiles: ["app/models/tag.rb"],
       },
+      {
+        // The server must not keep the model as a part of the migration.
+        label: "add a migration with a model that the app does not use",
+        edit: (src) => {
+          src.write("models/Audit.hx", "package models;\n\n@:railsModel(\"audits\")\nclass Audit extends rails.active_record.Base<Audit> {\n\t@:railsColumn\n\tpublic var code:String;\n}\n");
+          src.write("migrations/CreateAudits.hx", "package migrations;\n\n@:railsMigration({timestamp: \"20260101000000\", models: [\"models.Audit\"]})\nclass CreateAudits extends rails.migration.Migration {}\n");
+          src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "views.NoteView", "migrations.CreateAudits"]));
+        },
+        expectFiles: ["db/migrate/20260101000000_create_audits.rb"],
+        expectNoFiles: ["app/models/audit.rb"],
+      },
+      {
+        label: "edit the model of the migration",
+        edit: (src) => src.replace("models/Audit.hx", "public var code:String;", "public var code:String;\n\n\t@:railsColumn\n\tpublic var note:String;"),
+        expectNoFiles: ["app/models/audit.rb"],
+      },
+      {
+        label: "edit another file",
+        edit: (src) => src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "migrations.CreateAudits"])),
+        expectNoFiles: ["app/models/audit.rb"],
+      },
     ],
   },
   {

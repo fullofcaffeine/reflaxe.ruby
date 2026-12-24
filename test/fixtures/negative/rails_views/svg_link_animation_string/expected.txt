@@ -1,0 +1,2 @@
+compile fails
+Main.hx:10: characters 63-73 : Rails HHX SVG animation attribute "to" cannot take an arbitrary String expression: Rails does not check URL schemes, so a "javascript:" value would run as script. Use a Rails route helper (*_path/*_url), a string literal, a literal-prefixed path such as "/todos/" + id, SafeUrl.checked(value) for a runtime scheme allow-list, or SafeUrl.unchecked(value) as the explicit escape hatch.

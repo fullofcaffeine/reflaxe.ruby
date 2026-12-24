@@ -76,6 +76,11 @@ class ReviewTodos extends Migration {
 	];
 }
 
+@:railsMigration({timestamp: "20260906000005", className: "CreateAudits", models: ["models.Audit"]})
+class CreateAudits extends Migration {}
+
 class Main {
-	static function main() {}
+	static function main() {
+		Sys.println(new legacy.Code("1").shown());
+	}
 }

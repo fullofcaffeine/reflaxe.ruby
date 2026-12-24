@@ -7,7 +7,6 @@ import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
 import rails.macros.RailsDiagnosticCodes;
-import reflaxe.macros.TypeNames;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.rails.RailsMigrationSchemaReplay;
 import reflaxe.ruby.rails.RailsMigrationsCompiler.RailsMigrationModelMetadata;
@@ -179,7 +178,7 @@ class RailsMigrationModelTables {
 			case EArrayDecl(values): [
 					for (value in values) {
 						var name = text(value);
-						var type = name == null ? null : TypeNames.find(name);
+						var type = name == null ? null : RailsMigrationModelLoading.find(name);
 						switch (type == null ? null : Context.follow(type)) {
 							case TInst(_.get() => model, _) if (model.meta.has(":railsModel")):
 								model;

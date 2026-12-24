@@ -385,7 +385,8 @@ source-checkout classpaths and macro wiring. See
   which gives `//notes`; `SafeUrl.checked(value)` in a frame or an embedded
   document; a `SafeUrl` of unknown source in a stylesheet or another place that
   loads page content; a `String` value for a route whose path starts with a glob
-  (`/*page`); and a `String` target in `<meta http-equiv="refresh">`. Without the define the compiler prints a
+  (`/*page`); a `String` target in `<meta http-equiv="refresh">`; and a `String`
+  in an SVG animation whose `attributeName` is `${...}`. Without the define the compiler prints a
   warning. See [typed views](railshx-typed-views.md#the-host-of-a-url).
 - `reflaxe_ruby_no_sqlite_migrations`: turns the `RHX2014` and `RHX2062` checks
   off, for an app that never runs its migrations on SQLite. PostgreSQL and MySQL change a
@@ -884,9 +885,16 @@ its own compiles only.
 3. Do not commit the file when your team installs the gem in different
    directories.
 
-Open the project after the first compile with `bin/railshx-dev`. When you open
-it, the extension runs one compile of the active build. That compile writes the
-generated files, as `bundle exec rake hxruby:compile` does.
+When you open the project, the extension runs one compile of the active build to
+fill its cache. That compile uses `--no-output`, so it changes no file. You can
+use the same option to check the code without writing Ruby, for example in CI:
+
+```bash
+haxe build.hxml --no-output
+```
+
+It reports each error and warning of an ordinary compile, and it fails when an
+ordinary compile fails.
 
 Other editors need the same two things: the `.hxml` file of the build, and
 `HXRUBY_GEM_ROOT` in the environment.

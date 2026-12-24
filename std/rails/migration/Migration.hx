@@ -1,14 +1,5 @@
 package rails.migration;
 
-// Not used here: the import loads the module while Haxe still types the app.
-// The migration compiler looks up `models` and `knownModels` after typing. At
-// that point Haxe has given `@:native` classes their Ruby names, so a module
-// that extends `haxe.Exception` no longer loads. `haxe.macro.Expr` is such a
-// module, and every RailsHx DSL (`JobDsl`, `ParamsMacro`, ...) imports it. A
-// model that enqueues a job failed with "Type not found : Exception" when only
-// a migration named the model.
-import haxe.macro.Expr;
-
 /**
 	Marker base for Haxe-authored Rails migrations.
 

@@ -55,8 +55,8 @@ enum abstract RubyStageCounter(Int) to Int {
 	time of a few named parts of the compile to those parts wherever they run.
 
 	How: `-D reflaxe_ruby_stage_times=<file>` writes one JSON report to the
-	file after the output is written. Without a value it prints a one-line
-	summary instead. Without the define every function here is an empty
+	file after the output is written. Without a value, or with `--no-output`,
+	it prints a one-line summary instead. Without the define every function here is an empty
 	inline function, so the calls in the compiler cost nothing and the
 	generated Ruby does not change.
 
@@ -272,7 +272,7 @@ class RubyStageTimes {
 		leaveSection(0);
 		var end = now();
 		var target = Context.definedValue(DEFINE);
-		if (target == null || target == "" || target == "1") {
+		if (target == null || target == "" || target == "1" || RubyCheckOnlyOutput.requested()) {
 			Context.info(summary(end), Context.currentPos());
 			return;
 		}

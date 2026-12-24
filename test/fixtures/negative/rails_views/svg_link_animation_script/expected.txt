@@ -1,0 +1,2 @@
+compile fails
+Main.hx:10: characters 62-94 : Rails HHX SVG animation attribute "values" must not use the "javascript:" scheme: the URL runs as script when a person clicks the link.

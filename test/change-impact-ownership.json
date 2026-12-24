@@ -87,8 +87,8 @@
     },
     {
       "id": "compile-server",
-      "localCommand": "npm run test:warm-server-parity && npm run test:editor-requests && npm run test:compile-server",
-      "localScripts": ["test:warm-server-parity", "test:editor-requests", "test:compile-server"],
+      "localCommand": "npm run test:warm-server-parity && npm run test:editor-requests && npm run test:no-output && npm run test:compile-server",
+      "localScripts": ["test:warm-server-parity", "test:editor-requests", "test:no-output", "test:compile-server"],
       "remoteOwner": "Ruby full suite",
       "ring": "R2",
       "surfaces": ["compiler-conformance"],
@@ -288,8 +288,8 @@
       "id": "compile-server-owned",
       "owners": ["compile-server-parity-and-lifecycle"],
       "surfaces": ["compiler-conformance"],
-      "reason": "The change touches the gate that compares compile-server output with fresh output, its fixtures (the lifecycle test copies one of them), the gate that sends editor requests, the server code of both, or the lifecycle test.",
-      "exact": ["test/compile_server_test.rb", "scripts/ci/editor-requests-smoke.js", "scripts/ci/lib/haxe-server.js"],
+      "reason": "The change touches the gate that compares compile-server output with fresh output, its fixtures (the lifecycle test copies one of them), the gate that sends editor requests, the gate for compiles with --no-output, the shared code of these gates, or the lifecycle test.",
+      "exact": ["test/compile_server_test.rb", "scripts/ci/editor-requests-smoke.js", "scripts/ci/no-output-smoke.js", "scripts/ci/lib/haxe-server.js", "scripts/ci/lib/starter-app.js"],
       "prefixes": ["scripts/ci/warm-server-parity", "test/warm_server_parity/"],
       "select": ["compile-server"]
     },

@@ -664,6 +664,17 @@ private class RailsMarkupParser {
 			}
 			i++;
 		}
+		if (cursorInCode && Context.getDisplayMode().match(Default)) {
+			// The user is writing `${user.` and the `}` is not there yet. The code
+			// ends at the cursor, so the markup after it stays markup.
+			i = cursor;
+			return {
+				text: src.substring(start, cursor),
+				start: start,
+				end: cursor + 1,
+				cursorInCode: true
+			};
+		}
 		failHere("Missing closing '}'");
 		return {
 			text: "",

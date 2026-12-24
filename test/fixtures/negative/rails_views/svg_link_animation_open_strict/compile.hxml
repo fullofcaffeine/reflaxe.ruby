@@ -1,0 +1,2 @@
+-cp test/fixtures/negative/rails_views/svg_link_animation_open
+-D reflaxe_ruby_strict_url_origins
