@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 import rails.macros.RailsDiagnosticCodes;
@@ -99,8 +100,12 @@ class MailerDsl {
 		delivery, in place of raising it. Because the error is handled, a
 		delivery job does not run again.
 	**/
-	public static macro function rescueFrom(exception:Expr, handler:Expr):Expr {
+	public static macro function rescueFrom(exception:Expr, ?handler:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(handler, "handler:Expr", [exception]) ?? methodAtCursor(handler);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			var type = switch (UserCode.typeExpr(exception).expr) {
 				case TTypeExpr(TClassDecl(ref)): ref.get();
@@ -122,6 +127,10 @@ class MailerDsl {
 	/** `rescueFrom` for a Ruby exception class that has no Haxe extern, such as `"Net::SMTPServerBusy"`. **/
 	public static macro function rescueFromNamed(exception:String, handler:Expr):Expr {
 		#if macro
+		var unfinished = methodAtCursor(handler);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			if (!ControllerDsl.isSafeRubyConstantPath(exception)) {
 				Context.error("rescueFromNamed exception \"" + exception + "\" is not a Ruby constant path.", Context.currentPos());
@@ -142,7 +151,7 @@ class MailerDsl {
 		declares. A local that no view declares is an error, as is a missing one.
 		Leave `locals` out when the views declare none.
 	**/
-	public static macro function mailViews(options:Expr, views:Expr, ?locals:Expr):Expr {
+	public static macro function mailViews(options:Expr, ?views:Expr, ?locals:Expr):Expr {
 		return MailerMacro.mailViewClasses(options, views, locals);
 	}
 
@@ -156,6 +165,9 @@ class MailerDsl {
 	**/
 	public static macro function defaults(headers:ExprOf<rails.action_mailer.MailDefaults>):Expr {
 		#if macro
+		if (EditorRequest.atCursor(headers)) {
+			return macro @:pos(headers.pos) ($headers : rails.action_mailer.MailDefaults);
+		}
 		return UserCode.expand(() -> {
 			var mailer = requireMailer("defaults", headers.pos);
 			var fields = switch (unwrap(headers).expr) {
@@ -207,7 +219,35 @@ class MailerDsl {
 	}
 
 	#if macro
+	/** For an editor with the cursor at the name of a method of this mailer: the names of its methods. **/
+	static function methodAtCursor(name:Expr):Null<Expr> {
+		return EditorRequest.nameAtCursor(name, Context.toComplexType(Context.getLocalType()));
+	}
+
+	/** For an editor with the cursor in the options of a callback: the names of the options, or of the methods. **/
+	static function unfinishedOptions(options:Null<Expr>):Null<Expr> {
+		if (EditorRequest.atCursor(options)) {
+			return macro @:pos(options.pos) ($options : rails.macros.MailerDsl.MailActionOptions);
+		}
+		switch (options == null ? EBlock([]) : options.expr) {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					switch (field.expr.expr) {
+						case EArrayDecl(Lambda.find(_, EditorRequest.atCursor) => action) if (action != null):
+							return methodAtCursor(action);
+						case _:
+					}
+				}
+			case _:
+		}
+		return null;
+	}
+
 	static function callback(kind:String, dslName:String, handler:Expr, options:Null<Expr>):Expr {
+		var unfinished = methodAtCursor(handler) ?? unfinishedOptions(options);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		var mailer = requireMailer(dslName, handler.pos);
 		var method = callbackMethod(mailer, kind, dslName, handler);
 		var only:Array<String> = [];
@@ -535,4 +575,10 @@ class MailerDsl {
 		}
 	}
 	#end
+}
+
+/** The names that an editor offers for the options of a callback. The macro checks the values. **/
+typedef MailActionOptions = {
+	?only:Array<Void->Void>,
+	?except:Array<Void->Void>
 }

@@ -8,7 +8,6 @@ import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import reflaxe.data.ClassVarData;
-import reflaxe.macros.TypeNames;
 import reflaxe.ruby.ast.RubyFloatLiteral.rubyFloatLiteral;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
@@ -543,7 +542,7 @@ class RailsMigrationsCompiler {
 		var models:Array<ClassType> = [];
 		for (named in modelPaths) {
 			var path = named.path;
-			var type = TypeNames.find(path);
+			var type = RailsMigrationModelLoading.find(path);
 			switch (type == null ? null : Context.follow(type)) {
 				case null:
 					Context.error('@:railsMigration model "$path" is not a Haxe type. Write the full path of the model class, for example "models.Todo".',

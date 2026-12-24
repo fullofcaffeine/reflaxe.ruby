@@ -11,20 +11,18 @@
 //
 // `npm run test:warm-server-parity -- editor` tests the positions in markup.
 
-const { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
+const { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const net = require("node:net");
 const { join, resolve } = require("node:path");
-const { reflaxeCandidates, spawnSyncBounded } = require("./lib/haxe-compile");
 const { startOwnServer, stopServers } = require("./lib/haxe-server");
+const { compilerArgs, createStarterApp, starterServerArgs } = require("./lib/starter-app");
 const { todoappSourcesArgs } = require("../rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 const work = join(root, "test", ".generated", "editor_requests", `run-${process.pid}`);
 const todoapp = join(work, "todoapp");
 const starter = join(work, "starter");
-const reflaxe = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));
 
-const compiler = ["-cp", join(root, "src"), "-cp", reflaxe, "--macro", "reflaxe.ruby.CompilerBootstrap.Start()", "--macro", "reflaxe.ruby.CompilerInit.Start()"];
 const builds = {
   "todoapp server": {
     src: todoapp,
@@ -32,7 +30,7 @@ const builds = {
     args: () => [
       ...["-D", `ruby_output=${join(work, "todoapp_out")}`, "-D", "reflaxe_runtime", "-D", "reflaxe_ruby_rails"],
       ...["-D", "railshx_strict_required_filters", "-D", "reflaxe_ruby_strict_types", "-cp", todoapp],
-      ...compiler,
+      ...compilerArgs,
       ...todoappSourcesArgs(todoapp),
     ],
     // The first requests come before a full compile: an editor that has just
@@ -43,15 +41,7 @@ const builds = {
   "starter server": {
     src: join(starter, "src_haxe"),
     cwd: starter,
-    // The build file of the app. The app has no installed package here, so the
-    // compiler comes from this checkout.
-    args: () => [
-      ...compiler,
-      ...readFileSync(join(starter, "build.hxml"), "utf8")
-        .split("\n")
-        .filter((line) => line !== "" && !line.startsWith("#") && !/^(-lib reflaxe\.ruby$|--macro (reflaxe\.ruby\.Compiler|include))/.test(line))
-        .flatMap((line) => [line.slice(0, line.indexOf(" ")), line.slice(line.indexOf(" ") + 1)]),
-    ],
+    args: () => starterServerArgs(starter),
   },
   "starter client": { src: join(starter, "src_haxe"), cwd: starter, env: { HXRUBY_GEM_ROOT: root }, args: () => ["build-client.hxml"] },
 };
@@ -64,6 +54,11 @@ const write = (label, file, before, text, names, method = "completion") => reque
 
 const controller = "controllers/TodosController.hx";
 const save = "\t\tif (!todo.save()) {";
+const requests = "test_haxe/controllers/TodosHaxeRequestTest.hx";
+const newRequest = "\t\t\tvar tooLong =";
+const mailer = "mailers/UserMailer.hx";
+const newMail = "\t\treturn mailViews(";
+const newCallback = "\t\tdefaults({";
 const columns = ["id", "title", "notes", "isCompleted", "priority", "userId"];
 const cases = {
   "todoapp server": [
@@ -92,6 +87,7 @@ const cases = {
     complete("complete the actions of a route", "routes/AppRoutes.hx", "get(\"completed\", to(TodosController, |completed)", ["index", "completed"]),
     request("definition", "open the action of a route", "routes/AppRoutes.hx", "get(\"completed\", to(TodosController, compl|eted)", [`${controller}: function completed`]),
     complete("complete the columns in a job", "jobs/SendWelcomeEmailJob.hx", "UserMailer.|withParams", ["withParams"]),
+    complete("complete a field in a mailer", mailer, "to: user.|email", ["email", "name"]),
     // Unfinished code. Each one is a new line, so the file has a syntax error or
     // a call without its last arguments.
     write("complete after a new dot", controller, save, "todo.|\n", ["title", "save"]),
@@ -110,7 +106,32 @@ const cases = {
     write("complete the column of a model error", "models/Todo.hx", "\t\tvar problem =", "errors(this).add(Todo.f.|);", columns),
     write("complete the columns of a projection", "models/User.hx", "\t\tvar rows =", "Projection.group(User, [User.f.|]);", ["name", "email"]),
     write("complete the type of a new field", "models/User.hx", "\tpublic function roleLabel", "var level:|;", ["Priority", "String"]),
+    // The parameters and fixtures of a test.
+    complete("complete the attributes of params", requests, "params(Todo, {|title: tooLong", ["title", "isCompleted"]),
+    write("complete the model of params", requests, newRequest, "post(Routes.todosPath(), {params: params(|)});", ["Todo", "user"]),
+    write("complete the attributes of new params", requests, newRequest, "post(Routes.todosPath(), {params: params(Todo, {|})});", ["title", "isCompleted"]),
+    write("complete the next attribute of new params", requests, newRequest, "post(Routes.todosPath(), {params: params(Todo, {title: tooLong, |})});", ["isCompleted"]),
+    write("complete the value of a param", requests, newRequest, "post(Routes.todosPath(), {params: params(Todo, {title: user.|})});", ["name", "email"]),
+    write("complete the model of a fixture", requests, newRequest, "rails.test.Fixtures.fixture(|);", ["Todo", "user"]),
+    write("complete a field of a fixture", requests, newRequest, "rails.test.Fixtures.fixture(Todo, \"ship\").|\n", ["title", "save"]),
+    // The views and callbacks of a mailer.
+    write("complete the headers of a new mail", mailer, newMail, "return mailViews({|}, {html: WelcomeEmailHtmlView});", ["to", "subject"]),
+    write("complete the value of a mail header", mailer, newMail, "return mailViews({to: user.|}, {html: WelcomeEmailHtmlView});", ["email", "name"]),
+    write("complete the parts of a new mail", mailer, newMail, "return mailViews({to: user.email}, {|});", ["html", "text"]),
+    write("complete the view of a mail part", mailer, newMail, "return mailViews({to: user.email}, {html: |});", ["WelcomeEmailHtmlView"]),
+    write("complete the locals of a new mail", mailer, newMail, "return mailViews({to: user.email}, {html: WelcomeEmailHtmlView, text: WelcomeEmailTextView}, {|});", ["name", "roleLabel"]),
+    write("complete the value of a mail local", mailer, newMail, "return mailViews({to: user.email}, {html: WelcomeEmailHtmlView, text: WelcomeEmailTextView}, {name: user.|});", ["name", "email"]),
+    write("complete the method of a mail callback", mailer, newCallback, "beforeAction(|);", ["welcome"]),
+    write("complete the method of a delivery callback", mailer, newCallback, "beforeDeliver(|);", ["welcome"]),
+    write("complete the actions of a mail callback", mailer, newCallback, "afterAction(welcome, {only: [|]});", ["welcome"]),
+    write("complete the options of a mail callback", mailer, newCallback, "afterAction(welcome, {|});", ["only", "except"]),
+    write("complete the method of a rescue", mailer, newCallback, "rescueFrom(rails.active_record.RecordNotFound, |);", ["welcome"]),
+    write("complete the default headers of a mailer", mailer, newCallback, "defaults({|});", ["from", "replyTo"]),
     write("complete a name in markup", "views/TodoIndexView.hx", "\t\t\t<main ", "<p>${|}</p>", ["todos", "currentUser"]),
+    write("complete a name in unclosed markup code", "views/TodoIndexView.hx", "\t\t\t<main ", "<p>${|</p>", ["todos", "currentUser"]),
+    write("complete a field in unclosed markup code", "views/TodoIndexView.hx", "\t\t\t<main ", "<p>${currentUser.|</p>", ["name", "canManageUsers"]),
+    write("complete a field in unclosed code at the end of markup", "views/TodoIndexView.hx", "\t\t\t</main></>;", "<p>${currentUser.|</p>", ["name", "canManageUsers"]),
+    write("complete a field in an unclosed attribute", "views/TodoIndexView.hx", "\t\t\t</main></>;", "<p title=${currentUser.|></p>", ["name", "canManageUsers"]),
     write("complete a field in markup", "views/TodoIndexView.hx", "\t\t\t<main ", "<p title=${currentUser.|}></p>", ["name", "canManageUsers"]),
     request("diagnostics", "a correct controller has no error", controller, null, []),
     request("diagnostics", "a correct model has no error", "models/Todo.hx", null, []),
@@ -192,8 +213,10 @@ function cleanUp() {
 async function main() {
   mkdirSync(work, { recursive: true });
   cpSync(join(root, "examples", "todoapp_rails", "src"), todoapp, { recursive: true });
-  const created = spawnSyncBounded("ruby", ["-I", "lib", "scripts/rails/app.rb", "--output", starter], { cwd: root, encoding: "utf8" });
-  if (created.status !== 0) throw new Error(`Unable to create the starter app.\n${created.stdout}${created.stderr}`);
+  // Rails owns this file. The compiler looks for it above the sources.
+  mkdirSync(join(work, "test", "fixtures"), { recursive: true });
+  writeFileSync(join(work, "test", "fixtures", "todos.yml"), "ship:\n  title: Ship\n");
+  createStarterApp(starter);
 
   const only = process.argv[2];
   const names = Object.keys(builds).filter((name) => only == null || name === only);

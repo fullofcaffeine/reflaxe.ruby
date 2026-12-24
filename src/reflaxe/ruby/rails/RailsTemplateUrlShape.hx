@@ -411,6 +411,14 @@ class RailsTemplateUrlShape {
 		return hasTrustType(expr, "SafeUrl");
 	}
 
+	/** True when the source shows `SafeUrl.unchecked(...)`. **/
+	public static function isUncheckedUrl(expr:TypedExpr):Bool {
+		return switch (unwrap(expr).expr) {
+			case TCall({expr: TField(_, FStatic(_.toString() => "rails.action_view.TrustedValueFragments", _.get().name => "url"))}, _): true;
+			case _: false;
+		}
+	}
+
 	/**
 		A trust abstract is recognized on the expression or on any transparent
 		wrapper around it, because Haxe wraps the value in a cast when the

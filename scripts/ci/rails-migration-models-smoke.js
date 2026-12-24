@@ -4,7 +4,9 @@
 //
 //   1. The create migration leaves out each column and index that a later
 //      migration adds, and a comment names that migration.
-//   2. The migrations run on a new SQLite database (`runtime.rb`). Without the
+//   2. A model that only a migration names can use a class with a `@:native`
+//      name. The app does not use the model, so it has no file.
+//   3. The migrations run on a new SQLite database (`runtime.rb`). Without the
 //      gems the run is skipped; REQUIRE_RAILS=1 makes it mandatory.
 //
 // The warnings RHX2060 and RHX2061 have cases in
@@ -48,6 +50,11 @@ class CreateTodos < ActiveRecord::Migration[7.1]
 end
 `;
 if (created !== expected) fail(`the create migration is different:\n${created}\nexpected:\n${expected}`);
+
+const files = JSON.parse(readFileSync(join(out, "_GeneratedFiles.json"), "utf8")).filesGenerated;
+if (!files.includes("db/migrate/20260906000005_create_audits.rb")) fail("the migration of a model that the app does not use has no file");
+const unused = files.filter((file) => /audit/.test(file) && !file.startsWith("db/"));
+if (unused.length > 0) fail(`a model that only a migration names must have no file: ${unused.join(", ")}`);
 
 const checks = runWithActiveRecord({ workRoot, args: [join(fixtureRoot, "runtime.rb"), out], expectedChecks: 3, fail });
 console.log(`[rails-migration-models] OK (${checks === null ? "runtime skipped: set REQUIRE_RAILS=1 to require it" : `${checks} runtime checks`})`);

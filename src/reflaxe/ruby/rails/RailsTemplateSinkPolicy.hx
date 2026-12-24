@@ -33,6 +33,8 @@ import reflaxe.ruby.rails.RailsTemplateUrlShape.staticString;
 	  `SafeUrl.checked` is not enough. For `<iframe>`, `<frame>`, `<object>`, and
 	  `<embed>` it is a warning in major 1.
 	- the URL in a `<meta http-equiv="refresh">` content.
+	- `to`, `from`, and `values` of an SVG animation that writes `href`: see
+	  `RailsSvgAnimationPolicy`.
 	- `highlight` with `sanitize: false`, which prints its text as HTML.
 	- script sources: `<script src>`, SVG `<script href>`, and `javascript_include_tag`. The browser
 	  runs the file at that URL, so a scheme check is not enough.
@@ -72,6 +74,12 @@ private enum UrlUse {
 
 	/** A `<meta http-equiv="refresh">` content: a delay, then a URL. **/
 	Refresh;
+
+	/** Writes it into the `href` of an SVG element. `certain` is false when only the running app knows the attribute. **/
+	Animated(certain:Bool);
+
+	/** The same for a list of URLs with `;` between them. **/
+	AnimatedList(certain:Bool);
 }
 
 class RailsTemplateSinkPolicy {
@@ -218,8 +226,22 @@ class RailsTemplateSinkPolicy {
 			case "meta": var directive = attributeOf(params[1],
 					"http-equiv"); var text = directive == null ? "" : staticString(directive); text == null || StringTools.trim(text)
 					.toLowerCase() == "refresh" ? ["content" => Refresh] : null;
+			case "animate" | "set":
+				switch (RailsSvgAnimationPolicy.target(attributeOf(params[1], "attributename"))) {
+					case Url: animationUses(true);
+					case PossibleUrl: animationUses(false);
+					case Other: null;
+				}
 			case _: null;
 		}
+	}
+
+	static function animationUses(certain:Bool):Map<String, UrlUse> {
+		return [
+			"to" => Animated(certain),
+			"from" => Animated(certain),
+			"values" => AnimatedList(certain)
+		];
 	}
 
 	/** The value of the first attribute `name` in the attribute list of an element. The browser ignores a second one. **/
@@ -273,6 +295,10 @@ class RailsTemplateSinkPolicy {
 			requireUrl(params[1], 'URL attribute "$rawName"', use, kind == "Static");
 		} else if (use == Refresh) {
 			checkRefresh(params[1]);
+		} else if (use.match(Animated(true)) || (use.match(Animated(false)) && staticString(params[1]) == null)) {
+			requireUrl(params[1], 'SVG animation attribute "$rawName"', use, kind == "Static");
+		} else if (use.match(AnimatedList(_))) {
+			checkAnimatedList(params[1], rawName, use.match(AnimatedList(true)));
 		} else if (name == "style") {
 			requireCss(params[1], rawName);
 		} else if (name == "srcdoc") {
@@ -403,6 +429,25 @@ class RailsTemplateSinkPolicy {
 		}
 	}
 
+	/** `values` of an SVG animation that writes `href`, or that can write it. **/
+	static function checkAnimatedList(value:TypedExpr, name:String, certain:Bool):Void {
+		var sink = 'SVG animation attribute "$name"';
+		switch (RailsSvgAnimationPolicy.listProblem(value)) {
+			case null:
+			case ScriptUrl(scheme) if (certain):
+				Context.error('Rails HHX $sink must not use the "$scheme" scheme: the URL runs as script when a person clicks the link.', value.pos);
+			case ScriptUrl(_):
+			case OpenList:
+				var advice = 'Write the list as a literal, use one <set attributeName="href" to=$${SafeUrl.checked(value)} begin="..." /> for each URL, or mark a reviewed list with SafeUrl.unchecked(value).';
+				if (certain) {
+					Context.error('Rails HHX $sink is a list of URLs for "href", so it cannot take a String expression: a value with ";" adds a URL, and a "javascript:" URL runs as script when a person clicks the link. $advice',
+						value.pos);
+				}
+				warn('$sink takes a String, and attributeName is not known at compile time. If it is "href", the value can add a "javascript:" URL, which runs as script when a person clicks the link. Write attributeName as a literal. $advice',
+					value.pos);
+		}
+	}
+
 	/** Reports what a URL leaves open, the errors first. **/
 	static function report(findings:Array<UrlFinding>, sink:String, use:UrlUse):Void {
 		var content = switch (use) {
@@ -418,6 +463,11 @@ class RailsTemplateSinkPolicy {
 						text: '$sink takes the page to open from a String, so the value can send the reader to any site. Write the target in the source, such as "0;url=" + Routes.todosPath(), or use "0;url=" + SafeUrl.checked(value) when another host is intended.',
 						pos: pos
 					});
+				case OpenScheme(pos) if (use.match(Animated(false))):
+					warnings.push({
+						text: '$sink takes a String, and attributeName is not known at compile time. If it is "href", the value can be a "javascript:" URL, which runs as script when a person clicks the link. Write attributeName as a literal, or use SafeUrl.checked(value) when the value is a URL.',
+						pos: pos
+					});
 				case OpenScheme(pos):
 					var checked = content == null ? "SafeUrl.checked(value) for a runtime scheme allow-list, " : "";
 					Context.error('Rails HHX $sink cannot take an arbitrary String expression: Rails does not check URL schemes, so a "javascript:" value would run as script. Use a Rails route helper (*_path/*_url), a string literal, a literal-prefixed path such as "/todos/" + id, ${checked}or SafeUrl.unchecked(value) as the explicit escape hatch.',
@@ -426,7 +476,8 @@ class RailsTemplateSinkPolicy {
 					var text = '$sink $reason, so the value could turn the URL into "//host/...", a protocol-relative URL to another origin (open redirect or off-site resource). Keep a literal path segment before the value, such as "/todos/" + value, pass the value to a Rails route helper (*_path/*_url), $reviewed.'
 						+
 						(unknownPath ? " If the helper is in a generated Routes.hx, run `bundle exec rake hxruby:gen:routes`: it records the path of each route, and the compiler then accepts a helper whose path is not \"/\"." : "");
-					if (use == Refresh) {
+					// Earlier releases did not check these sinks, and no script can run.
+					if (use == Refresh || use.match(Animated(_))) {
 						warnings.push({text: text, pos: pos});
 					} else {
 						Context.error("Rails HHX " + text, pos);
@@ -464,16 +515,20 @@ class RailsTemplateSinkPolicy {
 			}
 		}
 		for (warning in warnings) {
-			var message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.URL_HOST_OPEN) + "Rails HHX " + warning.text;
-			if (Context.defined(STRICT_ORIGINS_DEFINE)) {
-				Context.error(message, warning.pos);
-			} else {
-				Context.warning(message
-					+ " This becomes a compile error in the next major release; define "
-					+ STRICT_ORIGINS_DEFINE
-					+ " to make it an error now.",
-					warning.pos);
-			}
+			warn(warning.text, warning.pos);
+		}
+	}
+
+	/** `RHX2041`: a warning in major 1, and an error with the strict define. **/
+	static function warn(text:String, pos:Position):Void {
+		var message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.URL_HOST_OPEN) + "Rails HHX " + text;
+		if (Context.defined(STRICT_ORIGINS_DEFINE)) {
+			Context.error(message, pos);
+		} else {
+			Context.warning(message
+				+ " This becomes a compile error in the next major release; define "
+				+ STRICT_ORIGINS_DEFINE
+				+ " to make it an error now.", pos);
 		}
 	}
 

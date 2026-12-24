@@ -4,6 +4,7 @@ package rails.test;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypeNames;
 import reflaxe.macros.UserCode;
 
@@ -57,11 +58,19 @@ class RequestParams {
 
 	#if macro
 	/** The expansion of `rails.test.Request.params`. **/
-	public static function modelParams(model:Expr, attributes:Expr):Expr {
+	public static function modelParams(model:Expr, attributes:Null<Expr>):Expr {
+		var unfinished = EditorRequest.unfinishedCall(attributes, "attributes:Expr", [model]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			var type = switch (UserCode.typeExpr(model).expr) {
 				case TTypeExpr(TClassDecl(ref)): ref.get();
 				case _: Context.error("params expects a model class, for example params(Todo, {title: \"Ship\"}).", model.pos);
+			}
+			if (EditorRequest.atCursor(attributes)) {
+				var names = EditorRequest.unfinishedObject(type.fields.get().filter(isWritable));
+				return macro @:pos(attributes.pos) ($attributes : $names);
 			}
 			var fields = switch (attributes.expr) {
 				case EObjectDecl(fields): fields;

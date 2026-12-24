@@ -317,7 +317,7 @@
       "code": "RHX2041",
       "name": "url-host-open",
       "origin": "compiler",
-      "summary": "A URL in a view leaves its host open: a String follows a literal that does not end the host, a route helper that returns / meets a literal that starts with /, a String fills a glob at the start of a route path, SafeUrl.checked selects the page in a frame, a SafeUrl of unknown source selects other page content, or a meta refresh takes its target from a String. A warning in major 1, an error with -D reflaxe_ruby_strict_url_origins."
+      "summary": "A URL in a view leaves its host open: a String follows a literal that does not end the host, a route helper that returns / meets a literal that starts with /, a String fills a glob at the start of a route path, SafeUrl.checked selects the page in a frame, a SafeUrl of unknown source selects other page content, a meta refresh takes its target from a String, or an SVG animation that can write href takes a String. A warning in major 1, an error with -D reflaxe_ruby_strict_url_origins."
     },
     {
       "code": "RHX2042",
