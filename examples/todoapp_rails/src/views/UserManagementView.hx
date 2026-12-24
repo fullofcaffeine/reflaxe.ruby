@@ -1,6 +1,7 @@
 package views;
 
 import devisehx.hhx.DeviseFormFields;
+import models.Role;
 import models.User;
 import rails.action_view.FlashMessages;
 import rails.action_view.HtmlNode;
@@ -51,7 +52,7 @@ class UserManagementView {
 							</div>
 							<div>
 								<field_label name=${User.f.role}>Role</field_label>
-								<select name=${User.f.role} options=${User.roleOptions()} required />
+								<select name=${User.f.role} options=${Role} required />
 							</div>
 							<div>
 								<field_label name=${DeviseFormFields.password}>Password</field_label>
@@ -102,7 +103,7 @@ class UserManagementView {
 									</div>
 									<div>
 										<field_label name=${User.f.role}>Role</field_label>
-										<select name=${User.f.role} options=${User.roleOptions()} required />
+										<select name=${User.f.role} options=${Role} required />
 									</div>
 									<submit type="submit">Save user</submit>
 								</form_with>

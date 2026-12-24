@@ -7,27 +7,21 @@ import devisehx.hhx.DeviseFormFields;
 import models.User;
 import rails.action_view.HtmlNode;
 
-typedef ConfirmationsNewLocals = {
-	var resource:User;
-}
-
 // Generated DeviseHx HHX confirmation request view skeleton.
 // Confirmable remains Devise-owned at runtime; RailsHx owns the checked
 // HHX source, typed Devise route helper, typed field refs, and typed resource error block.
-
 @:railsTemplate("devise/confirmations/new")
-@:railsTemplateAst("render")
 class ConfirmationsNewView {
-	public static function render(locals:ConfirmationsNewLocals):HtmlNode {
+	public static function render(resource:User):HtmlNode {
 		return <main class="devisehx-auth-shell">
 			<section class="devisehx-auth-card">
 				<span class="eyebrow">DeviseHx confirmation</span>
 				<h1>Resend confirmation instructions</h1>
 				<p>Devise owns confirmation tokens; RailsHx keeps this request form typed.</p>
-				<if ${DeviseErrors.hasAny(locals.resource)}>
+				<if ${DeviseErrors.hasAny(resource)}>
 					<section class="devisehx-errors" aria-label="Confirmation errors">
 						<ul>
-							<for ${message in DeviseErrors.fullMessages(locals.resource)}>
+							<for ${message in DeviseErrors.fullMessages(resource)}>
 								<li>${message}</li>
 							</for>
 						</ul>

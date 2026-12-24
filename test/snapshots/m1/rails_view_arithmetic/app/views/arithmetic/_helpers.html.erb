@@ -2,7 +2,7 @@
 <section>
 			<i id="nested"><%= (open ? begin
   if admin
-    ((("<" + (name || "null")) + ">") + "!")
+    ((("<" + (name || "")) + ">") + "!")
   else
     "member"
   end
@@ -20,7 +20,7 @@ end : "closed") %></i>
       if (name == "x")
         "x-open"
       else
-        ((("<" + (name || "null")) + ">") + "!")
+        ((("<" + (name || "")) + ">") + "!")
       end
     else
       "closed"
@@ -55,12 +55,12 @@ end %></i>
 			<i id="log"><%= log.length %></i>
 			<i id="lambda"><%= begin
   this = tags
-  g = this.map { |v| ((("<" + (v || "null")) + ">") + "!") }
+  g = this.map { |v| ((("<" + (v || "")) + ">") + "!") }
   g
 end.join(" ") %></i>
 			<i id="function"><%= begin
   this = tags
-  f = ->(name__hx1) { ((("<" + (name__hx1 || "null")) + ">") + "!") }
+  f = ->(name__hx1) { ((("<" + (name__hx1 || "")) + ">") + "!") }
   g = this.map { |v| f.call(v) }
   g
 end.join(" ") %></i>

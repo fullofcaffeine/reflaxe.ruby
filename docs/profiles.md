@@ -814,15 +814,22 @@ Ruby keeps its own text where Ruby owns the value or the call:
   print as in Haxe, a null operand prints as empty text (not `null`), and a
   `Float` prints as Ruby does. The `rails_literal_escaping` snapshot
   (`_expressions.html.erb`) and `npm run test:rails-literal-escaping` check
-  this rule.
+  this rule. A lambda, a nested ternary, and an inlined function in a view
+  follow it too: null has no text there.
+- An argument of a view-local helper runs once, before the body. When the
+  argument changes a value or calls a function of the application, and the body
+  does not read it exactly once, the template holds it in a local.
 - An operator inside a template expression has the value of ordinary code: `/`
   gives a `Float`, a shift works on 32 bits, and `%` follows the profile (see
   [Int Arithmetic](#int-arithmetic)). A quotient of two `Int` values prints its
   Haxe text, so `total / 2` shows `5` or `3.5`, never `5.0`:
   `HXRuby.stringify(HXRuby.math_divide(total, 2))`. This is also true after
   more arithmetic (`total / 2 + 1`), in a branch of a ternary, and through a
-  view-local helper. A division with a `Float` operand keeps the Ruby operator
-  and the Ruby text (`price / 2` shows `5.0`). A quotient that a partial gets
+  view-local helper. A division with a `Float` operand has the Ruby text
+  (`price / 2` shows `5.0`). A `Float` column or literal keeps the Ruby
+  operator. Another `Float` can hold a Ruby `Integer`, so its division is a
+  `Float` division: `price / 2` is `price / 2.0`, and `price / rate` is
+  `price.fdiv(rate)`. A quotient that a partial gets
   as a local is a `Float` there and prints as one. Use `Math.floor(a / b)` or
   `Std.int(a / b)` to show a whole number.
 - A String or Array member inside a template expression has the Ruby of
@@ -830,7 +837,9 @@ Ruby keeps its own text where Ruby owns the value or the call:
   `tags.contains("a")` is `tags.include?("a")`, and `csv.split(",")` is
   `HXRuby.string_split(csv, ",")`, which keeps the empty fields at the end.
   `tags.slice(0, 3)` with literal numbers stays the Ruby call, because it gives
-  the same elements. On a `Dynamic` value, a member that Ruby does not have
+  the same elements. An index that is not a known position has the check of
+  ordinary code, so `tags[-1]` is null, not the last element. `<` and `>` on two
+  Strings compare as in Haxe. On a `Dynamic` value, a member that Ruby does not have
   under its Haxe name (`toUpperCase`, `indexOf`, `contains`) is found by name at
   run time; every other call stays the direct Ruby call.
 - An instance of a Haxe class, an enum value, and a `Map` have no Ruby text but

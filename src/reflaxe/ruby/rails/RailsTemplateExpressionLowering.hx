@@ -184,9 +184,24 @@ class RailsTemplateExpressionLowering {
 		`to_s`, and the value can be a Ruby time.
 	**/
 	public static function shown(expr:TypedExpr, code:RailsTemplateCode, runtime:RubyPlaceRuntime):RailsTemplateCode {
-		return RubyEqualityLowering.hasOnlyHaxeText(expr.t) ? code.followedBy("&.then { |value| "
-			+ RubyASTPrinter.printEmbeddedExpr(runtime(RubyRuntimeHelper.Stringify, [RubyLocal("value")]))
-			+ " }") : code;
+		return RubyEqualityLowering.hasOnlyHaxeText(expr.t) ? haxeText(code, runtime) : code;
+	}
+
+	/**
+		The text of `value` where a part of a view joins it to a String and the
+		ordinary compiler lowers that part: a function, a nested ternary, or a block.
+		`code` is the lowered value. Null has no text, as in the rest of a view, and
+		every other value has its Haxe text.
+	**/
+	public static function textOf(value:TypedExpr, code:RubyExpr, runtime:RubyPlaceRuntime):RubyExpr {
+		return switch (Context.followWithAbstracts(value.t)) {
+			case TInst(_.toString() => "String", _) | TAbstract(_.toString() => "Int" | "Bool", _): RubyMember(code, "to_s");
+			case _: haxeText(RailsTemplateCode.ruby(code), runtime).followedBy(".to_s").node();
+		}
+	}
+
+	static function haxeText(code:RailsTemplateCode, runtime:RubyPlaceRuntime):RailsTemplateCode {
+		return code.followedBy("&.then { |value| " + RubyASTPrinter.printEmbeddedExpr(runtime(RubyRuntimeHelper.Stringify, [RubyLocal("value")])) + " }");
 	}
 
 	/**

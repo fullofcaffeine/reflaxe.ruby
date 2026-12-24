@@ -145,11 +145,14 @@ class RailsStdSupport {
 		"Std",
 		"Sys",
 		"Date",
+		"DateTools",
 		"Lambda",
 		"Type",
+		"UInt",
 		"UnicodeString",
 		"ValueType",
-		"Void"
+		"Void",
+		"Xml"
 	];
 
 	/**
@@ -233,7 +236,7 @@ class RailsStdSupport {
 	/** True for Haxe std, `sys`, and the RubyHx/RailsHx std facade packages. **/
 	public static function isStdRubyType(pack:Array<String>, typeName:String):Bool {
 		if (pack != null && pack.length > 0) {
-			if (["_Any", "_EnumValue", "_UnicodeString"].indexOf(pack[0]) != -1) {
+			if (["_Any", "_EnumValue", "_UInt", "_UnicodeString", "_Xml"].indexOf(pack[0]) != -1) {
 				return true;
 			}
 			return pack[0] == "haxe" || pack[0] == "sys" || pack[0] == "ruby" || pack[0] == "rails";

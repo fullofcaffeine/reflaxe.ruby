@@ -392,6 +392,18 @@
       "summary": "params().route(name) reads a segment that a route of the action does not have, or that is optional in the route."
     },
     {
+      "code": "RHX2064",
+      "name": "form-choice-type",
+      "origin": "compiler",
+      "summary": "A form choice posts a value of another type than the column holds, or a list for a column that holds one value."
+    },
+    {
+      "code": "RHX2065",
+      "name": "form-choices-incomplete",
+      "origin": "compiler",
+      "summary": "A <select>, <collection_radio_buttons>, or <collection_check_boxes> does not say how to make its choices from options."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

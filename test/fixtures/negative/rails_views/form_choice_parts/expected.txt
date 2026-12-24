@@ -1,0 +1,9 @@
+compile fails
+Main.hx:11: characters 44-50 : [RHX2065] <select> cannot make its choices: it does not know which value the form posts for one City. Add value=${City.f.id} and label=${City.f.name}.
+Main.hx:12: characters 44-50 : [RHX2065] <select> cannot make its choices: it does not know which text to show for one City. Add label=${City.f.name}.
+Main.hx:13: characters 79-92 : [RHX2065] <select> cannot make its choices: label reads a field of models.Region, but each row is a models.City. Use a field of City.
+Main.hx:14: characters 42-47 : [RHX2065] <select> cannot make its choices: it does not know which text to show for one Pace. Use options=${Pace} for all its values, or add label=${value -> ...}.
+Main.hx:15: characters 56-68 : [RHX2065] <select> cannot make its choices: the form posts the values of Pace. Remove value.
+Main.hx:16: characters 42-46 : [RHX2065] <select> cannot make its choices: options has the type models.Trip. Pass the rows of a relation or an array, an enum abstract such as Priority, or a list of {label, value}.
+Main.hx:17: characters 44-51 : [RHX2065] <select> cannot make its choices: a <select> with groups also needs group_label, for example options=${regions} group=${Region.a.cities} group_label=${Region.f.name} value=${City.f.id} label=${City.f.name}.
+Main.hx:18: characters 79-94 : [RHX2065] <collection_radio_buttons> cannot make its choices: it cannot show groups. Only <select> takes group and group_label.

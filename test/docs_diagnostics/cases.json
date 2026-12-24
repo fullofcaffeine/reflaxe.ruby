@@ -2105,6 +2105,32 @@
       ]
     },
     {
+      "id": "form-choice-type",
+      "title": "A select posts a value that the column cannot hold.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2064",
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "options=${Priority}",
+          "with": "options=${[1, 2, 3]}"
+        }
+      ]
+    },
+    {
+      "id": "form-choices-incomplete",
+      "title": "A select over rows does not say what to post and what to show.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2065",
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "options=${Priority}",
+          "with": "options=${[todo]}"
+        }
+      ]
+    },
+    {
       "id": "migration-model-column-missing",
       "title": "A migration removes a column that a new database never gets.",
       "base": "test/docs_diagnostics/app",

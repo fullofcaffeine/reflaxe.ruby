@@ -2,15 +2,15 @@
 <section>
 			<i id="twice"><%= (begin
   value = tags.to_ary().dup().pop()
-  (((value || "null") + ",") + (value || "null"))
+  (((value || "") + ",") + (value || ""))
 end) %></i>
 			<i id="outer"><%= (begin
   value = tags.to_ary().dup().pop()
-  (((value || "null") + ",") + (value || "null"))
+  (((value || "") + ",") + (value || ""))
 end) %></i>
 			<i id="popped"><%= (begin
   value = tags.pop()
-  (((value || "null") + ",") + (value || "null"))
+  (((value || "") + ",") + (value || ""))
 end) %></i>
 			<i id="popped-after"><%= tags.length %></i>
 			<i id="or-none"><%= (begin
@@ -30,7 +30,7 @@ end)}#{tags.length}" %></i>
 			<i id="reversed"><%= (begin
   first = tags.length
   second = tags.pop()
-  ((second || "null") + first.to_s)
+  ((second || "") + first.to_s)
 end) %></i>
 			<i id="random"><%= (begin
   value = HxMath.random()
@@ -56,7 +56,7 @@ end : "") %></i>
 			<u id="markup-after"><%= tags.length %></u>
 			<u id="markup-nested"><% from_value = (tags) %><u><%= (begin
   value = from_value.pop()
-  (((value || "null") + ",") + (value || "null"))
+  (((value || "") + ",") + (value || ""))
 end) %></u></u>
 			<i id="words"><%= ["x", "<y>"].join("|") %></i>
 			<i id="words-nested"><%= (open ? begin
@@ -84,7 +84,7 @@ end.get("a") %></i>
   end
 end : "") %></i>
 			<i id="shared-map"><%= begin
-  f = ->(value) { (("<" + (value || "null")) + ">") }
+  f = ->(value) { (("<" + (value || "")) + ">") }
   g = ["S", "<L>"].map { |v| f.call(v) }
   g
 end.join("") %></i>

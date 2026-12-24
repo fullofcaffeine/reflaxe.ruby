@@ -287,7 +287,7 @@ var label = switch (user.role) {
 
 `Role.Owner`, `User.where({role: "admin"})`, and `user.role == "admin"` do not
 compile. Forms and strong params use the field ref as for any column:
-`<select name=${User.f.role} ...>` and
+`<select name=${User.f.role} options=${Role} />` and
 `ParamsMacro.requirePermit(params(), User.railsParamKey, [User.f.role])`.
 
 ### Rules

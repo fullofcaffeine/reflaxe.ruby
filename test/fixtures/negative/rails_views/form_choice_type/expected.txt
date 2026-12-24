@@ -1,0 +1,9 @@
+compile fails
+Main.hx:11: characters 60-71 : [RHX2064] <select> posts a value of the type String, but the column holds Int. Rails would store another value, or show no choice as selected. Choose a value of the type Int.
+Main.hx:12: characters 60-77 : [RHX2064] <select> posts a value of the type String, but the column holds Int. Rails would store another value, or show no choice as selected. Choose a value of the type Int.
+Main.hx:13: characters 44-48 : [RHX2064] <select> posts a value of the type models.Pace, but the column holds models.Rating. Rails would store another value, or show no choice as selected. Choose a value of the type models.Rating.
+Main.hx:14: characters 44-49 : [RHX2064] <select> posts a value of the type String, but the column holds Int. Rails would store another value, or show no choice as selected. Choose a value of the type Int.
+Main.hx:15: characters 44-58 : [RHX2064] <select> posts a value of the type String, but the column holds Int. Rails would store another value, or show no choice as selected. Choose a value of the type Int.
+Main.hx:16: characters 19-32 : [RHX2064] <select> posts a list of values, but the column holds one Int. Rails would store no value. Use a <select> without multiple, or <collection_radio_buttons>.
+Main.hx:17: characters 60-66 : [RHX2064] <collection_radio_buttons> posts a value of the type models.Rating, but the column holds models.Pace. Rails would store another value, or show no choice as selected. Choose a value of the type models.Pace.
+Main.hx:18: characters 35-48 : [RHX2064] <collection_check_boxes> posts a list of values, but the column holds one Int. Rails would store no value. Use a <select> without multiple, or <collection_radio_buttons>.

@@ -118,6 +118,8 @@ enum HtmlNode {
 	FormTextArea(name:String, attrs:Array<HtmlAttr>);
 	FormCheckBox(name:String, attrs:Array<HtmlAttr>);
 	FormSelect(name:String, options:Array<{label:String, value:String}>, attrs:Array<HtmlAttr>);
+	// Choices from rows, an enum, or a list: see `ChoiceSource`.
+	FormChoices<TValue>(control:ChoiceSource.ChoiceControl, name:String, source:ChoiceSource<TValue>, attrs:Array<HtmlAttr>);
 	FormFieldErrors(name:String, attrs:Array<HtmlAttr>);
 	FormSubmit<TText>(text:TText, attrs:Array<HtmlAttr>);
 	ContentFor(name:String, children:Array<HtmlNode>);

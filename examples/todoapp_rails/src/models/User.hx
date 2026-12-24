@@ -66,15 +66,6 @@ class User extends rails.active_record.Base<User> implements DeviseResource<User
 		}
 	}
 
-	public static inline function roleOptions() {
-		return [
-			{label: "Member", value: Role.Member.toString()},
-			{label: "Maintainer", value: Role.Maintainer.toString()},
-			{label: "Admin", value: Role.Admin.toString()},
-			{label: "Guest", value: Role.Guest.toString()}
-		];
-	}
-
 	public function canManageUsers():Bool {
 		return role == Admin;
 	}

@@ -261,7 +261,8 @@ params agree on one model.
 The rule covers every tag that takes a form-builder field name:
 `<hidden_field>`, `<field_label>`, `<text_field>`, `<search_field>`,
 `<email_field>`, `<password_field>`, `<file_field>`, `<text_area>`,
-`<check_box>`, `<select>`, and `<field_errors>`. The matching `H.*` calls
+`<check_box>`, `<select>`, `<collection_radio_buttons>`,
+`<collection_check_boxes>`, and `<field_errors>`. The matching `H.*` calls
 (`H.formWith`, `H.textField`, and the others) build the same nodes and get the
 same check. It applies to column refs (`Todo.f.title`, `Todo.fields.title`,
 `Todo.titleField`) and to Active Storage attachment refs
@@ -351,6 +352,54 @@ and are not checked:
   `<hidden_field_tag>`, and the others) do not post under the form scope.
 
 The check does not change the emitted ERB.
+
+### Choices From Rows, Enums, And Lists
+
+`<select>`, `<collection_radio_buttons>`, and `<collection_check_boxes>` make one
+choice for each row of `options`. `value` names the column that the form posts, and
+`label` names the text that a person reads:
+
+<!-- source: test/fixtures/rails_form_choices/src_haxe/views/TripViews.hx -->
+```haxe
+<select name=${Trip.f.cityId} options=${cities} value=${City.f.id} label=${City.f.name} prompt="Choose a city" class="wide" required />
+```
+
+The template has the ordinary Rails helper. Rails selects the value of the record
+and escapes each label:
+
+```erb
+<%= form.collection_select :city_id, cities, :id, :name, {prompt: "Choose a city"}, {class: "wide", required: true} %>
+```
+
+| `options` | Example | Rails helper |
+| --- | --- | --- |
+| Rows of a relation or an array | `options=${cities} value=${City.f.id} label=${City.f.name}` | `collection_select` |
+| Each value of an `enum abstract` | `options=${Priority}` | `select` |
+| Texts or numbers | `options=${["S", "M", "L"]}` | `select` |
+| `{label, value}` pairs | `options=${sizes}` | `select` or `collection_select` |
+| Rows in groups | `options=${regions} group=${Region.a.cities} group_label=${Region.f.name} value=${City.f.id} label=${City.f.name}` | `grouped_collection_select` |
+
+- `value`, `label`, `group`, and `group_label` take a column ref or a function of the
+  row: `label=${city -> city.name + " (" + city.nickname + ")"}`.
+- An enum value such as `in_review` has the label `In review`. A value that is
+  already a text, such as `XL`, keeps it. An Int value uses the name of the constant.
+  Write `label=${priority -> ...}` for other texts.
+- `prompt` adds a first entry while the record has no value. `include_blank` always
+  adds an empty entry. `selected` replaces the value of the record. The radio buttons
+  and check boxes take `checked` for that.
+- `multiple` on `<select>`, and `<collection_check_boxes>`, post a list of values.
+  Give them a field that holds a list, such as `name="cityIds"` for a `has_many`.
+- Load the rows in the controller. A query in the view runs each time Rails renders it.
+
+Haxe compares the type of the value with the type of the column. Rails does not. It
+stores another value, or it shows no choice as selected:
+
+<!-- error: form-choice-type -->
+```text
+[RHX2064] <select> posts a value of the type Int, but the column holds models.Priority.
+```
+
+A name in quotes has no column type, so Haxe does not check its values.
 
 ## Why This Is More Than Template Syntax
 

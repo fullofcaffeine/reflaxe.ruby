@@ -266,9 +266,9 @@ if (stringConcatSemantics.includes("reflaxe.ruby.RubyCompiler")) {
 for (const expected of [
   "class RubyStringConcatSemantics",
   "public static function isConcat(lhs:TypedExpr, rhs:TypedExpr):Bool",
-  "public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr):RubyExpr",
+  "public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr, nullText:String = \"null\"):RubyExpr",
   "public static function declare(statements:Array<TypedExpr>, index:Int):Void",
-  'RubyBinary("||", compile(expr), RubyString("null"))',
+  'RubyBinary("||", compile(expr), RubyString(nullText))',
   // A String that holds a value is its own text: no HXRuby.stringify call.
   "case _ if (isPresent(value)): compile(value);",
 ]) {
@@ -469,7 +469,7 @@ for (const expected of [
   "RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType))",
   "import reflaxe.ruby.compiler.RubyReflectiveFieldSemantics;",
   "import reflaxe.ruby.compiler.RubyStringConcatSemantics;",
-  "RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam)",
+  "RubyStringConcatSemantics.operand(lhs, compileExpr, compileRubyStringifyParam, nullText)",
   "RubyStringConcatSemantics.declare(exprs, index);",
   "RubyStringConcatSemantics.reset(buildContext.isPortable());",
   "import reflaxe.ruby.compiler.RubySpecialCalls;",

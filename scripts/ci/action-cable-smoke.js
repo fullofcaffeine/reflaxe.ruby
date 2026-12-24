@@ -709,7 +709,7 @@ function compileClient(options = {}) {
     "global.ActionCable = {",
     "  createConsumer: function() {",
     "    return { subscriptions: { create: function(identifier, callbacks) {",
-    "      if (identifier.channel !== 'TodosChannel' || identifier.listId !== 'open') throw new Error('typed identifier mismatch');",
+    "      if (identifier.channel !== 'TodosChannel' || identifier.list_id !== 'open' || 'listId' in identifier) throw new Error('typed identifier mismatch');",
     "      if (typeof callbacks.received !== 'function') throw new Error('typed callback missing');",
     "      callbacks.received({ title: 'runtime', completed: false });",
     "      return { perform: function(action, data) {",
@@ -722,7 +722,28 @@ function compileClient(options = {}) {
   ].join("\n");
   run("node", ["-e", nodeProbe]);
   compileGenesClient(srcDir);
+  checkParamKeys();
   return result;
+}
+
+// The browser sends each param under the name that the compiled channel reads.
+// The rule is in `std` and in the compiler, because a client build has no compiler.
+function checkParamKeys() {
+  writeFileSync(join(jsWorkDir, "ParamKeys.hx"), [
+    "@:access(rails.action_cable)",
+    "class ParamKeys {",
+    "\tstatic function main():Void {",
+    '\t\tfor (name in ["roomId", "id", "userID", "HTMLPage", "htmlBody2Text", "room_id", "aB", "x2Y", "ABTest"]) {',
+    "\t\t\tvar sent = rails.action_cable.SubscriptionParams.railsKey(name);",
+    "\t\t\tvar read = reflaxe.ruby.naming.RubyNaming.toSnakeCase(name);",
+    '\t\t\tif (sent != read) throw name + ": the browser sends " + sent + ", and the channel reads " + read;',
+    "\t\t}",
+    "\t}",
+    "}",
+    "",
+  ].join("\n"));
+  run("haxe", ["-cp", jsWorkDir, "-cp", join(root, "std"), "-cp", join(root, "src"), "-D", "reflaxe_runtime", "-main", "ParamKeys", "-js", join(jsWorkDir, "param_keys.js")]);
+  run("node", [join(jsWorkDir, "param_keys.js")]);
 }
 
 function compileGenesClient(srcDir) {

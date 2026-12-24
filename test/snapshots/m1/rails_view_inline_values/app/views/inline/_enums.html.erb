@@ -29,7 +29,7 @@ end : Shop::Color.red)&.then { |value| HXRuby.stringify(value) } %></i>
     "red"
   when 1
     r = g.r
-    ("r" + HXRuby.stringify(r))
+    ("r" + r.to_s)
   else
     "other"
   end

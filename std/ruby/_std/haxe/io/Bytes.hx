@@ -34,6 +34,19 @@ class Bytes {
 		return new Bytes(data.length, data);
 	}
 
+	/** The bytes of a text of hex digits, two for each byte. Each other character is read as in the Haxe std, which does not check it. **/
+	public static function ofHex(s:String):Bytes {
+		if (s.length & 1 != 0) {
+			throw "Not a hex string (odd number of digits)";
+		}
+		function digit(index:Int):Int {
+			var code = StringTools.fastCodeAt(s, index);
+			return (code & 0xF) + ((code & 0x40) >> 6) * 9;
+		}
+		var length = s.length >> 1;
+		return new Bytes(length, [for (i in 0...length) ((digit(i * 2) << 4) | digit(i * 2 + 1)) & 0xff]);
+	}
+
 	public function get(pos:Int):Int {
 		return data[pos] & 0xff;
 	}

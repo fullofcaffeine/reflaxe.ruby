@@ -65,6 +65,8 @@ class RailsDiagnosticCodes {
 	public static inline final MIGRATION_MODEL_COLUMN_MISSING:String = "RHX2061";
 	public static inline final MIGRATION_SQLITE_EXISTENCE_IGNORED:String = "RHX2062";
 	public static inline final ROUTE_PARAM_UNKNOWN:String = "RHX2063";
+	public static inline final FORM_CHOICE_TYPE:String = "RHX2064";
+	public static inline final FORM_CHOICES_INCOMPLETE:String = "RHX2065";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

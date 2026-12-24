@@ -11,10 +11,14 @@ const { spawnSyncBounded: spawnSync } = require("./haxe-compile");
 const root = resolve(__dirname, "..", "..", "..");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 
-/** Runs `ruby script...args` and returns the number of its `ok` lines, or null when the run is skipped. */
-function runWithActiveRecord({ workRoot, args, expectedChecks, fail }) {
+/**
+ * Runs `ruby script...args` and returns the number of its `ok` lines, or null when the run is skipped.
+ * With `rails`, the script also gets the rest of Rails, such as ActionController.
+ */
+function runWithActiveRecord({ workRoot, args, expectedChecks, fail, rails = false }) {
   let result;
-  if (run("ruby", ["-e", 'require "active_record"; require "sqlite3"'], fail).status === 0) {
+  const gem = rails ? "rails" : "activerecord";
+  if (run("ruby", ["-e", `require "${rails ? "rails" : "active_record"}"; require "active_record"; require "sqlite3"`], fail).status === 0) {
     result = run("ruby", args, fail);
   } else if (!requireRails) {
     return null;
@@ -23,7 +27,7 @@ function runWithActiveRecord({ workRoot, args, expectedChecks, fail }) {
     const gemfile = join(workRoot, "Gemfile");
     writeFileSync(gemfile, [
       'source "https://rubygems.org"',
-      `gem "activerecord", "${supportMatrix.railsHx.verifiedRuntime.railsVersion}"`,
+      `gem "${gem}", "${supportMatrix.railsHx.verifiedRuntime.railsVersion}"`,
       'gem "sqlite3", "~> 2.10", ">= 2.10.2"',
       "",
     ].join("\n"));

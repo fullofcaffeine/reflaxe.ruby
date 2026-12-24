@@ -17,9 +17,10 @@ abstract ChannelRef<TParams, TPayload>(String) {
 
 	/**
 		Subscribe through Rails' native ActionCable client using the server-derived
-		params and payload contract.
+		params and payload contract. The params get the snake_case keys that the
+		compiled channel reads: `{roomId: "a"}` is `params["room_id"]`.
 	**/
 	public inline function subscribe(consumer:Consumer, params:TParams, callbacks:SubscriptionCallbacks<TPayload>):Subscription<TPayload> {
-		return Consumer.connect(consumer, this, params, callbacks);
+		return Consumer.connect(consumer, this, SubscriptionParams.withRailsKeys(params), callbacks);
 	}
 }

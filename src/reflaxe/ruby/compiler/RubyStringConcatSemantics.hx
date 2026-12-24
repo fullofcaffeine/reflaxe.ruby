@@ -49,12 +49,12 @@ class RubyStringConcatSemantics {
 		return isStringType(lhs.t) || isStringType(rhs.t);
 	}
 
-	/** Lowers one operand of a String concatenation. **/
-	public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr):RubyExpr {
+	/** Lowers one operand of a String concatenation. `nullText` is the text of null: `null`, or nothing in a Rails view. **/
+	public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr, nullText:String = "null"):RubyExpr {
 		if (!isStringType(expr.t)) {
 			return stringify(expr);
 		}
-		return isPresent(expr) ? compile(expr) : RubyBinary("||", compile(expr), RubyString("null"));
+		return isPresent(expr) ? compile(expr) : RubyBinary("||", compile(expr), RubyString(nullText));
 	}
 
 	/**
@@ -70,13 +70,13 @@ class RubyStringConcatSemantics {
 		(the same object), so the value is used directly. Every other value,
 		a String that can be null included, keeps the helper.
 	**/
-	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, helper:RubyExpr->RubyExpr):RubyExpr {
+	public static function stringify(value:TypedExpr, compile:TypedExpr->RubyExpr, helper:RubyExpr->RubyExpr, nullText:String = "null"):RubyExpr {
 		var literal = RubyIntegerProof.literal(value);
 		if (literal != null) {
 			return RubyString(Std.string(literal));
 		}
 		return switch (value.expr) {
-			case TConst(TNull): RubyString("null");
+			case TConst(TNull): RubyString(nullText);
 			case _ if (RubyIntegerProof.holdsInteger(value)): RubyMember(compile(value), "to_s");
 			case _ if (isPresent(value)): compile(value);
 			case _: helper(compile(value));

@@ -1507,13 +1507,13 @@
       "snippet": "return new RailsTemplateCode(isOpenBlock ? \"(\" + code + \")\" : code, expr.match(RubyRawExpr(_)) ? RubyPrecedence.ofText(code) : Primary, null, expr);"
     },
     {
-      "id": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx::shown::RubyASTPrinter.printEmbeddedExpr::1ab7a9746d::1",
+      "id": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx::haxeText::RubyASTPrinter.printEmbeddedExpr::3e090fac4f::1",
       "file": "src/reflaxe/ruby/rails/RailsTemplateExpressionLowering.hx",
-      "function": "shown",
+      "function": "haxeText",
       "token": "RubyASTPrinter.printEmbeddedExpr",
       "occurrence": 1,
       "category": "print-reembed-debt",
-      "snippet": "+ RubyASTPrinter.printEmbeddedExpr(runtime(RubyRuntimeHelper.Stringify, [RubyLocal(\"value\")]))"
+      "snippet": "return code.followedBy(\"&.then { |value| \" + RubyASTPrinter.printEmbeddedExpr(runtime(RubyRuntimeHelper.Stringify, [RubyLocal(\"value\")])) + \" }\");"
     },
     {
       "id": "src/reflaxe/ruby/rails/RailsTestAssertionLowering.hx::assertSelect::RubyRawExpr::76c4aa9e64::1",

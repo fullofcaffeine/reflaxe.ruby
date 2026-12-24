@@ -21,11 +21,7 @@ class TodoFormView {
 			</div>
 			<div>
 				<field_label name=${Todo.f.priority}>How urgent is it?</field_label>
-				<select name=${Todo.f.priority} options=${[
-					{label: "Normal", value: Priority.Normal.toString()},
-					{label: "High", value: Priority.High.toString()},
-					{label: "Urgent", value: Priority.Urgent.toString()}
-				]} />
+				<select name=${Todo.f.priority} options=${Priority} />
 				<field_errors name=${Todo.f.priority} class="field-error" />
 			</div>
 			<div>

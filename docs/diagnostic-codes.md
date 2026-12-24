@@ -209,6 +209,8 @@ the correct code for each code that one compile can show.
 | `RHX2061` | `migration-model-column-missing` | Compiler or macro | A migration removes or renames a column that a new database never gets, because an earlier migration creates the table with models and the model of today does not have the column. A warning; -D reflaxe_ruby_strict_migration_models makes it an error. |
 | `RHX2062` | `migration-sqlite-existence-ignored` | Compiler or macro | A migration adds a foreign key or a check constraint with ifNotExists. Rails before 8.2 ignores that option on SQLite and can add a second one. A warning; -D reflaxe_ruby_strict_sqlite_existence makes it an error, and -D reflaxe_ruby_no_sqlite_migrations turns it off. |
 | `RHX2063` | `route-param-unknown` | Compiler or macro | params().route(name) reads a segment that a route of the action does not have, or that is optional in the route. |
+| `RHX2064` | `form-choice-type` | Compiler or macro | A form choice posts a value of another type than the column holds, or a list for a column that holds one value. |
+| `RHX2065` | `form-choices-incomplete` | Compiler or macro | A <select>, <collection_radio_buttons>, or <collection_check_boxes> does not say how to make its choices from options. |
 | `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
 | `RHX3002` | `route-param-missing` | Hint for a Haxe type error | A route helper call does not pass a path param. |
 | `RHX3003` | `route-helper-extra-argument` | Hint for a Haxe type error | A route helper call passes more arguments than the path has params. |
