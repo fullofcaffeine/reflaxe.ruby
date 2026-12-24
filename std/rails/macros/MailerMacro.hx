@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypeNames;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
@@ -14,7 +15,11 @@ import haxe.macro.Expr;
 
 class MailerMacro {
 	#if macro
-	public static function build():Array<Field> {
+	public static function build():Null<Array<Field>> {
+		return EditorRequest.declare(buildFields);
+	}
+
+	static function buildFields():Null<Array<Field>> {
 		var fields = Context.getBuildFields();
 		var local = Context.getLocalClass();
 		if (local == null) {

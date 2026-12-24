@@ -6,6 +6,7 @@ import haxe.macro.Expr;
 import haxe.macro.Type.ClassField;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.MetaAccess;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypingWarnings;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
@@ -49,9 +50,16 @@ typedef ScopeOptions = {
 	and does not generate a Ruby `AppRoutes` class.
 **/
 class RoutesDsl {
-	public static macro function to(controller:Expr, action:Expr):Expr {
+	public static macro function to(controller:Expr, ?action:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(action, "action:Expr", [controller]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		var classType = controllerClass(controller, "to");
+		if (EditorRequest.atCursor(action)) {
+			return EditorRequest.nameAtCursor(action, Context.toComplexType(Context.getType(classType.module + "." + classType.name)));
+		}
 		var actionName = identifier(action, "to expects an action method reference such as index.");
 		validateAction(classType, actionName, action.pos, "to");
 		return macro @:pos(action.pos) rails.routing.RouteTarget.to($v{controllerPath(classType)}, $v{railsActionName(classType, actionName)});
@@ -152,8 +160,12 @@ class RoutesDsl {
 		#end
 	}
 
-	public static macro function resources(model:Expr, controller:Expr, ?options:Expr, ?children:Expr):Expr {
+	public static macro function resources(model:Expr, ?controller:Expr, ?options:Expr, ?children:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(controller, "controller:Expr", [model]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		var route = resourceRoute(model, "resources", false);
 		var controllerType = controllerClass(controller, "resources");
 		var optionsInfo = resourceOptions(options);
@@ -172,8 +184,12 @@ class RoutesDsl {
 		#end
 	}
 
-	public static macro function resource(model:Expr, controller:Expr, ?options:Expr, ?children:Expr):Expr {
+	public static macro function resource(model:Expr, ?controller:Expr, ?options:Expr, ?children:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(controller, "controller:Expr", [model]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		var route = resourceRoute(model, "resource", true);
 		var controllerType = controllerClass(controller, "resource");
 		var optionsInfo = resourceOptions(options);

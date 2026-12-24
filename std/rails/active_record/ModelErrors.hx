@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.TypeTools;
 import rails.macros.QueryRefs;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 #else
 import haxe.macro.Expr;
@@ -50,7 +51,11 @@ import haxe.macro.Expr;
 		compiles, and `NoMethodError` comes when the message is read. Rails puts
 		the name of the attribute before the message in `full_messages`.
 	**/
-	public macro function add(self:Expr, attribute:Expr, message:ExprOf<String>):Expr {
+	public macro function add(self:Expr, attribute:Expr, ?message:ExprOf<String>):Expr {
+		var unfinished = EditorRequest.unfinishedCall(message, "message:ExprOf<String>", [attribute]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			var typed = UserCode.typeExpr(attribute);
 			var name = QueryRefs.columnName(typed);

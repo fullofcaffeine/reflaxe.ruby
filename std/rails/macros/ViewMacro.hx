@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNaming;
 #else
@@ -40,6 +41,12 @@ class ViewMacro {
 	#if macro
 	/** The expansion of `ControllerDsl.renderView`: the class of the view, not a `Template`, and the options in one object. **/
 	public static function renderView(view:Expr, locals:Null<Expr>, options:Null<Expr>):Expr {
+		if (EditorRequest.atCursor(view)) {
+			return view;
+		}
+		if (EditorRequest.atCursor(options)) {
+			return macro @:pos(options.pos) ($options : rails.macros.ViewMacro.RenderViewOptions);
+		}
 		return UserCode.expand(() -> {
 			var layout:Null<Expr> = null;
 			var status:Null<Expr> = null;
@@ -47,6 +54,9 @@ class ViewMacro {
 				case EConst(CIdent("null")) | EBlock([]):
 				case EObjectDecl(fields):
 					for (field in fields) {
+						if (EditorRequest.atCursor(field.expr)) {
+							return field.expr;
+						}
 						switch (field.field) {
 							case "layout": layout = isClass(field.expr) ? macro @:pos(field.expr.pos) rails.action_view.Template.layout($e{field.expr}) : field.expr;
 							case "status": status = field.expr;
@@ -71,6 +81,10 @@ class ViewMacro {
 
 	/** `controller.render({...})` for a template whose locals this macro has checked. `api` is the macro that the author wrote. **/
 	static function renderCall(api:String, controller:Expr, template:Expr, locals:Expr, ?layout:Expr, ?status:Expr):Expr {
+		if (EditorRequest.atCursor(locals)) {
+			var type = Context.toComplexType(expectedLocals(api, template));
+			return macro @:pos(locals.pos) ($locals : $type);
+		}
 		var options:Array<ObjectField> = [{field: "template", expr: macro $v{extractTemplatePath(template)}}];
 		// `false` is the Rails way to render without a layout. `RenderLayout` accepts it.
 		var withoutLayout = layout != null && layout.expr.match(EConst(CIdent("false")));
@@ -202,15 +216,18 @@ class ViewMacro {
 		}
 	}
 
-	static function validateLocalsType(context:String, label:String, template:Expr, locals:Expr, ?layout:ClassType):Void {
-		var expected = switch (UserCode.typeof(template)) {
+	static function expectedLocals(label:String, template:Expr):Type {
+		return switch (UserCode.typeof(template)) {
 			case TInst(classRef, [localsType]) if (classRef.get().pack.join(".") == "rails.action_view"
 				&& classRef.get().name == "Template"):
 				localsType;
 			case _:
 				Context.error(label + " template argument must be rails.action_view.Template<TLocals>.", template.pos);
-				return;
 		}
+	}
+
+	static function validateLocalsType(context:String, label:String, template:Expr, locals:Expr, ?layout:ClassType):Void {
+		var expected = expectedLocals(label, template);
 		var actual = UserCode.typeof(locals);
 		if (!Context.unify(actual, expected)) {
 			Context.error(TemplateDiagnostics.localsMismatch(label, expected, actual), locals.pos);
@@ -321,4 +338,13 @@ class ViewMacro {
 		return StringTools.replace(path == null ? "" : StringTools.trim(path), "\\", "/");
 	}
 	#end
+}
+
+/**
+	The names that an editor offers for the options of `renderView`. `layout` can
+	also be a view class or `false`, so only the macro checks its value.
+**/
+typedef RenderViewOptions = {
+	?layout:rails.action_view.Layout,
+	?status:rails.action_controller.Status
 }

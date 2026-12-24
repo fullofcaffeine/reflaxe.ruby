@@ -3,6 +3,7 @@ package rails.macros;
 #if macro
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 
 class ConnectionMacro {
@@ -16,7 +17,7 @@ class ConnectionMacro {
 		if (classType.name == "Connection" && classType.pack.join(".") == "rails.action_cable") {
 			return fields;
 		}
-		if (classType.meta.has(":railsCableConnection")) {
+		if (classType.meta.has(":railsCableConnection") && !EditorRequest.active()) {
 			if (findStaticField(fields, "identifiers") == null) {
 				UserCode.fail("@:railsCableConnection classes must declare `static final identifiers = { identifiedBy(...); }`. Use `[]` when no identifiers are needed.",
 					classType.pos);

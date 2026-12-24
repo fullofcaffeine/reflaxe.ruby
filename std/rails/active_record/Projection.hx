@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import rails.macros.QueryRefs;
 import rails.macros.QuerySpec;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 #end
 
@@ -28,8 +29,12 @@ import reflaxe.macros.UserCode;
 **/
 class Projection {
 	/** One typed row for each database row: `Array<{number:String, customer:String}>`. **/
-	public static macro function pluck(source:Expr, spec:Expr):Expr {
+	public static macro function pluck(source:Expr, ?spec:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(spec, "spec:Expr", [source]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			var query = new QuerySpec("Projection.pluck", source);
 			var fields = query.objectFields(spec);
@@ -61,8 +66,12 @@ class Projection {
 
 		A group key can have any column type: a Bool, a date, an enum, or null.
 	**/
-	public static macro function group(source:Expr, field:Expr, spec:Expr):Expr {
+	public static macro function group(source:Expr, field:Expr, ?spec:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(spec, "spec:Expr", [source, field]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			var query = new QuerySpec("Projection.group", source);
 			var grouped = query.groupColumns(field);
@@ -82,8 +91,12 @@ class Projection {
 		A count and a sum are never null. An average, a minimum, and a maximum are
 		`Null<T>`, because they have no value when the source has no rows.
 	**/
-	public static macro function aggregate(source:Expr, spec:Expr):Expr {
+	public static macro function aggregate(source:Expr, ?spec:Expr):Expr {
 		#if macro
+		var unfinished = EditorRequest.unfinishedCall(spec, "spec:Expr", [source]);
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			var query = new QuerySpec("Projection.aggregate", source);
 			var items = [

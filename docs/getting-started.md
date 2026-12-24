@@ -822,6 +822,78 @@ documents the ownership lookup and the current source-correlation limits.
 If a coding agent writes the code, give it
 [Working With Coding Agents](agent-workflow.md).
 
+## Set Up Your Editor
+
+Completion, types under the cursor, "go to definition", and "find usages" come
+from the Haxe compiler. In Visual Studio Code, install the extension
+`nadako.vshaxe`.
+
+A Rails app has two builds: `build.hxml` for the server code, and
+`build-client.hxml` for the browser code. The extension uses one build at a
+time. It must know which files belong to which build, and where the `hxruby` gem
+is, because the browser build reads files from the gem. Rake sets that path for
+its own compiles only.
+
+1. Find the directory of the gem:
+
+   ```bash
+   bundle show hxruby
+   ```
+
+2. Write `.vscode/settings.json`. Put the directory in `HXRUBY_GEM_ROOT`:
+
+   ```json
+   {
+     "haxe.executable": {
+       "path": "haxe",
+       "env": { "HXRUBY_GEM_ROOT": "/path/to/the/hxruby/gem" }
+     },
+     "haxe.configurations": [
+       {
+         "label": "Browser code",
+         "args": ["build-client.hxml"],
+         "files": ["src_haxe/client/**/*.hx"]
+       },
+       {
+         "label": "Server code",
+         "args": ["build.hxml"],
+         "files": ["src_haxe/**/*.hx"]
+       }
+     ]
+   }
+   ```
+
+   Keep the browser entry first. The extension uses the first entry that matches
+   the open file. It starts the Haxe server again when the entry changes, so the
+   first answer after that takes some seconds.
+
+   `build-client.hxml` finds two libraries through `haxe_libraries/`, which only
+   the lix `haxe` command reads. With plain Haxe, write these `args` in the
+   browser entry, with the directory of the gem two times:
+
+   ```json
+   ["-cp", "src_haxe",
+    "-cp", "/path/to/the/hxruby/gem/std",
+    "-cp", "/path/to/the/hxruby/gem/vendor/genes/src",
+    "-D", "js-es=6",
+    "--macro", "rails.macros.HotwireContractMacro.enable()",
+    "-main", "client.Boot",
+    "-js", "app/javascript/railshx/app.js"]
+   ```
+
+3. Do not commit the file when your team installs the gem in different
+   directories.
+
+Open the project after the first compile with `bin/railshx-dev`. When you open
+it, the extension runs one compile of the active build. That compile writes the
+generated files, as `bundle exec rake hxruby:compile` does.
+
+Other editors need the same two things: the `.hxml` file of the build, and
+`HXRUBY_GEM_ROOT` in the environment.
+
+If a syntax error is in another file that your file needs, Haxe gives no
+completion until you correct it. Most other errors stay in their own file.
+
 ## Where To Go Next
 
 - [Why RubyHx](why-rubyhx.md) for the product model and tradeoffs.
