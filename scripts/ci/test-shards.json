@@ -195,6 +195,12 @@
       "reason": "Compares compile-server and fresh output trees and runs the generated Ruby (run.rb) at each step."
     },
     {
+      "script": "test:editor-requests",
+      "sensitivity": "insensitive",
+      "shard": "ruby-compiler",
+      "reason": "Sends editor requests to Haxe compile servers. Ruby only runs the generator of the starter app."
+    },
+    {
       "script": "test:compile-server",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",

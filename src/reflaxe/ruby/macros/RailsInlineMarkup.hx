@@ -6,6 +6,8 @@ import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.EditorRequest;
+import reflaxe.macros.StaticStrings;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.rails.RailsTemplateLiteralText;
@@ -53,7 +55,7 @@ class RailsInlineMarkup {
 
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
 	public static macro function build():Null<Array<Field>> {
-		return RubyStageTimes.measure(RubyStageSection.RailsInlineMarkupBuild, buildFields);
+		return RubyStageTimes.measure(RubyStageSection.RailsInlineMarkupBuild, () -> EditorRequest.declare(buildFields));
 	}
 
 	/**
@@ -70,7 +72,7 @@ class RailsInlineMarkup {
 			rewriteField(field);
 		}
 		declareRenderMethod(fields);
-		validateDeclaredDomTargets(fields);
+		EditorRequest.check(() -> validateDeclaredDomTargets(fields));
 		return fields;
 	}
 
@@ -206,25 +208,7 @@ class RailsInlineMarkup {
 	}
 
 	static function staticString(expr:Expr):Null<String> {
-		var literal = literalString(expr);
-		if (literal != null) {
-			return literal;
-		}
-		return typedStaticString(Context.typeExpr(expr));
-	}
-
-	static function typedStaticString(expr:TypedExpr):Null<String> {
-		return switch (expr.expr) {
-			case TConst(TString(value)):
-				value;
-			case TField(_, FStatic(_, fieldRef)):
-				var fieldExpr = fieldRef.get().expr();
-				fieldExpr == null ? null : typedStaticString(fieldExpr);
-			case TMeta(_, inner) | TParenthesis(inner) | TCast(inner, _):
-				typedStaticString(inner);
-			case _:
-				null;
-		}
+		return literalString(expr) ?? StaticStrings.of(Context.typeExpr(expr));
 	}
 
 	static function railsTemplateAstMethod(cls:ClassType):String {

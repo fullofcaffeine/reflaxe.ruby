@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.TypeTools;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypeNames;
 import reflaxe.macros.TypingWarnings;
 import reflaxe.macros.UserCode;
@@ -17,7 +18,7 @@ import sys.io.File;
 class ModelMacro {
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
 	public static function build():Array<Field> {
-		return RubyStageTimes.measure(RubyStageSection.RailsModelBuild, buildFields);
+		return RubyStageTimes.measure(RubyStageSection.RailsModelBuild, () -> EditorRequest.declare(buildFields));
 	}
 
 	static function buildFields():Array<Field> {
@@ -41,11 +42,13 @@ class ModelMacro {
 		// `validateRailsOwnedModel`. The check runs first, so a user who declares
 		// something that needs an emitted model gets the mode diagnostic, not a
 		// later one about metadata details.
-		if (cls.isExtern) {
-			validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.pack, cls.name));
-			RailsOwnedModelClassMacros.check(cls);
-		}
-		validateModelMetadata(fields);
+		EditorRequest.check(() -> {
+			if (cls.isExtern) {
+				validateRailsOwnedModel(fields, cls.name, railsOwnedModelPath(cls.pack, cls.name));
+				RailsOwnedModelClassMacros.check(cls);
+			}
+			validateModelMetadata(fields);
+		});
 		addModelFieldRefs(fields, selfType, cls.pack, cls.name, pos);
 		addModelAssociationRefs(fields, selfType, pos);
 		addModelAttachmentRefs(fields, selfType, pos);
@@ -302,7 +305,7 @@ class ModelMacro {
 						pos: pos
 					}
 				],
-				pos: pos
+				pos: EditorRequest.namePosition(field)
 			});
 		}
 	}
@@ -340,7 +343,7 @@ class ModelMacro {
 					{name: ":railsAttachment", params: [macro $v{field.name}], pos: pos},
 					{name: ":railsAttachmentKind", params: [macro $v{attachmentKind(field)}], pos: pos}
 				],
-				pos: pos
+				pos: EditorRequest.namePosition(field)
 			});
 			values.push({
 				field: field.name,
@@ -374,7 +377,7 @@ class ModelMacro {
 				access: [],
 				kind: FVar(assocType, null),
 				meta: refMeta,
-				pos: pos
+				pos: EditorRequest.namePosition(field)
 			});
 			values.push({
 				field: field.name,
@@ -403,7 +406,7 @@ class ModelMacro {
 				access: [],
 				kind: FVar(fieldType, null),
 				meta: [{name: ":railsField", params: [macro $v{field.name}], pos: pos}],
-				pos: pos
+				pos: EditorRequest.namePosition(field)
 			});
 			values.push({
 				field: field.name,
@@ -1486,7 +1489,7 @@ class ModelMacro {
 					access: [],
 					kind: FVar(isPolymorphicBelongsTo(field) ? associationTargetType(field) : fieldValueType(field), null),
 					meta: keywordCarrierFieldMetadata(field),
-					pos: field.pos
+					pos: EditorRequest.namePosition(field)
 				});
 			} else if (includeAssociations && isRailsAssociation(field)) {
 				var targetCriteria = associationTargetCriteriaType(field);
@@ -1496,7 +1499,7 @@ class ModelMacro {
 						access: [],
 						kind: FVar(targetCriteria, null),
 						meta: keywordCarrierFieldMetadata(field),
-						pos: field.pos
+						pos: EditorRequest.namePosition(field)
 					});
 				}
 			}

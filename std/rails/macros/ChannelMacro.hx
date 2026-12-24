@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
 import haxe.macro.TypeTools;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 
 /**
@@ -14,7 +15,11 @@ import reflaxe.macros.UserCode;
 	reference so browser code cannot drift its name or generic shapes.
 **/
 class ChannelMacro {
-	public static function build():Array<Field> {
+	public static function build():Null<Array<Field>> {
+		return EditorRequest.declare(buildFields);
+	}
+
+	static function buildFields():Null<Array<Field>> {
 		var fields = Context.getBuildFields();
 		var localClass = Context.getLocalClass();
 		if (localClass == null) {
@@ -24,7 +29,7 @@ class ChannelMacro {
 		if (classType.name == "Channel" && classType.pack.join(".") == "rails.action_cable") {
 			return fields;
 		}
-		if (classType.meta.has(":railsChannel") && findInstanceMethod(fields, "subscribed") == null) {
+		if (classType.meta.has(":railsChannel") && !EditorRequest.active() && findInstanceMethod(fields, "subscribed") == null) {
 			UserCode.fail("@:railsChannel classes must define an instance subscribed() method. Add `public function subscribed():Void` to this class.",
 				classType.pos);
 		}

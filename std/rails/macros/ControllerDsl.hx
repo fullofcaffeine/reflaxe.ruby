@@ -4,6 +4,7 @@ package rails.macros;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import reflaxe.macros.EditorRequest;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsDiagnosticText;
 import rails.macros.RailsDiagnosticCodes;
@@ -132,7 +133,7 @@ class ControllerDsl {
 		Rails a misspelled name compiles, and the value never reaches the record.
 		`ParamsMacro.requirePermit` has the form for nested params.
 	**/
-	public static macro function permit(model:Expr, attributes:Expr):Expr {
+	public static macro function permit(model:Expr, ?attributes:Expr):Expr {
 		return ParamsMacro.permit(model, attributes);
 	}
 
@@ -153,6 +154,11 @@ class ControllerDsl {
 					// remains ergonomic while still validating non-empty options.
 				case EObjectDecl(fields):
 					for (field in fields) {
+						switch (field.expr.expr) {
+							case EArrayDecl(Lambda.find(_, EditorRequest.atCursor) => action) if (action != null):
+								return EditorRequest.nameAtCursor(action, Context.toComplexType(Context.getLocalType()));
+							case _:
+						}
 						switch (field.field) {
 							case "only":
 								only = actionList(field.expr, kind + " only");
