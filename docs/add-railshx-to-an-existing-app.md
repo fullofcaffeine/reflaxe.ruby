@@ -162,8 +162,8 @@ there is one more line:
 [rails:app] Kept the existing AGENTS.md. The RailsHx agent rules are in docs/railshx/agent_rules.md: add a line to AGENTS.md that tells agents to read that file.
 ```
 
-An existing `CLAUDE.md` is kept in the same way, with a line that tells you
-what to add to it.
+An existing `CLAUDE.md` or `hxformat.json` is kept in the same way, with a line
+that tells you what to add to it.
 
 The generator changes one of your files. It adds these lines to the end of
 `config/importmap.rb`:
@@ -192,6 +192,7 @@ It writes these new files:
 | `config/initializers/railshx_autoload.rb` | The Zeitwerk setup for the generated support directories. You do not edit `config/application.rb`. |
 | `docs/railshx/agent_rules.md` | The rules and the commands for a coding agent, when your app already has an `AGENTS.md`. In an app with no `AGENTS.md`, the generator writes the rules to a new `AGENTS.md` and does not write this file. |
 | `CLAUDE.md` | A short file that imports the agent rules for Claude Code. Written only if your app has none. |
+| `hxformat.json` | Tells the Haxe formatter, also the one of an editor, to leave out the HHX views. It breaks their `<>...</>` markup. Written only if your app has none. |
 | `docs/railshx/gem_layers.md`, `docs/railshx/hotwire.md` | Short notes for the app. |
 | `lib/tasks/hxruby.rake` | Loads the `hxruby:*` tasks. The gem's Railtie registers them too. |
 | `bin/railshx-dev`, `bin/railshx-prod`, `Procfile.railshx.dev` | Wrappers for `bundle exec rake hxruby:dev` and `bundle exec rake hxruby:production`. |
@@ -222,8 +223,8 @@ Three cases to know:
   Move the file aside and run the generator again.
 - **`--force`.** It lets the generator replace a file that has a name from
   the table. It never replaces `application.js`, `application.css`,
-  `config/importmap.rb`, your layout, `config/routes.rb`, `AGENTS.md`, or
-  `CLAUDE.md`.
+  `config/importmap.rb`, your layout, `config/routes.rb`, `AGENTS.md`,
+  `CLAUDE.md`, or `hxformat.json`.
 
 Check the setup:
 

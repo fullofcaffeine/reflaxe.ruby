@@ -31,8 +31,8 @@ const workflowPath = join(root, ".github", "workflows", "ci.yml");
 // These ceilings move downward after extractions. Raising either one requires a
 // reviewed explanation because RubyCompiler is an orchestration boundary, not a
 // default home for new Rails or target-lowering responsibilities.
-const MAX_ROOT_LINES = 8050;
-const MAX_ROOT_FUNCTIONS = 487;
+const MAX_ROOT_LINES = 7919;
+const MAX_ROOT_FUNCTIONS = 476;
 
 // Haxe 4.3.7 pays for each `'${expr}'` interpolation in proportion to the
 // offset of the string in its file (see lib/haxe-interpolation-cost.js). This
@@ -51,7 +51,9 @@ const requiredServices = [
   "RailsCableConnectionIdentifiers.hx",
   "RailsCallArgumentPlan.hx",
   "RailsColumnInfo.hx",
+  "RailsColumnTypes.hx",
   "RailsControllerLifecycle.hx",
+  "RailsFieldsFor.hx",
   "RailsJobLifecycle.hx",
   "RailsMailerLifecycle.hx",
   "RailsMailerPreviewArtifacts.hx",
@@ -525,7 +527,7 @@ for (const expected of [
   "import reflaxe.ruby.rails.RailsTestArtifacts;",
   "railsMailerPreviewArtifacts.prepare(classType, buildContext.railsMode)",
   "RailsMailerPreviewArtifacts.render(plan, body)",
-  "new RailsMigrationsCompiler({tableName: RailsModelTables.tableName, columnInfo: railsColumnInfoFromField})",
+  "columnInfo: field -> RailsColumnTypes.info(field, expr -> metadataValueCode(expr))",
   "railsMigrations.reset();",
   "railsMigrations.prepare(classType, varFields, buildContext.railsMode, fullTypeName(classType.pack, classType.name))",
   "new RailsCableConnectionIdentifiers({",

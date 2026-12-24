@@ -526,8 +526,11 @@ ActiveSupport writes it as `null`.
 - A flash message other than `notice` and `alert` can have a declared name too:
   `static inline final warning = FlashKey.of("warning");`, then
   `flash.set(TodoFlash.warning, "...")`. A
-  [request test](railshx-haxe-authored-testing-design.md#flash-and-session) reads the
-  flash and the session with the same keys.
+  [request test](railshx-haxe-authored-testing-design.md#flash-session-and-cookies)
+  reads the flash, the session and the cookies with the same keys.
+- A cookie name can be declared in the same way:
+  `static inline final filter = CookieKey.of("todo_filter");`, then
+  `cookies().set(TodoCookies.filter, "open")`.
 - Declare keys `static inline final`: Haxe copies each key into its uses, so no
   Ruby code holds it. A `static final` key works the same way in session
   calls, and its class keeps the name as a class-level `String`. A key passed

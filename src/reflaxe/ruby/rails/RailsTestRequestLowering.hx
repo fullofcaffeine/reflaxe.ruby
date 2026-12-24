@@ -45,11 +45,11 @@ class RailsTestRequestLowering {
 			case "get" | "post" | "patch" | "put" | "delete" | "head" if (params.length == 1 || params.length == 2):
 				var args = [renderers.printPath(params[0])];
 				RubyRawExpr(name + "(" + args.concat(params.length == 2 ? options(params[1], renderers) : []).join(", ") + ")");
-			// The integration session of Rails has both. RailsControllerStores reads from them.
+			// The integration session of Rails has each of them. RailsControllerStores reads from them.
 			case "get_flash" if (params.length == 0):
 				RubyCall(null, "flash", []);
-			case "session" if (params.length == 0):
-				RubyCall(null, "session", []);
+			case "session" | "cookies" if (params.length == 0):
+				RubyCall(null, name, []);
 			case "followRedirect" if (params.length == 0):
 				RubyRawExpr("follow_redirect!");
 			case "responseBody" if (params.length == 0):

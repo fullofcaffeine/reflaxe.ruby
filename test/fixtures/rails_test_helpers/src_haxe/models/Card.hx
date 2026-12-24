@@ -13,7 +13,8 @@ class Card extends rails.active_record.Base<Card> {
 	@:railsColumn
 	public var title:Null<String>;
 
-	@:railsColumn({nullable: false, dbType: "string", defaultValue: "open"})
+	// The migration takes the column type `string` from the enum.
+	@:railsColumn({defaultValue: "open"})
 	public var state:CardState;
 
 	@:belongsTo({optional: true})

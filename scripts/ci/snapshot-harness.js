@@ -1117,7 +1117,14 @@ const cases = [
     name: "rails_test_helpers",
     sourceRoot: "test/fixtures/rails_test_helpers/src_haxe",
     defines: ["reflaxe_ruby_rails"],
-    files: ["app/controllers/boards_controller.rb", "test/generated/helpers_haxe_test.rb", "spec/generated/helpers_haxe_spec.rb"],
+    files: [
+      "app/controllers/boards_controller.rb",
+      "app/models/board.rb",
+      "app/views/boards/edit.html.erb",
+      "db/migrate/20261224000001_create_boards.rb",
+      "test/generated/helpers_haxe_test.rb",
+      "spec/generated/helpers_haxe_spec.rb",
+    ],
   },
   {
     name: "todoapp_rails",

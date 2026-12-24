@@ -4,6 +4,7 @@ package rails.test;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import rails.macros.NestedAttributes;
 import rails.macros.QueryRefs;
 import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypeNames;
@@ -81,8 +82,7 @@ class RequestParams {
 				case _: Context.error("params expects a model class, for example params(Todo, {title: \"Ship\"}).", model.pos);
 			}
 			if (EditorRequest.atCursor(attributes)) {
-				var names = EditorRequest.unfinishedObject(type.fields.get().filter(isWritable));
-				return macro @:pos(attributes.pos) ($attributes : $names);
+				return unfinishedAttributes(type, attributes, false);
 			}
 			var literal = attributesOf(type, attributes, false);
 			return macro @:pos(model.pos) rails.test.RequestParams.modelRoot($model.railsParamKey, $literal);
@@ -98,8 +98,7 @@ class RequestParams {
 			case EObjectDecl(fields): fields;
 			case EBlock([]): [];
 			case EDisplay(_, _) if (nested):
-				var names = EditorRequest.unfinishedObject(model.fields.get().filter(isWritable));
-				return macro @:pos(attributes.pos) ($attributes : $names);
+				return unfinishedAttributes(model, attributes, true);
 			case _: Context.error("params attributes must be an object literal, for example params(Todo, {title: \"Ship\"}).", attributes.pos);
 		}
 		var checked:Array<ObjectField> = [
@@ -115,6 +114,34 @@ class RequestParams {
 				}
 		];
 		return {expr: EObjectDecl(checked), pos: attributes.pos};
+	}
+
+	/** The literal at the cursor of an editor, with the names that can come next: the columns, and `cardsAttributes` for each association. **/
+	static function unfinishedAttributes(model:ClassType, attributes:Expr, nested:Bool):Expr {
+		var associations:Array<UnfinishedName> = [
+			for (field in model.fields.get()) {
+				var target = QueryRefs.associationModel(field);
+				if (target == null) {
+					continue;
+				}
+				var row = attributeNames(target, true, []);
+				{name: field.name + NESTED_SUFFIX, type: field.meta.has(":hasMany") ? macro :Array<$row> : row, pos: field.pos};
+			}
+		];
+		var names = attributeNames(model, nested, associations);
+		return macro @:pos(attributes.pos) ($attributes : $names);
+	}
+
+	static function attributeNames(model:ClassType, nested:Bool, more:Array<UnfinishedName>):ComplexType {
+		var columns:Array<UnfinishedName> = [
+			for (field in model.fields.get())
+				if (isWritable(field)) {name: field.name, type: Context.toComplexType(field.type), pos: field.pos}
+		];
+		var own:Array<UnfinishedName> = nested ? [
+			for (name => type in ["id" => macro :Int, "_destroy" => macro :Bool])
+				if (!Lambda.exists(columns, column -> column.name == name)) {name: name, type: type, pos: model.pos}
+		] : [];
+		return EditorRequest.unfinishedNames(columns.concat(own).concat(more));
 	}
 
 	/** The value of `field`, typed as its column. Text is also correct: a form sends each value as text. **/
@@ -146,18 +173,38 @@ class RequestParams {
 		var target = association == null ? null : QueryRefs.associationModel(association);
 		if (target == null) {
 			var known = [for (column in model.fields.get()) if (isWritable(column)) column.name];
-			Context.error('params field "${field.field}" is not a column or an external attribute of ${model.name}.'
+			Context.error('params field "' + field.field + '" is not a column or an external attribute of ' + model.name + "."
 				+ RubyNameSuggestions.hint(field.field, known),
 				field.expr.pos);
 		}
+		var rows = switch (field.expr.expr) {
+			case EArrayDecl(rows): rows;
+			case _: [field.expr];
+		}
+		NestedAttributes.checkUse(model, field.field, [
+			for (row in rows)
+				for (attribute in objectFields(row))
+					{name: attribute.field, pos: attribute.expr.pos}
+		], field.expr.pos);
 		return if (!association.meta.has(":hasMany")) {
 			nestedRow(target, field.expr);
 		} else switch (field.expr.expr) {
 			case EArrayDecl(rows):
 				macro @:pos(field.expr.pos) rails.test.RequestParams.nestedList([$a{rows.map(row -> nestedRow(target, row))}]);
 			case _:
-				Context.error('params field "${field.field}" needs a list of attributes, for example [{id: 1}], because ${model.name} has many $name.',
+				Context.error('params field "'
+					+ field.field
+					+ '" needs a list of attributes, for example [{id: 1}], because '
+					+ model.name
+					+ ' has many $name.',
 					field.expr.pos);
+		}
+	}
+
+	static function objectFields(attributes:Expr):Array<ObjectField> {
+		return switch (attributes.expr) {
+			case EObjectDecl(fields): fields;
+			case _: [];
 		}
 	}
 
@@ -209,7 +256,7 @@ class RequestParams {
 			case EObjectDecl(fields):
 				for (field in fields) {
 					if (!known.exists(field.field)) {
-						Context.error('RequestParams.model field "${field.field}" is not a @:railsColumn field on ${model.name}.', field.expr.pos);
+						Context.error('RequestParams.model field "' + field.field + '" is not a @:railsColumn field on ' + model.name + ".", field.expr.pos);
 					}
 				}
 			case _:

@@ -96,6 +96,11 @@ class Request {
 		throw "rails.test.Request.session must be lowered by reflaxe.ruby.";
 	}
 
+	/** The cookies after the last request: `equal("open", cookies().get(TodoCookies.filter))`. **/
+	public static function cookies():RequestCookies {
+		throw "rails.test.Request.cookies must be lowered by reflaxe.ruby.";
+	}
+
 	static function unlowered(name:String):Void {
 		throw 'rails.test.Request.$name must be lowered by reflaxe.ruby.';
 	}

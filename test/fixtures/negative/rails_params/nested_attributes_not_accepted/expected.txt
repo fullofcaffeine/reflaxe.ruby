@@ -1,0 +1,5 @@
+compile passes
+Main.hx:62: characters 95-109 : Warning : [RHX2056] Board.cards does not accept nested attributes, so Rails cannot save cardsAttributes. Add @:acceptsNestedAttributes to cards. Define reflaxe_ruby_strict_nested_attributes to make this an error.
+Main.hx:67: characters 35-45 : Warning : [RHX2056] Rails ignores _destroy for Board.kept. Write @:acceptsNestedAttributes({allowDestroy: true}) on kept. Define reflaxe_ruby_strict_nested_attributes to make this an error.
+Main.hx:80: characters 61-77 : Warning : [RHX2056] Board.cards does not accept nested attributes, so Rails cannot save cardsAttributes. Add @:acceptsNestedAttributes to cards. Define reflaxe_ruby_strict_nested_attributes to make this an error.
+Main.hx:81: characters 86-90 : Warning : [RHX2056] Rails ignores _destroy for Board.kept. Write @:acceptsNestedAttributes({allowDestroy: true}) on kept. Define reflaxe_ruby_strict_nested_attributes to make this an error.

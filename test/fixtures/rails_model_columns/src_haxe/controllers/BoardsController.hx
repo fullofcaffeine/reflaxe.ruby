@@ -2,6 +2,7 @@ package controllers;
 
 import models.Board;
 import models.Card;
+import models.Ticket;
 import rails.action_controller.PermittedParams;
 import rails.macros.ControllerDsl.*;
 import rails.macros.ParamsMacro;
@@ -30,5 +31,9 @@ class BoardsController extends rails.action_controller.Base {
 	/** No JSON column: the plain Rails call. **/
 	public function plain():PermittedParams<Board> {
 		return permit(Board, [title]);
+	}
+
+	public function ticket():PermittedParams<Ticket> {
+		return permit(Ticket, [state, place, labels]);
 	}
 }

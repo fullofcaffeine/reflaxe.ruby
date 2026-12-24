@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 77-90 : <fields_for> needs a <form_with model=${record}> around it. Without a record, Rails does not give the inputs the names of nested attributes.

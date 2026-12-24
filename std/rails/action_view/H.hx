@@ -364,6 +364,11 @@ class H {
 		return macro rails.action_view.HtmlNode.FormWithModel($model, $url, rails.macros.FormScopeMacro.checked($model, $scope), $attrs, $children);
 	}
 
+	/** The inputs of an association of the record of the form. `record` can be `null`. See `HtmlNode.FormFieldsFor`. **/
+	public static macro function fieldsFor(association:Expr, record:Expr, children:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormFieldsFor($association, $record, $children);
+	}
+
 	public static macro function hiddenField(name:Expr, value:Expr):Expr {
 		return macro rails.action_view.HtmlNode.FormHiddenField($name, $value);
 	}

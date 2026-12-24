@@ -1039,6 +1039,14 @@
       "reason": "Typed reader of the session after a test request, with the SessionKey values of the controller."
     },
     {
+      "id": "std.rails.test_request_cookies",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/test/RequestCookies.hx",
+      "surface": "rails.test.RequestCookies",
+      "reason": "Typed reader of the cookies after a test request, with the CookieKey values of the controller."
+    },
+    {
       "id": "std.rails.test_time_travel",
       "owner": "std",
       "status": "implemented",
@@ -1125,6 +1133,14 @@
       "path": "std/rails/macros/ModelAssociationOptions.hx",
       "surface": "rails.macros.ModelAssociationOptions",
       "reason": "Build-macro helper for the association options counterCache, touch, primaryKey, polymorphic, and as: checks the literal, the association kinds that Rails accepts it on, and the combinations that have no meaning."
+    },
+    {
+      "id": "std.rails.macros_nested_attributes",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/NestedAttributes.hx",
+      "surface": "rails.macros.NestedAttributes",
+      "reason": "Checks and lowers @:acceptsNestedAttributes, and warns for a form, a permit list or test params that use nested attributes the model does not accept."
     },
     {
       "id": "std.rails.rails_owned_model_class_macros",
@@ -1301,6 +1317,14 @@
       "path": "std/rails/action_controller/FlashKey.hx",
       "surface": "rails.action_controller.FlashKey",
       "reason": "Typed flash key: the checked name of a message other than notice and alert, for the controller and its request tests."
+    },
+    {
+      "id": "std.rails.action_controller_cookie_key",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/CookieKey.hx",
+      "surface": "rails.action_controller.CookieKey",
+      "reason": "Typed cookie key: the checked name of a cookie, for the controller and its request tests."
     },
     {
       "id": "std.rails.action_controller_session_store",

@@ -34,21 +34,25 @@ class HelperChecks extends RequestTestCase {
 		assertRaises(failure, () -> notIncludes(Card.order(Card.f.id.asc()).pluck(Card.f.state), Done));
 	}
 
-	static function flashAndSession<Failure>(failure:Class<Failure>):Void {
+	static function flashSessionAndCookies<Failure>(failure:Class<Failure>):Void {
 		post("/boards", {params: params(Board, {title: "Plan"})});
 		equal("Board created", flash.notice());
 		equal("The board is empty", flash.get(BoardKeys.warning));
 		nilValue(flash.alert());
 		var board = Board.order(Board.f.id.asc()).last();
 		equal(board.id, session().get(BoardKeys.lastBoardId));
+		equal("Plan", cookies().get(BoardKeys.lastTitle));
 		includes(session().get(BoardKeys.recentTitles), "Plan");
 		assertRaises(failure, () -> equal("Board deleted", flash.notice()));
 		assertRaises(failure, () -> nilValue(flash.get(BoardKeys.warning)));
+		assertRaises(failure, () -> equal("Plan B", cookies().get(BoardKeys.lastTitle)));
 		assertRaises(failure, () -> equal(0, session().get(BoardKeys.lastBoardId)));
 
 		patch("/boards/" + board.id, {params: params(Board, {title: "Plan B"})});
 		equal("Board changed", flash.alert());
 		nilValue(session().get(BoardKeys.recentTitles));
+		// A deleted cookie is an empty text.
+		equal("", cookies().get(BoardKeys.lastTitle));
 	}
 
 	// A form with `fields_for` sends the same params.
@@ -77,6 +81,34 @@ class HelperChecks extends RequestTestCase {
 		// The update action does not permit `state`, so the value of the test does not arrive.
 		patch("/boards/" + board.id, {params: params(Board, {cardsAttributes: [{title: "Five", state: Done}]})});
 		assertRaises(failure, () -> equal(CardState.Done, Card.order(Card.f.id.asc()).last().state));
+	}
+
+	// The form has the input names that `update` permits. The browser would send the same params.
+	// `Missing` is the failure of `assert_select`, which is a method of Rails in both frameworks.
+	static function nestedForm<Failure, Missing>(failure:Class<Failure>, missing:Class<Missing>):Void {
+		var board = Board.create({title: "Plan"});
+		var card = Card.create({title: "One", boardId: board.id});
+		Cover.create({color: "red", boardId: board.id});
+		get("/boards/" + board.id + "/edit");
+		assertSelect("input[name='board[title]'][value='Plan']");
+		assertSelect("input[name='board[cards_attributes][0][title]'][value='One']");
+		assertSelect("input[type='hidden'][name='board[cards_attributes][0][id]'][value='" + card.id + "']");
+		assertSelect("input[type='checkbox'][name='board[cards_attributes][0][_destroy]']");
+		assertSelect("input[name='board[cards_attributes][1][title]'][placeholder='New card']");
+		assertSelect("input[name='board[cover_attributes][color]'][value='red']");
+		assertRaises(missing, () -> assertSelect("input[name='board[cards][title]']"));
+
+		// `allBlank` leaves out the empty inputs of the new card, and `updateOnly` keeps the cover.
+		var cover = board.cover.id;
+		patch("/boards/" + board.id, {
+			params: params(Board, {
+				cardsAttributes: [{id: card.id, title: "One more"}, {title: ""}],
+				coverAttributes: {color: "blue"}
+			})
+		});
+		equal(["One more"], Card.where({boardId: board.id}).pluck(Card.f.title));
+		equal("blue", Cover.find(cover).color);
+		assertRaises(failure, () -> equal(2, Card.where({boardId: board.id}).count()));
 	}
 
 	static function jobs<Failure>(failure:Class<Failure>):Void {

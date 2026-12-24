@@ -82,7 +82,7 @@ entry comes from its `source`, the lane that wrote it:
 
 | Role | `source` | Examples | `hxruby:check` | `hxruby:clean` |
 | --- | --- | --- | --- | --- |
-| Scaffold | `hxruby:*`, except `hxruby:routes` | Haxe/HHX sources from `hxruby:install`, `hxruby:scaffold`, `hxruby:adopt`, and the other generators; `build.hxml`, `build-client.hxml`, `.haxerc`, `haxe_libraries/*.hxml`; `AGENTS.md`, `CLAUDE.md`, `docs/railshx/**`; starter `config/importmap.rb`, `bin/railshx-*`, `lib/tasks/hxruby.rake` | Not checked. One `INFO` line gives the number of edited and removed files. | Kept, with its manifest entry |
+| Scaffold | `hxruby:*`, except `hxruby:routes` | Haxe/HHX sources from `hxruby:install`, `hxruby:scaffold`, `hxruby:adopt`, and the other generators; `build.hxml`, `build-client.hxml`, `.haxerc`, `hxformat.json`, `haxe_libraries/*.hxml`; `AGENTS.md`, `CLAUDE.md`, `docs/railshx/**`; starter `config/importmap.rb`, `bin/railshx-*`, `lib/tasks/hxruby.rake` | Not checked. One `INFO` line gives the number of edited and removed files. | Kept, with its manifest entry |
 | Generated source | `hxruby:routes` (kind `route_extern`) | `src_haxe/routes/Routes.hx` after `hxruby:routes` wrote it | Drift or a missing file is an error | Kept, because the next compile reads it |
 | Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
 

@@ -1,0 +1,10 @@
+compile fails
+OnAColumn.hx:6: characters 2-27 : @:acceptsNestedAttributes belongs on an association. Put it on a @:hasMany, @:hasOne or @:belongsTo field of this model.
+OnAPolymorphic.hx:13: characters 2-27 : @:acceptsNestedAttributes cannot stand on the polymorphic association holder: Rails does not know which class to build.
+UnknownOption.hx:7: characters 43-47 : @:acceptsNestedAttributes option allowDestory is unknown. Did you mean "allowDestroy"? Supported options: allowDestroy, rejectIf, limit, updateOnly.
+WrongRejectIf.hx:7: characters 39-51 : @:acceptsNestedAttributes option rejectIf must be "allBlank", which ignores a record whose values are all empty.
+WrongLimit.hx:7: characters 36-37 : @:acceptsNestedAttributes option limit must be a positive Int literal.
+LimitOfOneRecord.hx:7: characters 36-37 : @:acceptsNestedAttributes option limit has no effect on an association with one record. Remove it.
+UpdateOnlyOfAList.hx:7: characters 41-45 : @:acceptsNestedAttributes option updateOnly has no effect on @:hasMany. Rails finds the record of a list by its id. Remove it.
+WrongBool.hx:7: characters 43-48 : @:acceptsNestedAttributes option allowDestroy must be true or false.
+NotAnObject.hx:7: characters 28-35 : @:acceptsNestedAttributes expects one options object, for example @:acceptsNestedAttributes({allowDestroy: true}).

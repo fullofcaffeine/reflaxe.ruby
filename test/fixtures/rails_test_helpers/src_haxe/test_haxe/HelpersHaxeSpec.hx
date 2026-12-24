@@ -13,8 +13,9 @@ class HelpersHaxeSpec extends HelperChecks {
 	static function define():Void {
 		setup(() -> HelperChecks.realTime());
 		test("includes and notIncludes compare values", () -> HelperChecks.membership(RspecFailure));
-		test("a request test reads the flash and the session", () -> HelperChecks.flashAndSession(RspecFailure));
+		test("a request test reads the flash, the session and the cookies", () -> HelperChecks.flashSessionAndCookies(RspecFailure));
 		test("params sends nested attributes", () -> HelperChecks.nestedAttributes(RspecFailure));
+		test("a form has the inputs of nested attributes", () -> HelperChecks.nestedForm(RspecFailure, MinitestFailure));
 		test("a test counts and runs jobs", () -> HelperChecks.jobs(RspecFailure));
 		test("a test counts mails", () -> HelperChecks.mails(RspecFailure, MinitestFailure));
 		test("the time changes until the end of the test", () -> HelperChecks.travelsAndStays(RspecFailure));

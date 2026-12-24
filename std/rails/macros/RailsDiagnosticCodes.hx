@@ -65,6 +65,9 @@ class RailsDiagnosticCodes {
 	public static inline final MODEL_DATE_COLUMN:String = "RHX2051";
 	public static inline final ROUTE_RESOURCE_NAME:String = "RHX2052";
 	public static inline final TEST_MEMBER_TYPE:String = "RHX2053";
+	public static inline final MODEL_COLUMN_DATABASE_TYPE:String = "RHX2054";
+	public static inline final MODEL_COLUMN_MIGRATION:String = "RHX2055";
+	public static inline final MODEL_NESTED_ATTRIBUTES:String = "RHX2056";
 	public static inline final MIGRATION_UNIQUE_WITHOUT_INDEX:String = "RHX2060";
 	public static inline final MIGRATION_MODEL_COLUMN_MISSING:String = "RHX2061";
 	public static inline final MIGRATION_SQLITE_EXISTENCE_IGNORED:String = "RHX2062";

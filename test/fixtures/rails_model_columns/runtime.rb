@@ -5,6 +5,7 @@ output_root = File.expand_path(ARGV.fetch(0))
 require "active_record"
 require "action_controller"
 require "sqlite3"
+require "active_support/time"
 
 ActiveRecord::Base.establish_connection(adapter: "sqlite3", database: ":memory:")
 ActiveRecord::Migration.verbose = false
@@ -18,6 +19,8 @@ end
 
 require Dir[File.join(output_root, "db/migrate/*_create_boards.rb")].fetch(0)
 CreateBoards.new.migrate(:up)
+require Dir[File.join(output_root, "db/migrate/*_create_tickets.rb")].fetch(0)
+CreateTickets.new.migrate(:up)
 Dir[File.join(output_root, "app/models/*.rb")].sort.each { |file| require file }
 require File.join(output_root, "app/controllers/boards_controller")
 
@@ -29,7 +32,7 @@ end
 
 def attributes(action, board)
   controller = BoardsController.new
-  controller.params = ActionController::Parameters.new("board" => board)
+  controller.params = ActionController::Parameters.new("board" => board, "ticket" => board)
   controller.public_send(action)
 end
 
@@ -66,6 +69,25 @@ check("chosen keys stay the only keys", attributes(:chosen_keys, "prefs" => PREF
 check("chosen keys have the name of the column in each spelling",
   attributes(:chosen_keys_in_ruby_spelling, "view_state" => PREFS).to_h, { "view_state" => { "theme" => "dark" } })
 check("a list without JSON is the plain Rails call", attributes(:plain, HOSTILE.merge("title" => "T", "prefs" => PREFS)).to_h, { "title" => "T" })
+
+# Each column of Ticket has the column type of the value that its Haxe type holds.
+Time.zone = "UTC"
+check("the migration gives each column a type of the database",
+  Ticket.columns.to_h { |column| [column.name, column.type] },
+  { "id" => :string, "state" => :string, "last_state" => :string, "urgency" => :integer, "email" => :string,
+    "title" => :string, "views" => :integer, "weight" => :float, "closed_at" => :datetime, "due_on" => :date,
+    "place" => :json, "labels" => :json, "notes" => :text, "price" => :decimal })
+check("NULL follows the Haxe type", Ticket.columns.reject(&:null).map(&:name), %w[id state urgency email])
+values = {
+  "id" => "T-1", "state" => "closed", "last_state" => "open", "urgency" => 1, "email" => "ada@example.test", "title" => "Broken",
+  "views" => 3, "weight" => 1.5, "closed_at" => Time.zone.local(2026, 1, 2, 3, 4, 5), "due_on" => Date.new(2026, 1, 3),
+  "place" => { "city" => "Paris" }, "labels" => %w[a b], "notes" => "long", "price" => BigDecimal("10.25")
+}
+Ticket.create!(values)
+check("Rails reads back each value", Ticket.find("T-1").attributes, values)
+check("the defaults of the enums arrive", Ticket.create!(id: "T-2", email: "b@example.test").reload.slice(:state, :urgency), { "state" => "open", "urgency" => 2 })
+check("a typed JSON column needs no dbType in a permit list",
+  attributes(:ticket, "place" => { "city" => "Rome" }, "labels" => ["x"], "state" => { "a" => 1 }).to_h, { "place" => { "city" => "Rome" }, "labels" => ["x"] })
 
 # An app can make each unpermitted key an error. The JSON column is not one.
 ActionController::Parameters.action_on_unpermitted_parameters = :raise

@@ -1,0 +1,2 @@
+-cp test/fixtures/negative/rails_migrations/model_column_doubtful
+-D reflaxe_ruby_strict_model_columns

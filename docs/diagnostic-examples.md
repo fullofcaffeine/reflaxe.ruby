@@ -1299,6 +1299,70 @@ The message:
 
 Correct: give a value of the type of the elements, such as `includes(Todo.all().pluck(Todo.f.title), "Ship")`.
 
+### RHX2054: model-column-database-type
+
+A column has a Haxe type without a column type in the database.
+
+Source: `test/docs_diagnostics/app`
+
+The mistake, in `models/Tag.hx`:
+
+```haxe
+public var name:String;
+@:railsColumn
+public var size:haxe.Int64;
+```
+
+The message:
+
+```text
+[RHX2054] @:railsColumn Tag.size has the type haxe.Int64, and RailsHx does not know its column type in the database. Write it, for example @:railsColumn({dbType: "string"}).
+```
+
+Correct: write `@:railsColumn({dbType: "bigint"})`.
+
+### RHX2055: model-column-migration
+
+A column has `precision` and `scale`, but its type is `float`.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `models/Tag.hx`:
+
+```haxe
+public var name:String;
+@:railsColumn({precision: 8, scale: 2})
+public var price:Null<Float>;
+```
+
+The message:
+
+```text
+[RHX2055] @:railsColumn Tag.price has the type "float", and the database ignores precision and scale for it. Write dbType: "decimal" to store exact digits. Define reflaxe_ruby_strict_model_columns to make this an error.
+```
+
+Correct: write `@:railsColumn({dbType: "decimal", precision: 8, scale: 2})`.
+
+### RHX2056: model-nested-attributes
+
+A permit list names nested attributes that the model does not accept.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `controllers/SnippetController.hx`:
+
+```haxe
+User.create(rails.macros.ParamsMacro.requirePermit(params(), User.railsParamKey, [User.f.name], {todosAttributes: [Todo.f.title]}));
+```
+
+The message:
+
+```text
+[RHX2056] User.todos does not accept nested attributes, so Rails cannot save todosAttributes. Add @:acceptsNestedAttributes to todos. Define reflaxe_ruby_strict_nested_attributes to make this an error.
+```
+
+Correct: write `@:acceptsNestedAttributes` on the association `todos` of `User`.
+
 ### RHX2060: migration-unique-without-index
 
 `unique: true` without `index: true` makes no unique index.

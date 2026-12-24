@@ -119,6 +119,7 @@ already has:
 | `config/application.rb` | Not written. | Never changed. The initializer above does the autoload wiring. |
 | `AGENTS.md` | Written. | Kept. The rules go to `docs/railshx/agent_rules.md`, and the install prints the line to add. |
 | `CLAUDE.md` | Written. It imports `AGENTS.md`. | Kept. The install prints the line to add. |
+| `hxformat.json` | Written. The Haxe formatter then leaves out the HHX views, because it breaks `<>...</>`. | Kept. The install prints the pattern to add. |
 
 An "existing Rails app" is a directory that has `config/application.rb`.
 
@@ -135,8 +136,8 @@ keeps your file and prints `Kept the existing ...`.
 `--force` replaces the RailsHx-owned files in the first list and the starter
 Haxe sources, including ones that you wrote by hand or edited. It also
 replaces a Rails-shared file that RailsHx generated and you changed later. It
-never replaces a Rails-owned `AGENTS.md`, `CLAUDE.md`, `application.js`,
-`application.css`, or `config/importmap.rb`.
+never replaces a Rails-owned `AGENTS.md`, `CLAUDE.md`, `hxformat.json`,
+`application.js`, `application.css`, or `config/importmap.rb`.
 
 Compile with:
 
@@ -1108,8 +1109,8 @@ bundle exec rake hxruby:check CLIENT=1 ROUTES=1 ZEITWERK=1
 ```
 
 `hxruby:check` accepts edits to the files that a generator wrote for you to
-edit: Haxe/HHX sources, `.hxml` files, `.haxerc`, `AGENTS.md`, `CLAUDE.md`, and
-docs. It prints one `INFO` line with the number of edited and removed files. It
+edit: Haxe/HHX sources, `.hxml` files, `.haxerc`, `hxformat.json`, `AGENTS.md`,
+`CLAUDE.md`, and docs. It prints one `INFO` line with the number of edited and removed files. It
 fails when a compiled Ruby, ERB, migration, or route file was edited by hand.
 
 Remove only the compiled output:

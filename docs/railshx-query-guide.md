@@ -149,6 +149,60 @@ as a plain column, because a database foreign key to a column other than `id`
 needs a unique index on that column first. Add the constraint with
 `AddForeignKey` if you want it.
 
+### Nested Attributes
+
+A form can save a record together with the records of an association. Put
+`@:acceptsNestedAttributes` on the association:
+
+<!-- source: test/fixtures/rails_test_helpers/src_haxe/models/Board.hx -->
+```haxe
+@:hasMany
+@:acceptsNestedAttributes({allowDestroy: true, rejectIf: "allBlank", limit: 3})
+public var cards:HasMany<Card>;
+
+@:hasOne
+@:acceptsNestedAttributes({updateOnly: true})
+public var cover:HasOne<Cover>;
+```
+
+```ruby
+accepts_nested_attributes_for :cards, allow_destroy: true, reject_if: :all_blank, limit: 3
+accepts_nested_attributes_for :cover, update_only: true
+```
+
+| Option | Effect |
+| --- | --- |
+| `allowDestroy: true` | A record with `_destroy` is deleted. Without it, Rails ignores `_destroy`. |
+| `rejectIf: "allBlank"` | Rails ignores a new record whose values are all empty. |
+| `limit: 3` | Rails raises an error for more records. Only for `@:hasMany`. |
+| `updateOnly: true` | Rails changes the present record and does not replace it. Not for `@:hasMany`. |
+
+The form uses [`<fields_for>`](railshx-typed-views.md#fields-of-an-association), and
+the action permits the names:
+
+<!-- source: test/fixtures/rails_test_helpers/src_haxe/controllers/BoardsController.hx -->
+```haxe
+Board.find(params().route("id")).update(ParamsMacro.requirePermit(params(), Board.railsParamKey, [Board.f.title], {
+	cardsAttributes: [Card.f.id, Card.f.title, "_destroy"],
+	coverAttributes: [Cover.f.color]
+}));
+```
+
+A form, a permit list or test params for an association that does not accept the
+attributes give a warning:
+
+<!-- error: nested-attributes-not-accepted -->
+```text
+[RHX2056] User.todos does not accept nested attributes, so Rails cannot save todosAttributes. Add @:acceptsNestedAttributes to todos.
+```
+
+`-D reflaxe_ruby_strict_nested_attributes` makes it an error. The check is silent for
+a Rails-owned model, and for a model with `@:rubyInclude`, `@:rubyPrepend`,
+`@:rubyExtend` or `@:railsClassMacro`: their Ruby code can accept the attributes.
+
+`Board.create({...})` and `board.update({...})` in Haxe do not take
+`cardsAttributes`. Create the records of the association with their own model.
+
 ### Polymorphic Associations
 
 A polymorphic `belongs_to` can point at a row of more than one model. In Haxe,
@@ -225,6 +279,43 @@ Limits:
 A model-derived migration writes both columns as
 `t.references :commentable, polymorphic: true, null: false`. Two columns with
 different options stay two plain columns.
+
+## Column Types
+
+A migration with `models: [...]` writes one column for each `@:railsColumn` field.
+`dbType` names the column type. Without `dbType`, the type comes from the value that
+the Haxe type holds:
+
+| Haxe type | Column type |
+| --- | --- |
+| `String` | `string` |
+| `Int`, `UInt` | `integer` |
+| `Float`, `Single` | `float` |
+| `Bool` | `boolean` |
+| `ruby.Date` | `date` |
+| `ruby.Time`, `rails.active_support.TimeWithZone` | `datetime` |
+| `Array<T>`, a structure such as `{city:String}`, `Dynamic` | `json` |
+| An `enum abstract`, an `abstract`, or a typedef | The column type of the type below it. An enum over `String` is a `string`. |
+| `Null<T>` | The column type of `T`, and the column allows NULL. |
+| A type with the name of a column type, such as `typedef Decimal = Float`. The types of pgvector and PostGIS count too. | That column type, here `decimal`. |
+| Another type, such as `haxe.Int64`, `Any` or a class | None. Write `dbType`. |
+
+For the last row, the compile stops:
+
+<!-- error: column-without-database-type -->
+```text
+[RHX2054] @:railsColumn Tag.size has the type haxe.Int64, and RailsHx does not know its column type in the database.
+```
+
+`Float` is not exact. Write `dbType: "decimal"` with `precision` and `scale` for
+money.
+
+The compiler also compares the column with the Haxe type. It gives `RHX2055` for a
+default value that the enum does not have, a default that is not a literal, a
+typedef that hides `Null`, a type name that makes another column than its value
+needs, and digits on a column that ignores them. It is a warning when the migration
+ran in earlier releases, and `-D reflaxe_ruby_strict_model_columns` makes it an
+error. A migration that always failed gives an error.
 
 ## Criteria Objects
 

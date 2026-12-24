@@ -6,6 +6,13 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type.ClassField;
 
+/** One name that can come next in an object literal. **/
+typedef UnfinishedName = {
+	name:String,
+	type:ComplexType,
+	pos:Position
+}
+
 /**
 	What a macro does differently while Haxe answers an editor, such as a request
 	for completion, for the type under the cursor, or for a definition.
@@ -143,12 +150,24 @@ class EditorRequest {
 		has the names that can come next.
 	**/
 	public static function unfinishedObject(fields:Array<ClassField>):ComplexType {
+		return unfinishedNames([
+			for (field in fields)
+				{name: field.name, type: Context.toComplexType(field.type), pos: field.pos}
+		]);
+	}
+
+	/** As `unfinishedObject`, for names that are not all fields of a class. **/
+	public static function unfinishedNames(fields:Array<UnfinishedName>):ComplexType {
 		return TAnonymous([
 			for (field in fields)
 				{
 					name: field.name,
-					kind: FVar(Context.toComplexType(field.type)),
-					meta: [{name: ":optional", pos: field.pos}],
+					kind: FVar(field.type),
+					// Haxe compares only the offsets of a metadata position with the cursor,
+					// and not the files. An empty range cannot contain the cursor.
+					meta: [
+						{name: ":optional", pos: Context.makePosition({file: Context.getPosInfos(field.pos).file, min: 0, max: 0})}
+					],
 					pos: field.pos
 				}
 		]);

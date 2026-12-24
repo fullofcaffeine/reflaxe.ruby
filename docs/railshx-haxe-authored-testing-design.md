@@ -220,10 +220,6 @@ new gap as a focused bead before you widen an API:
 
 - FactoryBot has no typed wrapper. `Todo.create({...})` in a function of the test
   class is checked by Haxe and gives the same result.
-- `cookies` has no typed reader in a request test. Check the page after
-  `followRedirect()`.
-- A model has no typed form of `accepts_nested_attributes_for`. Add that line in
-  Ruby.
 - Browser tests: typed helpers for common Playwright waits, route assertions,
   Turbo lifecycle waits, and shared hook exports.
 - Output modes: decide later whether Haxe-authored browser tests need direct
@@ -471,34 +467,33 @@ Rails does, `<association>Attributes`: a list for a `@:hasMany`, and one object 
 a `@:hasOne` or a `@:belongsTo`. Each name and value is checked against the model of
 the association:
 
-<!-- compile: request-test -->
+<!-- unchecked: the todoapp has no nested attributes; test/fixtures/rails_test_helpers compiles and runs such a call -->
 ```haxe
-post(Routes.todosPath(), {
-	params: params(User, {
-		name: "Ada",
-		todosAttributes: [{title: "Ship"}, {id: Todo.first().id, _destroy: true}]
+patch("/boards/" + board.id, {
+	params: params(Board, {
+		cardsAttributes: [{id: first.id, _destroy: true}, {title: "Four"}]
 	})
 });
 ```
 
 ```ruby
-post("/todos", params: {"user" => {name: "Ada", todos_attributes: {"0" => {title: "Ship"}, "1" => {id: Todo.first().id, _destroy: true}}}})
+patch("/boards/#{board.id}", params: {"board" => {cards_attributes: {"0" => {id: first.id, _destroy: true}, "1" => {title: "Four"}}}})
 ```
 
 Haxe has one limit. When all values in the whole call are literals, it reports
 `Arrays of mixed types` for records with different fields. Write one value as a
 variable, or give the records the same fields.
 
-A form numbers the records of a list in the same way. The model needs
-`accepts_nested_attributes_for` in Ruby, and the action must permit the names.
-`ParamsMacro.requirePermit` has a nested form:
-`{todosAttributes: [Todo.f.id, Todo.f.title, "_destroy"]}`.
+A form numbers the records of a list in the same way. The association needs
+[`@:acceptsNestedAttributes`](railshx-query-guide.md#nested-attributes), and the
+action must permit the names. The compiler gives the warning `RHX2056` when the
+metadata is missing.
 
-### Flash and session
+### Flash, session and cookies
 
-`flash` and `session()` read what the last request left, with the names that the
-controller uses. Declare a name once, with `FlashKey.of` or with a factory of
-`SessionKey`. A misspelled name or a value of another type does not compile. See the
+`flash`, `session()` and `cookies()` read what the last request left, with the names
+that the controller uses. Declare a name once, with `FlashKey.of`, `CookieKey.of` or a
+factory of `SessionKey`. A misspelled name or a value of another type does not compile. See the
 [controller guide](railshx-controller-guide.md#stores-request-response-and-status):
 
 <!-- unchecked: the keys are in the controller guide; test/fixtures/rails_test_helpers compiles and runs these calls -->
@@ -507,15 +502,19 @@ post(Routes.todosPath(), {params: params(Todo, {title: "Ship"})});
 equal("Todo created", flash.notice());
 nilValue(flash.get(TodoFlash.warning));
 equal(1, session().get(TodoSession.visitCount));
+equal("open", cookies().get(TodoCookies.filter));
 ```
 
 ```ruby
 assert_equal("Todo created", flash()[:notice])
 assert_nil(flash()[:warning])
 assert_equal(1, session()[:visit_count])
+assert_equal("open", cookies()[:todo_filter])
 ```
 
-Read them after the first request. Before it, Rails has no session.
+Read them after the first request. Before it, Rails has no session. A cookie that the
+controller deleted reads as an empty text, and one that no response sent is `null`. A
+signed or an encrypted cookie reads as its encoded text.
 
 ### Encoders
 
@@ -565,7 +564,8 @@ collection cannot have does not compile, because the check never passes:
 [RHX2053] The value has the type Int, and the collection has String values. This check cannot pass.
 ```
 
-With `notIncludes` such a check always passes and tests nothing. It is a warning, and
+With `notIncludes` such a check always passes and tests nothing. When the collection
+is a String, Ruby raises a `TypeError` instead. Both are a warning, and
 `-D reflaxe_ruby_strict_test_values` makes it an error. The same warning is for a
 value that can be equal but that Haxe does not check, such as the text `"admin"` in a
 list of roles.

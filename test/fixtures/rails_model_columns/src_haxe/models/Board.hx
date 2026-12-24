@@ -34,6 +34,7 @@ class Board extends rails.active_record.Base<Board> {
 	public var updatedAt:TimeWithZone;
 
 	@:hasMany
+	@:acceptsNestedAttributes
 	public var cards:HasMany<Card>;
 }
 

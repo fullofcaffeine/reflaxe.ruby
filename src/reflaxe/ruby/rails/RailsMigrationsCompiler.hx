@@ -704,6 +704,7 @@ class RailsMigrationsCompiler {
 			}
 			var key = Lambda.find(keys, key -> key.name == info.rubyName);
 			var polymorphic = polymorphicReferences.get(info.rubyName);
+			RailsColumnTypes.check(model, field, info, key == null && polymorphic == null);
 			if (polymorphic != null) {
 				// `t.references` writes both columns and their index.
 				if (polymorphic.writes) {

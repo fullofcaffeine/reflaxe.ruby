@@ -25,6 +25,8 @@ using haxe.macro.TypeTools;
 	- `includes(titles, 5)` never passed when it ran, so it is an error.
 	- `notIncludes(titles, 5)` always passes, and so tests nothing. It is a
 	  warning.
+	- `notIncludes(text, 5)` stops with an error in Ruby, which looks only for a
+	  String in a String. It is a warning too, because it compiled.
 	- `includes(roles, "admin")` can pass, because a `Role` can be a String in
 	  Ruby. Nothing checks the text, so it is a warning.
 
@@ -49,16 +51,17 @@ class MembershipAssert {
 			return unfinished;
 		}
 		return UserCode.expand(() -> {
-			var element = elementType(UserCode.typeof(collection));
-			var checked = element == null ? value : elementValue(element, value, negative);
+			var collectionType = UserCode.typeof(collection);
+			var element = elementType(collectionType);
+			var checked = element == null ? value : elementValue(element, value, negative, isText(collectionType));
 			return negative ? macro @:pos(Context.currentPos()) rails.test.MembershipAssert.notIncludes($collection,
 				$checked) : macro @:pos(Context.currentPos())
 				rails.test.MembershipAssert.includes($collection, $checked);
 		});
 	}
 
-	/** `value`, typed as an element of the collection. Reports a type that no element has. **/
-	static function elementValue(element:Type, value:Expr, negative:Bool):Expr {
+	/** `value`, typed as an element of the collection. Reports a type that no element has. `inText` is true when the collection is a String. **/
+	static function elementValue(element:Type, value:Expr, negative:Bool, inText:Bool):Expr {
 		var typed = {expr: ECheckType(value, element.toComplexType()), pos: value.pos};
 		if (typeOrNull(typed) != null) {
 			return typed;
@@ -77,7 +80,8 @@ class MembershipAssert {
 		if (never && !negative) {
 			Context.error(text + "This check cannot pass.", value.pos);
 		}
-		text += never ? "This check always passes, so it tests nothing." : "Haxe cannot check that the two can be equal.";
+		text += never
+			&& inText ? "Ruby raises a TypeError, because a String contains only a String." : never ? "This check always passes, so it tests nothing." : "Haxe cannot check that the two can be equal.";
 		if (Context.defined(STRICT_DEFINE)) {
 			Context.error(text, value.pos);
 		}
@@ -94,6 +98,10 @@ class MembershipAssert {
 			case _: null;
 		}
 		return element == null || element.follow().match(TMono(_) | TDynamic(_)) ? null : element;
+	}
+
+	static function isText(type:Type):Bool {
+		return type.followWithAbstracts().match(TInst(_.get() => {pack: [], name: "String"}, _));
 	}
 
 	static function typeOrNull(expr:Expr):Null<Type> {

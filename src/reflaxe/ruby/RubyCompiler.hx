@@ -114,6 +114,7 @@ import reflaxe.ruby.rails.RailsRoutesCompiler;
 import reflaxe.ruby.rails.RailsRuntimeConstants;
 import reflaxe.ruby.rails.RailsStaticReferenceLowering;
 import reflaxe.ruby.rails.RailsStdSupport;
+import reflaxe.ruby.rails.RailsFieldsFor;
 import reflaxe.ruby.rails.RailsFormChoices;
 import reflaxe.ruby.rails.RailsFormChoices.RailsFormChoicesHost;
 import reflaxe.ruby.rails.RailsFormChoices.RailsTemplateAttr;
@@ -136,7 +137,7 @@ import reflaxe.ruby.rails.RailsJobLifecycle;
 import reflaxe.ruby.rails.RailsMailerLifecycle;
 import reflaxe.ruby.rails.RailsMailerPreviewArtifacts;
 import reflaxe.ruby.rails.RailsReservedMethodNames;
-import reflaxe.ruby.rails.RailsColumnInfo;
+import reflaxe.ruby.rails.RailsColumnTypes;
 import reflaxe.ruby.rails.RailsDiagnosticText;
 import reflaxe.ruby.rails.RailsMigrationsCompiler;
 import reflaxe.ruby.rails.RailsOutputOwnership;
@@ -177,7 +178,9 @@ typedef RailsTemplateScope = {
 	?rawText:Bool,
 	?formBuilderName:String,
 	// Model of the enclosing typed `<form_with scope=...>`; null when untyped.
-	?formScopeModel:reflaxe.ruby.rails.RailsFormScopePolicy.RailsFormScopeModel
+	?formScopeModel:reflaxe.ruby.rails.RailsFormScopePolicy.RailsFormScopeModel,
+	// True inside `<form_with model=...>`.
+	?formHasRecord:Bool
 }
 
 typedef RailsComponentRef = {
@@ -220,7 +223,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		identifierName: actionCableConnectionIdentifierName
 	});
 	var railsControllerLifecycle:RailsControllerLifecycle = new RailsControllerLifecycle({metadataValueCode: expr -> metadataValueCode(expr)});
-	var railsMigrations:RailsMigrationsCompiler = new RailsMigrationsCompiler({tableName: RailsModelTables.tableName, columnInfo: railsColumnInfoFromField});
+	var railsMigrations:RailsMigrationsCompiler = new RailsMigrationsCompiler({
+		tableName: RailsModelTables.tableName,
+		columnInfo: field -> RailsColumnTypes.info(field, expr -> metadataValueCode(expr))
+	});
 	var requireRegistry:RequireRegistry = new RequireRegistry();
 	var buildContext:RubyBuildContext;
 	var didEmitMain:Bool = false;
@@ -1929,6 +1935,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				body.push("has_many_attached :" + RubyNaming.toMethodName(field.field.name));
 			}
 		}
+		body = body.concat(rails.macros.NestedAttributes.lines([for (field in varFields) field.field]));
 		for (field in varFields) {
 			if (hasMeta(field.field.meta, ":railsEnum")) {
 				body.push("enum :" + RubyNaming.toMethodName(field.field.name) + ", " + railsEnumOptions(field.field.meta));
@@ -2036,54 +2043,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			}
 		}
 		return lines;
-	}
-
-	static function railsColumnInfo(field:ClassVarData):RailsColumnInfo {
-		return railsColumnInfoFromField(field.field);
-	}
-
-	static function railsColumnInfoFromField(field:haxe.macro.Type.ClassField):RailsColumnInfo {
-		var haxeType = railsColumnTypeLabel(field.type);
-		var explicitDbType = railsColumnStringOption(field.meta, "dbType");
-		var defaultExpr = railsColumnOption(field.meta, "defaultValue");
-		return {
-			haxeName: field.name,
-			rubyName: RubyNaming.toMethodName(field.name),
-			haxeType: haxeType,
-			railsType: explicitDbType != null ? explicitDbType : railsTypeName(haxeType),
-			nullable: railsColumnBoolOption(field.meta, "nullable", isNullableType(field.type)),
-			defaultValue: railsColumnValueOption(field.meta, "defaultValue"),
-			defaultText: defaultExpr == null ? null : metadataStringLiteral(defaultExpr),
-			primaryKey: railsColumnBoolOption(field.meta, "primaryKey", false),
-			index: railsColumnBoolOption(field.meta, "index", false),
-			unique: railsColumnBoolOption(field.meta, "unique", false),
-			dbType: explicitDbType,
-			precision: railsColumnIntOption(field.meta, "precision"),
-			scale: railsColumnIntOption(field.meta, "scale")
-		};
-	}
-
-	static function railsColumnInfoCode(info:RailsColumnInfo):String {
-		var parts = [
-			"name: " + rubySymbolLiteral(info.rubyName),
-			"haxe_name: " + quoteRubyStringForCode(info.haxeName),
-			"ruby_name: " + quoteRubyStringForCode(info.rubyName),
-			"haxe_type: " + quoteRubyStringForCode(info.haxeType),
-			"rails_type: " + rubySymbolLiteral(info.railsType),
-			"nullable: " + (info.nullable ? "true" : "false"),
-			"default: " + (info.defaultValue == null ? "nil" : info.defaultValue),
-			"primary_key: " + (info.primaryKey ? "true" : "false"),
-			"index: " + (info.index ? "true" : "false"),
-			"unique: " + (info.unique ? "true" : "false"),
-			"db_type: " + (info.dbType == null ? "nil" : rubySymbolLiteral(info.dbType))
-		];
-		if (info.precision != null) {
-			parts.push("precision: " + Std.string(info.precision));
-		}
-		if (info.scale != null) {
-			parts.push("scale: " + Std.string(info.scale));
-		}
-		return "{" + parts.join(", ") + "}";
 	}
 
 	static function hasStaticMain(funcFields:Array<ClassFuncData>):Bool {
@@ -5709,6 +5668,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							lowerTemplateFormWith(first == 1 ? params[0] : null, params[first], params[first + 1], params[first + 2], params[first + 3], scope);
 						}
+					case "FormFieldsFor" if (params.length == 3):
+						lowerTemplateFormFieldsFor(params[0], params[1], params[2], scope);
 					case "FormHiddenField":
 						if (params.length != 2) {
 							Context.error("HtmlNode.FormHiddenField expects name and value arguments.", node.pos);
@@ -5895,12 +5856,29 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		helperArgs = helperArgs.concat(lowerTemplateHelperAttrs(attrs, scope));
 		var formScope = cloneTemplateScope(scope);
 		formScope.formBuilderName = formVar;
+		formScope.formHasRecord = model != null;
 		// Always assigned: a nested form with a literal scope must not inherit
 		// the model of an outer typed form.
 		formScope.formScopeModel = reflaxe.ruby.rails.RailsFormScopePolicy.scopeModel(scopeExpr);
 		var out = "<%= form_with " + helperArgs.join(", ") + " do |" + formVar + "| %>";
 		for (child in expectTemplateArray(childrenExpr, "HtmlNode.FormWith children must be an array literal.")) {
 			out += lowerTemplateNode(child, formScope);
+		}
+		return out + "<% end %>";
+	}
+
+	static function lowerTemplateFormFieldsFor(association:TypedExpr, record:TypedExpr, childrenExpr:TypedExpr, scope:RailsTemplateScope):String {
+		var form = requireFormBuilder(scope, association);
+		var field = expectTemplateFormFieldName(association, scope, "<fields_for name=...> must be a generated association ref such as Board.a.cards.", true);
+		var parts = RailsFieldsFor.read(association, field, scope.formHasRecord == true,
+			[for (used in scope.localNames) used].concat(scope.localObjectFields).concat([form]));
+		var fieldsScope = cloneTemplateScope(scope);
+		fieldsScope.formBuilderName = parts.builder;
+		fieldsScope.formScopeModel = parts.model;
+		var recordArg = unwrapTypedExpr(record).expr.match(TConst(TNull)) ? "" : ", " + printTemplateExpr(record, scope);
+		var out = "<%= " + form + ".fields_for " + rubySymbolLiteral(field) + recordArg + " do |" + parts.builder + "| %>";
+		for (child in expectTemplateArray(childrenExpr, "HtmlNode.FormFieldsFor children must be an array literal.")) {
+			out += lowerTemplateNode(child, fieldsScope);
 		}
 		return out + "<% end %>";
 	}
@@ -6833,7 +6811,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			activeHelpers: scope.activeHelpers,
 			rawText: scope.rawText,
 			formBuilderName: scope.formBuilderName,
-			formScopeModel: scope.formScopeModel
+			formScopeModel: scope.formScopeModel,
+			formHasRecord: scope.formHasRecord
 		};
 	}
 
@@ -6917,7 +6896,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var unwrapped = unwrapTemplateExpr(expr);
 		return switch (unwrapped.expr) {
 			case TConst(TString(value)):
-				RubyNaming.toMethodName(value);
+				RailsStrongParams.keyName(value);
 			case TField(_, access):
 				var value = fieldAccessRailsFieldName(access);
 				if (value == null) {
@@ -7793,116 +7772,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			index--;
 		}
 		return slashCount % 2 == 1;
-	}
-
-	static function railsColumnBoolOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String, fallback:Bool):Bool {
-		var expr = railsColumnOption(meta, name);
-		if (expr == null) {
-			return fallback;
-		}
-		return switch (expr.expr) {
-			case EConst(CIdent("true")): true;
-			case EConst(CIdent("false")): false;
-			case _: fallback;
-		}
-	}
-
-	static function railsColumnStringOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<String> {
-		var expr = railsColumnOption(meta, name);
-		if (expr == null) {
-			return null;
-		}
-		return switch (expr.expr) {
-			case EConst(CString(value, _)) if (value.length > 0): RubyNaming.toMethodName(value);
-			case _: null;
-		}
-	}
-
-	static function railsColumnIntOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<Int> {
-		var expr = railsColumnOption(meta, name);
-		if (expr == null) {
-			return null;
-		}
-		return switch (expr.expr) {
-			case EConst(CInt(value, _)): Std.parseInt(value);
-			case _: null;
-		}
-	}
-
-	static function railsColumnValueOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<String> {
-		var expr = railsColumnOption(meta, name);
-		return expr == null ? null : metadataValueCode(expr);
-	}
-
-	static function railsColumnOption(meta:Null<haxe.macro.Type.MetaAccess>, name:String):Null<haxe.macro.Expr> {
-		if (meta == null || meta.extract == null) {
-			return null;
-		}
-		var entries = meta.extract(":railsColumn");
-		if (entries.length == 0 || entries[0].params == null || entries[0].params.length == 0) {
-			return null;
-		}
-		return switch (entries[0].params[0].expr) {
-			case EObjectDecl(fields):
-				var found:Null<haxe.macro.Expr> = null;
-				for (field in (fields : Array<RubyMetadataField>)) {
-					if (field.field == name) {
-						found = field.expr;
-						break;
-					}
-				}
-				found;
-			case _:
-				null;
-		}
-	}
-
-	static function railsColumnTypeLabel(type:haxe.macro.Type):String {
-		return switch (type) {
-			case TType(ref, params) if (ref.get().name == "Null" && params.length == 1):
-				railsColumnTypeLabel(params[0]);
-			case TAbstract(ref, params) if (ref.get().name == "Null" && params.length == 1):
-				railsColumnTypeLabel(params[0]);
-			case TLazy(lazy):
-				railsColumnTypeLabel(lazy());
-			case _:
-				typeLabel(type);
-		}
-	}
-
-	static function isNullableType(type:haxe.macro.Type):Bool {
-		return switch (type) {
-			case TType(ref, _) if (ref.get().name == "Null"): true;
-			case TAbstract(ref, _) if (ref.get().name == "Null"): true;
-			case TLazy(lazy): isNullableType(lazy());
-			case _: false;
-		}
-	}
-
-	static function railsTypeName(haxeType:String):String {
-		return switch (haxeType) {
-			case "String": "string";
-			case "Bool": "boolean";
-			case "Int": "integer";
-			case "Float": "float";
-			case "Date": "date";
-			case "Dynamic": "json";
-			case _: RubyNaming.toMethodName(haxeType);
-		}
-	}
-
-	static function typeLabel(type:haxe.macro.Type):String {
-		return switch (type) {
-			case TAbstract(ref, _): ref.get().name;
-			case TInst(ref, _): ref.get().name;
-			case TEnum(ref, _): ref.get().name;
-			case TType(ref, _): ref.get().name;
-			case TDynamic(_): "Dynamic";
-			case TFun(_, _): "Function";
-			case TAnonymous(_): "Anonymous";
-			case TLazy(lazy): typeLabel(lazy());
-			case TMono(_): "Unknown";
-		}
 	}
 
 	static function withLocalNameScope<T>(args:Array<TVar>, build:Void->T, ?scope:LocalNameScope):T {

@@ -144,7 +144,9 @@ class RailsMigrationModelKeys {
 		if (id == null || !RailsAssociationColumns.isPrimaryKey(id) || RailsAssociationColumns.baseTypeName(id.type) != "String") {
 			return "";
 		}
-		return ", id: :" + metadata.columnInfo(id).railsType;
+		var info = metadata.columnInfo(id);
+		RailsColumnTypes.check(model, id, info);
+		return ", id: :" + info.railsType;
 	}
 
 	/**
