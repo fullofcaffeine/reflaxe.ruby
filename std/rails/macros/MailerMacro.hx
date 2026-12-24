@@ -65,8 +65,11 @@ class MailerMacro {
 		// conveniences RailsHx users need: a checked `.with(...)` wrapper and
 		// typed param tokens. Both are compiler facades; generated Ruby remains
 		// ordinary ActionMailer `.with(key: value)` and `params[:key]` code.
-		addWithParamsStub(fields, paramsComplex, selfType, classType.pos);
-		addParamTokenField(fields, paramsType, classType.pos, entry.params[0].pos);
+		//
+		// Their position is the metadata. With the position of the class, each
+		// cursor in the class is inside them, and an editor asks for them only.
+		addWithParamsStub(fields, paramsComplex, selfType, entry.params[0].pos);
+		addParamTokenField(fields, paramsType, entry.params[0].pos);
 		return fields;
 	}
 	#end
@@ -145,7 +148,17 @@ class MailerMacro {
 		The expansion of `MailerDsl.mailViews`. The locals of both parts are one
 		object, so a value such as `user.roleLabel()` is evaluated once.
 	**/
-	public static function mailViewClasses(options:Expr, views:Expr, locals:Null<Expr>):Expr {
+	public static function mailViewClasses(options:Expr, views:Null<Expr>, locals:Null<Expr>):Expr {
+		var unfinished = EditorRequest.unfinishedCall(views, "views:Expr", [
+			macro @:pos(options.pos) ($options : rails.action_mailer.MailOptions),
+			macro(null : rails.action_mailer.MessageDelivery)
+		]);
+		if (unfinished != null) {
+			return unfinished;
+		}
+		if (EditorRequest.active()) {
+			return unfinishedMail(options, views, locals);
+		}
 		return UserCode.expand(() -> {
 			var given = locals == null || locals.expr.match(EConst(CIdent("null"))) ? macro {} : locals;
 			var values = switch (ViewLocals.objectLiteral(given)) {
@@ -187,6 +200,42 @@ class MailerMacro {
 			}
 			return macro this.mail($options, function($formatName) $b{body});
 		});
+	}
+
+	/**
+		`mailViews` for an editor: each argument with its type, and no rule. The
+		locals of the views that are there have the names that the user can write.
+	**/
+	static function unfinishedMail(options:Expr, views:Expr, locals:Null<Expr>):Expr {
+		var typed:Array<Expr> = [macro @:pos(options.pos) ($options : rails.action_mailer.MailOptions)];
+		var declared:Array<ClassField> = [];
+		switch (views.expr) {
+			case EObjectDecl(fields):
+				for (field in fields) {
+					typed.push(field.expr);
+					declared = declared.concat(viewLocals(field.expr).filter(local -> !Lambda.exists(declared, known -> known.name == local.name)));
+				}
+			case _:
+				typed.push(macro @:pos(views.pos) ($views : rails.macros.MailerMacro.MailViews));
+		}
+		if (locals != null) {
+			var names = EditorRequest.unfinishedObject(declared);
+			typed.push(macro @:pos(locals.pos) ($locals : $names));
+		}
+		typed.push(macro(null : rails.action_mailer.MessageDelivery));
+		return macro $b{typed};
+	}
+
+	/** The locals of the view class that `view` names. Empty while the user is writing the name. **/
+	static function viewLocals(view:Expr):Array<ClassField> {
+		if (EditorRequest.atCursor(view)) {
+			return [];
+		}
+		var template = try Context.follow(Context.typeof(macro rails.action_view.Template.of($view))) catch (_:haxe.macro.Expr.Error) null;
+		return switch (template) {
+			case TInst(_, [Context.follow(_) => TAnonymous(_.get().fields => fields)]): fields;
+			case _: [];
+		}
 	}
 
 	/** One entry of the `views` of `mailViews`: `html: WelcomeHtmlView`. **/
@@ -249,13 +298,13 @@ class MailerMacro {
 		});
 	}
 
-	static function addParamTokenField(fields:Array<Field>, paramsType:Type, pos:Position, paramsPos:Position):Void {
+	static function addParamTokenField(fields:Array<Field>, paramsType:Type, pos:Position):Void {
 		if (hasField(fields, "p")) {
 			return;
 		}
-		var paramsFields = typedParamsFields(paramsType, paramsPos);
+		var paramsFields = typedParamsFields(paramsType, pos);
 		if (paramsFields.length == 0) {
-			UserCode.fail("@:railsMailerParams typedef must declare at least one params field.", paramsPos);
+			UserCode.fail("@:railsMailerParams typedef must declare at least one params field.", pos);
 			return;
 		}
 		var objectFields:Array<Field> = [];
@@ -271,7 +320,7 @@ class MailerMacro {
 					params: [TPType(valueType)],
 					sub: null
 				}), null),
-				pos: pos
+				pos: field.pos
 			});
 			values.push({
 				field: field.name,
@@ -611,4 +660,10 @@ class MailerMacro {
 		return StringTools.replace(path == null ? "" : StringTools.trim(path), "\\", "/");
 	}
 	#end
+}
+
+/** The names that an editor offers for the views of `mailViews`. The macro checks the values. **/
+typedef MailViews = {
+	?html:Class<{}>,
+	?text:Class<{}>
 }

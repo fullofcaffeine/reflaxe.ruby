@@ -201,6 +201,12 @@
       "reason": "Sends editor requests to Haxe compile servers. Ruby only runs the generator of the starter app."
     },
     {
+      "script": "test:no-output",
+      "sensitivity": "insensitive",
+      "shard": "ruby-compiler",
+      "reason": "Compares directories before and after compiles. Ruby only runs the generator of the starter app."
+    },
+    {
       "script": "test:compile-server",
       "sensitivity": "sensitive",
       "shard": "ruby-compiler",

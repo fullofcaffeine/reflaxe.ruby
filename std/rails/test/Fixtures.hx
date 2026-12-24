@@ -5,6 +5,7 @@ import haxe.macro.Expr;
 import haxe.macro.Context;
 import rails.macros.QueryRefs;
 import rails.macros.RailsViewRoots;
+import reflaxe.macros.EditorRequest;
 import reflaxe.macros.UserCode;
 import sys.io.File;
 #end
@@ -22,7 +23,11 @@ import sys.io.File;
 	checked.
 **/
 class Fixtures {
-	public static macro function fixture(model:Expr, label:String):Expr {
+	public static macro function fixture(model:Expr, ?label:String):Expr {
+		var unfinished = label == null ? EditorRequest.unfinishedCall(null, "label:String", [model]) : null;
+		if (unfinished != null) {
+			return unfinished;
+		}
 		return UserCode.expand(() -> {
 			var type = switch (UserCode.typeExpr(model).expr) {
 				case TTypeExpr(TClassDecl(ref)): ref.get();

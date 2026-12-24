@@ -35,7 +35,7 @@ class Request {
 		the type of its column, or is a `String`, because a form sends text. A Rails
 		test drops a misspelled param without an error.
 	**/
-	public static macro function params(model:Expr, attributes:Expr):Expr {
+	public static macro function params(model:Expr, ?attributes:Expr):Expr {
 		return RequestParams.modelParams(model, attributes);
 	}
 

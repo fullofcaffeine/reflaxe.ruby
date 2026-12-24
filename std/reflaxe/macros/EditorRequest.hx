@@ -4,6 +4,7 @@ package reflaxe.macros;
 import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
+import haxe.macro.Type.ClassField;
 
 /**
 	What a macro does differently while Haxe answers an editor, such as a request
@@ -134,6 +135,23 @@ class EditorRequest {
 	/** True when the cursor of an editor is at `argument` itself, and not deeper inside it. **/
 	public static function atCursor(argument:Null<Expr>):Bool {
 		return argument != null && argument.expr.match(EDisplay(_, _));
+	}
+
+	/**
+		The type of an object literal that the user is writing: `fields`, all
+		optional. A macro gives the literal at the cursor this type, so the editor
+		has the names that can come next.
+	**/
+	public static function unfinishedObject(fields:Array<ClassField>):ComplexType {
+		return TAnonymous([
+			for (field in fields)
+				{
+					name: field.name,
+					kind: FVar(Context.toComplexType(field.type)),
+					meta: [{name: ":optional", pos: field.pos}],
+					pos: field.pos
+				}
+		]);
 	}
 
 	/**

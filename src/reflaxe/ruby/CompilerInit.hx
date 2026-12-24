@@ -6,6 +6,7 @@ import reflaxe.BaseCompiler.BaseCompilerFileOutputType;
 import reflaxe.ReflectCompiler;
 import reflaxe.macros.TypingWarnings;
 import reflaxe.ruby.compiler.RubyBuildContextResolver;
+import reflaxe.ruby.compiler.RubyCheckOnlyOutput;
 import reflaxe.ruby.compiler.RubyCompileServerPolicy;
 import reflaxe.ruby.compiler.RubyExceptionLowering;
 import reflaxe.ruby.compiler.RubyStageTimes;
@@ -13,6 +14,7 @@ import reflaxe.ruby.macros.BoundaryEnforcer;
 import reflaxe.ruby.macros.RailsInlineMarkup;
 import reflaxe.ruby.macros.RubyExtensionMacro;
 import reflaxe.ruby.macros.StrictModeEnforcer;
+import reflaxe.ruby.rails.RailsMigrationModelLoading;
 import rails.macros.HotwireContractMacro;
 #end
 
@@ -60,7 +62,10 @@ class CompilerInit {
 		// Before the generator, whose warnings come after those of typing.
 		TypingWarnings.install();
 		ReflectCompiler.Start();
-		ReflectCompiler.AddCompiler(new RubyCompiler(), {
+		RailsMigrationModelLoading.install();
+		var compiler = new RubyCompiler();
+		RubyCheckOnlyOutput.install(compiler);
+		ReflectCompiler.AddCompiler(compiler, {
 			fileOutputExtension: ".rb",
 			outputDirDefineName: buildContext.outputDirDefineName,
 			fileOutputType: FilePerModule,
