@@ -11,6 +11,22 @@ class BillingInvoicesHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_difference(-> { Billing::Invoice.count() }, 1) { post(self.billing_invoices_path(), params: {"billing_invoice" => {number: "HX-1"}}) }
     assert_response(:see_other)
     assert_redirected_to(self.billing_invoices_path())
-    assert_equal(["HX-1"], Billing::Invoice.order(number: :asc).pluck(:number))
+    assert_equal(["C-3", "HX-1"], Billing::Invoice.order(number: :asc).pluck(:number))
+  end
+  test "put sends the params as JSON" do
+    invoice = billing_invoices(:open)
+    assert_equal("C-3", invoice.number)
+    put(self.number_billing_invoice_path(invoice), params: {"billing_invoice" => {number: "J-1"}}, as: :json)
+    assert_response(:ok)
+    assert_equal("application/json", response.body)
+    assert_equal("J-1", Billing::Invoice.find(invoice.id).number)
+  end
+  test "head gets the headers of the page without its body" do
+    get(self.billing_invoices_path())
+    assert_includes(response.body, "C-3")
+    head(self.billing_invoices_path())
+    assert_response(:ok)
+    assert_equal("text/html", response.media_type)
+    assert_equal("", response.body)
   end
 end

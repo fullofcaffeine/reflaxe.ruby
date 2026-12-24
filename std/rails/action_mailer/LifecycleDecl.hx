@@ -8,8 +8,9 @@ package rails.action_mailer;
 	into these typed calls with literal arguments. The Ruby compiler recognizes
 	them only inside the `static final lifecycle = { ... }` field of a
 	`@:railsMailer` class and erases them into the Rails class macros
-	`before_action`, `after_action`, `around_action`, and `default`. RailsHx
-	adds no runtime mailer DSL.
+	`before_action`, `after_action`, `around_action`, `before_deliver`,
+	`after_deliver`, `around_deliver`, `rescue_from`, and `default`. RailsHx adds
+	no runtime mailer DSL.
 **/
 extern class LifecycleDecl {
 	/**
@@ -26,4 +27,10 @@ extern class LifecycleDecl {
 		option, such as `reply_to`. `list` is true when the value is an array.
 	**/
 	public static function header(name:String, values:Array<String>, list:Bool):LifecycleDecl;
+
+	/** A header of a `defaults` declaration whose value Rails gets from the mailer method `method` for each message. **/
+	public static function computed(name:String, method:String):LifecycleDecl;
+
+	/** One `rescue_from`: `exception` is a Ruby constant path, and `method` is a Haxe method name. **/
+	public static function rescue(exception:String, method:String):LifecycleDecl;
 }

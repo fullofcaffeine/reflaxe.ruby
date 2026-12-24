@@ -182,7 +182,14 @@ Playwright still runs generated JavaScript from `e2e/generated/**`.
 | `assertRedirectedTo(Routes.todosPath())` | `assert_redirected_to "/todos"` |
 | `get(Routes.todosPath())` | `get "/todos"` |
 | `responseBody()` / `responseMediaType()` | `response.body` / `response.media_type` |
-| `post(path, {params: RequestParams.model(...)})` | ActionDispatch request with Rails params hash |
+| `post(path, {params: params(Todo, {title: "Ship"})})` | `post path, params: {"todo" => {title: "Ship"}}` |
+| `post(path, {params: {page: "2"}, as: "json"})` | `post path, params: {"page" => "2"}, as: :json` |
+| `followRedirect()` | `follow_redirect!` |
+| `assertSelect("h1", {text: "Todos"})` | `assert_select "h1", text: "Todos"` |
+| `assertRaises(RecordNotFound, () -> ...)` | `assert_raises(ActiveRecord::RecordNotFound) { ... }`, or `expect { ... }.to raise_error(...)` |
+| `assertEmails(1, () -> ...)` | `assert_emails(1) { ... }` |
+| `fixture(Todo, "ship")` | `todos(:ship)` |
+| `static var user:User;`, set in `setup` | `@user` |
 | `Todo.f.title`, `Todo.railsParamKey` | Rails symbols/param roots such as `:title`, `todo` |
 | `PW.testPage("...", page -> ...)` | Playwright `test("...", async ({ page }) => ...)` |
 | `TodoHooks.*` in browser tests | Shared selectors/ids/data attrs exported from Haxe |
@@ -199,14 +206,17 @@ through Genes, `PW.testPage(...)` hides Playwright's fixture-destructuring
 interop, and typed `Page`/`Locator`/`Expectation` externs cover the todoapp
 sentinel. This proves the path without replacing Playwright.
 
-Known ergonomic gaps. The fixture, request-param, and assertion items are
-tracked in `haxe_ruby-5ef1.46`, and the browser helpers in `haxe_ruby-5ef1.20`; track any
-new gap as a focused bead before widening APIs:
+Known gaps. The browser helpers are tracked in `haxe_ruby-5ef1.20`. Track a
+new gap as a focused bead before you widen an API:
 
-- Rails fixtures/factories: typed fixture lookup or typed FactoryBot wrappers.
-- Request params: richer nested/non-model builders beyond `RequestParams.model`.
-- Assertions: more adapter-aware Rails test helpers where examples currently
-  need raw Ruby-shaped checks.
+- FactoryBot has no typed wrapper. `Todo.create({...})` in a function of the test
+  class is checked by Haxe and gives the same result.
+- `flash`, `session`, and `cookies` have no typed reader in a request test. Check
+  the page after `followRedirect()`.
+- Time travel (`travel_to`, `freeze_time`) has no typed form.
+- `params(...)` has no nested attributes (`tags_attributes`). A plain object can
+  send them, without a check.
+- `includes` accepts a value of any type.
 - Browser tests: typed helpers for common Playwright waits, route assertions,
   Turbo lifecycle waits, and shared hook exports.
 - Output modes: decide later whether Haxe-authored browser tests need direct
@@ -317,12 +327,40 @@ end
 Minitest runs only public `test_*` methods, so a helper is never a test,
 whatever its name. In an RSpec file the helper is a method of the `describe`
 block. A helper uses the adapter of its file, so an assertion in it emits
-`assert_*` or `expect(...)`. Limits, each a compile error at the use: the
-generated class has no variables, so a test cannot use a variable of its class
-(RHX2026: use a local, a `static inline final` constant, or a function), and a
-helper of another `@:railsTest` class is a private method of that class
-(RHX2027). Earlier releases emitted no helper, so such a call raised
+`assert_*` or `expect(...)`. A helper of another `@:railsTest` class is a private method of
+that class, so its use is a compile error (RHX2027). Earlier releases emitted no helper, so such a call raised
 NameError when the test ran (`haxe_ruby-5ef1.40`).
+
+A variable of the test class holds what `setup` makes. It is an instance
+variable of the Rails test, also when the Haxe variable is static, as it must be
+for a `@:railsTests` block:
+
+```haxe
+static var user:User;
+
+@:railsTests
+static function define():Void {
+	setup(() -> {
+		user = User.create({name: "Ada", email: "ada@example.test"});
+	});
+
+	test("shows the board", () -> {
+		get(Routes.todosPath());
+		includes(responseBody(), user.name);
+	});
+}
+```
+
+```ruby
+setup do
+  @user = User.create(name: "Ada", email: "ada@example.test")
+end
+```
+
+Rails makes a new test object for each test, so each test starts with an unset
+variable. For this reason, an initial value is an error (RHX2026): nothing would
+run it. A name that Rails uses for its own state, such as `response`, is the
+same error.
 
 Tests can share helpers through a Haxe base class that extends
 `ModelTestCase` (or another `rails.test` base) and that the `@:railsTest`
@@ -334,10 +372,10 @@ the test class, as Ruby finds it, so an override in the test class wins. The
 base itself gets no Ruby class: its superclass has no Ruby constant, so the
 file that earlier releases wrote raised NameError when Rails loaded it. A
 base that does not extend a `rails.test` class keeps its Ruby class, and its
-static members are reached through it. A variable of the base is RHX2026 as
-above; a `super` call, or two reached functions with the same Ruby name (a
-static function of the base and a nearer one), is RHX2030, because the one
-Ruby class holds one method for each name. Earlier releases emitted no
+static members are reached through it. A variable of the base is an
+instance variable of the test too. A `super` call, or two reached functions with
+the same Ruby name (a static function of the base and a nearer one), is RHX2030,
+because the one Ruby class holds one method for each name. Earlier releases emitted no
 inherited helper, so the call raised NoMethodError (`haxe_ruby-5ef1.47`).
 
 The Haxe API should prefer Rails-shaped concepts but typed RailsHx refs:
@@ -345,12 +383,13 @@ The Haxe API should prefer Rails-shaped concepts but typed RailsHx refs:
 - `Todo.f.title` instead of `:title` where the field is model-owned.
 - `Routes.todosPath()` instead of `"/todos"` where route helpers exist.
 - `Template.of(TodoIndexView)` where a template identity matters.
-- `Todo.railsParamKey` and typed params objects for request payload helpers.
+- `params(Todo, {...})` for the payload of a request.
 
 ## Rails Request Test API Shape
 
 Example source:
 
+<!-- unchecked: the example app is not in this repository; TodosHaxeRequestTest.hx of the todoapp has the same calls -->
 ```haxe
 package test.controllers;
 
@@ -358,7 +397,6 @@ import rails.action_controller.Status;
 import rails.test.RequestTestCase;
 import rails.test.Assert.*;
 import rails.test.Request.*;
-import rails.test.RequestParams;
 import models.Todo;
 import models.User;
 import routes.Routes;
@@ -372,7 +410,7 @@ class TodosControllerTest extends RequestTestCase {
 
 			assertDifference(() -> Todo.count(), 1, () -> {
 				post(Routes.todosPath(), {
-					todo: Todo.params({
+					params: params(Todo, {
 						title: "from params",
 						notes: "typed notes",
 						isCompleted: true,
@@ -390,26 +428,63 @@ class TodosControllerTest extends RequestTestCase {
 }
 ```
 
-The first implemented request helper slice exposes `rails.test.Request.get`,
-`post`, `patch`, and `delete` as compiler-erased Haxe calls. These lower to
-ordinary ActionDispatch request helpers and accept a Rails-shaped options object:
+`rails.test.Request` has `get`, `post`, `patch`, `put`, `delete`, and `head`.
+They lower to the ActionDispatch helpers and take a Rails-shaped options object:
 
+<!-- compile: request-test -->
 ```haxe
-get(Routes.todosPath());
-assertResponse(Status.ok);
-
-post(Routes.todosPath(), {
-	params: RequestParams.model(Todo.railsParamKey, {
-		title: "from haxe request",
-		notes: "typed request params"
-	})
-});
+post(Routes.todosPath(), {params: params(Todo, {title: "from haxe request", priority: Urgent})});
 assertRedirectedTo(Routes.todosPath());
+followRedirect();
+assertSelect("span.priority-pill", {text: "Urgent"});
 ```
 
-`RequestParams.model(Todo.railsParamKey, {...})` validates that the object keys
-are real `@:railsColumn` fields on `Todo`, then lowers to a normal Rails params
-hash with the model root and snake_case column keys.
+`params(Todo, {...})` checks each name against the columns and external
+attributes of `Todo`, and each value against the type of its column. A `String`
+is always correct, because a form sends text. It lowers to a params hash with
+the model root and snake_case keys. In Rails, a misspelled key is dropped and
+the test can pass without a check:
+
+<!-- error: request-params-field -->
+```text
+params field "titel" is not a column or an external attribute of Todo.
+```
+
+`RequestParams.model(Todo.railsParamKey, {...})` is the older form. It checks
+the names only.
+
+For params that are not a model form, pass a plain object. RailsHx sends its
+names as you write them, and nested objects stay nested:
+`get(path, {params: {filter: {due_on: "2027-01-01"}}})`.
+
+`as` names a request encoder of Rails: `"json"`, or `"turbo_stream"` with the
+`turbo-rails` gem. Earlier releases emitted the name as a String. Rails finds an
+encoder only by a Symbol, so such a test sent an ordinary form.
+
+## Rails Fixtures
+
+`import rails.test.Fixtures.*` gives typed access to the YAML fixtures that Rails
+owns:
+
+<!-- unchecked: the todoapp has no fixtures; the case fixture-label compiles this call -->
+```haxe
+equal("Ship", fixture(Todo, "ship").title);
+```
+
+It lowers to `todos(:ship)`, and the result is a `Todo`. The compiler reads
+`test/fixtures/todos.yml` or `spec/fixtures/todos.yml`. A missing file, or a
+label that is not in the file, does not compile:
+
+<!-- error: fixture-label -->
+```text
+fixture(Todo, "shpi"): todos.yml has no such label. It has: ship, write_docs.
+```
+
+Rails loads the files, so the test helper needs `fixtures :all`, which `rails new`
+writes. When a file has ERB, Rails makes labels at run time, and RailsHx does not
+check the label.
+
+## Assertions
 
 `assertDifference(() -> Todo.count(), 1, () -> { ... })` and
 `assertNoDifference(() -> Todo.count(), () -> { ... })` lower to Rails'
@@ -418,8 +493,9 @@ Haxe model/query expressions inside the measurement lambdas.
 
 Route helpers, model refs, assertions, and Devise test helper scopes remain
 typed Haxe inputs; Rails still receives normal Minitest/ActionDispatch output.
-Richer nested/non-model request-param builders remain follow-up work, tracked
-in `haxe_ruby-5ef1.46` (`haxe.ruby-skz`, closed, shipped the first request helpers).
+
+`rails.test.ActionMailerAssert` has `assertEmails(count, body)` and
+`assertEnqueuedEmails(count, body)`, for Minitest only.
 
 Possible generated Minitest:
 

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:7: characters 19-25 : [RHX2031] defaults from names the public method NoteMailer.sender. ActionMailer makes every public instance method a mail action, so the callback would also be one: declare it without `public`.

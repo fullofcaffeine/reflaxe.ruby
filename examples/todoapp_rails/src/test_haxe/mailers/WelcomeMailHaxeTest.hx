@@ -1,6 +1,7 @@
 package test_haxe.mailers;
 
 import jobs.SendWelcomeEmailJob;
+import rails.test.ActionMailerAssert.*;
 import rails.test.ActiveJobAssert.*;
 import rails.test.Assert.*;
 import rails.test.Dsl.*;
@@ -21,7 +22,7 @@ class WelcomeMailHaxeTest extends TodoappModelTest {
 		});
 
 		test("the job delivers both parts of the welcome mail", () -> {
-			assertDifference(() -> MailDeliveries.all().length, 1, () -> {
+			assertEmails(1, () -> {
 				performEnqueuedJobs(() -> {
 					TodoappModelTest.createUser("Mail Reader", "mail-parts@example.test", Maintainer);
 				});
@@ -41,7 +42,7 @@ class WelcomeMailHaxeTest extends TodoappModelTest {
 			var user = TodoappModelTest.createUser("Mail Reader", "mail-gone@example.test", Member);
 			user.destroy();
 
-			assertNoDifference(() -> MailDeliveries.all().length, () -> {
+			assertEmails(0, () -> {
 				performEnqueuedJobs(() -> {
 					SendWelcomeEmailJob.performLater(user);
 				});

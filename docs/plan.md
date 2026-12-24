@@ -147,8 +147,8 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    state (`0yfx.5`), a precedence-aware printer (`0yfx.9`), and fresh
    decomposition numbers (`0yfx.6`).
 8. **Adoption and authoring quality `haxe_ruby-5ef1` (P3).** Rails-owned model
-   follow-ups (`5ef1.32`), `form_with model=` follow-ups (`5ef1.33`), typed
-   mailer delivery callbacks (`5ef1.50`), then the breadth items under "Later".
+   follow-ups (`5ef1.32`), `form_with model=` follow-ups (`5ef1.33`), then
+   the breadth items under "Later".
 9. **Toolchain lifecycle 2027 `haxe_ruby-9rea` (P1, dated).** Remove Ruby 3.3
    by 2027-03-31 and move the release toolchain to Node 24 before 2027-04-30;
    schedule both no later than February 2027. Qualify the next Rails line

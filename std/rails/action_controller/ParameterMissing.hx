@@ -7,4 +7,4 @@ package rails.action_controller;
 	code can use a type reference instead of a behavior-bearing string.
 **/
 @:native("ActionController::ParameterMissing")
-extern class ParameterMissing {}
+extern class ParameterMissing extends ruby.StandardError {}

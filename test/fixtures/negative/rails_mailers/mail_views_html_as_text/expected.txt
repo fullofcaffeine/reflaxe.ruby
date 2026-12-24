@@ -1,0 +1,2 @@
+compile fails
+Main.hx:31: characters 56-69 : mailViews text part: HelloHtmlView has @:railsTemplate("note_mailer/hello"), which is an HTML template. Rails finds no template for this part when it builds the mail. Give the view a path that ends with .text.erb.

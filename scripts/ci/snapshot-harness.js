@@ -1063,11 +1063,13 @@ const cases = [
     // The typed mailer lifecycle (haxe_ruby-5ef1.49) beyond the canonical
     // example: every MailDefaults header and its Rails name, list values, a
     // constant, afterAction with except, and a callback named with @:native.
+    // AlertMailer has the delivery callbacks, rescueFrom, computed defaults,
+    // and mailViews (haxe_ruby-5ef1.50).
     // test:action-mailer owns the declarations that must not compile.
     name: "rails_mailer_lifecycle",
     sourceRoot: "test/fixtures/rails_mailer_lifecycle/src_haxe",
     defines: ["reflaxe_ruby_rails"],
-    files: ["app/mailers/digest_mailer.rb"],
+    files: ["app/mailers/alert_mailer.rb", "app/mailers/digest_mailer.rb", "test/generated/mailers/alert_mailer_haxe_test.rb"],
   },
   {
     name: "todoapp_rails",

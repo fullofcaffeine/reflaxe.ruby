@@ -5,6 +5,8 @@ import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type.TypedExpr;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 
 typedef RailsTestAssertionRenderers = {
 	final compileExpr:TypedExpr->RubyExpr;
@@ -12,6 +14,7 @@ typedef RailsTestAssertionRenderers = {
 	final renderRubyProc:TypedExpr->String;
 	final renderRubyBlock:TypedExpr->String;
 	final railsStatusArg:TypedExpr->Null<String>;
+	final keywordArgs:TypedExpr->Array<String>;
 }
 
 /**
@@ -30,6 +33,12 @@ class RailsTestAssertionLowering {
 		}
 		if (owner == "rails.test.ActiveJobAssert") {
 			return compileActiveJob(name, params, adapter, renderers);
+		}
+		if (owner == "rails.test.ActionMailerAssert") {
+			return compileActionMailer(name, params, adapter, renderers);
+		}
+		if (owner == "rails.test.Fixtures") {
+			return compileFixture(name, params);
 		}
 		if (owner != "rails.test.Assert") {
 			return null;
@@ -95,9 +104,48 @@ class RailsTestAssertionLowering {
 		}
 	}
 
+	static function compileActionMailer(name:String, params:Array<TypedExpr>, adapter:RailsTestAdapter, renderers:RailsTestAssertionRenderers):Null<RubyExpr> {
+		var rubyName = switch (name) {
+			case "assertEmails": "assert_emails";
+			case "assertEnqueuedEmails": "assert_enqueued_emails";
+			case _: return null;
+		}
+		if (adapter != RailsMinitest) {
+			Context.error("rails.test.ActionMailerAssert."
+				+ name
+				+ " currently supports only the rails.minitest adapter; RailsHx has no verified RSpec ActionMailer contract yet.",
+				params[0].pos);
+			return RubyNil;
+		}
+		return RubyRawExpr(rubyName + "(" + renderers.printInlineExpr(params[0]) + ") " + renderers.renderRubyBlock(params[1]));
+	}
+
+	/** `todos(:one)`: Rails defines a method for each fixture file. The macro `Fixtures.fixture` has checked both names. **/
+	static function compileFixture(name:String, params:Array<TypedExpr>):Null<RubyExpr> {
+		if (name != "record" || params.length != 3) {
+			return null;
+		}
+		var accessor = typedStringLiteral(params[1]);
+		var label = typedStringLiteral(params[2]);
+		if (accessor == null || label == null || !~/^[a-z_][a-z0-9_]*$/.match(accessor)) {
+			Context.error("rails.test.Fixtures.record is made by the macro `fixture`, for example fixture(Todo, \"one\").", params[1].pos);
+			return RubyNil;
+		}
+		return RubyCallableCall(null, accessor, [RubyPositionalArgument(RubySymbol(label))]);
+	}
+
+	/** `assert_select(selector, text: ..., count: ...)`, which rspec-rails includes in request specs too. **/
+	static function assertSelect(params:Array<TypedExpr>, renderers:RailsTestAssertionRenderers):RubyExpr {
+		var options = params.length < 2 ? [] : renderers.keywordArgs(unwrapTypedExpr(params[1]));
+		return RubyRawExpr("assert_select(" + [renderers.printInlineExpr(params[0])].concat(options).join(", ") + ")");
+	}
+
 	/** Each case lowers the arguments only after it has chosen its form. **/
 	static function compileMinitest(name:String, params:Array<TypedExpr>, renderers:RailsTestAssertionRenderers):Null<RubyExpr> {
 		return switch (name) {
+			// Minitest 6 refuses `assert_equal(nil, value)`.
+			case "equal" | "assertEqual" if (params.length == 2 && unwrapTypedExpr(params[0]).expr.match(TConst(TNull))):
+				RubyCall(null, "assert_nil", [renderers.compileExpr(params[1])]);
 			case "equal" | "assertEqual":
 				RubyCall(null, "assert_equal", minitestArgs(params, renderers));
 			case "notEqual" | "assertNotEqual":
@@ -117,6 +165,10 @@ class RailsTestAssertionLowering {
 			case "assertResponse" if (params.length == 1):
 				var status = renderers.railsStatusArg(params[0]);
 				status == null ? RubyCall(null, "assert_response", minitestArgs(params, renderers)) : RubyCall(null, "assert_response", [RubyRawExpr(status)]);
+			case "assertSelect":
+				assertSelect(params, renderers);
+			case "assertRaises" if (params.length == 2):
+				RubyRawExpr("assert_raises(" + renderers.printInlineExpr(params[0]) + ") " + renderers.renderRubyBlock(params[1]));
 			case "assertRedirectedTo":
 				RubyCall(null, "assert_redirected_to", minitestArgs(params, renderers));
 			case "assertDifference" if (params.length == 3):
@@ -154,6 +206,10 @@ class RailsTestAssertionLowering {
 			case "assertResponse" if (params.length == 1):
 				var status = renderers.railsStatusArg(params[0]);
 				RubyRawExpr("expect(response).to have_http_status(" + (status == null ? renderers.printInlineExpr(params[0]) : status) + ")");
+			case "assertSelect":
+				assertSelect(params, renderers);
+			case "assertRaises" if (params.length == 2):
+				RubyRawExpr("expect " + renderers.renderRubyBlock(params[1]) + ".to raise_error(" + renderers.printInlineExpr(params[0]) + ")");
 			case "assertRedirectedTo" if (params.length == 1):
 				RubyRawExpr("expect(response).to redirect_to(" + renderers.printInlineExpr(params[0]) + ")");
 			case "assertDifference" if (params.length == 3):

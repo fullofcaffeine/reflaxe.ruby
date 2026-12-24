@@ -71,6 +71,7 @@ const requiredServices = [
   "RailsTestArtifacts.hx",
   "RailsTestDeclarations.hx",
   "RailsTestHelpers.hx",
+  "RailsTestRequestLowering.hx",
 ];
 
 const forbiddenMovedFunctions = [
@@ -78,6 +79,7 @@ const forbiddenMovedFunctions = [
   "compileArrayCall",
   "compileDynamicMethodSetter",
   "compileNativeArrayTransform",
+  "compileRailsTestRequestParamsCall",
   "compileRailsTestMethod",
   "compileReflectCall",
   "compileRubyStringify",

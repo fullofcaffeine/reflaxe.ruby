@@ -360,7 +360,8 @@ class ControllerDsl {
 		}
 	}
 
-	static function rubyClassConstant(classType:ClassType):String {
+	/** The Ruby constant of an exception class. `MailerDsl` uses it too. **/
+	public static function rubyClassConstant(classType:ClassType):String {
 		var native = metaString(classType.meta, ":native");
 		if (native != null) {
 			if (!isSafeRubyConstantPath(native)) {
@@ -386,7 +387,7 @@ class ControllerDsl {
 		}
 	}
 
-	static function isSafeRubyConstantPath(value:String):Bool {
+	public static function isSafeRubyConstantPath(value:String):Bool {
 		return ~/^[A-Z][A-Za-z0-9_]*(::[A-Z][A-Za-z0-9_]*)*$/.match(value);
 	}
 

@@ -589,7 +589,7 @@ static var EXPECTED = 2;
 The message:
 
 ```text
-[RHX2026] Static variable TodoHaxeTest.EXPECTED has no storage in the generated Rails test. RailsHx emits the functions of a @:railsTest class and of its Haxe base classes as private methods of the Rails test class and declares no variables, because each test runs on a new test object. Use a local variable in the test, a `static inline final` constant, or a function that returns the value.
+[RHX2026] Static variable TodoHaxeTest.EXPECTED has no storage in the generated Rails test. Rails makes a new test object for each test, so an initial value would never run. Declare the variable without a value and set it in a setup block, use a `static inline final` constant, or use a function that returns the value.
 ```
 
 Correct:
@@ -1705,19 +1705,19 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `mailers/UserMailer.hx`:
 
 ```haxe
-var locals = {name: user.name};
+{name: user.name});
 ```
 
 The message:
 
 ```text
-[RHX2009] MailerMacro.mailMultipart html locals do not match the Template<TLocals> contract. Missing: roleLabel. Pass exactly the locals that the locals type of the view class declares.
+[RHX2009] mailViews html locals do not match the Template<TLocals> contract. Missing: roleLabel. Pass exactly the locals that the locals type of the view class declares.
 ```
 
 Correct:
 
 ```haxe
-var locals = {name: user.name, roleLabel: user.roleLabel()};
+{name: user.name, roleLabel: user.roleLabel()});
 ```
 
 ### A view reads a local that its `render` function does not declare
@@ -1861,13 +1861,13 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `test_haxe/controllers/TodosHaxeRequestTest.hx`:
 
 ```haxe
-missing: "from haxe request",
+titel: "from haxe request",
 ```
 
 The message:
 
 ```text
-RequestParams.model field "missing" is not a @:railsColumn field on Todo.
+params field "titel" is not a column or an external attribute of Todo.
 ```
 
 Correct:

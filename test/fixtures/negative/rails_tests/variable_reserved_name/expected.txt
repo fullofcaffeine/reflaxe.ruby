@@ -1,0 +1,2 @@
+compile fails
+Main.hx:13: characters 24-32 : [RHX2026] Static variable TodosNoteTest.response would be @response, which Rails uses for its own state in a test. Rename the variable.

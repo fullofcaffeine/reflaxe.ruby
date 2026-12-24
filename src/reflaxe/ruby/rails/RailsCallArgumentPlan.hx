@@ -85,6 +85,19 @@ class RailsCallArgumentPlan {
 		return plan == null && hasStatusType(typed) ? RailsStatusExpression(source) : plan;
 	}
 
+	/**
+		True when a call of a method `head` answers a controller request. A class of
+		the app can have a `head(path:String)` of its own, and `rails.test.Request`
+		has one: their argument is not a status.
+	**/
+	public static function isStatusCall(access:haxe.macro.Type.FieldAccess, argument:TypedExpr):Bool {
+		return switch (access) {
+			case FInstance(_.get().pack => pack, _, _) | FStatic(_.get().pack => pack, _): pack.join(".") == "rails.action_controller" || hasStatusType(argument);
+			case _:
+				true;
+		}
+	}
+
 	/** True when `expr`, or a wrapper layer around its value, has the type `rails.action_controller.Status`. **/
 	static function hasStatusType(expr:TypedExpr):Bool {
 		if (isStatusAbstract(expr)) {

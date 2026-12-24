@@ -12,6 +12,18 @@ import reflaxe.ruby.naming.RubyNaming;
 import haxe.macro.Expr;
 #end
 
+#if macro
+/** One part of a mail that `mailViews` builds. **/
+private typedef MailPart = {
+	final format:String;
+	final template:Expr;
+	final path:String;
+
+	/** True when the view of the part reads a local with this name. **/
+	final declares:String->Bool;
+}
+#end
+
 class MailerMacro {
 	#if macro
 	public static function build():Array<Field> {
@@ -124,6 +136,93 @@ class MailerMacro {
 	}
 
 	#if macro
+	/**
+		The expansion of `MailerDsl.mailViews`. The locals of both parts are one
+		object, so a value such as `user.roleLabel()` is evaluated once.
+	**/
+	public static function mailViewClasses(options:Expr, views:Expr, locals:Null<Expr>):Expr {
+		return UserCode.expand(() -> {
+			var given = locals == null || locals.expr.match(EConst(CIdent("null"))) ? macro {} : locals;
+			var values = switch (ViewLocals.objectLiteral(given)) {
+				case {expr: EObjectDecl(fields)}: fields;
+				case _: Context.error("mailViews locals must be an object literal, for example {name: user.name}.", given.pos);
+			}
+			var parts = switch (views.expr) {
+				case EObjectDecl(fields) if (fields.length > 0): [for (field in fields) mailPart(field)];
+				case _: Context.error("mailViews expects the view class of each part, for example {html: WelcomeHtmlView, text: WelcomeTextView}.", views.pos);
+			}
+			var unused = [
+				for (value in values)
+					if (!Lambda.exists(parts, part -> part.declares(value.field))) value.field
+			];
+			if (unused.length > 0) {
+				Context.error(TemplateDiagnostics.undeclaredLocals("mailViews", unused), given.pos);
+			}
+			// One part reads the literal itself. Two parts share one object, which the
+			// block of `mail` makes first. A local of the author can have the name `format`.
+			var shared = parts.length > 1 && values.length > 0;
+			var formatName = UserCode.mentions(given, "format") ? "mailFormat" : "format";
+			var all:Expr = {expr: EObjectDecl(values), pos: given.pos};
+			var body = shared ? [macro var viewLocals = $all] : [];
+			for (part in parts) {
+				var passed = values.filter(value -> part.declares(value.field));
+				var literal:Expr = {expr: EObjectDecl(passed), pos: given.pos};
+				validateLocalsType(part.template, literal, "mailViews " + part.format);
+				var railsLocals = checkedMailRenderLocals(railsLocalsObject(!shared ? literal : {
+					expr: EObjectDecl([
+						for (value in passed)
+							{field: value.field, quotes: value.quotes, expr: {expr: EField(macro viewLocals, value.field), pos: value.expr.pos}}
+					]),
+					pos: given.pos
+				}));
+				var format = part.format;
+				body.push(macro $i{formatName}.$format(function() {
+					this.render({template: $v{part.path}, locals: $railsLocals});
+				}));
+			}
+			return macro this.mail($options, function($formatName) $b{body});
+		});
+	}
+
+	/** One entry of the `views` of `mailViews`: `html: WelcomeHtmlView`. **/
+	static function mailPart(field:ObjectField):MailPart {
+		var format = field.field;
+		if (format != "html" && format != "text") {
+			Context.error("mailViews has no part \"" + format + "\". Use html or text.", field.expr.pos);
+		}
+		var view = ViewMacro.viewClass(field.expr);
+		var template = view == null ? field.expr : macro @:pos(field.expr.pos) rails.action_view.Template.of($e{field.expr});
+		var path = extractTemplatePath(template);
+		if (view != null) {
+			// Rails looks for the file of the part: `welcome.text.erb` for a text part.
+			var file = metaStringParam(view.meta, ":railsTemplate", 0);
+			var isText = StringTools.endsWith(file, ".text.erb");
+			if (isText != (format == "text")) {
+				Context.error("mailViews "
+					+ format
+					+ " part: "
+					+ view.name
+					+ " has @:railsTemplate(\""
+					+ file
+					+ "\"), which is "
+					+ (isText ? "a text" : "an HTML")
+					+ " template. Rails finds no template for this part when it builds the mail. "
+					+ (isText ? "Pass this view as text." : "Give the view a path that ends with .text.erb."),
+					field.expr.pos);
+			}
+		}
+		var declared = switch (Context.follow(UserCode.typeof(template))) {
+			case TInst(_, [Context.follow(_) => TAnonymous(_.get().fields => fields)]): [for (local in fields) local.name];
+			case _: null;
+		}
+		return {
+			format: format,
+			template: template,
+			path: format == "text" ? formatBlockRenderPath(path, "text") : path,
+			declares: name -> declared == null || declared.contains(name)
+		};
+	}
+
 	static function addWithParamsStub(fields:Array<Field>, paramsType:ComplexType, selfType:ComplexType, pos:Position):Void {
 		if (hasField(fields, "withParams")) {
 			return;

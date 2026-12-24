@@ -7,4 +7,4 @@ package rails.action_controller;
 	needs Rails-native CSRF rescue handling without raw Ruby constant strings.
 **/
 @:native("ActionController::InvalidAuthenticityToken")
-extern class InvalidAuthenticityToken {}
+extern class InvalidAuthenticityToken extends ruby.StandardError {}

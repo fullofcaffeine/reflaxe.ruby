@@ -15,7 +15,7 @@ package rails.active_record;
 	```
 **/
 @:native("ActiveRecord::StaleObjectError")
-extern class StaleObjectError {
+extern class StaleObjectError extends ruby.StandardError {
 	/** The Rails name of the refused write: `update` or `destroy`. **/
 	@:native("attempted_action")
 	public function attemptedAction():String;

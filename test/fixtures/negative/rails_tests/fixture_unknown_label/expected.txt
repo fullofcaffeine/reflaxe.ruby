@@ -1,0 +1,2 @@
+compile fails
+Main.hx:12: characters 37-58 : fixture(Todo, "shpi"): todos.yml has no such label. It has: ship, write_docs.

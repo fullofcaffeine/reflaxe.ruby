@@ -6,6 +6,8 @@ import haxe.macro.Expr;
 import haxe.macro.Type;
 import reflaxe.macros.TypeNames;
 import reflaxe.macros.UserCode;
+
+using haxe.macro.TypeTools;
 #end
 
 /**
@@ -21,6 +23,9 @@ class RequestParamsPayload<TAttrs> {
 
 /**
 	Typed request-param helpers for Haxe-authored Rails tests.
+
+	New tests use the shorter `rails.test.Request.params(Todo, {...})`, which also
+	checks the type of each value.
 
 	`model(Todo.railsParamKey, {...})` is a macro so it can validate object
 	keys against the model's `@:railsColumn` and `@:railsExternalAttribute`
@@ -51,6 +56,48 @@ class RequestParams {
 	}
 
 	#if macro
+	/** The expansion of `rails.test.Request.params`. **/
+	public static function modelParams(model:Expr, attributes:Expr):Expr {
+		return UserCode.expand(() -> {
+			var type = switch (UserCode.typeExpr(model).expr) {
+				case TTypeExpr(TClassDecl(ref)): ref.get();
+				case _: Context.error("params expects a model class, for example params(Todo, {title: \"Ship\"}).", model.pos);
+			}
+			var fields = switch (attributes.expr) {
+				case EObjectDecl(fields): fields;
+				case EBlock([]): [];
+				case _: Context.error("params attributes must be an object literal, for example params(Todo, {title: \"Ship\"}).", attributes.pos);
+			}
+			var checked:Array<ObjectField> = [
+				for (field in fields)
+					{field: field.field, quotes: field.quotes, expr: formValue(type, field)}
+			];
+			var literal:Expr = {expr: EObjectDecl(checked), pos: attributes.pos};
+			return macro @:pos(model.pos) rails.test.RequestParams.modelRoot($model.railsParamKey, $literal);
+		});
+	}
+
+	/** The value of `field`, typed as its column. Text is also correct: a form sends each value as text. **/
+	static function formValue(model:ClassType, field:ObjectField):Expr {
+		var column = Lambda.find(model.fields.get(), column -> column.name == field.field && isWritable(column));
+		if (column == null) {
+			Context.error("params field \"" + field.field + "\" is not a column or an external attribute of " + model.name + ".", field.expr.pos);
+		}
+		var isText = switch (try Context.follow(Context.typeof(field.expr)) catch (_:haxe.macro.Expr.Error) null) {
+			case TInst(_.get() => {pack: [], name: "String"}, _): true;
+			case _: false;
+		}
+		if (isText) {
+			return field.expr;
+		}
+		var expected = column.type.toComplexType();
+		return macro @:pos(field.expr.pos) ($e{field.expr} : $expected);
+	}
+
+	static function isWritable(field:ClassField):Bool {
+		return field.meta.has(":railsColumn") || field.meta.has(":railsExternalAttribute");
+	}
+
 	static function sourceRailsModelKey(expr:Expr):Null<String> {
 		return switch (expr.expr) {
 			case EField(owner, "railsParamKey"):
@@ -99,7 +146,7 @@ class RequestParams {
 	static function writableFieldNames(model:ClassType):Map<String, Bool> {
 		var out = new Map<String, Bool>();
 		for (field in model.fields.get()) {
-			if (field.meta.has(":railsColumn") || field.meta.has(":railsExternalAttribute")) {
+			if (isWritable(field)) {
 				out.set(field.name, true);
 			}
 		}

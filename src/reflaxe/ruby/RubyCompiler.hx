@@ -138,6 +138,7 @@ import reflaxe.ruby.rails.RailsTestAssertionLowering;
 import reflaxe.ruby.rails.RailsTestDeclarations;
 import reflaxe.ruby.rails.RailsTestDeclarations.RailsTestDecl;
 import reflaxe.ruby.rails.RailsTestHelpers;
+import reflaxe.ruby.rails.RailsTestRequestLowering;
 import reflaxe.ruby.rails.RailsArtifactConstructors;
 import reflaxe.ruby.rails.RailsViewHelperDiagnostics;
 import reflaxe.ruby.rails.RailsViewHelperInlining;
@@ -2345,6 +2346,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyCall(null, "super", [for (param in params) compileExpr(param)]);
 			case TCall(callee, params):
 				compileFunctionValueCall(callee, params);
+			case TField(_, access) if (RailsTestHelpers.variable(access) != null): RailsTestHelpers.variable(access);
 			case TField(_, FEnum(enumRef, field)):
 				RubyReferenceLowering.enumConstructor(enumRubyConstantPath(enumRef.get()), enumRef.get(), field);
 			case TField(_, _) if (reflaxe.ruby.rails.RailsModelRefValuePolicy.reject(expr)):
@@ -2437,6 +2439,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TArray(target, index): NativePlace(reflaxe.ruby.compiler.RubyArrayIndexLowering.write(target, index, compileExpr, hxrubyRaisingCall));
 			// Reads and writes of a structure or Dynamic field share this place: a Hash index or the hxruby field
 			// helpers (RubyStructureFieldAccess), never `target.name = v`.
+			case TField(_, access) if (RailsTestHelpers.variable(access) != null): NativePlace(RailsTestHelpers.variable(access));
 			case TField(target, access) if (access.match(FAnon(_)) || isReflectiveFieldAccess(target, access)):
 				RubyStructureFieldAccess.place(target, access, compileExpr(target), expr.t);
 			case TField(target, access):
@@ -2852,7 +2855,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		actionMailer: compileActionMailerCall,
 		railsTestAssertion: compileRailsTestAssertionCall,
 		railsTestRequest: compileRailsTestRequestCall,
-		railsTestRequestParams: compileRailsTestRequestParamsCall,
 		railsTestDeclarationOutsideTests: RailsTestAssertionLowering.declarationOutsideTests,
 		actionCableStatic: compileActionCableStaticCall,
 		turboStreams: compileTurboStreamsCall,
@@ -2874,47 +2876,18 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			printInlineExpr: printInlineExpr,
 			renderRubyProc: expr -> renderRubyBlock(expr, true),
 			renderRubyBlock: expr -> renderRubyBlock(expr),
-			railsStatusArg: railsStatusArg
+			railsStatusArg: railsStatusArg,
+			keywordArgs: renderKeywordArgs
 		});
 	}
 
 	static function compileRailsTestRequestCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (info.owner != "rails.test.Request") {
-			return null;
-		}
-		return switch info.name {
-			case "get" | "post" | "patch" | "delete" if (params.length == 1 || params.length == 2):
-				var args = [printInlineExpr(unwrapRubyCarrier(params[0]))];
-				if (params.length == 2) {
-					args = args.concat(renderKeywordArgs(params[1]));
-				}
-				RubyRawExpr(info.name + "(" + args.join(", ") + ")");
-			case "responseBody" if (params.length == 0):
-				RubyRawExpr("response.body");
-			case "responseMediaType" if (params.length == 0):
-				RubyRawExpr("response.media_type");
-			case _:
-				null;
-		}
-	}
-
-	static function compileRailsTestRequestParamsCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (info.owner != "rails.test.RequestParams") {
-			return null;
-		}
-		return switch info.name {
-			case "modelRoot" if (params.length == 2):
-				var root = typedStringLiteral(params[0]);
-				var attrs = activeRecordCriteriaArg(params[1]);
-				if (root == null || attrs == null) {
-					Context.error("RequestParams.model must lower to a literal root and object-literal attrs.", params[0].pos);
-					RubyNil;
-				} else {
-					RubyRawExpr("{" + quoteRubyStringForCode(root) + " => {" + attrs + "}}");
-				}
-			case _:
-				null;
-		}
+		return RailsTestRequestLowering.compile(info.owner, info.name, params, {
+			printInlineExpr: printInlineExpr,
+			printPath: expr -> printInlineExpr(unwrapRubyCarrier(expr)),
+			keywordArgs: renderKeywordArgs,
+			attributes: activeRecordCriteriaArg
+		});
 	}
 
 	static function hxrubyCall(helper:RubyRuntimeHelper, args:Array<RubyExpr>):RubyExpr {
@@ -3915,7 +3888,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileActionControllerResponseCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
 		return switch (callee.expr) {
-			case TField(target, access) if (fieldAccessRawName(access) == "head" && params.length == 1):
+			case TField(target, access)
+				if (fieldAccessRawName(access) == "head" && params.length == 1 && RailsCallArgumentPlan.isStatusCall(access, params[0])):
 				// `Status.named(runtime)` is inline: only the written argument keeps the `Status` type.
 				var status = compileRailsStatusArg(unwrapRubyCarrier(params[0]), params[0]);
 				status == null ? null : RubyCall(compileExpr(target), "head", [status]);

@@ -25,7 +25,9 @@
 //      of `Billing::Invoice` and a Rails scaffold request, so the param key
 //      (`billing_invoice`) must be Rails' own. They GET the form from the
 //      `new` action, a Haxe method named `newAction` with `@:native("new")`,
-//      so the compiler must emit `def new` for it.
+//      so the compiler must emit `def new` for it. The Haxe-authored test also
+//      proves `fixture`, `put` with `as: "json"`, and `head`: each needs Rails
+//      to show that the emitted call does what its name says.
 //
 // `test:rails-integration` runs this script after the todoapp, with the same
 // Rails availability rule: REQUIRE_RAILS=1 makes it mandatory. The app reuses
@@ -198,6 +200,8 @@ end
   writeFile("test/test_helper.rb", `ENV["RAILS_ENV"] ||= "test"
 require_relative "../config/environment"
 require "rails/test_help"
+
+ActiveSupport::TestCase.fixtures :all
 `);
 }
 

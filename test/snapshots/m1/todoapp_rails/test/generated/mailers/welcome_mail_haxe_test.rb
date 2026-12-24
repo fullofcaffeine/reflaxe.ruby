@@ -3,6 +3,7 @@ require "test_helper"
 
 class WelcomeMailHaxeTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
+  include ActionMailer::TestHelper
   test "only a stored new user enqueues the welcome job" do
     assert_enqueued_jobs(1, only: SendWelcomeEmailJob) do
       user = self.create_user("Mail Reader", "mail-once@example.test", "member")
@@ -11,7 +12,7 @@ class WelcomeMailHaxeTest < ActiveSupport::TestCase
     end
   end
   test "the job delivers both parts of the welcome mail" do
-    assert_difference(-> { ActionMailer::Base.deliveries().length }, 1) { perform_enqueued_jobs { self.create_user("Mail Reader", "mail-parts@example.test", "maintainer") } }
+    assert_emails(1) { perform_enqueued_jobs { self.create_user("Mail Reader", "mail-parts@example.test", "maintainer") } }
     mail = ActionMailer::Base.deliveries().pop()
     assert_equal("Welcome to RailsHx Todo", mail.subject())
     assert_equal(["mail-parts@example.test"], mail.to())
@@ -24,7 +25,7 @@ class WelcomeMailHaxeTest < ActiveSupport::TestCase
   test "the job is discarded when the user is gone" do
     user = self.create_user("Mail Reader", "mail-gone@example.test", "member")
     user.destroy()
-    assert_no_difference(-> { ActionMailer::Base.deliveries().length }) { perform_enqueued_jobs { SendWelcomeEmailJob.perform_later(user) } }
+    assert_emails(0) { perform_enqueued_jobs { SendWelcomeEmailJob.perform_later(user) } }
   end
   private
   def create_user(name, email, role)
