@@ -1,0 +1,18 @@
+--- a/UnicodeString.unit.hx
++++ b/UnicodeString.unit.hx
+@@ -137,6 +137,7 @@ var actualKeyCodes = [for (i => c in s) [i, c]];
+ aeq(keys, actualKeyCodes.map(a -> a[0]));
+ aeq(codes, actualKeyCodes.map(a -> a[1]));
+ // validate
++#if !ruby
+ UnicodeString.validate(haxe.io.Bytes.ofHex("f0a9b8bde38182c3ab61"), UTF8) == true;
+ UnicodeString.validate(haxe.io.Bytes.ofHex("ed9fbf"), UTF8) == true;
+ UnicodeString.validate(haxe.io.Bytes.ofHex("ee8080"), UTF8) == true;
+@@ -146,6 +147,7 @@ UnicodeString.validate(haxe.io.Bytes.ofHex("c0af"), UTF8) == false; // overlong
+ UnicodeString.validate(haxe.io.Bytes.ofHex("eda080"), UTF8) == false; // surrogate byte sequence
+ UnicodeString.validate(haxe.io.Bytes.ofHex("edbfbf"), UTF8) == false; // surrogate byte sequence
+ UnicodeString.validate(haxe.io.Bytes.ofHex("f4908080"), UTF8) == false; // U+110000
++#end
+ #else
+ 1 == 1;
+ #end

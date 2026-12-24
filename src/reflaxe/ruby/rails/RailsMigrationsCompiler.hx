@@ -460,7 +460,7 @@ class RailsMigrationsCompiler {
 			return null;
 		}
 		var timestamp:Null<String> = null;
-		var className:Null<String> = null;
+		var className:Null<String> = classType.name;
 		var version = "7.1";
 		var disableDdlTransaction = false;
 		var modelPaths:Array<RailsMigrationModelName> = [];

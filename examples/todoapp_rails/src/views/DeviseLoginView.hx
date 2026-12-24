@@ -8,25 +8,7 @@ import rails.action_view.HtmlNode;
 import routes.Routes;
 import shared.TodoHooks;
 
-// Devise session page authored as typed Rails HHX.
-//
-// Demonstrates: Devise still owns the sessions controller and Warden runtime,
-// while RailsHx owns the generated login template. The form posts to Devise's
-// real `user_session_path`; the guest CTA posts to the Haxe-owned guest action
-// that calls typed `UserAuth.signIn`.
-// Type safety: `AuthLinks.sessionPath(UserAuth.scope)` validates the generated
-// Devise scope before emitting Rails' ordinary `user_session_path`;
-// `Routes.guestSignInPath` is generated from Rails route output;
-// `DeviseFormFields.email/password` lower to Rails' expected Devise form keys;
-// `FlashMessages` reads Devise's normal Rails flash without authoring raw ERB;
-// `TodoHooks.sessionAttr` lets the Haxe client bind the same Turbo form
-// feedback as the board logout.
-// IntelliSense: editors should complete route helpers, HHX form tags such as
-// `email_field`, and shared hook constants.
-// Ruby/Rails output: `app/views/devise/sessions/new.html.erb`, consumed by
-// Devise's ordinary SessionsController.
 @:railsTemplate("devise/sessions/new")
-@:railsTemplateAst("render")
 class DeviseLoginView {
 	public static function render():HtmlNode {
 		return <main class="login-shell">

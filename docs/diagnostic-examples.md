@@ -210,13 +210,13 @@ The mistake, in `controllers/TodosController.hx`:
 The message:
 
 ```text
-[RHX2009] ViewMacro.renderTemplate locals do not match the Template<TLocals> contract. Missing: todoCount. Pass exactly the locals that the locals type of the view class declares.
+[RHX2009] renderView locals do not match the Template<TLocals> contract. Missing: chatMessages. Pass exactly the locals that the locals type of the view class declares.
 ```
 
 Correct:
 
 ```haxe
-todoCount: todos.length,
+chatMessages: ChatMessage.latest().toArray(),
 ```
 
 ### RHX2010: controller-method-missing
@@ -229,7 +229,7 @@ The mistake, in `controllers/TodosController.hx`:
 
 ```haxe
 beforeAction(UserAuth.authenticate);
-beforeAction(loadTodoo, {});
+beforeAction(loadTodoo);
 ```
 
 The message:
@@ -1171,7 +1171,7 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `controllers/UsersController.hx`:
 
 ```haxe
-for (user in User.where({todos: {isCompleted: false}}).toArray()) {
+var users = User.where({todos: {isCompleted: false}}).toArray();
 ```
 
 The message:
@@ -1183,7 +1183,7 @@ The message:
 Correct:
 
 ```haxe
-for (user in User.order(User.f.name.asc()).toArray()) {
+var users = User.order(User.f.name.asc()).toArray();
 ```
 
 ### RHX2060: migration-unique-without-index
@@ -1256,6 +1256,30 @@ Correct:
 
 ```haxe
 AddForeignKey("todos", "users", {column: "user_id"})
+```
+
+### RHX2063: route-param-unknown
+
+An action reads a segment that its route does not have.
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `controllers/TodosController.hx`:
+
+```haxe
+var todo = UserAuth.currentRequired(this).todos.find(params().route("idd"));
+```
+
+The message:
+
+```text
+[RHX2063] TodosController.complete: the route /todos/:id/complete has no segment "idd". Did you mean "id"? For a query parameter, use params().get("idd").
+```
+
+Correct:
+
+```haxe
+var todo = UserAuth.currentRequired(this).todos.find(params().route("id"));
 ```
 
 ### RHX3001: route-helper-missing
@@ -1339,7 +1363,7 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `views/TodoIndexView.hx`:
 
 ```haxe
-<partial template=${Template.of(TodoListView)} locals=${{items: locals.todos}} />
+<partial template=${Template.of(TodoListView)} locals=${{items: todos}} />
 ```
 
 The message:
@@ -1352,7 +1376,7 @@ Object requires field todos
 Correct:
 
 ```haxe
-<partial template=${Template.of(TodoListView)} locals=${{todos: locals.todos}} />
+<partial template=${Template.of(TodoListView)} locals=${{todos: todos}} />
 ```
 
 A component does not get a required local.
@@ -1430,14 +1454,14 @@ var titles = user.todos.where({isCompleted: true}).order(Todo.f.title.asc()).plu
 
 ### RHX3007: model-column-unknown
 
-The permit list has a field that the model does not have.
+A field ref names a field that the model does not have.
 
 Source: `examples/todoapp_rails/src`
 
 The mistake, in `controllers/TodosController.hx`:
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.titel, Todo.f.notes]);
+var titles = user.todos.where({isCompleted: true}).order(Todo.f.titel.asc()).pluck(Todo.f.title);
 ```
 
 The message:
@@ -1449,7 +1473,7 @@ The message:
 Correct:
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.priority, Todo.f.notes]);
+var titles = user.todos.where({isCompleted: true}).order(Todo.f.title.asc()).pluck(Todo.f.title);
 ```
 
 A view reads a column through an association, with a typo.
@@ -1459,7 +1483,7 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `views/ChatMessageView.hx`:
 
 ```haxe
-<strong>${locals.message.user.nmae}</strong>
+<strong>${message.user.nmae}</strong>
 ```
 
 The message:
@@ -1471,31 +1495,31 @@ models.User has no field nmae
 Correct:
 
 ```haxe
-<strong>${locals.message.user.name}</strong>
+<strong>${message.user.name}</strong>
 ```
 
 ### RHX3008: template-local-undeclared
 
 A view reads a local that its locals type does not declare.
 
-Source: `examples/todoapp_rails/src`
+Source: `test/docs_diagnostics/app`
 
 The mistake, in `views/TodoFormView.hx`:
 
 ```haxe
-<p class="form-owner-note">New tasks will be assigned to ${locals.currentUserNam}.</p>
+<p>${locals.hnt}</p>
 ```
 
 The message:
 
 ```text
-views.TodoFormLocals has no field currentUserNam (Suggestion: currentUserName)
+views.TodoFormLocals has no field hnt (Suggestion: hint)
 ```
 
 Correct:
 
 ```haxe
-<p class="form-owner-note">New tasks will be assigned to ${locals.currentUserName}.</p>
+<p>${locals.hint}</p>
 ```
 
 ### RHX3009: markup-literal-unterminated
@@ -1577,7 +1601,7 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `controllers/TodosController.hx`:
 
 ```haxe
-var titles = user.todos.where({isCompleted: true}).order(User.f.name.asc()).pluck(Todo.f.title);
+var titles = user.todos.where({isCompleted: true}).order(models.User.f.name.asc()).pluck(Todo.f.title);
 ```
 
 The message:
@@ -1594,26 +1618,26 @@ Correct:
 var titles = user.todos.where({isCompleted: true}).order(Todo.f.title.asc()).pluck(Todo.f.title);
 ```
 
-### The permit list has a field of another model
+### The permit list has a name that the model does not have
 
 Source: `examples/todoapp_rails/src`
 
 The mistake, in `controllers/TodosController.hx`:
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, User.f.name]);
+var todo = user.todos.build(permit(Todo, [titel, priority, notes]));
 ```
 
 The message:
 
 ```text
-ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.
+permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 Correct:
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.priority, Todo.f.notes]);
+var todo = user.todos.build(permit(Todo, [title, priority, notes]));
 ```
 
 ### A form for one model has a field of another model
@@ -1681,19 +1705,42 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `mailers/UserMailer.hx`:
 
 ```haxe
-var locals:WelcomeEmailLocals = {name: user.name};
+var locals = {name: user.name};
 ```
 
 The message:
 
 ```text
-Object requires field roleLabel
+[RHX2009] MailerMacro.mailMultipart html locals do not match the Template<TLocals> contract. Missing: roleLabel. Pass exactly the locals that the locals type of the view class declares.
 ```
 
 Correct:
 
 ```haxe
-var locals:WelcomeEmailLocals = {name: user.name, roleLabel: user.roleLabel()};
+var locals = {name: user.name, roleLabel: user.roleLabel()};
+```
+
+### A view reads a local that its `render` function does not declare
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `views/TodoFormView.hx`:
+
+```haxe
+<p class="form-owner-note">New tasks will be assigned to ${currentUserNam}.</p>
+```
+
+The message:
+
+```text
+Unknown identifier : currentUserNam
+... For function argument 'value'
+```
+
+Correct:
+
+```haxe
+<p class="form-owner-note">New tasks will be assigned to ${currentUserName}.</p>
 ```
 
 ### A closing tag does not match
@@ -1703,7 +1750,7 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `views/TodoFormView.hx`:
 
 ```haxe
-<p class="form-owner-note">New tasks will be assigned to ${locals.currentUserName}.</div>
+<p class="form-owner-note">New tasks will be assigned to ${currentUserName}.</div>
 ```
 
 The message:
@@ -1715,7 +1762,7 @@ Mismatched closing tag: expected </p> but found </div>
 Correct:
 
 ```haxe
-<p class="form-owner-note">New tasks will be assigned to ${locals.currentUserName}.</p>
+<p class="form-owner-note">New tasks will be assigned to ${currentUserName}.</p>
 ```
 
 ### A status name has a typo
@@ -1725,19 +1772,19 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `controllers/TodosController.hx`:
 
 ```haxe
-render({plain: "Todo not found", status: Status.notFund});
+renderBoard(todo, Status.unprocesableEntity);
 ```
 
 The message:
 
 ```text
-Abstract<rails.action_controller.Status> has no field notFund (Suggestion: notFound)
+Abstract<rails.action_controller.Status> has no field unprocesableEntity (Suggestion: unprocessableEntity)
 ```
 
 Correct:
 
 ```haxe
-render({plain: "Todo not found", status: Status.notFound});
+renderBoard(todo, Status.unprocessableEntity);
 ```
 
 ### A migration adds an index on a column that the table does not have
@@ -1947,7 +1994,7 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `migrations/UpdateUsers.hx`:
 
 ```haxe
-AddColumn("userz", "email", StringColumn({nullable: true})),
+AddIndex("userz", "email", {unique: true}),
 ```
 
 The message:
@@ -1959,7 +2006,7 @@ The message:
 Correct:
 
 ```haxe
-AddColumn("users", "email", StringColumn({nullable: true})),
+AddIndex("users", "email", {unique: true}),
 ```
 
 ### A comparison names an enum value that does not exist
@@ -2035,10 +2082,10 @@ return ChatMessage.includes(ChatMessage.a.user).order(ChatMessage.f.id.desc()).l
 
 Source: `examples/todoapp_rails/src`
 
-The mistake, in `controllers/TodosController.hx`:
+The mistake, in `views/ChatPanelView.hx`:
 
 ```haxe
-render({plain: TodoHooks.classSelector(TodoHooks.todoListId), status: Status.notFound});
+<ul id=${TodoHooks.chatListId} class=${TodoHooks.classSelector(TodoHooks.chatListId)}>
 ```
 
 The message:
@@ -2051,7 +2098,7 @@ shared.DomId should be shared.CssClass
 Correct:
 
 ```haxe
-render({plain: "Todo not found", status: Status.notFound});
+<ul id=${TodoHooks.chatListId} class=${TodoHooks.chatListClass}>
 ```
 
 ### A view uses a CSS hook that does not exist
@@ -2061,7 +2108,7 @@ Source: `examples/todoapp_rails/src`
 The mistake, in `views/TodoFormView.hx`:
 
 ```haxe
-return <form_with model=${locals.todo} url=${Routes.todosPath()} local id=${TodoHooks.todoFormId} class=${TodoHooks.nopeClass}>
+return <form_with model=${todo} url=${Routes.todosPath()} local id=${TodoHooks.todoFormId} class=${TodoHooks.nopeClass}>
 ```
 
 The message:
@@ -2073,7 +2120,7 @@ Class<shared.TodoHooks> has no field nopeClass (Suggestion: formClass)
 Correct:
 
 ```haxe
-return <form_with model=${locals.todo} url=${Routes.todosPath()} local id=${TodoHooks.todoFormId} class=${TodoHooks.formClass}>
+return <form_with model=${todo} url=${Routes.todosPath()} local id=${TodoHooks.todoFormId} class=${TodoHooks.formClass}>
 ```
 
 ### A function name has a typo

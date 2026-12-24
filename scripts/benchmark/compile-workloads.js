@@ -8,6 +8,7 @@
 // their command lines here, so their numbers describe the same work.
 
 const { join, resolve } = require("node:path");
+const { todoappSourcesArgs } = require("../rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 
@@ -15,17 +16,17 @@ const rubyCompileWorkloads = Object.freeze({
   hello_world_compile: Object.freeze({
     source: join(root, "examples", "hello_world"),
     rails: false,
-    extra: Object.freeze([]),
+    extra: Object.freeze(["-main", "Main"]),
   }),
   rubyhx_cli_compile: Object.freeze({
     source: join(root, "examples", "rubyhx_cli"),
     rails: false,
-    extra: Object.freeze(["--dce", "full"]),
+    extra: Object.freeze(["--dce", "full", "-main", "Main"]),
   }),
   railshx_server_compile: Object.freeze({
     source: join(root, "examples", "todoapp_rails", "src"),
     rails: true,
-    extra: Object.freeze([]),
+    extra: Object.freeze(todoappSourcesArgs(join(root, "examples", "todoapp_rails", "src"))),
   }),
 });
 
@@ -43,7 +44,6 @@ function rubyCompilerArgs(destination, workload, reflaxe, defines = []) {
     "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro", "reflaxe.ruby.CompilerInit.Start()",
     ...workload.extra,
-    "-main", "Main",
   ];
 }
 

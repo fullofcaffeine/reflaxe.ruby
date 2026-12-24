@@ -151,8 +151,9 @@ const sources = [
     has: [
       "RailsHx Todo App",
       "Compile-time model metadata",
-      "ParamsMacro.requirePermit",
-      "ViewMacro.renderTemplate",
+      "permit(Todo, [title, priority, notes])",
+      "renderView(TodoIndexView",
+      "shared/TodoRules.hx",
       "Haxe-authored Rails migration",
       "<text_area>",
       "Haxe-authored JavaScript",
@@ -244,7 +245,6 @@ const sources = [
     file: "src/views/ApplicationLayoutView.hx",
     has: [
       '@:railsTemplate("layouts/application")',
-      '@:railsTemplateAst("render")',
       "<doctype_html />",
       "<csrf_meta_tags />",
       '<yield_content name="head" />',
@@ -262,12 +262,11 @@ const sources = [
   {
     file: "src/views/TodoIndexView.hx",
     has: [
-      '@:railsTemplateAst("render")',
       "return <>",
       '<content_for name=${TodoHooks.headSlot}>',
       '<meta name=${TodoHooks.templateMetaName} content=${TodoHooks.templateMetaContent} />',
       '<main class=${TodoHooks.shellClass}>',
-      '<partial template=${Template.of(TodoComposerView)}',
+      '<partial template=${Template.of(TodoFormView)}',
       '<partial template=${Template.of(TodoListView)}',
       '<partial template=${Template.of(ChatPanelView)}',
       '<partial template=${Template.of(TodoDashboardView)}',

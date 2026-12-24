@@ -7,14 +7,6 @@ import rails.test.Dsl.*;
 import rails.test.MailDeliveries;
 import test_haxe.models.TodoappModelTest;
 
-// Haxe-authored test of the welcome mail: model callback, job, and mailer.
-//
-// Demonstrates: Rails' own Active Job test helpers with typed arguments, and
-// typed readers for the delivered mail.
-// Type safety: `assertEnqueuedJobs` takes the job class, not its name, and
-// `mail.htmlPart()` has a type, so a misspelled reader does not compile.
-// Ruby/Rails output: `test/generated/mailers/welcome_mail_haxe_test.rb` with
-// `assert_enqueued_jobs` and `perform_enqueued_jobs` blocks.
 @:railsTest("mailers/welcome_mail_haxe_test")
 class WelcomeMailHaxeTest extends TodoappModelTest {
 	@:railsTests

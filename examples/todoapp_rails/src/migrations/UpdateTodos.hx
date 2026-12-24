@@ -3,48 +3,14 @@ package migrations;
 import rails.migration.Migration;
 import rails.migration.MigrationOperation;
 
-// Typed follow-up migration for `todos`.
-//
-// Demonstrates: explicit reversible operations, a column change, a named
-// deferrable foreign key, an idempotent column addition, a named check
-// constraint, named indexes, a composite index, and a reversible index rename,
-// all authored as Haxe enum values.
-// Type safety: `MigrationOperation` constructors constrain operation shapes and
-// option objects; `knownModels` lets the compiler validate table and column
-// references against `models.Todo` and `models.User`; operations Rails cannot
-// reverse by itself require an explicit `Reversible(up, down)` shape.
-// IntelliSense: editors should complete operations such as `ChangeColumn`,
-// `AddForeignKey`, `IntegerColumn`, and enum options such as `Deferred`.
-// Ruby/Rails output: standard ActiveRecord migration statements.
-//
 // The foreign key has no `onDelete: Cascade` on purpose. SQLite changes a
-// column by rebuilding the table: Rails copies the rows, drops the old table,
-// and renames the copy, inside the migration transaction. Dropping `users`
-// that way fires `ON DELETE CASCADE` and deletes every todo. `UpdateUsers`
-// rebuilds `users` (`change_column_null`), and so does any later
-// `remove_column` on it, including the rollback of an `AddColumn`. With
-// `onDelete: Cascade` here, the compiler prints warning RHX2014 at each of
-// those operations. `User` already declares `dependent: "destroy"`, so the
-// app removes a user's todos without a database cascade.
+// column with a new copy of the table and drops the old one. For `users`, that
+// would delete each todo. Haxe reports such a pair with warning RHX2014.
 //
-// `priority` is added as `NOT NULL DEFAULT 0`. The database fills existing rows
-// with the default, so this migration needs no data backfill and no raw SQL.
-// `models.Todo.priority` is the matching typed column.
-//
-// Known mistake, kept as history: `CreateTodos` already adds a foreign key on
-// `todos.user_id`, so the `AddForeignKey` below adds a second one.
-// `ifNotExists: true` compares the name and does not find the first key.
-// `DeduplicateTodosUserForeignKey` is the new migration that repairs it.
-//
-// Before that repair, this migration was edited in place because the todoapp
-// database is disposable and the file is a teaching artifact. In a real app,
-// never edit a migration that has already run anywhere: add a new migration
-// instead.
+// `CreateTodos` already made a foreign key on `todos.user_id`, so this one is
+// the second. `DeduplicateTodosUserForeignKey` repairs that.
 @:railsMigration({
 	timestamp: "20260101000001",
-	className: "UpdateTodos",
-	version: "7.1",
-	models: [],
 	knownModels: ["models.Todo", "models.User"]
 })
 class UpdateTodos extends Migration {

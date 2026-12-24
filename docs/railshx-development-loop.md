@@ -147,7 +147,7 @@ output and has no measurable cost (see
 A target rebuilds after an edit burst when:
 
 - an added file is under its inputs (a new module can be found by
-  `--macro include(...)`, or can hide another one);
+  `--macro include(...)` or `AppSources.include`, or can hide another one);
 - a changed or removed file is not a `.hx` module (a macro can read an
   `.hxml`, `.json` or template file without Haxe recording it);
 - a changed or removed `.hx` file is one that its last compiles read;

@@ -45,12 +45,16 @@ typedef RailsRoutesArtifactPlan = {
 	The root calls `reset` and `prepare` and keeps the owned-file write.
 **/
 class RailsRoutesCompiler {
+	/** The check of `params().route(...)` calls against the routes that `prepare` reads. **/
+	public var params(default, null):RailsRouteParams = new RailsRouteParams();
+
 	var emittedRailsRoutePaths:Map<String, String> = [];
 
 	public function new() {}
 
-	/** Clears the duplicate-file registry before Reflaxe starts a new run. **/
+	/** Clears the state of the last run before Reflaxe starts a new one. **/
 	public function reset():Void {
+		params = new RailsRouteParams();
 		emittedRailsRoutePaths = [];
 	}
 
@@ -80,6 +84,7 @@ class RailsRoutesCompiler {
 		}
 		var decls = railsRouteDecls(routes);
 		RailsRoutesExtractor.validateAliases(decls);
+		params.routes(decls);
 		var body = RailsRoutesEmitter.renderBody(decls);
 		if (body.length == 0) {
 			Context.error(RailsDiagnosticText.routesBlockEmpty(), routes.field.pos);

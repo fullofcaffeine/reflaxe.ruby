@@ -13,7 +13,7 @@ module HXRuby
         output: ".",
         name: "RailsHxApp",
         source: "src_haxe",
-        main: "Main",
+        main: nil,
         rails_output_root: "app/haxe_gen",
         routes: "auto",
         force: false,
@@ -51,7 +51,7 @@ module HXRuby
           parser.on("--output PATH") { |value| options[:output] = value }
           parser.on("--name NAME") { |value| options[:name] = value }
           parser.on("--source PATH") { |value| options[:source] = value }
-          parser.on("--main CLASS") { |value| options[:main] = value }
+          parser.on("--main CLASS", "Also write a main class. The build does not need one.") { |value| options[:main] = value }
           parser.on("--rails-output-root PATH") { |value| options[:rails_output_root] = value }
           parser.on("--routes MODE", "Route mode: auto, haxe, snippet, rails, or none") { |value| options[:routes] = value }
           parser.on("--force", FORCE_HELP) { options[:force] = true }
@@ -151,7 +151,7 @@ module HXRuby
         scaffold.call("haxe_libraries/railshx.client.hxml", render_railshx_client_hxml)
         scaffold.call("haxe_libraries/genes.hxml", render_genes_hxml)
         scaffold.call("haxe_libraries/helder.set.hxml", render_helder_set_hxml)
-        starter.call(File.join(@source_dir, "#{@main_class}.hx"), render_main)
+        starter.call(File.join(@source_dir, "#{@main_class}.hx"), render_main) if @main_class
         starter.call(File.join(@source_dir, "client", "Boot.hx"), render_client_boot)
         starter.call(File.join(@source_dir, "controllers", "HomeController.hx"), render_home_controller)
         starter.call(File.join(@source_dir, "views", "ApplicationLayoutView.hx"), render_application_layout_view) if @layout_owner == :haxe
@@ -443,10 +443,12 @@ module HXRuby
           "-cp #{@source_dir}",
           "--macro reflaxe.ruby.CompilerBootstrap.Start()",
           "--macro reflaxe.ruby.CompilerInit.Start()",
-          "# Compile the Haxe-authored Rails tests in test_haxe/ (bin/rails generate hxruby:test).",
-          "# Without this line a test that Main does not import is never compiled or run.",
+          "# Compile each class, as Rails loads each file in app/. The browser code in",
+          "# client/ has its own build, and the classes in tools/ run on their own.",
+          "--macro reflaxe.ruby.AppSources.include(\"#{@source_dir}\", [\"client\", \"tools\"])",
+          "# The Rails tests in test_haxe/ (bin/rails generate hxruby:test).",
           "--macro include(\"test_haxe\")",
-          "-main #{@main_class}",
+          @main_class ? "-main #{@main_class}" : nil,
           "",
         ].compact.join("\n")
       end
@@ -647,46 +649,16 @@ module HXRuby
         ].join("\n")
       end
 
+      # Only for an explicit `--main`: `AppSources.include` in build.hxml compiles the app.
       def render_main
-        haxe_layout = @layout_owner == :haxe
-        imports = [
-          "import controllers.HomeController;",
-          haxe_layout ? "import views.ApplicationLayoutView;" : nil,
-          "import views.HomeIndexView;",
-        ].compact
-        imports << "import routes.AppRoutes;" if @route_mode == "haxe"
-        route_lines = if @route_mode == "haxe"
-                        [
-                          "\t\tvar routes:Class<AppRoutes> = null;",
-                        ]
-                      else
-                        [
-                          "\t\t// Routes are #{@route_mode}-owned for this generated app.",
-                        ]
-                      end
         [
-          *imports,
-          "",
-          "// RailsHx compile sentinel.",
-          "//",
-          "// The generated app starts with a real typed Rails graph instead of an",
-          "// empty Haxe project: a controller and an HHX view, plus a layout and",
-          "// routes where Haxe owns them. Keeping these classes referenced here means",
-          "// renames fail during Haxe compilation before Rails can receive stale",
-          "// generated artifacts. Views and routes compile to ERB and",
-          "// config/routes.rb. They have no Ruby constant, so each reference is a",
-          "// typed `null` local, not a class value.",
+          "// The build compiles each class of the app without this class. Haxe calls",
+          "// `main` only when you run the output with `ruby run.rb`.",
           "class #{@main_class} {",
-          "\tstatic function main() {",
-          "\t\tvar controller:HomeController = null;",
-          haxe_layout ? "\t\tvar layout:Class<ApplicationLayoutView> = null;" : "\t\t// The layout is the Rails-owned app/views/layouts/application.html.erb.",
-          "\t\tvar home:Class<HomeIndexView> = null;",
-          *route_lines,
-          haxe_layout ? "\t\tSys.println(controller == null && layout == null && home == null);" : "\t\tSys.println(controller == null && home == null);",
-          "\t}",
+          "\tstatic function main() {}",
           "}",
           "",
-        ].compact.join("\n")
+        ].join("\n")
       end
 
       def render_client_boot
@@ -697,12 +669,7 @@ module HXRuby
           "import reflaxe.js.Async;",
           "import reflaxe.js.Async.await;",
           "",
-          "// Generated RailsHx client entrypoint.",
-          "//",
-          "// Demonstrates: typed Haxe-authored browser code compiled through Genes",
-          "// into Rails importmap-friendly ES modules. `@:async` is read by Genes",
-          "// and `await(...)` lowers to native JavaScript `await`, so this remains",
-          "// ordinary browser/Turbo code rather than a RailsHx runtime.",
+          "// The browser code of the app. Rails serves it with the import map.",
           "class Boot {",
           "\tpublic static function main():Void {",
           "\t\tBrowser.console.log(#{Common.haxe_string("#{@app_name} RailsHx client boot")});",
@@ -720,54 +687,20 @@ module HXRuby
       end
 
       def render_home_controller
-        haxe_layout = @layout_owner == :haxe
+        layout = @layout_owner == :haxe ? ", {layout: ApplicationLayoutView}" : ""
         [
           "package controllers;",
           "",
-          "import rails.action_view.Template;",
-          "import rails.macros.ViewMacro;",
-          haxe_layout ? "import views.ApplicationLayoutView;" : nil,
+          "import rails.macros.ControllerDsl.*;",
+          layout.empty? ? nil : "import views.ApplicationLayoutView;",
           "import views.HomeIndexView;",
           "",
-          "typedef HomeIndexLocals = {",
-          "\tvar appName:String;",
-          "}",
-          "",
-          "// Generated RailsHx home controller.",
-          "//",
-          *(if haxe_layout
-              [
-                "// Demonstrates: typed ActionController authoring, typed template locals,",
-                "// and a typed layout reference. Rails receives normal controller Ruby.",
-              ]
-            else
-              [
-                "// Demonstrates: typed ActionController authoring and typed template",
-                "// locals. Rails receives normal controller Ruby, and the view renders",
-                "// inside the Rails-owned application layout.",
-              ]
-            end),
-          "// Type safety: renaming `HomeIndexView`, changing `HomeIndexLocals`, or",
-          "// removing the `index` action breaks Haxe compilation before routes/render",
-          "// calls can drift.",
+          "// Try it: write `appNam` for `appName`. Haxe stops with \"Missing: appName\".",
+          "// Rails raises when a user opens the page.",
           "@:railsController",
           "class HomeController extends rails.action_controller.Base {",
-          "\tstatic final lifecycle = [];",
-          "",
-          "\tpublic function index():Void {",
-          *(if haxe_layout
-              [
-                "\t\tViewMacro.renderTemplateWithLayout(this, Template.of(HomeIndexView), {",
-                "\t\t\tappName: #{Common.haxe_string(@app_name)}",
-                "\t\t}, Template.layout(ApplicationLayoutView));",
-              ]
-            else
-              [
-                "\t\tViewMacro.renderTemplate(this, Template.of(HomeIndexView), {",
-                "\t\t\tappName: #{Common.haxe_string(@app_name)}",
-                "\t\t});",
-              ]
-            end),
+          "\tpublic function index() {",
+          "\t\trenderView(HomeIndexView, {appName: #{Common.haxe_string(@app_name)}}#{layout});",
           "\t}",
           "}",
           "",
@@ -780,12 +713,7 @@ module HXRuby
           "",
           "import rails.action_view.HtmlNode;",
           "",
-          "// Generated RailsHx layout authored as typed HHX.",
-          "//",
-          "// Demonstrates: Rails layout helpers as Haxe inline markup instead of",
-          "// hand-written ERB. The compiler emits `app/views/layouts/application.html.erb`.",
           "@:railsTemplate(\"layouts/application\")",
-          "@:railsTemplateAst(\"render\")",
           "class ApplicationLayoutView {",
           "\tpublic static function render():HtmlNode {",
           "\t\treturn <>",
@@ -814,21 +742,16 @@ module HXRuby
         [
           "package views;",
           "",
-          "import controllers.HomeController.HomeIndexLocals;",
           "import rails.action_view.HtmlNode;",
           "",
-          "// Generated RailsHx home page authored as typed HHX.",
-          "//",
-          "// Demonstrates: inline Rails HHX with typed locals. `locals.appName` is",
-          "// checked by Haxe and emitted as normal ERB inside the generated template.",
+          "// The compiler writes this view to app/views/controllers/home/index.html.erb.",
           "@:railsTemplate(\"controllers/home/index\")",
-          "@:railsTemplateAst(\"render\")",
           "class HomeIndexView {",
-          "\tpublic static function render(locals:HomeIndexLocals):HtmlNode {",
+          "\tpublic static function render(appName:String):HtmlNode {",
           "\t\treturn <main class=\"railshx-home\">",
           "\t\t\t<section class=\"railshx-card\">",
           "\t\t\t\t<p class=\"railshx-eyebrow\">RailsHx starter</p>",
-          "\t\t\t\t<h1>${locals.appName} is running from typed Haxe.</h1>",
+          "\t\t\t\t<h1>${appName} is running from typed Haxe.</h1>",
           "\t\t\t\t<p>",
           "\t\t\t\t\tEdit <code>src_haxe/views/HomeIndexView.hx</code>, keep",
           "\t\t\t\t\t<code>bin/railshx-dev</code> running, and refresh Rails.",
@@ -848,10 +771,8 @@ module HXRuby
           "import controllers.HomeController;",
           "import rails.macros.RoutesDsl.*;",
           "",
-          "// Haxe-owned Rails routes.",
-          "//",
-          "// This emits ordinary `config/routes.rb`; route helper externs still come",
-          "// from Rails route output via `bundle exec rake hxruby:gen:routes`.",
+          "// The compiler writes config/routes.rb from this file. After a change, run",
+          "// `bundle exec rake hxruby:gen:routes` to update the helpers in Routes.hx.",
           "@:railsRoutes",
           "class AppRoutes {",
           "\tstatic final routes = {",
@@ -867,14 +788,6 @@ module HXRuby
           "package routes;",
           "",
           "// Run `bundle exec rake hxruby:gen:routes` after adding Rails routes.",
-          "//",
-          "// Demonstrates: the typed route-helper extern that will be regenerated from",
-          "// Rails route output.",
-          "// Type safety: generated helpers give Haxe compile-time arity checks instead",
-          "// of route strings.",
-          "// IntelliSense: editors should complete generated route helpers here after",
-          "// route sync.",
-          "// Ruby/Rails output: direct calls to Rails route helper methods.",
           '@:native("self")',
           "extern class Routes {",
           "\t// Generated route helpers will be written here.",
@@ -1059,7 +972,7 @@ module HXRuby
       end
 
       # Rails autoloads `app/lib`, so without this file Zeitwerk expects
-      # `app/lib/railshx/generated/main.rb` to define `Railshx::Generated::Main`.
+      # `app/lib/railshx/generated/greeter.rb` to define `Railshx::Generated::Greeter`.
       # A file in `config/initializers` can still change the main autoloader:
       # Rails sets it up after the initializers have run, and keeps the
       # directories that are already configured.
@@ -1067,7 +980,7 @@ module HXRuby
         [
           "# Zeitwerk wiring for the RailsHx support directories.",
           "#",
-          "# The compiler writes support classes such as `Main` to",
+          "# The compiler writes support classes, such as a service, to",
           "# `app/lib/railshx/generated`. They are top-level constants, so that",
           "# directory is its own autoload root. `app/lib/railshx/runtime` holds a",
           "# copy of the hxruby helpers and the compiled Haxe std types. Those files",

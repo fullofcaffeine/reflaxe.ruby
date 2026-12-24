@@ -1,0 +1,2 @@
+compile fails
+Main.hx:9: characters 33-37 : params().route(...) needs a String literal such as "id", so that the compiler can check it against the routes. Use params().get(name) for a computed name.

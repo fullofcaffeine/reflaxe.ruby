@@ -108,6 +108,34 @@ class ControllerDsl {
 		#end
 	}
 
+	/**
+		Renders a view class from a controller method:
+		`renderView(TodoIndexView, {todos: todos})`.
+
+		`locals` must have exactly the locals of the view; leave it out for a view
+		without locals. `options` has `status` and `layout`. Without `layout`,
+		Rails uses the layout of the controller, as in `render :index`. `layout`
+		is a view class (`{layout: AdminLayoutView}`), a `Layout`, or `false`.
+
+		`view` can also be a `Template`, such as `Template.existing("legacy/page")`.
+		`ViewMacro.renderTemplate` has the same checks for a controller other than `this`.
+	**/
+	public static macro function renderView(view:Expr, ?locals:Expr, ?options:Expr):Expr {
+		return ViewMacro.renderView(view, locals, options);
+	}
+
+	/**
+		The strong params of one model: `permit(Todo, [title, notes])` emits
+		`params.require("todo").permit([:title, :notes])`.
+
+		Each name must be a column or a `@:railsExternalAttribute` of the model. In
+		Rails a misspelled name compiles, and the value never reaches the record.
+		`ParamsMacro.requirePermit` has the form for nested params.
+	**/
+	public static macro function permit(model:Expr, attributes:Expr):Expr {
+		return ParamsMacro.permit(model, attributes);
+	}
+
 	#if macro
 	static function filter(kind:String, handler:Expr, options:Null<Expr>):Expr {
 		var method = authFilterReference(handler);

@@ -9,6 +9,17 @@ class TodoTest < ActiveSupport::TestCase
     assert_includes todo.errors[:title], "can't be blank"
   end
 
+  # The browser counts with the same function, so an emoji is one character on both sides.
+  test "validates the length of the title in characters" do
+    user = create_user!(name: "owner", email: "owner-title-length@example.test", role: "admin")
+
+    assert Todo.new(user: user, title: "x" * 120).valid?
+    assert Todo.new(user: user, title: "\u{1F680}" * 120).valid?
+    todo = Todo.new(user: user, title: "\u{1F680}" * 121)
+    assert_not todo.valid?
+    assert_equal ["is too long (maximum is 120 characters)"], todo.errors[:title]
+  end
+
   # `Todo.priority` is a Haxe `Priority` over an integer column. Typed Haxe code
   # cannot send an unknown name, so this test posts one from Ruby.
   test "priority is a Rails enum over the integer column" do

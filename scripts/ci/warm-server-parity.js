@@ -78,6 +78,7 @@ const { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSy
 const net = require("node:net");
 const { dirname, join, relative, resolve } = require("node:path");
 const { killProcessGroup, reflaxeCandidates, spawnBounded, spawnSyncBounded } = require("./lib/haxe-compile");
+const { todoappSourcesArgs } = require("../rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 const fixtureRoot = join(root, "test", "warm_server_parity");
@@ -224,7 +225,6 @@ const editorRequests = [
   // The same without a compile server.
   { ...hover("title=${locals.ti|tle}", "String", "locals.title"), server: false },
 ];
-const warmProbeReference = "var warmProbe:Class<views.WarmProbeView> = null;";
 // The client scenario adds a module to the todoapp client. `unused` is code that
 // dead code elimination removes until the client calls it.
 const clientProbe = (name) => `package client;
@@ -681,6 +681,7 @@ const scenarios = [
     fixture: join(root, "examples", "todoapp_rails", "src"),
     skip: ["e2e", "assets"],
     rails: true,
+    entry: todoappSourcesArgs,
     defines: ["reflaxe_ruby_rails"],
     steps: [
       { label: "first compile" },
@@ -709,7 +710,6 @@ const scenarios = [
             "}",
             "",
           ].join("\n"));
-          src.insertInto("Main.hx", "main", warmProbeReference);
         },
         expectFiles: ["app/views/todos/_warm_probe.html.erb"],
       },
@@ -717,7 +717,6 @@ const scenarios = [
         label: "delete the view",
         edit: (src) => {
           src.remove("views/WarmProbeView.hx");
-          src.replace("Main.hx", `\n\t\t${warmProbeReference}`, "");
         },
         expectNoFiles: ["app/views/todos/_warm_probe.html.erb"],
       },
@@ -1152,7 +1151,7 @@ function compileArgs(scenario, project, step, out, defines) {
           ["--macro", "reflaxe.ruby.CompilerBootstrap.Start()"],
           ["--macro", "reflaxe.ruby.CompilerInit.Start()"],
         ]),
-    ["-main", "Main"],
+    ...(scenario.entry ? [scenario.entry(join(project.dir, "src"))] : [["-main", "Main"]]),
   ];
 }
 

@@ -1,0 +1,1 @@
+--macro reflaxe.ruby.AppSources.include('examples/todoapp_rails/src/models')

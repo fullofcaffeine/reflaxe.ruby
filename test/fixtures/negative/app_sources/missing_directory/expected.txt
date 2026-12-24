@@ -1,0 +1,2 @@
+compile fails
+(unknown) : AppSources.include: there is no directory "src_hxe" in .

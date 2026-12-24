@@ -12,17 +12,8 @@ import rails.test.RequestParams;
 import rails.test.RequestTestCase;
 import routes.Routes;
 
-// Haxe-authored request tests for the admin user pages.
-//
-// Demonstrates: create, update, and destroy through typed routes and params,
-// and the failed-form contract: status 422, the validation message, and the
-// submitted value in the input.
-// Type safety: `RequestParams.model(User.railsParamKey, {...})` accepts only
-// the attributes of `User`, `password` included. In plain Rails a misspelled
-// test param is dropped, and the test can pass without testing it.
-// IntelliSense: editors should complete `Routes.*`, `Role.*`, and `Status.*`.
-// Ruby/Rails output: an ordinary `ActionDispatch::IntegrationTest` in
-// `test/generated/controllers/users_haxe_request_test.rb`.
+// The requests of the admin pages. A misspelled param does not compile here. In a
+// Rails test it is dropped, and the test can pass without testing it.
 @:railsTest("controllers/users_haxe_request_test")
 class UsersHaxeRequestTest extends RequestTestCase {
 	static function createUser(name:String, email:String, role:Role):User {

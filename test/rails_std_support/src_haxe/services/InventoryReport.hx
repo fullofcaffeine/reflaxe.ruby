@@ -62,6 +62,11 @@ class InventoryReport {
 		}
 	}
 
+	/** `length` is `String#length` in Ruby. The search in a `UnicodeString` needs the compiled std type. **/
+	public static function initialAndLength(name:UnicodeString):String {
+		return name.charAt(0) + name.length + name.indexOf(name.charAt(1));
+	}
+
 	public static function average(quantities:Array<Int>):Int {
 		var total = Lambda.fold(quantities, (quantity, sum) -> sum + quantity, 0);
 		return Math.floor(total / quantities.length);

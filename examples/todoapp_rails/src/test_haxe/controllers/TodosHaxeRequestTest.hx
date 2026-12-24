@@ -16,25 +16,10 @@ import rails.test.RequestParams;
 import rails.test.RequestTestCase;
 import routes.Routes;
 import shared.ChatRoomContract;
+import shared.TodoRules;
 
-// Haxe-authored Rails request test.
-//
-// Demonstrates: typed request helpers lower to ordinary ActionDispatch calls
-// (`get`, `post`, `assert_response`, `assert_redirected_to`) while the test
-// still reuses typed Devise scopes and generated route/model refs.
-// Type safety: `UserAuth.scope`, `Routes.todosPath`, `Todo.where`, and
-// `Todo.f.title` are compile-time checked; the generated Ruby stays vanilla
-// Rails/Minitest and includes Devise's native integration helpers.
 @:railsTest("controllers/todos_haxe_request_test")
 class TodosHaxeRequestTest extends RequestTestCase {
-	// A helper that the tests share is an ordinary static function. RailsHx
-	// emits each function that a test reaches as a private method below the
-	// tests, the place a hand-written Rails test keeps its helpers, so
-	// `createUser(...)` becomes `self.create_user(...)` in
-	// `test/generated/controllers/todos_haxe_request_test.rb`. A function that
-	// no test reaches is not emitted.
-	// Type safety: `role` is a `Role`, so a test cannot pass a role that the
-	// model does not declare.
 	static function createUser(name:String, email:String, role:Role):User {
 		return User.create({
 			name: name,
@@ -81,10 +66,6 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			IntegrationHelpers.signOut(UserAuth.scope);
 		});
 
-		// Demonstrates the classic Rails failed-create contract from typed Haxe:
-		// 422, the record's validation message in the re-rendered form, and the
-		// submitted value still in the bound input. The title is only spaces, so
-		// `Todo.normalizeTitle` trims it and `presence` rejects it.
 		test("invalid create re-renders the bound form with its errors", () -> {
 			var user = createUser("Haxe Request User", "request-invalid-creator@example.test", Member);
 
@@ -104,6 +85,24 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			includes(responseBody(), "can&#39;t be blank");
 			includes(responseBody(), "kept after the failed save");
 			includes(responseBody(), '<option selected="selected" value="high">High</option>');
+			IntegrationHelpers.signOut(UserAuth.scope);
+		});
+
+		// `titleProblem` is the function that the browser runs too. So this test
+		// fails when the page shows another text than the browser.
+		test("the server gives the title error of the shared rule", () -> {
+			var user = createUser("Haxe Request User", "request-title-rule@example.test", Member);
+			IntegrationHelpers.signIn(UserAuth.scope, user);
+
+			var tooLong = [for (_ in 0...TodoRules.titleMaximum + 1) "x"].join("");
+			var problem = TodoRules.titleProblem(tooLong);
+			equal("is too long (maximum is 120 characters)", problem);
+			assertNoDifference(() -> Todo.count(), () -> {
+				post(Routes.todosPath(), {params: RequestParams.model(Todo.railsParamKey, {title: tooLong})});
+			});
+
+			assertResponse(Status.unprocessableEntity);
+			includes(responseBody(), '<p class="field-error" aria-live="polite">$problem</p>');
 			IntegrationHelpers.signOut(UserAuth.scope);
 		});
 
@@ -128,10 +127,6 @@ class TodosHaxeRequestTest extends RequestTestCase {
 			IntegrationHelpers.signOut(UserAuth.scope);
 		});
 
-		// Demonstrates typed association traversal from a Haxe test:
-		// `message.user` is a `User` and `user.chatMessages` is a typed
-		// `ChatMessage` relation. The generated Ruby is `message.user.name` and
-		// `user.chat_messages.pluck(:body)`.
 		test("chat rows show the author through the typed association", () -> {
 			var user = createUser("Haxe Chat Author", "request-chat-author@example.test", Member);
 			var message = ChatMessage.create({body: "typed association row", userId: user.id});

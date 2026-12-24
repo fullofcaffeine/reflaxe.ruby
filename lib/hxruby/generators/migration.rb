@@ -222,7 +222,6 @@ module HXRuby
       def render_migration(plan)
         metadata = [
           "\ttimestamp: #{Common.haxe_string(@timestamp)}",
-          "\tclassName: #{Common.haxe_string(@name)}",
           "\tversion: #{Common.haxe_string(@migration_version)}",
         ]
         unless @known_models.empty?
@@ -325,7 +324,9 @@ module HXRuby
 
             content = File.read(path)
             raise Error, "Migration timestamp #{@timestamp} is already used by #{path}" if content.include?("timestamp: #{Common.haxe_string(@timestamp)}")
-            raise Error, "Migration className #{@name} is already used by #{path}" if content.include?("className: #{Common.haxe_string(@name)}")
+            if content.include?("className: #{Common.haxe_string(@name)}") || content.match?(/^class #{Regexp.escape(@name)} extends Migration\b/)
+              raise Error, "Migration class #{@name} is already used by #{path}"
+            end
           end
         end
 

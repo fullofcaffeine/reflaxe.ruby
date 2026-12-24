@@ -1,17 +1,9 @@
 package shared;
 
 /**
-	Typed behavior hooks shared by Rails HHX, Haxe-authored browser JS, and
-	Playwright.
-
-	Keep styling-only classes local to CSS/templates. Put names here when a value
-	is a cross-layer contract: a slot name, selector, data attribute, storage key,
-	or class/id used by browser behavior or tests.
-
-	HHX takes a constant as a value (`class=${TodoHooks.formClass}`) and as an
-	attribute name (`<button_to ${TodoHooks.sessionAttr} ...>`). So the views, the
-	client and Playwright read each data attribute from here, and a rename that
-	misses one of them does not compile.
+	The names that the views, the browser code and the browser tests share. A
+	rename that misses one of them does not compile. Names that only the CSS
+	uses stay in the views.
 **/
 class TodoHooks {
 	public static inline var headSlot:ContentSlot = "head";
@@ -34,9 +26,9 @@ class TodoHooks {
 	public static inline var openWorkId:DomId = "open-work";
 	public static inline var openWorkHref:Href = "#open-work";
 	public static inline var todoListId:DomId = "railshx-todo-list";
-	// Turbo Stream target of the "add task" form: a successful create replaces
-	// the form with a blank one, which also clears earlier error messages.
 	public static inline var todoFormId:DomId = "railshx-todo-form";
+	// Rails gives this id to the title input of the form.
+	public static inline var todoTitleId:DomId = "todo_title";
 	public static inline var userFrameId:DomId = "railshx-user-frame";
 	public static inline var chatPanelId:DomId = "railshx-chat-panel";
 	public static inline var chatListId:DomId = "railshx-chat-list";

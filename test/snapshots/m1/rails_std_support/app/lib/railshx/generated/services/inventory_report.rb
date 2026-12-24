@@ -9,7 +9,7 @@ module Services
       "services.InventoryReport"
     end
     def self.__hx_fields()
-      {instance: [], static: ["average", "countedYear", "describe", "firstLarge", "isCount", "rootOfNegative", "stockByName", "summarize", "totalFromJson"]}
+      {instance: [], static: ["average", "countedYear", "describe", "firstLarge", "initialAndLength", "isCount", "rootOfNegative", "stockByName", "summarize", "totalFromJson"]}
     end
     def self.summarize(quantities)
       list = Haxe::Ds::List.new()
@@ -57,6 +57,9 @@ module Services
       when 1
         "none"
       end
+    end
+    def self.initial_and_length(name)
+      return (((UnicodeString::UnicodeStringImpl.char_at(name, 0) || "null") + HXRuby.stringify(name.length())) + HXRuby.stringify(UnicodeString::UnicodeStringImpl.index_of(name, UnicodeString::UnicodeStringImpl.char_at(name, 1))))
     end
     def self.average(quantities)
       total = Lambda.fold(quantities, ->(quantity, sum) { (sum + quantity) }, 0)

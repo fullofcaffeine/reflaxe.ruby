@@ -159,29 +159,29 @@ references, so they cannot name a column that the model does not have.
 Plain Rails:
 
 ```ruby
-Todo.where(is_completed: false, user_id: current_user.id).includes(:user).order(title: :asc).limit(10).to_a
+Todo.where(is_completed: false).where(user_id: user_id).order(priority: :desc).order(title: :asc).limit(10)
 ```
 
 RailsHx
-([`TodosController.hx`](../examples/todoapp_rails/src/controllers/TodosController.hx)):
+([`models/Todo.hx`](../examples/todoapp_rails/src/models/Todo.hx)):
 
 ```haxe
-var todos = Todo.where({isCompleted: false, userId: currentUser.id})
-	.includes(Todo.a.user)
+return Todo.incomplete()
+	.where({userId: userId})
+	.order(Todo.f.priority.desc())
 	.order(Todo.f.title.asc())
-	.limit(10)
-	.toArray();
+	.limit(10);
 ```
 
 Emitted Ruby:
 
 ```ruby
-todos = Todo.where(is_completed: false, user_id: current_user.id).includes(:user).order(title: :asc).limit(10).to_a()
+Todo.incomplete().where(user_id: user_id).order(priority: :desc).order(title: :asc).limit(10)
 ```
 
 The emitted chain is the plain Rails chain. The Haxe source adds three checks:
 the keys of `where` must be `Todo` columns, each value must have the column
-type, and `order` and `includes` accept only references that belong to `Todo`.
+type, and `order` accepts only references that belong to `Todo`.
 The canonical API has no `where("raw sql")` overload; raw SQL is a named escape
 hatch under the [SQL string policy](railshx-sql-string-policy.md).
 
@@ -190,25 +190,26 @@ hatch under the [SQL string policy](railshx-sql-string-policy.md).
 Plain Rails:
 
 ```ruby
-attrs = params.require(:todo).permit(:title, :notes)
+todo = user.todos.build(params.require(:todo).permit(:title, :priority, :notes))
 ```
 
-RailsHx (same controller):
+RailsHx
+([`TodosController.hx`](../examples/todoapp_rails/src/controllers/TodosController.hx)):
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.notes]);
+var todo = user.todos.build(permit(Todo, [title, priority, notes]));
 ```
 
 Emitted Ruby:
 
 ```ruby
-attrs = self.params().require("todo").permit([:title, :notes])
+todo = user.todos.build(self.params().require("todo").permit([:title, :priority, :notes]))
 ```
 
 In plain Rails, a typo in the permit list does not fail. Rails filters out the
 key that is not permitted, and the value is missing later. In RailsHx the list
-is made of field references, so a typo or a field of another model stops the
-compile.
+can hold only the attributes of the named model, so a typo or a field of
+another model stops the compile.
 
 ### Form
 
@@ -217,9 +218,10 @@ RailsHx
 trimmed):
 
 ```haxe
-return <form_with url=${Routes.todosPath()} scope=${Todo.railsParamKey} local class=${TodoHooks.formClass}>
+return <form_with model=${todo} url=${Routes.todosPath()} local class=${TodoHooks.formClass}>
 	<field_label name=${Todo.f.title}>What should ship next?</field_label>
-	<search_field name=${Todo.f.title} placeholder="Write the HHX form DSL" required />
+	<text_field name=${Todo.f.title} placeholder="Write the HHX form DSL" required />
+	<field_errors name=${Todo.f.title} class="field-error" aria-live="polite" />
 	<submit type="submit">Add task</submit>
 </form_with>;
 ```
@@ -381,7 +383,8 @@ where the failing input comes from:
 haxe -D ruby_output=out/probe -D reflaxe_runtime -D reflaxe_ruby_rails \
   -cp src -cp examples/todoapp_rails/src -cp vendor/reflaxe/src \
   --macro "reflaxe.ruby.CompilerBootstrap.Start()" \
-  --macro "reflaxe.ruby.CompilerInit.Start()" -main Main
+  --macro "reflaxe.ruby.CompilerInit.Start()" \
+  --macro 'reflaxe.ruby.AppSources.include("examples/todoapp_rails/src", ["client", "e2e_haxe", "tools"])'
 ```
 
 | Mistake | Plain Rails | RailsHx compile error | Source |
@@ -389,18 +392,18 @@ haxe -D ruby_output=out/probe -D reflaxe_runtime -D reflaxe_ruby_rails \
 | Column typo in `where` | `ActiveRecord::StatementInvalid` when the query runs | `{ isCompletd : Bool } has extra field isCompletd`<!-- error: where-column-typo --> | Edit: `isCompleted` → `isCompletd` in `TodosController.index` |
 | Wrong value type in `where` | Rails casts the value; no error | `String should be Null<Bool>`<!-- error: where-value-type --> | Edit: `isCompleted: "yes"` |
 | `order` by a field of another model | `StatementInvalid` when the query runs | `models.User should be models.Todo`<!-- error: order-other-model --> … `want: rails.active_record.Order<models.Todo>` | Edit: `.order(User.f.name.asc())` on a `Todo` relation |
-| Permit a field of another model | The key is filtered out; no error | `ParamsMacro.requirePermit field refs must belong to the same model as the typed params root.`<!-- error: permit-other-model --> | Edit: `[Todo.f.title, User.f.name]`. Gate: `test:negative` |
-| Unknown field in a form tag | `form_with` posts a wrong param name; no error | `{ userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel`<!-- error: form-field-typo --> | Edit: `<search_field name=${Todo.f.titel}>` in `TodoFormView` |
-| Typo in a template local | `NameError` when the template renders | `views.TodoFormLocals has no field currentUserNam (Suggestion: currentUserName)`<!-- error: template-local-typo --> | Edit: `${locals.currentUserNam}` in `TodoFormView` |
+| Permit an attribute that the model does not have | The key is filtered out; no error | `permit: Todo has no attribute "titel". Did you mean "title"?`<!-- error: permit-attribute-typo --> | Edit: `permit(Todo, [titel, …])` in `TodosController`. Gate: `test:negative` |
+| Unknown field in a form tag | `form_with` posts a wrong param name; no error | `{ userId : …, title : …, notes : …, isCompleted : …, id : … } has no field titel`<!-- error: form-field-typo --> | Edit: `<text_field name=${Todo.f.titel}>` in `TodoFormView` |
+| Typo in a template local | `NameError` when the template renders | `Unknown identifier : currentUserNam`<!-- error: template-local-typo --> | Edit: `${currentUserNam}` in `TodoFormView` |
 | Wrong closing tag | ERB renders it; the browser repairs the HTML | `Mismatched closing tag: expected </p> but found </div>`<!-- error: closing-tag --> | Edit: `</p>` → `</div>` in `TodoFormView` |
-| Partial called without a required local | `NameError` when the partial renders | `Object requires field todos`<!-- error: partial-local-missing --> | Edit: `locals=${{items: locals.todos}}` in `TodoIndexView` |
-| Render without a required local | `NameError` when the template renders | `ViewMacro.renderTemplate locals do not match the Template<TLocals> contract.`<!-- error: render-local-missing --> | Edit: remove `todoCount` in `TodosController.index`. Gate: `test:negative` |
+| Partial called without a required local | `NameError` when the partial renders | `Object requires field todos`<!-- error: partial-local-missing --> | Edit: `locals=${{items: todos}}` in `TodoIndexView` |
+| Render without a required local | `NameError` when the template renders | `renderView locals do not match the Template<TLocals> contract.`<!-- error: render-local-missing --> | Edit: remove `chatMessages` in `TodosController`. Gate: `test:negative` |
 | Route to a missing action | `AbstractController::ActionNotFound` at request time | `to references missing controller action "completeAll".`<!-- error: route-action-missing --> | Edit in `AppRoutes`. Gate: `test:routes-dsl` |
 | `only:` names a missing action | The route exists; the request fails | `resources only references missing controller action "destroy".`<!-- error: resources-only-missing --> | Edit: `only: [index, destroy]` in `AppRoutes` |
 | Missing route helper | `NoMethodError` or `NameError` when the line runs | `Class<routes.Routes> has no field missingPath`<!-- error: route-helper-missing --> | Edit: `Routes.missingPath()`. Gate: `test:negative` |
 | Route helper without its `id` | `ActionController::UrlGenerationError` | `Not enough arguments, expected id:rails.routing.RouteParam`<!-- error: route-helper-id --> | Edit: `Routes.completeTodoPath()` |
-| `before_action` names a missing method | `NoMethodError` at request time | `before_action references missing controller method "loadTodoo".`<!-- error: before-action-missing --> | Edit: `beforeAction(loadTodoo, {})` |
-| Typo in a status name | An error when the action renders | `Abstract<rails.action_controller.Status> has no field notFund (Suggestion: notFound)`<!-- error: status-typo --> | Edit: `Status.notFund` |
+| `before_action` names a missing method | `NoMethodError` at request time | `before_action references missing controller method "loadTodoo".`<!-- error: before-action-missing --> | Edit: `beforeAction(loadTodoo)` |
+| Typo in a status name | An error when the action renders | `Abstract<rails.action_controller.Status> has no field unprocesableEntity (Suggestion: unprocessableEntity)`<!-- error: status-typo --> | Edit: `Status.unprocesableEntity` |
 | Index on a missing column | `db:migrate` fails | `@:railsMigration AddIndex column references unknown column "missing_title" on table "todos". Add/update known model metadata or list the table in externalTables if Rails owns it.`<!-- error: index-column-missing --> | Edit in `UpdateTodos`. Gate: `test:negative` |
 | Foreign key to a table created later | `db:migrate` fails on a database that enforces the key | `@:railsMigration foreign key target table "users" is created by migrations.BadCreateUsersLater at 20260101000008, after migrations.BadCreateTodosFirst at 20260101000007. Move the foreign key to a later migration or adjust timestamps.`<!-- error: foreign-key-order --> | Fixture: `test/fixtures/negative/rails_migrations/foreign_key_before_table`. Gate: `test:negative` |
 | Wrong job argument type | No check; the job fails or misbehaves in the worker | `String should be Int`<!-- error: job-argument-type --> … `For function argument 'userId'` | Gate: `test:active-job` (same shape) |
@@ -559,8 +562,8 @@ shared.DomId should be shared.CssClass
 Class<shared.TodoHooks> has no field nopeClass (Suggestion: formClass)
 ```
 
-Both come from one-line edits of todoapp source: `TodoHooks.classSelector(TodoHooks.todoListId)`
-in a controller, and `class=${TodoHooks.nopeClass}` in `TodoFormView`.
+Both come from one-line edits of todoapp source: `TodoHooks.classSelector(TodoHooks.chatListId)`
+in `ChatPanelView`, and `class=${TodoHooks.nopeClass}` in `TodoFormView`.
 
 Limits to keep next to this claim:
 
@@ -568,9 +571,10 @@ Limits to keep next to this claim:
   compiles, and an HHX `class=` attribute accepts any string-like hook. The
   honest claim is "renames and kind mix-ups in typed positions fail at compile
   time", not "selectors cannot drift".
-- The todoapp shares names and contracts. It does not share validation or
-  serialization between server and browser; `examples/shared_domain` owns
-  that proof.
+- The todoapp shares names, contracts, and the rule for a todo title
+  (`shared/TodoRules.hx`). A Rails test and a browser test prove that both
+  sides give the same message. The todoapp does not share serialization
+  between server and browser; `examples/shared_domain` owns that proof.
 - The typed ActionCable client is compile-checked. No browser test runs it.
   The todoapp uses `<turbo_stream_from>`, which the browser lane does run.
 - The Haxe-authored Playwright lane is small: one Haxe test beside fourteen

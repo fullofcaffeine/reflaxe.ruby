@@ -9,14 +9,6 @@ import reflaxe.js.Async.await;
 import shared.ChatRoomHooks;
 import shared.TodoHooks;
 
-// Haxe-authored Playwright browser spec.
-//
-// Demonstrates: browser tests can reuse typed RailsHx constants such as
-// `TodoHooks` while lowering to an ordinary Playwright-compatible JavaScript
-// spec. Vanilla TypeScript Playwright specs remain first-class; this layer is
-// useful when tests benefit from Haxe completion/types or shared app contracts.
-// JS output: a Genes module tree under tmp/e2e/generated/haxe_todoapp plus a
-// tiny Playwright-discoverable tmp/e2e/generated/haxe_todoapp.spec.js wrapper.
 class TodoappBrowserSpec {
 	static function main():Void {
 		PW.testPage("haxe-authored browser spec reuses typed RailsHx hooks", Async.async(function(page:Page):Promise<Void> {

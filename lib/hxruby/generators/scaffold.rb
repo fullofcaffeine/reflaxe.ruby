@@ -11,7 +11,6 @@ module HXRuby
   module Generators
     class Scaffold
       BUILD_PATH = "build.hxml"
-      DEFAULT_MAIN_PATH = "src_haxe/Main.hx"
       APP_ROUTES_PATH = "src_haxe/routes/AppRoutes.hx"
       ROUTES_EXTERN_PATH = "src_haxe/routes/Routes.hx"
       HAXE_SOURCE_DIR = "src_haxe"
@@ -81,8 +80,7 @@ module HXRuby
       end
 
       # The model, migration, test, controller and view sources are new files
-      # of this scaffold. `build.hxml`, the main class, `AppRoutes.hx` and
-      # `Routes.hx` are shared by the whole app: `hxruby:install` or the user
+      # of this scaffold. `build.hxml`, `AppRoutes.hx` and `Routes.hx` are shared by the whole app: `hxruby:install` or the user
       # wrote them, and they hold more than this scaffold knows (the compiler
       # library and macros, the starter references, the other routes). The
       # scaffold writes a shared file only when it is absent and never
@@ -226,47 +224,36 @@ module HXRuby
         @wrote_app_routes = true
       end
 
-      # Writes `build.hxml` and `src_haxe/Main.hx` for a scaffold in an empty
-      # directory. In an app that has a build, both stay as they are: the
-      # build of `hxruby:install` has the compiler library, the output
-      # directory and the compiler macros, and its main class refers to the
-      # other classes of the app.
+      # Writes `build.hxml` for a scaffold in an empty directory. An app that has
+      # a build keeps it: it has the compiler library, the output directory and
+      # the compiler macros.
       def write_entrypoint
         build_path = File.join(@output_dir, BUILD_PATH)
-        default_main_path = File.join(@output_dir, DEFAULT_MAIN_PATH)
-        had_build = shared_file?(build_path)
-        had_main = shared_file?(default_main_path)
-        unless had_build || had_main
-          write(DEFAULT_MAIN_PATH, render_main)
-          write(BUILD_PATH, render_build)
-          return
-        end
+        return write(BUILD_PATH, render_build) unless shared_file?(build_path)
 
-        # A main class without a build: the build is new and names that class.
-        write(BUILD_PATH, render_build) unless had_build
-        explain_kept_entrypoint(build_path, had_build ? main_source_path(build_path) : default_main_path, kept_build: had_build)
+        explain_kept_entrypoint(build_path, main_source_path(build_path))
       end
 
-      # No source of the app refers to the new classes, so Haxe compiles one
-      # only when the build includes its package or the main class imports
-      # it. Nothing fails without that: the compile passes and writes no Rails
-      # file for the class. Print the imports that are missing.
-      def explain_kept_entrypoint(build_path, main_path, kept_build:)
+      # The build of an app from an older version can have a main class instead of
+      # `AppSources.include`. Then Haxe compiles a new class only when the main
+      # class imports it. Nothing fails without that: the compile passes and
+      # writes no Rails file for the class. Print the imports that are missing.
+      def explain_kept_entrypoint(build_path, main_path)
         build = File.read(build_path)
         main = main_path && File.file?(main_path) ? File.read(main_path) : ""
-        main_label = main_path ? Common.relative_path(@output_dir, main_path) : "the main class of #{BUILD_PATH}"
         missing = scaffold_class_refs.reject do |ref|
           main.match?(/\b#{Regexp.escape(ref)}\b/) || build_includes?(build, ref)
         end
-        kept = kept_build ? "#{BUILD_PATH} and #{main_label}" : main_label
         if missing.empty?
-          @notices << "Kept the existing #{kept}. The build already compiles the new classes."
+          @notices << "Kept the existing #{BUILD_PATH}. The build already compiles the new classes."
           return
         end
 
-        @notices << "Kept the existing #{kept}. The build does not compile these new classes yet. Add these lines to #{main_label}:"
+        main_label = main_path ? Common.relative_path(@output_dir, main_path) : "the main class of #{BUILD_PATH}"
+        @notices << "Kept the existing #{BUILD_PATH} and #{main_label}. The build does not compile these new classes yet. Add these lines to #{main_label}:"
         missing.each { |ref| @notices << "  import #{ref};" }
         @notices << "Without them the compile passes, but it writes no Rails file for these classes."
+        @notices << "Or let the build compile each class: add `--macro reflaxe.ruby.AppSources.include(\"#{HAXE_SOURCE_DIR}\", [\"client\", \"tools\"])` to #{BUILD_PATH}."
       end
 
       def scaffold_class_refs
@@ -280,12 +267,18 @@ module HXRuby
         ].compact
       end
 
-      # True when a `--macro include("pkg")` line of the build covers the
-      # class. `include` is recursive, so a parent package is enough.
+      # True when the build covers the class with `AppSources.include("src_haxe")`
+      # or `include("pkg")`. Both are recursive, so a parent package is enough.
       def build_includes?(build, class_ref)
         packages = class_ref.split(".")[0...-1]
         build.each_line.any? do |line|
           next false if line.lstrip.start_with?("#")
+
+          sources = line.match(/AppSources\.include\(\s*["']([^"']+)["'](.*)/)
+          if sources
+            left_out = sources[2].scan(/["']([^"']+)["']/).flatten
+            next sources[1].chomp("/") == HAXE_SOURCE_DIR && packages.first != "test_haxe" && !left_out.include?(packages.first)
+          end
 
           match = line.match(/include\(\s*["']([^"']+)["']/)
           match && (packages.join(".") == match[1] || packages.join(".").start_with?("#{match[1]}."))
@@ -415,12 +408,8 @@ module HXRuby
           "import models.#{@model_name};",
           "import rails.macros.RoutesDsl.*;",
           "",
-          "// Haxe-owned scaffold routes.",
-          "//",
-          "// Demonstrates: typed controller/action refs and model-derived resource",
-          "// names. The compiler emits normal Rails config/routes.rb; run",
-          "// `bundle exec rake hxruby:routes MODE=haxe-owned` after compiling to",
-          "// regenerate typed route-helper externs from Rails output.",
+          "// The compiler writes config/routes.rb from this file. After a change, run",
+          "// `bundle exec rake hxruby:gen:routes` to update the helpers in Routes.hx.",
           "@:railsRoutes",
           "class AppRoutes {",
           "\tstatic final routes = {",
@@ -513,40 +502,6 @@ module HXRuby
         ].join("\n")
       end
 
-      def render_main
-        imports = [
-          ("import controllers.#{@controller_name};" if @with_controller),
-          "import migrations.#{@migration_name};",
-          "import models.#{@model_name};",
-          ("import routes.AppRoutes;" if @route_mode == "haxe" && @with_controller),
-          ("import test_haxe.models.#{scaffold_test_class};" if @with_tests),
-          ("import test_haxe.controllers.#{hotwire_test_class};" if @with_hotwire && @with_tests),
-        ].compact
-        controller_line = @with_controller ? "\t\tvar controller:#{@controller_name} = null;\n\t\tSys.println(controller == null);" : ""
-        # Routes, tests, and migrations compile to Rails-loaded files without a
-        # Ruby constant, so each reference is a typed `null` local.
-        routes_line = (@route_mode == "haxe" && @with_controller) ? "\t\tvar routes:Class<AppRoutes> = null;\n\t\tSys.println(routes == null);" : ""
-        test_line = @with_tests ? "\t\tvar modelTest:Class<#{scaffold_test_class}> = null;\n\t\tSys.println(modelTest == null);" : ""
-        hotwire_test_line = (@with_hotwire && @with_tests) ? "\t\tvar hotwireTest:Class<#{hotwire_test_class}> = null;\n\t\tSys.println(hotwireTest == null);" : ""
-        [
-          *imports,
-          "",
-          "class Main {",
-          "\tstatic function main() {",
-          "\t\tvar model:#{@model_name} = null;",
-          "\t\tvar migration:Class<#{@migration_name}> = null;",
-          "\t\tSys.println(model == null);",
-          "\t\tSys.println(migration == null);",
-          controller_line,
-          routes_line,
-          test_line,
-          hotwire_test_line,
-          "\t}",
-          "}",
-          "",
-        ].join("\n")
-      end
-
       def render_model_test
         [
           "package test_haxe.models;",
@@ -556,11 +511,7 @@ module HXRuby
           "import rails.test.Dsl.*;",
           "import rails.test.ModelTestCase;",
           "",
-          "// Generated by HXRuby::Generators::Scaffold.",
-          "// Demonstrates: Haxe-authored #{TestAdapter.framework_name(@test_adapter)} tests as the scaffold test source.",
-          "// Type safety: the test references the generated model class directly,",
-          "// so renames or package drift fail during Haxe compilation; the compiler",
-          "// emits an ordinary test artifact under #{TestAdapter.output_root(@test_adapter)}.",
+          "// The compiler writes this test below #{TestAdapter.output_root(@test_adapter)}.",
           TestAdapter.metadata_line(@test_adapter),
           "@:railsTest(\"#{scaffold_test_path}\")",
           "class #{scaffold_test_class} extends ModelTestCase {",
@@ -615,7 +566,6 @@ module HXRuby
           "",
           "@:railsMigration({",
           "\ttimestamp: #{Common.haxe_string(migration_timestamp)},",
-          "\tclassName: \"#{@migration_name}\",",
           "\tmodels: [\"models.#{@model_name}\"]",
           "})",
           "class #{@migration_name} extends Migration {",
@@ -631,7 +581,8 @@ module HXRuby
           "-D reflaxe_ruby_rails",
           "-cp src_haxe",
           ("-cp ." if @with_tests),
-          "-main Main",
+          "--macro reflaxe.ruby.AppSources.include(\"src_haxe\", [\"client\", \"tools\"])",
+          ("--macro include(\"test_haxe\")" if @with_tests),
           "",
         ].compact.join("\n")
       end
@@ -698,7 +649,7 @@ module HXRuby
 
       def render_hotwire_row_view
         value = @fields.flat_map(&:haxe_columns).first
-        value_markup = value ? "<span>${locals.#{@resource_name}.#{value}}</span>" : "<span>Generated #{@model_name} row</span>"
+        value_markup = value ? "<span>${#{@resource_name}.#{value}}</span>" : "<span>Generated #{@model_name} row</span>"
         [
           "package views.#{@table_name};",
           "",
@@ -711,9 +662,8 @@ module HXRuby
           "",
           "/** Typed row partial reused for initial render and Turbo broadcasts. */",
           "@:railsTemplate(\"#{@table_name}/_#{@resource_name}\")",
-          "@:railsTemplateAst(\"render\")",
           "class #{hotwire_row_view_class} {",
-          "\tpublic static function render(locals:#{hotwire_row_locals}):HtmlNode {",
+          "\tpublic static function render(#{@resource_name}:#{@model_name}):HtmlNode {",
           "\t\treturn <li>#{value_markup}</li>;",
           "\t}",
           "}",

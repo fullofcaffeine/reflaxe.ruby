@@ -366,7 +366,7 @@ returns `PermittedParams<Todo>` backed by the original Rails
 single positional value:
 
 ```haxe
-var attrs = ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title]);
+var attrs = permit(Todo, [title]);
 Todo.create(attrs);
 ```
 

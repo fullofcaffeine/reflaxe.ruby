@@ -1,3 +1,4 @@
+import {TodoRules} from "railshx/shared/TodoRules"
 import {Async} from "railshx/reflaxe/js/Async"
 import {Turbo} from "railshx/rails/turbo/Turbo"
 import {TextAreaComposer} from "railshx/rails/hotwire/TextAreaComposer"
@@ -13,239 +14,108 @@ class TodoClient {
 			TodoClient.boot();
 		});
 		Turbo.onSubmitStart(function (event) {
-			let form = (event.detail.formSubmission == null) ? null : event.detail.formSubmission.formElement;
-			TodoClient.captureTodoSubmit((form == null) ? event.target : form);
+			TodoClient.captureTodoSubmit(TodoClient.submittedForm(event));
 		});
 		Turbo.onSubmitEnd(function (event) {
-			let form = (event.detail.formSubmission == null) ? null : event.detail.formSubmission.formElement;
-			TodoClient.announceTodoSubmit((form == null) ? event.target : form, event.detail.success);
-			TodoClient.announceSessionSubmit((form == null) ? event.target : form, event.detail.success);
-			TodoClient.announceChatSubmit((form == null) ? event.target : form, event.detail.success);
+			TodoClient.announceSubmit(TodoClient.submittedForm(event), event.detail.success);
 		});
 		Turbo.onBeforeFetchRequest(function (event) {
 			Turbo.addFetchRequestHeader(event, "X-RailsHx-Client", "todoapp");
 		});
+		window.document.addEventListener("input", TodoClient.checkTitle);
 	}
 	static boot() {
-		TodoClient.bindTodoForm();
-		TodoClient.bindSessionForms();
-		TodoClient.bindChatForms();
-		TodoClient.bindScrollLinks();
-		TodoClient.announceCompletedCreate();
-		TodoClient.announceSessionChange();
-		TodoClient.announceChatChange();
-	}
-	static bindTodoForm() {
-		let form = window.document.querySelector("." + "todo-form");
-		if (form == null || form.getAttribute("data-railshx-bound") == "true") {
-			return;
-		};
-		form.setAttribute("data-railshx-bound", "true");
-		form.addEventListener("submit", function (event) {
-			TodoClient.captureTodoSubmit(event.target);
+		TodoClient.bindEach("." + "todo-form", function (form) {
+			form.addEventListener("submit", function () {
+				TodoClient.captureTodoSubmit(form);
+			});
 		});
-	}
-	static captureTodoSubmit(target) {
-		let form = TodoClient.elementTarget(target);
-		if (form == null || !form.classList.contains("todo-form")) {
-			return;
-		};
-		try {
-			window.sessionStorage.setItem("railshx.todo.just_added", "1");
-			window.sessionStorage.setItem("railshx.todo.submit_scroll_y", Std.string(TodoClient.currentScrollY()));
-		}catch (_g) {
-			if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
-				throw _g;
-			};
-		};
-	}
-	static bindScrollLinks() {
-		let links = window.document.querySelectorAll("[" + "data-railshx-scroll" + "]");
-		let _g = 0;
-		let _g1 = links.length;
-		while (_g < _g1) {
-			let i = _g++;
-			let value = links.item(i);
-			let link = (((value) instanceof HTMLElement)) ? value : null;
-			if (link == null || link.getAttribute("data-railshx-bound") == "true") {
-				continue;
-			};
-			link.setAttribute("data-railshx-bound", "true");
-			link.addEventListener("click", function (event) {
-				let href = link.getAttribute("href");
-				if (href == null || href.charAt(0) != "#") {
-					return;
-				};
-				let target = window.document.querySelector(href);
-				if (target == null) {
-					return;
-				};
-				event.preventDefault();
-				TodoClient.focusAndScroll(target);
+		TodoClient.bindEach("[" + "data-railshx-session" + "]", function (form) {
+			form.addEventListener("submit", function () {
+				TodoClient.store("railshx.todo.session_changed", "1");
 			});
-		};
-	}
-	static bindSessionForms() {
-		let forms = window.document.querySelectorAll("[" + "data-railshx-session" + "]");
-		let _g = 0;
-		let _g1 = forms.length;
-		while (_g < _g1) {
-			let i = _g++;
-			let value = forms.item(i);
-			let form = (((value) instanceof HTMLElement)) ? value : null;
-			if (form == null || form.getAttribute("data-railshx-bound") == "true") {
-				continue;
-			};
-			form.setAttribute("data-railshx-bound", "true");
-			form.addEventListener("submit", function (_) {
-				try {
-					window.sessionStorage.setItem("railshx.todo.session_changed", "1");
-				}catch (_g) {
-					if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
-						throw _g;
-					};
-				};
-			});
-		};
-	}
-	static bindChatForms() {
-		let forms = window.document.querySelectorAll("." + "chat-form");
-		let _g = 0;
-		let _g1 = forms.length;
-		while (_g < _g1) {
-			let i = _g++;
-			let value = forms.item(i);
-			let form = (((value) instanceof HTMLElement)) ? value : null;
-			if (form == null || form.getAttribute("data-railshx-bound") == "true") {
-				continue;
-			};
-			form.setAttribute("data-railshx-bound", "true");
-			form.addEventListener("submit", function (_) {
-				try {
-					window.sessionStorage.setItem("railshx.todo.chat_posted", "1");
-				}catch (_g) {
-					if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
-						throw _g;
-					};
-				};
+		});
+		TodoClient.bindEach("." + "chat-form", function (form) {
+			form.addEventListener("submit", function () {
+				TodoClient.store("railshx.todo.chat_posted", "1");
 			});
 			TextAreaComposer.bindEnterSubmit(form);
+		});
+		TodoClient.bindEach("[" + "data-railshx-scroll" + "]", function (link) {
+			link.addEventListener("click", function (event) {
+				TodoClient.scrollToTarget(link, event);
+			});
+		});
+		TodoClient.announceLastPage();
+	}
+	static checkTitle(event) {
+		let value = event.target;
+		let input = (((value) instanceof HTMLInputElement)) ? value : null;
+		if (input != null && input.id == "todo_title") {
+			let problem = TodoRules.titleProblem(input.value);
+			input.setCustomValidity((problem == null) ? "" : "Title " + problem);
 		};
 	}
-	static announceSessionSubmit(target, success) {
-		let form = TodoClient.elementTarget(target);
-		if (form == null || form.getAttribute("data-railshx-session") != "true" || success == false) {
-			return;
+	static captureTodoSubmit(form) {
+		if (form != null && form.classList.contains("todo-form")) {
+			TodoClient.store("railshx.todo.just_added", "1");
+			TodoClient.store("railshx.todo.submit_scroll_y", Std.string(window.scrollY));
 		};
-		TodoClient.announceSessionChangeNow();
 	}
-	static announceTodoSubmit(target, success) {
-		let form = TodoClient.elementTarget(target);
-		if (form == null || !form.classList.contains("todo-form")) {
+	static announceSubmit(form, success) {
+		if (form == null) {
 			return;
 		};
 		if (success == false) {
-			TodoClient.forgetTodoSubmit();
-			return;
+			TodoClient.take("railshx.todo.just_added");
+			TodoClient.take("railshx.todo.submit_scroll_y");
+		} else if (form.classList.contains("todo-form")) {
+			TodoClient.flash("Task added to open work");
+		} else if (form.getAttribute("data-railshx-session") == "true") {
+			TodoClient.flash("Session updated");
+		} else if (form.classList.contains("chat-form")) {
+			TextAreaComposer.clear(form);
+			TodoClient.announceChat();
 		};
-		TodoClient.announceCompletedCreateNow();
 	}
-	static forgetTodoSubmit() {
-		try {
-			window.sessionStorage.removeItem("railshx.todo.just_added");
-			window.sessionStorage.removeItem("railshx.todo.submit_scroll_y");
-		}catch (_g) {
-			if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
-				throw _g;
+	static announceLastPage() {
+		let scroll = TodoClient.take("railshx.todo.submit_scroll_y");
+		if (TodoClient.take("railshx.todo.just_added") != null) {
+			if (scroll != null) {
+				window.scrollTo(0, parseFloat(scroll));
 			};
+			TodoClient.flash("Task added to open work");
+		};
+		if (TodoClient.take("railshx.todo.session_changed") != null) {
+			TodoClient.flash("Session updated");
+		};
+		if (TodoClient.take("railshx.todo.chat_posted") != null) {
+			TodoClient.announceChat();
 		};
 	}
-	static announceChatSubmit(target, success) {
-		let form = TodoClient.elementTarget(target);
-		if (form == null || !form.classList.contains("chat-form") || success == false) {
-			return;
-		};
-		TextAreaComposer.clear(form);
-		TodoClient.announceChatChangeNow();
-	}
-	static announceCompletedCreate() {
-		let shouldAnnounce = false;
-		let savedScrollY = null;
-		try {
-			shouldAnnounce = window.sessionStorage.getItem("railshx.todo.just_added") == "1";
-			savedScrollY = parseFloat(window.sessionStorage.getItem("railshx.todo.submit_scroll_y"));
-			window.sessionStorage.removeItem("railshx.todo.just_added");
-			window.sessionStorage.removeItem("railshx.todo.submit_scroll_y");
-		}catch (_g) {
-			if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
-				throw _g;
-			};
-		};
-		if (!shouldAnnounce) {
-			return;
-		};
-		if (savedScrollY != null && !(isNaN)(savedScrollY)) {
-			TodoClient.restoreScroll(savedScrollY);
-		};
-		TodoClient.announceCompletedCreateNow();
-	}
-	static announceCompletedCreateNow() {
-		let flash = window.document.querySelector("[" + "data-railshx-flash" + "]");
-		if (flash != null) {
-			flash.textContent = "Task added to open work";
-			flash.removeAttribute("hidden");
-			TodoClient.hideAfterDelay(flash, 2200);
-		};
-	}
-	static announceSessionChange() {
-		let shouldAnnounce = false;
-		try {
-			shouldAnnounce = window.sessionStorage.getItem("railshx.todo.session_changed") == "1";
-			window.sessionStorage.removeItem("railshx.todo.session_changed");
-		}catch (_g) {
-			if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
-				throw _g;
-			};
-		};
-		if (!shouldAnnounce) {
-			return;
-		};
-		TodoClient.announceSessionChangeNow();
-	}
-	static announceSessionChangeNow() {
-		let flash = window.document.querySelector("[" + "data-railshx-flash" + "]");
-		if (flash != null) {
-			flash.textContent = "Session updated";
-			flash.removeAttribute("hidden");
-			TodoClient.hideAfterDelay(flash, 2200);
-		};
-	}
-	static announceChatChange() {
-		let shouldAnnounce = false;
-		try {
-			shouldAnnounce = window.sessionStorage.getItem("railshx.todo.chat_posted") == "1";
-			window.sessionStorage.removeItem("railshx.todo.chat_posted");
-		}catch (_g) {
-			if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
-				throw _g;
-			};
-		};
-		if (!shouldAnnounce) {
-			return;
-		};
-		TodoClient.announceChatChangeNow();
-	}
-	static announceChatChangeNow() {
-		let flash = window.document.querySelector("[" + "data-railshx-flash" + "]");
-		if (flash != null) {
-			flash.textContent = "Room note posted";
-			flash.removeAttribute("hidden");
-			TodoClient.hideAfterDelay(flash, 2200);
-		};
+	static announceChat() {
+		TodoClient.flash("Room note posted");
 		let panel = window.document.querySelector("#" + "railshx-chat-panel");
 		if (panel != null) {
 			panel.classList.add("is-warm");
 			TodoClient.removeClassAfterDelay(panel, "is-warm", 900);
+		};
+	}
+	static flash(message) {
+		let flash = window.document.querySelector("[" + "data-railshx-flash" + "]");
+		if (flash != null) {
+			flash.textContent = message;
+			flash.removeAttribute("hidden");
+			TodoClient.hideAfterDelay(flash, 2200);
+		};
+	}
+	static scrollToTarget(link, event) {
+		let href = link.getAttribute("href");
+		let target = (href == null || href.charAt(0) != "#") ? null : window.document.querySelector(href);
+		if (target != null) {
+			event.preventDefault();
+			target.focus();
+			target.scrollIntoView({"behavior": "smooth", "block": "start"});
 		};
 	}
 	static async hideAfterDelay(element, milliseconds) {
@@ -256,28 +126,51 @@ class TodoClient {
 		await Async.delay(milliseconds);
 		element.classList.remove(className);
 	}
-	static focusAndScroll(target) {
+	static bindEach(selector, bind) {
+		let elements = window.document.querySelectorAll(selector);
+		let _g = 0;
+		let _g1 = elements.length;
+		while (_g < _g1) {
+			let i = _g++;
+			let value = elements.item(i);
+			let element = (((value) instanceof HTMLElement)) ? value : null;
+			if (element != null && element.getAttribute("data-railshx-bound") != "true") {
+				element.setAttribute("data-railshx-bound", "true");
+				bind(element);
+			};
+		};
+	}
+	static submittedForm(event) {
+		let submission = event.detail.formSubmission;
+		let form = (submission == null) ? null : submission.formElement;
+		let value = (form == null) ? event.target : form;
+		if (((value) instanceof HTMLElement)) {
+			return value;
+		} else {
+			return null;
+		};
+	}
+	static store(key, value) {
 		try {
-			target.focus();
+			window.sessionStorage.setItem(key, value);
 		}catch (_g) {
 			if (!((Exception.caught(_g).unwrap()) instanceof Error)) {
 				throw _g;
 			};
 		};
-		target.scrollIntoView({"behavior": "smooth", "block": "start"});
 	}
-	static elementTarget(target) {
-		if (((target) instanceof HTMLElement)) {
-			return target;
-		} else {
-			return null;
+	static take(key) {
+		try {
+			let value = window.sessionStorage.getItem(key);
+			window.sessionStorage.removeItem(key);
+			return value;
+		}catch (_g) {
+			if (((Exception.caught(_g).unwrap()) instanceof Error)) {
+				return null;
+			} else {
+				throw _g;
+			};
 		};
-	}
-	static currentScrollY() {
-		return window.scrollY;
-	}
-	static restoreScroll(scrollY) {
-		window.scrollTo(0, scrollY);
 	}
 	static get __name__() {
 		return "client.TodoClient"

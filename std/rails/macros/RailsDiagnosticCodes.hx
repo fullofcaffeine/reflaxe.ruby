@@ -64,6 +64,7 @@ class RailsDiagnosticCodes {
 	public static inline final MIGRATION_UNIQUE_WITHOUT_INDEX:String = "RHX2060";
 	public static inline final MIGRATION_MODEL_COLUMN_MISSING:String = "RHX2061";
 	public static inline final MIGRATION_SQLITE_EXISTENCE_IGNORED:String = "RHX2062";
+	public static inline final ROUTE_PARAM_UNKNOWN:String = "RHX2063";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

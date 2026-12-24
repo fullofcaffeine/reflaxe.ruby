@@ -36,6 +36,27 @@ class TodosHaxeRequestTest < ActionDispatch::IntegrationTest
     assert_includes(response.body, "<option selected=\"selected\" value=\"high\">High</option>")
     sign_out(:user)
   end
+  test "the server gives the title error of the shared rule" do
+    user = self.create_user("Haxe Request User", "request-title-rule@example.test", "member")
+    sign_in(user, scope: :user)
+    too_long = begin
+      g = []
+      g1 = 0
+      g2 = 121
+      while (g1 < g2)
+        hx_tmp = g1
+        g1 = (g1 + 1)
+        g.push("x")
+      end
+      g
+    end.join("")
+    problem = Shared::TodoRules.title_problem(too_long)
+    assert_equal("is too long (maximum is 120 characters)", problem)
+    assert_no_difference(-> { Todo.count() }) { post(self.todos_path(), params: {"todo" => {title: too_long}}) }
+    assert_response(:unprocessable_entity)
+    assert_includes(response.body, (("<p class=\"field-error\" aria-live=\"polite\">" + (problem || "null")) + "</p>"))
+    sign_out(:user)
+  end
   test "route param actions expose typed response helpers" do
     user = self.create_user("Haxe Route User", "request-routes@example.test", "member")
     Todo.create(title: "haxe completed route", notes: "typed response helper", is_completed: true, user_id: user.id)

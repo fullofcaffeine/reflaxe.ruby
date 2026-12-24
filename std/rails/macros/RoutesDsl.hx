@@ -864,7 +864,8 @@ class RoutesDsl {
 		return native == null ? RubyNaming.toMethodName(name) : native;
 	}
 
-	static function controllerPath(classType:ClassType):String {
+	/** The controller name that a route uses for the class, such as `admin/posts`. **/
+	public static function controllerPath(classType:ClassType):String {
 		var external = metaString(classType.meta, ":railsExternalController");
 		if (external != null) {
 			return external;

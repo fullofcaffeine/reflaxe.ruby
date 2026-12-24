@@ -31,6 +31,7 @@ const { dirname, join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { spawnBounded, stopRunningProcesses, vendoredReflaxeSrc } = require("./lib/haxe-compile");
 const claims = require("./lib/docs-claims");
+const { todoappSourcesArgs } = require("../rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..", "..");
 const casesPath = "test/docs_diagnostics/cases.json";
@@ -114,7 +115,8 @@ async function compile(entry) {
     "-cp", vendoredReflaxeSrc,
     "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro", "reflaxe.ruby.CompilerInit.Start()",
-    "-main", entry.main ?? "Main",
+    // The todoapp has no main class.
+    ...(entry.main || existsSync(join(base, "Main.hx")) ? ["-main", entry.main ?? "Main"] : todoappSourcesArgs(entry.base)),
   ], { cwd: directory });
   rmSync(directory, { force: true, recursive: true });
   // eslint-disable-next-line no-control-regex

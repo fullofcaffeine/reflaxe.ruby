@@ -13,16 +13,21 @@ class Todo < ApplicationRecord
   # haxe column is_completed: Bool
   # haxe column priority: Priority
   # haxe column user_id: Int
-  validates :title, presence: true
   validates :notes, length: {maximum: 500}, allow_blank: true
-  validates :user_id, numericality: {only_integer: true, greater_than: 0}
-  before_validation :normalize_title
-  def normalize_title()
+  before_validation :trim_text
+  validate :check_title
+  def trim_text()
     if (self.title != nil)
       self.title = self.title.strip()
     end
     if (self.notes != nil)
       self.notes = self.notes.strip()
+    end
+  end
+  def check_title()
+    problem = Shared::TodoRules.title_problem(self.title)
+    if (problem != nil)
+      self.errors.add(:title, problem)
     end
   end
   def priority_label()

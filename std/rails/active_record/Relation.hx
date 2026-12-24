@@ -1,5 +1,7 @@
 package rails.active_record;
 
+import rails.action_controller.PermittedParams.PermittedModelParams;
+
 /**
 	Typed ActiveRecord::Relation facade.
 
@@ -85,6 +87,16 @@ extern class Relation<TModel, TCriteria> {
 	@:native("exists?")
 	public function exists(?criteria:TCriteria):Bool;
 	public function count():Int;
+
+	/**
+		A new record with the conditions of the relation and the permitted params:
+		`user.todos.build(permit(Todo, [title]))` belongs to `user`. Call `save`
+		to store it.
+	**/
+	public function build(params:PermittedModelParams<TModel>):TModel;
+
+	/** `build` and `save` in one call. `persisted()` on the result is false when a validation failed. **/
+	public function create(params:PermittedModelParams<TModel>):TModel;
 
 	/** Rails `size`: the loaded length, or a `COUNT` query when not loaded. **/
 	public function size():Int;

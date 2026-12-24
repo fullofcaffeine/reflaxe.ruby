@@ -3,22 +3,7 @@ package views;
 import models.Todo;
 import rails.action_view.HtmlNode;
 
-typedef TodoSummaryLocals = {
-	var todos:Array<Todo>;
-}
-
-// Typed summary partial.
-//
-// Demonstrates: `<if>`/`<else>` and `<for>` over typed model instances. The
-// `render` argument is named after the Rails local (`todos`), so the body reads
-// `todos` directly; callers still pass a checked `TodoSummaryLocals` object.
-// Type safety: `todos` is an `Array<Todo>`, so loop bodies get typed `Todo`
-// fields and bad property names fail in Haxe.
-// IntelliSense: editors should complete array members (`length`) and `Todo`
-// fields (`title`, `notes`) inside the HHX body.
-// Ruby/Rails output: a normal `_summary.html.erb` partial generated from HHX.
 @:railsTemplate("todos/_summary")
-@:railsTemplateAst("render")
 class TodoSummaryView {
 	public static function render(todos:Array<Todo>):HtmlNode {
 		return <aside class="card typed-template-card" aria-label="Typed RailsHx template summary">

@@ -12,6 +12,7 @@
 const { spawnSync } = require("node:child_process");
 const { existsSync, readdirSync, readFileSync, rmSync, statSync } = require("node:fs");
 const { join, relative, resolve } = require("node:path");
+const { todoappSourcesArgs } = require("./rails/lib/todoapp-sources");
 
 const root = resolve(__dirname, "..");
 const outputRoot = join(root, "test", ".generated", "hello");
@@ -23,6 +24,7 @@ const demos = {
     outputDir: join(outputRoot, "ruby"),
     defines: [],
     show: "main.rb",
+    entry: ["-main", "Main"],
   },
   rails: {
     label: "examples/todoapp_rails/src (the server source of the reference Rails app)",
@@ -30,6 +32,7 @@ const demos = {
     outputDir: join(outputRoot, "rails"),
     defines: ["reflaxe_ruby_rails"],
     show: join("app", "controllers", "todos_controller.rb"),
+    entry: todoappSourcesArgs(join(root, "examples", "todoapp_rails", "src")),
   },
 };
 
@@ -66,7 +69,7 @@ function compile(demo) {
     "-cp", join(root, "vendor", "reflaxe", "src"),
     "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro", "reflaxe.ruby.CompilerInit.Start()",
-    "-main", "Main",
+    ...demo.entry,
   );
 
   console.log(`[hello] Compiling ${demo.label}`);

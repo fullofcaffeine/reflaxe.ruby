@@ -12,23 +12,18 @@ final rendered response.
 
 ## The Basic Shape
 
-A view is a Haxe class with a typed locals contract and an HHX render method:
+A view is a Haxe class with an HHX `render` method. Each parameter of `render`
+is one Rails local:
 
 ```haxe
 import rails.action_view.HtmlNode;
 
-typedef CardLocals = {
-	var eyebrow:String;
-	var title:String;
-}
-
 @:railsTemplate("shared/_card")
-@:railsTemplateAst("render")
 class CardView {
-	public static function render(locals:CardLocals):HtmlNode {
+	public static function render(eyebrow:String, title:String):HtmlNode {
 		return <section class="card">
-			<span class="eyebrow">${locals.eyebrow}</span>
-			<h2>${locals.title}</h2>
+			<span class="eyebrow">${eyebrow}</span>
+			<h2>${title}</h2>
 		</section>;
 	}
 }
@@ -38,6 +33,9 @@ The source looks and composes like typed JSX/TSX, but its destination is a
 server-rendered `_card.html.erb` partial. A caller that omits `title`, passes a
 non-`String` value, references an unknown local, or breaks the HHX structure
 fails during Haxe compilation.
+
+`@:railsTemplateAst("render")` is optional when the method has the name
+`render`. Write it when the method has a different name.
 
 ## What The Compiler Can Check
 
@@ -61,9 +59,9 @@ Ruby-owned code and helpers can consume the output as ordinary Rails artifacts.
 
 ## Template References Carry The Locals Type
 
-`Template.of(CardView)` has the type `Template<CardLocals>`. The macro reads
-`CardLocals` from the method that `@:railsTemplateAst("render")` names, so the
-caller does not write the type:
+The macro `Template.of(CardView)` reads the locals type from the `render`
+method, so the caller does not write the type. Below, `CardView` has
+`render(locals:CardLocals)`, and the type is `Template<CardLocals>`:
 
 <!-- compile: action -->
 ```haxe
@@ -118,8 +116,8 @@ optional field can be absent.
 Three boundaries stay with the caller:
 
 - `Template<Dynamic>` is an explicit opt-out. Haxe accepts it for any view.
-- A `@:railsTemplate` class without `@:railsTemplateAst`, such as a raw ERB
-  body, has no render method to read. Its `Template.of(...)` reference takes the
+- A `@:railsTemplate` class without a render method, such as a raw ERB body,
+  has no locals type to read. Its `Template.of(...)` reference takes the
   locals type from the call site, as `Template.named(...)` does.
 - `Template.existing(...)`, `Template.external(...)` and `Template.named(...)`
   refer to a file or a path, not to a Haxe view. The caller names their locals

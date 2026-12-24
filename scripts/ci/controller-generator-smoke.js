@@ -32,18 +32,14 @@ for (const file of [
 }
 
 assertIncludes("src_haxe/controllers/TodosController.hx", [
-  "typedef IndexLocals = {",
-  "typedef ShowLocals = {",
   "class TodosController extends rails.action_controller.Base",
-  "ViewMacro.renderTemplate(this, Template.of(IndexView), {title: \"TodosController#index\"})",
-  "ViewMacro.renderTemplate(this, Template.of(ShowView), {title: \"TodosController#show\"})",
+  "renderView(IndexView, {title: \"TodosController#index\"})",
+  "renderView(ShowView, {title: \"TodosController#show\"})",
 ]);
 assertIncludes("src_haxe/views/todos/IndexView.hx", [
-  "import controllers.TodosController.IndexLocals;",
   '@:railsTemplate("controllers/todos/index")',
-  '@:railsTemplateAst("render")',
-  "public static function render(locals:IndexLocals):HtmlNode",
-  "<h1>${locals.title}</h1>",
+  "public static function render(title:String):HtmlNode",
+  "<h1>${title}</h1>",
 ]);
 writeFileSync(join(outputDir, "src_haxe", "Main.hx"), [
   "import controllers.TodosController;",
@@ -87,10 +83,10 @@ run("ruby", [
 const modelController = readFileSync(join(modelDir, "src_haxe", "controllers", "TodosController.hx"), "utf8");
 for (const expected of [
   "import models.Todo;",
-  "import rails.macros.ParamsMacro;",
+  "import rails.macros.ControllerDsl.*;",
   "import routes.Routes;",
   "var todos = Todo.all().toArray();",
-  "ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, Todo.f.isCompleted])",
+  "Todo.create(permit(Todo, [title, isCompleted]))",
   "redirectTo(Routes.todosPath());",
 ]) {
   if (!modelController.includes(expected)) {

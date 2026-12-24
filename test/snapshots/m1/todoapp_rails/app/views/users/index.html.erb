@@ -28,16 +28,7 @@
 							<p>Use a real Devise password here; the generated Rails controller permits those extra auth keys explicitly.</p>
 						</div>
 						<%= form_with model: form_user, url: users_path(), scope: :user, local: true, class: "user-create-form", data: {turbo_frame: "_top"} do |form| %>
-							<% if form_user.errors.any? %>
-								<div class="error-summary" role="alert" aria-live="assertive">
-									<span>Review user details</span>
-									<ul>
-										<% form_user.errors.full_messages.each do |message| %>
-											<li><%= message %></li>
-										<% end %>
-									</ul>
-								</div>
-							<% end %>
+							<%= render partial: "users/errors", locals: {user: form_user} %>
 							<div>
 								<%= form.label :name, "Name" %>
 								<%= form.text_field :name, placeholder: "Ada Lovelace", minlength: "2", required: true %>
@@ -62,6 +53,20 @@
 						<% end %>
 					</section>
 
+					<% if open_work.length > 0 %>
+						<section class="user-create-card" aria-label="Open work">
+							<div>
+								<span class="eyebrow">Open work</span>
+								<h2>Who has the most to do.</h2>
+							</div>
+							<ul class="open-work-list">
+								<% open_work.each do |line| %>
+									<li><%= line %></li>
+								<% end %>
+							</ul>
+						</section>
+					<% end %>
+
 					<section class="user-grid" aria-label="Manage users">
 						<% users.each do |user| %>
 							<article class="<%= (current_user.id == user.id ? "user-management-card is-current" : "user-management-card") %>">
@@ -74,16 +79,7 @@
 									<span class="role-pill"><%= user.role_label() %></span>
 								</header>
 								<%= form_with model: user, url: user_path(user.id), scope: :user, namespace: "user_#{user.id}", local: true, class: "user-card-form", data: {turbo_frame: "_top"} do |form| %>
-									<% if user.errors.any? %>
-										<div class="error-summary" role="alert" aria-live="assertive">
-											<span>Review user details</span>
-											<ul>
-												<% user.errors.full_messages.each do |message| %>
-													<li><%= message %></li>
-												<% end %>
-											</ul>
-										</div>
-									<% end %>
+									<%= render partial: "users/errors", locals: {user: user} %>
 									<div>
 										<%= form.label :name, "Name" %>
 										<%= form.text_field :name, required: true %>

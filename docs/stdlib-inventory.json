@@ -887,6 +887,14 @@
       "reason": "Typed Rails params/form scope key generated from model metadata so strong params can validate field refs against the intended ActiveRecord model."
     },
     {
+      "id": "std.rails.active_record_model_errors",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/ModelErrors.hx",
+      "surface": "rails.active_record.ModelErrors",
+      "reason": "Typed view of record.errors for a @:validate method; errors(this).add takes a field ref of the same model and lowers to ActiveModel errors.add with the Ruby attribute name."
+    },
+    {
       "id": "std.rails.active_record_record_not_found",
       "owner": "std",
       "status": "implemented",
@@ -2165,6 +2173,14 @@
       "path": "std/rails/routing/RouteParam.hx",
       "surface": "rails.routing.RouteParam",
       "reason": "Typed route-helper parameter token used by generated Rails route externs so required path/glob segments accept common scalar IDs while model/object IDs cross an explicit Rails to_param boundary."
+    },
+    {
+      "id": "std.rails.routing_path_param",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/routing/PathParam.hx",
+      "surface": "rails.routing.PathParam",
+      "reason": "Text of a required route segment from params().route(name); converts to String only, and generated find overloads take it for a key of any type so Rails owns the conversion and the 404."
     },
     {
       "id": "std.rails.routing_route_regex",

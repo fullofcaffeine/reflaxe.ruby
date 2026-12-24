@@ -7,7 +7,7 @@
           "sessions"
         ]
       },
-      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1395-1409",
+      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:681-695",
       "contract": {
         "schema": 1,
         "field": "scope",
@@ -22,7 +22,7 @@
       "resource": "users"
     },
     {
-      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1439-1465",
+      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:725-751",
       "target": "todos#index",
       "kind": "root"
     },
@@ -32,16 +32,16 @@
         "index",
         "create"
       ],
-      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1480-1484",
+      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:766-770",
       "controller": "todos",
       "kind": "resources",
       "children": [
         {
-          "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1544-1604",
+          "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:830-890",
           "kind": "collection",
           "children": [
             {
-              "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1554-1565",
+              "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:840-851",
               "target": "todos#completed",
               "path": "completed",
               "kind": "verb",
@@ -50,11 +50,11 @@
           ]
         },
         {
-          "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1617-1677",
+          "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:903-963",
           "kind": "member",
           "children": [
             {
-              "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1629-1639",
+              "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:915-925",
               "target": "todos#complete",
               "path": "complete",
               "kind": "verb",
@@ -70,7 +70,7 @@
         "index",
         "create"
       ],
-      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1698-1709",
+      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:984-995",
       "controller": "chat_messages",
       "kind": "resources"
     },
@@ -82,13 +82,13 @@
         "update",
         "destroy"
       ],
-      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1773-1777",
+      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1059-1063",
       "controller": "users",
       "kind": "resources"
     },
     {
       "name": "guest_sign_in",
-      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1846-1853",
+      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1132-1139",
       "target": "sessions#create_guest",
       "path": "guest",
       "kind": "verb",
@@ -96,7 +96,7 @@
     },
     {
       "name": "optional_report",
-      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1937-1954",
+      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1223-1240",
       "target": "todos#optional_report",
       "path": "reports(/:year)",
       "kind": "verb",
@@ -104,7 +104,7 @@
     },
     {
       "name": "file",
-      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:2040-2053",
+      "position": "examples/todoapp_rails/src/routes/AppRoutes.hx:1326-1339",
       "target": "todos#file",
       "path": "files/*path",
       "kind": "verb",

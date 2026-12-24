@@ -33,19 +33,51 @@ generated Rails files. Rails serves those files through normal
 ActionController/ActionView, so a browser refresh is enough for most
 template/controller changes.
 
-## What The Sample Proves
+## What The Sample Shows
 
-- Haxe-authored ActiveRecord models with `@:railsModel`, typed `@:railsColumn(...)` metadata, associations, validations, and timestamps.
-- Compile-time model metadata that powers typed field refs, params, migrations, and helpers without emitting internal schema methods into Rails models.
-- Haxe-authored ActionController logic with inferred typed `Relation<Todo, criteria>` query chaining, `ParamsMacro.requirePermit(this.params(), Todo.railsParamKey, [Todo.f.title, ...])` strong-params generation, and `ViewMacro.renderTemplateWithLayoutStatus(...)` typed locals plus a typed `Status` value for Rails rendering.
-- Haxe-owned ActionView artifact generation through `@:railsTemplate(...)`, which materializes the Rails-native ERB file under `app/views`.
-- Haxe-authored typed ActionView partials through `@:railsTemplateAst(...)`, Rails HHX inline markup that lowers to the typed `HtmlNode`/`HtmlAttr` AST; the compiler type-checks embedded expressions such as `todo.title`, typed conditionals/loops, typed partial locals, route helper calls, and typed form locals before emitting ERB.
-- HHX-first ActionView authoring: the index page and all extracted view pieces are authored as typed HHX, while Rails-native ERB is compiler output.
-- Haxe-authored JavaScript compiled through the Genes ES-module lane into the Rails importmap/Turbo flow, so progressive behavior can stay in typed Haxe while Rails serves standard `app/javascript/**` assets. The client uses typed `@:async` methods plus `@:await`/`await(...)` helpers; Genes emits native ES `async`/`await`, not a RailsHx runtime. The chatroom slice uses typed HHX `<turbo_stream_from>` plus server-rendered `TurboStreams.broadcastPrependTo(...)`, so Rails/Turbo owns realtime DOM mutation while Haxe owns safer stream names, targets, templates, locals, selectors, and form hooks.
-- Haxe-authored Rails migrations through `@:railsMigration(...)`; the compiler emits standard timestamped `db/migrate/*.rb` ActiveRecord migration files from typed snapshot operations.
-- Haxe-owned Rails routing through `src/routes/AppRoutes.hx`; the compiler emits standard `config/routes.rb`, and generated route helper externs under `src/routes/Routes.hx` still come from Rails route output. The sample includes typed `todos`, `chat_messages`, `users`, `DeviseRoutes.deviseFor(UserAuth.scope, {only: [Sessions]})`, and a Haxe-owned guest sign-in route, plus one Rails-owned `legacy_health` route to prove existing Rails routes can remain Rails-owned while Haxe consumes them through typed helpers.
-- DeviseHx auth contracts in a real Rails flow: Devise owns Warden, encrypted passwords, sessions, and route expansion; Haxe owns `src/app/auth/UserAuth.hx`, typed `@:devise(...)` model metadata, `beforeAction(UserAuth.authenticate)`, typed `current/currentRequired/signIn` calls, and HHX composition around Devise route helpers.
-- CI smoke coverage that compiles the Haxe app, checks generated Rails Ruby, and runs Rails runtime tests when local Rails gems are available.
+The app has no main class. The build compiles each class in `src`, as Rails
+loads each file in `app`. The output is a normal Rails app: read
+`build/rails/app` beside the source.
+
+This is the create action, with its two names that Haxe checks and Rails does
+not:
+
+```haxe
+public function create() {
+	var user = UserAuth.currentRequired(this);
+	var todo = user.todos.build(permit(Todo, [title, priority, notes]));
+	if (!todo.save()) {
+		renderBoard(todo, Status.unprocessableEntity);
+		return;
+	}
+	// ...
+}
+```
+
+```ruby
+def create()
+  user = current_user()
+  todo = user.todos.build(self.params().require("todo").permit([:title, :priority, :notes]))
+  if (!todo.save())
+    self.render_board(todo, "unprocessable_entity")
+    return
+  end
+  # ...
+end
+```
+
+- `permit(Todo, [title, priority, notes])` accepts only attributes of `Todo`.
+- `renderView(TodoIndexView, {...})` accepts only the locals that the `render`
+  function of the view declares, with their types.
+- `User.find(params().route("id"))` accepts only a param that a route of the
+  action gives. An id that is not a number is a normal Rails 404.
+- One title rule, [`shared/TodoRules.hx`](src/shared/TodoRules.hx), runs as
+  Ruby in the model and as JavaScript in the form.
+- The welcome job, the mailer, the migrations, the routes, the browser code and
+  the tests are typed too.
+
+Compile-time model metadata makes this possible: Haxe reads the
+`@:railsColumn` fields of each model. The Ruby model gets no extra methods for it.
 
 ## Try It: Let The Compiler Catch Rails Mistakes
 
@@ -58,75 +90,60 @@ background broadcast, the browser, and the nil `current_user`.
 | Edit | Haxe compile error | Plain Rails |
 | --- | --- | --- |
 | `src/routes/AppRoutes.hx`: `to(TodosController, completd)` | `to references missing controller action "completd"`<!-- error: route-action-typo --> | `ActionNotFound` when the URL is requested |
-| `src/controllers/TodosController.hx`: permit `[Todo.f.title, User.f.email]` | `requirePermit field refs must belong to the same model as the typed params root`<!-- error: permit-other-model-email --> | The param is silently dropped |
+| `src/controllers/TodosController.hx`: `permit(Todo, [titel, ...])` | `permit: Todo has no attribute "titel". Did you mean "title"?`<!-- error: permit-attribute-typo --> | The param is silently dropped |
 | `src/views/TodoFormView.hx`: add `<text_area name=${User.f.email}>` | `Rails form field refs must belong to the same model as the typed <form_with> scope`<!-- error: form-field-other-model --> | Posted as `todo[email]`; strong params drop it |
-| `src/controllers/TodosController.hx`: delete the `todoCount:` render local | `renderTemplate locals do not match the Template<TLocals> contract`<!-- error: render-local-missing --> | `undefined local variable` when the view renders |
+| `src/controllers/TodosController.hx`: delete the `chatMessages:` render local | `renderView locals do not match the Template<TLocals> contract`<!-- error: render-local-missing --> | `undefined local variable` when the view renders |
 | `src/shared/ChatRoomContract.hx`: return `{msg: message}` | `Object requires field message`<!-- error: chat-local-name --> | An error inside a background broadcast |
 | `src/views/ChatPanelView.hx`: change the `<ul id>` to `"railshx-chat-lst"` | `@:railsDomTargets could not find static id="railshx-chat-list"`<!-- error: dom-target-literal --> | The Turbo Stream silently does nothing |
 | `src/controllers/SessionsController.hx`: call `UserAuth.currentRequired(this)` | `Controller action "createGuest" calls a value requiring filter "authenticate_user!"`<!-- error: current-user-without-filter --> | A nil `current_user` at run time |
 | `src/migrations/UpdateUsers.hx`: `AddColumn("userz", ...)` | `references unknown table "userz"`<!-- error: migration-table-typo --> | The migration fails on deploy |
 | `src/models/Todo.hx`: change `inverseOf: "todos"` to `inverseOf: "todoz"` on `user` | `@:belongsTo option inverseOf on Todo.user names "todoz", but User has no association with that name. Did you mean "todos"?`<!-- error: model-inverse-typo --> | `InverseOfAssociationNotFoundError` when the association is first used |
-| `src/views/ChatMessageView.hx`: change `message.user.name` to `message.user.nmae` | `models.User has no field nmae`<!-- error: association-field-typo --> | `NoMethodError` when the row renders |
+| `src/views/ChatMessageView.hx`: change `user.name` to `user.nmae` | `models.User has no field nmae`<!-- error: association-field-typo --> | `NoMethodError` when the row renders |
 | `src/models/User.hx`: change `role == Admin` to `role == Role.Owner` | `Abstract<models.Role> has no field Owner`<!-- error: enum-value-unknown --> | `role == "owner"` is always false, and `where(role: "owner")` finds nothing, with no error |
 | `src/models/Role.hx`: add `var Owner = "owner";` | `Unmatched patterns: Owner`<!-- error: enum-value-added --> at the `switch` in `User.roleLabel` | The label helper falls through to its default branch |
-| `src/models/Todo.hx`: rename `title` to `name` | First `@:validates target title must match a @:railsColumn field`<!-- error: column-renamed-model -->; then `has no field title`<!-- error: column-renamed-fields --> at each `Todo.f.title` and `todo.title`. The old migrations stay valid; add one with `RenameColumn` | `NoMethodError` or a dropped param, one request at a time |
+| `src/models/Todo.hx`: rename `title` to `name` | First `Unknown identifier : title`<!-- error: column-renamed-model --> in the model; then `has no field title`<!-- error: column-renamed-fields --> at each `Todo.f.title` and `todo.title`. The old migrations stay valid; add one with `RenameColumn` | `NoMethodError` or a dropped param, one request at a time |
 
-Known limits, also noted beside the code:
+Known limits:
 
-- Raw permit strings such as `"pasword"` compile; only field refs are checked.
 - Names that a migration defines are not compared with the model, so `Column("titel", ...)` inside `CreateTable` compiles.
 
 ## Source Layout
 
-- `src/models/Todo.hx` and `src/models/User.hx` are RailsHx ActiveRecord models.
-- `src/models/Role.hx` is the closed set of user roles, a Haxe enum abstract. `User.role` has that type and `@:railsEnum({validate: true})`, so the model emits `enum :role, {member: "member", admin: "admin", maintainer: "maintainer", guest: "guest"}, validate: true`. Haxe code writes `role == Admin`, `User.build({role: Member})`, and `User.where({role: Admin})`; a String or an undeclared role does not compile, and `User.roleLabel` is an exhaustive `switch`.
-- `src/models/Priority.hx` is a Rails enum over an integer column. `Todo.priority` maps each name to its stored number with `@:railsEnum({values: {normal: 0, high: 1, urgent: 2}, validate: true})`, so `ORDER BY priority DESC` puts urgent work first. The form offers the values in a `<select>`, and the list shows a label for high and urgent work.
-- `src/jobs/SendWelcomeEmailJob.hx`, `src/mailers/UserMailer.hx`, and the two `src/views/WelcomeEmail*View.hx` files send the welcome mail. The `after_create_commit` callback of `User` enqueues the job with the user record (Rails stores a GlobalID), and the job delivers a mail with an HTML and a text part. In development, Rails writes each mail to `tmp/mails` of the generated app, so you need no mail server. `src/previews/UserMailerPreview.hx` shows the mail at `/rails/mailers/user_mailer/welcome`. In production, set `config.action_mailer.smtp_settings` and a persistent Active Job queue.
-- `src/models/ChatMessage.hx` is the typed chatroom model: it owns the `chat_messages` table contract, `belongsTo` user association, validation metadata, and newest-first relation scope used by the controller and HHX.
-- `src/migrations/CreateTodos.hx` is the Haxe-authored Rails migration snapshot source; generated Ruby lands at `db/migrate/20260101000000_create_todos.rb`.
-- `src/migrations/UpdateTodos.hx` changes `todos` after the first snapshot: a reversible column change, a named deferrable foreign key (without `ON DELETE CASCADE`: on SQLite a later table rebuild of `users` would fire the cascade and delete todos, and the compiler reports that as warning `RHX2014`), the `priority` column (`NOT NULL DEFAULT 0`, so existing rows need no backfill) with its check constraint and indexes, and a reversible index rename. `src/models/Todo.hx` declares the matching typed `priority` column.
-- `src/migrations/UpdateUsers.hx` adds the user profile columns. `email` is required and unique, so the migration adds it nullable, backfills one distinct placeholder per existing row, sets `NOT NULL`, and only then adds the unique index. A shared default plus a unique index would fail on any table with two rows. The backfill is the typed operation `Backfill`: it reads the rows in batches, needs no SQL, and does not use the `User` model of today. `src/migrations/AddDeviseToUsers.hx` adds Devise's encrypted password column in a later snapshot.
-- `src/migrations/DeduplicateTodosUserForeignKey.hx` repairs a mistake in the two `todos` migrations: `CreateTodos` adds a foreign key on `todos.user_id` through its `Reference`, and `UpdateTodos` added a second one, so `db/schema.rb` listed `add_foreign_key "todos", "users"` twice. The repair removes both keys and adds one back. It is a new migration, not an edit, because an edit does not run again on a database that already holds both keys.
-- Every migration lists `knownModels`, so the compiler checks table names and references to existing columns against the typed models. `AddColumn("userz", ...)`, `ChangeColumn("todos", "titel", ...)`, or `Index(["titel"], {})` is a compile error. Names that an operation defines (a `CreateTable` table or column, an `AddColumn` column) are not checked. A migration without `knownModels` gets a weaker check: a table name that no model, migration, or `externalTables` entry declares but that is one edit away from one (`"userz"` for `"users"`) is a warning, and `-D reflaxe_ruby_strict_migration_tables` makes it an error.
-- The earlier migrations were edited in place because the todoapp database is disposable. A real app adds a new migration instead of editing one that has already run, as `DeduplicateTodosUserForeignKey` does. `src/models/User.hx` owns the current field/validation/helper contract and emits Devise's normal `devise :database_authenticatable, :validatable` macro.
-- `src/migrations/CreateChatMessages.hx` adds the chatroom table as a migration snapshot. The generated Rails migration is ordinary ActiveRecord, while Haxe keeps the table, reference, index, and timestamp operations reviewable.
-- `src/app/auth/UserAuth.hx` is the app-local DeviseHx contract: `scope` carries `DeviseScope<User>` plus compiler-readable route metadata, `authenticate` lowers to `before_action :authenticate_user!`, and `current/currentRequired/signIn/signOut` lower to ordinary Devise helpers while keeping Haxe type checking.
-- `src/controllers/ApplicationController.hx` is the Haxe-owned equivalent of Rails' app base controller and generates `app/controllers/application_controller.rb`; app controllers inherit from it instead of extending the raw ActionController facade directly.
-- `src/controllers/TodosController.hx` is a RailsHx controller using typed params, typed Devise current-user lookup, typed relation queries, and route helpers. The board itself is protected through `beforeAction(UserAuth.authenticate)`; Devise renders the login page first, while the Haxe-owned guest action creates a real Devise session for demos.
-- `src/controllers/SessionsController.hx` demonstrates a Haxe-owned guest convenience action layered over real Devise. Regular login/logout routes come from Devise; the guest action calls typed `UserAuth.signIn(this, guest)` and emits ordinary `sign_in(:user, guest)`.
-- `src/controllers/ChatMessagesController.hx` demonstrates the Hotwire mutation seam: typed strong params create a chat message, `shared/ChatRoomContract.hx` supplies the stream, target, template, and locals contract for `TurboStreams.broadcastPrependTo(...)`, Turbo clients receive `head :no_content`, and HTML fallback redirects through normal Rails.
-- `src/controllers/UsersController.hx` renders admin-only user CRUD through checked HHX locals, typed Devise current-user checks, typed params, and resourceful Rails routes. Its lifecycle declares `beforeAction(UserAuth.authenticate)` and then the app-owned `beforeAction(requireAdmin)`, which emit `before_action :authenticate_user!` and `before_action :require_admin`. A failed create or update re-renders the page with `status: :unprocessable_entity` and the rejected record, so the form (or that user's card) keeps the submitted values and shows the validation errors.
-- `Todo.incomplete()` is a `@:railsScope`, so the model emits `scope :incomplete, -> { where(is_completed: false) }`. `Todo.openFor(userId)` builds the board query on it (`incomplete().where({userId: ...}).order(Todo.f.priority.desc()).order(Todo.f.title.asc()).limit(10)`), and the controller calls it for both the page render and the Turbo Stream refresh before it hands an array to HHX templates.
-- `src/views/ApplicationLayoutView.hx` owns the Rails layout as typed HHX, including the doctype, Rails CSRF/CSP helper tags, stylesheet/importmap tags, and `<rails_yield />`; generated ERB lands at `app/views/layouts/application.html.erb`.
-- `src/views/TodoIndexView.hx` declares the typed Rails template artifact and owns the full page shell as HHX; scalar locals project from Haxe names such as `todoCount` to Rails locals such as `todo_count`.
-- `src/views/TodoComposerView.hx` composes the form through typed `<partial>` locals, passing the authenticated user display name into the typed form partial while the controller keeps `user_id` server-owned.
-- `src/views/TodoSummaryView.hx` declares a typed HHX partial with `<if>` empty-state branching and `<for ${todo in todos}>` loop syntax, then generates `app/views/todos/_summary.html.erb`.
-- `src/views/TodoDashboardView.hx` composes the summary partial through typed `<partial>` locals, emits a typed `<link_to>` route helper with nested HHX block content, and generates `app/views/todos/_dashboard.html.erb`, which the index renders with normal Rails locals.
-- `src/views/TodoListView.hx` is the index's typed open-work list island: HHX validates the `todos` local, `<if>` branch, `<for>` loop binder, and `todo.title`/`todo.notes` expressions before generating `app/views/todos/_list.html.erb`.
-- `src/views/TodoFormView.hx` uses HHX inline markup (`<form_with model=...>`, `<field_label>`, `<text_field>`, `<text_area>`, `<field_errors>`, `<submit>`) plus model-owned refs such as `Todo.f.title` and `Todo.f.notes` for a typed Rails form partial bound to a `Todo` record. The param scope comes from the type of the record. `TodosController.create` builds the record, calls `save`, and on failure re-renders the board with `status: :unprocessable_entity`; the bound form then shows the submitted values and the validation messages, and Turbo renders that 422 response without client code. A successful Turbo submit replaces the list and the form through two server-rendered Turbo Streams. The form intentionally does not render a `user_id` hidden field; `ParamsMacro.mergeField(attrs, Todo.f.userId, user.id)` adds the authenticated owner (`user`, from `UserAuth.currentRequired(this)`) in the controller.
-- `src/views/DeviseLoginView.hx` is the typed Devise login page: Devise still owns Warden, password checking, sessions, and redirects, while RailsHx owns the HHX view, native `<email_field>` form helper, generated route helpers, and guest CTA. It generates `app/views/devise/sessions/new.html.erb`, so Devise consumes it exactly like a hand-written Rails view.
-- `src/views/AppTopBarView.hx` is the authenticated app chrome: a typed `currentUser` local drives avatar/name/role/email, `Routes.usersPath()` is a normal visit to the admin page, and `AuthLinks.signOutPath(UserAuth.scope)` drives the Rails `button_to` logout form (it emits `destroy_user_session_path`).
-- `src/views/ChatPanelView.hx` is the typed chatroom panel: `<turbo_stream_from>` subscribes through the generated `ChatRoomContract.streamName()`, `ChatMessage.f.body` drives the form field, `Routes.chatMessagesPath()` drives submission, and the initial message loop composes the typed row partial through the shared chat room contract. Like todos, chat authorship comes from `current_user` in the controller instead of a spoofable hidden field.
-- `src/views/ChatMessageView.hx` is the server-rendered Turbo Stream row partial: `@:railsTemplate(...)` chooses the Rails partial path, `@:railsTemplateAst("render")` type-checks HHX before ERB emission, and `locals.message.body`/`locals.message.user.name` stay typed (`message.user` is the `@:belongsTo` reader, typed as `User`, and `ChatMessage.latest()` preloads it with `includes(ChatMessage.a.user)`) while `shared/ChatRoomContract.hx` owns stream, target, template, and locals wiring.
-- `src/views/UserManagementView.hx` is a second HHX page showing typed user fields, typed `<select>` role options, route-helper links, and a `<turbo_frame>` wrapper around the admin board. The create form and each user card are bound with `model=`, so Rails fills the inputs, and `namespace=` keeps the input ids of the cards apart. The top bar opens `/users` as a normal page visit.
-- `std/rails/turbo/Turbo.hx` provides a typed Haxe facade over Turbo lifecycle events, `Turbo.visit` actions/options, client frame helpers, server-side stream helpers, and typed stream names/targets, while `rails.action_view.HtmlNode.TurboFrame` powers HHX `<turbo_frame>` authoring. App code uses Rails-native Turbo semantics without stringly-typed logic. `std/rails/action_cable/**` still provides typed consumer/channel/stream/payload boundaries for custom non-DOM protocols, but the canonical chatroom DOM update path is plain Turbo Streams. Repeated behavior hooks live in `src/shared/TodoHooks.hx` and are exported to Playwright, which is the same source-of-truth pattern RailsHx should use for richer Turbo abstractions.
-- `src/routes/AppRoutes.hx` is the Haxe-owned Rails routing source: `@:railsRoutes` plus typed controller/action refs emits normal `config/routes.rb` for todos, chat messages, users, the Devise session mapping, and the guest route. Rails still remains the helper-name oracle; `Routes.hx` is generated from actual Rails route output.
-- `src/rails/config/routes_rails_owned.rb` is a commented Rails-owned route snippet. It models an existing hand-written Rails route that stays outside `AppRoutes.hx`; `Routes.hx` still exposes it as typed `Routes.legacyHealthPath()` after route-helper generation.
-- `src/shared/TodoHooks.hx` centralizes behavior-bearing slots, IDs, selectors, data attributes, and storage keys as typed Haxe constants shared by HHX templates, Haxe JS, and Playwright. HHX takes a constant as a value (`class=${TodoHooks.formClass}`) and as an attribute name (`<button_to ${TodoHooks.sessionAttr} ...>`), so no view repeats a `data-railshx-*` name.
-- `src/shared/ChatRoomHooks.hx` and `src/shared/ChatRoomContract.hx` split the chat room contract into browser-safe `@:hotwireHooks` declarations and a server-side `@:hotwireContract`. The macro generates typed stream/target/readiness selectors for Playwright plus typed stream/target/row-template accessors for Rails; only the domain locals mapper remains explicit.
-- `../shared_domain` is the separate executable proof for substantive pure-domain sharing: the same typed validation, closed errors, serialization, and seven vectors run as Ruby and JavaScript. The todoapp keeps Rails and DOM effects at their native edges instead of pretending they are shared behavior.
-- `src/tools/ExportTodoHooks.hx` materializes those Haxe-owned hooks into `src/e2e/todo_hooks.ts`, so browser tests import the same selector contract instead of copying string literals.
-- `src/client/TodoClient.hx` compiles through Genes to `app/javascript/railshx/todo_client.js` plus importmap-friendly ES modules under `app/javascript/railshx/**`. It owns progressive enhancement only where the browser owns behavior: typed Turbo lifecycle hooks, smooth same-page navigation, scroll-position preservation after create, chat/session form binding, and transient typed-status flashes. The chat composer uses `rails.hotwire.TextAreaComposer` so Enter submits through the normal Turbo form pipeline, Shift+Enter keeps newlines, and successful submits clear the textarea without app-local raw JS. It does not subscribe to the chat stream or duplicate chat-row HTML; `turbo_stream_from` and server-rendered Turbo Streams handle realtime DOM updates. Async methods use `@:async` plus `@:await expr` where that reads closest to JavaScript/TypeScript; the older `await(expr)` helper remains available for grouped expressions. Genes emits native JavaScript `async`/`await` while keeping completion typed in Haxe. Todo, chat, and session mutations retain normal Rails redirects or Turbo Stream responses where Rails owns them.
-- `src/assets/stylesheets/application.css` is copied into Rails' asset path; HHX owns structure, CSS owns presentation.
-- Generated `config/routes.rb` is materialized from `src/routes/AppRoutes.hx`.
-- Generated `app/views/todos/index.html.erb` is materialized from that Haxe template marker.
-- `src/routes/Routes.hx` is generated from Rails route output and remains the typed route-helper extern used by controllers/templates.
-- `db/migrate/20260101000000_create_todos.rb` is generated Rails migration output from the snapshot operations in `src/migrations/CreateTodos.hx`.
+| Path | Contents |
+| --- | --- |
+| `src/models/` | `Todo.hx`, `User.hx` and `models/ChatMessage.hx`, with columns, associations, validations and queries. `Role.hx` and `Priority.hx` are Rails enums. |
+| `src/controllers/` | The board, the chat, the admin pages and the guest sign-in. |
+| `src/views/` | HHX views: `views/TodoIndexView.hx`, `views/ChatPanelView.hx`, `views/ChatMessageView.hx` and others. Each becomes an ERB file. HHX has a tag for each Rails helper, such as `<form_with>` and `<text_area>`. |
+| `src/routes/` | `AppRoutes.hx` becomes `config/routes.rb`. `Routes.hx` holds the route helpers, and a Rake task writes it from the Rails routes. |
+| `src/migrations/` | Each Haxe-authored Rails migration becomes a file in `db/migrate`. |
+| `src/jobs/`, `src/mailers/`, `src/previews/` | The welcome mail: callback, job, mailer, preview. |
+| `src/shared/` | Code for the server and the browser: `shared/TodoRules.hx` (the title rule), `shared/TodoHooks.hx` (ids and classes), `shared/ChatRoomContract.hx` (the stream of the chat room). |
+| `src/client/` | Haxe-authored JavaScript. Rails serves it with the import map. |
+| `src/app/auth/UserAuth.hx` | The typed names of the Devise helpers. |
+| `src/test_haxe/`, `src/rails/test/`, `src/e2e/`, `src/e2e_haxe/` | Rails tests in Haxe and in Ruby, browser tests in TypeScript and in Haxe. |
+| `src/rails/config/routes_rails_owned.rb` | A route that stays a Ruby file. Haxe uses it as `Routes.legacyHealthPath()`. |
 
-For the smallest possible route DSL example, see
-`../rails_routes_dsl`. The todoapp intentionally shows the messier app shape:
-Haxe-owned routes for greenfield code, one Rails-owned route for adoption, and
-typed route helpers consumed from controllers, HHX templates, and tests.
+Some choices need a reason:
+
+- `Priority` is stored as a number, so `ORDER BY priority DESC` puts urgent work
+  first. `Role` is stored as text.
+- The migrations name tables and columns as text, not as `Todo.f.title`. A
+  migration is history. It must compile after the model changes or goes away.
+  `knownModels` still checks the names of today: `AddColumn("userz", ...)` does
+  not compile.
+- `UpdateUsers.hx` adds the required and unique `email` in four steps, so it
+  works on a table with rows. The integration test runs it on such a table.
+- `DeduplicateTodosUserForeignKey.hx` is a new migration that repairs an older
+  one. An edit of the old file does not run again on a database that has it.
+- The server decides. The browser check of the title only saves a request: a
+  request without it gets status 422 and the same text.
+- Devise owns sign-in, sessions and passwords. `src/views/DeviseLoginView.hx`
+  owns the page.
+- In development, Rails writes each mail to `tmp/mails` of the generated app.
+  In production, set the delivery method as in each Rails app.
+
+Smaller examples: [`rails_routes_dsl`](../rails_routes_dsl) for routes, and
+[`shared_domain`](../shared_domain) for more shared code.
 
 ## Command Guide
 
@@ -317,12 +334,12 @@ haxe -D ruby_output=examples/todoapp_rails/tmp/compiler \
   -cp src \
   -cp examples/todoapp_rails/src \
   -cp vendor/reflaxe/src \
-  --macro reflaxe.ruby.CompilerBootstrap.Start() \
-  --macro reflaxe.ruby.CompilerInit.Start() \
-  -main Main
+  --macro 'reflaxe.ruby.CompilerBootstrap.Start()' \
+  --macro 'reflaxe.ruby.CompilerInit.Start()' \
+  --macro 'reflaxe.ruby.AppSources.include("examples/todoapp_rails/src", ["client", "e2e_haxe", "tools"])'
 ```
 
-`-D railshx_strict_required_filters` makes `UserAuth.currentRequired(this)` a compile error in any action that no `beforeAction(UserAuth.authenticate)` covers. `-D reflaxe_ruby_strict_types` makes `Dynamic`, an unchecked `cast`, `untyped` and `Reflect` access a compile error in the app source; `build-client.hxml` and `build-e2e.hxml` set it too (see [Strict Types For App Code](../../docs/strict-types.md)). `rake todoapp:compile` and the snapshot gate use the same defines.
+`AppSources.include` compiles each class in the directory. The second argument names the packages that have their own build. `-D railshx_strict_required_filters` makes `UserAuth.currentRequired(this)` a compile error in any action that no `beforeAction(UserAuth.authenticate)` covers. `-D reflaxe_ruby_strict_types` makes `Dynamic`, an unchecked `cast`, `untyped` and `Reflect` access a compile error in the app source; `build-client.hxml` and `build-e2e.hxml` set it too (see [Strict Types For App Code](../../docs/strict-types.md)). `rake todoapp:compile` and the snapshot gate use the same defines.
 
 Generated app-owned Rails Ruby lands where a hand-written Rails app would put it: controllers in `app/controllers/**`, models in `app/models/**`, templates in `app/views/**`, and migrations in `db/migrate/**`. RailsHx should not generate a generic `app/haxe_gen/**` tree for Rails-owned artifacts.
 

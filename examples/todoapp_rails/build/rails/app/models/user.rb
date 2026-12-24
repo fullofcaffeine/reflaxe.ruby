@@ -43,6 +43,9 @@ class User < ApplicationRecord
     trimmed = self.name.strip()
     return ((trimmed == "") ? "?" : HXRuby.string_substr(trimmed, 0, 1).upcase())
   end
+  def self.role_options()
+    return [{"label" => "Member", "value" => "member"}, {"label" => "Maintainer", "value" => "maintainer"}, {"label" => "Admin", "value" => "admin"}, {"label" => "Guest", "value" => "guest"}]
+  end
   def self.open_work()
     rows = User.joins(:todos).where(todos: {is_completed: false}).order(Todo.arel_table[:id].count.desc, name: :asc).group(:id, :name).pluck(:name, Todo.arel_table[:id].count).map do |projection_row|
       projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])

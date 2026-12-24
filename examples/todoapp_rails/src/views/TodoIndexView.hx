@@ -1,37 +1,22 @@
 package views;
 
-import controllers.TodosController.TodoIndexLocals;
+import models.ChatMessage;
+import models.Todo;
+import models.User;
 import rails.action_view.FlashMessages;
 import rails.action_view.HtmlNode;
 import rails.action_view.Template;
 import shared.TodoHooks;
-import views.ChatPanelView;
-import views.AppTopBarView;
-import views.TodoDashboardView;
 
-// Todo index page authored as typed HHX.
-//
-// Demonstrates: a full Rails page composed from typed partials, typed locals,
-// content-for layout slots, DOM hooks for Haxe-authored JS, and static markup.
-// Type safety: `TodoIndexLocals` drives `locals.*` completion; each
-// `Template.of(...)` validates the partial class and carries its locals type,
-// which checks the locals object passed to it.
-// IntelliSense: editors should complete `locals.todoCount`,
-// `locals.typedColumnCount`, `Template.of`, and partial-local field names.
-// Ruby/Rails output: `index.html.erb` with ordinary Rails `content_for` and
-// `render partial:` calls.
 @:railsTemplate("todos/index")
-@:railsTemplateAst("render")
 class TodoIndexView {
-	public static function render(locals:TodoIndexLocals):HtmlNode {
+	public static function render(todos:Array<Todo>, chatMessages:Array<ChatMessage>, currentUser:User, formTodo:Todo):HtmlNode {
 		return <>
 			<content_for name=${TodoHooks.headSlot}>
 				<meta name=${TodoHooks.templateMetaName} content=${TodoHooks.templateMetaContent} />
 			</content_for>
 			<main class=${TodoHooks.shellClass}>
-				<partial template=${Template.of(AppTopBarView)} locals=${{
-					currentUser: locals.currentUser
-				}} />
+				<partial template=${Template.of(AppTopBarView)} locals=${{currentUser: currentUser}} />
 				<if ${FlashMessages.hasMessage()}>
 					<div class=${"app-flash is-" + FlashMessages.kind()} role="status" aria-live="polite">
 						<span>Session message</span>
@@ -51,11 +36,11 @@ class TodoIndexView {
 
 					<aside class="card" aria-label="Todo stats">
 						<div class="stat">
-							<strong>${locals.todoCount}</strong>
+							<strong>${todos.length}</strong>
 							<span>open tasks</span>
 						</div>
 						<div class="stat">
-							<strong>${locals.typedColumnCount}</strong>
+							<strong>${Todo.typedColumnCount()}</strong>
 							<span>typed columns</span>
 						</div>
 					</aside>
@@ -66,18 +51,18 @@ class TodoIndexView {
 				<section class="workspace">
 					<div class="card">
 						<h2>Add a task</h2>
-						<partial template=${Template.of(TodoComposerView)} locals=${{currentUser: locals.currentUser, formTodo: locals.formTodo}} />
+						<partial template=${Template.of(TodoFormView)} locals=${{currentUserName: currentUser.name, todo: formTodo}} />
 					</div>
 
 					<div id=${TodoHooks.openWorkId} class="card open-work-card" tabindex="-1">
 						<h2>Open work</h2>
-						<partial template=${Template.of(TodoListView)} locals=${{todos: locals.todos}} />
+						<partial template=${Template.of(TodoListView)} locals=${{todos: todos}} />
 					</div>
 				</section>
 
-				<partial template=${Template.of(ChatPanelView)} locals=${{messages: locals.chatMessages}} />
+				<partial template=${Template.of(ChatPanelView)} locals=${{messages: chatMessages}} />
 
-				<partial template=${Template.of(TodoDashboardView)} locals=${{todos: locals.todos}} />
+				<partial template=${Template.of(TodoDashboardView)} locals=${{todos: todos}} />
 			</main></>;
 	}
 }

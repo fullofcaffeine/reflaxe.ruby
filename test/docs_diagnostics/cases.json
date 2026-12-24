@@ -60,41 +60,43 @@
         {
           "file": "controllers/TodosController.hx",
           "replace": ".order(Todo.f.title.asc())",
-          "with": ".order(User.f.name.asc())"
+          "with": ".order(models.User.f.name.asc())"
         }
       ]
     },
     {
-      "id": "permit-other-model",
-      "title": "The permit list has a field of another model.",
+      "id": "route-param-typo",
+      "title": "An action reads a segment that its route does not have.",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2063",
+      "edits": [
+        {
+          "file": "controllers/TodosController.hx",
+          "replace": "route(\"id\")",
+          "with": "route(\"idd\")"
+        }
+      ]
+    },
+    {
+      "id": "permit-attribute-typo",
+      "title": "The permit list has a name that the model does not have.",
       "base": "examples/todoapp_rails/src",
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "[Todo.f.title, Todo.f.priority, Todo.f.notes]",
-          "with": "[Todo.f.title, User.f.name]"
+          "replace": "permit(Todo, [title, priority, notes])",
+          "with": "permit(Todo, [titel, priority, notes])"
         }
-      ]
-    },
-    {
-      "id": "permit-other-model-email",
-      "base": "examples/todoapp_rails/src",
+      ],
       "tryIt": [
         {
           "file": "examples/todoapp_rails/src/controllers/TodosController.hx",
-          "text": "requirePermit field refs must belong to the same model as the typed params root"
-        }
-      ],
-      "edits": [
-        {
-          "file": "controllers/TodosController.hx",
-          "replace": "[Todo.f.title, Todo.f.priority, Todo.f.notes]",
-          "with": "[Todo.f.title, User.f.email]"
+          "text": "Todo has no attribute \"titel\". Did you mean \"title\"?"
         }
       ]
     },
     {
-      "id": "permit-other-model-pretty",
+      "id": "permit-attribute-typo-pretty",
       "base": "examples/todoapp_rails/src",
       "defines": [
         "message.reporting=pretty"
@@ -102,39 +104,21 @@
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "[Todo.f.title, Todo.f.priority, Todo.f.notes]",
-          "with": "[Todo.f.title, User.f.name]"
+          "replace": "permit(Todo, [title, priority, notes])",
+          "with": "permit(Todo, [titel, priority, notes])"
         }
       ]
     },
     {
       "id": "permit-field-typo",
-      "title": "The permit list has a field that the model does not have.",
+      "title": "A field ref names a field that the model does not have.",
       "base": "examples/todoapp_rails/src",
       "code": "RHX3007",
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "[Todo.f.title, Todo.f.priority, Todo.f.notes]",
-          "with": "[Todo.f.titel, Todo.f.notes]"
-        }
-      ]
-    },
-    {
-      "id": "where-unknown-attribute",
-      "base": "examples/todoapp_rails/src",
-      "tryIt": [
-        {
-          "file": "examples/todoapp_rails/src/controllers/TodosController.hx",
-          "text": "`user.todos.where({isDone: true})` fails the compile",
-          "prints": "{ isDone : Bool } has extra field isDone"
-        }
-      ],
-      "edits": [
-        {
-          "file": "controllers/TodosController.hx",
-          "replace": "user.todos.where({isCompleted: true})",
-          "with": "user.todos.where({isDone: true})"
+          "replace": ".order(Todo.f.title.asc())",
+          "with": ".order(Todo.f.titel.asc())"
         }
       ]
     },
@@ -197,7 +181,7 @@
       "tryIt": [
         {
           "file": "examples/todoapp_rails/src/mailers/UserMailer.hx",
-          "text": "Object requires field roleLabel"
+          "text": "html locals do not match the Template<TLocals> contract. Missing: roleLabel"
         }
       ],
       "edits": [
@@ -210,14 +194,13 @@
     },
     {
       "id": "template-local-typo",
-      "title": "A view reads a local that its locals type does not declare.",
+      "title": "A view reads a local that its `render` function does not declare.",
       "base": "examples/todoapp_rails/src",
-      "code": "RHX3008",
       "edits": [
         {
           "file": "views/TodoFormView.hx",
-          "replace": "${locals.currentUserName}",
-          "with": "${locals.currentUserNam}"
+          "replace": "${currentUserName}",
+          "with": "${currentUserNam}"
         }
       ]
     },
@@ -228,8 +211,8 @@
       "edits": [
         {
           "file": "views/TodoFormView.hx",
-          "replace": "${locals.currentUserName}.</p>",
-          "with": "${locals.currentUserName}.</div>"
+          "replace": "${currentUserName}.</p>",
+          "with": "${currentUserName}.</div>"
         }
       ]
     },
@@ -241,8 +224,8 @@
       "edits": [
         {
           "file": "views/TodoIndexView.hx",
-          "replace": "${Template.of(TodoListView)} locals=${{todos: locals.todos}}",
-          "with": "${Template.of(TodoListView)} locals=${{items: locals.todos}}"
+          "replace": "${Template.of(TodoListView)} locals=${{todos: todos}}",
+          "with": "${Template.of(TodoListView)} locals=${{items: todos}}"
         }
       ]
     },
@@ -251,16 +234,10 @@
       "title": "A render does not pass a required local.",
       "base": "examples/todoapp_rails/src",
       "code": "RHX2009",
-      "tryIt": [
-        {
-          "file": "examples/todoapp_rails/src/controllers/TodosController.hx",
-          "text": "renderTemplate locals do not match the Template<TLocals> contract"
-        }
-      ],
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "\t\t\ttodoCount: todos.length,\n",
+          "replace": "\t\t\tchatMessages: ChatMessage.latest().toArray(),\n",
           "with": ""
         }
       ]
@@ -339,7 +316,7 @@
         {
           "file": "controllers/TodosController.hx",
           "replace": "beforeAction(UserAuth.authenticate);",
-          "with": "beforeAction(UserAuth.authenticate);\n\t\tbeforeAction(loadTodoo, {});"
+          "with": "beforeAction(UserAuth.authenticate);\n\t\tbeforeAction(loadTodoo);"
         }
       ]
     },
@@ -350,8 +327,8 @@
       "edits": [
         {
           "file": "controllers/TodosController.hx",
-          "replace": "status: Status.notFound",
-          "with": "status: Status.notFund"
+          "replace": "Status.unprocessableEntity",
+          "with": "Status.unprocesableEntity"
         }
       ]
     },
@@ -416,12 +393,6 @@
       "id": "model-inverse-typo",
       "title": "An association option names an association that the other model does not have.",
       "base": "examples/todoapp_rails/src",
-      "tryIt": [
-        {
-          "file": "examples/todoapp_rails/src/models/Todo.hx",
-          "text": "@:belongsTo option inverseOf on Todo.user names \"todoz\", but User has no association with that name. Did you mean \"todos\"?"
-        }
-      ],
       "edits": [
         {
           "file": "models/Todo.hx",
@@ -436,7 +407,7 @@
       "tryIt": [
         {
           "file": "examples/todoapp_rails/src/models/Todo.hx",
-          "text": "@:validates target title must match a @:railsColumn field"
+          "text": "Unknown identifier : title"
         }
       ],
       "edits": [
@@ -458,13 +429,13 @@
         },
         {
           "file": "models/Todo.hx",
-          "replace": "\tpublic var titleValidation",
-          "with": "\tpublic var nameValidation"
+          "replace": "if (title != null) {\n\t\t\ttitle = StringTools.trim(title);",
+          "with": "if (name != null) {\n\t\t\tname = StringTools.trim(name);"
         },
         {
           "file": "models/Todo.hx",
-          "replace": "if (title != null) {\n\t\t\ttitle = StringTools.trim(title);",
-          "with": "if (name != null) {\n\t\t\tname = StringTools.trim(name);"
+          "replace": "TodoRules.titleProblem(title)",
+          "with": "TodoRules.titleProblem(name)"
         }
       ]
     },
@@ -547,8 +518,14 @@
       "edits": [
         {
           "file": "migrations/UpdateUsers.hx",
-          "replace": "AddColumn(\"users\", \"email\"",
-          "with": "AddColumn(\"userz\", \"email\""
+          "replace": "AddIndex(\"users\", \"email\"",
+          "with": "AddIndex(\"userz\", \"email\""
+        }
+      ],
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/migrations/UpdateUsers.hx",
+          "text": "AddIndex table references unknown table \"userz\""
         }
       ]
     },
@@ -566,8 +543,8 @@
       "edits": [
         {
           "file": "views/ChatMessageView.hx",
-          "replace": "<strong>${locals.message.user.name}</strong>",
-          "with": "<strong>${locals.message.user.nmae}</strong>"
+          "replace": "<strong>${message.user.name}</strong>",
+          "with": "<strong>${message.user.nmae}</strong>"
         }
       ]
     },
@@ -575,12 +552,6 @@
       "id": "enum-value-unknown",
       "title": "A comparison names an enum value that does not exist.",
       "base": "examples/todoapp_rails/src",
-      "tryIt": [
-        {
-          "file": "examples/todoapp_rails/src/models/User.hx",
-          "text": "Abstract<models.Role> has no field Owner"
-        }
-      ],
       "edits": [
         {
           "file": "models/User.hx",
@@ -632,9 +603,9 @@
       "base": "examples/todoapp_rails/src",
       "edits": [
         {
-          "file": "controllers/TodosController.hx",
-          "replace": "render({plain: \"Todo not found\"",
-          "with": "render({plain: TodoHooks.classSelector(TodoHooks.todoListId)"
+          "file": "views/ChatPanelView.hx",
+          "replace": "class=${TodoHooks.chatListClass}",
+          "with": "class=${TodoHooks.classSelector(TodoHooks.chatListId)}"
         }
       ]
     },
@@ -1456,6 +1427,19 @@
           "file": "views/TodoListView.hx",
           "replace": "Routes.todosPath()",
           "with": "Routes.todosPath(1)"
+        }
+      ]
+    },
+    {
+      "id": "locals-type-typo",
+      "title": "A view reads a local that its locals type does not declare.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX3008",
+      "edits": [
+        {
+          "file": "views/TodoFormView.hx",
+          "replace": "${locals.hint}",
+          "with": "${locals.hnt}"
         }
       ]
     },
@@ -2429,44 +2413,27 @@
         "views/HomeIndexView.hx": [
           "package views;",
           "",
-          "import controllers.HomeController.HomeIndexLocals;",
           "import rails.action_view.HtmlNode;",
           "",
           "@:railsTemplate(\"controllers/home/index\")",
-          "@:railsTemplateAst(\"render\")",
           "class HomeIndexView {",
-          "\tpublic static function render(locals:HomeIndexLocals):HtmlNode {",
-          "\t\treturn <h1>${locals.appName}</h1>;",
+          "\tpublic static function render(appName:String):HtmlNode {",
+          "\t\treturn <h1>${appName}</h1>;",
           "\t}",
           "}"
         ],
         "controllers/HomeController.hx": [
           "package controllers;",
           "",
-          "import rails.action_view.Template;",
-          "import rails.macros.ViewMacro;",
+          "import rails.macros.ControllerDsl.*;",
           "import views.HomeIndexView;",
           "",
-          "typedef HomeIndexLocals = {",
-          "\tvar appName:String;",
-          "}",
-          "",
-          "// Generated RailsHx home controller.",
-          "//",
-          "// Demonstrates: typed ActionController authoring and typed template",
-          "// locals. Rails receives normal controller Ruby, and the view renders",
-          "// inside the Rails-owned application layout.",
-          "// Type safety: renaming `HomeIndexView`, changing `HomeIndexLocals`, or",
-          "// removing the `index` action breaks Haxe compilation before routes/render",
-          "// calls can drift.",
+          "// Try it: write `appNam` for `appName`. Haxe stops with \"Missing: appName\".",
+          "// Rails raises when a user opens the page.",
           "@:railsController",
           "class HomeController extends rails.action_controller.Base {",
-          "\tstatic final lifecycle = [];",
-          "",
-          "\tpublic function index():Void {",
-          "\t\tViewMacro.renderTemplate(this, Template.of(HomeIndexView), {",
-          "\t\t\tappName: \"MyApp\"",
-          "\t\t});",
+          "\tpublic function index() {",
+          "\t\trenderView(HomeIndexView, {appName: \"MyApp\"});",
           "\t}",
           "}"
         ]
