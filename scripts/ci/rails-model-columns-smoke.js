@@ -6,7 +6,9 @@
 //      generated controller and models run on Rails with hostile requests
 //      (`runtime.rb`). Without the gems the run is skipped; REQUIRE_RAILS=1
 //      makes it mandatory.
-//   2. RHX2050 (a table name that differs from the one of Rails), RHX2051
+//   2. A column without `dbType` has the type of the value of its Haxe type.
+//      `runtime.rb` runs the generated migration, and saves and reads a record.
+//   3. RHX2050 (a table name that differs from the one of Rails), RHX2051
 //      (a column of the Haxe type Date) and RHX2052 (a singular route name that
 //      differs from the one of Rails) are warnings, and errors under their
 //      strict defines.
@@ -45,7 +47,7 @@ for (const line of [
   if (!controller.includes(line)) fail(`the controller must contain ${line}:\n${controller}`);
 }
 
-const checks = runWithActiveRecord({ workRoot, args: [join(fixtureRoot, "runtime.rb"), out], expectedChecks: 14, fail, rails: true });
+const checks = runWithActiveRecord({ workRoot, args: [join(fixtureRoot, "runtime.rb"), out], expectedChecks: 19, fail, rails: true });
 console.log(`[rails-model-columns] OK (${checks === null ? "runtime skipped: set REQUIRE_RAILS=1 to require it" : `${checks} runtime checks`})`);
 
 function fail(message) {

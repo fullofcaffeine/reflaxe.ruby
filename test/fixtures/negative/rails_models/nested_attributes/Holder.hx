@@ -1,0 +1,2 @@
+@:rubyNoEmit
+interface Holder {}

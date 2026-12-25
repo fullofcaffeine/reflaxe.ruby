@@ -11,8 +11,9 @@ class HelpersHaxeTest extends HelperChecks {
 	static function define():Void {
 		setup(() -> HelperChecks.realTime());
 		test("includes and notIncludes compare values", () -> HelperChecks.membership(MinitestFailure));
-		test("a request test reads the flash and the session", () -> HelperChecks.flashAndSession(MinitestFailure));
+		test("a request test reads the flash, the session and the cookies", () -> HelperChecks.flashSessionAndCookies(MinitestFailure));
 		test("params sends nested attributes", () -> HelperChecks.nestedAttributes(MinitestFailure));
+		test("a form has the inputs of nested attributes", () -> HelperChecks.nestedForm(MinitestFailure, MinitestFailure));
 		test("a test counts and runs jobs", () -> HelperChecks.jobs(MinitestFailure));
 		test("a test counts mails", () -> HelperChecks.mails(MinitestFailure, MinitestFailure));
 		test("the time changes until the end of the test", () -> HelperChecks.travelsAndStays(MinitestFailure));

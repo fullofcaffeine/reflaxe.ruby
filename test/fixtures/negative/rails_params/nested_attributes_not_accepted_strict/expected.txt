@@ -1,0 +1,5 @@
+compile fails
+test/fixtures/negative/rails_params/nested_attributes_not_accepted/Main.hx : [RHX2056] Board.cards does not accept nested attributes, so Rails cannot save cardsAttributes. Add @:acceptsNestedAttributes to cards.
+test/fixtures/negative/rails_params/nested_attributes_not_accepted/Main.hx : [RHX2056] Rails ignores _destroy for Board.kept. Write @:acceptsNestedAttributes({allowDestroy: true}) on kept.
+test/fixtures/negative/rails_params/nested_attributes_not_accepted/Main.hx : [RHX2056] Board.cards does not accept nested attributes, so Rails cannot save cardsAttributes. Add @:acceptsNestedAttributes to cards.
+test/fixtures/negative/rails_params/nested_attributes_not_accepted/Main.hx : [RHX2056] Rails ignores _destroy for Board.kept. Write @:acceptsNestedAttributes({allowDestroy: true}) on kept.

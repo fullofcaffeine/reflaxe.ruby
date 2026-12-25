@@ -4,7 +4,6 @@ import rails.ActiveRecord.HasMany;
 import rails.ActiveRecord.HasOne;
 import rails.active_support.TimeWithZone;
 
-// The app of the lane adds `accepts_nested_attributes_for`, as a Rails app does.
 @:railsModel("boards")
 @:railsTimestamps
 class Board extends rails.active_record.Base<Board> {
@@ -21,8 +20,10 @@ class Board extends rails.active_record.Base<Board> {
 	public var updatedAt:TimeWithZone;
 
 	@:hasMany
+	@:acceptsNestedAttributes({allowDestroy: true, rejectIf: "allBlank", limit: 3})
 	public var cards:HasMany<Card>;
 
 	@:hasOne
+	@:acceptsNestedAttributes({updateOnly: true})
 	public var cover:HasOne<Cover>;
 }

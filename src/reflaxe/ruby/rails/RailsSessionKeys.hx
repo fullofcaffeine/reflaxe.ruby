@@ -7,7 +7,7 @@ import haxe.macro.TypeTools;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 
 /**
-	Reads the Rails name of a typed `rails.action_controller.SessionKey<T>` or `FlashKey`.
+	Reads the Rails name of a typed `rails.action_controller.SessionKey<T>`, `FlashKey` or `CookieKey`.
 
 	The `SessionKey` factory macros check the name and expand to the string
 	literal under an identity cast. A key therefore reaches the compiler as
@@ -25,10 +25,10 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 	`String`, which Rails reads the same way because session keys are strings.
 **/
 class RailsSessionKeys {
-	/** True when `type` is `SessionKey<T>` or `FlashKey`, through typedefs and monomorphs. **/
+	/** True when `type` is `SessionKey<T>`, `FlashKey` or `CookieKey`, through typedefs and monomorphs. **/
 	public static function isTypedKey(type:Type):Bool {
 		return switch (TypeTools.follow(type)) {
-			case TAbstract(_.get() => abstractType, _): (abstractType.name == "SessionKey" || abstractType.name == "FlashKey") && abstractType.pack.join(".") == "rails.action_controller";
+			case TAbstract(_.get() => abstractType, _): ["SessionKey", "FlashKey", "CookieKey"].contains(abstractType.name) && abstractType.pack.join(".") == "rails.action_controller";
 			case _:
 				false;
 		}
@@ -36,8 +36,8 @@ class RailsSessionKeys {
 
 	/**
 		The checked Rails name of a typed key, or null when `expr` is not one or
-		its name is not visible at compile time. A `FlashKey` also reaches a
-		`String` parameter of `FlashStore`, under a cast that keeps its type.
+		its name is not visible at compile time. A `FlashKey` or `CookieKey` also reaches a
+		`String` parameter of its store, under a cast that keeps its type.
 	**/
 	public static function railsName(expr:TypedExpr):Null<String> {
 		return isTypedKey(expr.t) || isTypedKey(unwrapTypedExpr(expr).t) ? literalName(expr) : null;

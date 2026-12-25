@@ -200,6 +200,7 @@ try {
     "## Claude Code notes",
     "bundle exec rake hxruby:check",
   ]);
+  expectFormatterSkipsViews();
   expectFile("Procfile.railshx.dev", [
     "dev: bundle exec rake hxruby:dev",
   ]);
@@ -229,6 +230,7 @@ try {
     ["bin/railshx-dev", "bin_script", "hxruby:install"],
     ["AGENTS.md", "app_scaffold", "hxruby:install"],
     ["CLAUDE.md", "app_scaffold", "hxruby:install"],
+    ["hxformat.json", "haxe_config", "hxruby:install"],
   ]);
   compileGeneratedStarter();
 
@@ -271,7 +273,8 @@ try {
     rmSync(collisionRoot, { force: true, recursive: true });
   }
 
-  expectClaudeFileProtection();
+  expectUserFileProtection("CLAUDE.md", "# My own Claude notes\n", (text) => `${text}\n- A note that the user added.\n`);
+  expectUserFileProtection("hxformat.json", "{}\n", (text) => text.replace("node_modules", "vendor"));
   expectExistingRailsAppInstall();
   expectPreflightLeavesNoHalfInstall();
 
@@ -333,7 +336,7 @@ function expectScaffoldAndOutputRoles() {
   if (!compiledRuby || !compiled.some((output) => output.endsWith(".erb"))) {
     fail("the compiled starter recorded no Ruby or ERB output in the manifest");
   }
-  for (const required of ["build.hxml", ".haxerc", "AGENTS.md", "CLAUDE.md", "haxe_libraries/genes.hxml", "app_haxe/Boot.hx", "app_haxe/client/Boot.hx", "app_haxe/routes/Routes.hx"]) {
+  for (const required of ["build.hxml", ".haxerc", "AGENTS.md", "CLAUDE.md", "hxformat.json", "haxe_libraries/genes.hxml", "app_haxe/Boot.hx", "app_haxe/client/Boot.hx", "app_haxe/routes/Routes.hx"]) {
     if (!scaffolds.includes(required)) {
       fail(`the install did not record the scaffold ${required}`);
     }
@@ -464,54 +467,64 @@ function expectFileOmits(relativePath, forbiddenParts) {
   }
 }
 
-// CLAUDE.md is the user's own agent configuration. The generator must keep a
-// hand-written file (even with --force) and a generated file that the user has
-// changed, and the rest of the install must still complete.
-function expectClaudeFileProtection() {
-  const claudeRoot = mkdtempSync(join(tmpdir(), "railshx-app-claude."));
-  const claudePath = join(claudeRoot, "CLAUDE.md");
+// The formatter breaks the HHX fragment `<>...</>`, so it must leave out the views and nothing else.
+function expectFormatterSkipsViews() {
+  const { excludes } = JSON.parse(readFileSync(join(tempRoot, "hxformat.json"), "utf8"));
+  const skips = (path) => excludes.some((pattern) => new RegExp(pattern).test(path));
+  if (!skips("app_haxe/views/HomeIndexView.hx") || !skips("app_haxe/views/todos/RowView.hx")) {
+    fail("hxformat.json does not exclude the views");
+  }
+  if (skips("app_haxe/controllers/HomeController.hx") || skips("app_haxe/models/Review.hx")) {
+    fail("hxformat.json excludes a file that is no view");
+  }
+}
+
+// CLAUDE.md and hxformat.json are the user's own configuration. The generator
+// must keep a hand-written file (even with --force) and a generated file that
+// the user has changed, and the rest of the install must still complete.
+function expectUserFileProtection(name, userContent, change) {
+  const appRoot = mkdtempSync(join(tmpdir(), "railshx-app-user-file."));
+  const path = join(appRoot, name);
   const generate = (extraArgs = []) => run(ruby, [
     "-I",
     join(root, "lib"),
     join(root, "scripts", "rails", "app.rb"),
     "--output",
-    claudeRoot,
+    appRoot,
     ...extraArgs,
   ]);
   try {
-    const userContent = "# My own Claude notes\n";
-    writeFileSync(claudePath, userContent);
+    writeFileSync(path, userContent);
     for (const extraArgs of [[], ["--force"]]) {
       const result = generate(extraArgs);
-      if (readFileSync(claudePath, "utf8") !== userContent) {
-        fail(`rails app generator overwrote a user CLAUDE.md (args: ${extraArgs.join(" ") || "none"})`);
+      if (readFileSync(path, "utf8") !== userContent) {
+        fail(`rails app generator overwrote a user ${name} (args: ${extraArgs.join(" ") || "none"})`);
       }
-      if (!result.stdout.includes("Kept the existing CLAUDE.md")) {
-        fail("rails app generator did not report the kept CLAUDE.md");
+      if (!result.stdout.includes(`Kept the existing ${name}`)) {
+        fail(`rails app generator did not report the kept ${name}`);
       }
     }
-    const manifest = JSON.parse(readFileSync(join(claudeRoot, ".railshx", "manifest.json"), "utf8"));
-    if (manifest.outputs.some((entry) => entry.output === "CLAUDE.md")) {
-      fail("rails app generator recorded a user CLAUDE.md as RailsHx-owned");
+    const manifest = JSON.parse(readFileSync(join(appRoot, ".railshx", "manifest.json"), "utf8"));
+    if (manifest.outputs.some((entry) => entry.output === name)) {
+      fail(`rails app generator recorded a user ${name} as RailsHx-owned`);
     }
     // The default layout is Rails-native, so the guidance must not name the
     // legacy output root.
-    const agents = readFileSync(join(claudeRoot, "AGENTS.md"), "utf8");
+    const agents = readFileSync(join(appRoot, "AGENTS.md"), "utf8");
     if (!agents.includes("app/lib/railshx/generated/**") || agents.includes("app/haxe_gen")) {
       fail("default-layout AGENTS.md does not describe the Rails-native generated paths");
     }
 
-    rmSync(claudePath);
+    rmSync(path);
     generate();
-    const note = "\n- A note that the user added.\n";
-    appendFileSync(claudePath, note);
+    const changed = change(readFileSync(path, "utf8"));
+    writeFileSync(path, changed);
     generate();
-    const edited = readFileSync(claudePath, "utf8");
-    if (!edited.startsWith("@AGENTS.md") || !edited.endsWith(note)) {
-      fail("rails app generator replaced a generated CLAUDE.md that the user had changed");
+    if (readFileSync(path, "utf8") !== changed) {
+      fail(`rails app generator replaced a generated ${name} that the user had changed`);
     }
   } finally {
-    rmSync(claudeRoot, { force: true, recursive: true });
+    rmSync(appRoot, { force: true, recursive: true });
   }
 }
 
@@ -650,6 +663,7 @@ function expectExistingRailsAppInstall() {
       "lib/tasks/hxruby.rake",
       "bin/railshx-prod",
       "CLAUDE.md",
+      "hxformat.json",
     ]) {
       if (!existsSync(join(appRoot, file))) {
         fail(`install into an existing app did not write ${file}`);

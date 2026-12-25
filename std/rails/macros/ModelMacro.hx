@@ -138,6 +138,7 @@ class ModelMacro {
 		":validates" => "a validation",
 		":validate" => "a validation",
 		":railsEnum" => "an enum declaration",
+		":acceptsNestedAttributes" => "nested attributes",
 		":railsScope" => "a scope",
 		":railsDefaultScope" => "a default scope",
 		":railsCallback" => "a callback",
@@ -493,6 +494,8 @@ class ModelMacro {
 							UserCode.fail("@" + meta.name + " can only be used on model fields. Move it to a `public var` field.", meta.pos);
 						}
 						validateAssociationOptions(field, meta, fields);
+					case NestedAttributes.META:
+						NestedAttributes.validate(field, meta, associationMetaName(field), isPolymorphicBelongsTo(field));
 					case ":hasOneAttached" | ":hasManyAttached":
 						if (!isVarField(field)) {
 							UserCode.fail("@" + meta.name + " can only be used on model fields. Move it to a `public var` field.", meta.pos);

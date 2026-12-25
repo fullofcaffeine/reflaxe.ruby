@@ -38,6 +38,8 @@ snapshot-backed steps.
 | View-local helpers inside a subtree that the ordinary compiler lowers (nested ternary, inlined block, lambda, object literal): the body replaces the call, and each argument runs once; `RHX2035` for a recursive helper; default arguments of a helper in every position | `rails.RailsViewHelperInlining`; `templateRubyCode` in `RubyCompiler` calls it, and each helper call gets its arguments from `withDefaults`. `rails.RailsViewNullability` tells which argument needs no null check | The `rails_view_arithmetic` (`_helpers`) and `rails_view_values` (`_defaults`) snapshots and their Rails renders; a `test:rails-literal-escaping` negative fixture |
 | Object literals passed to a structure-typed template local: `RHX2034` when the view reads a field of the literal on every render | `rails.RailsObjectLiteralLocals`; `RubyCompiler` calls `checked` once in `filterTypes`, and `rails.macros.ViewLocals` proves the read | `test:components` negative fixtures, the `rails_structure_locals*` snapshots, and the Rails render in `test:rails-component-runtime` |
 | HHX form scope: a field or attachment ref in a form-builder tag must belong to the model of the typed `<form_with>` scope | Existing `rails.RailsFormScopePolicy`; form lowering remains in `RubyCompiler` and calls it from `expectTemplateFormFieldName` | `test:rails-literal-escaping` negative fixtures and the exact-ERB check of the valid form (`test/rails_literal_escaping/form_scope_src`) |
+| `<fields_for>`: the association ref, the record that the form needs, the model of the inputs inside, and the name of the inner form builder | `rails.RailsFieldsFor`; `lowerTemplateFormFieldsFor` in `RubyCompiler` prints the tag | The negative cases `rails_views/fields_for_*`, the `rails_test_helpers` snapshot, and its Rails run in `test:rails-test-helpers` |
+| Model column types: the database type, NULL, the default and the digits of a column that a migration writes (`RHX2054`, `RHX2055`) | `rails.RailsColumnTypes`; `RailsMigrationsCompiler` and `RailsMigrationModelKeys` call `check` | The negative cases `rails_migrations/model_column_*` and the Rails run in `test:rails-model-contracts` |
 | HHX model refs as text: a field, attachment or association ref (`Model.f.x`) is a compile-time name, so it must not be a label or any other printed value | Existing `rails.RailsTemplateRefPolicy`; `RailsTemplateSinkPolicy` calls `checkLabel` in its typed walk, and `printTemplateExpr` in `RubyCompiler` calls `rejectPrinted` | `test:rails-literal-escaping` negative fixtures (`InvalidRefLabel*Main`, `InvalidRefPrinted*Main`) and the exact-ERB check of String labels (`views.StringLabelView`) |
 | Model refs as values: outside the typed APIs, a read of a ref table (`Model.f`, `Model.a`, `Model.attachments`) or of one of its refs is a compile error, because the tables are `@:rubyNoEmit` and the Ruby model has no such method | `rails.RailsModelRefValuePolicy`; `compileExpr` in `RubyCompiler` calls `reject` for a field read, and the ref detection is `RailsTemplateRefPolicy.modelRef` | `test:rails-literal-escaping` negative fixtures (`InvalidRefValue*Main`) and the exact-Ruby check of refs passed to typed APIs (`ModelRefApiMain`) |
 | Wording of the view-local helper compile errors (markup return, unknown return type, argument count, non-argument local, unsafe call) | Existing `rails.RailsViewHelperDiagnostics`; the checks and error positions stay in `RubyCompiler` | `test:components` negative view-helper fixtures and `test:snapshots` |
@@ -168,7 +170,7 @@ The slice moved first because the measured coupling was small:
   and `registerRailsMigration`. The root now calls `reset` and `prepare`.
 - The slice called seven members that stay in the root, and none of them
   lowers an expression or reads ambient compiler state. Two are model facts
-  (`railsModelTableName`, `railsColumnInfoFromField`). The root passes them in
+  (`railsModelTableName`, `RailsColumnTypes.info`). The root passes them in
   as `RailsMigrationModelMetadata`, so the service has no dependency on the
   root. The functions that read model facts are instance methods; the rest
   stay static.
@@ -403,6 +405,7 @@ contract of each new module and blocks every moved function from the root.
 | Core method values from the call lowering (`RubySpecialCalls.methodValue`) | 8,766 | 534 |
 | The list of files to write (`RubyWritePlan.of`) | 8,740 | 534 |
 | Controller stores (`RailsControllerStores`) and the permit list (`RailsStrongParams`), after later slices | 8,050 | 487 |
+| Model column types (`RailsColumnTypes`) and `<fields_for>` (`RailsFieldsFor`) | 7,919 | 476 |
 
 The guard also rejects a private copy of a shared helper in any Rails
 service, and it requires the shared helpers to stay pure: no diagnostics, no

@@ -10,11 +10,14 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
   test "includes and notIncludes compare values" do
     self.membership(Minitest::Assertion)
   end
-  test "a request test reads the flash and the session" do
-    self.flash_and_session(Minitest::Assertion)
+  test "a request test reads the flash, the session and the cookies" do
+    self.flash_session_and_cookies(Minitest::Assertion)
   end
   test "params sends nested attributes" do
     self.nested_attributes(Minitest::Assertion)
+  end
+  test "a form has the inputs of nested attributes" do
+    self.nested_form(Minitest::Assertion, Minitest::Assertion)
   end
   test "a test counts and runs jobs" do
     self.jobs(Minitest::Assertion)
@@ -39,20 +42,23 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
     assert_raises(failure) { assert_includes(Card.where(state: "done"), card) }
     assert_raises(failure) { assert_not_includes(Card.order(id: :asc).pluck(:state), "done") }
   end
-  def flash_and_session(failure)
+  def flash_session_and_cookies(failure)
     post("/boards", params: {"board" => {title: "Plan"}})
     assert_equal("Board created", flash()[:notice])
     assert_equal("The board is empty", flash()[:warning])
     assert_nil(flash()[:alert])
     board = Board.order(id: :asc).last()
     assert_equal(board.id, session()[:last_board_id])
+    assert_equal("Plan", cookies()[:last_title])
     assert_includes(session()[:recent_titles], "Plan")
     assert_raises(failure) { assert_equal("Board deleted", flash()[:notice]) }
     assert_raises(failure) { assert_nil(flash()[:warning]) }
+    assert_raises(failure) { assert_equal("Plan B", cookies()[:last_title]) }
     assert_raises(failure) { assert_equal(0, session()[:last_board_id]) }
     patch(("/boards/" + HXRuby.stringify(board.id)), params: {"board" => {title: "Plan B"}})
     assert_equal("Board changed", flash()[:alert])
     assert_nil(session()[:recent_titles])
+    assert_equal("", cookies()[:last_title])
   end
   def nested_attributes(failure)
     post("/boards", params: {"board" => {title: "Plan", cards_attributes: {"0" => {title: "One"}, "1" => {state: "done"}, "2" => {title: "Three", state: "open"}}, cover_attributes: {color: "red"}}})
@@ -67,6 +73,24 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
     assert_equal([nil, "Three", "Four"], Card.where(board_id: board.id).order(id: :asc).pluck(:title))
     patch(("/boards/" + HXRuby.stringify(board.id)), params: {"board" => {cards_attributes: {"0" => {title: "Five", state: "done"}}}})
     assert_raises(failure) { assert_equal("done", Card.order(id: :asc).last().state) }
+  end
+  def nested_form(failure, missing)
+    board = Board.create(title: "Plan")
+    card = Card.create(title: "One", board_id: board.id)
+    Cover.create(color: "red", board_id: board.id)
+    get((("/boards/" + HXRuby.stringify(board.id)) + "/edit"))
+    assert_select("input[name='board[title]'][value='Plan']")
+    assert_select("input[name='board[cards_attributes][0][title]'][value='One']")
+    assert_select((("input[type='hidden'][name='board[cards_attributes][0][id]'][value='" + HXRuby.stringify(card.id)) + "']"))
+    assert_select("input[type='checkbox'][name='board[cards_attributes][0][_destroy]']")
+    assert_select("input[name='board[cards_attributes][1][title]'][placeholder='New card']")
+    assert_select("input[name='board[cover_attributes][color]'][value='red']")
+    assert_raises(missing) { assert_select("input[name='board[cards][title]']") }
+    cover = board.cover.id
+    patch(("/boards/" + HXRuby.stringify(board.id)), params: {"board" => {cards_attributes: {"0" => {id: card.id, title: "One more"}, "1" => {title: ""}}, cover_attributes: {color: "blue"}}})
+    assert_equal(["One more"], Card.where(board_id: board.id).pluck(:title))
+    assert_equal("blue", Cover.find(cover).color)
+    assert_raises(failure) { assert_equal(2, Card.where(board_id: board.id).count()) }
   end
   def jobs(failure)
     board = Board.create(title: "Plan")

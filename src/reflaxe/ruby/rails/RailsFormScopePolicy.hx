@@ -12,7 +12,14 @@ import haxe.macro.Type.TypedExpr;
 	in diagnostics.
 **/
 typedef RailsFormScopeModel = {
-	path:String
+	path:String,
+
+	/**
+		True inside `<fields_for>`: the rule covers a ref of a nullable column too.
+		`<form_with>` does not check such a ref, and an app of an earlier release
+		can depend on that.
+	**/
+	?checksNullable:Bool
 }
 
 /**
@@ -63,7 +70,8 @@ class RailsFormScopePolicy {
 		if (formModel == null) {
 			return;
 		}
-		var fieldModel = ownerModel(nameExpr, isModelFieldRef);
+		var fieldModel = ownerModel(nameExpr,
+			path -> isModelFieldRef(path) || (formModel.checksNullable == true && path == "rails.active_record.NullableField"));
 		if (fieldModel == null || fieldModel.path == formModel.path) {
 			return;
 		}

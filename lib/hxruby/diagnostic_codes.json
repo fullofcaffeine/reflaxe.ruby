@@ -392,6 +392,24 @@
       "summary": "The value of includes or notIncludes has a type that no element of the collection has. -D reflaxe_ruby_strict_test_values makes the warning an error."
     },
     {
+      "code": "RHX2054",
+      "name": "model-column-database-type",
+      "origin": "compiler",
+      "summary": "A migration creates a table from a model, and a column has a Haxe type without a column type in the database. Write dbType."
+    },
+    {
+      "code": "RHX2055",
+      "name": "model-column-migration",
+      "origin": "compiler",
+      "summary": "The column that a migration creates from a model does not fit the Haxe field: its type, NULL, the default value, or the digits. -D reflaxe_ruby_strict_model_columns makes the warning an error."
+    },
+    {
+      "code": "RHX2056",
+      "name": "model-nested-attributes",
+      "origin": "compiler",
+      "summary": "A permit list or test params name nested attributes that the model does not accept. -D reflaxe_ruby_strict_nested_attributes makes the warning an error."
+    },
+    {
       "code": "RHX2060",
       "name": "migration-unique-without-index",
       "origin": "compiler",

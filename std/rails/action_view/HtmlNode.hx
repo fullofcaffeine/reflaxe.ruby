@@ -108,6 +108,9 @@ enum HtmlNode {
 	// `TModel` ties the record to the scope key: Haxe rejects a `User` record
 	// with a `Todo` scope before any ERB is emitted.
 	FormWithModel<TModel, TUrl>(model:TModel, url:TUrl, scope:rails.active_record.ModelKey<TModel>, attrs:Array<HtmlAttr>, children:Array<HtmlNode>);
+	// `<fields_for name=${Board.a.cards}>`: the inputs of the records of an
+	// association. `record` is null, or the one record that Rails shows instead.
+	FormFieldsFor<TOwner, TModel>(association:rails.active_record.Association<TOwner, TModel>, record:Null<TModel>, children:Array<HtmlNode>);
 	FormHiddenField<TValue>(name:String, value:TValue);
 	FormLabel<TText>(name:String, text:TText, attrs:Array<HtmlAttr>);
 	FormTextField(name:String, attrs:Array<HtmlAttr>);

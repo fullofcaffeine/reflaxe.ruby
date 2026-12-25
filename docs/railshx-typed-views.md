@@ -113,8 +113,9 @@ The same is true for each other `<` in an attribute of that tag. The `hxruby`
 Rake tasks print these fixes as a hint after the Haxe error.
 
 The `formatter` haxelib does not know the fragment `<>...</>` and breaks it. It
-knows a named tag. If the app uses the formatter, also in an editor, leave out the
-view directories in `hxformat.json`:
+knows a named tag. `hxruby:install` writes an `hxformat.json` that leaves out the
+view directories, also for the formatter of an editor. The install never changes an
+`hxformat.json` that the app already has, so add the last pattern there:
 
 ```json
 {"excludes": ["\\.git", "\\.haxelib", "node_modules", "/views/.*\\.hx"]}
@@ -280,7 +281,8 @@ The rule covers every tag that takes a form-builder field name:
 same check. It applies to column refs (`Todo.f.title`, `Todo.fields.title`,
 `Todo.titleField`) and to Active Storage attachment refs
 (`Profile.attachments.avatar`). Tags nested in other markup inside the form are
-checked too. A nested `<form_with>` uses its own scope.
+checked too. A nested `<form_with>` uses its own scope, and
+[`<fields_for>`](#fields-of-an-association) uses the model of its association.
 
 ### Forms Bound To A Record
 
@@ -369,6 +371,47 @@ and are not checked:
   `<hidden_field_tag>`, and the others) do not post under the form scope.
 
 The check does not change the emitted ERB.
+
+### Fields Of An Association
+
+`<fields_for>` has the inputs of the records of an association. Inside it, the
+inputs take the fields of the other model:
+
+<!-- source: test/fixtures/rails_test_helpers/src_haxe/views/EditBoardView.hx -->
+```haxe
+<fields_for name=${Board.a.cards}>
+	<text_field name=${Card.f.title} />
+	<field_label name="_destroy">Remove</field_label>
+	<check_box name="_destroy" />
+</fields_for>
+<fields_for name=${Board.a.cards} record=${locals.newCard}>
+	<text_field name=${Card.f.title} placeholder="New card" />
+</fields_for>
+```
+
+```erb
+<%= form.fields_for :cards do |card_form| %>
+  <%= card_form.text_field :title %>
+  <%= card_form.label :_destroy, "Remove" %>
+  <%= card_form.check_box :_destroy %>
+<% end %>
+<%= form.fields_for :cards, new_card do |card_form| %>
+  <%= card_form.text_field :title, placeholder: "New card" %>
+<% end %>
+```
+
+Rails writes the inputs one time for each card, with names such as
+`board[cards_attributes][0][title]`, and it adds the hidden `id` of a stored card.
+`record` shows one other record, here `Card.build({})` for a new card. A `@:hasOne`
+association without a record shows no inputs, so give it a `record` too.
+
+- The form needs `model`. Without a record, Rails gives the inputs other names, so
+  the compile stops.
+- The model needs
+  [`@:acceptsNestedAttributes`](railshx-query-guide.md#nested-attributes). Without it,
+  the compiler gives the warning `RHX2056`.
+- `H.fieldsFor(association, record, children)` builds the same node. `record` can be
+  `null`.
 
 ### Choices From Rows, Enums, And Lists
 

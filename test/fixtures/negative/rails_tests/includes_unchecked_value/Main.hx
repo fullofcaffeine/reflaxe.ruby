@@ -9,7 +9,7 @@ class WrongTest extends RequestTestCase {
 	@:railsTests
 	static function define():Void {
 		test("a value that Haxe does not check", () -> {
-			// The first two always pass. A Rails enum is a String in Ruby, so the last one can pass.
+			// The first one always passes, and Ruby stops at the second one. A Rails enum is a String in Ruby, so the last one can pass.
 			notIncludes(["One"], 1);
 			assertNotIncludes("One", ["One"]);
 			includes(Card.all(), Board.first());

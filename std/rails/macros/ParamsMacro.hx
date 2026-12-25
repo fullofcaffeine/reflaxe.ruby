@@ -57,7 +57,13 @@ class ParamsMacro {
 				permit = permit.concat(nestedPermitRootSpecs(nested));
 			}
 			validateFieldModels(root, rootModel, topLevelFieldInfos(permit));
-			var permitted = permitCall(macro $params.requireParam($root), rootClass(root), permit);
+			var owner = rootClass(root);
+			for (spec in permit) {
+				if (spec.children != null) {
+					NestedAttributes.checkUse(owner, spec.name, [for (child in spec.children) {name: child.name, pos: child.pos}], spec.pos);
+				}
+			}
+			var permitted = permitCall(macro $params.requireParam($root), owner, permit);
 			// The macro knows the ModelKey<T> owner. Feed that type back as an expected
 			// `PermittedParams<T>` result so Haxe retains the Rails strong-params runtime
 			// object without a Dynamic/cast boundary.
@@ -258,7 +264,7 @@ class ParamsMacro {
 			switch (columnDbType(column.meta)) {
 				case "json" | "jsonb":
 					return Json;
-				case null if (type.match(TDynamic(_))):
+				case null if (isJsonValue(type)):
 					return Json;
 				case _:
 			}
@@ -266,6 +272,15 @@ class ParamsMacro {
 		return switch (type) {
 			case TInst(_.get() => {pack: [], name: "Array"}, [element]) if (isScalar(element)): ScalarList;
 			case _: Scalar;
+		}
+	}
+
+	/** The Haxe types of which `RailsColumnTypes` makes a `json` column. An array of plain values has its own filter. **/
+	static function isJsonValue(type:haxe.macro.Type):Bool {
+		return switch (Context.followWithAbstracts(type)) {
+			case TDynamic(_) | TAnonymous(_): true;
+			case TInst(_.get() => {pack: [], name: "Array"}, [element]): isJsonValue(element);
+			case _: false;
 		}
 	}
 

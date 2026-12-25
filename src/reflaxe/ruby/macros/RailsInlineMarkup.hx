@@ -1095,6 +1095,10 @@ private class RailsMarkupParser {
 					var scope = requireAttrValue(attrs, "scope", pos);
 					macro @:pos(pos) rails.action_view.HtmlNode.FormWith($url, $scope, ${mkArray(helperAttrs.map(mkAttr), pos)}, ${mkArray(children, pos)});
 				}
+			case "fields_for":
+				var association = requireAttrValue(attrs, "name", pos);
+				rejectUnknownAttrs(name, attrs, ["name", "record"], pos);
+				macro @:pos(pos) rails.action_view.HtmlNode.FormFieldsFor($association, ${attrValue(attrs, "record") ?? absent}, ${mkArray(children, pos)});
 			case "hidden_field":
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = requireAttrValue(attrs, "value", pos);

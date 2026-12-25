@@ -10,15 +10,20 @@ class BoardsController < ApplicationController
     BoardMailer.with(title: board.title).created().deliver_later()
     self.session()[:last_board_id] = board.id
     self.session()[:recent_titles] = [board.title]
+    self.cookies()[:last_title] = board.title
     self.flash()[:notice] = "Board created"
     if (board.cards.count() == 0)
       self.flash()[:warning] = "The board is empty"
     end
     self.redirect_to("/")
   end
+  def edit()
+    self.render(template: "boards/edit", locals: {board: Board.find(self.params()[:id]), new_card: Card.new()})
+  end
   def update()
-    Board.find(self.params()[:id]).update(self.params().require("board").permit([:title, {cards_attributes: [:id, :title, :_destroy]}]))
+    Board.find(self.params()[:id]).update(self.params().require("board").permit([:title, {cards_attributes: [:id, :title, :_destroy]}, {cover_attributes: [:color]}]))
     self.session().delete(:recent_titles)
+    self.cookies().delete(:last_title)
     self.flash()[:alert] = "Board changed"
     self.redirect_to("/")
   end

@@ -20,7 +20,7 @@ typedef RailsControllerStoreRenderers = {
 	of them in a request test, to the `[]`, `[]=` and `delete` of Rails.
 
 	A controller store is a `KeyValueStore`, a `FlashStore` or a `SessionStore`.
-	`rails.test.RequestFlash` and `rails.test.RequestSession` only read, so
+	`rails.test.RequestFlash`, `RequestSession` and `RequestCookies` only read, so
 	`notice()` without a value is `flash[:notice]`.
 **/
 class RailsControllerStores {
@@ -86,7 +86,7 @@ class RailsControllerStores {
 				switch [type.pack, type.name] {
 					case [["rails", "action_controller"], "FlashStore"]: Flash;
 					case [["rails", "action_controller"], "KeyValueStore" | "SessionStore"]: Plain;
-					case [["rails", "test"], "RequestFlash" | "RequestSession"]: TestReader;
+					case [["rails", "test"], "RequestFlash" | "RequestSession" | "RequestCookies"]: TestReader;
 					case _: None;
 				}
 			case _: None;

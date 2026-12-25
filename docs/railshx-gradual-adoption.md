@@ -394,8 +394,8 @@ a second run changes nothing.
 - It never replaces a Rails-owned file, with or without `--force`.
 - `config/importmap.rb` gets two pins below a marker comment. No other
   Rails-owned file is changed.
-- For `app/javascript/application.js`, `AGENTS.md`, and `CLAUDE.md` it prints
-  the line to add.
+- For `app/javascript/application.js`, `AGENTS.md`, `CLAUDE.md`, and
+  `hxformat.json` it prints the line to add.
 - A Rails-owned `config/routes.rb` and `app/views/layouts/application.html.erb`
   stay Rails-owned. The starter controller renders inside your layout, and you
   add its route in Ruby.

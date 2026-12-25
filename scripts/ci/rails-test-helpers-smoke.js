@@ -35,16 +35,11 @@ writeRailsHostFiles(appDir, {
   settings: [
     "config.active_job.queue_adapter = :test",
     "config.action_mailer.delivery_method = :test",
-    // RailsHx has no typed form of this Rails method, so the app adds it.
-    "config.to_prepare do",
-    "  Board.accepts_nested_attributes_for :cards, allow_destroy: true",
-    "  Board.accepts_nested_attributes_for :cover",
-    "end",
   ],
 });
 writeRuntimeFile(appDir, "config/routes.rb", `Rails.application.routes.draw do
   root to: ->(_env) { [200, {"content-type" => "text/html"}, ["<h1>ok</h1>"]] }
-  resources :boards, only: [:create, :update]
+  resources :boards, only: [:create, :edit, :update]
 end
 `);
 const minitest = "test/generated/helpers_haxe_test.rb";

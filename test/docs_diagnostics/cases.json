@@ -2584,6 +2584,50 @@
           "with": "AddForeignKey(\"todos\", \"users\", {\n\t\t\t\tcolumn: \"user_id\",\n\t\t\t\tonDelete: Cascade,"
         }
       ]
+    },
+    {
+      "id": "column-without-database-type",
+      "title": "A column has a Haxe type without a column type in the database.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2054",
+      "edits": [
+        {
+          "file": "models/Tag.hx",
+          "replace": "\tpublic var name:String;",
+          "with": "\tpublic var name:String;\n\n\t@:railsColumn\n\tpublic var size:haxe.Int64;"
+        }
+      ],
+      "fix": "write `@:railsColumn({dbType: \"bigint\"})`."
+    },
+    {
+      "id": "nested-attributes-not-accepted",
+      "title": "A permit list names nested attributes that the model does not accept.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2056",
+      "warning": true,
+      "edits": [
+        {
+          "file": "controllers/SnippetController.hx",
+          "replace": "\t\tsnippet();\n",
+          "with": "\t\tUser.create(rails.macros.ParamsMacro.requirePermit(params(), User.railsParamKey, [User.f.name], {todosAttributes: [Todo.f.title]}));\n"
+        }
+      ],
+      "fix": "write `@:acceptsNestedAttributes` on the association `todos` of `User`."
+    },
+    {
+      "id": "column-digits-ignored",
+      "title": "A column has `precision` and `scale`, but its type is `float`.",
+      "base": "test/docs_diagnostics/app",
+      "code": "RHX2055",
+      "warning": true,
+      "edits": [
+        {
+          "file": "models/Tag.hx",
+          "replace": "\tpublic var name:String;",
+          "with": "\tpublic var name:String;\n\n\t@:railsColumn({precision: 8, scale: 2})\n\tpublic var price:Null<Float>;"
+        }
+      ],
+      "fix": "write `@:railsColumn({dbType: \"decimal\", precision: 8, scale: 2})`."
     }
   ]
 }

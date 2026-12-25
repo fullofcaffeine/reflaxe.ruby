@@ -11,11 +11,14 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
   it "includes and notIncludes compare values" do
     self.membership(RSpec::Expectations::ExpectationNotMetError)
   end
-  it "a request test reads the flash and the session" do
-    self.flash_and_session(RSpec::Expectations::ExpectationNotMetError)
+  it "a request test reads the flash, the session and the cookies" do
+    self.flash_session_and_cookies(RSpec::Expectations::ExpectationNotMetError)
   end
   it "params sends nested attributes" do
     self.nested_attributes(RSpec::Expectations::ExpectationNotMetError)
+  end
+  it "a form has the inputs of nested attributes" do
+    self.nested_form(RSpec::Expectations::ExpectationNotMetError, Minitest::Assertion)
   end
   it "a test counts and runs jobs" do
     self.jobs(RSpec::Expectations::ExpectationNotMetError)
@@ -40,20 +43,23 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
     expect { expect(Card.where(state: "done")).to include(card) }.to raise_error(failure)
     expect { expect(Card.order(id: :asc).pluck(:state)).not_to include("done") }.to raise_error(failure)
   end
-  def flash_and_session(failure)
+  def flash_session_and_cookies(failure)
     post("/boards", params: {"board" => {title: "Plan"}})
     expect(flash()[:notice]).to eq("Board created")
     expect(flash()[:warning]).to eq("The board is empty")
     expect(flash()[:alert]).to be_nil
     board = Board.order(id: :asc).last()
     expect(session()[:last_board_id]).to eq(board.id)
+    expect(cookies()[:last_title]).to eq("Plan")
     expect(session()[:recent_titles]).to include("Plan")
     expect { expect(flash()[:notice]).to eq("Board deleted") }.to raise_error(failure)
     expect { expect(flash()[:warning]).to be_nil }.to raise_error(failure)
+    expect { expect(cookies()[:last_title]).to eq("Plan B") }.to raise_error(failure)
     expect { expect(session()[:last_board_id]).to eq(0) }.to raise_error(failure)
     patch(("/boards/" + HXRuby.stringify(board.id)), params: {"board" => {title: "Plan B"}})
     expect(flash()[:alert]).to eq("Board changed")
     expect(session()[:recent_titles]).to be_nil
+    expect(cookies()[:last_title]).to eq("")
   end
   def nested_attributes(failure)
     post("/boards", params: {"board" => {title: "Plan", cards_attributes: {"0" => {title: "One"}, "1" => {state: "done"}, "2" => {title: "Three", state: "open"}}, cover_attributes: {color: "red"}}})
@@ -68,6 +74,24 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
     expect(Card.where(board_id: board.id).order(id: :asc).pluck(:title)).to eq([nil, "Three", "Four"])
     patch(("/boards/" + HXRuby.stringify(board.id)), params: {"board" => {cards_attributes: {"0" => {title: "Five", state: "done"}}}})
     expect { expect(Card.order(id: :asc).last().state).to eq("done") }.to raise_error(failure)
+  end
+  def nested_form(failure, missing)
+    board = Board.create(title: "Plan")
+    card = Card.create(title: "One", board_id: board.id)
+    Cover.create(color: "red", board_id: board.id)
+    get((("/boards/" + HXRuby.stringify(board.id)) + "/edit"))
+    assert_select("input[name='board[title]'][value='Plan']")
+    assert_select("input[name='board[cards_attributes][0][title]'][value='One']")
+    assert_select((("input[type='hidden'][name='board[cards_attributes][0][id]'][value='" + HXRuby.stringify(card.id)) + "']"))
+    assert_select("input[type='checkbox'][name='board[cards_attributes][0][_destroy]']")
+    assert_select("input[name='board[cards_attributes][1][title]'][placeholder='New card']")
+    assert_select("input[name='board[cover_attributes][color]'][value='red']")
+    expect { assert_select("input[name='board[cards][title]']") }.to raise_error(missing)
+    cover = board.cover.id
+    patch(("/boards/" + HXRuby.stringify(board.id)), params: {"board" => {cards_attributes: {"0" => {id: card.id, title: "One more"}, "1" => {title: ""}}, cover_attributes: {color: "blue"}}})
+    expect(Card.where(board_id: board.id).pluck(:title)).to eq(["One more"])
+    expect(Cover.find(cover).color).to eq("blue")
+    expect { expect(Card.where(board_id: board.id).count()).to eq(2) }.to raise_error(failure)
   end
   def jobs(failure)
     board = Board.create(title: "Plan")

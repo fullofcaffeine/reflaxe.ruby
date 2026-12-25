@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "json"
 require "optparse"
 require_relative "../version"
 require_relative "common"
@@ -34,12 +35,15 @@ module HXRuby
       # Where the agent rules go when the app keeps its own `AGENTS.md`.
       KEPT_AGENTS_RULES_PATH = "docs/railshx/agent_rules.md"
 
+      # The Haxe views of an app, as a regular expression of `hxformat.json`.
+      VIEWS_PATTERN = "/views/.*\\.hx"
+
       # The same text documents `--force` for the Rails generator and for the
       # repository script.
       FORCE_HELP = "Replace existing RailsHx scaffold files (build.hxml, build-client.hxml, .haxerc, " \
         "haxe_libraries, the starter Haxe sources, docs/railshx, bin/railshx-*, Procfile.railshx.dev, " \
         "lib/tasks/hxruby.rake, config/initializers/railshx_autoload.rb), also hand-written or edited ones. " \
-        "Never replaces a Rails-owned AGENTS.md, CLAUDE.md, application.js, application.css, or config/importmap.rb."
+        "Never replaces a Rails-owned AGENTS.md, CLAUDE.md, hxformat.json, application.js, application.css, or config/importmap.rb."
 
       def self.run(argv)
         new(parse(argv)).run
@@ -93,6 +97,7 @@ module HXRuby
         preflight!(plan)
         plan.each { |step| apply(step) }
         write_claude_import
+        write_formatter_config
 
         puts "[rails:app] Generated RailsHx app files in #{@output_dir}"
         @notices.each { |notice| puts "[rails:app] #{notice}" }
@@ -379,25 +384,32 @@ module HXRuby
 
       # Claude Code reads `CLAUDE.md`, not `AGENTS.md`, so the app gets a small
       # `CLAUDE.md` that imports the generated `AGENTS.md`.
-      #
-      # Many apps already keep a hand-written `CLAUDE.md`. That file is the
-      # user's own agent configuration, so this writer is stricter than
-      # `Common.write_file`: it writes only when the file is missing or is the
-      # unchanged file that RailsHx generated (manifest entry with a matching
-      # checksum). Any other file is kept as it is, with or without `--force`,
-      # and the install continues. The user gets one line that says how to
-      # import `AGENTS.md` by hand.
       def write_claude_import
-        relative_path = "CLAUDE.md"
+        write_or_keep("CLAUDE.md", render_claude, "Add the line `@AGENTS.md` to it so that Claude Code reads the RailsHx rules.")
+      end
+
+      # The `formatter` haxelib, which editors run too, breaks the HHX fragment
+      # `<>...</>`. This file makes it leave out the views.
+      def write_formatter_config
+        write_or_keep("hxformat.json", render_formatter_config, "Add #{VIEWS_PATTERN.to_json} to its \"excludes\": the Haxe formatter breaks HHX fragments.")
+      end
+
+      # Many apps already have a hand-written file here, and it is the user's
+      # own configuration. So this writer is stricter than `Common.write_file`:
+      # it writes only when the file is missing or is the unchanged file that
+      # RailsHx generated (manifest entry with a matching checksum). Any other
+      # file is kept as it is, with or without `--force`, and the install
+      # continues. The user gets one line that says what to add by hand.
+      def write_or_keep(relative_path, content, advice)
         path = File.join(@output_dir, relative_path)
         if File.exist?(path) || File.symlink?(path)
           entry = Common.manifest_entry(Common.read_manifest(@output_dir), @output_dir, path)
           unless entry && File.file?(path) && !File.symlink?(path) && Common.manifest_checksum_matches?(entry, path)
-            puts "[rails:app] Kept the existing #{relative_path}. Add the line `@AGENTS.md` to it so that Claude Code reads the RailsHx rules."
+            puts "[rails:app] Kept the existing #{relative_path}. #{advice}"
             return
           end
         end
-        write(relative_path, render_claude)
+        write(relative_path, content)
       end
 
       def generator_kind(relative_path)
@@ -406,7 +418,7 @@ module HXRuby
           "haxe_source"
         when /\Ahaxe_libraries\//
           "haxe_dependency"
-        when ".haxerc"
+        when ".haxerc", "hxformat.json"
           "haxe_config"
         when /\Aapp\/javascript\//
           "client_js"
@@ -505,6 +517,10 @@ module HXRuby
         else
           "generated Ruby in `#{@rails_output_root}/**`"
         end
+      end
+
+      def render_formatter_config
+        JSON.pretty_generate(excludes: ["\\.git", "\\.haxelib", "node_modules", VIEWS_PATTERN]) + "\n"
       end
 
       def render_claude
