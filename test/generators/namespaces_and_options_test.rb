@@ -6,6 +6,7 @@ require "hxruby/generators/adopt"
 require "hxruby/generators/controller"
 require "hxruby/generators/mailer"
 require "hxruby/generators/scaffold"
+require "hxruby/generators/test"
 
 # The names with a namespace, and the options that each generator must read the
 # same way. Rails runs the generated code in scripts/ci/scaffold-cli-smoke.js,
@@ -132,6 +133,69 @@ class NamespacesAndOptionsTest < Minitest::Test
     refute_includes source, "Dynamic"
   end
 
+  # Ruby has one class for each name, whatever the Haxe package is.
+  def test_the_class_of_a_test_has_the_namespace
+    generate(:Scaffold, "--model", "Admin::Post", "title:string!", "--controller")
+    scaffold = files.keys.grep(/HaxeTest\.hx\z/)
+    assert_includes scaffold, "test_haxe/models/admin/AdminPostHaxeTest.hx"
+    {
+      "models/post" => "models/PostHaxeTest",
+      "models/admin/post" => "models/admin/AdminPostHaxeTest",
+      "models/blog_engine/post" => "models/blog_engine/BlogEnginePostHaxeTest",
+      "billing/post" => "billing/BillingPostHaxeTest",
+      "controllers/admin/posts_request" => "controllers/admin/AdminPostsRequestHaxeTest",
+    }.each do |name, path|
+      generate(:Test, name)
+      assert_includes read("test_haxe/#{path}.hx"), "class #{File.basename(path)} extends "
+    end
+    generate(:Test, "models/admin/post", "--adapter", "rspec")
+    assert_includes read("test_haxe/models/admin/AdminPostHaxeSpec.hx"), "class AdminPostHaxeSpec extends "
+  end
+
+  def test_a_test_of_an_earlier_release_keeps_its_class
+    generate(:Test, "models/admin/post")
+    FileUtils.mv(File.join(@root, "test_haxe/models/admin/AdminPostHaxeTest.hx"), File.join(@root, "test_haxe/models/admin/PostHaxeTest.hx"))
+    before = files.keys
+    error = assert_raises(Error) { generate(:Test, "models/admin/post") }
+    assert_includes error.message, "test_haxe/models/admin/PostHaxeTest.hx"
+    assert_equal before, files.keys
+  end
+
+  # Each type is the one of the value that ActiveRecord returns.
+  def test_adopt_reads_the_types_of_postgresql
+    source = adopt_table("teams", 'id: :uuid, default: -> { "gen_random_uuid()" }', 't.citext "slug", null: false', 't.enum "mood", default: "ok", null: false, enum_type: "mood"',
+                         't.timestamptz "seen_at"', 't.string "tags", default: [], null: false, array: true', 't.integer "scores", array: true',
+                         't.jsonb "events", array: true', 't.virtual "label", type: :string, as: "upper(slug)", stored: true')
+    ["\t@:railsColumn({primaryKey: true, dbType: \"uuid\"})\n\tpublic var id:String;", "public var slug:String;", "dbType: \"enum\", defaultValue: \"ok\"})\n\tpublic var mood:String;",
+     "public var seenAt:Null<rails.active_support.TimeWithZone>;", "\t@:railsColumn({nullable: false})\n\tpublic var tags:Array<String>;", "public var scores:Null<Array<Int>>;",
+     "public var events:Null<Array<TeamEvents>>;", "// TODO: Column tags is an array.", "// TODO: The database computes column label. Do not assign it.\n\t@:railsColumn\n\tpublic var label:Null<String>;"].each do |expected|
+      assert_includes source, expected
+    end
+    refute_includes source, "Dynamic"
+  end
+
+  def test_adopt_stops_at_a_type_without_a_haxe_type
+    assert_match(/Unsupported schema column type "inet"/, assert_raises(Error) { adopt_table("teams", nil, 't.inet "address"') }.message)
+  end
+
+  def test_adopt_reads_the_primary_key
+    bigint = "class Team extends rails.active_record.Base<Team> {\n\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})\n\tpublic var id:Int;\n\n\t@:railsColumn\n\tpublic var name:Null<String>;\n}\n"
+    assert_includes adopt_table("teams", nil, 't.string "name"'), bigint
+    assert_includes adopt_table("teams", "id: :integer"), "@:railsColumn({primaryKey: true, dbType: \"integer\"})\n\tpublic var id:Int;"
+    assert_includes adopt_table("teams", "id: { type: :string, limit: 36 }"), "@:railsColumn({primaryKey: true, dbType: \"string\"})\n\tpublic var id:String;"
+    code = adopt_table("teams", 'primary_key: "code", id: :string', 't.string "name"')
+    assert_includes code, "@:railsColumn({primaryKey: true, dbType: \"string\"})\n\tpublic var code:String;"
+    refute_includes code, "var id:"
+    assert_includes adopt_table("teams", "id: :serial"), "@:railsColumn({primaryKey: true, dbType: \"integer\"})\n\tpublic var id:Int;"
+    # One table with an unusual key does not stop the others.
+    ["id: false", "id: :binary", 'primary_key: "ID"', 'primary_key: ["a_id", "b_id"]'].each do |key|
+      source = adopt_table("teams", key, 't.bigint "a_id", null: false', 't.bigint "b_id", null: false')
+      refute_match(/var id:|primaryKey/, source)
+      assert_includes source, "public var aId:Int;"
+      assert_includes source, "// TODO: This model has no id field, because table teams has no primary key or one without a Haxe type."
+    end
+  end
+
   # The names and the types of earlier releases.
   def test_adopt_keeps_the_flat_name_and_allow_dynamic
     write("db/schema.rb", schema("admin_posts", "t.json \"meta\""))
@@ -167,6 +231,12 @@ class NamespacesAndOptionsTest < Minitest::Test
 
   def generate(name, *arguments)
     capture_io { Generators.const_get(name).run([*arguments, "--output", @root]) }.first
+  end
+
+  def adopt_table(table, options, *columns)
+    write("db/schema.rb", schema(table, *columns).sub("force: :cascade", [options, "force: :cascade"].compact.join(", ")))
+    generate(:Adopt, "--schema", "--models", "Team")
+    read("src_haxe/models/Team.hx")
   end
 
   def schema(table, *columns)
