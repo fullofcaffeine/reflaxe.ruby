@@ -15,7 +15,7 @@
 //
 // test/snapshots/m1/rails_translations shows the Ruby and ERB.
 
-const { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } = require("node:fs");
+const { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { startOwnServer, stopServers } = require("./lib/haxe-server");
 const { createApp, createLane, haxeArgs, railsAvailable, root, runRailsTests } = require("./lib/small-rails-app");
@@ -63,7 +63,17 @@ async function editedLocaleFile() {
     const result = lane.run("haxe", ["--connect", String(server.port), ...haxeArgs(join(work, "src_haxe"), join(work, "out"))], { cwd: work, allowFailure: true });
     return { ok: result.status === 0, output: `${result.stdout}${result.stderr}` };
   };
-  const refresh = () => ruby("HXRuby::Generators::Translations::Refresh.new(root: '.').call").stdout;
+  // The compile server compares file times in whole seconds, and this lane can
+  // write the file twice in one second.
+  let editClock = Date.now() / 1000;
+  const refresh = () => {
+    const output = ruby("HXRuby::Generators::Translations::Refresh.new(root: '.').call").stdout;
+    if (output !== "") {
+      editClock += 2;
+      utimesSync(texts, editClock, editClock);
+    }
+    return output;
+  };
   const edit = (from, to) => {
     const source = readFileSync(locale, "utf8");
     if (!source.includes(from)) lane.fail(`en.yml does not contain ${from}`);

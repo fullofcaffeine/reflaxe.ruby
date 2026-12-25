@@ -9,7 +9,7 @@
     {
       "output": "app/controllers/application_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "58fdc644783e010d5b7170053e35cafb220d12c91e12435492d7a27dd895b0d4",
+      "sha256": "82971fe6f5eafec7736830ee014ca19e437958df2b797f03ada6e01dc99b3239",
       "kind": "ruby_source"
     },
     {

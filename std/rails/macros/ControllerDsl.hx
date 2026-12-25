@@ -212,7 +212,14 @@ class ControllerDsl {
 			case FMethod(_):
 				var max = allowOneArg ? maxArgs : 0;
 				var argCount = methodArgCount(field);
-				if (argCount != null && argCount > max) {
+				if (StringTools.endsWith(context, "around_action") && argCount != null && argCount > 0) {
+					if (!MailerDsl.takesOnlyBlock(field)) {
+						Context.error(context
+							+ ' method "$name" must take the action as its block: declare it as `@:rubyBlockArg function '
+							+ '$name(action:() -> Void):Void` and call action() where the action runs.',
+							expr.pos);
+					}
+				} else if (argCount != null && argCount > max) {
 					Context.error(context + ' method "$name" has too many arguments for Rails lifecycle dispatch.', expr.pos);
 				}
 			case _:

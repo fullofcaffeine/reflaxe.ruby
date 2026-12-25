@@ -2,16 +2,19 @@
 # Rails controller output; Zeitwerk path should match the Ruby constant.
 require "action_controller/railtie"
 class ApplicationController < ActionController::Base
-  before_action :choose_locale
+  around_action :use_locale
   private
-  def choose_locale()
-    I18n.locale = begin
+  def use_locale(&action)
+    if (action == nil)
+      raise(ArgumentError, "required block missing for use_locale")
+    end
+    I18n.with_locale(begin
       tmp = I18n.available_locales.index_by(&:to_s)[self.params()[:locale]]
       if (tmp != nil)
         tmp
       else
         I18n.default_locale
       end
-    end
+    end, &action)
   end
 end

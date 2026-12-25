@@ -398,8 +398,7 @@ class MailerDsl {
 			}
 		} else if (kind == "around_action" || kind == "around_deliver") {
 			var subject = kind == "around_action" ? "action" : "delivery";
-			var args = methodArgs(field);
-			if (!field.meta.has(":rubyBlockArg") || args == null || args.length != 1 || !isVoidCallback(args[0].t)) {
+			if (!takesOnlyBlock(field)) {
 				referenceError(dslName + " method " + mailer.name + "." + name + " must take the mail " + subject
 					+ " as its block: declare it as `@:rubyBlockArg function " + name + "(" + subject + ":Void->Void):Void` and call " + subject
 					+ "() where the " + subject + " runs.",
@@ -476,6 +475,12 @@ class MailerDsl {
 			case TFun(args, _): args;
 			case _: null;
 		}
+	}
+
+	/** True when the only argument of `field` is a Ruby block without arguments, as an around callback needs. `ControllerDsl` uses it too. **/
+	public static function takesOnlyBlock(field:ClassField):Bool {
+		var args = methodArgs(field);
+		return field.meta.has(":rubyBlockArg") && args != null && args.length == 1 && isVoidCallback(args[0].t);
 	}
 
 	static function isVoidCallback(type:Type):Bool {

@@ -107,13 +107,17 @@ Set the locale in each request:
 
 ```haxe
 static final lifecycle = {
-	beforeAction(chooseLocale);
+	aroundAction(useLocale);
 };
 
-function chooseLocale():Void {
-	I18n.locale = I18n.availableLocale(params().get("locale")) ?? I18n.defaultLocale;
+@:rubyBlockArg
+function useLocale(action:() -> Void):Void {
+	I18n.withLocale(I18n.availableLocale(params().get("locale")) ?? I18n.defaultLocale, action);
 }
 ```
+
+`withLocale` sets the locale back after the request. With `I18n.locale = ...` in a
+`beforeAction`, the next job or request on the same thread would keep it.
 
 `availableLocale` gives null for a name that the app does not have. Rails raises an
 error for such a name, so do not pass a value of a request to `Locale.named`.
