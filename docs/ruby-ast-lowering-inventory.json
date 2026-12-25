@@ -751,13 +751,13 @@
       "snippet": "return text == null ? null : RubyRawStatement(text);"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestDecl::RubyRawStatement::9756780906::1",
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestDecl::RubyRawStatement::8926eae17b::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileRailsTestDecl",
       "token": "RubyRawStatement",
       "occurrence": 1,
       "category": "validated-framework-artifact",
-      "snippet": "return withRailsTestAdapter(adapter, () -> RubyRawStatement(renderRailsTestBlock(decl.kind, decl.description, decl.body, adapter)));"
+      "snippet": "() -> RubyRawStatement(RailsTestArtifacts.block(decl, renderStatements(compileRubyBlockBody(decl.body)), adapter)));"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileRailsTestRequestCall::printInlineExpr::534605fdd7::1",
@@ -985,13 +985,13 @@
       "snippet": "return hash == null ? printInlineExpr(locals) : hash;"
     },
     {
-      "id": "src/reflaxe/ruby/RubyOutputIterator.hx::print::RubyASTPrinter.printFile::e3f7a1fb31::1",
+      "id": "src/reflaxe/ruby/RubyOutputIterator.hx::print::RubyASTPrinter.printFile::34d3285dfd::1",
       "file": "src/reflaxe/ruby/RubyOutputIterator.hx",
       "function": "print",
       "token": "RubyASTPrinter.printFile",
       "occurrence": 1,
       "category": "final-output-boundary",
-      "snippet": "return astData.withOutput(StringOrBytes.fromString(RubyASTPrinter.printFile(astData.data)));"
+      "snippet": "return astData.withOutput(StringOrBytes.fromString(RubyASTPrinter.printFile(astData.data, RubySourceMap.listener(astData.baseType))));"
     },
     {
       "id": "src/reflaxe/ruby/ast/RubyAST.hx::<module>::RubyRawExpr::acc5815e2a::1",
@@ -1057,13 +1057,13 @@
       "snippet": "case RubyRawExpr(code): RubyPrecedence.ofText(code);"
     },
     {
-      "id": "src/reflaxe/ruby/ast/RubyASTPrinter.hx::renderExpr::RubyRawExpr::f672a4c5e5::1",
+      "id": "src/reflaxe/ruby/ast/RubyASTPrinter.hx::renderExpr::RubyRawExpr::078c18401b::1",
       "file": "src/reflaxe/ruby/ast/RubyASTPrinter.hx",
       "function": "renderExpr",
       "token": "RubyRawExpr",
       "occurrence": 1,
       "category": "ast-infrastructure",
-      "snippet": "case RubyRawExpr(code): code;"
+      "snippet": "case RubyRawExpr(code):"
     },
     {
       "id": "src/reflaxe/ruby/ast/RubyASTPrinter.hx::writeStatement::RubyRawStatement::88ffcd6ebf::1",

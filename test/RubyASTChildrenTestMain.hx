@@ -134,6 +134,7 @@ class RubyASTChildrenTestMain {
 		}
 
 		assertStatementImmediate("sequence", RubyStatementSequence([RubyComment("sequence_body")]), [], ["comment:sequence_body@executable"]);
+		assertStatementImmediate("located", RubyLocated({file: "Main.hx", line: 3}, RubyComment("located_body")), [], ["comment:located_body@executable"]);
 		assertStatementImmediate("module", RubyModuleDecl("Demo", [RubyComment("module_body")]), [], ["comment:module_body@declaration"]);
 		assertStatementImmediate("class", RubyClassDecl("Demo", [RubyComment("class_body")]), [], ["comment:class_body@declaration"]);
 		assertStatementImmediate("class with super", RubyClassDeclWithSuper("Demo", "Base", [RubyComment("super_body")]), [],
@@ -315,6 +316,7 @@ class RubyASTChildrenTestMain {
 		fails("hash child list", () -> RubyASTPrinter.printExpr(RubyHash(null)), "a Ruby hash must have a child list");
 		fails("hash field", () -> RubyASTPrinter.printExpr(RubyHash([null])), "a Ruby hash field cannot be null");
 		fails("statement sequence child list", () -> printStatement(RubyStatementSequence(null)), "a Ruby statement sequence must have a child list");
+		fails("statement position", () -> printStatement(RubyLocated({file: "Main.hx", line: 0}, RubyNoop)), "a located statement needs a file and a line");
 		fails("call argument", () -> RubyASTPrinter.printExpr(RubyCallableCall(null, "visit", [null])), "a Ruby call argument cannot be null");
 		fails("method parameter", () -> printStatement(RubyMethodDecl("visit", [null], [])), "a Ruby method parameter cannot be null");
 		fails("case branch", () -> RubyASTPrinter.printExpr(RubyCase(RubyNil, [null], null)), "a Ruby case branch cannot be null");
@@ -464,6 +466,7 @@ class RubyASTChildrenTestMain {
 			case RubyComment(text): "comment:" + text;
 			case RubyRawStatement(_): "raw";
 			case RubyStatementSequence(_): "sequence";
+			case RubyLocated(_, _): "located";
 			case RubyModuleDecl(name, _): "module:" + name;
 			case RubyClassDecl(name, _): "class:" + name;
 			case RubyClassDeclWithSuper(name, _, _): "class-super:" + name;

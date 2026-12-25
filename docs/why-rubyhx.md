@@ -739,8 +739,8 @@ plain Rails app.
 - Some failures are plain Haxe type errors. The `hxruby:*` Rake tasks add a
   Rails hint after the known ones, also in `hxruby:watch` and `hxruby:dev`.
   An error with an unknown shape gets no hint.
-- Server backtraces point to generated Ruby or ERB, not to Haxe
-  (`haxe_ruby-5ef1.5`).
+- A server backtrace has a line and no column. Some generated lines, such as
+  model declarations, have no Haxe line. See [Debugging](debugging.md).
 - A compile takes seconds, not milliseconds. See [Performance](performance.md).
 - No setting rejects `Dynamic` or `cast` in application code. The reference
   app avoids them by convention.
@@ -846,9 +846,9 @@ facts.
   Haxe has no open classes and no `method_missing`, and a DSL must be valid
   Haxe before a macro can read it. You still need Ruby, because the output,
   the gems, and the backtraces are Ruby.
-- **Debugging.** Compile errors point to Haxe or HHX. Server backtraces point
-  to generated Ruby or ERB and are not mapped back to Haxe lines
-  (`haxe_ruby-5ef1.5`). `haxe.Exception.stack` is empty on Ruby. Browser
+- **Debugging.** Compile errors point to Haxe or HHX. Server backtraces
+  point to generated Ruby or ERB. In development and in tests Rails also shows
+  the Haxe line; for a production log, `hxruby:trace` adds it. `haxe.Exception.stack` is empty on Ruby. Browser
   code has source maps back to Haxe. See [Debugging](debugging.md).
 - **Metaprogramming-heavy gems.** A gem needs a typed contract before Haxe can
   call it with checks: an extern, an RBS- or YARD-backed adoption, or a named

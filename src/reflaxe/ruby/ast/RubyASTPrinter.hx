@@ -2,6 +2,7 @@ package reflaxe.ruby.ast;
 
 import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyPrecedence.RubyLevel;
+import reflaxe.ruby.ast.RubyPrintedLines.RubySourcePosition;
 import reflaxe.ruby.compiler.RubyConstantScope;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
@@ -19,11 +20,19 @@ class RubyASTPrinter {
 		"<=>", "==", "===", "!=", "=~", "!~", "+", "-", "*", "/", "%", "**", "<<", ">>", "&", "|", "^", "<", "<=", ">", ">="
 	];
 
-	public static function printFile(file:RubyFile):String {
+	/** Prints one file. `located` gets the text and the Haxe position of each line, when a source map wants them. **/
+	public static function printFile(file:RubyFile, ?located:(text:String, positions:Array<Null<RubySourcePosition>>) -> Void):String {
 		var validation = RubyStageTimes.enter(RubyStageSection.AstValidation);
 		RubyASTValidator.validateFile(file);
 		RubyStageTimes.leave(validation);
-		return renderFile(file.statements);
+		var lines = renderFile(file.statements);
+		var text = fileText(lines);
+		var positions = located == null ? null : lines.finishFile();
+		// A `\r` in raw text became a line break of its own, and then the lines do not agree.
+		if (positions != null && text.split("\n").length == positions.length) {
+			located(text, positions);
+		}
+		return text;
 	}
 
 	/**
@@ -33,7 +42,9 @@ class RubyASTPrinter {
 	**/
 	public static function printEmbeddedStatements(statements:Array<RubyStatement>):Array<String> {
 		RubyASTValidator.deferStatements(statements);
-		var lines = renderFile(statements).split("\n");
+		var printed = renderFile(statements);
+		printed.finishEmbedded();
+		var lines = fileText(printed).split("\n");
 		if (lines.length > 0 && lines[lines.length - 1] == "") {
 			lines.pop();
 		}
@@ -64,7 +75,9 @@ class RubyASTPrinter {
 		var opener = !lambda ? "" : names == "" ? "-> " : "->(" + names + ") ";
 		var blockParams = lambda || names == "" ? "" : "|" + names + "|";
 		if (isInlineBlockBody(lines)) {
-			return opener + "{ " + (blockParams == "" ? "" : blockParams + " ") + lines[0] + " }";
+			var block = opener + "{ " + (blockParams == "" ? "" : blockParams + " ") + lines[0] + " }";
+			RubyPrintedLines.inlined(lines[0], block);
+			return block;
 		}
 		var out = [opener + (blockParams == "" ? "do" : "do " + blockParams)];
 		for (line in lines) {
@@ -86,21 +99,37 @@ class RubyASTPrinter {
 		RubyStageTimes.leave(validation);
 	}
 
-	static function renderFile(statements:Array<RubyStatement>):String {
-		var lines = new Array<String>();
+	static function renderFile(statements:Array<RubyStatement>):RubyPrintedLines {
+		var lines = new RubyPrintedLines();
 		for (statement in statements) {
 			writeStatement(lines, statement, 0);
 		}
-		if (lines.length == 0 || lines[lines.length - 1] != "") {
+		if (lines.texts.length == 0 || lines.texts[lines.texts.length - 1] != "") {
 			lines.push("");
 		}
-		var text = normalizeLineEndings(lines.join("\n"));
+		return lines;
+	}
+
+	static function fileText(lines:RubyPrintedLines):String {
+		var text = normalizeLineEndings(lines.texts.join("\n"));
 		RubyStageTimes.count(RubyStageCounter.PrintFileCalls);
 		RubyStageTimes.count(RubyStageCounter.PrintedCharacters, text.length);
 		return text;
 	}
 
-	static function writeStatement(lines:Array<String>, statement:RubyStatement, indentLevel:Int):Void {
+	/** Writes a method. Its `def` and `end` have the position that the body starts with (see `RubyLocated`). **/
+	static function writeMethod(lines:RubyPrintedLines, head:String, args:Array<RubyMethodParameter>, body:Array<RubyStatement>, indentLevel:Int):Void {
+		var position = switch (body == null ? null : body[0]) {
+			case RubyLocated(known, RubyNoop): known;
+			case _: null;
+		}
+		var indent = indentation(indentLevel);
+		lines.within(position, () -> lines.push(indent + head + "(" + printMethodParameters(args) + ")"));
+		writeBody(lines, body, indentLevel + 1);
+		lines.within(position, () -> lines.push(indent + "end"));
+	}
+
+	static function writeStatement(lines:RubyPrintedLines, statement:RubyStatement, indentLevel:Int):Void {
 		var indent = indentation(indentLevel);
 		switch (statement) {
 			case RubyNoop:
@@ -108,6 +137,7 @@ class RubyASTPrinter {
 			case RubyComment(text):
 				lines.push(indent + "# " + text);
 			case RubyRawStatement(code):
+				RubyPrintedLines.raw();
 				for (line in splitCodeLines(code)) {
 					lines.push(indent + line);
 				}
@@ -115,6 +145,8 @@ class RubyASTPrinter {
 				for (child in body) {
 					writeStatement(lines, child, indentLevel);
 				}
+			case RubyLocated(position, inner):
+				lines.within(position, () -> writeStatement(lines, inner, indentLevel));
 			case RubyModuleDecl(name, body):
 				lines.push(indent + "module " + name);
 				writeBody(lines, body, indentLevel + 1);
@@ -132,13 +164,9 @@ class RubyASTPrinter {
 				writeBody(lines, body, indentLevel + 1);
 				lines.push(indent + "end");
 			case RubyMethodDecl(name, args, body):
-				lines.push(indent + "def " + name + "(" + printMethodParameters(args) + ")");
-				writeBody(lines, body, indentLevel + 1);
-				lines.push(indent + "end");
+				writeMethod(lines, "def " + name, args, body, indentLevel);
 			case RubySingletonMethodDecl(name, args, body):
-				lines.push(indent + "def self." + name + "(" + printMethodParameters(args) + ")");
-				writeBody(lines, body, indentLevel + 1);
-				lines.push(indent + "end");
+				writeMethod(lines, "def self." + name, args, body, indentLevel);
 			case RubyDeclarationBlock(method, body):
 				lines.push(indent + method + " do");
 				writeBody(lines, body, indentLevel + 1);
@@ -172,11 +200,13 @@ class RubyASTPrinter {
 					lines.push(indent + line);
 				}
 			case RubyAssign(target, value):
+				// In the order of the text, which is the order in which the blocks of a statement get their positions.
+				var assigned = renderExpr(target);
 				var valueLines = splitCodeLines(renderExpr(value));
 				if (valueLines.length == 0) {
-					lines.push(indent + renderExpr(target) + " = ");
+					lines.push(indent + assigned + " = ");
 				} else {
-					lines.push(indent + renderExpr(target) + " = " + valueLines[0]);
+					lines.push(indent + assigned + " = " + valueLines[0]);
 					for (line in valueLines.slice(1)) {
 						lines.push(indent + line);
 					}
@@ -303,7 +333,9 @@ class RubyASTPrinter {
 			case RubyRaise(exception): "(" + printRaise(exception) + ")";
 			case RubyBreak: "(break)";
 			case RubyNext: "(next)";
-			case RubyRawExpr(code): code;
+			case RubyRawExpr(code):
+				RubyPrintedLines.raw();
+				code;
 		}
 	}
 
@@ -377,24 +409,16 @@ class RubyASTPrinter {
 			return call;
 		}
 		var blockArgs = block.args == null || block.args.length == 0 ? "" : " |" + block.args.join(", ") + "|";
-		if (block.body != null && block.body.length == 1) {
-			switch (block.body[0]) {
-				case RubyExprStatement(RubyRaise(_) | RubyBreak | RubyNext):
-					// Keep control transfer visually explicit and preserve the
-					// statement-shaped block used before structural lowering.
-					null;
-				case RubyExprStatement(value):
-					var printedBody = renderExpr(value);
-					if (printedBody.indexOf("\n") == -1) {
-						return call + " {" + blockArgs + " " + printedBody + " }";
-					}
-				case _:
+		var single = singleExpr(block.body);
+		if (single != null) {
+			var mark = RubyPrintedLines.mark();
+			var printedBody = renderExpr(single);
+			if (printedBody.indexOf("\n") == -1) {
+				return call + " {" + blockArgs + " " + printedBody + " }";
 			}
+			RubyPrintedLines.forget(mark);
 		}
-		var lines = [call + " do" + blockArgs];
-		writeBody(lines, block.body, 1);
-		lines.push("end");
-		return lines.join("\n");
+		return printEnclosed(call + " do" + blockArgs, block.body);
 	}
 
 	/** Prints a binary operator, or a validated native binary method, in normal Ruby infix form. **/
@@ -428,7 +452,7 @@ class RubyASTPrinter {
 		return RUBY_BINARY_OPERATOR_METHODS.indexOf(name) != -1;
 	}
 
-	static function writeBody(lines:Array<String>, body:Array<RubyStatement>, indentLevel:Int):Void {
+	static function writeBody(lines:RubyPrintedLines, body:Array<RubyStatement>, indentLevel:Int):Void {
 		if (body == null || body.length == 0) {
 			lines.push(indentation(indentLevel) + "# No Ruby members emitted.");
 			return;
@@ -438,49 +462,72 @@ class RubyASTPrinter {
 		}
 	}
 
-	static function printLambda(args:Array<String>, body:Array<RubyStatement>):String {
-		var printedArgs = args == null ? "" : args.join(", ");
-		if (body != null && body.length == 1) {
-			switch (body[0]) {
-				case RubyExprStatement(RubyRaise(_) | RubyBreak | RubyNext):
-					null;
-				case RubyExprStatement(expr):
-					return "->(" + printedArgs + ") { " + renderExpr(expr) + " }";
-				case _:
-			}
-		}
-		var lines = ["->(" + printedArgs + ") do"];
+	/** Prints `head`, the indented body, and `end`. **/
+	static function printEnclosed(head:String, body:Array<RubyStatement>):String {
+		var lines = new RubyPrintedLines();
+		lines.push(head);
 		writeBody(lines, body, 1);
 		lines.push("end");
-		return lines.join("\n");
+		return lines.finish();
+	}
+
+	/**
+		The expression of a body that fits `{ ... }`, or null. A `raise`, `break` or
+		`next` keeps the `do ... end` form, which makes the control transfer visible.
+	**/
+	static function singleExpr(body:Null<Array<RubyStatement>>):Null<RubyExpr> {
+		return switch (body) {
+			case [RubyExprStatement(expr) | RubyLocated(_, RubyExprStatement(expr))] if (!expr.match(RubyRaise(_) | RubyBreak | RubyNext)): expr;
+			case _: null;
+		}
+	}
+
+	/** Prints the expression of a one-line body. When it has several lines, those in the middle keep the position of the body. **/
+	static function renderSingle(expr:RubyExpr, statement:RubyStatement):String {
+		var mark = RubyPrintedLines.mark();
+		var text = renderExpr(expr);
+		var parts = text.split("\n");
+		switch (statement) {
+			case RubyLocated(position, _) if (parts.length > 2):
+				var lines = new RubyPrintedLines();
+				lines.push(parts[0]);
+				lines.within(position, () -> for (part in parts.slice(1, parts.length - 1))
+					lines.push(part));
+				lines.push(parts[parts.length - 1]);
+				lines.adoptInOrder(mark, 0);
+				lines.finish();
+			case _:
+		}
+		return text;
+	}
+
+	static function printLambda(args:Array<String>, body:Array<RubyStatement>):String {
+		var printedArgs = args == null ? "" : args.join(", ");
+		var single = singleExpr(body);
+		return single == null ? printEnclosed("->(" + printedArgs + ") do", body) : "->("
+			+ printedArgs
+			+ ") { "
+			+ renderSingle(single, body[0])
+			+ " }";
 	}
 
 	static function printCallableLambda(args:Array<RubyMethodParameter>, body:Array<RubyStatement>):String {
 		var printedArgs = printMethodParameters(args);
-		if (body != null && body.length == 1) {
-			switch (body[0]) {
-				case RubyExprStatement(RubyRaise(_) | RubyBreak | RubyNext):
-					null;
-				case RubyExprStatement(expr):
-					return "->(" + printedArgs + ") { " + renderExpr(expr) + " }";
-				case _:
-			}
-		}
-		var lines = ["->(" + printedArgs + ") do"];
-		writeBody(lines, body, 1);
-		lines.push("end");
-		return lines.join("\n");
+		var single = singleExpr(body);
+		return single == null ? printEnclosed("->(" + printedArgs + ") do", body) : "->("
+			+ printedArgs
+			+ ") { "
+			+ renderSingle(single, body[0])
+			+ " }";
 	}
 
 	static function printBegin(body:Array<RubyStatement>):String {
-		var lines = ["begin"];
-		writeBody(lines, body, 1);
-		lines.push("end");
-		return lines.join("\n");
+		return printEnclosed("begin", body);
 	}
 
 	static function printBeginRescue(body:Array<RubyStatement>, rescues:Array<RubyRescueClause>):String {
-		var lines = ["begin"];
+		var lines = new RubyPrintedLines();
+		lines.push("begin");
 		writeBody(lines, body, 1);
 		for (rescue in rescues) {
 			var header = "rescue " + [for (name in rescue.exceptionClasses) RubyConstantScope.path(name)].join(", ");
@@ -491,7 +538,7 @@ class RubyASTPrinter {
 			writeBody(lines, rescue.body, 1);
 		}
 		lines.push("end");
-		return lines.join("\n");
+		return lines.finish();
 	}
 
 	static function printRaise(exception:Null<RubyExpr>):String {
@@ -499,7 +546,8 @@ class RubyASTPrinter {
 	}
 
 	static function printCase(scrutinee:Null<RubyExpr>, branches:Array<RubyCaseBranch>, defaultBody:Null<Array<RubyStatement>>):String {
-		var lines = [scrutinee == null ? "case" : "case " + renderExpr(scrutinee)];
+		var lines = new RubyPrintedLines();
+		lines.push(scrutinee == null ? "case" : "case " + renderExpr(scrutinee));
 		for (branch in branches) {
 			lines.push("when " + [for (value in branch.values) renderExpr(value)].join(", "));
 			writeBody(lines, branch.body, 1);
@@ -509,7 +557,7 @@ class RubyASTPrinter {
 			writeBody(lines, defaultBody, 1);
 		}
 		lines.push("end");
-		return lines.join("\n");
+		return lines.finish();
 	}
 
 	static function indentation(level:Int):String {

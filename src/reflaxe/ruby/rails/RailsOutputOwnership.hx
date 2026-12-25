@@ -23,6 +23,9 @@ typedef RailsPlannedOutput = {
 	final pos:Position;
 	final kind:String;
 	final source:String;
+
+	/** The SHA-256 of `content`, once something needed it. The manifest and the source map both do. **/
+	var ?sha256:String;
 }
 
 private typedef OwnershipManifest = {
@@ -141,7 +144,9 @@ class RailsOutputOwnership {
 		"hxruby/core.rb" => "module HXRuby",
 		"hxruby/data_define.rb" => "class Data; end unless defined?(Data)",
 		"hxruby/hx_exception.rb" => "class HxException",
-		"hxruby/maps.rb" => "module HXRuby"
+		"hxruby/maps.rb" => "module HXRuby",
+		"hxruby/source_map.json" => "{\"version\":",
+		"hxruby/source_map.rb" => "class SourceMap"
 	];
 
 	static inline final MIGRATION_DIRECTORY = RailsOwnershipManifest.MIGRATION_DIRECTORY;
@@ -808,7 +813,7 @@ class RailsOutputOwnership {
 				// Hash the UTF-8 bytes that reach the disk. `Sha256.encode` hashes
 				// character codes, so one non-ASCII character in a view gave a
 				// checksum that `hxruby:check` could not match.
-				sha256: Sha256Hex.sha256Hex(haxe.io.Bytes.ofString(entry.content))
+				sha256: entry.sha256 = Sha256Hex.sha256Hex(haxe.io.Bytes.ofString(entry.content))
 			});
 		}
 		next.sort((a, b) -> compareStrings(a.output, b.output));

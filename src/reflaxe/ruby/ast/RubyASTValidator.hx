@@ -165,6 +165,10 @@ class RubyASTValidator {
 			case RubyNoop | RubyComment(_) | RubyRawStatement(_):
 			case RubyStatementSequence(body):
 				requireList(body, "a Ruby statement sequence");
+			case RubyLocated(position, _):
+				if (position == null || position.line < 1) {
+					fail("a located statement needs a file and a line");
+				}
 			case RubyModuleDecl(name, _) | RubyClassDecl(name, _):
 				requireDeclarationContext(context);
 				requireName(name, "declaration");

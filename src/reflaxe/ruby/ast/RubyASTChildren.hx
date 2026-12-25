@@ -60,6 +60,8 @@ class RubyASTChildren {
 				statement;
 			case RubyStatementSequence(body):
 				RubyStatementSequence(mapStatements(body, ExecutableBody, mapStatement));
+			case RubyLocated(position, inner):
+				RubyLocated(position, mapStatement(inner, ExecutableBody));
 			case RubyModuleDecl(name, body):
 				RubyModuleDecl(name, mapStatements(body, DeclarationBody, mapStatement));
 			case RubyClassDecl(name, body):
@@ -110,6 +112,8 @@ class RubyASTChildren {
 				RubyRequireDecl(_, _):
 			case RubyStatementSequence(body):
 				walkStatements(body, ExecutableBody, visitStatement);
+			case RubyLocated(_, inner):
+				visitStatement(inner, ExecutableBody);
 			case RubyModuleDecl(_, body) | RubyClassDecl(_, body) | RubyClassDeclWithSuper(_, _, body) | RubySingletonClassDecl(body) |
 				RubyDeclarationBlock(_, body):
 				walkStatements(body, DeclarationBody, visitStatement);

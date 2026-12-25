@@ -12,6 +12,14 @@ require "turbo-rails"
 require "devise"
 require "devise/orm/active_record"
 
+# An installed app has `gem "hxruby"` in its Gemfile. This app uses the checkout
+# around it. The gem adds the Haxe line to errors in development and in tests.
+hxruby_checkout = File.expand_path("../../../../../lib", __dir__)
+if File.file?(File.join(hxruby_checkout, "hxruby.rb"))
+  $LOAD_PATH.unshift(hxruby_checkout)
+  require "hxruby"
+end
+
 module HXRubyTodoapp
   class Application < Rails::Application
     config.load_defaults 7.0
