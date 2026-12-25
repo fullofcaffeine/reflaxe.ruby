@@ -39,7 +39,8 @@ class Board extends rails.active_record.Base<Board> {
 }
 
 typedef BoardPrefs = {
-	?theme:String
+	?theme:String,
+	?fontSize:Int
 }
 
 typedef BoardStep = {

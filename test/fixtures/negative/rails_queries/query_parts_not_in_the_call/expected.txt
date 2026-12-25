@@ -1,0 +1,2 @@
+compile fails
+Main.hx:10: characters 45-50 : Write the list of query parts in the call, for example [QueryPart.order, QueryPart.limit].

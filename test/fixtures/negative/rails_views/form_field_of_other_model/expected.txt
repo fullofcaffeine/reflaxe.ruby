@@ -1,0 +1,2 @@
+compile passes
+Main.hx:9: characters 67-80 : Warning : [RHX2057] Rails form field refs must belong to the same model as the typed <form_with> scope: "title" is a models.Board field ref, but the form is scoped to models.Card, so Rails would post it as a models.Card attribute. Use a Card field ref such as Card.f.<field>, or move this field into a form scoped to Board.railsParamKey. Define reflaxe_ruby_strict_form_fields to make this an error.

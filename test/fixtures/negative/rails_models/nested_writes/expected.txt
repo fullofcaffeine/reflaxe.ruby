@@ -1,0 +1,43 @@
+compile fails
+Main.hx:11: characters 3-52 : Could not find a suitable overload, reasons follow
+Main.hx:11: characters 3-52 : Overload resolution failed for (attrs : { ?updatedAt : Null<rails.active_support.TimeWithZone>, ?title : Null<String>, ?id : Null<Int>, ?createdAt : Null<rails.active_support.TimeWithZone>, ?coverAttributes : Null<{ ?id : Null<Int>, ?color : Null<String>, ?boardId : Null<Int> }>, ?cardsAttributes : Null<Array<{ ?title : Null<String>, ?state : Null<models.CardState>, ?id : Null<Int>, ?boardId : Null<Int>, ?assignedTo : Null<String>, ?_destroy : Null<Bool> }>> }) -> models.Board
+Main.hx:11: characters 36-41 : { titel : String } has extra field titel
+Main.hx:11: characters 36-41 : ... For function argument 'attrs'
+Main.hx:11: characters 3-52 : Overload resolution failed for (attrs : rails.action_controller.PermittedModelParams<models.Board>) -> models.Board
+Main.hx:11: characters 16-51 : { cardsAttributes : Array<{ titel : String }> } should be rails.action_controller.PermittedModelParams<models.Board>
+Main.hx:11: characters 16-51 : ... For function argument 'attrs'
+Main.hx:11: characters 3-52 : End of overload failure reasons
+Main.hx:15: characters 3-48 : Could not find a suitable overload, reasons follow
+Main.hx:15: characters 3-48 : Overload resolution failed for (attrs : { ?updatedAt : Null<rails.active_support.TimeWithZone>, ?title : Null<String>, ?id : Null<Int>, ?createdAt : Null<rails.active_support.TimeWithZone>, ?coverAttributes : Null<{ ?id : Null<Int>, ?color : Null<String>, ?boardId : Null<Int> }>, ?cardsAttributes : Null<Array<{ ?title : Null<String>, ?state : Null<models.CardState>, ?id : Null<Int>, ?boardId : Null<Int>, ?assignedTo : Null<String>, ?_destroy : Null<Bool> }>> }) -> models.Board
+Main.hx:15: characters 43-44 : Int should be Null<String>
+Main.hx:15: characters 43-44 : ... For function argument 'attrs'
+Main.hx:15: characters 3-48 : Overload resolution failed for (attrs : rails.action_controller.PermittedModelParams<models.Board>) -> models.Board
+Main.hx:15: characters 16-47 : { cardsAttributes : Array<{ title : Int }> } should be rails.action_controller.PermittedModelParams<models.Board>
+Main.hx:15: characters 16-47 : ... For function argument 'attrs'
+Main.hx:15: characters 3-48 : End of overload failure reasons
+Main.hx:19: characters 3-50 : Could not find a suitable overload, reasons follow
+Main.hx:19: characters 3-50 : Overload resolution failed for (attrs : { ?updatedAt : Null<rails.active_support.TimeWithZone>, ?title : Null<String>, ?id : Null<Int>, ?createdAt : Null<rails.active_support.TimeWithZone>, ?coverAttributes : Null<{ ?id : Null<Int>, ?color : Null<String>, ?boardId : Null<Int> }>, ?cardsAttributes : Null<Array<{ ?title : Null<String>, ?state : Null<models.CardState>, ?id : Null<Int>, ?boardId : Null<Int>, ?assignedTo : Null<String>, ?_destroy : Null<Bool> }>> }) -> models.Board
+Main.hx:19: characters 34-48 : { title : String } should be Null<Array<{ ?title : Null<String>, ?state : Null<models.CardState>, ?id : Null<Int>, ?boardId : Null<Int>, ?assignedTo : Null<String>, ?_destroy : Null<Bool> }>>
+Main.hx:19: characters 34-48 : ... For function argument 'attrs'
+Main.hx:19: characters 3-50 : Overload resolution failed for (attrs : rails.action_controller.PermittedModelParams<models.Board>) -> models.Board
+Main.hx:19: characters 16-49 : { cardsAttributes : { title : String } } should be rails.action_controller.PermittedModelParams<models.Board>
+Main.hx:19: characters 16-49 : ... For function argument 'attrs'
+Main.hx:19: characters 3-50 : End of overload failure reasons
+Main.hx:23: characters 3-52 : Could not find a suitable overload, reasons follow
+Main.hx:23: characters 3-52 : Overload resolution failed for (attrs : { ?updatedAt : Null<rails.active_support.TimeWithZone>, ?title : Null<String>, ?id : Null<Int>, ?createdAt : Null<rails.active_support.TimeWithZone>, ?coverAttributes : Null<{ ?id : Null<Int>, ?color : Null<String>, ?boardId : Null<Int> }>, ?cardsAttributes : Null<Array<{ ?title : Null<String>, ?state : Null<models.CardState>, ?id : Null<Int>, ?boardId : Null<Int>, ?assignedTo : Null<String>, ?_destroy : Null<Bool> }>> }) -> Bool
+Main.hx:23: characters 35-43 : { _destroy : Bool } has extra field _destroy
+Main.hx:23: characters 35-43 : ... For function argument 'attrs'
+Main.hx:23: characters 3-52 : Overload resolution failed for (attrs : rails.action_controller.PermittedModelParams<models.Board>) -> Bool
+Main.hx:23: characters 16-51 : { coverAttributes : { _destroy : Bool } } should be rails.action_controller.PermittedModelParams<models.Board>
+Main.hx:23: characters 16-51 : ... For function argument 'attrs'
+Main.hx:23: characters 3-52 : End of overload failure reasons
+Main.hx:27: characters 3-50 : Could not find a suitable overload, reasons follow
+Main.hx:27: characters 3-50 : Overload resolution failed for (attrs : { ?title : Null<String>, ?state : Null<models.CardState>, ?id : Null<Int>, ?boardId : Null<Int>, ?assignedTo : Null<String> }) -> Bool
+Main.hx:27: characters 16-31 : { boardAttributes : { title : String } } has extra field boardAttributes
+Main.hx:27: characters 16-31 : ... For function argument 'attrs'
+Main.hx:27: characters 3-50 : Overload resolution failed for (attrs : rails.action_controller.PermittedModelParams<models.Card>) -> Bool
+Main.hx:27: characters 15-49 : { boardAttributes : { title : String } } should be rails.action_controller.PermittedModelParams<models.Card>
+Main.hx:27: characters 15-49 : ... For function argument 'attrs'
+Main.hx:27: characters 3-50 : End of overload failure reasons
+Main.hx:31: characters 25-37 : isBlank: the values are of a models.Cover, but the field belongs to models.Card.
+Main.hx:35: characters 25-32 : isBlank expects a field of the nested model, for example Card.f.title.

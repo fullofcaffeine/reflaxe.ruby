@@ -88,6 +88,9 @@ check("a subquery on a scope", [LIST.open_for(false), LIST.open_for(true)], [1, 
 check("comparisons of nullable columns", LIST.paid_since(Time.utc(2026, 1, 1)), ["A-2"])
 check("unscope removes a limit", LIST.page_and_total, [1, 2])
 raises("strict loading refuses a lazy read", ActiveRecord::StrictLoadingViolationError, "customer") { LIST.lazy_customer }
+check("or and and of comparisons", LIST.review(60, 80, "eu"), %w[A-2 B-1])
+check("a value in an or is not SQL", LIST.review(60, 80, INJECTION), %w[B-1])
+check("except and only", LIST.without_page, [2, 2])
 first, second = Invoice.find(ada.id), Invoice.find(ada.id)
 check("the first writer saves", LIST.rename(first, "A-1b"), "saved")
 check("the second writer has a stale row", LIST.rename(second, "A-1c"), "stale update")
@@ -111,6 +114,22 @@ check("totals of no rows", REVENUE.totals("nowhere"), {
 check("totals are one query", queries { REVENUE.totals("EU") }.length, 1)
 check("a total value is not SQL", REVENUE.totals(INJECTION)["invoices"], 0)
 check("one aggregate", REVENUE.newest_invoice, { "day" => day("2026-02-05") })
+
+# A decimal is not a Haxe number: `Std.string` of it is "0.7505e3". SQLite gives no decimal
+# here, so this relation gives the values of `pluck` as PostgreSQL does.
+decimal_rows = begin
+  ActiveRecord::Relation.class_eval do
+    alias_method :plain_pluck, :pluck
+    define_method(:pluck) { |*columns| plain_pluck(*columns).map { |row| row.map { |value| BigDecimal(value.to_s) } } }
+  end
+  REVENUE.by_customer_id
+ensure
+  ActiveRecord::Relation.class_eval { alias_method :pluck, :plain_pluck }
+end
+check("the totals of a decimal database", decimal_rows, [{ "revenue" => 1501, "average" => 750.5 }, { "revenue" => 70, "average" => 70.0 }])
+check("their Ruby types", decimal_rows.first.values.map(&:class), [Integer, Float])
+check("the average of an Int column is a Float", [REVENUE.average_cents("EU"), REVENUE.average_cents("EU").class], [750.5, Float])
+check("the average of no rows is null", REVENUE.average_cents("nowhere"), nil)
 
 # Group keys.
 check("a Bool group key", REVENUE.by_dispute, [{ "disputed" => false, "invoices" => 2 }, { "disputed" => true, "invoices" => 1 }])

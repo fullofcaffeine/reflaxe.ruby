@@ -1,6 +1,7 @@
 package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
+import haxe.macro.Context;
 import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import rails.macros.QueryRefs;
@@ -31,7 +32,14 @@ class RailsQueryExpressions {
 	static final COMPARISONS = ["eq" => "eq", "gt" => "gt", "gte" => "gteq", "lt" => "lt", "lte" => "lteq"];
 
 	/** The classes that declare the typed expression calls. **/
-	static final OWNERS = ["Expr_Impl_", "Order_Impl_", "FieldTools", "NullableFieldTools", "Aggregate"];
+	static final OWNERS = [
+		"Expr_Impl_",
+		"Order_Impl_",
+		"FieldTools",
+		"NullableFieldTools",
+		"Aggregate",
+		"Predicate_Impl_"
+	];
 
 	/** `Models::Todo.arel_table[:title]` for a column ref. **/
 	public static function column(ref:TypedExpr, host:RailsQueryExpressionHost):Null<RubyExpr> {
@@ -64,9 +72,22 @@ class RailsQueryExpressions {
 		}
 	}
 
-	/** A typed comparison such as `Todo.f.id.gt(1)`. **/
+	/** A typed comparison such as `Todo.f.id.gt(1)`, or two of them with `and` or `or`. **/
 	public static function predicate(expr:TypedExpr, host:RailsQueryExpressionHost):Null<RubyExpr> {
 		var call = typedCall(expr);
+		if (call != null && call.args.length == 2 && (call.name == "and" || call.name == "or")) {
+			var sides = [
+				for (side in call.args)
+					predicate(side,
+						host) ?? Context.error("Write the comparison in the call of `"
+							+ call.name
+							+ "`, for example Todo.f.stars.gte(3)."
+							+ call.name
+							+ "(Todo.f.stars.lte(5)). A predicate exists only at compile time.",
+							side.pos)
+			];
+			return RubyCall(sides[0], call.name, [sides[1]]);
+		}
 		return call == null || call.args.length != 2 ? null : comparison(expression(call.args[0], host), call.name, call.args[1], host);
 	}
 

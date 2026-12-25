@@ -15,6 +15,8 @@ class HelpersHaxeSpec extends HelperChecks {
 		test("includes and notIncludes compare values", () -> HelperChecks.membership(RspecFailure));
 		test("a request test reads the flash, the session and the cookies", () -> HelperChecks.flashSessionAndCookies(RspecFailure));
 		test("params sends nested attributes", () -> HelperChecks.nestedAttributes(RspecFailure));
+		test("create and update take nested attributes", () -> HelperChecks.nestedWrites(RspecFailure));
+		test("Rails refuses more nested records than the limit", () -> HelperChecks.nestedLimit(RspecFailure));
 		test("a form has the inputs of nested attributes", () -> HelperChecks.nestedForm(RspecFailure, MinitestFailure));
 		test("a test counts and runs jobs", () -> HelperChecks.jobs(RspecFailure));
 		test("a test counts mails", () -> HelperChecks.mails(RspecFailure, MinitestFailure));

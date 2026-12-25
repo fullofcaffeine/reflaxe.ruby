@@ -2,11 +2,13 @@ package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
+import haxe.macro.Type.FieldAccess;
 import haxe.macro.Type.TypedExpr;
 import rails.macros.QueryRefs;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.compiler.RubyLocalNames;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsQueryColumns.RailsQueryValue;
 import reflaxe.ruby.rails.RailsQueryExpressions.RailsQueryExpressionHost;
@@ -21,6 +23,30 @@ import reflaxe.ruby.rails.RailsQueryRows.RailsQueryRowValue;
 	argument in another form is a call that an app wrote by hand, and is an error.
 **/
 class RailsQueryCalls {
+	/** True for `Relation.unscope`, `except` and `only`, which name parts of the query. **/
+	public static function takesParts(access:FieldAccess):Bool {
+		return switch (access) {
+			case FInstance(_.toString() => "rails.active_record.Relation", _, field): ["unscope", "except", "only"].contains(field.toString());
+			case _: false;
+		}
+	}
+
+	/** The symbols of `QueryPart.order` or `[QueryPart.order, QueryPart.limit]`. **/
+	public static function parts(argument:TypedExpr, compile:TypedExpr->RubyExpr):Array<RubyExpr> {
+		return switch (unwrapTypedExpr(argument)) {
+			case {expr: TArrayDecl(listed)}:
+				if (listed.length == 0) {
+					Context.error("Name one part of the query or more, for example [QueryPart.order].", argument.pos);
+				}
+				Lambda.flatMap(listed, part -> parts(part, compile));
+			case {t: TInst(_.toString() => "Array", _)}:
+				Context.error("Write the list of query parts in the call, for example [QueryPart.order, QueryPart.limit].", argument.pos);
+			case part:
+				var name = QueryRefs.partName(part);
+				[name == null ? RubyCall(compile(part), "to_sym", []) : RubySymbol(name)];
+		}
+	}
+
 	/** `ProjectionRuntime.pluck`, `group`, or `aggregate`. **/
 	public static function projection(name:String, callee:TypedExpr, params:Array<TypedExpr>, names:LocalNameScope, host:RailsQueryExpressionHost):RubyExpr {
 		if (params.length > 0) {

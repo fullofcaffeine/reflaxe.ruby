@@ -74,6 +74,12 @@ extern class Relation<TModel, TCriteria> {
 	/** Removes one part of the query: `todos.unscope(QueryPart.order)`. **/
 	public function unscope(part:QueryPart):Relation<TModel, TCriteria>;
 
+	/** The same query without these parts: `todos.except([QueryPart.order, QueryPart.limit])`. **/
+	public function except(parts:Array<QueryPart>):Relation<TModel, TCriteria>;
+
+	/** A query with only these parts: `todos.only([QueryPart.where])`. **/
+	public function only(parts:Array<QueryPart>):Relation<TModel, TCriteria>;
+
 	/** Rails raises `StrictLoadingViolationError` when code reads an association that the query did not load. **/
 	@:native("strict_loading")
 	public function strictLoading():Relation<TModel, TCriteria>;

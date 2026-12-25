@@ -161,21 +161,27 @@ A form can save a record together with the records of an association. Put
 public var cards:HasMany<Card>;
 
 @:hasOne
-@:acceptsNestedAttributes({updateOnly: true})
+@:acceptsNestedAttributes({updateOnly: true, rejectIf: withoutColor})
 public var cover:HasOne<Cover>;
+
+function withoutColor(values:NestedValues<Cover>):Bool {
+	return values.isBlank(Cover.f.color);
+}
 ```
 
 ```ruby
 accepts_nested_attributes_for :cards, allow_destroy: true, reject_if: :all_blank, limit: 3
-accepts_nested_attributes_for :cover, update_only: true
+accepts_nested_attributes_for :cover, update_only: true, reject_if: :without_color
 ```
 
 | Option | Effect |
 | --- | --- |
 | `allowDestroy: true` | A record with `_destroy` is deleted. Without it, Rails ignores `_destroy`. |
 | `rejectIf: "allBlank"` | Rails ignores a new record whose values are all empty. |
-| `limit: 3` | Rails raises an error for more records. Only for `@:hasMany`. |
+| `rejectIf: withoutColor` | Rails ignores a record for which this method of the model returns true. The method takes the `rails.active_record.NestedValues` of the other model, or no argument. |
+| `limit: 3` | Rails raises `rails.active_record.TooManyRecords` for more records, and saves nothing. Only for `@:hasMany`. |
 | `updateOnly: true` | Rails changes the present record and does not replace it. Not for `@:hasMany`. |
+| `external: true` | Ruby code of the app accepts the attributes, for example an initializer. RailsHx writes no Ruby. It stands alone, and a Rails-owned model can have it. |
 
 The form uses [`<fields_for>`](railshx-typed-views.md#fields-of-an-association), and
 the action permits the names:
@@ -189,19 +195,37 @@ Board.find(params().route("id")).update(ParamsMacro.requirePermit(params(), Boar
 ```
 
 A form, a permit list or test params for an association that does not accept the
-attributes give a warning:
+attributes give a warning. So does `_destroy` without `allowDestroy`:
 
 <!-- error: nested-attributes-not-accepted -->
 ```text
-[RHX2056] User.todos does not accept nested attributes, so Rails cannot save todosAttributes. Add @:acceptsNestedAttributes to todos.
+[RHX2056] User.todos does not accept nested attributes, so Rails cannot save todosAttributes. Add @:acceptsNestedAttributes to todos, or @:acceptsNestedAttributes({external: true}) when Ruby code of the app accepts them.
 ```
 
 `-D reflaxe_ruby_strict_nested_attributes` makes it an error. The check is silent for
 a Rails-owned model, and for a model with `@:rubyInclude`, `@:rubyPrepend`,
 `@:rubyExtend` or `@:railsClassMacro`: their Ruby code can accept the attributes.
+For Ruby code in another place, write `external: true`.
 
-`Board.create({...})` and `board.update({...})` in Haxe do not take
-`cardsAttributes`. Create the records of the association with their own model.
+`create`, `createBang`, `build` and `update` take the same attributes from Haxe
+code, with the types of the columns of the other model:
+
+<!-- source: test/fixtures/rails_test_helpers/src_haxe/test_haxe/HelperChecks.hx -->
+```haxe
+var board = Board.create({
+	title: "Plan",
+	cardsAttributes: [{title: "One", assignedTo: "Ada"}, {title: "Two", state: Done}],
+	coverAttributes: {color: "red"}
+});
+```
+
+```ruby
+Board.create(title: "Plan", cards_attributes: [{title: "One", assigned_to: "Ada"}, {title: "Two", state: "done"}], cover_attributes: {color: "red"})
+```
+
+A record can also have an `id`, and `_destroy` when the association allows it. It
+cannot have nested attributes of its own. To make the list from other values, use
+an array comprehension in the call: `[for (name in names) {title: name}]`.
 
 ### Polymorphic Associations
 
@@ -831,6 +855,18 @@ Todo.readonly().where(status: "open").limit(2)
 Todo.where(title: "assigned").readonly().limit(2)
 ```
 
+Two comparisons combine with `and` and `or`:
+
+<!-- source: test/fixtures/rails_typed_queries/src_haxe/reports/InvoiceReport.hx -->
+```haxe
+return Invoice.whereExpr(Invoice.f.totalCents.gte(least)
+	.and(Invoice.f.totalCents.lte(most))
+	.or(Invoice.f.region.lower().eq(region).and(Invoice.f.disputed.eq(true))))
+```
+
+Write each comparison in the call. A chain reads from the left: `a.or(b).and(c)`
+is `(a OR b) AND c`.
+
 `or(...)` composes two typed relations for the same model and criteria shape.
 The generated Ruby is the normal Rails call, while Haxe rejects a relation from
 another model:
@@ -1228,7 +1264,9 @@ The types follow the SQL result:
 
 The generated Ruby converts a value when a database returns another type. For
 example, SQLite returns the latest date of a group as text, and PostgreSQL
-returns the sum of a `bigint` column as a decimal.
+returns the sum of a `bigint` column and the average of an `integer` column as a
+decimal. `Invoice.average(Invoice.f.totalCents)` is a `Float` for the same
+reason: `Invoice.average(:total_cents)&.to_f`.
 
 A join repeats a row of the source for each joined row. Use
 `Customer.f.id.countDistinct()` to count the source rows, and do not sum a
@@ -1300,6 +1338,10 @@ public static function pageAndTotal():Array<Int> {
 	];
 }
 ```
+
+`except([QueryPart.order, QueryPart.limit])` removes more than one part, and
+`only([QueryPart.where])` keeps only the parts that it names. Write the parts in
+the call.
 
 `QueryPart.where` removes every condition, also one that limits the rows to the
 current user. Start from the model again when that is not your intent.
@@ -1625,20 +1667,21 @@ The current query slice intentionally covers the common Rails relation path:
 - Typed association refs for `includes`, `preload`, `joins`, `leftJoins`, and `eagerLoad`.
 - Typed columns, orders, group keys, and aggregates of joined models.
 - Typed subqueries through `whereAssociationIn`.
-- `unscope`, `strictLoading`, and a typed `StaleObjectError`.
+- `unscope`, `only`, `except`, `strictLoading`, and a typed `StaleObjectError`.
 - Typed association readers: `todo.user.name`, `user.todos.where(...)`.
 - Typed null relations through `none`.
 - Typed Rails query helpers through Haxe casing, such as `reverseOrder()` and `readOnly()`.
-- Typed relation composition through `or` and `merge`.
+- Typed relation composition through `or` and `merge`, and `and` and `or` of two comparisons.
 - Typed field refs and fluent expressions for `order`, predicates, aggregates, and `having`.
 - Typed transactions and pessimistic locks.
 - Typed Rails scope/default-scope declarations.
 - `limit`, `offset`, `first`, `find`, `findBy`, `create`, and `toArray`.
 - Relation criteria checks that persist through assigned relation variables.
 
-These Rails APIs have no typed form yet: `only`, `except`, `references`, an `or`
-of two predicates, `merge` of a scope of another model (use
-`whereAssociationIn`), and SQL functions other than `lower` and the aggregates.
+These Rails APIs have no typed form yet: `references` (`eagerLoad` makes the same
+join), `merge` of a scope of another model (use `whereAssociationIn`), and SQL
+functions other than `lower` and the aggregates. For a part of a date, use
+`whereBetween` with the first and the last time.
 Prefer small typed externs or typed wrapper methods at the boundary rather than
 raw strings or `__ruby__` in app code.
 

@@ -407,7 +407,19 @@
       "code": "RHX2056",
       "name": "model-nested-attributes",
       "origin": "compiler",
-      "summary": "A permit list or test params name nested attributes that the model does not accept. -D reflaxe_ruby_strict_nested_attributes makes the warning an error."
+      "summary": "A permit list, a form or test params name nested attributes that the model does not accept. -D reflaxe_ruby_strict_nested_attributes makes the warning an error."
+    },
+    {
+      "code": "RHX2057",
+      "name": "form-field-model",
+      "origin": "compiler",
+      "summary": "An input in <form_with> names a nullable column of another model than the form, so Rails posts it as an attribute that the model of the form does not have. -D reflaxe_ruby_strict_form_fields makes the warning an error."
+    },
+    {
+      "code": "RHX2058",
+      "name": "params-json-rows",
+      "origin": "compiler",
+      "summary": "Nested params permit a JSON column that holds an array of objects, and its Haxe type does not give the keys of the objects. Rails drops the array. -D reflaxe_ruby_strict_nested_json makes the warning an error."
     },
     {
       "code": "RHX2060",

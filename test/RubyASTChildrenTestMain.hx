@@ -48,6 +48,7 @@ class RubyASTChildrenTestMain {
 		assertExprImmediate("symbol hash", RubySymbolHash([{key: "first", value: local("symbol_hash_value")}]), ["local:symbol_hash_value"], []);
 		assertExprImmediate("index", RubyIndex(local("index_receiver"), local("index_value")), ["local:index_receiver", "local:index_value"], []);
 		assertExprImmediate("member", RubyMember(local("member_receiver"), "value"), ["local:member_receiver"], []);
+		assertExprImmediate("safe-member", RubySafeMember(local("safe_receiver"), "value"), ["local:safe_receiver"], []);
 		assertExprImmediate("binary", RubyBinary("+", local("binary_left"), local("binary_right")), ["local:binary_left", "local:binary_right"], []);
 		assertExprImmediate("unary", RubyUnary("!", local("unary_value")), ["local:unary_value"], []);
 		assertExprImmediate("conditional", RubyConditional(local("condition"), local("then_value"), local("else_value")),
@@ -504,6 +505,7 @@ class RubyASTChildrenTestMain {
 			case RubySymbolHash(_): "symbol-hash";
 			case RubyIndex(_, _): "index";
 			case RubyMember(_, _): "member";
+			case RubySafeMember(_, _): "safe-member";
 			case RubyBinary(_, _, _): "binary";
 			case RubyUnary(_, _): "unary";
 			case RubyConditional(_, _, _): "conditional";

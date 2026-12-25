@@ -25,7 +25,7 @@ const root = resolve(__dirname, "..", "..");
 const fixtureRoot = join(root, "test", "fixtures", "rails_typed_queries");
 const workRoot = join(root, "test", ".generated", "rails_typed_queries");
 // The number of `check` and `raises` calls in runtime.rb.
-const expectedRuntimeChecks = 38;
+const expectedRuntimeChecks = 45;
 
 rmSync(workRoot, { force: true, recursive: true });
 

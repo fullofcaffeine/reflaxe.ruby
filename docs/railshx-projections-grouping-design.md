@@ -196,4 +196,5 @@ The decisions are:
   rows give `Null<T>`. A count and a sum are 0.
 - `rails.macros.QuerySpec` selects a conversion for a value whose Ruby type
   depends on the database, and `RailsQueryRows` emits it. A grouped `Int`
-  aggregate of the source model keeps its 1.x output without a conversion.
+  aggregate of the source model has it too: PostgreSQL gives such an average as
+  a decimal.

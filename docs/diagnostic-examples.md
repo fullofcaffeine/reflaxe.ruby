@@ -1358,7 +1358,7 @@ User.create(rails.macros.ParamsMacro.requirePermit(params(), User.railsParamKey,
 The message:
 
 ```text
-[RHX2056] User.todos does not accept nested attributes, so Rails cannot save todosAttributes. Add @:acceptsNestedAttributes to todos. Define reflaxe_ruby_strict_nested_attributes to make this an error.
+[RHX2056] User.todos does not accept nested attributes, so Rails cannot save todosAttributes. Add @:acceptsNestedAttributes to todos, or @:acceptsNestedAttributes({external: true}) when Ruby code of the app accepts them. Define reflaxe_ruby_strict_nested_attributes to make this an error.
 ```
 
 Correct: write `@:acceptsNestedAttributes` on the association `todos` of `User`.
@@ -1816,6 +1816,8 @@ These codes need more than one compile to show, or come from a Rake task:
 - `RHX2040` (`replaced-stale-output-kept`)
 - `RHX2043` (`form-model-scope`)
 - `RHX2048` (`strict-types-escape`)
+- `RHX2057` (`form-field-model`)
+- `RHX2058` (`params-json-rows`)
 
 ## Errors Without A Code
 

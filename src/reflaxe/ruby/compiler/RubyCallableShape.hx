@@ -14,6 +14,15 @@ typedef RubyKeywordFieldContract = {
 	var haxeName:String;
 	var rubyName:String;
 	var optional:Bool;
+
+	/** The fields of the records in this value; see `RubyKeywordRecords`. **/
+	@:optional var records:Null<RubyKeywordRecordContract>;
+}
+
+/** The records that one keyword takes: a list of them, or one. **/
+typedef RubyKeywordRecordContract = {
+	var list:Bool;
+	var fields:Array<RubyKeywordFieldContract>;
 }
 
 /**
@@ -150,6 +159,11 @@ class RubyCallableShape {
 				Context.error(callableContractNames(hasKwargs, hasBlockArg, declaresRest) + " is valid only on a method declaration.", pos);
 		}
 
+		// Haxe gives the call the type of its argument, which has the fields but not
+		// always their metadata. The generated declaration has the Ruby names.
+		var declaredCarrier = generatedOverloadCall
+			&& hasKwargs
+			&& signatures.length > 0 ? anonymousFields(signatures[0][keywordCarrierIndex(signatures[0], hasBlockArg)]?.t) : null;
 		if (generatedOverloadCall) {
 			signatures.unshift([
 				for (index in 0...callArgumentTypes.length)
@@ -192,7 +206,7 @@ class RubyCallableShape {
 					+ "` must be required. Put optionality on individual carrier fields so omission and explicit null remain distinguishable.",
 				pos);
 		}
-		var keywordFields = hasKwargs ? keywordFieldContracts(args[kwargsIndex].t, field.name, pos) : [];
+		var keywordFields = hasKwargs ? keywordFieldContracts(args[kwargsIndex].t, field.name, pos, declaredCarrier) : [];
 		var hasRest = signatureHasRest(args);
 		var restIndex = hasRest ? args.length - 1 : -1;
 
@@ -327,18 +341,19 @@ class RubyCallableShape {
 		bang, writer, and operator spellings are valid methods but cannot bind normal
 		keyword locals. Rejecting them here keeps both calls and owned definitions on
 		the same ABI instead of quoting one side or falling back to a loose hash.
+		A field of `declared` gives the metadata of the field with its name.
 	**/
-	static function keywordFieldContracts(type:haxe.macro.Type, methodName:String, pos:Position):Array<RubyKeywordFieldContract> {
-		var anonymous = switch (TypeTools.follow(type)) {
-			case TAnonymous(ref): ref.get();
-			case _:
-				Context.error("@:rubyKwargs on method `" + methodName + "` requires an anonymous-object/typedef carrier.", pos);
-				return [];
+	static function keywordFieldContracts(type:haxe.macro.Type, methodName:String, pos:Position, ?declared:Array<ClassField>):Array<RubyKeywordFieldContract> {
+		var carrier = anonymousFields(type);
+		if (carrier == null) {
+			Context.error("@:rubyKwargs on method `" + methodName + "` requires an anonymous-object/typedef carrier.", pos);
+			return [];
 		}
 		var fields:Array<RubyKeywordFieldContract> = [];
 		var rubyNames = new Map<String, String>();
-		for (field in anonymous.fields) {
-			var nativeName = keywordNativeName(field, methodName, pos);
+		for (field in carrier) {
+			var contract = Lambda.find(declared ?? [], candidate -> candidate.name == field.name) ?? field;
+			var nativeName = keywordNativeName(contract, methodName, pos);
 			var rubyName = nativeName == null ? RubyNaming.toMethodName(field.name) : nativeName;
 			if (!~/^[A-Za-z_][A-Za-z0-9_]*$/.match(rubyName)) {
 				Context.error('@:native("'
@@ -359,10 +374,31 @@ class RubyCallableShape {
 			fields.push({
 				haxeName: field.name,
 				rubyName: rubyName,
-				optional: hasMeta(field, ":optional")
+				optional: hasMeta(field, ":optional"),
+				records: hasMeta(contract, RubyKeywordRecords.META) ? keywordRecordContract(contract.type, methodName, pos) : null
 			});
 		}
 		return fields;
+	}
+
+	static function anonymousFields(type:Null<haxe.macro.Type>):Null<Array<ClassField>> {
+		return switch (type == null ? null : TypeTools.follow(type)) {
+			case TAnonymous(ref): ref.get().fields;
+			case _: null;
+		}
+	}
+
+	/** The record schema of a keyword with `@:rubyKeywordRecords`. A `Dynamic` record has no schema and passes as it is. **/
+	static function keywordRecordContract(type:haxe.macro.Type, methodName:String, pos:Position):Null<RubyKeywordRecordContract> {
+		var followed = TypeTools.follow(type);
+		var element = switch (followed) {
+			case TInst(_.get() => {pack: [], name: "Array"}, [element]): TypeTools.follow(element);
+			case _: null;
+		}
+		return (element ?? followed).match(TAnonymous(_)) ? {
+			list: element != null,
+			fields: keywordFieldContracts(element ?? followed, methodName, pos)
+		} : null;
 	}
 
 	static function keywordNativeName(field:ClassField, methodName:String, pos:Position):Null<String> {

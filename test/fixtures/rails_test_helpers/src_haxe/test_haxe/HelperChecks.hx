@@ -5,6 +5,8 @@ import mailers.BoardMailer;
 import models.Board;
 import models.Card;
 import models.Cover;
+import rails.action_controller.Status;
+import rails.active_record.TooManyRecords;
 import rails.active_support.RailsTime;
 import rails.test.ActionMailerAssert.*;
 import rails.test.ActiveJobAssert.*;
@@ -81,6 +83,47 @@ class HelperChecks extends RequestTestCase {
 		// The update action does not permit `state`, so the value of the test does not arrive.
 		patch("/boards/" + board.id, {params: params(Board, {cardsAttributes: [{title: "Five", state: Done}]})});
 		assertRaises(failure, () -> equal(CardState.Done, Card.order(Card.f.id.asc()).last().state));
+	}
+
+	// `create` and `update` take the records of an association, also from code.
+	static function nestedWrites<Failure>(failure:Class<Failure>):Void {
+		var board = Board.create({
+			title: "Plan",
+			cardsAttributes: [{title: "One", assignedTo: "Ada"}, {title: "Two", state: Done}],
+			coverAttributes: {color: "red"}
+		});
+		var cards = Card.where({boardId: board.id}).order(Card.f.id.asc());
+		equal(["One", "Two"], cards.pluck(Card.f.title));
+		equal(["Ada", null], cards.pluck(Card.f.assignedTo));
+		equal([CardState.Open, CardState.Done], cards.pluck(Card.f.state));
+
+		// `withoutColor` ignores a cover without a color, so the cover keeps its color.
+		truthy(board.update({cardsAttributes: [{id: cards.first().id, _destroy: true}], coverAttributes: {color: ""}}));
+		equal(["Two"], Card.where({boardId: board.id}).pluck(Card.f.title));
+		equal("red", Board.find(board.id).cover.color);
+
+		// Rows from a value: Ruby gives the keys their Rails names.
+		var names = ["Three", "Four"];
+		var changes = {title: "Plan B", cardsAttributes: [for (name in names) {title: name, assignedTo: name}]};
+		truthy(Board.find(board.id).update(changes));
+		equal(["Two", "Three", "Four"], Card.where({boardId: board.id}).order(Card.f.id.asc()).pluck(Card.f.title));
+		equal("Four", Card.order(Card.f.id.asc()).last().assignedTo);
+		equal("Plan B", Board.find(board.id).title);
+		assertRaises(failure, () -> equal("blue", Board.find(board.id).cover.color));
+	}
+
+	// `limit` is 3. Rails refuses the whole request, and no record is written.
+	static function nestedLimit<Failure>(failure:Class<Failure>):Void {
+		var before = [Board.count(), Card.count()];
+		post("/boards", {
+			params: params(Board, {title: "Full", cardsAttributes: [{title: "1"}, {title: "2"}, {title: "3"}, {title: "4"}]})
+		});
+		assertResponse(Status.internalServerError);
+		assertRaises(TooManyRecords, () -> Board.create({cardsAttributes: [{title: "1"}, {title: "2"}, {title: "3"}, {title: "4"}]}));
+		equal(before, [Board.count(), Card.count()]);
+		post("/boards", {params: params(Board, {title: "Full", cardsAttributes: [{title: "1"}, {title: "2"}, {title: "3"}]})});
+		equal(before[1] + 3, Card.count());
+		assertRaises(failure, () -> equal(before[1], Card.count()));
 	}
 
 	// The form has the input names that `update` permits. The browser would send the same params.

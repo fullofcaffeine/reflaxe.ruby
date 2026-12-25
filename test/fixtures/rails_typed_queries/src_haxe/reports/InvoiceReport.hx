@@ -79,6 +79,24 @@ class InvoiceReport {
 		];
 	}
 
+	/** `or` and `and` read from the left: an amount in the range, or a disputed invoice. **/
+	public static function review(least:Int, most:Int, region:String):Array<String> {
+		return Invoice.whereExpr(Invoice.f.totalCents.gte(least)
+			.and(Invoice.f.totalCents.lte(most))
+			.or(Invoice.f.region.lower().eq(region).and(Invoice.f.disputed.eq(true))))
+			.order(Invoice.f.number.asc())
+			.pluck(Invoice.f.number);
+	}
+
+	/** The same filter without the order and the page, and a query that keeps only its filter. **/
+	public static function withoutPage():Array<Int> {
+		var page = Invoice.open().order(Invoice.f.issuedOn.desc()).limit(1);
+		return [
+			page.except([QueryPart.order, QueryPart.limit]).count(),
+			page.only([QueryPart.where]).count()
+		];
+	}
+
 	/** Two requests changed the same invoice: the second one saves nothing. **/
 	public static function rename(invoice:Invoice, number:String):String {
 		return try {

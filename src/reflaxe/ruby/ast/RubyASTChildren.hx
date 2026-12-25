@@ -160,6 +160,8 @@ class RubyASTChildren {
 				RubyIndex(mapExpr(receiver), mapExpr(index));
 			case RubyMember(receiver, name):
 				RubyMember(mapExpr(receiver), name);
+			case RubySafeMember(receiver, name):
+				RubySafeMember(mapExpr(receiver), name);
 			case RubyBinary(op, left, right):
 				RubyBinary(op, mapExpr(left), mapExpr(right));
 			case RubyUnary(op, value):
@@ -207,7 +209,7 @@ class RubyASTChildren {
 			case RubyIndex(left, right) | RubyBinary(_, left, right):
 				visitExpr(left);
 				visitExpr(right);
-			case RubyMember(value, _) | RubyUnary(_, value):
+			case RubyMember(value, _) | RubySafeMember(value, _) | RubyUnary(_, value):
 				visitExpr(value);
 			case RubyConditional(cond, thenExpr, elseExpr):
 				visitExpr(cond);

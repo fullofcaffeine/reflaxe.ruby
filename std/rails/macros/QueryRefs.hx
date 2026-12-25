@@ -113,8 +113,10 @@ class QueryRefs {
 	public static function joins(source:TypedExpr):Array<QueryJoin> {
 		var found:Array<QueryJoin> = [];
 		var call = relationCall(source);
-		while (call != null && !removesJoins(call.name, call.args)) {
-			if (call.name == "joins" || call.name == "leftJoins") {
+		var dropped:Array<String> = [];
+		while (call != null) {
+			dropped = dropped.concat(droppedJoins(call.name, call.args));
+			if ((call.name == "joins" || call.name == "leftJoins") && !dropped.contains(call.name)) {
 				var outer = call.name == "leftJoins";
 				for (association in associations(call.args[0]) ?? []) {
 					var known = Lambda.find(found, join -> join.name == association.name && sameModel(join.model, association.model));
@@ -130,12 +132,28 @@ class QueryRefs {
 		return found;
 	}
 
-	/** `unscope(QueryPart.joins)` drops the joins before it. **/
-	static function removesJoins(name:String, args:Array<TypedExpr>):Bool {
-		return name == "unscope" && switch (strip(args[0]).expr) {
-			case TConst(TString(part)): part == "joins" || part == "left_outer_joins";
-			case _: true;
-		}}
+	/** The join calls, `joins` or `leftJoins`, whose joins this call drops: `unscope(QueryPart.joins)`, or `only` without them. **/
+	static function droppedJoins(name:String, args:Array<TypedExpr>):Array<String> {
+		if (name != "unscope" && name != "except" && name != "only") {
+			return [];
+		}
+		var parts = switch (strip(args[0]).expr) {
+			case TArrayDecl(values): values.map(partName);
+			case _: [partName(args[0])];
+		}
+		return [
+			for (call => part in ["joins" => "joins", "leftJoins" => "left_outer_joins"])
+				if (parts.contains(null) || parts.contains(part) == (name != "only")) call
+		];
+	}
+
+	/** The Rails name of a `QueryPart` that is written in the call, or null for another value. **/
+	public static function partName(part:TypedExpr):Null<String> {
+		return switch (strip(part).expr) {
+			case TConst(TString(name)): name;
+			case _: null;
+		}
+	}
 
 	/**
 		The Haxe name of a relation method. Haxe renames a member with `@:native`
