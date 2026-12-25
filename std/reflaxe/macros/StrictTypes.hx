@@ -1,7 +1,6 @@
 package reflaxe.macros;
 
 #if macro
-import haxe.io.Path;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
@@ -754,57 +753,15 @@ class StrictTypes {
 	application. A Haxe position counts characters, as a macro string does.
 **/
 private class SourceFiles {
-	/** Files that only a RailsHx class path has: they mark it, wherever the application keeps it. **/
-	static final FRAMEWORK_FILES = [
-		"reflaxe/macros/StrictTypes.hx",
-		"reflaxe/ruby/CompilerInit.hx",
-		"reflaxe/ReflectCompiler.hx"
-	];
-
-	/** Directories that hold code of others by convention. **/
-	static final FOREIGN_DIRECTORIES = [".haxelib", "node_modules", "vendor"];
-
-	final root = Path.addTrailingSlash(normalize(Sys.getCwd()));
-	final frameworkRoots:Array<String>;
-	final appFiles = new Map<String, Bool>();
-	final appDirectories = new Map<String, Bool>();
+	final appFiles = new AppFiles();
 	final contents = new Map<String, Null<String>>();
 	final markers = new Map<String, Bool>();
 
-	public function new() {
-		frameworkRoots = [
-			for (classPath in Context.getClassPath())
-				if (Lambda.exists(FRAMEWORK_FILES, file -> FileSystem.exists(Path.join([classPath, file])))) Path.addTrailingSlash(absolute(classPath))
-		];
-	}
+	public function new() {}
 
-	/** True for a file below the working directory that is not part of a library. **/
+	/** True for a readable file of the application. **/
 	public function isApp(place:Place):Bool {
-		var known = appFiles.get(place.file);
-		if (known == null) {
-			var path = absolute(place.file);
-			known = StringTools.startsWith(path, root)
-				&& isAppDirectory(Path.directory(path))
-				&& !Lambda.exists(frameworkRoots, directory -> StringTools.startsWith(path, directory))
-				&& contentOf(place.file) != null;
-			appFiles.set(place.file, known);
-		}
-		return known;
-	}
-
-	/** A library has a `haxelib.json`, or lies in a directory for code of others. **/
-	function isAppDirectory(directory:String):Bool {
-		if (directory.length + 1 <= root.length) {
-			return true;
-		}
-		var known = appDirectories.get(directory);
-		if (known == null) {
-			known = !FOREIGN_DIRECTORIES.contains(Path.withoutDirectory(directory))
-				&& !FileSystem.exists(directory + "/haxelib.json")
-				&& isAppDirectory(Path.directory(directory));
-			appDirectories.set(directory, known);
-		}
-		return known;
+		return appFiles.pathOf(place.file) != null && contentOf(place.file) != null;
 	}
 
 	public function startsWith(place:Place, pattern:EReg):Bool {
@@ -872,14 +829,6 @@ private class SourceFiles {
 			contents.set(file, FileSystem.exists(file) && !FileSystem.isDirectory(file) ? File.getContent(file) : null);
 		}
 		return contents.get(file);
-	}
-
-	static function absolute(path:String):String {
-		return normalize(Path.isAbsolute(path) ? path : Path.join([Sys.getCwd(), path]));
-	}
-
-	static function normalize(path:String):String {
-		return Path.normalize(path).split("\\").join("/");
 	}
 }
 #end

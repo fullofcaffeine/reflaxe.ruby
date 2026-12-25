@@ -144,6 +144,9 @@ Ordinary migrated syntax is structural:
 - expression `TIf` uses `RubyConditional`;
 - expression `TBlock` uses `RubyBegin`;
 - statement `TBlock` uses `RubyStatementSequence`;
+- `RubyLocated` holds the Haxe position of one statement for the source map
+  (`RubySourceMap`). It prints as the statement alone and exists only while a
+  compile writes a map, so a pattern match on a lowered statement must accept it;
 - enum tag/parameter access uses `RubyMember`;
 - resolved Ruby constants and type owners use the validated `RubyConstantPath`
   leaf, while ordinary instance/static reads and assignment places use

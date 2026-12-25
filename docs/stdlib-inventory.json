@@ -39,6 +39,14 @@
       "reason": "Provide the typed map ABI returned by grouped ActiveRecord counts while Rails output suppresses compiler-owned std classes."
     },
     {
+      "id": "runtime.source_map",
+      "owner": "runtime/hxruby",
+      "status": "implemented",
+      "path": "runtime/hxruby/source_map.rb",
+      "surface": "HXRuby::SourceMap",
+      "reason": "Finds the Haxe line behind a line of generated Ruby or ERB for the Rails error page, the log, failed tests, rake hxruby:trace and haxe.CallStack."
+    },
+    {
       "id": "std.std",
       "owner": "std/ruby/_std",
       "status": "implemented",
@@ -133,6 +141,14 @@
       "path": "std/reflaxe/js/GenesServerPolicy.hx",
       "surface": "reflaxe.js.GenesServerPolicy",
       "reason": "Initialization macro that makes Genes write every module on each compile through a Haxe compile server, so the browser output of a dev rebuild equals a fresh compile."
+    },
+    {
+      "id": "std.reflaxe.macros.appfiles",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/reflaxe/macros/AppFiles.hx",
+      "surface": "reflaxe.macros.AppFiles",
+      "reason": "Tells the Haxe source of an application from that of a library, for the strict type rule and the source map."
     },
     {
       "id": "std.reflaxe.macros.stricttypes",

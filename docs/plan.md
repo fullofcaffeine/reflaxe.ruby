@@ -182,7 +182,7 @@ owner. Each has a bead with the options.
 ## Later
 
 - **RailsHx breadth `haxe_ruby-5ef1` (P3).** I18n, caching, JSON API rendering,
-  nested attributes, Haxe-position stack traces, the deferred mailer, storage,
+  nested attributes, the deferred mailer, storage,
   Turbo and engine follow-ups, and the Genes upgrade.
 - **Shared warm server in CI** (`o91i.4`), after warm-server correctness.
 

@@ -247,9 +247,12 @@ fields.
 `.railshx/manifest.json` lists every file that RailsHx owns. The compiler and
 the generators refuse to overwrite a file that Rails owns.
 
-A server backtrace points to the generated Ruby or ERB line. Read that line,
-find its owner in the table, and change the owner. See
-[Debugging Generated Applications](debugging.md).
+A server backtrace has the generated Ruby or ERB line and, after it, the Haxe
+line: `app/models/todo.rb:42 (src_haxe/models/Todo.hx:17)`. Change the Haxe
+line. For a backtrace that you have as text, run
+`bundle exec rake hxruby:trace FORMAT=json < trace.txt`. When a line has no Haxe
+place, find its owner in the table. See
+[Debugging Generated Applications](debugging.md#haxe-lines-in-ruby-errors).
 
 ## Common Slips
 
@@ -351,8 +354,8 @@ The two files have different rules when a file is already there:
   errors have `code` `null`. [Diagnostic Examples](diagnostic-examples.md) has
   a mistake, its message, and a fix for most codes. The
   watch tasks and `hxruby:test` print text only.
-- **Server backtraces are not mapped to Haxe.** They point to generated Ruby
-  or ERB (`haxe_ruby-5ef1.5`).
+- **Some Ruby lines have no Haxe line**, such as model declarations and
+  migrations. [Debugging](debugging.md#what-a-haxe-line-means) lists them.
 - **A compile takes seconds.** Batch related edits before each check. See
   [Performance](performance.md).
 - **Models know less Haxe than Ruby.** Expect syntax slips, and keep this

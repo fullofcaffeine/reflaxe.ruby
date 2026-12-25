@@ -1,5 +1,6 @@
 package reflaxe.ruby.ast;
 
+import reflaxe.ruby.ast.RubyPrintedLines.RubySourcePosition;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeUse;
 
 /** Closed structural Ruby syntax between typed Haxe lowering and printing. **/
@@ -13,6 +14,16 @@ enum RubyStatement {
 	RubyComment(text:String);
 	RubyRawStatement(code:String);
 	RubyStatementSequence(body:Array<RubyStatement>);
+
+	/**
+		A statement of an executable body with its Haxe position. It prints as
+		`statement` alone; the position goes to the source map (`RubyPrintedLines`).
+		As the first statement of a method, `RubyLocated(position, RubyNoop)` is the
+		position of the `def` line. The compiler makes this node only while it
+		writes a map, so no lowering may need it.
+	**/
+	RubyLocated(position:RubySourcePosition, statement:RubyStatement);
+
 	RubyModuleDecl(name:String, body:Array<RubyStatement>);
 	RubyClassDecl(name:String, body:Array<RubyStatement>);
 	RubyClassDeclWithSuper(name:String, superclass:String, body:Array<RubyStatement>);

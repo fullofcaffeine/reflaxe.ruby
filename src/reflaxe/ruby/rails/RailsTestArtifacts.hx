@@ -9,9 +9,11 @@ import haxe.macro.TypeTools;
 import haxe.macro.TypedExprTools;
 import reflaxe.data.ClassFuncData;
 import reflaxe.macros.TypeNames;
+import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.compiler.RubyTypeSnapshots;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
+import reflaxe.ruby.rails.RailsTestDeclarations.RailsTestDecl;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam as metadataStringParam;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
@@ -46,6 +48,19 @@ class RailsTestArtifacts {
 	/** Clears per-compilation duplicate tracking before Reflaxe starts a new run. **/
 	public function reset():Void {
 		emittedPaths = new Map<String, String>();
+	}
+
+	/** Writes one test, setup or teardown block of the adapter around its rendered body. **/
+	public static function block(decl:RailsTestDecl, body:Array<String>, adapter:RailsTestAdapter):String {
+		var name = RubyStringLiteral.quote(decl.description == null ? "unnamed test" : decl.description);
+		var head = switch [adapter, decl.kind] {
+			case [RailsMinitest, "test"]: "test " + name;
+			case [RailsRspec, "test"]: "it " + name;
+			case [RailsRspec, "setup"]: "before";
+			case [RailsRspec, "teardown"]: "after";
+			case [_, kind]: kind;
+		}
+		return [head + " do"].concat([for (line in body) "  " + line]).concat(["end"]).join("\n");
 	}
 
 	/** Validates one test declaration and returns its complete native artifact identity. **/

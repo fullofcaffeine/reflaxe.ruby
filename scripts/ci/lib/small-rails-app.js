@@ -45,14 +45,16 @@ function createLane(label) {
 }
 
 // Compiles `fixture/src_haxe` and puts the output and `fixture/rails` in one app.
-// `config` holds more lines for the application class.
-function createApp(lane, { fixture, name, config = "" }) {
+// `config` holds more lines for the application class, `requires` more libraries.
+// With `sources`, the path of the fixture from the root, the source map names the
+// Haxe files in the same way as a compile of that path.
+function createApp(lane, { fixture, name, config = "", requires = [], sources = fixture }) {
   const output = join(root, "test", ".generated", name);
   const app = join(root, "test", ".generated", `${name}_app`);
   rmSync(output, { force: true, recursive: true });
   rmSync(app, { force: true, recursive: true });
-  lane.run("haxe", haxeArgs(join(fixture, "src_haxe"), output));
-  for (const part of ["app", "config", "db"]) {
+  lane.run("haxe", haxeArgs(join(sources, "src_haxe"), output));
+  for (const part of ["app", "config", "db", "test", "tmp"]) {
     if (existsSync(join(output, part))) cpSync(join(output, part), join(app, part), { recursive: true });
   }
   cpSync(join(fixture, "rails"), app, { recursive: true });
@@ -73,7 +75,7 @@ require "active_record/railtie"
 require "action_controller/railtie"
 require "action_mailer/railtie"
 require "action_view/railtie"
-
+${requires.map((library) => `require "${library}"\n`).join("")}
 module SmallRailsApp
   class Application < Rails::Application
     config.load_defaults 7.0

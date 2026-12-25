@@ -49,11 +49,13 @@
     "runtimePaths": [
       "runtime/hxruby/core.rb",
       "runtime/hxruby/data_define.rb",
-      "runtime/hxruby/hx_exception.rb"
+      "runtime/hxruby/hx_exception.rb",
+      "runtime/hxruby/source_map.rb"
     ],
     "evidence": [
       "test:core-subset",
       "test:exception-flow",
+      "test:source-map",
       "test:runtime-usage",
       "test:runtime-minitest",
       "test:stdlib-mvp",

@@ -339,7 +339,7 @@
       "owners": ["railshx-compile-and-runtime-fixtures"],
       "surfaces": ["ruby-native-gem-package"],
       "reason": "The change touches a RailsHx fixture. Its snapshot is in the snapshot gate, and a script of the Rails runtime lane runs it.",
-      "prefixes": ["test/fixtures/rails_", "scripts/ci/rails-test-helpers", "scripts/ci/rails-model-columns", "scripts/ci/rails-translations", "scripts/ci/rails-cache", "scripts/ci/rails-json", "scripts/ci/lib/small-rails-app", "test/translations_test.rb"],
+      "prefixes": ["test/fixtures/rails_", "scripts/ci/rails-test-helpers", "scripts/ci/rails-model-columns", "scripts/ci/rails-translations", "scripts/ci/rails-cache", "scripts/ci/rails-json", "scripts/ci/lib/small-rails-app", "scripts/ci/source-map", "test/fixtures/source_map/", "test/source_map_test.rb", "test/translations_test.rb"],
       "select": ["compile-output", "rails-runtime"]
     },
     {

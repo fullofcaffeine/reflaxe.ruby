@@ -151,7 +151,7 @@ classic ES modules with no bundler. See [Client JavaScript](docs/railshx-client-
 - **Hypothesis.** A coding agent writes Rails names from memory. We expect faster, safer agent work when
   a wrong name fails in seconds instead of in a later request. This is not measured yet.
 - **Costs.** Models know less Haxe than Ruby. Diagnostics are text only, and some are plain Haxe type
-  errors without a Rails hint. Server backtraces point to generated Ruby, not to Haxe.
+  errors without a Rails hint.
 
 ## Start Where It Pays
 
@@ -225,7 +225,7 @@ instrumentation, and DeviseHx (a typed layer over Devise). See the
 - **Versions.** Haxe `4.3.7`; Node.js `>= 22.14.0` (Node 22 and 24 are tested); MRI Ruby `3.3`, `3.4`,
   and `4.0`; Rails `8.1` (CI locks `8.1.4.1`). CI runs on Ubuntu 24.04 x86_64 with SQLite.
 
-**Not yet:** Haxe positions in server backtraces (`haxe_ruby-5ef1.5`); stable codes for every diagnostic
+**Not yet:** stable codes for every diagnostic
 (there is a first set, with [checked examples](docs/diagnostic-examples.md)); macOS in CI (`haxe_ruby-99t1.15`);
 PostgreSQL and MySQL at run time (`haxe_ruby-99t1.25`). Windows is unverified, and no bead tracks it.
 
