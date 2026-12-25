@@ -755,7 +755,7 @@ what runs. With `--rails-views`, new views go where Rails itself looks:
 
 ```bash
 bin/rails generate hxruby:controller Todos index --templates --rails-views
-bin/rails generate hxruby:scaffold Trip title --rails-views
+bin/rails generate hxruby:scaffold Post title --rails-views
 bin/rails generate hxruby:mailer User welcome --rails-views
 ```
 
