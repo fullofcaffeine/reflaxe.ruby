@@ -212,8 +212,8 @@
       "source": "haxe/CallStack.unit.hx",
       "classification": "ruby-override-needed",
       "unitstdStatus": "not-tracked",
-      "next": "Design a Ruby backtrace mapping before enabling upstream CallStack parity.",
-      "notes": "Ruby backtraces need target-specific normalization to look like Haxe stack items."
+      "next": "Keep covered by test/differential/call_stack_available. Map frames to Haxe lines before enabling upstream CallStack parity.",
+      "notes": "std/ruby/_std/haxe/NativeStackTrace.hx gives Ruby frames as Haxe stack items: the generated file, the line, and the Ruby method. They name no Haxe position."
     },
     {
       "module": "haxe.DynamicAccess",

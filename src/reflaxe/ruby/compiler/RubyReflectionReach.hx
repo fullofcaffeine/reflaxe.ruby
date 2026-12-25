@@ -122,6 +122,8 @@ class RubyReflectionReach {
 		"reflect_is_function",
 		"reflect_is_object",
 		"reflect_make_var_args",
+		"regexp_source",
+		"stack_frames",
 		"type_all_enums",
 		"type_create_enum",
 		"type_create_enum_index",

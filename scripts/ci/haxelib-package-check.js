@@ -160,6 +160,7 @@ for (const required of [
   "src/ruby/Tempfile.hx",
   "src/ruby/URI.hx",
   "src/ruby/URIValue.hx",
+  "src/ruby/Exception.hx",
   "src/ruby/StandardError.hx",
   "src/ruby/NativeHashData.hx",
   "src/ruby/NativeHashEntry.hx",

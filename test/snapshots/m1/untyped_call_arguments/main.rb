@@ -19,7 +19,7 @@ class Main
       puts((((label || "null") + ": ") + HXRuby.stringify(f.call())))
     rescue StandardError => haxe_exception
       e = (haxe_exception.is_a?(HxValueException) ? haxe_exception.value : haxe_exception)
-      puts((((label || "null") + ": ") + (((HXRuby.stringify(e) == "inside null") ? e : "EXC") || "null")))
+      puts((((label || "null") + ": ") + HXRuby.stringify(((HXRuby.stringify(e) == "inside null") ? e : "EXC"))))
     end
   end
   def self.log(value)

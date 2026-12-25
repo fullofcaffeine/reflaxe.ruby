@@ -439,6 +439,14 @@
       "reason": "Opt-in Ruby-style puts/print aliases that preserve Sys/HXRuby stringification instead of direct Kernel conversion."
     },
     {
+      "id": "std.ruby.exception",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/ruby/Exception.hx",
+      "surface": "ruby.Exception",
+      "reason": "Typed extern for the root of the Ruby exceptions. A catch of an extern that extends it, and not ruby.StandardError, rescues that class by name."
+    },
+    {
       "id": "std.ruby.standard_error",
       "owner": "std",
       "status": "implemented",
@@ -2533,6 +2541,14 @@
       "path": "std/ruby/_std/haxe/Utf8.hx",
       "surface": "haxe.Utf8",
       "reason": "Deprecated compatibility API; a Ruby-backed Haxe String already holds Unicode characters, so encode and decode keep the text where the upstream fallback throws NotImplementedException."
+    },
+    {
+      "id": "std.native_stack_trace",
+      "owner": "std/ruby/_std",
+      "status": "implemented",
+      "path": "std/ruby/_std/haxe/NativeStackTrace.hx",
+      "surface": "haxe.NativeStackTrace",
+      "reason": "Ruby backtraces behind haxe.CallStack. Its functions are inline, so only a program that uses CallStack has the code."
     },
     {
       "id": "std.value_exception",
