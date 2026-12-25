@@ -145,6 +145,11 @@ module HXRuby
           with_output_format("hxruby:doctor") { doctor }
         end
 
+        desc "Add Haxe positions to a Ruby backtrace from standard input. FORMAT=json for one JSON document"
+        task :trace do
+          trace
+        end
+
         desc "Compile RailsHx artifacts and syntax-check generated Ruby. CLIENT=1 ROUTES=1 ZEITWERK=1 for optional gates; FORMAT=json for one JSON document"
         task :check do
           with_output_format("hxruby:check") { check }
@@ -362,6 +367,27 @@ module HXRuby
       report.add_message(failure.message.sub(/\A\[hxruby[^\]]*\] /, "")) if failure && !report.errors?
       puts report.to_json(ok: failure.nil?)
       exit(1) if failure
+    end
+
+    # Reads a backtrace, or any text with one, and writes it with Haxe positions.
+    # It compiles nothing. The map comes from the last compile.
+    def trace
+      require "hxruby/trace"
+      format = ENV.fetch("FORMAT", "text").downcase
+      abort("FORMAT must be text or json, got #{ENV['FORMAT'].inspect}") unless ["", "text", "json"].include?(format)
+
+      output = ENV["HXRUBY_RUBY_OUTPUT_ROOT"] || ruby_output_define(ENV.fetch("HXRUBY_HXML", "build.hxml"))
+      map = HXRuby::Trace.map_in([output, "."].compact.reject(&:empty?).uniq)
+      if map&.root.nil?
+        abort("[hxruby:trace] No source map to read. Compile first: a Rails build writes tmp/hxruby/source_map.json. " \
+              "A pure Ruby build needs -D reflaxe_ruby_source_map. " \
+              "HXRUBY_RUBY_OUTPUT_ROOT names another output directory.")
+      end
+
+      warn("[hxruby:trace] Paste the backtrace, then press Ctrl-D.") if $stdin.tty?
+      text = $stdin.read.to_s.dup.force_encoding(Encoding::UTF_8).scrub
+      report = HXRuby::Trace.new(map)
+      puts(format == "json" ? report.json(text) : report.text(text))
     end
 
     # Records a task message for `FORMAT=json`. Without that format there is

@@ -22,8 +22,9 @@ typedef RubyStackFrame = {
 	to print the stack.
 
 	A frame names the generated Ruby: the file, the line, and the Ruby method. That
-	is the supported source for a server failure (docs/debugging.md); no frame is
-	mapped to a Haxe line.
+	is a true answer without a source map. With `-D reflaxe_ruby_source_map`,
+	`hxruby/source_map.rb` changes `HXRuby.stack_frames`, and a frame of the
+	application then has its Haxe file and line (docs/debugging.md).
 
 	Each function is inline, so the code goes into `haxe.CallStack` and a program
 	that does not use it gets no Ruby class.

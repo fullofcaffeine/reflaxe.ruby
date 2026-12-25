@@ -657,6 +657,12 @@
       "reason": "Runs the generated Ruby of the JSON fixture in Rails, and gives the responses to its Haxe client."
     },
     {
+      "script": "test:source-map",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs generated Ruby that raises, alone and in Rails, and compares the reported Haxe lines with the sources."
+    },
+    {
       "script": "test:routes-dsl",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",

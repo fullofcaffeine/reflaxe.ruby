@@ -191,6 +191,10 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_ruby_rails_output_root=<path>`: chooses a safe relative output root
   for the legacy layout, including engine/plugin layouts. Setting it without
   `reflaxe_ruby_rails_layout` selects the legacy layout.
+- `reflaxe_ruby_source_map`: gives pure Ruby output a map from Ruby lines to
+  Haxe lines. Rails output has one without a define, and
+  `reflaxe_ruby_no_source_map` turns it off. See
+  [Haxe Lines In Ruby Errors](debugging.md#haxe-lines-in-ruby-errors).
 - `reflaxe_ruby_strict_examples`: rejects raw `__ruby__` injection in repository
   examples and snapshots.
 - `reflaxe_ruby_strict`: rejects raw `__ruby__` injection in user/project
@@ -913,9 +917,9 @@ goes from the release files to the first typed controller and view, one step
 at a time. The complete command and ownership contract lives in
 [RailsHx Generator Workflows](railshx-generator-workflows.md).
 
-For failures, use Haxe/HHX locations from compile diagnostics and generated
-Ruby/ERB paths from server backtraces. [Debugging Generated Applications](debugging.md)
-documents the ownership lookup and the current source-correlation limits.
+For failures, use Haxe/HHX locations from compile diagnostics and from the
+server backtraces, which name the generated line and the Haxe line.
+[Debugging Generated Applications](debugging.md) shows both and lists the limits.
 If a coding agent writes the code, give it
 [Working With Coding Agents](agent-workflow.md).
 

@@ -87,6 +87,10 @@ entry comes from its `source`, the lane that wrote it:
 | Generated source | `hxruby:translations` (kind `translation_extern`) | `src_haxe/i18n/Texts.hx`. A compile and the watcher write it again when a key of a locale file changes; an edited file gives a warning and stays | Drift or a missing file is an error | Kept, because the next compile reads it |
 | Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
 
+One file of a compile is not in the manifest: `tmp/hxruby/source_map.json`, the
+[map to the Haxe lines](debugging.md#haxe-lines-in-ruby-errors). Git ignores
+`tmp`, and you can delete the file at any time. `hxruby:check` does not read it.
+
 A scaffold is a starting point. A generator writes it once, and from then on
 the app author owns it: to edit or delete it is the normal workflow, not drift.
 Generated output is the opposite. The compiler writes it again on each compile,

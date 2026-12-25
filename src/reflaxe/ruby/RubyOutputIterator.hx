@@ -5,8 +5,9 @@ import haxe.macro.Type.BaseType;
 import reflaxe.output.DataAndFileInfo;
 import reflaxe.output.StringOrBytes;
 import reflaxe.ruby.ast.RubyAST.RubyFile;
-import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.compiler.RubyConstantScope;
+import reflaxe.ruby.ast.RubyASTPrinter;
+import reflaxe.ruby.compiler.RubySourceMap;
 
 @:access(reflaxe.ruby.RubyCompiler)
 class RubyOutputIterator {
@@ -47,7 +48,7 @@ class RubyOutputIterator {
 	public static function print(context:CompilationContext, astData:DataAndFileInfo<RubyFile>):DataAndFileInfo<StringOrBytes> {
 		RubyConstantScope.leave();
 		context.setCurrentModule(moduleLabel(astData.baseType), astData.baseType == null ? null : astData.baseType.pos);
-		return astData.withOutput(StringOrBytes.fromString(RubyASTPrinter.printFile(astData.data)));
+		return astData.withOutput(StringOrBytes.fromString(RubyASTPrinter.printFile(astData.data, RubySourceMap.listener(astData.baseType))));
 	}
 
 	static function moduleLabel(base:Null<BaseType>):String {

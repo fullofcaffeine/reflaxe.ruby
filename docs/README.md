@@ -49,8 +49,8 @@ design records.
 - [Compatibility Matrix](compatibility-matrix.md): supported Haxe, Node, Ruby,
   and Rails versions, and the verified platform.
 - [Debugging Generated Applications](debugging.md): compiler diagnostics,
-  generated Ruby/ERB backtraces, ownership provenance, and the limits of
-  source correlation.
+  the Haxe lines in Ruby and Rails errors, `hxruby:trace`, and ownership
+  provenance.
 - [Ruby Profiles](profiles.md): `ruby_first` vs `portable`.
 - [String Index Units](string-index-units.md): every String position and length counts code points, in both profiles.
 - [Compiler Metadata](compiler-metadata.md): the `@:ruby*` and `@:rails*`

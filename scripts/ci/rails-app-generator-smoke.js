@@ -173,7 +173,7 @@ try {
     "request.format().json()",
     "response.status()",
     "Target-shaped Haxe is valid when intentional",
-    "generated Ruby or ERB path and line",
+    "bundle exec rake hxruby:trace FORMAT=json < trace.txt",
     "The client build writes a source map beside each module",
     // This run uses a custom output root, which selects the legacy layout.
     "generated Ruby in `engines/blog/app/haxe_gen/**`",

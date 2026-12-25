@@ -463,8 +463,10 @@ expectGeneratorFailure("non-owned schema model collision", [
 
 writeFileSync(join(outputDir, "db", "schema_unknown.rb"), [
   "ActiveRecord::Schema[7.2].define(version: 2026_01_01_000002) do",
-  '  create_table "widgets", force: :cascade do |t|',
+  '  create_table "widgets", id: :uuid, force: :cascade do |t|',
+  '    t.string "tags", default: [], null: false, array: true',
   '    t.citext "slug", null: false',
+  '    t.inet "address", null: false',
   '    t.date "made_on"',
   '    t.datetime "sold_at", null: false',
   "  end",
@@ -497,9 +499,11 @@ assertIncludes("src_haxe/models/Widget.hx", [
   "package models;",
   '@:railsModel("widgets")',
   "class Widget extends rails.active_record.Base<Widget>",
-  "TODO: Column slug used unsupported type citext; generated Dynamic because --allow-dynamic was explicit. Use the Haxe type of the value that Rails returns, for example String.",
+  "TODO: Column address used unsupported type inet; generated Dynamic because --allow-dynamic was explicit. Use the Haxe type of the value that Rails returns, for example String.",
   '@:railsColumn({nullable: false, dbType: "citext"})',
-  "public var slug:Dynamic;",
+  "public var slug:String;",
+  '@:railsColumn({nullable: false, dbType: "inet"})',
+  "public var address:Dynamic;",
   // The values that ActiveRecord returns. The Haxe `Date` has other methods, and
   // Rails cannot write it to a column.
   "public var madeOn:Null<ruby.Date>;",
@@ -1036,6 +1040,7 @@ writeFileSync(join(outputDir, "src_haxe", "Main.hx"), [
   "import interop.templates.LegacyBadgeTemplate;",
   "import models.Todo;",
   "import models.User;",
+  "import models.Widget;",
   "import rails.action_controller.Base;",
   "import rails.action_view.HtmlNode;",
   "import views.devise.users.ConfirmationsNewView;",
@@ -1076,6 +1081,8 @@ writeFileSync(join(outputDir, "src_haxe", "Main.hx"), [
   "\t\t\ttodo.title = \"typed\";",
   "\t\t\ttodo.userId = 1;",
   "\t\t\tTodo.where({title: \"typed\"}).order(Todo.f.title.asc()).limit(1).toArray();",
+  "\t\t\tvar widget = Widget.find(\"5f0c\");",
+  "\t\t\tSys.println(widget.id + widget.slug + widget.tags.join(\",\"));",
   "\t\t\tUserAuth.signIn(controller, user);",
   "\t\t\tUserAuth.signOut(controller);",
   "\t\t\tvar current:Null<User> = UserAuth.current(controller);",

@@ -1110,6 +1110,10 @@ function createProject(scenario, name, dir) {
   return { name, dir, src, editor: sourceEditor(src), out: scenario.hxml || scenario.inProject ? join("out", "ruby") : "warm", lastTree: null };
 }
 
+// The map to the Haxe lines of a Rails build. The manifest does not own it, and
+// it names the source files, so two copies of one source have different maps.
+const sourceMap = join("tmp", "hxruby", "source_map.json");
+
 const freshResults = new Map();
 
 // The reference result. Two steps with the same sources and the same options
@@ -1118,7 +1122,7 @@ const freshResults = new Map();
 // its define changes nothing in a fresh compile.
 async function freshCompile(scenario, project, step, index, defines) {
   const options = defines.filter((define) => define !== unsafePartialGenerationDefine);
-  const hash = createHash("sha256").update(JSON.stringify([Boolean(scenario.hxml), compileOptions(scenario, step, options)]));
+  const hash = createHash("sha256").update(JSON.stringify([Boolean(scenario.hxml), scenario.rails ? project.src : null, compileOptions(scenario, step, options)]));
   for (const [path, content] of readTree(project.src)) {
     hash.update(`\0${path}\0${content.length}\0`).update(content);
   }
@@ -1301,6 +1305,8 @@ function compareTrees(warm, expected, expectedName) {
   const problems = [];
   for (const path of [...new Set([...warm.keys(), ...expected.keys()])].sort()) {
     if (!expected.has(path)) {
+      // A pure Ruby compile leaves the map of an earlier Rails compile alone.
+      if (path === sourceMap && !expected.has(join(".railshx", "routes.haxe.json"))) continue;
       problems.push(`stale file: ${path} (not in ${expectedName})`);
       continue;
     }
@@ -1371,7 +1377,7 @@ function manifestProblems(out) {
   const problems = [];
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
   const recorded = new Map(manifest.outputs.map((entry) => [entry.output, entry]));
-  const onDisk = [...readTree(out).keys()].filter((path) => path !== "_GeneratedFiles.json" && path !== join(".railshx", "manifest.json"));
+  const onDisk = [...readTree(out).keys()].filter((path) => path !== "_GeneratedFiles.json" && path !== sourceMap && path !== join(".railshx", "manifest.json"));
   for (const path of onDisk) {
     const entry = recorded.get(path);
     if (!entry) {

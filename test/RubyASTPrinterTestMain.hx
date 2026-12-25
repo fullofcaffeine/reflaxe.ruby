@@ -1,6 +1,7 @@
 import reflaxe.ruby.ast.RubyAST;
 import reflaxe.ruby.ast.RubyASTPrinter;
 import reflaxe.ruby.ast.RubyPrecedence;
+import reflaxe.ruby.ast.RubyPrintedLines;
 import reflaxe.ruby.ast.RubyStringLiteral;
 import reflaxe.ruby.ast.RubySymbolLiteral;
 import reflaxe.ruby.ast.RubyRuntimePlan;
@@ -103,6 +104,7 @@ class RubyASTPrinterTestMain {
 		eq("structured index", RubyASTPrinter.printExpr(RubyIndex(RubyLocal("values"), RubyInt("1"))), "values[1]");
 		eq("structured member", RubyASTPrinter.printExpr(RubyMember(RubyLocal("color"), "__hx_index")), "color.__hx_index");
 		rawTextGrouping();
+		sourcePositions();
 		eq("nested constant path", RubyASTPrinter.printExpr(RubyConstantPath("Main::Worker")), "Main::Worker");
 		eq("absolute constant path", RubyASTPrinter.printExpr(RubyConstantPath("::Math::PI")), "::Math::PI");
 		eq("simple symbol", RubyASTPrinter.printExpr(RubySymbol("ready")), ":ready");
@@ -523,6 +525,84 @@ class RubyASTPrinterTestMain {
 			"def self.__hx_dynamic_decorate_value()\n  return @__hx_dynamic_decorate if instance_variable_defined?(:@__hx_dynamic_decorate)\n" +
 			"  method(:decorate)\nend\ndef self.decorate=(callable)\n  @__hx_dynamic_decorate = callable\n" +
 			"  define_singleton_method(:decorate) do |*args|\n    callable.call(*args)\n  end\nend\n");
+	}
+
+	/** The Haxe line of each printed line, `-` for none. The text never depends on the positions. **/
+	static function sourcePositions():Void {
+		function at(line:Int, statement:RubyStatement):RubyStatement {
+			return RubyLocated({file: "Main.hx", line: line}, statement);
+		}
+		function call(name:String, ?body:Array<RubyStatement>):RubyExpr {
+			return RubyCallableCall(null, name, [], body == null ? null : {args: [], body: body});
+		}
+		function lines(label:String, build:Void->Array<RubyStatement>, expected:String):Void {
+			var plain = printStatements(build());
+			RubyPrintedLines.record(true);
+			var file:RubyFile = {modulePath: [], statements: build()};
+			var found = "";
+			var located = RubyASTPrinter.printFile(file,
+				(_, positions) -> found = [for (position in positions) position == null ? "-" : "" + position.line].join(" "));
+			RubyPrintedLines.record(false);
+			eq(label + " text", located, plain);
+			eq(label, found, expected);
+		}
+		lines("no positions", () -> [RubyExprStatement(call("a"))], "");
+		lines("a method", () -> [
+			RubyMethodDecl("run", [], [
+				at(2, RubyNoop),
+				at(3, RubyExprStatement(call("a"))),
+				RubyExprStatement(call("b"))
+			])
+		], "2 3 - 2 -");
+		lines("nested statements", () -> [
+			at(1, RubyIfStmt(RubyBool(true), [at(2, RubyExprStatement(call("a"))), RubyExprStatement(call("b"))], [at(4, RubyReturn(null))]))
+		], "1 2 1 1 4 1 -");
+		lines("a block of the expression", () -> [
+			at(1, RubyExprStatement(call("each", [at(2, RubyExprStatement(call("a"))), at(3, RubyExprStatement(call("b")))])))
+		], "1 2 3 1 -");
+		// Two blocks with the same text keep their order.
+		lines("equal blocks", () -> [
+			at(1, RubyAssign(RubyLocal("x"), RubyArray([
+				call("each", [at(2, RubyExprStatement(call("a"))), at(3, RubyExprStatement(call("a")))]),
+				call("each", [at(5, RubyExprStatement(call("a"))), at(6, RubyExprStatement(call("a")))])
+			])))
+		], "1 2 3 1 5 6 1 -");
+		lines("one line", () -> [at(1, RubyExprStatement(call("each", [at(2, RubyExprStatement(call("a")))])))], "1 -");
+		// Rails artifacts print a method first and put the text into the class.
+		function embedded(line:Int):Array<String> {
+			return RubyASTPrinter.printEmbeddedStatements([
+				RubyMethodDecl("run", [], [at(line, RubyNoop), at(line + 1, RubyExprStatement(call("a")))])
+			]);
+		}
+		lines("a text in the file", () -> [
+			RubyRawStatement(["class A"].concat([for (line in embedded(2)) "  " + line]).concat(["end"]).join("\n"))
+		], "- 2 3 2 - -");
+		lines("the same text twice", () -> [RubyRawStatement(embedded(2).concat(embedded(7)).join("\n"))], "");
+		lines("equal bodies below different heads", () -> [
+			RubyRawStatement([
+				for (test in [2, 7])
+					for (line in RubyASTPrinter.printEmbeddedStatements([
+						RubyRawStatement(['test "$test" do'].concat([
+							for (line in RubyASTPrinter.printEmbeddedStatements([at(test, RubyExprStatement(call("a")))]))
+								"  " + line
+						]).concat(["end"]).join("\n"))
+					]))
+						line
+			].join("\n"))
+		], "- 2 - - 7 - -");
+		// A Rails lowering prints a block and puts the text into its own statement.
+		lines("a text in a located statement", () -> [
+			at(1, RubyRawStatement(["check do"].concat([for (line in embedded(2)) "  " + line]).concat(["end"]).join("\n")))
+		], "1 2 3 2 1 -");
+		lines("a text in a block", () -> [
+			at(1, RubyExprStatement(call("each", [
+				at(5, RubyExprStatement(RubyRawExpr(embedded(2).join("\n")))),
+				at(6, RubyExprStatement(call("a")))
+			])))
+		], "1 2 3 2 6 1 -");
+		lines("a text that changed", () -> [
+			RubyRawStatement([for (line in embedded(2)) StringTools.replace(line, "a()", "b()")].join("\n"))
+		], "");
 	}
 
 	static function printStatement(statement:RubyStatement):String {

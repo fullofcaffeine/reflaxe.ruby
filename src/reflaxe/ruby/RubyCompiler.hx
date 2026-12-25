@@ -86,6 +86,7 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
 import reflaxe.ruby.compiler.RubyReferenceLowering;
+import reflaxe.ruby.compiler.RubySourceMap;
 import reflaxe.ruby.compiler.RubySpecialCalls;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.compiler.RubyStringConcatSemantics;
@@ -280,6 +281,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	override public function filterTypes(moduleTypes:Array<haxe.macro.Type.ModuleType>):Array<haxe.macro.Type.ModuleType> {
 		RubyStageTimes.phase("reflaxe_setup");
 		RubyTypeSnapshots.reset();
+		RubySourceMap.reset(buildContext.railsMode);
 		RubyStaticInitOrder.reset(moduleTypes, method -> compileMethod(method));
 		RubyModuleNesting.reset(moduleTypes, rubyClassConstantPath);
 		RailsRuntimeConstants.reset(moduleTypes);
@@ -345,6 +347,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		super.setupModule(module);
 		reflaxe.ruby.compiler.RubyConstantScope.leave();
 		RubyStageTimes.module(module);
+		RubySourceMap.enterType(module);
 	}
 
 	// Rails mode compiles a std candidate only when the output refers to it: see `RailsStdSupport`.
@@ -462,6 +465,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		if (needsActiveRecordMaps) {
 			paths.push(outputRelativePath("hxruby/maps.rb", true));
+		}
+		if (RubySourceMap.writesRuntime()) {
+			setRuntimeExtraFile(RubySourceMap.RUNTIME_FILE);
+			paths.push("hxruby/" + RubySourceMap.RUNTIME_FILE);
 		}
 		// Std files load before the app files; RubyStaticInitOrder orders the app files below.
 		paths = paths.concat(railsStdPaths);
@@ -1135,7 +1142,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					RubyKernelCallLowering.raiseArgumentError(RubyString("required block missing for " + label), shadowedKernelNames())
 				], null));
 			}
-			var methodBody = entry.concat(RubyDefaultArguments.nilGuards(args)).concat(body);
+			var methodBody = RubySourceMap.method(field.field.pos, entry.concat(RubyDefaultArguments.nilGuards(args)), body);
 			return emitStatic ? RubySingletonMethodDecl(name, args, methodBody) : RubyMethodDecl(name, args, methodBody);
 		}));
 	}
@@ -1284,7 +1291,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			var init = field.field.expr() ?? field.findDefaultExpr();
 			var initExpr = init == null ? compileUntypedDefaultExpr(field.classType, field.field.type,
 				field.getDefaultUntypedExpr()) : compileExpr(RubyValueReads.initialValue(init, field.field.type));
-			var assignment = RubyAssign(RubyInstanceVariable(name), initExpr);
+			var assignment = RubySourceMap.at(init, RubyAssign(RubyInstanceVariable(name), initExpr));
 			modelParts?.push({name: name, assignment: assignment, initialized: init != null});
 			var accessor = RubySingletonClassDecl([RubyAttributeDecl(RubyAttrAccessor, name, RubyPublicMember)]);
 			if (lateInits == null || init == null) {
@@ -2095,7 +2102,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			if (loop == null && RubyPatternBindings.declare(exprs, index, localName, currentLocalNames().names)) {
 				continue;
 			}
-			out.push(loop ?? compileStatement(exprs[index]));
+			out.push(RubySourceMap.at(exprs[index], loop ?? compileStatement(exprs[index])));
 		}
 		return normalizeRubyStatements(out);
 	}
@@ -2109,6 +2116,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function compileStatement(expr:TypedExpr):RubyStatement {
+		return RubySourceMap.at(expr, lowerStatement(expr));
+	}
+
+	static function lowerStatement(expr:TypedExpr):RubyStatement {
 		if (expr == null) {
 			return RubyExprStatement(RubyNil);
 		}
@@ -4574,6 +4585,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (body[body.length - 1]) {
 			case RubyReturn(value):
 				body.slice(0, body.length - 1).concat([RubyExprStatement(value == null ? RubyNil : value)]);
+			case RubyLocated(position, RubyReturn(value)):
+				body.slice(0, body.length - 1).concat([RubyLocated(position, RubyExprStatement(value == null ? RubyNil : value))]);
 			case _:
 				body;
 		}
@@ -4686,16 +4699,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyASTPrinter.printEmbeddedStatements(statements);
 	}
 
-	static function appendIndentedLines(target:Array<String>, lines:Array<String>, indentLevel:Int):Void {
-		var indent = "";
-		for (_ in 0...indentLevel) {
-			indent += "  ";
-		}
-		for (line in lines) {
-			target.push(indent + line);
-		}
-	}
-
 	function setRuntimeExtraFile(name:String):Void {
 		setRailsExtraFile(outputRelativePath("hxruby/" + name, true), RubyNamespaceRoot.runtimeFile(name, runtimeFileContent(name)), Context.currentPos());
 	}
@@ -4747,8 +4750,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			return;
 		}
 		var source = fullTypeName(classType.pack, classType.name);
-		setRailsExtraFile(railsTemplateOutputPath(templatePath), RailsOutputOwnership.erbHeader("@:railsTemplate", source) + normalizeGeneratedText(body),
-			classType.pos, "rails_template", "@:railsTemplate " + source);
+		setRailsExtraFile(railsTemplateOutputPath(templatePath),
+			RubySourceMap.artifact(RailsOutputOwnership.erbHeader("@:railsTemplate", source) + normalizeGeneratedText(body)), classType.pos, "rails_template",
+			"@:railsTemplate " + source);
 	}
 
 	function emitRailsRoutesArtifact(classType:ClassType, varFields:Array<ClassVarData>):Void {
@@ -4775,7 +4779,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					line
 		].concat(RailsTestHelpers.section(renderStatements([for (field in helpers) compileMethodAs(field, false, classType)])))));
 		var lines = RailsTestArtifacts.render(plan, body, RailsTestArtifacts.includes(funcFields.concat(helpers), plan.adapter));
-		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(lines.join("\n")), classType.pos);
+		setRailsExtraFile(plan.outputPath, RubySourceMap.artifact(normalizeGeneratedText(lines.join("\n"))), classType.pos);
 	}
 
 	function emitRailsMailerPreviewArtifact(classType:ClassType, funcFields:Array<ClassFuncData>):Void {
@@ -4795,7 +4799,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 
 		var lines = RailsMailerPreviewArtifacts.render(plan, body);
-		setRailsExtraFile(plan.outputPath, normalizeGeneratedText(lines.join("\n")), classType.pos);
+		setRailsExtraFile(plan.outputPath, RubySourceMap.artifact(normalizeGeneratedText(lines.join("\n"))), classType.pos);
 	}
 
 	static function classExtends(classType:ClassType, expectedFullName:String):Bool {
@@ -4842,17 +4846,20 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		var fallbackPos = Context.currentPos();
 		var planned = RubyWritePlan.of(printed, options.fileOutputExtension, extraFiles, railsOutputDetails, fallbackPos);
+		RubySourceMap.addTo(planned, fallbackPos, (path, text) -> setExtraFile(OutputPath.fromStr(path), text));
 		var manifest = RailsOutputOwnership.enforce(outputRoot, planned, Context.defined(RailsOutputOwnership.FORCE_DEFINE), fallbackPos,
 			buildContext.railsMode);
 		RailsOutputOwnership.keepReplacedStaleFiles(output, outputRoot, planned, fallbackPos);
 		if (manifest != null) {
 			setExtraFile(OutputPath.fromStr(RailsOutputOwnership.MANIFEST_PATH), manifest);
+			RubySourceMap.write(outputRoot, planned);
 		}
 	}
 
 	static function compileRailsTestDecl(decl:RailsTestDecl, adapter:RailsTestAdapter):RubyStatement {
 		return withLocalNameScope([], () -> {
-			return withRailsTestAdapter(adapter, () -> RubyRawStatement(renderRailsTestBlock(decl.kind, decl.description, decl.body, adapter)));
+			return withRailsTestAdapter(adapter,
+				() -> RubyRawStatement(RailsTestArtifacts.block(decl, renderStatements(compileRubyBlockBody(decl.body)), adapter)));
 		});
 	}
 
@@ -4862,39 +4869,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		var result = run();
 		currentRailsTestAdapter = previous;
 		return result;
-	}
-
-	static function renderRailsTestBlock(kind:String, description:Null<String>, bodyExpr:TypedExpr, adapter:RailsTestAdapter):String {
-		var body = renderStatements(compileRubyBlockBody(bodyExpr));
-		var lines = switch (adapter) {
-			case RailsMinitest:
-				switch (kind) {
-					case "test":
-						[
-							"test " + quoteRubyStringForCode(description == null ? "unnamed test" : description) + " do"
-						];
-					case "setup" | "teardown":
-						[kind + " do"];
-					case _:
-						[kind + " do"];
-				}
-			case RailsRspec:
-				switch (kind) {
-					case "test":
-						[
-							"it " + quoteRubyStringForCode(description == null ? "unnamed test" : description) + " do"
-						];
-					case "setup":
-						["before do"];
-					case "teardown":
-						["after do"];
-					case _:
-						[kind + " do"];
-				}
-		}
-		appendIndentedLines(lines, body, 1);
-		lines.push("end");
-		return lines.join("\n");
 	}
 
 	function railsTemplateSourceBody(classType:ClassType, varFields:Array<ClassVarData>, funcFields:Array<ClassFuncData>):Null<String> {
@@ -5012,6 +4986,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function lowerTemplateNode(expr:TypedExpr, scope:RailsTemplateScope):String {
+		return RubySourceMap.part(expr, () -> lowerTemplateMarkup(expr, scope));
+	}
+
+	static function lowerTemplateMarkup(expr:TypedExpr, scope:RailsTemplateScope):String {
 		var node = unwrapTemplateExpr(expr);
 		var helperNode = templateViewHelperNode(node, scope);
 		if (helperNode != null) {
