@@ -1,5 +1,6 @@
 package views;
 
+import rails.I18n;
 import rails.action_view.HtmlNode;
 
 @:railsTemplate("layouts/application")
@@ -7,7 +8,7 @@ class ApplicationLayoutView {
 	public static function render():HtmlNode {
 		return <>
 			<doctype_html />
-			<html>
+			<html lang=${I18n.locale}>
 				<head>
 					<title>RailsHx Todoapp</title>
 					<meta name="viewport" content="width=device-width,initial-scale=1" />

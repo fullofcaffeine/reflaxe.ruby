@@ -70,6 +70,8 @@ const watchTargets = [
 // The materializer copies these files into the Rails app; no compile reads them.
 const materializerInputs = [join(sourceDir, "rails"), join(sourceDir, "assets")];
 
+const localesDir = join(sourceDir, "rails", "config", "locales");
+
 const command = process.argv[2] ?? "help";
 
 switch (command) {
@@ -119,6 +121,7 @@ switch (command) {
 }
 
 function compileAndMaterialize() {
+  updateTexts();
   // In a dev session the watcher starts after this build (and after bundle,
   // migrate and seed), so it needs the sources as they were before it.
   if (usesCompileServer()) {
@@ -128,6 +131,21 @@ function compileAndMaterialize() {
   compileClientHaxe();
   materializeRailsApp();
   console.log(`[todoapp] Rails app materialized at ${relative(root, appDir)}`);
+}
+
+// Writes `src/i18n/Texts.hx` again when a key of the locale files changed. An
+// app with the `hxruby` gem gets this from `hxruby:compile` and the watcher.
+function updateTexts() {
+  const script = `require "hxruby/generators/translations"
+    options = { output: "src/i18n/Texts.hx", package: "i18n", class_name: "Texts", root: ".", paths: ["src/rails/config/locales"], gems: [], locale: nil, force: false }
+    texts = HXRuby::Generators::Translations.new(options)
+    File.write(options[:output], texts.render) unless texts.current?`;
+  const result = run("ruby", ["-I", join(root, "lib"), "-e", script], { cwd: exampleDir, allowFailure: true });
+  if (result.status !== 0) {
+    // A half-typed locale file must not stop the watcher.
+    process.stderr.write(result.stderr);
+    if (command !== "watch") process.exit(result.status ?? 1);
+  }
 }
 
 function serverHaxeArgs(reflaxeSrc) {
@@ -371,6 +389,7 @@ function materializeRailsApp() {
 
   copyTree(join(compiledDir, "app"), join(appDir, "app"));
   copyTree(join(compiledDir, "config"), join(appDir, "config"));
+  copyTree(localesDir, join(appDir, "config", "locales"));
   spliceRailsOwnedRouteSnippet();
 
   copyTree(join(compiledDir, "db", "migrate"), join(appDir, "db", "migrate"));
@@ -759,6 +778,8 @@ async function watch() {
       pending = mergeChanges(pending, changes);
       deadline = Date.now() + debounceMs;
       console.log("[todoapp] Change detected; waiting for the edit burst to settle.");
+      // The next poll finds the new Haxe file, if a key changed.
+      if (Object.values(changes).flat().some((path) => inside(path, localesDir))) updateTexts();
     }
     if (!pending || compiling || Date.now() < deadline) {
       return;
@@ -929,7 +950,7 @@ function collectSnapshot(path, entries) {
     }
     return;
   }
-  if (!/\.(css|hx|hxml|rb|json)$/.test(path)) {
+  if (!/\.(css|hx|hxml|rb|json|yml)$/.test(path)) {
     return;
   }
   entries.set(path, `${stat.mtimeMs}:${stat.size}`);

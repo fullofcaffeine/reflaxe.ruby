@@ -19,6 +19,7 @@ require "hxruby/generators/controller"
 require "hxruby/generators/mailer"
 require "hxruby/generators/routes"
 require "hxruby/generators/routes_parity"
+require "hxruby/generators/translations"
 require "hxruby/generators/scaffold"
 require "hxruby/generators/template"
 require "hxruby/generators/test"
@@ -134,6 +135,11 @@ module HXRuby
           sync_routes
         end
 
+        desc "Compare the locale files with each other: missing keys, plural forms and values. STRICT=1 fails when it finds something"
+        task :translations do
+          check_translations
+        end
+
         desc "Check RailsHx local environment, build files, manifests, and configured output roots"
         task :doctor do
           with_output_format("hxruby:doctor") { doctor }
@@ -177,6 +183,16 @@ module HXRuby
             class_name = ENV.fetch("CLASS", "Routes")
             routes = capture_rails_routes
             HXRuby::Generators::Routes.run(route_generator_args(output, package_name, class_name), input: routes)
+          end
+
+          desc "Generate typed Haxe texts from config/locales. LOCALE=de GEMS=devise,rails-i18n for more"
+          task :translations do
+            args = ["--output", ENV.fetch("OUTPUT", HXRuby::Generators::Translations::DEFAULT_OUTPUT), "--root", Dir.pwd]
+            { "PACKAGE" => "--package", "CLASS" => "--class", "PATHS" => "--paths", "GEMS" => "--gems", "LOCALE" => "--locale" }.each do |name, option|
+              args += [option, ENV[name]] if ENV[name]
+            end
+            args << "--force" if truthy?(ENV["FORCE"])
+            HXRuby::Generators::Translations.run(args)
           end
 
           desc "Generate a typed RailsHx controller and optional HHX views"
@@ -362,6 +378,7 @@ module HXRuby
     # it arrives, and kept, so that a failed build can get Rails-level hints:
     # see HXRuby::DiagnosticHints. Standard output stays inherited.
     def compile_haxe(hxml)
+      refresh_translations
       env = { "HXRUBY_GEM_ROOT" => gem_root }
       arguments = HXRuby::HaxeLibraries.arguments(hxml, root: Dir.pwd, environment: ENV.to_h.merge(env))
       command = env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat(["haxe", *arguments].map(&:shellescape)).join(" ")
@@ -373,6 +390,31 @@ module HXRuby
       explain_haxe_errors(errors)
       explain_missing_haxe_libraries(hxml, status)
       raise "Command failed with status (#{status}): [#{command}]"
+    end
+
+    # Writes the typed texts again when a key of a locale file changed. It does
+    # nothing in an app that never ran `hxruby:gen:translations`.
+    def refresh_translations
+      HXRuby::Generators::Translations::Refresh.new(root: Dir.pwd).call
+    end
+
+    # The report of `hxruby:translations`. Each generated file names its locale
+    # files; without one, the report reads config/locales.
+    def check_translations
+      root = Dir.pwd
+      outputs = HXRuby::Generators::Translations.outputs(root)
+      files = outputs.map { |path| HXRuby::Generators::Translations.of_file(path, root).files }
+      files = [HXRuby::LocaleFiles.new(root: root, default_locale: ENV["LOCALE"])] if files.empty?
+      notices = files.flat_map { |found| found.tap(&:shape).notices }
+      problems = files.flat_map(&:problems)
+      notices.each { |text| puts "[hxruby:translations] #{text}" }
+      problems.each { |problem| puts "[hxruby:translations] #{problem.message}" }
+      locales = files.flat_map(&:locales).uniq
+      return puts("[hxruby:translations] OK: #{locales.join(", ")}") if problems.empty?
+
+      abort("[hxruby:translations] #{problems.length} #{problems.length == 1 ? "problem" : "problems"}") if truthy?(ENV["STRICT"])
+    rescue HXRuby::Generators::Error, HXRuby::LocaleFiles::Error => error
+      abort("[hxruby:translations] #{error.message}")
     end
 
     # Runs a command and returns its exit status and its error output. The
@@ -709,6 +751,7 @@ module HXRuby
       route_errors, route_warnings = diagnose_route_freshness(ENV.fetch("HXRUBY_ROUTES_MANIFEST", ".railshx/routes.haxe.json"))
       errors.concat(route_errors)
       warnings.concat(route_warnings)
+      warnings.concat(diagnose_translations)
       migration_errors, migration_warnings = diagnose_migration_history
       errors.concat(migration_errors)
       warnings.concat(migration_warnings)
@@ -786,6 +829,7 @@ module HXRuby
       development_session
       prune_dependency_dumps
       servers = %i[server client].to_h { |name| [name, managed_compile_server(name)] }
+      refresh_translations
       # Before the builds: the child watcher starts after them, and must find
       # every edit that was saved since these builds began.
       watcher = development_watcher(servers)
@@ -838,7 +882,8 @@ module HXRuby
       HXRuby::DevelopmentWatcher.new(
         targets: servers.map { |name, server| development_watch_target(name, server) },
         interval: ENV.fetch("HXRUBY_WATCH_INTERVAL", HXRuby::DevelopmentWatcher::DEFAULT_INTERVAL),
-        debounce: ENV.fetch("HXRUBY_WATCH_DEBOUNCE", HXRuby::DevelopmentWatcher::DEFAULT_DEBOUNCE)
+        debounce: ENV.fetch("HXRUBY_WATCH_DEBOUNCE", HXRuby::DevelopmentWatcher::DEFAULT_DEBOUNCE),
+        refresh: HXRuby::Generators::Translations::Refresh.new(root: Dir.pwd)
       )
     end
 
@@ -1088,6 +1133,16 @@ module HXRuby
       end
 
       [errors, warnings]
+    end
+
+    def diagnose_translations
+      HXRuby::Generators::Translations.outputs(Dir.pwd).filter_map do |path|
+        next if HXRuby::Generators::Translations.of_file(path, Dir.pwd).current?
+
+        "#{path.delete_prefix("#{Dir.pwd}/")} does not match the locale files (run bundle exec rake hxruby:compile)"
+      end
+    rescue HXRuby::Generators::Error => error
+      ["the typed texts cannot be checked: #{error.message}"]
     end
 
     def diagnose_migration_history

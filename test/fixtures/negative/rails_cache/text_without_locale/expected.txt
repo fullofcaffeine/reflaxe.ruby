@@ -1,0 +1,2 @@
+compile fails
+views/ShowView.hx:12: characters 29-40 : [RHX2068] This text depends on the locale, and the key of the <cache> around it does not, so every visitor would see the language of the first one. Add the locale: `key=${[record, I18n.locale]}`.

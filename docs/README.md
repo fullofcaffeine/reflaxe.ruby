@@ -94,6 +94,8 @@ design records.
 
 - [ActiveRecord Query Guide](railshx-query-guide.md)
 - [Controller Guide](railshx-controller-guide.md)
+- [Translations Guide](railshx-translations-guide.md): typed texts of the locale files.
+- [Cache Guide](railshx-cache-guide.md): cached parts of a page and typed cached values.
 - [Components Guide](railshx-components-guide.md)
 - [Turbo Guide](railshx-turbo-guide.md)
 - [ActionCable Guide](railshx-action-cable-guide.md)

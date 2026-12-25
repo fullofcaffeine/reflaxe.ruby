@@ -38,6 +38,10 @@ typedef RubyCallableContract = {
 	var hasBlockArg:Bool;
 	var blockIndex:Int;
 	var blockOptional:Bool;
+
+	/** Ruby yields values that the Haxe callback does not have (`@:rubyBlockYieldsMore`). **/
+	var blockYieldsMore:Bool;
+
 	var keywordFields:Array<RubyKeywordFieldContract>;
 	var hasRest:Bool;
 	var restIndex:Int;
@@ -141,6 +145,7 @@ class RubyCallableShape {
 			hasBlockArg: false,
 			blockIndex: -1,
 			blockOptional: false,
+			blockYieldsMore: false,
 			keywordFields: [],
 			hasRest: false,
 			restIndex: -1
@@ -216,6 +221,7 @@ class RubyCallableShape {
 			hasBlockArg: hasBlockArg,
 			blockIndex: blockIndex,
 			blockOptional: blockOptional,
+			blockYieldsMore: field.meta.has(":rubyBlockYieldsMore"),
 			keywordFields: keywordFields,
 			hasRest: hasRest,
 			restIndex: restIndex

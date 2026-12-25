@@ -55,6 +55,7 @@ as `zeitwerk:check` and `assets:precompile`.
 | --- | --- | --- | --- |
 | `hxruby:install` | `src_haxe/**` (server and `client/`), route skeleton where Haxe owns the routes | Rails-native files (`app/controllers`, `app/models`, `app/views`), support code under `app/lib/railshx/**` with its Zeitwerk initializer, the client pins in `config/importmap.rb`. Existing Rails-owned files are kept | Rails boot/server |
 | `hxruby:routes` | Rails-owned `config/routes.rb` or Haxe-owned `@:railsRoutes` | `src_haxe/routes/Routes.hx` externs | Haxe compile |
+| `hxruby:translations` | Rails-owned YAML in `config/locales` | `src_haxe/i18n/Texts.hx` externs; see the [Translations Guide](railshx-translations-guide.md) | Haxe compile |
 | `hxruby:model` | `src_haxe/models/*.hx` plus migration snapshot | model Ruby and `db/migrate/*.rb` | ActiveRecord, `db:migrate` |
 | `hxruby:migration` | `src_haxe/migrations/*.hx` operation snapshot | timestamped ActiveRecord migration | `db:migrate` |
 | `hxruby:controller` | `src_haxe/controllers/*.hx`, optional HHX views | Rails controller Ruby and `.html.erb` views | Rails request/render |

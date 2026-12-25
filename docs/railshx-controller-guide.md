@@ -470,6 +470,20 @@ exists as a checked interop escape when no typed exception extern exists yet.
 `skipBeforeAction`, `skipAfterAction`, and `skipAroundAction` use the same typed
 method/action validation as the corresponding filter declarations and lower to
 ordinary Rails `skip_*_action` class macros.
+An `aroundAction` handler takes the action as its block and calls it where the
+action runs:
+
+```haxe
+static final lifecycle = {
+	aroundAction(useLocale);
+};
+
+@:rubyBlockArg
+function useLocale(action:() -> Void):Void {
+	I18n.withLocale(I18n.defaultLocale, action);
+}
+```
+
 `protectFromForgery(...)` keeps the Rails concept recognizable while avoiding
 raw symbol strings in Haxe: `ForgeryProtectionStrategy.exception` lowers to
 `:exception`, and `only`/`except` entries are checked against real controller

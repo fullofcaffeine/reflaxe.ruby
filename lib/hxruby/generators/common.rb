@@ -19,7 +19,7 @@ module HXRuby
       COMPILER_SOURCE_PREFIXES = ["@:rails"].freeze
       # Generator lanes whose file is written again from other inputs on each
       # run, so the file is not a user-owned starting point.
-      REGENERATED_SOURCES = ["hxruby:routes"].freeze
+      REGENERATED_SOURCES = ["hxruby:routes", "hxruby:translations"].freeze
       GENERATOR_SOURCE_PREFIX = "hxruby:"
       # The two entries that a migration ownership transfer records (see
       # `transferred_migration_outputs`). They must stay equal to the
@@ -287,7 +287,7 @@ module HXRuby
       #   `.haxerc`, `AGENTS.md`, `CLAUDE.md`, docs, starter Rails files).
       #   Edits and deletion are normal; `hxruby:clean` keeps it.
       # - `:generated_source`: a task regenerates it, but the compile reads
-      #   it (the `hxruby:routes` extern). `hxruby:check` reports drift, and
+      #   it (the `hxruby:routes` and `hxruby:translations` externs). `hxruby:check` reports drift, and
       #   `hxruby:clean` keeps it because the next compile needs it.
       #
       # An entry with an unknown source gets the `:generated_source` rules,

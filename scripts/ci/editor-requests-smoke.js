@@ -88,6 +88,12 @@ const cases = {
     request("definition", "open the action of a route", "routes/AppRoutes.hx", "get(\"completed\", to(TodosController, compl|eted)", [`${controller}: function completed`]),
     complete("complete the columns in a job", "jobs/SendWelcomeEmailJob.hx", "UserMailer.|withParams", ["withParams"]),
     complete("complete a field in a mailer", mailer, "to: user.|email", ["email", "name"]),
+    // The texts of the locale files.
+    complete("complete the texts of a level", "views/TodoIndexView.hx", "Texts.board.|addTask()", ["addTask", "openWork", "openTasks"]),
+    request("definition", "open a text", "views/TodoIndexView.hx", "Texts.board.open|Work()", ["i18n/Texts.hx: board.open_work"]),
+    request("signatureHelp", "show the values of a text", "views/TodoIndexView.hx", "Texts.board.openTasks(|{count", ["values"]),
+    write("complete the levels of a new text", "views/TodoIndexView.hx", "\t\t\t<main ", "<p>${i18n.Texts.|}</p>", ["board"]),
+    write("complete the values of a new text", "views/TodoIndexView.hx", "\t\t\t<main ", "<p>${i18n.Texts.board.openTasks({|})}</p>", ["count"]),
     // Unfinished code. Each one is a new line, so the file has a syntax error or
     // a call without its last arguments.
     write("complete after a new dot", controller, save, "todo.|\n", ["title", "save"]),

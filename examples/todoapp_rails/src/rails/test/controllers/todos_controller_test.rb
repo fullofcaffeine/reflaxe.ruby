@@ -63,6 +63,20 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "typed columns"
   end
 
+  test "the headings of the board follow the locale" do
+    user = create_user!(name: "owner", email: "locale@example.test", role: "admin")
+    Todo.create!(title: "only task", is_completed: false, user: user)
+    sign_in user
+
+    get "/todos"
+    assert_select "html[lang=en] .stat", text: /1\s+open task\z/
+    assert_select "h2", text: "Add a task"
+
+    get "/todos", params: { locale: "de" }
+    assert_select "html[lang=de] .stat", text: /1\s+offene Aufgabe/
+    assert_select "h2", text: "Neue Aufgabe"
+  end
+
   test "create permits haxe-authored params and server-owns user assignment" do
     user = create_user!(name: "owner", email: "owner-create@example.test", role: "admin")
     other_user = create_user!(name: "attacker", email: "attacker-create@example.test", role: "member")

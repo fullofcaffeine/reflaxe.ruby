@@ -285,6 +285,7 @@ class RailsTemplateSinkPolicy {
 		if (rawName == null) {
 			return;
 		}
+		RailsTranslationCalls.checkAttribute(rawName, params[1]);
 		var name = rawName.toLowerCase();
 		var use = uses?.get(name) ?? Link;
 		if (~/^on[a-z]+$/.match(name)) {

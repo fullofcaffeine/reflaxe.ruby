@@ -2808,6 +2808,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		isArrayReceiverFieldAccess: isArrayReceiverFieldAccess,
 		fieldAccessName: fieldAccessName,
 		isPortable: () -> activeBuildContext.isPortable(),
+		inView: isTemplateSubtree,
 		shadowedKernelNames: () -> shadowedKernelNames()
 	}, {
 		rubyInjection: compileRubyInjection,
@@ -3651,12 +3652,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActiveSupportNotificationEventExpr(expr:TypedExpr):Bool {
-		return switch (expr.t) {
-			case TInst(classRef, _):
-				classRef.toString() == "rails.active_support.NotificationEvent";
-			case _:
-				false;
-		}
+		return expr.t.match(TInst(_.toString() => "rails.active_support.NotificationEvent", _));
 	}
 
 	static function activeSupportNotificationPayload(expr:TypedExpr):String {
@@ -4133,7 +4129,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (blockValue != null) {
 			// Keep both stored callbacks and strict inline lambdas as structured
 			// expressions; the call-argument node alone owns Ruby's `&` marker.
-			args.push(RubyBlockPassArgument(compileExpr(blockValue)));
+			args.push(RubyBlockPassArgument(RubyBlockSemantics.passed(compileExpr(blockValue), contract.blockYieldsMore)));
 		}
 		return RubyCallableCall(receiver, method, args, block == null ? null : compileRubyBlockNode(block));
 	}
@@ -5623,6 +5619,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						} else {
 							"<%= yield %>";
 						}
+					case "Cache":
+						reflaxe.ruby.rails.RailsFragmentCache.lower(params, value -> printTemplateExpr(value, scope), child -> lowerTemplateNode(child, scope));
 					case "ContentFor":
 						if (params.length != 2) {
 							Context.error("HtmlNode.ContentFor expects name and children arguments.", node.pos);
@@ -6994,6 +6992,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField({expr: TLocal(v)}, access) if (scope.localObjectNames.exists(v.id)): primary(fieldAccessName(access));
 			case TField(target, access):
 				templateCode(target, scope).followedBy(RubyStructureFieldAccess.templateRead(target, access, fieldAccessName(access)));
+			case TCall(callee = {expr: TField(_, FStatic(_, _))}, _) if (rubyPatchCallInfo(callee) != null):
+				templateRubyCode(unwrapped, scope);
 			case TCall(callee = {expr: TField(_, FStatic(classRef, fieldRef))}, params):
 				var extensionExpr = rubyExtensionExprCode(callee, params, expr -> templateCode(expr, scope).argument());
 				if (extensionExpr != null) {

@@ -123,7 +123,8 @@ class RailsTemplateExpressionLowering {
 		return switch (expr.expr) {
 			case TCall(callee = {expr: TField(target, access)}, params) if (!isPlainSlice(access, params)):
 				var operand = value -> printedOperand(value, print(value));
-				var lowered = lower(callee, params, {compile: operand, print: value -> print(value).argument(), block: null});
+				var lowered = RailsTranslationCalls.call(callee, params, operand,
+					true) ?? lower(callee, params, {compile: operand, print: value -> print(value).argument(), block: null});
 				lowered == null ? null : RailsTemplateCode.ruby(lowered);
 			case _: null;
 		}

@@ -1,0 +1,33 @@
+en:
+  site_name: "Notebook"
+  notes:
+    index:
+      title: "Notes"
+      greeting: "Hello %{first_name}"
+      count:
+        one: "One note"
+        other: "%{count} notes"
+      total: "Total: %<amount>.2f, 100%% of them"
+      due: "Due %{day}"
+      due_badge: "due_badge"
+      intro_html: "<b>Welcome</b> %{name}"
+      count_html:
+        one: "<i>one</i> by %{author}"
+        other: "<i>%{count}</i> by %{author}"
+      only_in_english: "Not translated yet"
+    new:
+      title: "New note"
+    statuses:
+      open: "Open"
+      done: "Done"
+    days: ["Mon", "Tue"]
+  admin:
+    notes:
+      denied: "Only %{role} can do this"
+  note_mailer:
+    created:
+      subject: "Note for %{name}"
+      body_html: "Hi <b>%{name}</b>"
+  date:
+    formats:
+      day: "%-d %B"

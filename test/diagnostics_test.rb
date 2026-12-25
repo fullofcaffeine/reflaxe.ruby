@@ -18,6 +18,7 @@ require "open3"
 require "rbconfig"
 require "tmpdir"
 require "hxruby/diagnostics"
+require "hxruby/generators/translations"
 require_relative "support/json_schema_subset"
 
 class DiagnosticsTest < Minitest::Test
@@ -198,6 +199,9 @@ class DiagnosticsTest < Minitest::Test
     sections = page.scan(/^### (RHX3\d{3}): .*?\n(.*?)(?=^\#{2,3} )/m)
 
     assert_equal(HXRuby::DiagnosticCodes.all.map(&:code).grep(/\ARHX3/), sections.map(&:first))
+    # The hints for a text read the generated file with the texts.
+    write("config/locales/en.yml", File.read(File.join(ROOT, "test/fixtures/rails_translations/config/locales/en.yml")))
+    capture_io { HXRuby::Generators::Translations.run(["--root", @root, "--output", "src_haxe/i18n/Texts.hx"]) }
     sections.each do |code, body|
       sources = body.scan(/^The mistake, in .*?```haxe\n(.*?)```/m).flatten
       messages = body.scan(/^The message:\n\n```text\n(.*?)```/m).flatten

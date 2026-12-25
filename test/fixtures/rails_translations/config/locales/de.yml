@@ -1,0 +1,33 @@
+de:
+  site_name: "Notizbuch"
+  notes:
+    index:
+      title: "Notizen"
+      greeting: "Hallo %{first_name}"
+      count:
+        one: "Eine Notiz"
+        other: "%{count} Notizen"
+      total: "Summe: %<amount>.2f, 100%% davon"
+      due: "Fällig am %{day}"
+      due_badge: "faellig"
+      intro_html: "<b>Willkommen</b> %{name}"
+      count_html:
+        one: "<i>eine</i> von %{author}"
+        other: "<i>%{count}</i> von %{author}"
+    new:
+      title: "Neue Notiz"
+    statuses:
+      open: "Offen"
+      done: "Erledigt"
+    days: ["Mo", "Di"]
+  admin:
+    notes:
+      denied: "Nur %{role} darf das"
+  note_mailer:
+    created:
+      subject: "Notiz für %{name}"
+      body_html: "Hallo <b>%{name}</b>"
+  date:
+    formats:
+      day: "%-d. %B"
+    month_names: [~, Januar, Februar, März, April, Mai, Juni, Juli, August, September, Oktober, November, Dezember]

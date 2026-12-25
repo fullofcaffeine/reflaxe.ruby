@@ -1,0 +1,10 @@
+en:
+  board:
+    add_task: "Add a task"
+    open_work: "Open work"
+    open_tasks:
+      one: "open task"
+      other: "open tasks"
+    typed_columns:
+      one: "typed column"
+      other: "typed columns"

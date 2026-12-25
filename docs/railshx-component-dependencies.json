@@ -503,6 +503,34 @@
         { "kind": "browser", "command": "test:todoapp-playwright", "lane": "browser" },
         { "kind": "production", "command": "test:todoapp-production", "lane": "production" }
       ]
+    },
+    {
+      "id": "typed-cache",
+      "scope": "Rails.cache with typed keys and values, and the <cache> tag of HHX views.",
+      "claimMarkers": [
+        { "path": "docs/compatibility-matrix.md", "contains": "Typed cache" }
+      ],
+      "sourceRoots": ["std/rails/cache", "std/rails/Rails.hx"],
+      "targetDependencies": ["Rails ActiveSupport::Cache::Store 8.1", "ActionView::Digestor 8.1", "hxruby runtime"],
+      "evidence": [
+        { "kind": "compile", "command": "test:snapshots", "lane": "full" },
+        { "kind": "negative", "command": "test:negative", "lane": "full" },
+        { "kind": "runtime", "command": "test:rails-cache", "lane": "rails-runtime" }
+      ]
+    },
+    {
+      "id": "typed-translations",
+      "scope": "The typed texts of YAML locale files, rails.I18n, and the texts and dates of views, controllers and mailers.",
+      "claimMarkers": [
+        { "path": "docs/compatibility-matrix.md", "contains": "Typed translations" }
+      ],
+      "sourceRoots": ["std/rails/i18n", "std/rails/I18n.hx"],
+      "targetDependencies": ["Rails AbstractController::Translation and ActionView translation helpers 8.1", "i18n", "ruby.Date", "ruby.Time"],
+      "evidence": [
+        { "kind": "compile", "command": "test:snapshots", "lane": "full" },
+        { "kind": "negative", "command": "test:negative", "lane": "full" },
+        { "kind": "runtime", "command": "test:translations", "lane": "rails-runtime" }
+      ]
     }
   ]
 }
