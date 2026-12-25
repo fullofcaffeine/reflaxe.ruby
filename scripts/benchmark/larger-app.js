@@ -31,6 +31,7 @@ const boardFiles = [
   "controllers/TodosController.hx",
   "controllers/ChatMessagesController.hx",
   "shared/TodoHooks.hx",
+  "shared/TodoJson.hx",
   "shared/TodoRules.hx",
   "shared/ChatRoomContract.hx",
   "shared/ChatRoomHooks.hx",
