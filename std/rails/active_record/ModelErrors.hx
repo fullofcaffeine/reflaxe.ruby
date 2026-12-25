@@ -41,6 +41,10 @@ import haxe.macro.Expr;
 	@:native("add")
 	@:noCompletion
 	public function addMessage(attribute:ruby.Symbol, message:String):Void;
+
+	/** The messages with the name of their attribute, such as "Title can't be blank". Each message is one entry. **/
+	@:native("full_messages")
+	public function fullMessages():Array<String>;
 	#end
 
 	/**

@@ -637,7 +637,7 @@ Each `render({...})` field names what Rails accepts there, instead of
 
 | Field | Type | Accepts |
 | --- | --- | --- |
-| `json` | `RenderJson` | Any value: Rails calls `to_json` on it, or sends a `String` as JSON text that is already encoded. The payload stays open because Rails and the app own the encoding; the field cannot be read back as `Dynamic`. |
+| `json` | `RenderJson` | A structure, a list, or a plain value. Rails sends a `String` as JSON text that is already encoded. A model, which would send all its columns, and a value without a JSON form give a warning, or an error with `-D reflaxe_ruby_strict_json`. `asJson(todo, TodoJson)` makes a structure from a record. See the [JSON API Guide](railshx-json-guide.md). |
 | `turboStream` | `TurboStreamBody` | One `TurboStream` action from `TurboStreams.*`, or an array of them. Hand-written markup, which Rails sends unescaped, is `TurboStream.unchecked(markup)`; a bare markup `String` still compiles with a deprecation warning, and is an error with `-D reflaxe_ruby_strict_turbo_streams`. |
 | `layout` | `RenderLayout` | A typed `Layout` (`Template.layout(View)`, `Layout.named(...)`), a layout name, or a `Bool`. Other values raise `ArgumentError` in Rails, and fail the Haxe compile here. |
 | `locals` | `RenderLocals` | An object. A hand-written `render({template: "path", locals: {...}})` warns that nothing checks the locals against the template; see below. |

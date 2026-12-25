@@ -74,7 +74,7 @@ var todo = user.todos.build(permit(Todo, [titel, priority, notes]));
 
 <!-- error: permit-attribute-typo -->
 ```text
-examples/todoapp_rails/src/controllers/TodosController.hx:34: characters 45-50 : permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
+examples/todoapp_rails/src/controllers/TodosController.hx:42: characters 45-50 : permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 **4. The emitted Ruby**, after the fix ([snapshot](test/snapshots/m1/todoapp_rails/app/controllers/todos_controller.rb)):

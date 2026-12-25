@@ -137,6 +137,20 @@ class ControllerDsl {
 		return ParamsMacro.permit(model, attributes);
 	}
 
+	/**
+		The fields of a record that a JSON client gets, as a value of `type`:
+		`render({json: asJson(todo, TodoJson)})`, where `TodoJson` is
+		`{id:Int, title:String, user:{name:String}}`.
+
+		Each field of the structure is a column, an association, or a method
+		without arguments of the model, with the same name. A wrong name or type
+		does not compile. `source` can also be a relation, which gives an array.
+		RailsHx then loads the associations of all records with one query each.
+	**/
+	public static macro function asJson(source:Expr, ?type:Expr):Expr {
+		return RecordJson.asJson(source, type);
+	}
+
 	#if macro
 	static function filter(kind:String, handler:Expr, options:Null<Expr>):Expr {
 		var method = authFilterReference(handler);

@@ -1,0 +1,24 @@
+compile fails
+Main.hx:69: characters 22-32 : [RHX2072] Misspelled.nmae: User has no column, association or method "nmae". It has name, bornOn, age, notes, firstNote.
+Main.hx:70: characters 22-34 : [RHX2072] WithArgument.older: User has no column, association or method "older". It has name, bornOn, age, notes, firstNote.
+Main.hx:71: characters 22-29 : [RHX2072] OfRails.save: User has no column, association or method "save". It has name, bornOn, age, notes, firstNote.
+Main.hx:72: characters 22-31 : [RHX2072] OfPrivate.secret: User has no column, association or method "secret". It has name, bornOn, age, notes, firstNote.
+Main.hx:73: characters 22-31 : [RHX2072] WrongType.age is String, and User.age is Int.
+Main.hx:74: characters 22-31 : [RHX2072] CanBeNull.bornOn cannot be null, and User.bornOn can. Write `var ?bornOn`, or the type Null<String>.
+Main.hx:75: characters 22-37 : [RHX2072] MethodCanBeNull.nickname cannot be null, and User.nickname can. Write `var ?nickname`, or the type Null<String>.
+Main.hx:76: characters 22-42 : [RHX2072] AssociationCanBeNull.firstNote cannot be null, and User.firstNote can. Write `var ?firstNote`, or the type Null<{ text : String }>.
+Main.hx:77: characters 22-31 : [RHX2072] OneOfMany.notes is { text : String }, and notes has many records. Write an Array of a structure.
+Main.hx:78: characters 22-28 : [RHX2072] AsText.firstNote is String, and firstNote is an association. Write a structure with the fields that the client needs.
+Main.hx:79: characters 23-35 : [RHX2072] NoteJson.txt: Note has no column, association or method "txt". Did you mean "text"? It has text, userId, user.
+Main.hx:80: characters 23-30 : [RHX2072] Endless.notes has the type EndlessNote, which is around it, so the JSON has no end. Give the inner records a type with fewer fields.
+Main.hx:81: characters 22-32 : [RHX2070] The JSON field `notes` has the model Note. Rails sends all its columns, such as text, user_id, and each column that you add later. Put the fields that the client needs in a typedef, and write asJson(note, NoteJson) of ControllerDsl.
+Main.hx:82: characters 22-28 : [RHX2072] String is not a structure. Write a typedef with the fields that the client needs.
+Main.hx:83: characters 22-29 : Type not found : Missing
+Main.hx:84: characters 22-31 : asJson takes the name of a structure type, for example asJson(todo, TodoJson).
+Main.hx:85: characters 21-25 : Null<User> has no field nmae
+Main.hx:86: characters 16-21 : asJson takes a record, a relation, or an array of records, and this is String.
+Main.hx:87: characters 16-20 : asJson takes a record, a relation, or an array of records, and this is Class<User>.
+Main.hx:88: characters 16-31 : [RHX2072] Each record of the array would load `notes` with a query of its own. Give asJson the relation without toArray(), and it loads them for all records together.
+Main.hx:89: characters 9-21 : Not enough arguments, expected type:Expr
+Main.hx:92: characters 13-27 : Correct has no field passwordDigest
+Main.hx:93: characters 22-25 : { text : String } has no field txt (Suggestion: text)

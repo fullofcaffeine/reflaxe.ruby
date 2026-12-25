@@ -96,6 +96,7 @@ design records.
 - [Controller Guide](railshx-controller-guide.md)
 - [Translations Guide](railshx-translations-guide.md): typed texts of the locale files.
 - [Cache Guide](railshx-cache-guide.md): cached parts of a page and typed cached values.
+- [JSON API Guide](railshx-json-guide.md): responses with the shape of a typedef, for a server and its clients.
 - [Components Guide](railshx-components-guide.md)
 - [Turbo Guide](railshx-turbo-guide.md)
 - [ActionCable Guide](railshx-action-cable-guide.md)

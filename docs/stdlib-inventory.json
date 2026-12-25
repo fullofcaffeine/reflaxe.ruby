@@ -1380,7 +1380,7 @@
       "status": "implemented",
       "path": "std/rails/action_controller/RenderJson.hx",
       "surface": "rails.action_controller.RenderJson",
-      "reason": "Write-only open payload of render json: any value Rails encodes with to_json, without exposing Dynamic to app code."
+      "reason": "Write-only payload of render json. A macro checks the type of each value, and nothing exposes Dynamic to app code."
     },
     {
       "id": "std.rails.action_controller_render_layout",
@@ -1677,6 +1677,30 @@
       "path": "std/rails/macros/JobMacro.hx",
       "surface": "rails.macros.JobMacro",
       "reason": "Build macro for railsJob classes that injects typed performLater/performNow enqueue helpers from the perform signature."
+    },
+    {
+      "id": "std.rails.json_values",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/JsonValues.hx",
+      "surface": "rails.macros.JsonValues",
+      "reason": "Macro-only rule for the types that a client gets back from render json, with the warnings for a model and for a value that Rails encodes to text of no use."
+    },
+    {
+      "id": "std.rails.record_json",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/RecordJson.hx",
+      "surface": "rails.macros.RecordJson",
+      "reason": "Macro-only expansion of asJson: a structure with the columns, associations and methods of a record, checked against the model."
+    },
+    {
+      "id": "std.rails.active_record_column_json",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/ColumnJson.hx",
+      "surface": "rails.active_record.ColumnJson",
+      "reason": "Compiler-erased JSON values of date, time and decimal columns, only for the expansion of asJson."
     },
     {
       "id": "std.rails.json_permit",

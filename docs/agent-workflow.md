@@ -121,7 +121,7 @@ A compile error has this shape:
 
 <!-- error: permit-attribute-typo -->
 ```text
-examples/todoapp_rails/src/controllers/TodosController.hx:34: characters 45-50 : permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
+examples/todoapp_rails/src/controllers/TodosController.hx:42: characters 45-50 : permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
 
 The parts are: the Haxe file, the line, the character range on that line, and
@@ -222,9 +222,9 @@ The same error then prints like this (colour codes removed):
 
 <!-- error: permit-attribute-typo-pretty -->
 ```text
- ERROR  examples/todoapp_rails/src/controllers/TodosController.hx:34: characters 45-50
+ ERROR  examples/todoapp_rails/src/controllers/TodosController.hx:42: characters 45-50
 
- 34 |   var todo = user.todos.build(permit(Todo, [titel, priority, notes]));
+ 42 |   var todo = user.todos.build(permit(Todo, [titel, priority, notes]));
     |                                             ^^^^^
     | permit: Todo has no attribute "titel". Did you mean "title"? Declare it with @:railsColumn, or with @:railsExternalAttribute when it is not a column.
 ```
