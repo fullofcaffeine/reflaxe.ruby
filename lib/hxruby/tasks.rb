@@ -191,6 +191,7 @@ module HXRuby
             args += ["--fields", ENV["FIELDS"]] if ENV["FIELDS"]
             args += ["--routes", ENV["ROUTES"]] if ENV["ROUTES"]
             args << "--templates" if truthy?(ENV["TEMPLATES"])
+            args << "--rails-views" if truthy?(ENV["RAILS_VIEWS"])
             args << "--force" if truthy?(ENV["FORCE"])
             HXRuby::Generators::Controller.run(args)
           end
@@ -211,6 +212,7 @@ module HXRuby
             args += ["--tests-package", ENV["TESTS_PACKAGE"]] if ENV["TESTS_PACKAGE"]
             args += ["--test-adapter", ENV["TEST_ADAPTER"]] if ENV["TEST_ADAPTER"]
             args << "--skip-preview" if truthy?(ENV["SKIP_PREVIEW"])
+            args << "--rails-views" if truthy?(ENV["RAILS_VIEWS"])
             args << "--skip-test" if truthy?(ENV["SKIP_TEST"])
             args << "--force" if truthy?(ENV["FORCE"])
             HXRuby::Generators::Mailer.run(args)

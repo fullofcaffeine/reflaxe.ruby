@@ -342,7 +342,7 @@ module HXRuby
         addition << "\n" unless content.empty? || content.end_with?("\n")
         addition << "\n#{IMPORTMAP_MARKER}\n" unless content.include?(IMPORTMAP_MARKER)
         addition << missing.join("\n") << "\n"
-        File.write(path, content + addition)
+        File.write(path, content + addition) unless Common.pretend?
         @notices << "Added the RailsHx client pins to #{relative_path}. The rest of the file is unchanged."
       end
 

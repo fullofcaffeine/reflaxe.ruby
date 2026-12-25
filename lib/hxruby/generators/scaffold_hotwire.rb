@@ -25,7 +25,7 @@ module HXRuby
         files = {
           "#{shared}/#{hooks}.hx" => render_hooks,
           "#{shared}/#{contract}.hx" => render_contract,
-          "src_haxe/views/#{views_path}/#{row_view}.hx" => render_row(row_lines),
+          "#{resource.views_dir}/#{row_view}.hx" => render_row(row_lines),
           "#{names.directory("src_haxe/tools")}/Export#{model}HotwireHooks.hx" => render_exporter,
         }
         files["#{names.directory("test_haxe/controllers")}/#{test_class}.hx"] = render_test if tests
@@ -103,10 +103,6 @@ module HXRuby
 
       def resource_name
         names.resource
-      end
-
-      def views_path
-        [*names.namespace, names.collection].join("/")
       end
 
       def shared_package
@@ -228,7 +224,7 @@ module HXRuby
           }
 
           /** One row of the index page, also for the Turbo broadcasts. **/
-          @:railsTemplate("#{views_path}/_#{resource_name}")
+          @:railsTemplate("#{resource.row_template}")
           class #{row_view} {
           \tpublic static function render(#{record}:#{model}):HtmlNode {
           \t\treturn <div>

@@ -1000,8 +1000,8 @@ const cases = [
     ],
   },
   {
-    // A Rails app whose controllers, model and job are namespaced
-    // (`Admin::ReportsController`, `Billing::Invoice`, `Billing::SettleInvoiceJob`).
+    // A Rails app whose controllers, model, job, mailer and preview are namespaced
+    // (`Admin::ReportsController`, `Billing::Invoice`, `Billing::ReceiptMailerPreview`).
     // The form, `requirePermit` and the Haxe-authored test use Rails' param key
     // for `Billing::Invoice`, `billing_invoice`. `InvoicesController.newAction`
     // (`@:native("new")`) must emit `def new`, not be taken for the constructor.
@@ -1017,9 +1017,14 @@ const cases = [
       "app/jobs/billing/settle_invoice_job.rb",
       "app/views/billing/invoices/index.html.erb",
       "app/views/billing/invoices/new.html.erb",
+      "app/mailers/billing/receipt_mailer.rb",
+      "app/views/billing/receipt_mailer/paid.html.erb",
+      "app/views/billing/receipt_mailer/paid.text.erb",
       "config/routes.rb",
       "db/migrate/20260201000000_create_invoices.rb",
       "test/generated/controllers/billing_invoices_haxe_request_test.rb",
+      "test/mailers/previews/billing/receipt_mailer_preview.rb",
+      "test/mailers/previews/sample_preview.rb",
     ],
   },
   {

@@ -5,6 +5,7 @@ import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type.ClassType;
 import reflaxe.data.ClassFuncData;
+import reflaxe.macros.TypeNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam as metadataStringParam;
@@ -38,8 +39,9 @@ class RailsMailerPreviewArtifacts {
 			return null;
 		}
 		var previewPath = metadataStringParam(classType.meta, ":railsMailerPreview", 0);
+		var namespace = mailerNamespace(classType);
 		if (previewPath == null) {
-			previewPath = RubyNaming.fileName(classType.name);
+			previewPath = namespace.concat([classType.name]).map(RubyNaming.fileName).join("/");
 		}
 		RailsArtifactPaths.validateMailerPreviewPath(previewPath, classType.pos, "@:railsMailerPreview");
 		var outputPath = RailsArtifactPaths.mailerPreviewOutputPath(previewPath);
@@ -50,8 +52,28 @@ class RailsMailerPreviewArtifacts {
 		emittedPaths.set(outputPath, fullTypeName(classType.pack, classType.name));
 		return {
 			outputPath: outputPath,
-			className: RubyNaming.toConstantName(classType.name)
+			className: RubyNaming.modulePath(namespace).concat([RubyNaming.toConstantName(classType.name)]).join("::")
 		};
+	}
+
+	/**
+		The Rails namespace of a preview: `admin` for
+		`previews.admin.NoticeMailerPreview` when `mailers.admin.NoticeMailer`
+		exists. Rails finds a mailer by the name of its preview without `Preview`.
+
+		Without that mailer the packages only organize the source, and the preview
+		has a plain name. Ruby has no module for them then, so
+		`class Admin::NoticeMailerPreview` would raise a `NameError`.
+	**/
+	static function mailerNamespace(classType:ClassType):Array<String> {
+		var namespace = RailsArtifactNamespace.segments(classType.pack, "previews");
+		if (namespace.length == 0 || !StringTools.endsWith(classType.name, "Preview")) {
+			return [];
+		}
+		var pack = classType.pack.copy();
+		pack[pack.indexOf("previews")] = "mailers";
+		var mailer = pack.concat([classType.name.substr(0, classType.name.length - "Preview".length)]).join(".");
+		return TypeNames.findClass(mailer) == null ? [] : namespace;
 	}
 
 	/**

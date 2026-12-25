@@ -2,6 +2,7 @@
 
 require "optparse"
 require_relative "common"
+require_relative "model_names"
 require_relative "test_adapter"
 
 module HXRuby
@@ -9,6 +10,7 @@ module HXRuby
     class Mailer
       PACKAGE_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)*\z/
       NAME_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*\z/
+      RAILS_VIEWS_HELP = "Write the views where Rails looks for them: app/views/user_mailer, not app/views/mailers/user_mailer"
 
       def self.run(argv)
         new(parse(argv)).run
@@ -30,6 +32,7 @@ module HXRuby
           test_adapter: "minitest",
           skip_preview: false,
           skip_test: false,
+          rails_views: false,
           force: false,
         }
         parser = OptionParser.new do |opts|
@@ -45,6 +48,7 @@ module HXRuby
           opts.on("--tests-package NAME") { |value| options[:tests_package] = value }
           opts.on("--test-adapter ADAPTER", "minitest, rspec, or auto") { |value| options[:test_adapter] = value }
           opts.on("--skip-preview") { options[:skip_preview] = true }
+          opts.on("--rails-views", RAILS_VIEWS_HELP) { options[:rails_views] = true }
           opts.on("--skip-test") { options[:skip_test] = true }
           opts.on("--force") { options[:force] = true }
         end
@@ -57,17 +61,22 @@ module HXRuby
       end
 
       def initialize(options)
-        @mailer_name = class_name(options.fetch(:name))
+        @namespace, name = split_namespace(options.fetch(:name))
+        @mailer_name = class_name(name)
+        ModelNames.check_namespace!(@namespace, @mailer_name)
+        # Rails finds the views of a mail without a template option only here. A
+        # mailer without a namespace keeps the location of earlier releases.
+        @rails_views = options.fetch(:rails_views) || @namespace.any?
         @action = Common.haxe_identifier(options.fetch(:action), fallback: "welcome")
         @output_dir = File.expand_path(options.fetch(:output))
-        @haxe_dir = Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir")
-        @package_name = options.fetch(:package)
-        @views_dir = Common.safe_relative_path(options.fetch(:views_dir), label: "--views-dir")
-        @views_package = options.fetch(:views_package)
-        @previews_dir = Common.safe_relative_path(options.fetch(:previews_dir), label: "--previews-dir")
-        @previews_package = options.fetch(:previews_package)
-        @tests_dir = Common.safe_relative_path(options.fetch(:tests_dir), label: "--tests-dir")
-        @tests_package = options.fetch(:tests_package)
+        @haxe_dir = File.join(Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir"), *@namespace)
+        @package_name = [options.fetch(:package), *@namespace].join(".")
+        @views_dir = File.join(Common.safe_relative_path(options.fetch(:views_dir), label: "--views-dir"), *@namespace)
+        @views_package = [options.fetch(:views_package), *@namespace].join(".")
+        @previews_dir = File.join(Common.safe_relative_path(options.fetch(:previews_dir), label: "--previews-dir"), *@namespace)
+        @previews_package = [options.fetch(:previews_package), *@namespace].join(".")
+        @tests_dir = File.join(Common.safe_relative_path(options.fetch(:tests_dir), label: "--tests-dir"), *@namespace)
+        @tests_package = [options.fetch(:tests_package), *@namespace].join(".")
         @test_adapter = TestAdapter.resolve(options.fetch(:test_adapter), root: @output_dir)
         @skip_preview = options.fetch(:skip_preview)
         @skip_test = options.fetch(:skip_test)
@@ -76,6 +85,7 @@ module HXRuby
       end
 
       def run
+        Common.assert_views_free!(@output_dir, ["#{template_base}.html.erb", "#{template_base}.text.erb"]) if @rails_views
         write(File.join(@haxe_dir, "#{@mailer_name}.hx"), render_mailer, kind: "haxe_mailer_source")
         write(File.join(@views_dir, mailer_view_dir, "#{html_view_class}.hx"), render_html_view, kind: "haxe_mailer_view_source")
         write(File.join(@views_dir, mailer_view_dir, "#{text_view_class}.hx"), render_text_view, kind: "haxe_mailer_view_source")
@@ -91,6 +101,13 @@ module HXRuby
         [@package_name, @views_package, @previews_package, @tests_package].each do |package_name|
           raise Error, "Haxe package names must be safe dot-separated identifiers" unless package_name.match?(PACKAGE_PATTERN)
         end
+      end
+
+      # As in the controller generator: only `::` starts a namespace, and a path
+      # such as `admin/notice` keeps the name `AdminNoticeMailer`. The Rails
+      # command always gives the form with `::`.
+      def split_namespace(raw)
+        raw.to_s.include?("::") ? ModelNames.split_namespace(raw) : [[], raw]
       end
 
       def class_name(raw)
@@ -277,7 +294,7 @@ module HXRuby
       end
 
       def template_base
-        "mailers/#{Common.file_name(@mailer_name)}/#{Common.file_name(@action)}"
+        [*(@rails_views ? @namespace : ["mailers"]), Common.file_name(@mailer_name), Common.file_name(@action)].join("/")
       end
 
       def html_view_class
@@ -289,7 +306,18 @@ module HXRuby
       end
 
       def params_type
-        "#{action_class}MailerParams"
+        @params_type ||= begin
+          name = "#{action_class}MailerParams"
+          declared_by_other_mailer?(name) ? "#{@mailer_name.delete_suffix("Mailer")}#{name}" : name
+        end
+      end
+
+      # Two mailers of one package share the names of their types, and Haxe does
+      # not compile a second `WelcomeMailerParams`.
+      def declared_by_other_mailer?(type)
+        Dir.glob(File.join(@output_dir, @haxe_dir, "*.hx")).any? do |path|
+          File.basename(path) != "#{@mailer_name}.hx" && File.read(path).match?(/^typedef #{Regexp.escape(type)}\b/)
+        end
       end
 
       def preview_class
@@ -301,7 +329,7 @@ module HXRuby
       end
 
       def test_artifact_path
-        "mailers/#{Common.file_name(@mailer_name)}_haxe_#{TestAdapter.file_suffix(@test_adapter)}"
+        "#{["mailers", *@namespace, Common.file_name(@mailer_name)].join("/")}_haxe_#{TestAdapter.file_suffix(@test_adapter)}"
       end
 
       def action_class

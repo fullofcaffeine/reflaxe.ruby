@@ -5,7 +5,8 @@
 // scripts/ci/scaffold-cli-smoke.js runs the plain scaffold with requests. A
 // request does not show that a person can use the pages with Turbo: a form answer
 // without a 4xx or 3xx status does nothing in the browser. This gate makes one app
-// with a plain scaffold (Note) and a `--hotwire` one (Todo), runs the generated
+// with a plain scaffold (Note), a `--hotwire` one (Todo) and one in a namespace with
+// the views where Rails looks (Admin::Task), runs the generated
 // tests in Rails, and then creates, corrects, edits, and deletes a record of each in
 // Chromium. A second page shows the live row of the `--hotwire` index.
 //
@@ -56,6 +57,7 @@ async function main() {
       "test/generated/controllers/notes_controller_haxe_test.rb",
       "test/generated/controllers/todos_controller_haxe_test.rb",
       "test/generated/controllers/todo_hotwire_haxe_test.rb",
+      "test/generated/controllers/admin/tasks_controller_haxe_test.rb",
     ],
     output: tests.stdout + tests.stderr,
   });
@@ -64,18 +66,21 @@ async function main() {
   server = await startRailsServer({ appDir, env: { ...env, RAILS_ENV: "development" }, path: "/todos" });
   browser = await playwright.chromium.launch();
   await usePages("note");
+  await usePages("task", { path: "/admin/tasks" });
   const watcher = await openPage("/todos");
   // Turbo sets the attribute when the server has accepted the stream.
   await expect(watcher.locator("turbo-cable-stream-source[connected]")).toHaveCount(1);
-  await usePages("todo", async () => {
-    await expect(watcher.locator("#todos_list")).toContainText("Buy bread");
-    await expect(watcher.locator("#todos_list > div")).toHaveCount(1);
+  await usePages("todo", {
+    created: async () => {
+      await expect(watcher.locator("#todos_list")).toContainText("Buy bread");
+      await expect(watcher.locator("#todos_list > div")).toHaveCount(1);
+    },
   });
 }
 
 /** One record, from the empty index to the empty index. `created` runs when the record is in the database. */
-async function usePages(name, created = async () => {}) {
-  const page = await openPage(`/${name}s`);
+async function usePages(name, { path = `/${name}s`, created = async () => {} } = {}) {
+  const page = await openPage(path);
   // Each step stays in one document. A full page load would hide a wrong answer to Turbo.
   await page.evaluate(() => (window.sameDocument = true));
   await page.getByRole("link", { name: `New ${name}` }).click();
@@ -127,7 +132,7 @@ function createApp() {
   for (const dir of [scaffoldDir, appDir]) {
     rmSync(dir, { force: true, recursive: true });
   }
-  for (const [model, ...flags] of [["Note"], ["Todo", "--hotwire"]]) {
+  for (const [model, ...flags] of [["Note"], ["Todo", "--hotwire"], ["Admin::Task", "--hotwire", "--rails-views"]]) {
     run("ruby", [
       "-I", join(root, "lib"), join(root, "scripts", "rails", "scaffold.rb"),
       "--model", model, "--fields", "title:String,isCompleted:Bool", "--validate", "title", "--controller", ...flags, "--output", scaffoldDir,

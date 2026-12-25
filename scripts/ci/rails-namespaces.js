@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Rails boots an app whose controllers, models and jobs are namespaced.
+// Rails boots an app whose controllers, models, jobs and mailers are namespaced.
 //
 // Why: RailsHx emits `controllers.admin.ReportsController` as
 // `class Admin::ReportsController` in `app/controllers/admin/reports_controller.rb`
@@ -15,7 +15,7 @@
 //   1. migrate the database with the Haxe-authored migration;
 //   2. run `zeitwerk:check`, which eager loads every file;
 //   3. load each namespaced constant first, in its own process, so each
-//      artifact kind (controller, model, job) proves that its namespace loads
+//      artifact kind (controller, model, job, mailer) proves that its namespace loads
 //      without help from another file. One booted app forks a child for each
 //      constant; the child checks that the namespace is still a pending
 //      Zeitwerk autoload before it names the constant;
@@ -27,7 +27,9 @@
 //      `new` action, a Haxe method named `newAction` with `@:native("new")`,
 //      so the compiler must emit `def new` for it. The Haxe-authored test also
 //      proves `fixture`, `put` with `as: "json"`, and `head`: each needs Rails
-//      to show that the emitted call does what its name says.
+//      to show that the emitted call does what its name says. The mailer test
+//      sends a mail that names no template, and opens each preview as the
+//      browser does.
 //
 // `test:rails-integration` runs this script after the todoapp, with the same
 // Rails availability rule: REQUIRE_RAILS=1 makes it mandatory. The app reuses
@@ -46,12 +48,13 @@ const todoappDir = join(root, "examples", "todoapp_rails", "build", "rails");
 const requireRails = process.env.REQUIRE_RAILS === "1" || process.env.CI_REQUIRE_RAILS === "1";
 // Each constant is loaded first in a fresh process. `Admin` exists only under
 // app/controllers; `Billing` has a directory under app/controllers,
-// app/models and app/jobs, and Zeitwerk merges them into one module.
+// app/models, app/jobs and app/mailers, and Zeitwerk merges them into one module.
 const namespacedConstants = [
   "Admin::ReportsController",
   "Billing::InvoicesController",
   "Billing::Invoice",
   "Billing::SettleInvoiceJob",
+  "Billing::ReceiptMailer",
 ];
 let currentStage = "startup";
 
@@ -63,6 +66,8 @@ stage("ruby syntax", () => {
     "app/controllers/billing/invoices_controller.rb",
     "app/models/billing/invoice.rb",
     "app/jobs/billing/settle_invoice_job.rb",
+    "app/mailers/billing/receipt_mailer.rb",
+    "test/mailers/previews/billing/receipt_mailer_preview.rb",
     "config/routes.rb",
     "db/migrate/20260201000000_create_invoices.rb",
     "test/generated/controllers/billing_invoices_haxe_request_test.rb",
@@ -165,6 +170,7 @@ require "rails"
 require "active_record/railtie"
 require "active_job/railtie"
 require "action_controller/railtie"
+require "action_mailer/railtie"
 require "action_view/railtie"
 
 module RailsNamespaces

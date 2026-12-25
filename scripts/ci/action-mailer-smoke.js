@@ -364,7 +364,7 @@ const railsTests = stage("runtime mailer tests", () => run("bundle", ["exec", "r
 requireRailsRanTests({
   label: "action-mailer",
   appDir: runtimeAppDir,
-  requiredFiles: ["test/generated/mailers/account_mailer_haxe_test.rb", "test/generated/mailers/alert_mailer_haxe_test.rb"],
+  requiredFiles: ["account_mailer", "admin/notice_mailer", "news_mailer"].map((name) => `test/generated/mailers/${name}_haxe_test.rb`).concat("test/generated/mailers/alert_mailer_haxe_test.rb"),
   output: `${railsTests.stdout}${railsTests.stderr}`,
 });
 stage("generated mailer test needs its templates", checkGeneratedMailerTestNeedsTemplates);
@@ -372,13 +372,17 @@ stage("generated mailer test needs its templates", checkGeneratedMailerTestNeeds
 // Compiles the mailer, the views and the test that `hxruby:mailer` writes. The
 // runtime app then runs that test as the user of the generator would.
 function compileGeneratedMailer() {
-  run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "mailer.rb"), "AccountMailer", "welcome", "--output", generatedMinitestMailerDir]);
+  for (const args of [["AccountMailer"], ["Admin::Notice"], ["News", "--rails-views"]]) {
+    run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "mailer.rb"), ...args, "--output", generatedMinitestMailerDir]);
+  }
   const main = "GeneratedMailerMain";
   writeFileSync(join(generatedMinitestMailerDir, `${main}.hx`), [
     "@:rubyNoEmit",
     `class ${main} {`,
     "\tstatic function main():Void {",
     "\t\tvar test:Class<test_haxe.mailers.AccountMailerHaxeTest> = null;",
+    "\t\tvar namespaced:Class<test_haxe.mailers.admin.NoticeMailerHaxeTest> = null;",
+    "\t\tvar railsViews:Class<test_haxe.mailers.NewsMailerHaxeTest> = null;",
     "\t}",
     "}",
     "",
@@ -393,8 +397,21 @@ function compileGeneratedMailer() {
     "-cp", reflaxeSrc,
     "--macro", "reflaxe.ruby.CompilerBootstrap.Start()",
     "--macro", "reflaxe.ruby.CompilerInit.Start()",
+    "--macro", 'include("previews")',
     "-main", main,
   ]);
+  for (const file of [
+    // The location that Rails looks up, and the one of earlier releases.
+    "app/views/admin/notice_mailer/welcome.html.erb",
+    "app/views/news_mailer/welcome.text.erb",
+    "app/views/mailers/account_mailer/welcome.html.erb",
+    "test/mailers/previews/admin/notice_mailer_preview.rb",
+  ]) {
+    if (!existsSync(join(generatedMinitestMailerOutputDir, file))) {
+      console.error(`The compile of the generated mailers did not write ${file}.`);
+      process.exit(1);
+    }
+  }
 }
 
 // Rails builds a mail lazily. The generated test once checked only that the

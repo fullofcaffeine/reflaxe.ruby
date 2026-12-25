@@ -1685,9 +1685,11 @@ private class RailsMarkupParser {
 			case "partial":
 				// `template=${CardView}` is short for `template=${Template.of(CardView)}`.
 				var view = requireAttrValue(attrs, "template", pos);
-				// The added call has no `@:pos`: an editor would look for `rails` under
-				// the cursor, and not for the class that the user wrote.
-				var template = isTypePath(view) ? macro rails.action_view.Template.ofView($view) : view;
+				// The call has the position of the class, so an error does not add a line
+				// that points at this file. The name `ofView` does not have it: an editor
+				// would look for `rails` under the cursor, and not for that class.
+				var ofView = macro rails.action_view.Template.ofView;
+				var template = isTypePath(view) ? {expr: ECall(ofView, [view]), pos: view.pos} : view;
 				var locals = requireAttrValue(attrs, "locals", pos);
 				macro @:pos(pos) rails.action_view.HtmlNode.Partial($template, $locals);
 			case "component":
