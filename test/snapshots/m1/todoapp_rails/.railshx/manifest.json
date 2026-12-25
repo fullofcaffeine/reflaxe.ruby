@@ -27,7 +27,7 @@
     {
       "output": "app/controllers/todos_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "352510b4af9f84b904a3d254dc6f077007355b4dc37a171490bcaa13047f38c8",
+      "sha256": "2a0a7cd6028147be7a01db37031b082843e29d43a4212aa3ff337fa564d577eb",
       "kind": "ruby_source"
     },
     {

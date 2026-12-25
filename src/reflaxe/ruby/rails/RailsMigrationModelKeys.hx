@@ -145,7 +145,7 @@ class RailsMigrationModelKeys {
 			return "";
 		}
 		var info = metadata.columnInfo(id);
-		RailsColumnTypes.check(model, id, info);
+		RailsColumnChecks.check(model, id, info);
 		return ", id: :" + info.railsType;
 	}
 

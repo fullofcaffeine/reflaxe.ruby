@@ -62,6 +62,7 @@ ActiveRecord::Schema.define do
     table.text :notes
     table.boolean :is_completed, null: false, default: false
     table.references :user
+    table.decimal :cost, precision: 8, scale: 2
   end
 end
 
@@ -127,6 +128,14 @@ class PlainRailsClaimsTest < ActiveSupport::TestCase
     relation = Todo.where(is_completd: true)
     assert_raises(ActiveRecord::StatementInvalid) { relation.to_a }
     assert_raises(ActiveRecord::StatementInvalid) { Todo.order(name: :asc).to_a }
+  end
+
+  test "the JSON of a record has every column, drops a misspelled name, and has a decimal as text" do
+    todo = Todo.create!(title: "Ship", notes: "private", cost: "10.10")
+
+    assert_equal Todo.column_names, JSON.parse(todo.to_json).keys
+    assert_equal "{}", todo.to_json(only: [:titel])
+    assert_equal '{"cost":"10.1"}', todo.to_json(only: [:cost])
   end
 
   test "a value of the wrong type is cast without an error" do

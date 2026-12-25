@@ -11,6 +11,7 @@ import rails.turbo.StreamTarget;
 import rails.turbo.TurboStreams;
 import routes.Routes;
 import shared.TodoHooks;
+import shared.TodoJson;
 import views.TodoFormView;
 import views.TodoIndexView;
 import views.TodoListView;
@@ -25,8 +26,15 @@ class TodosController extends ApplicationController {
 		beforeAction(UserAuth.authenticate);
 	};
 
+	// `/todos.json` has the fields of `TodoJson`, and no other column.
+	//
+	// Try it: write `var titel:String;` in `TodoJson`. Haxe stops with "Todo has
+	// no column, association or method "titel". Did you mean "title"?".
 	public function index() {
-		renderBoard(Todo.build({}), Status.ok);
+		respondTo(format -> {
+			format.html(() -> renderBoard(Todo.build({}), Status.ok));
+			format.json(() -> render({json: asJson(Todo.openFor(UserAuth.currentRequired(this).id), TodoJson)}));
+		});
 	}
 
 	public function create() {

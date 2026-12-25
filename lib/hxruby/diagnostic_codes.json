@@ -488,6 +488,24 @@
       "summary": "The type of a cached value does not survive the cache: a model, a class instance, a function, Dynamic, or a null value."
     },
     {
+      "code": "RHX2070",
+      "name": "json-record",
+      "origin": "compiler",
+      "summary": "render({json: ...}) gets a model, so Rails sends all its columns. -D reflaxe_ruby_strict_json makes the warning an error."
+    },
+    {
+      "code": "RHX2071",
+      "name": "json-value",
+      "origin": "compiler",
+      "summary": "render({json: ...}) gets a Map, an enum, a Haxe Date, a class instance, or another value that a JSON client cannot use. -D reflaxe_ruby_strict_json makes the warning an error, and also refuses Dynamic."
+    },
+    {
+      "code": "RHX2072",
+      "name": "json-field",
+      "origin": "compiler",
+      "summary": "A field of the structure in asJson(record, Type) is not a column, association or method of the model, has another type, or cannot be null."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

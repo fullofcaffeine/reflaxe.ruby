@@ -63,6 +63,23 @@ class TodosControllerTest < ActionDispatch::IntegrationTest
     assert_includes @response.body, "typed columns"
   end
 
+  test "the JSON list has the open todos of the user, with the fields of TodoJson" do
+    user = create_user!(name: "owner", email: "json@example.test", role: "admin")
+    other_user = create_user!(name: "member", email: "other-json@example.test", role: "member")
+    todo = Todo.create!(title: "ship it", notes: "private note", priority: :high, is_completed: false, user: user)
+    Todo.create!(title: "other user private task", is_completed: false, user: other_user)
+    get "/todos.json"
+    assert_response :unauthorized
+
+    sign_in user
+    get "/todos.json"
+
+    assert_response :success
+    assert_equal [{
+      "id" => todo.id, "title" => "ship it", "priority" => "high", "priorityLabel" => "High", "user" => { "name" => "owner" }
+    }], @response.parsed_body
+  end
+
   test "the headings of the board follow the locale" do
     user = create_user!(name: "owner", email: "locale@example.test", role: "admin")
     Todo.create!(title: "only task", is_completed: false, user: user)

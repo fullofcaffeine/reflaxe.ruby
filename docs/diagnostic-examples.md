@@ -1619,6 +1619,88 @@ Correct:
 public static inline final cardCount:CacheKey<Int> = CacheKey.named("boards/card_count");
 ```
 
+### RHX2070: json-record
+
+A JSON response is a model.
+
+Source: `test/fixtures/rails_json/src_haxe`. This is a warning.
+
+The mistake, in `controllers/ProjectsController.hx`:
+
+```haxe
+render({json: project.lead});
+```
+
+The message:
+
+```text
+[RHX2070] The JSON value has the model Person. Rails sends all its columns, such as password_digest, name, and each column that you add later. Put the fields that the client needs in a typedef, and write asJson(person, PersonJson) of ControllerDsl. Define reflaxe_ruby_strict_json to make this an error.
+```
+
+Correct: write a typedef such as `PersonJson = {name:String}`, and `render({json: asJson(project.lead, PersonJson)})`.
+
+### RHX2071: json-value
+
+A JSON response has a Haxe `Map`.
+
+Source: `test/fixtures/rails_json/src_haxe`. This is a warning.
+
+The mistake, in `controllers/ProjectsController.hx`:
+
+```haxe
+respond({ids: [project.title => project.id]}, Status.created);
+```
+
+The message:
+
+```text
+[RHX2071] The JSON field `ids` has a Map, and the client gets an object with the Ruby fields of the map. Use haxe.DynamicAccess, which is an object in JSON. Define reflaxe_ruby_strict_json to make this an error.
+```
+
+Correct: use `haxe.DynamicAccess<Int>`.
+
+### RHX2072: json-field
+
+A field of a JSON structure is misspelled.
+
+Source: `test/fixtures/rails_json/src_haxe`
+
+The mistake, in `shared/ProjectJson.hx`:
+
+```haxe
+var budgett:Float;
+```
+
+The message:
+
+```text
+[RHX2072] ProjectJson.budgett: Project has no column, association or method "budgett". Did you mean "budget"? It has id, title, stage, budget, dueOn, openedAt, steps, leadId, lead, tasks.
+```
+
+Correct:
+
+```haxe
+var budget:Float;
+```
+
+`asJson` gets an array, and the structure has an association.
+
+Source: `test/fixtures/rails_json/src_haxe`
+
+The mistake, in `reports/ProjectReport.hx`:
+
+```haxe
+var projects = asJson(Project.order(Project.f.title.asc()).toArray(), ProjectJson);
+```
+
+The message:
+
+```text
+[RHX2072] Each record of the array would load `tasks.owner` with a query of its own. Give asJson the relation without toArray(), and it loads them for all records together.
+```
+
+Correct: remove `.toArray()`.
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.

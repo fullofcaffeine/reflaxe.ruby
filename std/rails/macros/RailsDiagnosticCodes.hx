@@ -81,6 +81,9 @@ class RailsDiagnosticCodes {
 	public static inline final CACHE_KEY_UNCHANGED:String = "RHX2067";
 	public static inline final CACHE_KEY_LOCALE:String = "RHX2068";
 	public static inline final CACHE_VALUE_TYPE:String = "RHX2069";
+	public static inline final JSON_RECORD:String = "RHX2070";
+	public static inline final JSON_VALUE:String = "RHX2071";
+	public static inline final JSON_FIELD:String = "RHX2072";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

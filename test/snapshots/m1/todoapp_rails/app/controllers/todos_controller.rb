@@ -6,7 +6,10 @@ require_relative "../lib/railshx/runtime/hxruby/core"
 class TodosController < ApplicationController
   before_action :authenticate_user!
   def index()
-    self.render_board(Todo.new(), "ok")
+    self.respond_to do |format|
+      format.html { self.render_board(Todo.new(), "ok") }
+      format.json { self.render(json: Todo.open_for(current_user().id).includes(:user).map { |todo| {"id" => todo.id, "title" => todo.title, "priority" => todo.priority, "priorityLabel" => todo.priority_label(), "user" => {"name" => todo.user.name}} }) }
+    end
   end
   def create()
     user = current_user()

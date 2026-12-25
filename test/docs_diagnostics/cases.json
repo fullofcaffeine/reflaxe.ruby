@@ -2759,6 +2759,80 @@
           "with": "cardCount:CacheKey<Board>"
         }
       ]
+    },
+    {
+      "id": "json-record",
+      "title": "A JSON response is a model.",
+      "warning": true,
+      "base": "test/fixtures/rails_json/src_haxe",
+      "code": "RHX2070",
+      "edits": [
+        {
+          "file": "controllers/ProjectsController.hx",
+          "replace": "asJson(project, ProjectJson)",
+          "with": "project.lead"
+        }
+      ],
+      "fix": "write a typedef such as `PersonJson = {name:String}`, and `render({json: asJson(project.lead, PersonJson)})`."
+    },
+    {
+      "id": "json-value",
+      "title": "A JSON response has a Haxe `Map`.",
+      "warning": true,
+      "base": "test/fixtures/rails_json/src_haxe",
+      "code": "RHX2071",
+      "edits": [
+        {
+          "file": "controllers/ProjectsController.hx",
+          "replace": "{id: project.id}",
+          "with": "{ids: [project.title => project.id]}"
+        }
+      ],
+      "fix": "use `haxe.DynamicAccess<Int>`."
+    },
+    {
+      "id": "json-field",
+      "title": "A field of a JSON structure is misspelled.",
+      "base": "test/fixtures/rails_json/src_haxe",
+      "code": "RHX2072",
+      "edits": [
+        {
+          "file": "shared/ProjectJson.hx",
+          "replace": "var budget:Float;",
+          "with": "var budgett:Float;"
+        }
+      ]
+    },
+    {
+      "id": "todo-json-typo",
+      "base": "examples/todoapp_rails/src",
+      "edits": [
+        {
+          "file": "shared/TodoJson.hx",
+          "replace": "var title:String;",
+          "with": "var titel:String;"
+        }
+      ],
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/controllers/TodosController.hx",
+          "text": "Todo has no column, association or method \"titel\". Did you mean \"title\"?"
+        }
+      ]
+    },
+    {
+      "id": "json-array-association",
+      "title": "`asJson` gets an array, and the structure has an association.",
+      "base": "test/fixtures/rails_json/src_haxe",
+      "code": "RHX2072",
+      "edits": [
+        {
+          "file": "reports/ProjectReport.hx",
+          "replace": "Project.order(Project.f.title.asc())",
+          "with": "Project.order(Project.f.title.asc()).toArray()"
+        }
+      ],
+      "fix": "remove `.toArray()`."
     }
   ]
 }

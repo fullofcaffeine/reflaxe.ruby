@@ -651,6 +651,12 @@
       "reason": "Runs the generated Ruby and ERB of the cache fixture in Rails."
     },
     {
+      "script": "test:rails-json",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the generated Ruby of the JSON fixture in Rails, and gives the responses to its Haxe client."
+    },
+    {
       "script": "test:routes-dsl",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",

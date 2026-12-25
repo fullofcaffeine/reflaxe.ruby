@@ -50,6 +50,7 @@ const requiredServices = [
   "RailsActiveRecordResultLowering.hx",
   "RailsCableConnectionIdentifiers.hx",
   "RailsCallArgumentPlan.hx",
+  "RailsColumnChecks.hx",
   "RailsColumnInfo.hx",
   "RailsColumnTypes.hx",
   "RailsControllerLifecycle.hx",
