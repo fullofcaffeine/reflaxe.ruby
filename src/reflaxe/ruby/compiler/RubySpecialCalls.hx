@@ -902,7 +902,9 @@ class RubySpecialCalls {
 	function lowerStringStatic(name:String, params:Array<TypedExpr>, operands:RubyMemberOperands):Null<RubyExpr> {
 		return switch name {
 			case "fromCharCode" if (params.length == 1):
-				RubyRawExpr("(" + operands.print(params[0]) + ").chr(Encoding::UTF_8)");
+				// The 65.0 of a JSON text is an Int in Haxe. `to_i` would also accept nil.
+				var code = operands.print(params[0]);
+				RubyRawExpr((RubyDynamicValueSemantics.isDynamic(params[0]) ? "Integer(" + code + ")" : "(" + code + ")") + ".chr(Encoding::UTF_8)");
 			case _:
 				null;
 		}

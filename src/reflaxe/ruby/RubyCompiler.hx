@@ -2814,7 +2814,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		rubyInjection: compileRubyInjection,
 		rubyExtensionExpr: compileRubyExtensionExpr,
 		rubyPatch: compileRubyPatchCall,
-		activeRecordRelation: compileActiveRecordRelationCall,
+		activeRecordRelation: reflaxe.ruby.rails.RailsActiveRecordOwner.only(compileActiveRecordRelationCall),
 		activeRecordProjection: compileActiveRecordProjectionStaticCall,
 		activeRecordGroup: compileActiveRecordGroupStaticCall,
 		activeRecordSql: compileActiveRecordSqlStaticCall,
