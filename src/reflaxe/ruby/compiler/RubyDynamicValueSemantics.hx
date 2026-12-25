@@ -31,6 +31,11 @@ import haxe.macro.TypeTools;
 	local that is initialized from a Dynamic value. A value that reaches a typed
 	place in any other way (a parameter, a class field, the result of a call, a
 	later assignment) keeps its static type.
+
+	A parameter of a function literal is the other place where the static type
+	comes from the operator. In `var f:Dynamic->Dynamic = x -> x + 1` Haxe types
+	`x` as `Int`, and `f("q")` is `q1`. `untypedParameters` finds those
+	parameters where the literal goes to a place whose parameter is `Dynamic`.
 **/
 class RubyDynamicValueSemantics {
 	/** Locals initialized from a Dynamic value without a Dynamic type of their own, by variable id. **/
@@ -47,18 +52,98 @@ class RubyDynamicValueSemantics {
 
 	/**
 		Records the local declared by `statement` when its initial value is
-		Dynamic and its own type is not.
+		Dynamic and its own type is not, and the untyped parameters of a function
+		literal that it stores.
 
 		Call this before lowering the statement. Haxe declares a local before its
 		uses, so every later read sees the fact.
 	**/
 	public static function declare(statement:TypedExpr):Void {
+		declareParameters(statement);
 		switch (statement.expr) {
 			case TVar(variable, init) if (init != null && !isDynamicType(variable.t) && isDynamic(init)):
 				dynamicBackedLocals.set(variable.id, true);
 			case TVar(variable, init) if (init != null && !isDynamicType(variable.t) && isDynamicOperand(init)):
 				dynamicOperandLocals.set(variable.id, true);
 			case _:
+		}
+	}
+
+	/** Records the parameters that `untypedParameters` finds. Call this before lowering `expr`. **/
+	public static function declareParameters(expr:TypedExpr):Void {
+		for (parameter in untypedParameters(expr)) {
+			dynamicBackedLocals.set(parameter.id, true);
+		}
+	}
+
+	/** Records the untyped parameters of `value` when it is a function literal, for a place of type `place`. **/
+	public static function declareFunction(place:Type, value:TypedExpr):Void {
+		for (parameter in literalParameters(place, value)) {
+			dynamicBackedLocals.set(parameter.id, true);
+		}
+	}
+
+	/**
+		The parameters of the function literals in `expr` that receive a Dynamic
+		value although their static type is a number or a String: the literal is
+		the value of a declaration or an assignment, or an argument, and the
+		place declares that parameter as `Dynamic`.
+
+		A parameter of any other type is not listed. The operators do not infer
+		those types, so the author wrote them, and code that trusts a type stays
+		as it is.
+	**/
+	public static function untypedParameters(expr:TypedExpr):Array<TVar> {
+		return switch (expr.expr) {
+			case TVar(variable, init) if (init != null): literalParameters(variable.t, init);
+			case TBinop(OpAssign, target, value): literalParameters(target.t, value);
+			case TCall(callee, args) if (Lambda.exists(args, arg -> functionLiteral(arg) != null)):
+				argumentParameters(callee.t, args);
+			case TNew(classRef, params, args) if (Lambda.exists(args, arg -> functionLiteral(arg) != null)):
+				var owner = RubyTypeSnapshots.classOf(classRef);
+				owner.constructor == null ? [] : argumentParameters(TypeTools.applyTypeParameters(owner.constructor.get().type, owner.params, params), args);
+			case _: [];
+		}
+	}
+
+	static function argumentParameters(callee:Type, args:Array<TypedExpr>):Array<TVar> {
+		return switch (TypeTools.follow(callee)) {
+			case TFun(places, _): [
+					for (index in 0...args.length)
+						if (index < places.length) for (parameter in literalParameters(places[index].t, args[index])) parameter
+				];
+			case _: [];
+		}
+	}
+
+	static function literalParameters(place:Type, value:TypedExpr):Array<TVar> {
+		var literal = functionLiteral(value);
+		if (literal == null) {
+			return [];
+		}
+		return switch (TypeTools.follow(place)) {
+			case TFun(places, _): [
+					for (index in 0...literal.args.length)
+						if (index < places.length && isDynamicType(places[index].t) && isOperatorType(literal.args[index].v.t)) literal.args[index].v
+				];
+			case _: [];
+		}
+	}
+
+	static function functionLiteral(expr:TypedExpr):Null<TFunc> {
+		return switch (expr.expr) {
+			case TFunction(literal): literal;
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): functionLiteral(inner);
+			case _: null;
+		}
+	}
+
+	/** The types that an operator gives to an operand of an unknown type. **/
+	static function isOperatorType(type:Type):Bool {
+		return switch (TypeTools.follow(type)) {
+			case TInst(_.toString() => name, []): name == "String";
+			case TAbstract(_.toString() => name, []): name == "Int" || name == "Float";
+			case _: false;
 		}
 	}
 
@@ -70,9 +155,9 @@ class RubyDynamicValueSemantics {
 
 	/**
 		Reports whether an operand of `+` can hold any value although its static
-		type names one. This is `isDynamic`, and two more shapes that keep the
-		value: an unchecked `TCast` of a Dynamic value, and a conditional with such
-		a branch. Haxe itself writes the first one: with `m:Map<String, Dynamic>`,
+		type names one. This is `isDynamic`, and more shapes that keep the value: an
+		unchecked `TCast` of a Dynamic value, a conditional with such a branch, and
+		a sum with such an operand. Haxe itself writes the first one: with `m:Map<String, Dynamic>`,
 		`m["a"] + 1` is `(cast m.get("a") : Int) + 1`. A type that Haxe never
 		resolved counts too: `m["a"]` has one inside an argument list.
 
@@ -93,6 +178,8 @@ class RubyDynamicValueSemantics {
 			case TLocal(variable): dynamicOperandLocals.exists(variable.id);
 			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): isDynamicOperand(inner);
 			case TIf(_, whenTrue, whenFalse) if (whenFalse != null): isDynamicOperand(whenTrue) || isDynamicOperand(whenFalse);
+			// `d.a + 1 + 2`: the first sum is a String when `d.a` is one.
+			case TBinop(OpAdd, left, right): isDynamicOperand(left) || isDynamicOperand(right);
 			case _: false;
 		}
 	}

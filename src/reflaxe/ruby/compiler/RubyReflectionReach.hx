@@ -100,6 +100,7 @@ class RubyReflectionReach {
 		"enum_index",
 		"enum_parameters",
 		"enum_tag",
+		"int_key",
 		"is_of_type",
 		"iterator",
 		"json_reject_lax_syntax",
@@ -233,6 +234,9 @@ class RubyReflectionReach {
 	function visit(expr:Null<TypedExpr>):Void {
 		if (found || expr == null) {
 			return;
+		}
+		for (parameter in RubyDynamicValueSemantics.untypedParameters(expr)) {
+			dynamicLocals.set(parameter.id, true);
 		}
 		switch (expr.expr) {
 			case TConst(TString(code)) if (namesMetadataRuntime(code)):

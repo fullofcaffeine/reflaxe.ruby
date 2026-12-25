@@ -78,8 +78,9 @@ class RubyValueReads {
 		}
 	}
 
-	/** Finds the reads in the initial value of a variable of type `type`, and gives the value back. **/
+	/** Finds the reads in the initial value of a variable of type `type`, and the untyped parameters of a function literal. Gives the value back. **/
 	public static function initialValue(value:TypedExpr, type:Type):TypedExpr {
+		RubyDynamicValueSemantics.declareFunction(type, value);
 		if (hasUntypedRead(value)) {
 			visit(value, useAs(type), type);
 		}

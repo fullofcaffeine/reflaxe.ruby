@@ -5,14 +5,14 @@ class HxDate
     "Date"
   end
   def self.__hx_fields()
-    {instance: ["getDate", "getDay", "getFullYear", "getHours", "getMinutes", "getMonth", "getSeconds", "getTime", "getTimezoneOffset", "getUTCDate", "getUTCDay", "getUTCFullYear", "getUTCHours", "getUTCMinutes", "getUTCMonth", "getUTCSeconds", "rubyText", "toString"], static: ["fromRubyTime", "fromString", "fromTime", "now"]}
+    {instance: ["getDate", "getDay", "getFullYear", "getHours", "getMinutes", "getMonth", "getSeconds", "getTime", "getTimezoneOffset", "getUTCDate", "getUTCDay", "getUTCFullYear", "getUTCHours", "getUTCMinutes", "getUTCMonth", "getUTCSeconds", "rubyText", "toString"], static: ["fromRubyTime", "fromString", "fromTime", "localTime", "now"]}
   end
   # Members whose Ruby name is not the default for their Haxe name; HXRuby reflection reads this.
   def self.__hx_ruby_names()
     {instance: {"rubyText" => "to_s"}, static: {}}
   end
   def initialize(year, month, day, hours, minutes, seconds)
-    @native_time = Time.local(year, month + 1, day, hours, minutes, seconds)
+    @native_time = HxDate.local_time(year, month, day, hours, minutes, seconds)
   end
   def get_time()
     return @native_time.to_f * 1000.0
@@ -68,6 +68,9 @@ class HxDate
   def to_s()
     return self.to_string()
   end
+  def self.local_time(year, month, day, hours, minutes, seconds)
+    return begin; Time.local(year, month + 1, day, hours, minutes, seconds); rescue ArgumentError; utc = Time.utc(year + month.div(12), month % 12 + 1) + (((day - 1) * 24 + hours) * 60 + minutes) * 60 + seconds; Time.local(utc.year, utc.month, utc.day, utc.hour, utc.min, utc.sec); end
+  end
   def self.now()
     return HxDate.from_ruby_time(Time.now)
   end
@@ -75,7 +78,7 @@ class HxDate
     return HxDate.from_ruby_time(Time.at(time / 1000.0).getlocal)
   end
   def self.from_string(value)
-    return HxDate.from_ruby_time((begin string = value.to_s; if (match = /\A(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})\z/.match(string)); Time.local(match[1].to_i, match[2].to_i, match[3].to_i, match[4].to_i, match[5].to_i, match[6].to_i); elsif (match = /\A(\d{4})-(\d{2})-(\d{2})\z/.match(string)); Time.local(match[1].to_i, match[2].to_i, match[3].to_i, 0, 0, 0); elsif (match = /\A(\d{2}):(\d{2}):(\d{2})\z/.match(string)); Time.at((match[1].to_i * 3600) + (match[2].to_i * 60) + match[3].to_i).getlocal; else raise ArgumentError, 'Invalid date format'; end end))
+    return HxDate.from_ruby_time((begin string = value.to_s; if (match = /\A(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})\z/.match(string)); local_time(match[1].to_i, match[2].to_i - 1, match[3].to_i, match[4].to_i, match[5].to_i, match[6].to_i); elsif (match = /\A(\d{4})-(\d{2})-(\d{2})\z/.match(string)); local_time(match[1].to_i, match[2].to_i - 1, match[3].to_i, 0, 0, 0); elsif (match = /\A(\d{2}):(\d{2}):(\d{2})\z/.match(string)); Time.at((match[1].to_i * 3600) + (match[2].to_i * 60) + match[3].to_i).getlocal; else raise ArgumentError, 'Invalid date format'; end end))
   end
   def self.from_ruby_time(value)
     date = HxDate.new(1970, 0, 1, 0, 0, 0)

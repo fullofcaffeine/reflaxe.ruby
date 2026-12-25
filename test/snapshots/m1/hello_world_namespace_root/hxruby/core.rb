@@ -272,6 +272,26 @@ module HXRuby
     left + right
   end
 
+  # The order of two values for `a < b` and the other ordered operators when an
+  # operand has no static type; the compiler emits `dynamic_compare(a, b) < 0`.
+  # Ruby raises for null, a Bool, an array, and two values of different kinds.
+  # Haxe finds these unordered, so NaN is the result and each operator is false.
+  # A value equals itself, and false comes before true, as on the interpreter.
+  # Ruby objects with an order of their own (`<=>`) keep it.
+  def dynamic_compare(left, right)
+    case left
+    when Integer, Float, String then (left <=> right) || Float::NAN
+    when true, false
+      return Float::NAN unless right == true || right == false
+
+      left == right ? 0 : (left ? 1 : -1)
+    else
+      return left.equal?(right) ? 0 : Float::NAN if identity_compared?(left)
+
+      (left <=> right) || Float::NAN
+    end
+  end
+
   # Haxe `==` on operands without a deciding static type (Dynamic or a type
   # parameter). Typed code never calls this: the compiler emits `==` or
   # `equal?` directly.
@@ -633,6 +653,12 @@ module HXRuby
   # such as a Symbol from Ruby code, as their text.
   def string_compare(value, other)
     (value <=> other) || (value.nil? || other.nil? ? Float::NAN : value.to_s <=> other.to_s)
+  end
+
+  # The Hash key for a Float key of an Int map: `1` for `1.0`, a value that JSON
+  # gives where Haxe expects an Int. Every other Float stays as it is.
+  def int_key(key)
+    key.finite? && key == key.floor ? key.to_i : key
   end
 
   def native_iterator(values)
@@ -1457,7 +1483,18 @@ module HXRuby
     end
     raise NoMethodError, "Null access: cannot set field #{field} of nil" if object.nil?
 
+    refuse_core_value_target(object, field) if object.is_a?(Array) || object.is_a?(String)
     reflect_set_field(object, written_name(object, field), value)
+  end
+
+  # `d.foo = 1` where `d` holds an Array or a String. Neither has such a field,
+  # every later read of it gives null, and the interpreter refuses the write.
+  # `length` of an Array and a writer of a Ruby subclass are real. The name of
+  # Reflect.setField can come from data, so that call stays quiet.
+  def refuse_core_value_target(object, field)
+    return if (field == "length" && object.is_a?(Array)) || object.respond_to?(:"#{field}=")
+
+    raise NoMethodError, "Cannot set field #{field} of #{object.is_a?(Array) ? "an Array" : "a String"}: the value has no such field"
   end
 
   # The name that a write in Haxe source uses: `user.userId = 1` on a Ruby object

@@ -8,7 +8,7 @@ module Hx
         "ruby.NativeHash"
       end
       def self.__hx_fields()
-        {instance: [], static: ["clear", "copyInto", "create", "createIdentity", "entries", "exists", "get", "keys", "remove", "set", "toString", "values"]}
+        {instance: [], static: ["clear", "copyInto", "create", "createIdentity", "entries", "exists", "get", "intKey", "keys", "remove", "set", "toString", "values"]}
       end
       def self.create()
         return {}
@@ -18,6 +18,9 @@ module Hx
       end
       def self.set(hash, key, value)
         hash[key] = value
+      end
+      def self.int_key(key)
+        return key.is_a?(Float) ? HXRuby.int_key(key) : key
       end
       def self.get(hash, key)
         return hash[key]

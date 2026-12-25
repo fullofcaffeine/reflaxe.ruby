@@ -2187,6 +2187,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (expr == null) {
 			return RubyNil;
 		}
+		RubyDynamicValueSemantics.declareParameters(expr);
 		var keywordCarrierExpr = compileActiveRubyKeywordCarrierExpr(expr);
 		if (keywordCarrierExpr != null) {
 			return keywordCarrierExpr;
@@ -2227,7 +2228,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TBinop(OpAssign, lhs = {expr: TArray(_, _)}, rhs): RubyBinary("=", RubyPlaceLowering.read(compilePlace(lhs), hxrubyCall), compileExpr(rhs));
 			case TBinop(OpAssignOp(op), lhs, rhs):
 				RubyPlaceLowering.assignedValue(compilePlace(lhs), compileBinaryOp(op, RubyReflectiveFieldSemantics.compoundRead(lhs), rhs, lhs.t), hxrubyCall);
-			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)): compileStringComparison(op, lhs, rhs, compileExpr);
 			case TBinop(op, lhs, rhs): compileBinaryOp(op, lhs, rhs, expr.t);
 			case TUnop(OpIncrement, postFix, inner):
 				compileIncrementExpr(inner, 1, postFix);
@@ -2898,18 +2898,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function isStringExpr(expr:TypedExpr):Bool {
 		return TypeTools.toString(expr.t) == "String";
-	}
-
-	static function isStringComparison(op:haxe.macro.Expr.Binop, lhs:TypedExpr, rhs:TypedExpr):Bool {
-		return switch op {
-			case OpGt | OpGte | OpLt | OpLte: isStringExpr(lhs) && isStringExpr(rhs);
-			case _:
-				false;
-		}
-	}
-
-	static function compileStringComparison(op:haxe.macro.Expr.Binop, lhs:TypedExpr, rhs:TypedExpr, compile:TypedExpr->RubyExpr):RubyExpr {
-		return RubyBinary(binopToRuby(op), hxrubyCall(RubyRuntimeHelper.StringCompare, [compile(lhs), compile(rhs)]), RubyInt("0"));
 	}
 
 	static final RAILS_QUERY_HOST:RailsQueryExpressionHost = {
@@ -6994,9 +6982,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TArray(target, index):
 				RailsTemplateCode.ruby(reflaxe.ruby.compiler.RubyArrayIndexLowering.read(target, index,
 					operand -> RailsTemplateExpressionLowering.printedOperand(operand, templateCode(operand, scope)), hxrubyCall));
-			case TBinop(op, lhs, rhs) if (isStringComparison(op, lhs, rhs)):
-				RailsTemplateCode.ruby(compileStringComparison(op, lhs, rhs,
-					operand -> RailsTemplateExpressionLowering.printedOperand(operand, templateCode(operand, scope))));
 			case TArrayDecl(values): primary("[" + printTemplateArgs(values, scope) + "]");
 			case TBinop(OpAdd, lhs, rhs) if (RubyStringConcatSemantics.isConcat(lhs, rhs)):
 				primary(RailsTemplateExpressionLowering.concat(unwrapped, operand -> printTemplateExpr(operand, scope, true), templateStaticString));
