@@ -144,6 +144,11 @@ separate values is a wrong answer and not a Ruby convention:
 - `Array.indexOf`, `lastIndexOf`, `remove`, and `contains` use the same rule.
   `contains` stays `include?` for value types and becomes
   `any? { |item| item.equal?(needle) }` for reference types.
+- `Type.enumEq` looks inside an argument that is an enum value and compares
+  every other argument as `==` does, so `Type.enumEq(A([1]), A([1]))` is false.
+- `Reflect.compare` gives 0 only for equal values. Two arrays, structures, or
+  enum values with the same contents give another number. An `EnumValueMap`
+  finds a key by its contents, but an array or structure key argument as above.
 
 Ruby-owned types keep Ruby `==` in both profiles: extern classes, `ruby.*` and
 `rails.*` std types, classes with `@:rubyNoEmit` or a `@:rails*` artifact
@@ -328,6 +333,13 @@ value through a function with a typed result first.
 The differential fixture `dynamic_add_fields` checks the rule against the
 interpreter.
 
+A String `+` has the same care. In `var user = haxe.Json.parse(text);` Haxe
+infers the type String for `user.id` from `"id: " + user.id`, and the value can
+be a number. Such an operand is `HXRuby.stringify(...)`, not the
+`(name || "null")` of a typed String. The rule covers the reads above, an
+unchecked `cast` of a Dynamic value, and `cond ? a : b` with a Dynamic branch.
+The differential fixture `dynamic_text_concat` checks it.
+
 ## Members Of A Dynamic Value
 
 A member that is read or called on a value without a static Array or String
@@ -344,7 +356,14 @@ meaning:
 - An Array or a String gives `length` and the Haxe methods (`push`, `indexOf`,
   `charAt`, ...), with the same behavior as typed code. Any other name is null.
 - A class instance gives the variable or the bound method. A variable that was
-  never assigned gives null.
+  never assigned gives null. Ruby gives each object methods such as `hash`,
+  `display`, `then`, and `freeze`. They are no members of a Haxe value: a read
+  gives null and `Reflect.hasField` gives false, for a class instance, a class,
+  an enum value, a number, a `Bool`, and a function. A call such as `d.freeze()`
+  still runs the Ruby method, where the interpreter raises.
+- `message` of an exception is its text, also of a Ruby one, so
+  `catch (e:Dynamic) log("failed: " + e.message)` works as on JavaScript. The
+  interpreter gives null there.
 - Another Ruby object gives the bound method (a field `userId` can be the
   method `user_id`, see the next section), also for an accessor such as a
   Struct member: Ruby cannot tell a value from an action, and a lookup by name
@@ -431,6 +450,79 @@ the compiler checked the arguments. A write `d.length = 1` on an Array in a
 `Dynamic` value changes its size, as on the interpreter. The differential
 fixture `untyped_call_arguments` checks these rules, and
 `test/fixtures/ruby_interop/structure_objects` checks Ruby objects.
+
+## Truth Of An Untyped Value
+
+`if (d)` with `d:Dynamic` uses Ruby truth: only null and `false` are false. Haxe
+does not define the other values, and its targets differ. `0` is true in Ruby
+and false on the interpreter and JavaScript; a text such as `"x"` is true in
+Ruby and JavaScript, and false on the interpreter. Write the comparison:
+`if (d.count != 0)`, `if (d.user != null)`.
+
+## Regular Expressions
+
+An `EReg` is a Ruby `Regexp`. Haxe patterns use the syntax of Perl, and
+`HXRuby.regexp_source` writes what Ruby spells in another way:
+
+- `^` and `$` match at each line only with the `m` option, or after `(?m)`.
+- `(?s)` lets `.` match a newline. Options in the pattern (`(?i)`, `(?m:...)`,
+  `(?s-i)`) work up to the end of their group, in each later branch too.
+- A named group has a number, and so has a plain group beside it:
+  `(?<year>\d+)-(\d+)` gives `matched(1)` and `matched(2)`. `(?P<name>...)`,
+  `\k{name}`, and `(?P=name)` work.
+- `[` and `&&` are characters in a class, as in `[[(]`. A class with `&&[`,
+  such as `[a-z&&[^aeiou]]`, stays a Ruby intersection.
+- `\Q...\E`, `\N`, `\pL`, `\x{1F600}`, `\g1`, and `\g{-1}` work.
+
+These differences from the interpreter stay:
+
+- `\w`, `\d`, and `\s` know ASCII only, as on JavaScript.
+  `~/\w+/.match("café")` finds `caf`; the interpreter finds `café`. Use
+  `new EReg("[\\p{L}\\p{N}_]+", "")`, which means the same on both. Haxe refuses
+  `\p` and some other escapes in a `~/.../` literal.
+- `\h` is a hexadecimal digit in Ruby and a space or a tab on the interpreter.
+- `a{,2}` is `a{0,2}` in Ruby and plain text on the interpreter. `a{2}+` repeats
+  in Ruby and is a possessive `a{2}` there.
+- The `i` option finds `ß` for `ss`.
+- Ruby refuses `(?R)`, `(?1)`, and `(?|...)`. Unknown options are ignored.
+
+The differential fixtures `ereg_pattern_syntax` and `ereg_anchors` check the
+rules.
+
+## Ruby Exceptions In A Haxe Catch
+
+`catch (e:Dynamic)` and `catch (e:haxe.Exception)` are `rescue StandardError`, in
+both profiles. That is what a plain Ruby `rescue` catches, and it includes every
+Haxe exception. An exception outside `StandardError` goes through:
+
+- `Interrupt`, `SignalException`, and `SystemExit`: a wildcard that caught them
+  would stop Ctrl-C, `exit`, and the shutdown of a web server.
+- `NoMemoryError`, and the errors that `Timeout.timeout` and `rack-timeout`
+  raise to leave a block.
+- `NotImplementedError`, `LoadError`, and `SystemStackError`. The interpreter
+  catches an endless recursion; Ruby reports it as an uncaught error.
+
+To catch one of them, name it with an extern that extends `ruby.Exception`:
+
+```haxe
+@:native("NotImplementedError")
+extern class NotImplemented extends ruby.Exception {}
+
+try plugin.run() catch (e:NotImplemented) Sys.println(e.message());
+```
+
+The clause is then `rescue StandardError, NotImplementedError => haxe_exception`.
+`test/fixtures/ruby_interop/native_exceptions` checks these rules.
+
+## Reflection Calls That Haxe Leaves Open
+
+Haxe leaves these results unspecified. The interpreter raises, and Ruby gives
+null in both profiles, because code on 1.x can depend on the quiet answer:
+
+- `Reflect.callMethod(o, f, args)` when `f` is null or no function, for example
+  because `Reflect.field(o, name)` found nothing.
+- `Type.createEnum(e, name)` and `Type.createEnumIndex(e, index)` when the enum
+  has no such constructor. Test the result for null; a `catch` does not run.
 
 ## Method Values Of String And Array Members
 

@@ -19,8 +19,9 @@ import reflaxe.ruby.ast.RubyAST.RubyExpr;
 	- a String that is known to hold a value is used directly;
 	- any other String is printed as `(operand || "null")`, which is plain Ruby
 	  and needs no runtime helper; and
-	- a value of another type gets its Haxe text from `stringify`: Ruby `to_s`
-	  for an `Int` that `RubyIntegerProof` proves to hold an Integer, and the
+	- a value of another type, or one that comes from an untyped value
+	  (`RubyDynamicValueSemantics.isDynamicOperand`), gets its Haxe text from
+	  `stringify`: Ruby `to_s` for an `Int` that `RubyIntegerProof` proves to hold an Integer, and the
 	  `HXRuby.stringify` helper otherwise.
 
 	"Known to hold a value" is a structural proof only: a literal, the result of
@@ -51,7 +52,9 @@ class RubyStringConcatSemantics {
 
 	/** Lowers one operand of a String concatenation. `nullText` is the text of null: `null`, or nothing in a Rails view. **/
 	public static function operand(expr:TypedExpr, compile:TypedExpr->RubyExpr, stringify:TypedExpr->RubyExpr, nullText:String = "null"):RubyExpr {
-		if (!isStringType(expr.t)) {
+		// Haxe infers the type String for `o.id` in `"id: " + o.id` when `o` comes
+		// from `haxe.Json.parse`, so the value can be a number.
+		if (!isStringType(expr.t) || RubyDynamicValueSemantics.isDynamicOperand(expr)) {
 			return stringify(expr);
 		}
 		return isPresent(expr) ? compile(expr) : RubyBinary("||", compile(expr), RubyString(nullText));

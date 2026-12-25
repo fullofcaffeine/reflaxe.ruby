@@ -9,7 +9,4 @@ package ruby;
 	extend it, so a handler for several of them can take a `StandardError`.
 **/
 @:native("StandardError")
-extern class StandardError {
-	/** The text of the exception. **/
-	public function message():String;
-}
+extern class StandardError extends Exception {}

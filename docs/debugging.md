@@ -21,8 +21,10 @@ Use the source location that owns each stage:
   code. The `stack` string that JavaScript code reads still names the
   generated ES module. Those modules are split by Haxe type and stay readable.
 
-Server backtraces are not currently remapped to Haxe or HHX lines, and
-`haxe.CallStack` does not promise normalized Ruby frames. Generated files are
+Server backtraces are not currently remapped to Haxe or HHX lines.
+`haxe.CallStack.exceptionStack()` and `callStack()` give the Ruby frames: the
+generated file, the line, and the Ruby method. The class of the method needs
+Ruby 3.4; before that it prints as `<unknown>`. Generated files are
 intended to stay readable and deterministic so normal Ruby and Rails tools remain
 useful. Ruby/Rails debugging knowledge is still part of operating the result.
 
@@ -59,7 +61,9 @@ When Rails still fails:
 `HxException` is Haxe's `haxe.Exception` and a Ruby `StandardError`; classes
 that extend `haxe.Exception` are its Ruby subclasses. `HxValueException`
 carries a thrown value that is not an exception. `haxe.Exception.stack` is
-empty on Ruby: read the Ruby backtrace for frames.
+empty on Ruby: call `haxe.CallStack.exceptionStack()` inside the `catch`.
+`catch (e:Dynamic)` does not catch a Ruby exception outside `StandardError`; see
+[Ruby Exceptions In A Haxe Catch](profiles.md#ruby-exceptions-in-a-haxe-catch).
 Typed catches dispatch in Haxe source order. A `haxe.Exception` wildcard
 adapts native Ruby errors to Haxe's message accessor, and explicitly throwing
 that binding raises the original native object again. Unmatched typed catches

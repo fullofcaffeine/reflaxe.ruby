@@ -59,7 +59,7 @@ Current implemented domains:
 - Ruby interop: `ruby.Symbol`, `ruby.Kernel`, `ruby.File`, `ruby.Json`,
   `ruby.Pathname`, `ruby.Dir`, `ruby.FileUtils`, `ruby.Tempfile`, `ruby.URI`,
   `ruby.URIValue`,
-  `ruby.Prelude`, `ruby.StandardError`, `ruby.ArrayPacking`,
+  `ruby.Prelude`, `ruby.Exception`, `ruby.StandardError`, `ruby.ArrayPacking`,
   `ruby.BinaryFormat`, `ruby.BinaryString`, `ruby.Zlib`, `NativeHash`, and
   `NativeIterator`.
 - RailsHx and DeviseHx typed facades, macros, and generated runtime support.

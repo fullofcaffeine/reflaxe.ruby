@@ -229,8 +229,10 @@ emits native `rescue MyError => error` clauses, which Ruby tries in source
 order.
 
 The first catch arm that Ruby cannot test by class starts one structural
-`rescue StandardError` clause. It dispatches the remaining arms in source
-order: a `haxe.Exception` subclass with `is_a?` on the raised object, every
+`rescue StandardError` clause. An arm whose extern extends `ruby.Exception` and
+not `ruby.StandardError` adds its class to that clause; a wildcard does not
+(docs/profiles.md, "Ruby Exceptions In A Haxe Catch"). It dispatches the
+remaining arms in source order: a `haxe.Exception` subclass with `is_a?` on the raised object, every
 other type with a typed `HXRuby.is_of_type` check on the thrown value. A
 thrown value that is not an exception travels in `HxValueException`
 (`haxe.ValueException`), and only arms that read that value unwrap it.
@@ -242,8 +244,9 @@ restores the original native exception. A nonmatching arm emits a bare
 evaluates the thrown expression once.
 
 Two limits are deliberate. `haxe.Exception.stack` is an empty `CallStack`:
-Ruby backtraces are not translated to Haxe stack items, so `details()` lists
-messages without frames. A `ValueException` that the program constructs and
+`haxe.CallStack.exceptionStack()` gives the frames of a Ruby backtrace, but the
+exception object does not keep them, so `details()` lists messages without
+frames. A `ValueException` that the program constructs and
 throws itself reaches `catch (e:Dynamic)` as its value, as on the JavaScript
 target; the Haxe interpreter binds the carrier there.
 

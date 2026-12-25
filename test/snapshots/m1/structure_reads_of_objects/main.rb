@@ -126,7 +126,7 @@ class Main
     stored_named = stored
     puts(((((("property: " + (Main.show(HXRuby.value_field(stored_named, "name")) || "null")) + " ") + (Main.show(HXRuby.reflect_field(stored, "name")) || "null")) + " ") + HXRuby.stringify(HXRuby.reflect_get_property(stored, "name"))))
     HXRuby.reflect_set_property(stored, "name", "value")
-    puts(((("property set: " + (HXRuby.value_field(stored_named, "name") || "null")) + " ") + HXRuby.stringify(HXRuby.reflect_field(stored, "name"))))
+    puts(((("property set: " + HXRuby.stringify(HXRuby.value_field(stored_named, "name"))) + " ") + HXRuby.stringify(HXRuby.reflect_field(stored, "name"))))
     greeter = Greeter.new()
     greeting = greeter
     method = HXRuby.reflect_field(greeting, "greet")
@@ -143,7 +143,7 @@ class Main
     called = HXRuby.function_field(callback, "name")
     puts(((("function variable: " + (called.call(1) || "null")) + ", ") + (HXRuby.function_field(callback, "name").call(2) || "null")))
     absent = person
-    puts(((((((("absent optional fields: " + HXRuby.stringify(HXRuby.value_field(absent, "freeze"))) + " ") + (HXRuby.value_field(absent, "display") || "null")) + " ") + (HXRuby.value_field(absent, "method") || "null")) + " ") + (HXRuby.value_field(absent, "dup") || "null")))
+    puts(((((((("absent optional fields: " + HXRuby.stringify(HXRuby.value_field(absent, "freeze"))) + " ") + HXRuby.stringify(HXRuby.value_field(absent, "display"))) + " ") + HXRuby.stringify(HXRuby.value_field(absent, "method"))) + " ") + HXRuby.stringify(HXRuby.value_field(absent, "dup"))))
     person.name = "not frozen"
     puts(HXRuby.stringify(HXRuby.value_field(absent, "name")))
     puts(("class value: " + (Main.named(Greeter) || "null")))

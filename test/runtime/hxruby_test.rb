@@ -1643,6 +1643,45 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_same text, HXRuby.stringify(text)
   end
 
+  # Haxe values have no member of these names, but 1.x lets an untyped call reach
+  # the Ruby method. A Ruby object keeps its methods for reads too.
+  def test_ruby_base_methods_are_calls_and_no_fields_of_haxe_values
+    assert_nil HXRuby.reflect_field(5, "abs")
+    refute HXRuby.reflect_has_field(5, "abs")
+    assert_equal 5, HXRuby.called_field(-5, "abs", 0).call
+    object = TestJsonFieldBase.new
+    assert_nil HXRuby.reflect_field(object, "freeze")
+    refute HXRuby.reflect_has_field(object, "freeze")
+    assert_same object, HXRuby.called_field(object, "freeze", 0).call
+    path = Pathname.new("a")
+    assert_equal path.hash, HXRuby.reflect_field(path, "hash").call
+    assert HXRuby.reflect_has_field(path, "hash")
+  end
+
+  def test_attribute_field_reads_the_text_of_an_exception
+    assert_equal "no", HXRuby.attribute_field(KeyError.new("no"), "message")
+    assert_equal "no", HXRuby.attribute_field(HxException.new("no"), "message")
+    assert_kind_of Method, HXRuby.attribute_field(KeyError.new("no"), "full_message")
+  end
+
+  def test_stack_frames_reads_both_ruby_formats
+    lines = ["/app/main.rb:4:in 'Main.run'", "/app/main.rb:5:in 'block (2 levels) in Haxe::Http#request'", "main.rb:6:in `run'",
+             "main.rb:7:in `block in run'", "main.rb:8:in '<main>'", "main.rb:9", "not a frame"]
+    frames = HXRuby.stack_frames(lines).map { |frame| frame.values_at("owner", "method", "file", "line") }
+    assert_equal [["Main", "run", "/app/main.rb", 4], ["Haxe::Http", "request", "/app/main.rb", 5], [nil, "run", "main.rb", 6],
+                  [nil, "run", "main.rb", 7], [nil, nil, "main.rb", 8], [nil, nil, "main.rb", 9]], frames
+  end
+
+  # The matches are checked in test/differential/ereg_pattern_syntax. This is the
+  # Ruby text of the cases that the interpreter cannot check.
+  def test_regexp_source_keeps_ruby_syntax
+    assert_equal "\\A\\d+\\Z", HXRuby.regexp_source("^\\d+$", false)
+    assert_equal "^\\d+$", HXRuby.regexp_source("^\\d+$", true)
+    assert_equal "[a-z&&[^aeiou]]", HXRuby.regexp_source("[a-z&&[^aeiou]]", false)
+    assert_equal "\\h{2}(?<=a)[^$]", HXRuby.regexp_source("\\h{2}(?<=a)[^$]", false)
+    assert_equal "\\k<gone>(?i:a", HXRuby.regexp_source("\\k<gone>(?i:a", false)
+  end
+
   private
 
   # Sets the runtime's memo of whether the loaded json gem needs the scan, so

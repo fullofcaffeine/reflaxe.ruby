@@ -121,6 +121,20 @@ module HXRuby
     (?: / | " [^"\\]*+ (?: \\["\\/bfnrtu] [^"\\]*+ )*+ \\ )
   }x
 
+  # The parts of a Haxe pattern that Ruby can read in another way: an escape, a
+  # whole character class, the opening of a group, or one of `( ) | ^ $ #`.
+  REGEXP_TOKEN = /
+    \\Q.*?(?:\\E|\z) | \\[gk](?:\{[^}]*\}|<[^>]*>|'[^']*') | \\g-?\d+ | \\x\{ | \\[pP][^{] | \\.
+    | \[\^?\]?(?:\\.|\[:\^?\w+:\]|[^\]\\])*\]
+    | \(\?\#[^)]*\) | \(\?P[=>]\w+\) | \(\?P?<\w+> | \(\?'\w+' | \(\?[imsx-]+[:)] | \(\?\([^)]*\) | \(\?(?:<?[=!]|[:>|])
+    | [()|^$\#\n]
+  /mx
+
+  # Finds a pattern that needs more than its anchors rewritten: a `(?` group that
+  # Ruby does not read as Haxe does, an escape of regexp_escape_source, or a
+  # class with `[` or `&&`. Most patterns have none, and stay on a short path.
+  REGEXP_FOREIGN_SYNTAX = /\(\?(?:[^:=!><|]|<[^=!])|\\(?:[QEgN]|x\{|k[{'<]|[pP][^{])|\[[^\]]*(?:\[|&&)/
+
   RUBY_MATH_UNARY = {
     sin: ::Math.method(:sin),
     cos: ::Math.method(:cos),
@@ -137,10 +151,15 @@ module HXRuby
   # A whole-number Float in this range passes Std.isOfType(value, Int), as on
   # the other Haxe targets.
   INT32_RANGE = (-2_147_483_648..2_147_483_647)
-  # Haxe std root types that the compiler writes under another Ruby constant,
-  # so that Ruby's own `Math` module and `date` library stay untouched. The
-  # Haxe name still resolves to the Haxe type, never to the native constant.
-  HAXE_STD_CONSTANTS = {"Math" => :HxMath, "Date" => :HxDate}.freeze
+  # Haxe std types that have another Ruby constant, so that Ruby's own `Math`
+  # module, `date` library, and `Exception` stay untouched. The Haxe name still
+  # resolves to the Haxe type, never to the native constant.
+  HAXE_STD_CONSTANTS = {
+    "Math" => :HxMath,
+    "Date" => :HxDate,
+    "haxe.Exception" => :HxException,
+    "haxe.ValueException" => :HxValueException
+  }.freeze
 
   RUBY_RESERVED_METHOD_NAMES = %w[
     BEGIN END alias and begin break case class def defined? do else elsif end
@@ -238,7 +257,7 @@ module HXRuby
   end
 
   def haxe_named_type?(type)
-    type.respond_to?(:__hx_name) || type.equal?(String) || type.equal?(Array) ||
+    type.respond_to?(:__hx_name) || haxe_exception_name(type) || type.equal?(String) || type.equal?(Array) ||
       %i[Int Float_ Bool Dynamic].any? { |name| haxe_type?(type, name) }
   end
 
@@ -358,6 +377,145 @@ module HXRuby
     return Float::NAN if match.nil?
 
     match[0].to_f
+  end
+
+  # The lines of a Ruby backtrace as structures, for `haxe.CallStack`. Ruby 3.3
+  # writes "main.rb:4:in `run'" and Ruby 3.4 "main.rb:4:in 'Main.run'". `<main>`
+  # is the code of a file and no method.
+  def stack_frames(lines)
+    lines.filter_map do |text|
+      match = /\A(.*?):(\d+)(?::in [`'](?:(?:block|rescue|ensure)(?: \(\d+ levels\))? in )*(?:(.*)[.#])?([^.#]*)')?\z/.match(text)
+      next if match.nil?
+
+      method = match[4] unless match[4]&.start_with?("<")
+      {"owner" => match[3], "method" => method, "file" => match[1], "line" => match[2].to_i}
+    end
+  end
+
+  # The Ruby spelling of a Haxe (Perl-like) pattern. What Ruby reads differently:
+  #
+  # - `^` and `$` match at every line in Ruby, and in Haxe only with the `m`
+  #   option. `\A` and `\Z` are the bounds of the text; `\Z`, like Haxe's `$`,
+  #   also matches before one final newline.
+  # - Options in the pattern: Haxe `(?s)` is Ruby `(?m)`. Haxe `(?m)` has no Ruby
+  #   option: it selects the anchors here, up to the end of its group.
+  # - `a(?i)b|c`: Ruby puts the whole rest in one group, `a(?i:b|c)`. Here each
+  #   branch gets a group of its own.
+  # - Ruby gives no number to a plain group beside a named one, so `matched(2)`
+  #   of `(?<year>\d+)-(\d+)` was null. Haxe reads groups by number only, so the
+  #   names go away and a reference to a name gets the number.
+  #
+  # Any other syntax goes to Ruby unchanged, and Ruby reports what it cannot read.
+  def regexp_source(pattern, multi_line)
+    return regexp_source_of_haxe(pattern, multi_line) if pattern.match?(REGEXP_FOREIGN_SYNTAX)
+    return pattern if multi_line
+
+    # Whole escapes and classes are single tokens, so only a real anchor changes.
+    # A `]` that opens a class gets a backslash: Ruby warns about the bare form.
+    pattern.gsub(/\\.|\[\^?\]?(?:\\.|[^\]\\])*\]|\^|\$/m) do |token|
+      case token
+      when "^" then "\\A"
+      when "$" then "\\Z"
+      else token.start_with?("[]", "[^]") ? token.sub("]", "\\]") : token
+      end
+    end
+  end
+
+  def regexp_source_of_haxe(pattern, multi_line)
+    names = []
+    extended = comment = false
+    # The option groups that `(?i)` opened in the current group, and the state of
+    # each group around it.
+    opened = []
+    outer = []
+    source = pattern.gsub(REGEXP_TOKEN) do |token|
+      if comment
+        comment = !token.include?("\n")
+        next comment ? "" : "\n"
+      end
+      case token
+      when "^" then multi_line ? token : "\\A"
+      when "$" then multi_line ? token : "\\Z"
+      when "\n" then token
+      when "#"
+        comment = extended
+        token
+      when "|" then "#{")" * opened.length}|#{opened.join}"
+      when ")"
+        closing = ")" * (opened.length + 1)
+        opened, multi_line, extended = outer.pop unless outer.empty?
+        closing
+      when /\A\\/ then regexp_escape_source(token, names)
+      when /\A\[/ then regexp_class_source(token)
+      when /\A\(\?#/ then ""
+      when /\A\(\?P([=>])(\w+)/ then regexp_reference(token, $1 == ">", names.index($2)&.succ)
+      when /\A\(\?([imsx]*)-?([imsx]*)([:)])\z/
+        on, off, scope = $1, $2, $3
+        outer.push([opened, multi_line, extended]) if scope == ":"
+        opened = [] if scope == ":"
+        multi_line = (multi_line || on.include?("m")) && !off.include?("m")
+        extended = (extended || on.include?("x")) && !off.include?("x")
+        on, off = [on, off].map { |options| options.delete("m").tr("s", "m") }
+        group = "(?#{on}#{"-#{off}" unless off.empty?}:"
+        next group if scope == ":"
+        next "" if group == "(?:"
+
+        opened += [group]
+        group
+      else
+        outer.push([opened, multi_line, extended])
+        opened = []
+        name = token[/\A\(\?P?[<'](\w+)[>']\z/, 1]
+        next token unless name || token == "("
+
+        names.push(name)
+        "("
+      end
+    end
+    "#{source}#{"\n" if comment}#{")" * opened.length}"
+  end
+
+  # One escape of a pattern. `names` has an entry for each numbered group so far.
+  def regexp_escape_source(token, names)
+    case token
+    when /\A\\Q(.*?)(?:\\E)?\z/m then Regexp.escape($1)
+    when "\\E" then ""
+    when "\\N" then "[^\\n]"
+    when "\\x{" then "\\u{"
+    when /\A\\([pP])([^{])\z/ then "\\#{$1}{#{$2}}"
+    when /\A\\([gk])([{<']?)(-?\d+|\w+)/
+      kind, quote, target = $1, $2, $3
+      number = target.match?(/\A-?\d+\z/) ? target.to_i : names.index(target)&.succ
+      number += names.length + 1 if number&.negative?
+      # `\g<1>` runs the group again; `\g1` and `\g{1}` ask for its text.
+      regexp_reference(token, kind == "g" && !["", "{"].include?(quote), number)
+    else token
+    end
+  end
+
+  def regexp_reference(token, call, number)
+    number ? "\\#{call ? "g" : "k"}<#{number}>" : token
+  end
+
+  # One character class. Ruby reads `[` and `&&` in it as set operations, and
+  # Haxe as characters: `[[(]` is an error in Ruby. A class with `&&[` stays an
+  # intersection: only Ruby gives it a sense, so it was written for Ruby.
+  def regexp_class_source(token)
+    head = token.start_with?("[^") ? "[^" : "["
+    body = token[head.length..]
+    unless body.include?("&&[")
+      body = body.gsub(/\\x\{|\\[pP][^{]|\\.|\[:\^?\w+:\]|\[|&&/m) do |item|
+        case item
+        when "[" then "\\["
+        when "&&" then "&\\&"
+        when "\\x{" then "\\u{"
+        when /\A\\([pP])([^{])\z/ then "\\#{$1}{#{$2}}"
+        else item
+        end
+      end
+    end
+    # Ruby warns about a bare `]` at the start of a class.
+    "#{head}#{"\\" if body.length > 1 && body.start_with?("]")}#{body}"
   end
 
   # String positions and lengths count Unicode code points, the unit of Ruby
@@ -829,8 +987,24 @@ module HXRuby
     value.class.members.reject { |name| name == :__hx_tag || name == :__hx_index }.map { |name| value.public_send(name) }
   end
 
+  # Haxe `Type.enumEq`: the same constructor, and equal arguments. Haxe compares
+  # an argument as `==` does, so an array or a structure is equal only to itself,
+  # and it looks inside an argument that is an enum value. `Data#==` compares
+  # contents. It never says false for two values that Haxe finds equal, so it
+  # answers most calls, and only a true result needs the look at each argument.
   def enum_eq(left, right)
-    left == right
+    return true if left.equal?(right)
+    return false unless left == right
+    return true unless left.respond_to?(:__hx_tag)
+
+    left.class.members.all? do |name|
+      argument = left.public_send(name)
+      # `==` above has the answer for these, and most arguments are one of them.
+      next true if argument.is_a?(String) || argument.is_a?(Integer)
+
+      other = right.public_send(name)
+      argument.respond_to?(:__hx_tag) ? enum_eq(argument, other) : dynamic_equal?(argument, other)
+    end
   end
 
   def type_get_class(value)
@@ -851,7 +1025,8 @@ module HXRuby
     return nil unless type.is_a?(Class)
 
     parent = type.superclass
-    parent == Object || parent == BasicObject ? nil : parent
+    # `haxe.Exception` is a Ruby StandardError, and has no parent in Haxe.
+    parent == Object || parent == BasicObject || haxe_exception_name(type) == "haxe.Exception" ? nil : parent
   end
 
   def type_class_name(type)
@@ -952,7 +1127,23 @@ module HXRuby
   end
 
   def reflect_member?(object, name)
-    reflect_method?(object, name) || object.respond_to?(:"#{name}=") || object.instance_variable_defined?(:"@#{name}")
+    (reflect_method?(object, name) && !ruby_base_method?(object, object.method(name))) || object.respond_to?(:"#{name}=") || object.instance_variable_defined?(:"@#{name}")
+  end
+
+  # Ruby gives every object methods such as `hash`, `display`, `then`, and `send`,
+  # and every class `name` and `new`. They are no members of a Haxe value: an
+  # object of a compiled class, a compiled type, an enum value, a number, a Bool,
+  # or a function. Haxe reads null there, and code that asks `d.then != null`
+  # must not find a method. An object that Ruby made keeps them.
+  def ruby_base_method?(object, method)
+    base = object.is_a?(Module) ? Class : Object
+    return true if base <= method.owner && haxe_reflection_receiver?(object)
+
+    case object
+    when Numeric, TrueClass, FalseClass, Proc, Method then true
+    when Data then Data <= method.owner && object.respond_to?(:__hx_tag)
+    else false
+    end
   end
 
   # The Ruby spelling of a Haxe field name on an object that Ruby made: `userId`
@@ -991,7 +1182,7 @@ module HXRuby
     end
 
     method = object.method(name)
-    unassigned_variable?(method) ? nil : method
+    unassigned_variable?(method) || ruby_base_method?(object, method) ? nil : method
   rescue NameError
     nil
   end
@@ -1038,6 +1229,9 @@ module HXRuby
 
     value = reflect_field(object, field)
     return value unless value.is_a?(Method)
+    # `catch (e:Dynamic) log("failed: " + e.message)`: the text of an exception
+    # has no Ruby writer, but it is a value and not an action.
+    return value.call if field == "message" && object.is_a?(::Exception)
 
     ruby_member?(object, value) && ruby_attribute?(object, value) ? value.call : value
   end
@@ -1058,12 +1252,24 @@ module HXRuby
   # as Haxe does. A member of a String or an Array keeps its own argument count:
   # `d.join()` without a separator is an error, as on the interpreter.
   def called_field(object, field, count)
-    function = reflect_field(object, field)
+    function = reflect_field(object, field) || ruby_base_function(object, field)
     # Most calls are exact, so this check comes before the full one.
     return function if function.is_a?(Proc) && function.arity == count
     return function if accepts_count?(function, count) || object.is_a?(Array) || object.is_a?(String)
 
     adapted_function(function, count)
+  end
+
+  # `d.freeze()` on a Haxe value. The name is no Haxe member, so the interpreter
+  # raises, but 1.x calls the Ruby method and Ruby-first code can depend on it.
+  def ruby_base_function(object, field)
+    return nil if object.nil? || object.is_a?(Hash) || object.is_a?(Array) || object.is_a?(String)
+
+    name = reflect_member_name(object, field)
+    return nil unless reflect_method?(object, name)
+
+    method = object.method(name)
+    method if ruby_base_method?(object, method)
   end
 
   # The function to call with `count` arguments for the untyped value `function`.
@@ -1342,10 +1548,12 @@ module HXRuby
   def reflect_compare(left, right)
     return 0 if left.nil? && right.nil?
     return -1 if left.nil? || right.nil?
-    return 0 if left == right
+    # Two arrays, structures, or enum values with the same contents are not equal
+    # in Haxe, so the answer is not 0: a map would find the wrong key.
+    return 0 if left == right && (left.equal?(right) || !identity_compared?(left))
 
     compared = left <=> right if left.respond_to?(:<=>)
-    return compared unless compared.nil?
+    return compared unless compared.nil? || compared == 0
 
     left.object_id < right.object_id ? -1 : 1
   end
@@ -1552,7 +1760,17 @@ module HXRuby
     return "Bool" if haxe_type?(type, :Bool)
     return type.__hx_name if type.respond_to?(:__hx_name)
 
-    type.name&.gsub("::", ".")
+    haxe_exception_name(type) || type.name&.gsub("::", ".")
+  end
+
+  # The classes in hx_exception.rb are hand-written Ruby and have no `__hx_name`:
+  # `ruby_member?` tells a Ruby object from a compiled one by that method, and a
+  # structure type reads `message` of an exception as a Ruby member.
+  def haxe_exception_name(type)
+    return nil unless defined?(::HxException)
+    return "haxe.Exception" if type.equal?(::HxException)
+
+    "haxe.ValueException" if type.equal?(::HxValueException)
   end
 
   def resolve_haxe_constant(name)

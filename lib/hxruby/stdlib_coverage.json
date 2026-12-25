@@ -123,21 +123,25 @@
       },
       "coverageStatus": "implemented-public",
       "surfaces": [
+        "ruby.Exception",
         "ruby.StandardError"
       ],
       "facadePaths": [
+        "std/ruby/Exception.hx",
         "std/ruby/StandardError.hx"
       ],
       "evidence": [
         "npm run test:exception-flow",
+        "npm run test:ruby-interop",
         "npm run test:components"
       ],
       "runtimeProbe": {
         "constants": [
+          "Exception",
           "StandardError"
         ]
       },
-      "notes": "The nominal constant supports typed exception references; it does not claim the full Ruby exception hierarchy."
+      "notes": "The nominal constants support typed exception references and catches; they do not claim the full Ruby exception hierarchy."
     },
     {
       "id": "core.file-io",

@@ -50,8 +50,8 @@ class RubyArithmeticLowering {
 			case OpMod if (host.isPortable()):
 				host.markCoreRuntimeUse();
 				RubyNumericLowering.remainder(host.compile(lhs), host.compile(rhs));
-			case OpAdd if (RubyDynamicValueSemantics.isDynamic(lhs)
-				|| RubyDynamicValueSemantics.isDynamic(rhs)): helper(RubyRuntimeHelper.DynamicAdd);
+			case OpAdd if (RubyDynamicValueSemantics.isDynamicOperand(lhs)
+				|| RubyDynamicValueSemantics.isDynamicOperand(rhs)): helper(RubyRuntimeHelper.DynamicAdd);
 			// Haxe Int shifts use the low five count bits and a signed 32-bit left
 			// operand. Ruby accepts arbitrary counts and grows Integer precision, so
 			// direct `<<`/`>>` would silently diverge for counts such as 32 or 33.

@@ -36,9 +36,13 @@ class RubyDynamicValueSemantics {
 	/** Locals initialized from a Dynamic value without a Dynamic type of their own, by variable id. **/
 	static var dynamicBackedLocals:Map<Int, Bool> = [];
 
+	/** Locals whose initial value is Dynamic only for `isDynamicOperand`: behind a cast or in one branch. **/
+	static var dynamicOperandLocals:Map<Int, Bool> = [];
+
 	/** Clears request-local facts; variable ids are only unique in one compilation. **/
 	public static function reset():Void {
 		dynamicBackedLocals = [];
+		dynamicOperandLocals = [];
 	}
 
 	/**
@@ -52,6 +56,8 @@ class RubyDynamicValueSemantics {
 		switch (statement.expr) {
 			case TVar(variable, init) if (init != null && !isDynamicType(variable.t) && isDynamic(init)):
 				dynamicBackedLocals.set(variable.id, true);
+			case TVar(variable, init) if (init != null && !isDynamicType(variable.t) && isDynamicOperand(init)):
+				dynamicOperandLocals.set(variable.id, true);
 			case _:
 		}
 	}
@@ -60,6 +66,35 @@ class RubyDynamicValueSemantics {
 	public static function isDynamic(expr:TypedExpr):Bool {
 		// A `haxe.Int32` read keeps its typed lowering, which wraps the result.
 		return isDynamicType(expr.t) || (readsDynamicBackedLocal(expr) && TypeTools.toString(expr.t) != "haxe.Int32");
+	}
+
+	/**
+		Reports whether an operand of `+` can hold any value although its static
+		type names one. This is `isDynamic`, and two more shapes that keep the
+		value: an unchecked `TCast` of a Dynamic value, and a conditional with such
+		a branch. Haxe itself writes the first one: with `m:Map<String, Dynamic>`,
+		`m["a"] + 1` is `(cast m.get("a") : Int) + 1`. A type that Haxe never
+		resolved counts too: `m["a"]` has one inside an argument list.
+
+		A field read does not ask this question. There, an unchecked cast is the
+		promise of the author that the value has the type
+		(`RubyStructureFieldAccess`).
+	**/
+	public static function isDynamicOperand(expr:TypedExpr):Bool {
+		return isDynamic(expr) || isUnresolvedType(expr.t) || (keepsDynamicValue(expr) && TypeTools.toString(expr.t) != "haxe.Int32");
+	}
+
+	static function isUnresolvedType(type:Null<Type>):Bool {
+		return type != null && TypeTools.follow(type).match(TMono(_));
+	}
+
+	static function keepsDynamicValue(expr:TypedExpr):Bool {
+		return switch (expr.expr) {
+			case TLocal(variable): dynamicOperandLocals.exists(variable.id);
+			case TParenthesis(inner) | TMeta(_, inner) | TCast(inner, null): isDynamicOperand(inner);
+			case TIf(_, whenTrue, whenFalse) if (whenFalse != null): isDynamicOperand(whenTrue) || isDynamicOperand(whenFalse);
+			case _: false;
+		}
 	}
 
 	/**
