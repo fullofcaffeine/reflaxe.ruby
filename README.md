@@ -1,4 +1,9 @@
-<h1 align="center">RubyHx and RailsHx</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+    <img alt="RubyHx and RailsHx" src="docs/images/logo-light.svg" width="420">
+  </picture>
+</h1>
 
 <p align="center">
   <strong>Write typed Haxe. Ship ordinary Ruby.</strong><br>
@@ -21,6 +26,12 @@
   <a href="docs/getting-started.md">Getting started</a> ·
   <a href="docs/README.md">Docs</a>
 </p>
+
+<p align="center">
+  <img alt="An editor and a terminal. The permit list has the typo titel. The compiler reports that Todo has no attribute titel and asks: did you mean title? After the correction, it writes the Rails controller." src="docs/images/typo-to-ruby.gif" width="800">
+</p>
+
+<p align="center"><sub>A typo in a Rails permit list, found before Rails starts. The messages and the Ruby are from the compiler, shortened. The waiting time is cut.</sub></p>
 
 > **Status:** stable `1.x` for the documented and tested surface. Every green `main` build can publish a
 > release: see [GitHub Releases](https://github.com/fullofcaffeine/reflaxe.ruby/releases) and the
@@ -74,6 +85,25 @@ todo = user.todos.build(self.params().require("todo").permit([:title, :priority,
 
 The form in [`TodoFormView.hx`](examples/todoapp_rails/src/views/TodoFormView.hx) and the Haxe request
 test use the same `Todo.f.title`. Rename the column once, and all three places compile again or fail.
+
+## A Real Rails App, Written In Haxe
+
+[`examples/todoapp_rails`](examples/todoapp_rails) has sign-in with Devise, tasks, user management, jobs,
+mail, and a live chat. The models, controllers, routes, migrations, views, and browser code are Haxe.
+Rails runs the generated files. Start it with `rake todoapp:start`.
+
+<p align="center">
+  <img alt="The sample app: a form to add a task, and a list of four open tasks with their priority and notes." src="docs/images/todo-board.png" width="800">
+</p>
+
+The chat uses Turbo Streams. A note that one person posts appears in the other browser at once:
+
+<p align="center">
+  <img alt="Two browsers show the same chat room. The person in the first browser posts a note, and it appears in both." src="docs/images/live-chat.gif" width="800">
+</p>
+
+The view, the broadcast, and the browser test share one Haxe name for the stream and the list. A
+misspelled name does not compile.
 
 ## Rails Over Rails
 
