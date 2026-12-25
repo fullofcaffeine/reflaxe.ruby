@@ -247,6 +247,14 @@ unsupported DB types fail unless `--allow-dynamic` is explicit. A `json` or
 `jsonb` column gets a typedef without keys, for example `PostMeta`, where you
 declare the keys that your code reads.
 
+- **The primary key** has the type of the table: `id:String` for `id: :uuid`. A
+  table without one key column gives a model without `id`.
+- **PostgreSQL types:** `uuid`, `citext`, `ltree`, `macaddr` and `enum` are
+  `String`, and `timestamptz` is a `TimeWithZone`. A column with `array: true` is an
+  `Array`, for example `Array<String>`.
+- **A computed column** (`t.virtual`) has the type of its value and a comment,
+  because Rails cannot write it.
+
 ### Rails-owned models
 
 When `app/models/post.rb` exists and RailsHx did not generate it,

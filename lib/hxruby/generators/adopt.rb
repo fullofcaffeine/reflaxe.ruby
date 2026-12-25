@@ -329,7 +329,7 @@ module HXRuby
         puts "[rails:adopt:schema] #{relative_output_path(schema_path)}"
         inventory.fetch(:tables).each do |table|
           puts "  table: #{table.fetch(:name)} -> #{ModelNames.new(table.fetch(:model), root: @output_dir).haxe_path}"
-          puts "    columns: #{table.fetch(:columns).length}"
+          puts "    columns: #{table.fetch(:columns).count { |column| !column[:primary_key] }}"
           puts "    timestamps: #{table.fetch(:timestamps)}"
           table.fetch(:columns).each do |column|
             column.fetch(:review_notes).each { |note| puts "    review: #{note}" }
@@ -779,18 +779,14 @@ module HXRuby
         lines << "@:railsTimestamps" if table.fetch(:timestamps)
         lines += [
           "#{rails_model_file ? "extern " : ""}class #{names.model} extends rails.active_record.Base<#{names.model}> {",
-          "\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})",
-          "\tpublic var id:Int;",
         ]
-        table.fetch(:columns).each do |column|
-          next if column.fetch(:timestamp_column)
-          next if column.fetch(:name) == "id"
-
-          lines << ""
+        table.fetch(:columns).reject { |column| column.fetch(:timestamp_column) }.each_with_index do |column, index|
+          lines << "" if index.positive?
           column.fetch(:review_notes).each { |note| lines << "\t// TODO: #{note}" }
           lines << "\t@:railsColumn#{schema_column_metadata(column)}"
           json = column.fetch(:json)
-          lines << "\tpublic var #{column.fetch(:haxe_name)}:#{json ? json.field_type(json.haxe_type(names.model)) : column.fetch(:haxe_type)};"
+          json_type = json && (column.fetch(:array) ? "Array<#{json.haxe_type(names.model)}>" : json.haxe_type(names.model))
+          lines << "\tpublic var #{column.fetch(:haxe_name)}:#{json ? json.field_type(json_type) : column.fetch(:haxe_type)};"
         end
         table.fetch(:review_notes).each do |note|
           lines << ""
@@ -804,7 +800,7 @@ module HXRuby
 
       def schema_column_metadata(column)
         options = []
-        options << "nullable: false" unless column.fetch(:nullable)
+        options << (column[:primary_key] ? "primaryKey: true" : "nullable: false") unless column.fetch(:nullable)
         options << "dbType: #{Common.haxe_string(column.fetch(:rails_type))}" if column.fetch(:db_type)
         options << "precision: #{column.fetch(:precision)}" unless column.fetch(:precision).nil?
         options << "scale: #{column.fetch(:scale)}" unless column.fetch(:scale).nil?
@@ -1854,7 +1850,15 @@ module HXRuby
         SAFE_RAILS_IDENTIFIER = /\A[a-z][a-z0-9_]*\z/
         # The scalar types of the shared generator mapping. The schema does not
         # know the keys of a JSON column, so its model gets a typedef to complete.
-        COLUMN_TYPE_MAP = Field::TYPES.except("json", "jsonb", "references").freeze
+        # The types of one database follow, with the value that ActiveRecord
+        # returns. A type that is not here has a value without a Haxe type, such
+        # as the `IPAddr` of an `inet` column.
+        COLUMN_TYPE_MAP = Field::TYPES.except("json", "jsonb", "references", "enum").merge(
+          %w[uuid citext ltree macaddr enum].to_h { |type| [type, Field::Type.new(haxe: "String", db_type: true)] },
+          "timestamptz" => Field::Type.new(haxe: "rails.active_support.TimeWithZone", db_type: true)
+        ).freeze
+        # Types of a key only, and the column type that each one makes.
+        KEY_TYPES = { "primary_key" => "bigint", "bigserial" => "bigint", "serial" => "integer" }.freeze
         # Lines of a table block whose first text is SQL, not a column name:
         # `t.index "lower(email)"`, `t.check_constraint "price > 0"`.
         TABLE_RULES = %w[index check_constraint exclusion_constraint unique_constraint foreign_key].freeze
@@ -1890,10 +1894,12 @@ module HXRuby
         private
 
         def parse_tables
-          @source.scan(/^\s*create_table\s+["']([^"']+)["'][^\n]*do\s+\|t\|([\s\S]*?)^\s*end\b/m).map do |name, body|
+          @source.scan(/^\s*create_table\s+["']([^"']+)["']([^\n]*)do\s+\|t\|([\s\S]*?)^\s*end\b/m).map do |name, options, body|
             assert_safe_schema_identifier!(name, "schema table name")
             indexes = parse_indexes(body)
             columns = parse_columns(body, indexes)
+            primary_key = primary_key(options)
+            columns = [primary_key, *columns.reject { |column| column.fetch(:name) == primary_key.fetch(:name) }] if primary_key
             assert_unique_haxe_fields!(name, columns)
             timestamps = columns.any? { |column| column.fetch(:name) == "created_at" } &&
               columns.any? { |column| column.fetch(:name) == "updated_at" }
@@ -1904,9 +1910,26 @@ module HXRuby
               indexes: indexes,
               foreign_keys: [],
               timestamps: timestamps,
-              review_notes: [],
+              review_notes: primary_key ? [] : ["This model has no id field, because table #{name} has no primary key or one without a Haxe type."],
             }
           end
+        end
+
+        # The key that `create_table` makes, or nil for `id: false` and for a key
+        # of several columns. The schema names a type only when it is not `bigint`:
+        # `id: :uuid`, or `id: { type: :string, limit: 36 }`. A key without a Haxe
+        # type gives nil too: it must not stop the adoption of the other tables.
+        def primary_key(options)
+          return nil if options.match?(/\bid:\s*false\b/) || options.match?(/\bprimary_key:\s*\[/)
+
+          name = options[/\bprimary_key:\s*["']([^"']+)["']/, 1] || "id"
+          rails_type = options[/\bid:\s*(?:\{\s*type:\s*)?:(\w+)/, 1] || "bigint"
+          rails_type = KEY_TYPES.fetch(rails_type, rails_type)
+          return nil unless name.match?(SAFE_RAILS_IDENTIFIER) && (@allow_dynamic || COLUMN_TYPE_MAP.key?(rails_type))
+
+          scalar_column(name, rails_type, "null: false", []).merge(
+            primary_key: true, db_type: true, review_notes: []
+          )
         end
 
         def parse_columns(body, indexes)
@@ -1930,6 +1953,10 @@ module HXRuby
 
         def scalar_column(name, rails_type, options, indexes)
           nullable = !options.match?(/\bnull:\s*false\b/)
+          # `t.virtual "full_name", type: :string, as: "..."`: the database computes the value.
+          computed = rails_type == "virtual"
+          rails_type = options[/\btype:\s*:(\w+)/, 1] || rails_type if computed
+          array = options.match?(/\barray:\s*true\b/)
           # `--allow-dynamic` keeps its result of earlier releases.
           json = Field.new(name, rails_type, required: !nullable, modifiers: []) if %w[json jsonb].include?(rails_type) && !@allow_dynamic
           type = json ? { db_type: true } : haxe_type(rails_type)
@@ -1937,12 +1964,17 @@ module HXRuby
           single_column_indexes = indexes.select { |index| index.fetch(:columns) == [name] }
           precision = rails_type == "decimal" ? int_option(options, "precision") : nil
           scale = rails_type == "decimal" ? int_option(options, "scale") : nil
+          haxe_type = array ? "Array<#{type[:haxe]}>" : type[:haxe]
+          notes = review_notes_for_column(name, rails_type, type, options)
+          notes << "The database computes column #{name}. Do not assign it." if computed
+          notes << "Column #{name} is an array. A RailsHx migration cannot create it; keep its migration in Rails." if array
           {
             name: name,
             haxe_name: haxe_identifier(name),
             rails_type: rails_type,
-            haxe_type: nullable ? "Null<#{type[:haxe]}>" : type[:haxe],
+            haxe_type: nullable ? "Null<#{haxe_type}>" : haxe_type,
             json: json,
+            array: array,
             nullable: nullable,
             default_haxe: default_haxe,
             db_type: type.fetch(:db_type),
@@ -1951,7 +1983,7 @@ module HXRuby
             index: single_column_indexes.any?,
             unique: single_column_indexes.any? { |index| index.fetch(:unique) },
             timestamp_column: %w[created_at updated_at].include?(name),
-            review_notes: review_notes_for_column(name, rails_type, type, options),
+            review_notes: notes,
           }
         end
 
@@ -1966,6 +1998,7 @@ module HXRuby
             rails_type: "bigint",
             haxe_type: nullable ? "Null<Int>" : "Int",
             json: nil,
+            array: false,
             nullable: nullable,
             default_haxe: nil,
             db_type: true,

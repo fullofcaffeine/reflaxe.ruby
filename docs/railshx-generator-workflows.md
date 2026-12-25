@@ -823,6 +823,10 @@ class TodoHaxeTest extends ModelTestCase {
 }
 ```
 
+The class name includes the namespace: `models/admin/post` gives
+`AdminPostHaxeTest`, as the scaffold does. Ruby has one class for each name, so two
+tests with the class `PostHaxeTest` would stop Rails.
+
 Minitest is the default adapter and emits `test/generated/**/*_test.rb`.
 `--adapter=rspec` emits `@:railsTestAdapter("rails.rspec")` and compiles to
 `spec/generated/**/*_spec.rb`. `--adapter=auto` chooses RSpec when the app has
