@@ -243,7 +243,9 @@ snapshots; Rails still owns the database, historical migrations, and
 field-name collisions fail closed. Decimal precision/scale from `db/schema.rb`
 is preserved as checked `@:railsColumn` metadata. Ambiguous associations are
 emitted as review comments instead of guessed `belongsTo` metadata, and
-unsupported DB types fail unless `--allow-dynamic` is explicit.
+unsupported DB types fail unless `--allow-dynamic` is explicit. A `json` or
+`jsonb` column gets a typedef without keys, for example `PostMeta`, where you
+declare the keys that your code reads.
 
 ### Rails-owned models
 

@@ -2,6 +2,7 @@
 
 require "optparse"
 require_relative "common"
+require_relative "controller"
 require_relative "field"
 require_relative "migration"
 require_relative "model_names"
@@ -42,6 +43,7 @@ module HXRuby
           tests: true,
           test_adapter: "minitest",
           hotwire: false,
+          rails_views: false,
           timestamp: nil,
           force: false,
         }
@@ -56,6 +58,7 @@ module HXRuby
           parser.on("--test-adapter ADAPTER", "minitest, rspec, or auto") { |value| options[:test_adapter] = value }
           parser.on("--skip-tests") { options[:tests] = false }
           parser.on("--hotwire", "Generate a typed Rails/Turbo realtime resource contract") { options[:hotwire] = true }
+          parser.on("--rails-views", Controller::RAILS_VIEWS_HELP) { options[:rails_views] = true }
           parser.on("--timestamp VALUE", "Rails migration timestamp (default: the current time, after every existing migration)") { |value| options[:timestamp] = value }
           parser.on("--force") { options[:force] = true }
         end.parse!(argv)
@@ -90,7 +93,8 @@ module HXRuby
         validate_fields!
         write = ->(path, content) { write(path, content) }
         @routes = ScaffoldRoutes.new(@names, root: @output_dir, mode: @route_mode, write: write)
-        @resource = ScaffoldResource.new(@names, @fields, routes: @routes, root: @output_dir, model_dirs: [@model_dir, MODELS_DIR].uniq, model_source: render_model)
+        @resource = ScaffoldResource.new(@names, @fields, routes: @routes, root: @output_dir, model_dirs: [@model_dir, MODELS_DIR].uniq, model_source: render_model, rails_views: options.fetch(:rails_views))
+        @rails_views = options.fetch(:rails_views)
         @tests = ScaffoldTests.new(@resource, adapter: @test_adapter)
         @hotwire = ScaffoldHotwire.new(@resource, root: @output_dir, write: write) if options.fetch(:hotwire)
       end
@@ -107,6 +111,7 @@ module HXRuby
         sources = scaffold_sources
         sources[migration_source_path] = render_model_migration unless migration
         assert_writable!(sources.keys + [migration_source_path])
+        Common.assert_views_free!(@output_dir, [*@resource.templates, (@resource.row_template if @hotwire)].compact) if @with_pages && @rails_views
 
         sources.each { |path, content| write(path, content) }
         migration&.run

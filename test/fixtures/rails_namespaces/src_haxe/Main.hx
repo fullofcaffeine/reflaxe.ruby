@@ -2,14 +2,19 @@ import controllers.ApplicationController;
 import controllers.admin.ReportsController;
 import controllers.billing.InvoicesController;
 import jobs.billing.SettleInvoiceJob;
+import mailers.billing.ReceiptMailer;
 import migrations.CreateInvoices;
 import models.billing.Invoice;
+import previews.billing.ReceiptMailerPreview;
+import previews.samples.SamplePreview;
 import routes.AppRoutes;
 import test_haxe.BillingInvoicesHaxeRequestTest;
 import views.InvoiceIndexView;
 import views.InvoiceNewView;
+import views.billing.receipt_mailer.PaidHtmlView;
+import views.billing.receipt_mailer.PaidTextView;
 
-// Fixture: a Rails app whose controllers, model and job are namespaced.
+// Fixture: a Rails app whose controllers, model, job and mailer are namespaced.
 //
 // Demonstrates: the packages below `controllers`, `models` and `jobs` become
 // the Rails namespace. `controllers.admin.ReportsController` is
@@ -17,6 +22,9 @@ import views.InvoiceNewView;
 // `models.billing.Invoice` is `Billing::Invoice` in
 // `app/models/billing/invoice.rb`; `jobs.billing.SettleInvoiceJob` is
 // `Billing::SettleInvoiceJob` in `app/jobs/billing/settle_invoice_job.rb`.
+// `mailers.billing.ReceiptMailer` is `Billing::ReceiptMailer`: Rails finds its
+// views in `app/views/billing/receipt_mailer/`, and `ReceiptMailerPreview` has
+// the same namespace. `previews.samples.SamplePreview` has no mailer of its own.
 // The app has no `admin.rb` or `billing.rb`: Zeitwerk defines `Admin` and
 // `Billing` from the directories, which the compact `class Billing::Invoice`
 // form needs.
@@ -43,6 +51,9 @@ class Main {
 		var indexView:Class<InvoiceIndexView> = InvoiceIndexView;
 		var newView:Class<InvoiceNewView> = InvoiceNewView;
 		var requestTest:Class<BillingInvoicesHaxeRequestTest> = BillingInvoicesHaxeRequestTest;
+		var mailer:Class<ReceiptMailer> = ReceiptMailer;
+		var previews:Array<Class<rails.action_mailer.Preview>> = [ReceiptMailerPreview, SamplePreview];
+		var mailViews:Array<Class<Any>> = [PaidHtmlView, PaidTextView];
 		Sys.println(applicationController == null);
 		Sys.println(reports == null);
 		Sys.println(invoices == null);
@@ -53,5 +64,8 @@ class Main {
 		Sys.println(indexView != null);
 		Sys.println(newView != null);
 		Sys.println(requestTest != null);
+		Sys.println(mailer != null);
+		Sys.println(previews.length);
+		Sys.println(mailViews.length);
 	}
 }

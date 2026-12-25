@@ -117,8 +117,9 @@ module HXRuby
 
       attr_reader :names, :routes, :fields
 
-      def initialize(names, fields, routes:, root:, model_dirs:, model_source:)
+      def initialize(names, fields, routes:, root:, model_dirs:, model_source:, rails_views: false)
         @names = names
+        @rails_views = rails_views
         @routes = routes
         shown = fields.reject { |field| field.json? || field.polymorphic? }
         @left_out = fields - shown
@@ -185,9 +186,20 @@ module HXRuby
         VIEW_NAMES.include?(model) ? "_#{names.resource}_record" : "_#{names.resource}"
       end
 
-      # `controllers/admin/categories/_form`
+      # `controllers/admin/categories/_form`, or with `--rails-views` the path
+      # that Rails looks up: `admin/categories/_form`.
       def template(name)
-        [names.directory("controllers"), names.collection, name].join("/")
+        [*(@rails_views ? names.namespace : names.directory("controllers")), names.collection, name].join("/")
+      end
+
+      def templates
+        ["index", "show", "new", "edit", "_form", record_template].map { |name| template(name) }
+      end
+
+      # The row of `--hotwire` is at the path that Rails looks up. With
+      # `--rails-views` the record has that path, so the row gets its own name.
+      def row_template
+        [*names.namespace, names.collection, "_#{names.resource}#{"_row" if @rails_views}"].join("/")
       end
 
       # `Routes.categoryPath(category.id)`
@@ -198,6 +210,20 @@ module HXRuby
       # `Status`, or the full name when an imported model has that name.
       def status(refs = [])
         [model_ref, *references.map(&:ref), *refs].any? { |ref| ref.end_with?(".Status") } ? STATUS : "Status"
+      end
+
+      # A text area would save the JSON text as one string and not as an object,
+      # and nothing would check it against the typedef. So the form has no input,
+      # and its source says why.
+      def json_input_comments
+        @left_out.select(&:json?).flat_map do |field|
+          name = "#{names.resource_key}[#{field.column}][note]"
+          [
+            "// No input for `#{field.name}`, because #{field.haxe_type(model)} has no keys yet. After you",
+            "// declare them, add an input for each one, such as",
+            "// `<input name=#{Common.haxe_string(name)} />`.",
+          ]
+        end
       end
 
       # The fields that the pages cannot show, with the reason.

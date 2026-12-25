@@ -30,6 +30,31 @@ module HXRuby
       TRANSFER_MIGRATION_SOURCE_PREFIX = "@:railsMigration migrations."
       TRANSFER_HAXE_PATTERN = %r{\A#{Regexp.escape(TRANSFER_HAXE_DIRECTORY)}/([A-Z][A-Za-z0-9]*)[.]hx\z}
 
+      # Runs a generator for the Rails command line. `report` gets the status and
+      # the path of each file, for the `create` lines that Rails prints. With
+      # `pretend`, the checks and the report are the same and no file changes.
+      def with_report(report, pretend: false)
+        previous = [@report, @pretend]
+        @report = report
+        @pretend = pretend
+        yield
+      ensure
+        @report, @pretend = previous
+      end
+
+      def pretend?
+        @pretend == true
+      end
+
+      def report_write(path, root, body)
+        status = if !File.exist?(path)
+                   :create
+                 else
+                   File.binread(path) == body.b ? :identical : :force
+                 end
+        @report&.call(status, root ? relative_path(root, path) : path)
+      end
+
       def write_file(path, content, force: false, executable: false, root: nil, kind: "file", source: nil, header: false)
         absolute_path = File.expand_path(path)
         absolute_root = root ? File.expand_path(root) : nil
@@ -38,8 +63,12 @@ module HXRuby
           assert_no_pending_migration_transfer!(absolute_root)
           manifest = read_manifest(absolute_root)
           assert_recordable_output!(absolute_path, absolute_root)
-          prepare_output_path!(absolute_path, absolute_root)
-        else
+          if pretend?
+            assert_canonical_inside_root!(absolute_path, absolute_root, reject_leaf_symlink: true)
+          else
+            prepare_output_path!(absolute_path, absolute_root)
+          end
+        elsif !pretend?
           FileUtils.mkdir_p(File.dirname(absolute_path))
         end
 
@@ -54,8 +83,25 @@ module HXRuby
           end
         end
 
+        report_write(absolute_path, absolute_root, body)
+        return if pretend?
+
         write_without_following_symlinks(absolute_path, body, executable: executable)
         record_manifest_entry(absolute_root, absolute_path, body, kind: kind, source: source) if absolute_root
+      end
+
+      # With `--rails-views` a template has the path that Rails looks up, and an
+      # app can have its own file there. The compiler does not replace it, so the
+      # generator stops before it writes a source for it.
+      def assert_views_free!(root, templates)
+        taken = templates.flat_map do |template|
+          file = template.end_with?(".erb") ? template : "#{template}.html.*"
+          Dir.glob(File.join(root, "app", "views", file)).reject { |path| owned_file?(path, root) }
+        end
+        return if taken.empty?
+
+        raise Error, "The app has its own view #{taken.map { |path| relative_path(root, path) }.join(", ")}. RailsHx does not replace it. " \
+          "Move it aside, or run the generator without --rails-views. No file was written."
       end
 
       def with_generated_header(content)

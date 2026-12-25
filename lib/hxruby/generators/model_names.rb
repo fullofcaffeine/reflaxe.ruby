@@ -25,6 +25,13 @@ module HXRuby
           [namespace.map { |part| Common.file_name(part) }, Common.camelize(name.to_s.tr("- ", "_"))]
         end
 
+        # A namespace is a Haxe package and a directory, so `..` and other text
+        # stop here. `name` is only for the message.
+        def check_namespace!(namespace, name)
+          wrong = namespace.find { |part| !part.match?(/\A[a-z][a-z0-9_]*\z/) || Common.haxe_keywords.include?(part) }
+          raise Error, "The namespace #{wrong.inspect} of #{name} cannot be a Haxe package. Use another name." if wrong
+        end
+
         # The table in the source of a Haxe model, or nil.
         def table_of(path)
           File.file?(path) ? File.read(path)[TABLE_METADATA, 1] : nil
@@ -75,6 +82,11 @@ module HXRuby
         Common.file_name(model)
       end
 
+      # `admin_order_item`, the key that Rails gives the form of the model.
+      def resource_key
+        [*namespace, resource].join("_")
+      end
+
       # `order_items`, the name of many records and of the route.
       def collection
         Common.file_name(plural)
@@ -105,6 +117,11 @@ module HXRuby
         [root_package, *namespace].join(".")
       end
 
+      # `models.admin.Category`, the type path of the model.
+      def haxe_path
+        "#{package("models")}.#{model}"
+      end
+
       # `src_haxe/models/admin` for the directory `src_haxe/models`.
       def directory(root_directory)
         File.join(root_directory, *namespace)
@@ -115,8 +132,7 @@ module HXRuby
       def validate!
         raise Error, "Model name must be a safe Haxe class name" unless model.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
 
-        wrong = namespace.find { |part| !part.match?(/\A[a-z][a-z0-9_]*\z/) || Common.haxe_keywords.include?(part) }
-        raise Error, "The namespace #{wrong.inspect} of #{model} cannot be a Haxe package. Use another name." if wrong
+        self.class.check_namespace!(namespace, model)
       end
     end
   end

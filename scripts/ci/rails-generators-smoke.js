@@ -51,7 +51,15 @@ module Rails
         end
       end
 
-      attr_accessor :destination_root, :options
+      attr_accessor :destination_root, :options, :behavior, :said
+
+      def say_status(status, path, _color)
+        (self.said ||= []) << [status, path]
+      end
+
+      def say(text)
+        (self.said ||= []) << text
+      end
 
       def initialize(args = [], options = {}, _config = nil)
         @options = options
@@ -164,6 +172,36 @@ begin
   assert(File.exist?(File.join(temp, "mailer", "src_haxe", "views", "user_mailer", "WelcomeEmailHtmlView.hx")), "mailer generator did not write HHX html view")
   assert(File.exist?(File.join(temp, "mailer", "src_haxe", "previews", "UserMailerPreview.hx")), "mailer generator did not write preview")
   assert(File.exist?(File.join(temp, "mailer", "test_haxe", "mailers", "UserMailerHaxeTest.hx")), "mailer generator did not write Haxe-authored Rails test")
+
+  # Rails lists --pretend for each generator, and the option wrote the files.
+  Dir.mktmpdir do |dir|
+    pretend = Hxruby::ScaffoldGenerator.new(["Todo", "title:String"], {"controller" => true, "pretend" => true})
+    pretend.destination_root = dir
+    pretend.generate_scaffold
+    assert(Dir.empty?(dir), "scaffold generator wrote files with --pretend")
+    assert(pretend.said.include?([:create, "src_haxe/models/Todo.hx"]), "scaffold generator did not list its files as Rails does")
+    assert(pretend.said.last == "No file changed, because of --pretend.", "scaffold generator did not say that --pretend changed nothing")
+
+    # bin/rails destroy runs the same method, and it wrote the files again.
+    {Hxruby::ScaffoldGenerator => :generate_scaffold, Hxruby::ControllerGenerator => :generate_controller, Hxruby::MailerGenerator => :generate_mailer, Hxruby::ModelGenerator => :generate_model}.each do |klass, method|
+      destroy = klass.new(["Todo", "title"], {})
+      destroy.destination_root = dir
+      destroy.behavior = :revoke
+      begin
+        destroy.public_send(method)
+        abort("[rails-generators] ERROR: #{klass} accepted bin/rails destroy")
+      rescue StandardError => error
+        assert(error.message.include?("cannot remove the files"), "#{klass} did not explain destroy: #{error.message}")
+      end
+      assert(Dir.empty?(dir), "#{klass} wrote files for bin/rails destroy")
+    end
+  end
+
+  rails_views = Hxruby::ControllerGenerator.new(["Admin::Posts", "index"], {"templates" => true, "rails_views" => true, "output" => "rails_views"})
+  rails_views.destination_root = temp
+  rails_views.define_singleton_method(:class_name) { name }
+  rails_views.generate_controller
+  assert(File.read(File.join(temp, "rails_views", "src_haxe", "views", "admin", "posts", "IndexView.hx")).include?('@:railsTemplate("admin/posts/index")'), "controller generator did not forward --rails-views")
 
   template = Hxruby::TemplateGenerator.new(["controllers/todos/_card"], {"output" => "template", "locals" => "title:String"})
   template.destination_root = temp

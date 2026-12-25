@@ -8,7 +8,10 @@ module HXRuby
   module Generators
     class Controller
       PACKAGE_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)*\z/
+      RESOURCE_ACTIONS = %w[index show new create edit update destroy].freeze
+      HAXE_ROUTES_PATH = "src_haxe/routes/AppRoutes.hx"
       ACTION_PATTERN = /\A[A-Za-z_][A-Za-z0-9_]*\z/
+      RAILS_VIEWS_HELP = "Write the views where Rails looks for them: app/views/posts, not app/views/controllers/posts"
 
       def self.run(argv)
         new(parse(argv)).run
@@ -27,6 +30,7 @@ module HXRuby
           model: nil,
           fields: "",
           routes: "snippet",
+          rails_views: false,
           force: false,
         }
         parser = OptionParser.new do |opts|
@@ -40,6 +44,7 @@ module HXRuby
           opts.on("--model NAME") { |value| options[:model] = value }
           opts.on("--fields FIELDS") { |value| options[:fields] = value }
           opts.on("--routes MODE", "Route mode: haxe, snippet, rails, or none") { |value| options[:routes] = value }
+          opts.on("--rails-views", RAILS_VIEWS_HELP) { options[:rails_views] = true }
           opts.on("--force") { options[:force] = true }
         end
         remaining = parser.parse!(argv)
@@ -51,8 +56,10 @@ module HXRuby
       end
 
       def initialize(options)
-        namespace, name = split_namespace(options.fetch(:name))
+        @namespace, name = split_namespace(options.fetch(:name))
         @controller_name = class_name(name)
+        ModelNames.check_namespace!(@namespace, @controller_name)
+        namespace = @namespace
         @actions = normalize_actions(options.fetch(:actions))
         @output_dir = File.expand_path(options.fetch(:output))
         @haxe_dir = File.join(Common.safe_relative_path(options.fetch(:haxe_dir), label: "--haxe-dir"), *namespace)
@@ -64,6 +71,7 @@ module HXRuby
         @model_name = @names&.model
         @fields = Common.split_csv(options.fetch(:fields))
         @route_mode = validate_route_mode(options.fetch(:routes))
+        @rails_views = options.fetch(:rails_views)
         @force = options.fetch(:force)
         @resource_name = @names&.resource
         @collection_name = @names&.collection
@@ -71,9 +79,15 @@ module HXRuby
       end
 
       def run
+        Common.assert_views_free!(@output_dir, view_actions.map { |action| template_path(action) }) if @with_templates && @rails_views
         write(File.join(@haxe_dir, "#{@controller_name}.hx"), render_controller, kind: "haxe_controller_source")
-        return unless @with_templates
+        write_views if @with_templates
+        explain_routes unless @route_mode == "none"
+      end
 
+      private
+
+      def write_views
         view_actions.each do |action|
           write(
             File.join(@views_dir, controller_view_dir, "#{view_class(action)}.hx"),
@@ -83,7 +97,36 @@ module HXRuby
         end
       end
 
-      private
+      # The generator does not change a route file. Without these lines nothing
+      # says that the new pages have no address yet.
+      def explain_routes
+        haxe = File.file?(File.join(@output_dir, HAXE_ROUTES_PATH))
+        # A route of `resources` such as `posts/:id` would also match `posts/archive`.
+        resources = @model_name ? @actions & RESOURCE_ACTIONS : []
+        lines = (@actions - resources).map { |action| haxe ? haxe_route(action) : "get #{Common.haxe_string("#{controller_view_dir}/#{action}")}" }
+        lines << resources_line(haxe, resources) unless resources.empty?
+        @namespace.reverse_each do |part|
+          opening, closing = haxe ? ["namespace(#{Common.haxe_string(part)}, {", "});"] : ["namespace :#{part} do", "end"]
+          lines = [opening, *lines.map { |line| "  #{line}" }, closing]
+        end
+        puts "[hxruby:controller] Add the routes to #{haxe ? HAXE_ROUTES_PATH : "config/routes.rb"}, then run `bundle exec rake #{haxe ? "hxruby:compile hxruby:gen:routes" : "hxruby:gen:routes"}`:"
+        lines.each { |line| puts "  #{line}" }
+      end
+
+      def haxe_route(action)
+        "get(#{Common.haxe_string("#{controller_view_dir}/#{action}")}, to(#{@package_name}.#{@controller_name}, #{method_name(action)}));"
+      end
+
+      def resources_line(haxe, actions)
+        return "resources :#{controller_view_dir}, only: [#{actions.map { |action| ":#{action}" }.join(", ")}]" unless haxe
+
+        "resources(#{model_ref}, #{@package_name}.#{@controller_name}, {only: [#{actions.map { |action| method_name(action) }.join(", ")}]});"
+      end
+
+      # `new` is a Haxe keyword, so the function has another name in Haxe.
+      def method_name(action)
+        action == "new" ? "newAction" : action
+      end
 
       def validate_static_options!
         raise Error, "Controller name must be a safe Haxe class name" unless @controller_name.match?(/\A[A-Z][A-Za-z0-9_]*Controller\z/)
@@ -95,7 +138,7 @@ module HXRuby
       end
 
       def normalize_actions(actions)
-        normalized = actions.map { |action| Common.haxe_identifier(action, fallback: "index") }
+        normalized = actions.map { |action| action == "new" ? action : Common.haxe_identifier(action, fallback: "index") }
         normalized = ["index"] if normalized.empty?
         normalized.each do |action|
           raise Error, "Controller actions must be safe Haxe method names" unless action.match?(ACTION_PATTERN)
@@ -188,11 +231,12 @@ module HXRuby
                end
 
         [
-          "\tpublic function #{action}() {",
+          ("\t@:native(\"new\")" if action == "new"),
+          "\tpublic function #{method_name(action)}() {",
           *body,
           "\t}",
           "",
-        ]
+        ].compact
       end
 
       def redirect_line
@@ -269,6 +313,8 @@ module HXRuby
       end
 
       def template_path(action)
+        return [*@namespace, controller_view_dir, action].join("/") if @rails_views
+
         "#{@package_name.tr('.', '/')}/#{controller_view_dir}/#{action}"
       end
     end

@@ -65,6 +65,14 @@ All generators follow manifest/header-backed ownership. They refuse to overwrite
 Rails-owned files unless the file is already RailsHx-owned or the command uses
 an explicit documented force/repair path.
 
+- Each command lists its files, as Rails does: `create`, `identical` for a file
+  that is already the same, and `force` for a RailsHx file that it replaces.
+- `--pretend` makes the same checks and prints the same list, and changes no file.
+  `hxruby:model` and `hxruby:migration` print the source.
+- `bin/rails destroy hxruby:scaffold` stops with an error and changes nothing. To
+  remove a scaffold, delete its Haxe sources and its route. The next compile
+  removes the Ruby files.
+
 ## Install
 
 ```bash
@@ -273,6 +281,22 @@ the same table, routes, and files as `rails generate scaffold Category`:
 RailsHx 1.x used to add an `s` to each name. An app with a table `categorys`
 keeps it: when the model exists, the generators read its table name and use it.
 They do not rename a table or a file.
+
+### Names With A Namespace
+
+`admin/posts` and `Admin::Posts` are the same name, as in Rails:
+
+| Command | Haxe | Rails |
+| --- | --- | --- |
+| `hxruby:scaffold admin/post title` | `models.admin.Post`, `controllers.admin.PostsController`, `views.admin.posts` | `Admin::Post`, the table `admin_posts`, `Admin::PostsController`, `namespace :admin` in the routes |
+| `hxruby:controller admin/posts index` | `controllers.admin.PostsController` | `Admin::PostsController` |
+| `hxruby:mailer admin/notice` | `mailers.admin.NoticeMailer`, `previews.admin.NoticeMailerPreview` | `Admin::NoticeMailer`, its views in `app/views/admin/notice_mailer/`, and the preview `/rails/mailers/admin/notice_mailer` |
+| `hxruby:adopt --schema --models Admin::Post` | `models.admin.Post` | Your `app/models/admin/post.rb` stays |
+
+- Each part becomes a Haxe package, so it cannot be a Haxe keyword such as
+  `class`, and it cannot have `..` or a sign such as a quote.
+- The Rake tasks read only `Admin::Posts` as a namespace. For them `admin/posts`
+  is the name `AdminPosts`, as in earlier releases.
 
 ### Field Types
 
@@ -673,21 +697,44 @@ Creates a typed controller:
 ```haxe
 package controllers;
 
+import rails.macros.ControllerDsl.*;
+import views.todos.IndexView;
+import views.todos.ShowView;
+
+// Add filters with `static final lifecycle = { beforeAction(requireLogin); };`.
 @:railsController
-class TodosController extends ApplicationController {
-	public function index():Void {
-		render(Template.of(views.todos.IndexView));
+class TodosController extends rails.action_controller.Base {
+	public function index() {
+		renderView(IndexView, {title: "TodosController#index"});
+	}
+
+	public function show() {
+		renderView(ShowView, {title: "TodosController#show"});
 	}
 }
 ```
+
+The generator does not change your routes. It prints the lines to add, for the
+route file that your app has:
+
+```text
+[hxruby:controller] Add the routes to config/routes.rb, then run `bundle exec rake hxruby:gen:routes`:
+  get "todos/index"
+  get "todos/show"
+```
+
+`--routes none` prints nothing.
 
 With `--templates`, it also creates typed HHX view classes:
 
 ```haxe
 @:railsTemplate("controllers/todos/index")
 class IndexView {
-	public static function render():HtmlNode {
-		return <main><h1>Todos</h1></main>;
+	public static function render(title:String):HtmlNode {
+		return <main class="railshx-generated-view">
+			<h1>${title}</h1>
+			<p>This view is authored in typed Rails HHX and emitted as Rails ERB.</p>
+		</main>;
 	}
 }
 ```
@@ -698,6 +745,37 @@ paths.
 
 Failure example: missing template refs or wrong typed locals fail at Haxe compile
 time instead of becoming late ActionView errors.
+
+### Views Where Rails Looks For Them
+
+The generated views of a controller go to `app/views/controllers/todos/`, and
+those of a mailer to `app/views/mailers/user_mailer/`. This is the same in all 1.x
+releases. The generated code names each template, so the location has no effect on
+what runs. With `--rails-views`, new views go where Rails itself looks:
+
+```bash
+bin/rails generate hxruby:controller Todos index --templates --rails-views
+bin/rails generate hxruby:scaffold Trip title --rails-views
+bin/rails generate hxruby:mailer User welcome --rails-views
+```
+
+| Generator | Without the option | With `--rails-views` |
+| --- | --- | --- |
+| Controller, scaffold | `app/views/controllers/todos/index.html.erb` | `app/views/todos/index.html.erb` |
+| Mailer | `app/views/mailers/user_mailer/welcome.html.erb` | `app/views/user_mailer/welcome.html.erb` |
+| Mailer in a namespace | `app/views/admin/notice_mailer/welcome.html.erb` | The same |
+
+To use it for each new file of an app, add this line to `config/application.rb`:
+
+```ruby
+config.generators { |g| g.hxruby rails_views: true }
+```
+
+- `--no-rails-views` turns it off for one command. A Rake task has
+  `RAILS_VIEWS=1`.
+- The generator stops when the app has its own view at that path.
+- To move a view of an earlier run, change the path in its `@:railsTemplate`. The
+  next compile writes the new file and removes the old one.
 
 For focused template work without generating a controller, use:
 
@@ -840,6 +918,11 @@ The generated test covers that case:
   text column.
 - The pages leave out a `json` column and a polymorphic reference, and the
   scaffold prints how to add them. The permit list does not have them either.
+- A text area for a `json` column would save its text as one string, and nothing
+  would check the keys. Declare the keys in the typedef of the column, add an input
+  for each one, such as `<input name="trip[settings][color]" />`, and add the
+  column to the permit list. See
+  [JSON columns](railshx-controller-guide.md#json-columns).
 
 ### Options
 
@@ -847,6 +930,8 @@ The generated test covers that case:
   scaffold also does that, and prints the reason, when it has no fields, when the
   app is API-only, or when the form has no input for a required field. With
   `--controller` these cases are errors.
+- `--rails-views` writes the pages to `app/views/trips/`. See
+  [Views where Rails looks for them](#views-where-rails-looks-for-them).
 - `--hotwire` also sends each new record to the open list pages.
 - `--skip-tests` writes no tests. `--test-adapter=rspec` or `TEST_ADAPTER=rspec`
   writes RSpec tests under `spec/generated/**`, not Minitest tests under
@@ -879,8 +964,8 @@ RSpec scaffold with `bundle exec rspec` in an app with `rspec-rails` and the
 files of `rails generate rspec:install`. That is the command that
 `rake hxruby:test HXRUBY_TEST_ADAPTER=rspec` runs after its compile; the lane
 does not run the rake task itself. It also checks the code on this page.
-`npm run test:scaffold-browser` uses the pages of a plain and of a `--hotwire` scaffold
-in Chromium: it creates, corrects, edits, and deletes a record.
+`npm run test:scaffold-browser` uses the pages of a plain, a `--hotwire`, and a
+namespaced scaffold in Chromium: it creates, corrects, edits, and deletes a record.
 
 ### Files Of The Whole App
 
@@ -927,8 +1012,11 @@ and `tools` is for programs that you run with Haxe. The macro compiles each
 file whose name starts with a capital letter, in the order of the names.
 
 - The compile stops when the directory does not exist or is not a class path.
-- Every file in the directory must compile. Put an unfinished file in an
+- Every file in the directory must compile, also a class that nothing uses. Put an unfinished file in an
   excluded package, or delete it.
+- The cost is small. In an app with 160 classes, a cold build takes 3.6 seconds,
+  and 3.3 seconds with a list of the same classes. A build on the compile server
+  takes 1.3 and 1.2 seconds.
 - The line does not replace `-dce full`. It keeps the classes that it names,
   and Haxe still removes unused code from libraries.
 - `bin/rails generate hxruby:install --main Boot` also writes an empty main
@@ -952,6 +1040,10 @@ the owner of the Ruby model file:
 | --- | --- | --- |
 | Exists and is not RailsHx output | `@:railsModel("table") extern class Model` (Rails-owned model contract) | No model file. The Ruby file is not changed and not listed in `.railshx/manifest.json`. |
 | Missing, or RailsHx output (generated header or manifest entry) | `@:railsModel("table") class Model` | `app/models/<model>.rb` |
+
+A model in a namespace, such as `Admin::Post` for the table `admin_posts`, goes to
+`models.admin.Post`. A `json` or `jsonb` column gets a typedef without keys, for
+example `PostMeta`. Declare the keys that your code reads.
 
 See [Rails-owned models](railshx-gradual-adoption.md#rails-owned-models) for
 what the `extern` contract accepts and rejects.

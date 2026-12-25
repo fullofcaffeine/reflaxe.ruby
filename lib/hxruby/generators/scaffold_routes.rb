@@ -219,6 +219,10 @@ module HXRuby
       def change(relative_path, content, notice)
         path = absolute(relative_path)
         Common.assert_canonical_inside_root!(path, @root, reject_leaf_symlink: true)
+        if Common.pretend?
+          @notices << notice
+          return false
+        end
         entry = Common.manifest_entry(Common.read_manifest(@root), @root, path)
         clean = entry && Common.manifest_checksum_matches?(entry, path)
         Common.write_without_following_symlinks(path, content)

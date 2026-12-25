@@ -183,7 +183,7 @@ module HXRuby
             "\t<submit>Save #{resource.title}</submit>",
             "</form_with>",
           ],
-          imports: ["routes.Routes", *reference_refs]
+          imports: ["routes.Routes", *reference_refs], comments: resource.json_input_comments
         )
       end
 
@@ -234,7 +234,7 @@ module HXRuby
       end
 
       # One root element needs no fragment around it.
-      def view(class_name, template, params, markup, imports: [], metadata: nil)
+      def view(class_name, template, params, markup, imports: [], metadata: nil, comments: [])
         single = markup.first.match?(/\A<(div|form_with)\b/) && markup.last.match?(/\A<\/(div|form_with)>\z/)
         body = single ? markup : ["<>", *markup.map { |line| "\t#{line}" }, "</>"]
         [
@@ -242,6 +242,7 @@ module HXRuby
           "",
           *import_lines([resource.model_ref, "rails.action_view.HtmlNode", *imports]),
           "",
+          *comments,
           "@:railsTemplate(#{Common.haxe_string(resource.template(template))})",
           metadata,
           "class #{class_name} {",

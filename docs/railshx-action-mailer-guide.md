@@ -559,6 +559,11 @@ Haxe-authored preview, and a Haxe-authored Rails test. Rails still owns the
 runtime: after compile, Rails discovers normal `ActionMailer::Base`,
 `ActionMailer::Preview`, ERB templates, and Minitest artifacts.
 
+`hxruby:mailer admin/notice` writes `mailers.admin.NoticeMailer`. Its views are in
+`app/views/admin/notice_mailer/`, where Rails also finds them for a `mail` that
+names no template. For the location of the other views, see
+[Views where Rails looks for them](railshx-generator-workflows.md#views-where-rails-looks-for-them).
+
 ## Test A Mail
 
 Rails builds a mail lazily. `UserMailer.withParams({...}).welcome()` returns an
@@ -589,7 +594,7 @@ Preview classes can also be Haxe-authored and compiler-erased into normal
 Rails preview artifacts:
 
 ```haxe
-@:railsMailerPreview(UserMailer)
+@:railsMailerPreview
 class UserMailerPreview extends rails.action_mailer.Preview {
 	public function welcome():rails.action_mailer.MessageDelivery {
 		var user = User.previewFixture();
@@ -601,6 +606,11 @@ class UserMailerPreview extends rails.action_mailer.Preview {
 	}
 }
 ```
+
+Rails finds the mailer of a preview by its name. When
+`mailers.admin.NoticeMailer` exists, `previews.admin.NoticeMailerPreview` is
+`Admin::NoticeMailerPreview`, with the page `/rails/mailers/admin/notice_mailer`.
+Without such a mailer, the packages below `previews` have no effect on the name.
 
 The compiler should emit `ActionMailer::Preview` subclasses under
 `test/mailers/previews`, and the runtime lane loads the generated preview and

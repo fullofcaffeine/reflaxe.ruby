@@ -22,12 +22,30 @@ module Hxruby
 
     # Runs a generator. Thor prints a Thor::Error as a message with no backtrace
     # and exits with a failure status.
-    def hxruby_generate
-      yield
+    #
+    # Rails gives each generator the option `--pretend` and the command
+    # `bin/rails destroy`. The generators write their files without the actions
+    # of Thor, so both have their rule here.
+    def hxruby_generate(&block)
+      hxruby_refuse_destroy!
+      report = ->(status, path) { say_status(status, path, HXRUBY_STATUS_COLORS.fetch(status)) } if respond_to?(:say_status, true)
+      HXRuby::Generators::Common.with_report(report, pretend: hxruby_flag?(:pretend), &block)
+      say "No file changed, because of --pretend." if hxruby_flag?(:pretend) && respond_to?(:say, true)
     rescue HXRuby::Generators::Error => error
       raise error unless defined?(Thor::Error)
 
       raise Thor::Error, error.message
+    end
+
+    HXRUBY_STATUS_COLORS = { create: :green, identical: :blue, force: :yellow }.freeze
+
+    # `bin/rails destroy` runs the same method as `generate`. Without this check
+    # it would write the files again.
+    def hxruby_refuse_destroy!
+      return unless respond_to?(:behavior) && behavior == :revoke
+
+      raise HXRuby::Generators::Error, "`bin/rails destroy` cannot remove the files of a RailsHx generator. No file changed. " \
+        "Delete the Haxe sources and the route yourself. The next compile removes the Ruby files that it wrote from them."
     end
 
     # Rails parses each `name:type` argument itself before a generator runs, and

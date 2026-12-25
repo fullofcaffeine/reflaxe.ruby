@@ -994,6 +994,9 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
   const trip = scaffoldInto(appDir, ["--model", "Trip", "title:string!", "body:text", "count:integer!", "order:integer", "price:decimal", "open:boolean", "starts_on:date", "leaves_at:datetime", "opens_at:time", "tag:references", "status:enum{draft,in_review}", "settings:json"]).stdout;
   if (!trip.includes("The pages leave out settings.")) failInstalled(`the scaffold must name the field without an input:\n${trip}`);
   scaffoldInto(appDir, ["--model", "Admin::Person", "name:string!", "trip:references!", "kind:enum{boss,worker}!", "born_on:date!"]);
+  // The views of these two are where Rails looks, and the scaffold has a JSON column.
+  scaffoldInto(appDir, ["--model", "Billing::Invoice", "total:decimal{10,2}!", "extras:json", "--rails-views"]);
+  run("ruby", ["-I", join(root, "lib"), join(root, "scripts", "rails", "controller.rb"), "Admin::Reports", "index", "new", "--templates", "--rails-views", "--output", appDir]);
   assertIncludesFrom(appDir, "src_haxe/views/trips/FormView.hx", [
     "<number_field name=${Trip.f.count} />",
     '<number_field name=${Trip.f.price} step="any" />',
@@ -1023,12 +1026,15 @@ function expectScaffoldKeepsInstalledApp(railsAvailable) {
   }
   const noteTest = "test/generated/models/note_haxe_test.rb";
   const tagTest = "test/generated/models/tag_haxe_test.rb";
-  const requestTests = ["notes", "tags", "trips", "admin/people"].map((name) => `test/generated/controllers/${name}_controller_haxe_test.rb`);
+  const requestTests = ["notes", "tags", "trips", "admin/people", "billing/invoices"].map((name) => `test/generated/controllers/${name}_controller_haxe_test.rb`);
   for (const file of [
     "app/controllers/home_controller.rb",
     "app/controllers/notes_controller.rb",
     "app/models/note.rb",
     "app/views/controllers/notes/index.html.erb",
+    "app/views/billing/invoices/_form.html.erb",
+    "app/views/admin/reports/new.html.erb",
+    "app/controllers/admin/reports_controller.rb",
     `db/migrate/${notesVersion}_create_notes.rb`,
     `db/migrate/${tagsVersion}_create_tags.rb`,
     noteTest,

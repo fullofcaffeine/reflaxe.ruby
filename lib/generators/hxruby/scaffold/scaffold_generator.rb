@@ -16,6 +16,7 @@ if defined?(Rails::Generators::Base)
       class_option :test_adapter, type: :string, default: "minitest", desc: "Test adapter: minitest, rspec, or auto"
       class_option :skip_tests, type: :boolean, default: false, desc: "Skip the generated Haxe-authored Rails tests"
       class_option :hotwire, type: :boolean, default: false, desc: "Generate a typed Rails/Turbo realtime resource contract"
+      class_option :rails_views, type: :boolean, default: false, desc: HXRuby::Generators::Controller::RAILS_VIEWS_HELP
       class_option :timestamp, type: :string, desc: "Rails migration timestamp"
       class_option :output, type: :string, default: ".", desc: "Output root"
       class_option :force_plural, type: :boolean, default: false, desc: "Keep a model name that is a plural"
@@ -33,6 +34,7 @@ if defined?(Rails::Generators::Base)
         args += ["--timestamp", hxruby_option(:timestamp)] unless hxruby_option(:timestamp).to_s.empty?
         args << (hxruby_flag?(:controller) ? "--controller" : "--skip-controller") unless controller_option.nil?
         args << "--skip-tests" if hxruby_flag?(:skip_tests)
+        args << "--rails-views" if hxruby_flag?(:rails_views)
         args << "--hotwire" if hxruby_flag?(:hotwire)
         args << "--force" if hxruby_flag?(:force)
         hxruby_generate { HXRuby::Generators::Scaffold.run(args) }

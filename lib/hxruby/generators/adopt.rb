@@ -249,6 +249,7 @@ module HXRuby
         discover_schema if @discover && @schema
         discover_migrations if @discover && @migrations
         dry_run_migration if @dry_run && @migrations
+        raise Error, "--pretend does not apply to --transfer and --recover. Use --dry-run to review a migration." if Common.pretend? && (@transfer || @recover)
         transfer_migration if @transfer && @migrations
         recover_migration_transfer if @recover && @migrations
         review_migration_rewrite if @review_rewrite && @migrations
@@ -327,7 +328,7 @@ module HXRuby
         inventory = schema_inventory
         puts "[rails:adopt:schema] #{relative_output_path(schema_path)}"
         inventory.fetch(:tables).each do |table|
-          puts "  table: #{table.fetch(:name)} -> models.#{table.fetch(:model)}"
+          puts "  table: #{table.fetch(:name)} -> #{ModelNames.new(table.fetch(:model), root: @output_dir).haxe_path}"
           puts "    columns: #{table.fetch(:columns).length}"
           puts "    timestamps: #{table.fetch(:timestamps)}"
           table.fetch(:columns).each do |column|
@@ -676,8 +677,11 @@ module HXRuby
 
       def checked_schema_model_name(value)
         model = value.to_s.strip
+        # `Admin::Product`, and also the paths `admin/product` and `Admin/Product`.
+        return ModelNames.new(model, root: @output_dir).ruby_class if model.match?(/\A\w+(?:(?:::|\/)\w+)+\z/)
+
         unless model.match?(/\A[A-Z][A-Za-z0-9_]*\z/)
-          raise Error, "--models entries must be safe Haxe/Ruby model class names"
+          raise Error, "--models entries must be safe Haxe/Ruby model class names, such as Product or Admin::Product"
         end
         model
       end
@@ -718,12 +722,18 @@ module HXRuby
       def write_schema_models
         inventory = schema_inventory
         by_model = inventory.fetch(:tables).to_h { |table| [table.fetch(:model), table] }
+        # `Admin::Product` names the table `admin_products`, which alone would be `AdminProduct`.
+        @schema_models.grep(/::/).each do |model|
+          table = inventory.fetch(:tables).find { |candidate| candidate.fetch(:name) == ModelNames.new(model, root: @output_dir).table }
+          by_model[model] = table.merge(model: model) if table
+        end
         missing = @schema_models.reject { |model| by_model.key?(model) }
         raise Error, "--schema --models requested model(s) not found in #{relative_output_path(schema_path)}: #{missing.join(", ")}" if missing.any?
 
         @schema_models.each do |model|
           table = by_model.fetch(model)
-          path = File.join(@output_dir, "src_haxe", "models", "#{model}.hx")
+          names = ModelNames.new(model, root: @output_dir)
+          path = File.join(@output_dir, names.directory("src_haxe/models"), "#{names.model}.hx")
           write_owned(path, render_schema_model(table), kind: "haxe_adopted_schema_model")
         end
       end
@@ -735,7 +745,8 @@ module HXRuby
       # output ownership check would refuse it. A missing or RailsHx-owned file
       # keeps the emitted form, so a table without a model class gets one.
       def rails_owned_model_file(table)
-        path = File.join(@output_dir, "app", "models", "#{Common.file_name(table.fetch(:model))}.rb")
+        names = ModelNames.new(table.fetch(:model), root: @output_dir)
+        path = File.join(@output_dir, names.directory("app/models"), "#{names.resource}.rb")
         return nil unless File.file?(path)
         return nil if Common.owned_file?(path, @output_dir)
 
@@ -744,7 +755,8 @@ module HXRuby
 
       def render_schema_model(table)
         rails_model_file = rails_owned_model_file(table)
-        lines = ["package models;", ""]
+        names = ModelNames.new(table.fetch(:model), root: @output_dir)
+        lines = ["package #{names.package("models")};", ""]
         if rails_model_file
           lines += [
             "// Rails-owned model adopted from #{relative_output_path(schema_path)}.",
@@ -766,7 +778,7 @@ module HXRuby
         lines << "@:railsModel(#{Common.haxe_string(table.fetch(:name))})"
         lines << "@:railsTimestamps" if table.fetch(:timestamps)
         lines += [
-          "#{rails_model_file ? "extern " : ""}class #{table.fetch(:model)} extends rails.active_record.Base<#{table.fetch(:model)}> {",
+          "#{rails_model_file ? "extern " : ""}class #{names.model} extends rails.active_record.Base<#{names.model}> {",
           "\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})",
           "\tpublic var id:Int;",
         ]
@@ -777,13 +789,15 @@ module HXRuby
           lines << ""
           column.fetch(:review_notes).each { |note| lines << "\t// TODO: #{note}" }
           lines << "\t@:railsColumn#{schema_column_metadata(column)}"
-          lines << "\tpublic var #{column.fetch(:haxe_name)}:#{column.fetch(:haxe_type)};"
+          json = column.fetch(:json)
+          lines << "\tpublic var #{column.fetch(:haxe_name)}:#{json ? json.field_type(json.haxe_type(names.model)) : column.fetch(:haxe_type)};"
         end
         table.fetch(:review_notes).each do |note|
           lines << ""
           lines << "\t// TODO: #{note}"
         end
         lines << "}"
+        table.fetch(:columns).each { |column| lines.concat(column.fetch(:json).json_typedef(names.model)) if column.fetch(:json) }
         lines << ""
         lines.join("\n")
       end
@@ -804,7 +818,7 @@ module HXRuby
 
       def schema_inventory
         @schema_inventory ||= SchemaParser.new(schema_path, allow_dynamic: @allow_dynamic).inventory.tap do |inventory|
-          inventory.fetch(:tables).each { |table| table[:model] = adopted_model_name(table.fetch(:name)) || table.fetch(:model) }
+          inventory.fetch(:tables).each { |table| table[:model] = adopted_model_name(table.fetch(:name)) || namespaced_model_name(table) || table.fetch(:model) }
         end
       end
 
@@ -813,6 +827,17 @@ module HXRuby
       def adopted_model_name(table)
         earlier = Common.camelize(table.end_with?("ies") ? "#{table[0...-3]}y" : table.delete_suffix("s"))
         earlier if ModelNames.table_of(File.join(@output_dir, "src_haxe", "models", "#{earlier}.hx")) == table
+      end
+
+      # `Admin::Product` for the table `admin_products` when the app has
+      # `app/models/admin/product.rb`. A request for `AdminProduct` keeps that name.
+      def namespaced_model_name(table)
+        return if @schema_models.include?(table.fetch(:model))
+
+        file = Common.file_name(table.fetch(:model))
+        root = File.join(@output_dir, "app", "models")
+        path = Dir.glob("*/**/*#{file.split("_").last}.rb", base: root).find { |candidate| candidate.delete_suffix(".rb").tr("/", "_") == file }
+        path&.delete_suffix(".rb")&.split("/")&.map { |part| Common.camelize(part) }&.join("::")
       end
 
       def schema_path
@@ -1827,8 +1852,8 @@ module HXRuby
 
       class SchemaParser
         SAFE_RAILS_IDENTIFIER = /\A[a-z][a-z0-9_]*\z/
-        # The scalar types of the shared generator mapping. A JSON column has no
-        # type in the schema, so it needs a person.
+        # The scalar types of the shared generator mapping. The schema does not
+        # know the keys of a JSON column, so its model gets a typedef to complete.
         COLUMN_TYPE_MAP = Field::TYPES.except("json", "jsonb", "references").freeze
         # Lines of a table block whose first text is SQL, not a column name:
         # `t.index "lower(email)"`, `t.check_constraint "price > 0"`.
@@ -1904,8 +1929,10 @@ module HXRuby
         end
 
         def scalar_column(name, rails_type, options, indexes)
-          type = haxe_type(rails_type)
           nullable = !options.match?(/\bnull:\s*false\b/)
+          # `--allow-dynamic` keeps its result of earlier releases.
+          json = Field.new(name, rails_type, required: !nullable, modifiers: []) if %w[json jsonb].include?(rails_type) && !@allow_dynamic
+          type = json ? { db_type: true } : haxe_type(rails_type)
           default_haxe = default_literal(options)
           single_column_indexes = indexes.select { |index| index.fetch(:columns) == [name] }
           precision = rails_type == "decimal" ? int_option(options, "precision") : nil
@@ -1914,7 +1941,8 @@ module HXRuby
             name: name,
             haxe_name: haxe_identifier(name),
             rails_type: rails_type,
-            haxe_type: nullable ? "Null<#{type.fetch(:haxe)}>" : type.fetch(:haxe),
+            haxe_type: nullable ? "Null<#{type[:haxe]}>" : type[:haxe],
+            json: json,
             nullable: nullable,
             default_haxe: default_haxe,
             db_type: type.fetch(:db_type),
@@ -1937,6 +1965,7 @@ module HXRuby
             haxe_name: haxe_identifier(column_name),
             rails_type: "bigint",
             haxe_type: nullable ? "Null<Int>" : "Int",
+            json: nil,
             nullable: nullable,
             default_haxe: nil,
             db_type: true,
