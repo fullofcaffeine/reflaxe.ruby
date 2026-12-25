@@ -30,6 +30,7 @@ class RubyASTPrinterTestMain {
 		eq("raw operand that binds tighter", RubyASTPrinter.printExpr(RubyBinary("+", RubyRawExpr("a * b"), RubyLocal("c"))), "(a * b + c)");
 		eq("raw receiver", RubyASTPrinter.printExpr(RubyCall(either, "to_s", [])), "(a || b).to_s()");
 		eq("raw member receiver", RubyASTPrinter.printExpr(RubyMember(either, "to_s")), "(a || b).to_s");
+		eq("raw safe member receiver", RubyASTPrinter.printExpr(RubySafeMember(either, "to_f")), "(a || b)&.to_f");
 		eq("raw index receiver", RubyASTPrinter.printExpr(RubyIndex(either, RubyRawExpr("x + 1"))), "(a || b)[x + 1]");
 		eq("raw argument", RubyASTPrinter.printExpr(RubyCall(null, "call", [either])), "call(a || b)");
 		eq("raw condition", RubyASTPrinter.printExpr(RubyConditional(RubyRawExpr("a = b"), either, RubyNil)), "((a = b) ? a || b : nil)");

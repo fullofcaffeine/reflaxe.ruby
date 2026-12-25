@@ -422,13 +422,13 @@ for (const expected of [
 	"RubyReferenceLowering.resolvedOwner(moduleTypeName(moduleType));",
 	"return RubyExprStatement(RubyBreak);",
 	"return RubyExprStatement(RubyNext);",
-	"railsPermitSpecField: params -> RailsStrongParams.field(params[0], compileExpr)",
+	"railsPermitSpecField: params -> RailsStrongParams.field(params, compileExpr)",
 	"allocateSyntheticLocalName(\"hx_iter_\" + variableName + \"_\" + pos.min)",
 	"var callablePlan = RubyCallablePlan.resolve(field, contract);",
 	"return compileRubyCallableCall(compileExpr(target), method, params, contract);",
 	"RubyPositionalArgument(compileExpr(unwrapRubyCarrier(",
 	'return specialCalls.methodValue(target, access, functionType) ?? RubyCall(compileExpr(target), "method", [RubySymbol(rubyName)]);',
-	"RubyKeywordArgument(keyword.rubyName, compileRubyKeywordArgValue(field.name, field.expr))",
+	"RubyKeywordRecords.literal(keyword, field.expr, value -> compileRubyKeywordArgValue(field.name, value))",
 	"RailsCallArgumentPlan.classifyStatus(expr)",
 	"RailsCallArgumentPlan.classifyLocals(expr)",
 	"static var activeRubyCallableContext:Null<ActiveRubyCallableContext> = null;",
@@ -546,9 +546,9 @@ for (const expected of [
 	requireIncludes(arrayIndexLowering, expected, "RubyArrayIndexLowering");
 }
 for (const expected of [
-	"case TConst(TString(value)): RubySymbol(keyName(value));",
-	'case _: RubyCall(compileExpr(name), "to_sym", []);',
-	"RubySymbolHash([{key: keyName(value), value: children}]);",
+	"case TConst(TString(value)): RubySymbol(isExact(params[1]) ? value : keyName(value));",
+	'case _: RubyCall(compileExpr(params[0]), "to_sym", []);',
+	"RubySymbolHash([{key: isExact(params[2]) ? value : keyName(value), value: children}]);",
 ]) {
 	requireIncludes(railsStrongParams, expected, "RailsStrongParams");
 }

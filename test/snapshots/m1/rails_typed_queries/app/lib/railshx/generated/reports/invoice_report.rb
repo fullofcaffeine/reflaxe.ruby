@@ -8,7 +8,7 @@ module Reports
       "reports.InvoiceReport"
     end
     def self.__hx_fields()
-      {instance: [], static: ["customersIn", "lazyCustomer", "openFor", "page", "pageAndTotal", "paidSince", "rename", "repsOf", "rows"]}
+      {instance: [], static: ["customersIn", "lazyCustomer", "openFor", "page", "pageAndTotal", "paidSince", "rename", "repsOf", "review", "rows", "withoutPage"]}
     end
     def self.page(term)
       return Invoice.joins(:customer).includes(:customer).where(customer: {name: term}).order({customer: {name: :desc}, issued_on: :asc}, Invoice.arel_table[:number].lower.asc, id: :asc).map { |invoice| (((invoice.customer.name || "null") + " ") + (invoice.number || "null")) }
@@ -40,6 +40,13 @@ module Reports
     def self.page_and_total()
       page = Invoice.open().order(issued_on: :desc).limit(1)
       return [page.to_a().length, page.unscope(:limit).unscope(:order).count()]
+    end
+    def self.review(least, most, region)
+      return Invoice.where(Invoice.arel_table[:total_cents].gteq(least).and(Invoice.arel_table[:total_cents].lteq(most)).or(Invoice.arel_table[:region].lower.eq(region).and(Invoice.arel_table[:disputed].eq(true)))).order(number: :asc).pluck(:number)
+    end
+    def self.without_page()
+      page = Invoice.open().order(issued_on: :desc).limit(1)
+      return [page.except(:order, :limit).count(), page.only(:where).count()]
     end
     def self.rename(invoice, number)
       return begin

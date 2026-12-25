@@ -100,7 +100,7 @@ class Main
     end
     grouped_projection = Todo.where(status: "open").group(:status).pluck(:status, Todo.arel_table[:id].count, Todo.arel_table[:user_id].sum, Todo.arel_table[:user_id].average, Todo.arel_table[:id].minimum, Todo.arel_table[:title].maximum).map do |projection_row|
       projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
-      {"status" => projection_values[0], "todoCount" => projection_values[1], "userIdSum" => projection_values[2], "averageUserId" => projection_values[3], "minId" => projection_values[4], "maxTitle" => projection_values[5]}
+      {"status" => projection_values[0], "todoCount" => projection_values[1], "userIdSum" => projection_values[2].to_i(), "averageUserId" => projection_values[3].to_f(), "minId" => projection_values[4], "maxTitle" => projection_values[5]}
     end
     status_counts = Todo.where(status: "open").group(:status).count().each_with_object(Haxe::Ds::StringMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_s(), grouped_count_entry[1].to_i()) }
     busy_status_counts = Todo.where(status: "open").group(:status).having(Todo.arel_table[:id].count.gt(1)).count().each_with_object(Haxe::Ds::StringMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_s(), grouped_count_entry[1].to_i()) }
@@ -110,9 +110,9 @@ class Main
     max_title = Todo.maximum(:title)
     assigned_max_id = assigned.maximum(:id)
     total_user_ids = Todo.sum(:user_id)
-    average_user_id = Todo.average(:user_id)
+    average_user_id = Todo.average(:user_id)&.to_f
     assigned_user_sum = assigned.sum(:user_id)
-    assigned_average_user_id = assigned.average(:user_id)
+    assigned_average_user_id = assigned.average(:user_id)&.to_f
     transaction_created = Todo.transaction() { Todo.create(title: "inside transaction", user_id: 1) }
     transaction_count = Todo.transaction(requires_new: true, isolation: :serializable) { Todo.where(status: "open").lock("FOR SHARE").count() }
     puts(HXRuby.stringify((found == nil)))

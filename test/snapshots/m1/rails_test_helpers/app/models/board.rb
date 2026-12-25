@@ -8,9 +8,12 @@ class Board < ApplicationRecord
   has_many :cards
   has_one :cover
   accepts_nested_attributes_for :cards, allow_destroy: true, reject_if: :all_blank, limit: 3
-  accepts_nested_attributes_for :cover, update_only: true
+  accepts_nested_attributes_for :cover, update_only: true, reject_if: :without_color
   # haxe column id: Int
   # haxe column title: Null<String>
   # haxe column created_at: ActiveSupport::TimeWithZone
   # haxe column updated_at: ActiveSupport::TimeWithZone
+  def without_color(values)
+    return values["color"].blank?
+  end
 end

@@ -307,6 +307,8 @@ class RubySpecialCalls {
 		"whereNotNull",
 		"whereAssociationIn",
 		"unscope",
+		"except",
+		"only",
 		"create",
 		"createBang",
 		"build",

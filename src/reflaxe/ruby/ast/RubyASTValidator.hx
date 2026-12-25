@@ -71,7 +71,7 @@ class RubyASTValidator {
 					}
 				}
 			case RubyIndex(_, _):
-			case RubyMember(_, name):
+			case RubyMember(_, name) | RubySafeMember(_, name):
 				requireMemberName(name, "Ruby member");
 			case RubyBinary(_, _, _) | RubyUnary(_, _) | RubyConditional(_, _, _) | RubyBegin(_) | RubyRaise(_):
 			case RubyBeginRescue(body, rescues):

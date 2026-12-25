@@ -735,6 +735,14 @@
       "reason": "Typed @:using extension helpers for generated ActiveRecord field refs, enabling fluent app-facing query expressions such as Todo.f.title.lower().eq(\"ship\") and Todo.f.id.count().gt(1) while the compiler erases them to Rails/Arel calls."
     },
     {
+      "id": "std.rails.active_record_nested_values",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/NestedValues.hx",
+      "surface": "rails.active_record.NestedValues",
+      "reason": "The values of one nested record in a rejectIf method: a typed blank? check of a column."
+    },
+    {
       "id": "std.rails.active_record_nullable_field",
       "owner": "std",
       "status": "implemented",
@@ -877,6 +885,14 @@
       "path": "std/rails/active_record/Relation.hx",
       "surface": "rails.active_record.Relation",
       "reason": "Typed ActiveRecord::Relation facade for model query chains such as all/distinct/none/reverseOrder/readOnly/lock/select/where/rewhere/or/merge/includes/preload/joins/eagerLoad/order/reorder/limit/offset/pluck/minimum/maximum/sum/average/find/findBy/exists/count/size/isEmpty/first/last/toArray, iterable in HHX <for> and Haxe for."
+    },
+    {
+      "id": "std.rails.active_record_too_many_records",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/active_record/TooManyRecords.hx",
+      "surface": "rails.active_record.TooManyRecords",
+      "reason": "Typed extern for ActiveRecord::NestedAttributes::TooManyRecords, which Rails raises above the limit of nested records."
     },
     {
       "id": "std.rails.active_record_transaction_isolation",
@@ -1661,6 +1677,14 @@
       "path": "std/rails/macros/JobMacro.hx",
       "surface": "rails.macros.JobMacro",
       "reason": "Build macro for railsJob classes that injects typed performLater/performNow enqueue helpers from the perform signature."
+    },
+    {
+      "id": "std.rails.json_permit",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/JsonPermit.hx",
+      "surface": "rails.macros.JsonPermit",
+      "reason": "Permit filters for an array of objects in a JSON column of nested params, from the Haxe type of the column."
     },
     {
       "id": "std.rails.job_dsl",

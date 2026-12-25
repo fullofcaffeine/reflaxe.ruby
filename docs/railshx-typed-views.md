@@ -267,7 +267,9 @@ field ref such as Todo.f.<field>, or move this field into a form scoped to
 User.railsParamKey.
 ```
 
-The error position is the field ref. `ParamsMacro.requirePermit` applies the
+The error position is the field ref. For a nullable column, such as a
+`Null<String>`, the mistake is warning `RHX2057`, because earlier releases did not
+report it. `-D reflaxe_ruby_strict_form_fields` makes it an error. `ParamsMacro.requirePermit` applies the
 same rule to the permit list in the controller, so the form and the strong
 params agree on one model.
 
@@ -409,7 +411,8 @@ association without a record shows no inputs, so give it a `record` too.
   the compile stops.
 - The model needs
   [`@:acceptsNestedAttributes`](railshx-query-guide.md#nested-attributes). Without it,
-  the compiler gives the warning `RHX2056`.
+  the compiler gives the warning `RHX2056`. An input for `_destroy` needs
+  `allowDestroy: true`, and gives the same warning without it.
 - `H.fieldsFor(association, record, children)` builds the same node. `record` can be
   `null`.
 

@@ -347,7 +347,19 @@ them in the fourth argument of `ParamsMacro.requirePermit`. Then only these
 keys arrive.
 
 A JSON column inside nested params takes a plain value, an object, or an array
-of plain values. Rails drops an array of objects there.
+of plain values. For an array of objects, Rails needs the keys, and RailsHx
+takes them from the type of the column. A column `steps` with the type
+`Array<{title:String, ?dueOn:String}>` gives:
+
+```ruby
+{cards_attributes: [:steps, {steps: [:title, :dueOn]}, {steps: {}}, {steps: []}]}
+```
+
+A key that the type does not have is dropped. A type without a fixed list of keys,
+such as `Array<Dynamic>`, gives warning `RHX2058`, and
+`-D reflaxe_ruby_strict_nested_json` makes it an error. A column with the type
+`Dynamic` or `{}` gives no warning, and Rails still drops an array of objects
+there.
 
 ### Nested Params
 

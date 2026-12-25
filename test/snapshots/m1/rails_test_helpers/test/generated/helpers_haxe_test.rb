@@ -16,6 +16,12 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
   test "params sends nested attributes" do
     self.nested_attributes(Minitest::Assertion)
   end
+  test "create and update take nested attributes" do
+    self.nested_writes(Minitest::Assertion)
+  end
+  test "Rails refuses more nested records than the limit" do
+    self.nested_limit(Minitest::Assertion)
+  end
   test "a form has the inputs of nested attributes" do
     self.nested_form(Minitest::Assertion, Minitest::Assertion)
   end
@@ -73,6 +79,33 @@ class HelpersHaxeTest < ActionDispatch::IntegrationTest
     assert_equal([nil, "Three", "Four"], Card.where(board_id: board.id).order(id: :asc).pluck(:title))
     patch(("/boards/" + HXRuby.stringify(board.id)), params: {"board" => {cards_attributes: {"0" => {title: "Five", state: "done"}}}})
     assert_raises(failure) { assert_equal("done", Card.order(id: :asc).last().state) }
+  end
+  def nested_writes(failure)
+    board = Board.create(title: "Plan", cards_attributes: [{title: "One", assigned_to: "Ada"}, {title: "Two", state: "done"}], cover_attributes: {color: "red"})
+    cards = Card.where(board_id: board.id).order(id: :asc)
+    assert_equal(["One", "Two"], cards.pluck(:title))
+    assert_equal(["Ada", nil], cards.pluck(:assigned_to))
+    assert_equal(["open", "done"], cards.pluck(:state))
+    assert(board.update(cards_attributes: [{id: cards.first().id, _destroy: true}], cover_attributes: {color: ""}))
+    assert_equal(["Two"], Card.where(board_id: board.id).pluck(:title))
+    assert_equal("red", Board.find(board.id).cover.color)
+    names = ["Three", "Four"]
+    changes = {"title" => "Plan B", "cardsAttributes" => names.map { |name| {"title" => name, "assignedTo" => name} }}
+    assert(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {})))
+    assert_equal(["Two", "Three", "Four"], Card.where(board_id: board.id).order(id: :asc).pluck(:title))
+    assert_equal("Four", Card.order(id: :asc).last().assigned_to)
+    assert_equal("Plan B", Board.find(board.id).title)
+    assert_raises(failure) { assert_equal("blue", Board.find(board.id).cover.color) }
+  end
+  def nested_limit(failure)
+    before = [Board.count(), Card.count()]
+    post("/boards", params: {"board" => {title: "Full", cards_attributes: {"0" => {title: "1"}, "1" => {title: "2"}, "2" => {title: "3"}, "3" => {title: "4"}}}})
+    assert_response(:internal_server_error)
+    assert_raises(ActiveRecord::NestedAttributes::TooManyRecords) { Board.create(cards_attributes: [{title: "1"}, {title: "2"}, {title: "3"}, {title: "4"}]) }
+    assert_equal(before, [Board.count(), Card.count()])
+    post("/boards", params: {"board" => {title: "Full", cards_attributes: {"0" => {title: "1"}, "1" => {title: "2"}, "2" => {title: "3"}}}})
+    assert_equal((before[1] + 3), Card.count())
+    assert_raises(failure) { assert_equal(before[1], Card.count()) }
   end
   def nested_form(failure, missing)
     board = Board.create(title: "Plan")

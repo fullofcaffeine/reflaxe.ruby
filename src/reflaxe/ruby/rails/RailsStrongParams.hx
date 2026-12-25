@@ -37,30 +37,33 @@ class RailsStrongParams {
 		return RubyCallableCall(params, "then", [], block);
 	}
 
-	/** `PermitSpec.object(name)`: `{prefs: {}}`. **/
-	public static function anyObject(name:TypedExpr):RubyExpr {
-		return RubySymbolHash([{key: columnName(name), value: RubySymbolHash([])}]);
-	}
-
-	/** `PermitSpec.field(name)`: `:title`. **/
-	public static function field(name:TypedExpr, compileExpr:TypedExpr->RubyExpr):RubyExpr {
-		return switch (unwrapTypedExpr(name).expr) {
-			case TConst(TString(value)): RubySymbol(keyName(value));
-			case _: RubyCall(compileExpr(name), "to_sym", []);
+	/** `PermitSpec.object(name, ?exact)`: `{prefs: {}}`. **/
+	public static function anyObject(params:Array<TypedExpr>):RubyExpr {
+		return switch (unwrapTypedExpr(params[0]).expr) {
+			case TConst(TString(value)) if (isExact(params[1])): RubySymbolHash([{key: value, value: RubySymbolHash([])}]);
+			case _: RubySymbolHash([{key: columnName(params[0]), value: RubySymbolHash([])}]);
 		}
 	}
 
-	/** `PermitSpec.nested(name, children)`: `{cards_attributes: [:title]}`. **/
-	public static function nested(name:TypedExpr, list:TypedExpr, compileExpr:TypedExpr->RubyExpr):RubyExpr {
-		var children = compileExpr(list);
-		return switch (unwrapTypedExpr(name).expr) {
+	/** `PermitSpec.field(name, ?exact)`: `:title`. **/
+	public static function field(params:Array<TypedExpr>, compileExpr:TypedExpr->RubyExpr):RubyExpr {
+		return switch (unwrapTypedExpr(params[0]).expr) {
+			case TConst(TString(value)): RubySymbol(isExact(params[1]) ? value : keyName(value));
+			case _: RubyCall(compileExpr(params[0]), "to_sym", []);
+		}
+	}
+
+	/** `PermitSpec.nested(name, children, ?exact)`: `{cards_attributes: [:title]}`. **/
+	public static function nested(params:Array<TypedExpr>, compileExpr:TypedExpr->RubyExpr):RubyExpr {
+		var children = compileExpr(params[1]);
+		return switch (unwrapTypedExpr(params[0]).expr) {
 			case TConst(TString(value)):
-				RubySymbolHash([{key: keyName(value), value: children}]);
+				RubySymbolHash([{key: isExact(params[2]) ? value : keyName(value), value: children}]);
 			case _:
 				// RubyAST hash nodes require static keys. Hash.[] or staged []= would add
 				// observable, monkey-patchable dispatch unlike a literal, so keep this
 				// non-canonical expression-key path as one inventoried raw/print fallback.
-				var key = RubyCall(compileExpr(name), "to_sym", []);
+				var key = RubyCall(compileExpr(params[0]), "to_sym", []);
 				RubyRawExpr("{" + RubyASTPrinter.printEmbeddedExpr(key) + " => " + RubyASTPrinter.printEmbeddedExpr(children) + "}");
 		}
 	}
@@ -68,6 +71,11 @@ class RailsStrongParams {
 	/** The Ruby name of a request key. `_destroy` of nested attributes keeps its underscore: Rails reads that name. **/
 	public static function keyName(name:String):String {
 		return name == "_destroy" ? name : RubyNaming.toMethodName(name);
+	}
+
+	/** True for a key inside a JSON value. It is the Haxe name of the field, because the value keeps its keys. **/
+	static function isExact(argument:Null<TypedExpr>):Bool {
+		return argument != null && unwrapTypedExpr(argument).expr.match(TConst(TBool(true)));
 	}
 
 	static function columnName(expr:TypedExpr):String {

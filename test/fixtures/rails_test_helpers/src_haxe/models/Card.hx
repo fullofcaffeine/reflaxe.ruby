@@ -17,6 +17,9 @@ class Card extends rails.active_record.Base<Card> {
 	@:railsColumn({defaultValue: "open"})
 	public var state:CardState;
 
+	@:railsColumn
+	public var assignedTo:Null<String>;
+
 	@:belongsTo({optional: true})
 	public var board:BelongsTo<Board>;
 }

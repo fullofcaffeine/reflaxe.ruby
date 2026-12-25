@@ -1,7 +1,8 @@
 package rails.active_record;
 
 /**
-	A part of a relation that `Relation.unscope` removes.
+	A part of a relation that `Relation.unscope` and `except` remove, or that
+	`only` keeps.
 
 	`todos.unscope(QueryPart.order)` emits `todos.unscope(:order)`. `where` removes every
 	condition, also one that limits the rows to the current user or tenant.

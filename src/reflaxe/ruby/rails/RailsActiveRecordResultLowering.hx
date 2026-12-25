@@ -39,6 +39,18 @@ class RailsActiveRecordResultLowering {
 	}
 
 	/**
+		`Todo.average(:priority)&.to_f`, and the plain call for `minimum`, `maximum`
+		and `sum`.
+
+		Rails gives the average of an integer or decimal column as a BigDecimal
+		on each database, and nil when there are no rows. Haxe has `Null<Float>`.
+	**/
+	public static function columnAggregate(receiver:RubyExpr, name:String, column:String):RubyExpr {
+		var call = RubyCall(receiver, name, [RubySymbol(column)]);
+		return name == "average" ? RubySafeMember(call, "to_f") : call;
+	}
+
+	/**
 		Converts each pluck row into a fixed string-key hash.
 
 		A one-column pluck may yield a scalar, so the block first normalizes the

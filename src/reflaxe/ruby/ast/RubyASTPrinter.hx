@@ -259,6 +259,7 @@ class RubyASTPrinter {
 				].join(", ") + "}";
 			case RubyIndex(receiver, index): renderOperand(receiver, Primary) + "[" + renderExpr(index) + "]";
 			case RubyMember(receiver, name): renderOperand(receiver, Primary) + "." + name;
+			case RubySafeMember(receiver, name): renderOperand(receiver, Primary) + "&." + name;
 			case RubyBinary(op, left, right): renderBinary(op, left, right);
 			case RubyUnary(op, value): "(" + RubyPrecedence.prefix(op, renderExpr(value), levelOf(value)) + ")";
 			case RubyConditional(cond, thenExpr, elseExpr):

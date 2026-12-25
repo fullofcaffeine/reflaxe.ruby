@@ -25,7 +25,8 @@ typedef RailsFieldsForParts = {
 	form has a record and the model accepts nested attributes. In each other
 	case it uses `board[cards][title]`, which no controller expects, and reports
 	nothing. So a form without `model` is an error here, and a model that does not
-	accept the attributes gives RHX2056.
+	accept the attributes gives RHX2056. So does an input for `_destroy` when the
+	association does not allow it.
 **/
 class RailsFieldsFor {
 	/**
@@ -41,13 +42,24 @@ class RailsFieldsFor {
 		if (models == null) {
 			Context.error("<fields_for name=...> must be a generated association ref such as Board.a.cards.", association.pos);
 		}
-		NestedAttributes.checkUse(RubyTypeSnapshots.classOf(models.owner), field + "_attributes", [], association.pos,
-			(text, pos) -> Context.warning(text, pos));
+		var warn = (text:String, pos:Position) -> Context.warning(text, pos);
+		var owner = RubyTypeSnapshots.classOf(models.owner);
+		var reported = NestedAttributes.checkUse(owner, field + "_attributes", [], association.pos, warn);
 		var name = RailsInflections.singularize(field) + "_form";
 		while (used.contains(name)) {
 			name += "_fields";
 		}
-		return {builder: name, model: {path: models.target.toString(), checksNullable: true}};
+		return {
+			builder: name,
+			model: {
+				path: models.target.toString(),
+				isNested: true,
+				// When the model accepts no attributes, the first report covers the input.
+				checkDestroy: reported ? null : pos -> {
+					NestedAttributes.checkUse(owner, field + "_attributes", [{name: "_destroy", pos: pos}], pos, warn);
+				}
+			}
+		};
 	}
 
 	/** The type parameters of the ref. The typer can put a cast around it. **/

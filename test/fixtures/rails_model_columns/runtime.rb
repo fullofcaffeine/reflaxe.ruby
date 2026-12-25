@@ -65,6 +65,15 @@ nested = HOSTILE.merge("title" => "T", "prefs" => PREFS, "steps" => STEPS,
 check("field refs take the JSON columns of each model", attributes(:field_refs, nested).to_h,
   { "title" => "T", "cards_attributes" => [{ "id" => 1, "data" => { "a" => [1, { "b" => 2 }] } }], "prefs" => PREFS })
 
+rows = [{ "title" => "a", "dueOn" => "2026-01-01", "tags" => ["x"], "extra" => { "any" => [{ "b" => 1 }] }, "parts" => [{ "partName" => "p", "count" => 2 }] }, { "title" => "b" }]
+card = ->(steps) { attributes(:field_refs, "cards_attributes" => [{ "steps" => steps }]).to_h["cards_attributes"].first }
+check("an array of objects in a nested JSON column arrives", card.(rows), { "steps" => rows })
+check("a key that the Haxe type does not have is dropped", card.([{ "title" => "a", "admin" => true }]), { "steps" => [{ "title" => "a" }] })
+check("each other JSON value of the column arrives as before", [card.([1, "x"]), card.([]), card.({ "any" => 1 }), card.("text"), card.(nil)],
+  [[1, "x"], [], { "any" => 1 }, "text", nil].map { |value| { "steps" => value } })
+
+check("a JSON value from Haxe code keeps the names of its keys", attributes(:written, {}), [12, 12])
+
 check("chosen keys stay the only keys", attributes(:chosen_keys, "prefs" => PREFS).to_h, { "prefs" => { "theme" => "dark" } })
 check("chosen keys have the name of the column in each spelling",
   attributes(:chosen_keys_in_ruby_spelling, "view_state" => PREFS).to_h, { "view_state" => { "theme" => "dark" } })

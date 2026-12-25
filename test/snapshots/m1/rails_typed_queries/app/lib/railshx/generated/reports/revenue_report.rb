@@ -8,7 +8,7 @@ module Reports
       "reports.RevenueReport"
     end
     def self.__hx_fields()
-      {instance: [], static: ["averageTax", "byCustomer", "byCustomerAndStatus", "byDay", "byDispute", "byRegion", "countByCustomer", "countByStatus", "newestInvoice", "taxTotal", "totals"]}
+      {instance: [], static: ["averageCents", "averageTax", "byCustomer", "byCustomerAndStatus", "byCustomerId", "byDay", "byDispute", "byRegion", "countByCustomer", "countByStatus", "newestInvoice", "taxTotal", "totals"]}
     end
     def self.by_customer()
       return Customer.left_joins(:invoices).order(Invoice.arel_table[:total_cents].sum.desc, name: :asc).group(:id, :name).pluck(:name, Invoice.arel_table[:id].count, Invoice.arel_table[:total_cents].sum, Invoice.arel_table[:total_cents].average, Invoice.arel_table[:total_cents].maximum, Invoice.arel_table[:issued_on].maximum).map do |projection_row|
@@ -18,6 +18,15 @@ module Reports
     end
     def self.totals(region)
       return (Invoice.where(region: region).order(id: :asc).unscope(:order).pick(Invoice.arel_table[:id].count, Invoice.arel_table[:customer_id].count(true), Invoice.arel_table[:total_cents].sum, Invoice.arel_table[:tax_rate].sum, Invoice.arel_table[:total_cents].average, Invoice.arel_table[:issued_on].minimum, Invoice.arel_table[:paid_at].maximum) || []).then { |projection_values| {"invoices" => projection_values[0], "customers" => projection_values[1], "revenue" => projection_values[2].to_i(), "tax" => projection_values[3].to_f(), "average" => (projection_values[4] && projection_values[4].to_f()), "first" => Invoice.type_for_attribute(:issued_on).deserialize(projection_values[5]), "lastPaid" => Invoice.type_for_attribute(:paid_at).deserialize(projection_values[6])} }
+    end
+    def self.by_customer_id()
+      return Invoice.order(customer_id: :asc).group(:customer_id).pluck(Invoice.arel_table[:total_cents].sum, Invoice.arel_table[:total_cents].average).map do |projection_row|
+        projection_values = (projection_row.is_a?(Array) ? projection_row : [projection_row])
+        {"revenue" => projection_values[0].to_i(), "average" => projection_values[1].to_f()}
+      end
+    end
+    def self.average_cents(region)
+      return Invoice.where(region: region).average(:total_cents)&.to_f
     end
     def self.newest_invoice()
       return [Invoice.unscope(:order).pick(Invoice.arel_table[:issued_on].maximum)].then { |projection_values| {"day" => Invoice.type_for_attribute(:issued_on).deserialize(projection_values[0])} }
@@ -53,7 +62,7 @@ module Reports
       return Invoice.joins(:customer).group(customer: :name).count().each_with_object(Haxe::Ds::StringMap.new()) { |grouped_count_entry, grouped_count_map| grouped_count_map.set(grouped_count_entry[0].to_s(), grouped_count_entry[1].to_i()) }
     end
     def self.average_tax()
-      return Invoice.average(:tax_rate)
+      return Invoice.average(:tax_rate)&.to_f
     end
     def self.tax_total(region)
       return (Invoice.sum(:tax_rate) + Invoice.where(region: region).sum(:tax_rate))

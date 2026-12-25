@@ -254,8 +254,7 @@ class ParamsMacro {
 		if (owner == null || Lambda.exists(siblings, other -> other.children != null && sameRubyName(other.name, spec.name))) {
 			return Scalar;
 		}
-		var column = Lambda.find(permittable(owner), field -> sameRubyName(field.name, spec.name)
-			|| metaStringParam(field.meta, ":native", 0) == spec.name);
+		var column = columnOf(owner, spec);
 		if (column == null) {
 			return Scalar;
 		}
@@ -270,9 +269,14 @@ class ParamsMacro {
 			}
 		}
 		return switch (type) {
-			case TInst(_.get() => {pack: [], name: "Array"}, [element]) if (isScalar(element)): ScalarList;
+			case TInst(_.get() => {pack: [], name: "Array"}, [element]) if (JsonPermit.isPlain(element)): ScalarList;
 			case _: Scalar;
 		}
+	}
+
+	static function columnOf(owner:ClassType, spec:PermitSpec):Null<ClassField> {
+		return Lambda.find(permittable(owner), field -> sameRubyName(field.name, spec.name)
+			|| metaStringParam(field.meta, ":native", 0) == spec.name);
 	}
 
 	/** The Haxe types of which `RailsColumnTypes` makes a `json` column. An array of plain values has its own filter. **/
@@ -297,13 +301,6 @@ class ParamsMacro {
 					case _: null;
 				}
 			case _: null;
-		}
-	}
-
-	static function isScalar(type:haxe.macro.Type):Bool {
-		return switch (Context.followWithAbstracts(type)) {
-			case TInst(_.get() => {pack: [], name: "String"}, _) | TAbstract(_.get() => {pack: [], name: "Int" | "Float" | "Bool"}, _): true;
-			case _: false;
 		}
 	}
 
@@ -332,14 +329,19 @@ class ParamsMacro {
 			return [nestedFilter(name, spec.children)];
 		}
 		var scalar = macro rails.action_controller.PermitSpec.field($v{name});
-		return switch (columnShape(owner ?? spec.owner, spec, siblings)) {
+		var model = owner ?? spec.owner;
+		return switch (columnShape(model, spec, siblings)) {
 			case Scalar: [scalar];
 			case ScalarList: [scalar, nestedFilter(name, [])];
-			case Json: [
-					scalar,
+			case Json:
+				// The filter for an array of objects is first: for a list of plain values it gives
+				// an empty list, and the last filter replaces that.
+				var column = columnOf(model, spec);
+				var rows = JsonPermit.rowFilters(name, model.name + "." + column.name, column.type, spec.pos);
+				[scalar].concat(rows).concat([
 					macro rails.action_controller.PermitSpec.object($v{name}),
 					nestedFilter(name, [])
-				];
+				]);
 		}
 	}
 

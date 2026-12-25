@@ -40,6 +40,19 @@ class RevenueReport {
 		});
 	}
 
+	/** One own column groups own Int columns. PostgreSQL gives such an average as a decimal. **/
+	public static function byCustomerId() {
+		return Projection.group(Invoice.order(Invoice.f.customerId.asc()), Invoice.f.customerId, {
+			revenue: Invoice.f.totalCents.sum(),
+			average: Invoice.f.totalCents.average()
+		});
+	}
+
+	/** Rails gives the average of an integer column as a decimal on each database. **/
+	public static function averageCents(region:String):Null<Float> {
+		return Invoice.where({region: region}).average(Invoice.f.totalCents);
+	}
+
 	public static function newestInvoice() {
 		return Projection.aggregate(Invoice, {day: Invoice.f.issuedOn.maximum()});
 	}

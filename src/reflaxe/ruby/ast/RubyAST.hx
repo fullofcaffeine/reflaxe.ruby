@@ -160,6 +160,10 @@ enum RubyExpr {
 	RubySymbolHash(fields:Array<RubyHashField>);
 	RubyIndex(receiver:RubyExpr, index:RubyExpr);
 	RubyMember(receiver:RubyExpr, name:String);
+
+	/** `value&.to_f`: calls the method, or is nil when the value is nil. **/
+	RubySafeMember(receiver:RubyExpr, name:String);
+
 	RubyBinary(op:String, left:RubyExpr, right:RubyExpr);
 	RubyUnary(op:String, expr:RubyExpr);
 	RubyConditional(cond:RubyExpr, thenExpr:RubyExpr, elseExpr:RubyExpr);

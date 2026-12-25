@@ -2,6 +2,7 @@ package models;
 
 import rails.ActiveRecord.HasMany;
 import rails.ActiveRecord.HasOne;
+import rails.active_record.NestedValues;
 import rails.active_support.TimeWithZone;
 
 @:railsModel("boards")
@@ -24,6 +25,10 @@ class Board extends rails.active_record.Base<Board> {
 	public var cards:HasMany<Card>;
 
 	@:hasOne
-	@:acceptsNestedAttributes({updateOnly: true})
+	@:acceptsNestedAttributes({updateOnly: true, rejectIf: withoutColor})
 	public var cover:HasOne<Cover>;
+
+	function withoutColor(values:NestedValues<Cover>):Bool {
+		return values.isBlank(Cover.f.color);
+	}
 }

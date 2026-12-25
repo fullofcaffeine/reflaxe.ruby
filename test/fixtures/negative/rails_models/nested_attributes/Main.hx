@@ -10,5 +10,10 @@ class Main {
 		var updateOnlyOfAList:UpdateOnlyOfAList = null;
 		var wrongBool:WrongBool = null;
 		var notAnObject:NotAnObject = null;
+		var rejectUnknown:RejectUnknown = null;
+		var rejectWrongSignature:RejectWrongSignature = null;
+		var rejectOtherModel:RejectOtherModel = null;
+		var externalWithOptions:ExternalWithOptions = null;
+		var externalFalse:ExternalFalse = null;
 	}
 }

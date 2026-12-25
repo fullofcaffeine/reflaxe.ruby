@@ -15,7 +15,13 @@ class BoardsController extends rails.action_controller.Base {
 	}
 
 	public function fieldRefs():PermittedParams<Board> {
-		return ParamsMacro.requirePermit(params(), Board.railsParamKey, [Board.f.title, Board.f.prefs], {cardsAttributes: ["id", Card.f.data]});
+		return ParamsMacro.requirePermit(params(), Board.railsParamKey, [Board.f.title, Board.f.prefs], {cardsAttributes: ["id", Card.f.data, Card.f.steps]});
+	}
+
+	/** A JSON value from Haxe code: the size before and after the row is read again. **/
+	public function written():Array<Null<Int>> {
+		var board = Board.create({title: "Written", prefs: {theme: "dark", fontSize: 12}});
+		return [board.prefs.fontSize, Board.where({title: "Written"}).last().prefs.fontSize];
 	}
 
 	/** The author names the keys of `prefs`, so only these keys arrive. **/

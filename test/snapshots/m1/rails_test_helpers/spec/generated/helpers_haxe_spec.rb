@@ -17,6 +17,12 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
   it "params sends nested attributes" do
     self.nested_attributes(RSpec::Expectations::ExpectationNotMetError)
   end
+  it "create and update take nested attributes" do
+    self.nested_writes(RSpec::Expectations::ExpectationNotMetError)
+  end
+  it "Rails refuses more nested records than the limit" do
+    self.nested_limit(RSpec::Expectations::ExpectationNotMetError)
+  end
   it "a form has the inputs of nested attributes" do
     self.nested_form(RSpec::Expectations::ExpectationNotMetError, Minitest::Assertion)
   end
@@ -74,6 +80,33 @@ RSpec.describe "HelpersHaxeSpec", type: :request do
     expect(Card.where(board_id: board.id).order(id: :asc).pluck(:title)).to eq([nil, "Three", "Four"])
     patch(("/boards/" + HXRuby.stringify(board.id)), params: {"board" => {cards_attributes: {"0" => {title: "Five", state: "done"}}}})
     expect { expect(Card.order(id: :asc).last().state).to eq("done") }.to raise_error(failure)
+  end
+  def nested_writes(failure)
+    board = Board.create(title: "Plan", cards_attributes: [{title: "One", assigned_to: "Ada"}, {title: "Two", state: "done"}], cover_attributes: {color: "red"})
+    cards = Card.where(board_id: board.id).order(id: :asc)
+    expect(cards.pluck(:title)).to eq(["One", "Two"])
+    expect(cards.pluck(:assigned_to)).to eq(["Ada", nil])
+    expect(cards.pluck(:state)).to eq(["open", "done"])
+    expect(board.update(cards_attributes: [{id: cards.first().id, _destroy: true}], cover_attributes: {color: ""})).to be_truthy
+    expect(Card.where(board_id: board.id).pluck(:title)).to eq(["Two"])
+    expect(Board.find(board.id).cover.color).to eq("red")
+    names = ["Three", "Four"]
+    changes = {"title" => "Plan B", "cardsAttributes" => names.map { |name| {"title" => name, "assignedTo" => name} }}
+    expect(Board.find(board.id).update(cards_attributes: changes["cardsAttributes"].map { |record| record.transform_keys({"assignedTo" => "assigned_to", "boardId" => "board_id"}) }, title: changes["title"], **(changes.key?("coverAttributes") ? {cover_attributes: changes["coverAttributes"].transform_keys({"boardId" => "board_id"})} : {}), **(changes.key?("createdAt") ? {created_at: changes["createdAt"]} : {}), **(changes.key?("id") ? {id: changes["id"]} : {}), **(changes.key?("updatedAt") ? {updated_at: changes["updatedAt"]} : {}))).to be_truthy
+    expect(Card.where(board_id: board.id).order(id: :asc).pluck(:title)).to eq(["Two", "Three", "Four"])
+    expect(Card.order(id: :asc).last().assigned_to).to eq("Four")
+    expect(Board.find(board.id).title).to eq("Plan B")
+    expect { expect(Board.find(board.id).cover.color).to eq("blue") }.to raise_error(failure)
+  end
+  def nested_limit(failure)
+    before = [Board.count(), Card.count()]
+    post("/boards", params: {"board" => {title: "Full", cards_attributes: {"0" => {title: "1"}, "1" => {title: "2"}, "2" => {title: "3"}, "3" => {title: "4"}}}})
+    expect(response).to have_http_status(:internal_server_error)
+    expect { Board.create(cards_attributes: [{title: "1"}, {title: "2"}, {title: "3"}, {title: "4"}]) }.to raise_error(ActiveRecord::NestedAttributes::TooManyRecords)
+    expect([Board.count(), Card.count()]).to eq(before)
+    post("/boards", params: {"board" => {title: "Full", cards_attributes: {"0" => {title: "1"}, "1" => {title: "2"}, "2" => {title: "3"}}}})
+    expect(Card.count()).to eq((before[1] + 3))
+    expect { expect(Card.count()).to eq(before[1]) }.to raise_error(failure)
   end
   def nested_form(failure, missing)
     board = Board.create(title: "Plan")

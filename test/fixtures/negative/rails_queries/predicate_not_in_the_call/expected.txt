@@ -1,0 +1,2 @@
+compile fails
+Main.hx:10: characters 51-56 : Write the comparison in the call of `or`, for example Todo.f.stars.gte(3).or(Todo.f.stars.lte(5)). A predicate exists only at compile time.

@@ -1,2 +1,2 @@
 compile passes
-Main.hx:10: characters 67-79 : Warning : [RHX2056] Card.board does not accept nested attributes, so Rails cannot save board_attributes. Add @:acceptsNestedAttributes to board. Define reflaxe_ruby_strict_nested_attributes to make this an error.
+Main.hx:10: characters 67-79 : Warning : [RHX2056] Card.board does not accept nested attributes, so Rails cannot save board_attributes. Add @:acceptsNestedAttributes to board, or @:acceptsNestedAttributes({external: true}) when Ruby code of the app accepts them. Define reflaxe_ruby_strict_nested_attributes to make this an error.

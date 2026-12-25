@@ -35,7 +35,7 @@ class ModelMacro {
 		// Create/build/update accept model attributes, not arbitrary Dynamic hashes.
 		// Reuse the schema-derived optional column shape without association-only
 		// query fields so @:rubyKwargs remains a truthful, toolable ABI contract.
-		var attributesType = criteriaComplexTypeForFields(fields, false, true);
+		var attributesType = withNestedAttributes(criteriaComplexTypeForFields(fields, false, true), fields);
 		var hasTypedAttributes = hasTypedModelAttributes(fields);
 
 		// An `extern` model is a typed contract for a model that Rails owns: see
@@ -191,7 +191,7 @@ class ModelMacro {
 			if (field.meta != null) {
 				for (meta in field.meta) {
 					var what = emittedModelOnlyMetadata.get(meta.name);
-					if (what != null) {
+					if (what != null && !(meta.name == NestedAttributes.META && NestedAttributes.isExternal(meta))) {
 						UserCode.fail(mode + " @" + meta.name + " on " + field.name + " declares " + what
 							+ " that only an emitted model can carry. Declare it in " + rubyPath + "." + wayOut,
 							meta.pos);
@@ -495,7 +495,7 @@ class ModelMacro {
 						}
 						validateAssociationOptions(field, meta, fields);
 					case NestedAttributes.META:
-						NestedAttributes.validate(field, meta, associationMetaName(field), isPolymorphicBelongsTo(field));
+						NestedAttributes.validate(field, meta, associationMetaName(field), isPolymorphicBelongsTo(field), fields, associationTargetType(field));
 					case ":hasOneAttached" | ":hasManyAttached":
 						if (!isVarField(field)) {
 							UserCode.fail("@" + meta.name + " can only be used on model fields. Move it to a `public var` field.", meta.pos);
@@ -1544,6 +1544,24 @@ class ModelMacro {
 	}
 
 	static function associationTargetCriteriaType(field:Field):Null<ComplexType> {
+		var columns = associationTargetFields(field, [":railsColumn"]);
+		return columns == null ? null : criteriaColumnsComplexType(columns);
+	}
+
+	/** `attributes` and the keywords of the associations that accept nested attributes. **/
+	static function withNestedAttributes(attributes:ComplexType, fields:Array<Field>):ComplexType {
+		return switch (attributes) {
+			case TAnonymous(own):
+				TAnonymous(own.concat(NestedAttributes.writeFields(fields, field -> [
+					for (column in associationTargetFields(field, [":railsColumn", ":railsExternalAttribute"]) ?? [])
+						keywordCarrierField(column)
+				])));
+			case _: attributes;
+		}
+	}
+
+	/** The fields of the associated model with one of the metadata names, or null when the target is no class. **/
+	static function associationTargetFields(field:Field, metadata:Array<String>):Null<Array<Field>> {
 		return switch (associationTargetType(field)) {
 			case TPath(path) if (path.name != "Dynamic"):
 				var fullName = path.pack.concat([path.name]).join(".");
@@ -1553,19 +1571,20 @@ class ModelMacro {
 					case target:
 						var targetFields:Array<Field> = [];
 						for (classField in target.fields.get()) {
-							if (classFieldHasMeta(classField, ":railsColumn")) {
+							if (Lambda.exists(metadata, name -> classFieldHasMeta(classField, name))) {
 								targetFields.push({
 									name: classField.name,
 									access: [],
 									kind: FVar(portableComplexType(classField.type), null),
+									meta: classField.meta.extract(":native"),
 									pos: classField.pos
 								});
 							}
 						}
 						if (targetFields.length == 0) {
-							targetFields = railsColumnFieldsFromSource(target, field.pos);
+							targetFields = railsColumnFieldsFromSource(target, metadata, field.pos);
 						}
-						criteriaColumnsComplexType(targetFields);
+						targetFields;
 				}
 			case _:
 				null;
@@ -1573,21 +1592,21 @@ class ModelMacro {
 	}
 
 	static function criteriaColumnsComplexType(columnFields:Array<Field>):ComplexType {
-		var criteriaFields:Array<Field> = [];
-		for (field in columnFields) {
-			criteriaFields.push({
-				name: field.name,
-				access: [],
-				kind: FVar(fieldValueType(field), null),
-				meta: keywordCarrierFieldMetadata(field),
-				pos: field.pos
-			});
-		}
-		if (criteriaFields.length == 0) {
+		if (columnFields.length == 0) {
 			// An associated model without columns: RHX2017 is reported at that model.
 			return Context.defined(STRICT_MODEL_CRITERIA_DEFINE) ? macro :rails.active_record.UndeclaredCriteria : macro :Dynamic;
 		}
-		return TAnonymous(criteriaFields);
+		return TAnonymous([for (field in columnFields) keywordCarrierField(field)]);
+	}
+
+	static function keywordCarrierField(field:Field):Field {
+		return {
+			name: field.name,
+			access: [],
+			kind: FVar(fieldValueType(field), null),
+			meta: keywordCarrierFieldMetadata(field),
+			pos: field.pos
+		};
 	}
 
 	/**
@@ -1617,8 +1636,9 @@ class ModelMacro {
 	}
 
 	/**
-		Reads the `@:railsColumn` fields of an associated model from its source
-		file, for the nested criteria of an association (`where({user: {...}})`).
+		Reads the fields of an associated model with one of the `metadata` names
+		from its source file, for the nested criteria of an association
+		(`where({user: {...}})`) and for its nested attributes.
 
 		Why from source: the associated model may still be inside its own build
 		macro (two models that name each other), and Haxe gives its class no
@@ -1626,7 +1646,7 @@ class ModelMacro {
 		in the scope of that file, so `sourceColumnType` resolves each one the
 		way that file sees it before the type is used in this model.
 	**/
-	static function railsColumnFieldsFromSource(classType:haxe.macro.Type.ClassType, pos:Position):Array<Field> {
+	static function railsColumnFieldsFromSource(classType:haxe.macro.Type.ClassType, metadata:Array<String>, pos:Position):Array<Field> {
 		var source = Context.getPosInfos(classType.pos).file;
 		if (source == null || source == "" || !FileSystem.exists(source)) {
 			UserCode.fail("RailsHx nested criteria could not inspect target model source for " + classType.name + ".", pos);
@@ -1636,12 +1656,19 @@ class ModelMacro {
 		var scope = sourceTypeScope(classType, content);
 		var out:Array<Field> = [];
 		var pendingColumn = false;
+		// `@:native` can stand before or after the other metadata of the field.
+		var nativePattern = ~/@:native\("([^"]+)"\)/;
+		var native:Null<String> = null;
 		var varPattern = ~/public\s+var\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^;]+)\s*;/;
 		var lineStart = 0;
 		for (line in content.split("\n")) {
-			var columnMeta = line.indexOf("@:railsColumn");
+			var written = Lambda.find(metadata, name -> line.indexOf("@" + name) >= 0);
+			var columnMeta = written == null ? -1 : line.indexOf("@" + written);
 			// The declaration may follow the metadata on the same line.
-			var declarationStart = columnMeta >= 0 ? columnMeta + "@:railsColumn".length : 0;
+			var declarationStart = written == null ? 0 : columnMeta + written.length + 1;
+			if (nativePattern.match(line)) {
+				native = nativePattern.matched(1);
+			}
 			if (columnMeta >= 0) {
 				pendingColumn = true;
 			}
@@ -1652,11 +1679,21 @@ class ModelMacro {
 					name: varPattern.matched(1),
 					access: [],
 					kind: FVar(sourceColumnType(varPattern.matched(2), scope, classType.name + "." + varPattern.matched(1), typePos), null),
+					meta: native == null ? [] : [
+						{
+							name: ":native",
+							params: [macro $v{native}],
+							pos: pos
+						}
+					],
 					pos: pos
 				});
 				pendingColumn = false;
 			} else if (pendingColumn && columnMeta < 0 && line.indexOf("@:") < 0 && StringTools.trim(line) != "") {
 				pendingColumn = false;
+			}
+			if (line.indexOf(";") >= 0 || line.indexOf("{") >= 0 && line.indexOf("@:") < 0) {
+				native = null;
 			}
 			lineStart += line.length + 1;
 		}

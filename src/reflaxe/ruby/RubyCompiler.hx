@@ -58,6 +58,7 @@ import reflaxe.ruby.compiler.RubyLocalNames;
 import reflaxe.ruby.compiler.RubyLocalNames.LocalNameScope;
 import reflaxe.ruby.compiler.RubyInt32Lowering;
 import reflaxe.ruby.compiler.RubyKernelCallLowering;
+import reflaxe.ruby.compiler.RubyKeywordRecords;
 import reflaxe.ruby.compiler.RubyKeywordSemantics;
 import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.compiler.RubyLoopLowering;
@@ -98,6 +99,7 @@ import reflaxe.ruby.compiler.RubyWritePlan.RailsOutputDetail;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
+import reflaxe.ruby.rails.RailsActiveRecordFactoryCall;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
 import reflaxe.ruby.rails.RailsModelShape;
 import reflaxe.ruby.rails.RailsModelTables;
@@ -2831,9 +2833,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		activeStorageStatic: compileActiveStorageStaticCall,
 		activeJobStatic: compileActiveJobStaticCall,
 		actionMailerStatic: compileActionMailerStaticCall,
-		railsPermitSpecField: params -> RailsStrongParams.field(params[0], compileExpr),
-		railsPermitSpecNested: params -> RailsStrongParams.nested(params[0], params[1], compileExpr),
-		railsPermitSpecObject: params -> RailsStrongParams.anyObject(params[0])
+		railsPermitSpecField: params -> RailsStrongParams.field(params, compileExpr),
+		railsPermitSpecNested: params -> RailsStrongParams.nested(params, compileExpr),
+		railsPermitSpecObject: params -> RailsStrongParams.anyObject(params)
 	});
 
 	static function compileSpecialCall(callee:TypedExpr, params:Array<TypedExpr>):Null<RubyExpr> {
@@ -2980,20 +2982,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			case TField(target, access) if (fieldAccessRawName(access) == "whereNotNull" && params.length == 1):
 				var criteria = activeRecordFieldNilCriteriaArg(params[0]);
 				criteria == null ? null : RubyRawExpr(printReceiver(target) + ".where.not(" + criteria + ")");
-			case TField(target, access)
-				if ((fieldAccessRawName(access) == "create"
-					|| fieldAccessRawName(access) == "createBang"
-					|| fieldAccessRawName(access) == "build")
-					&& params.length == 1):
+			case TField(target, access) if (RailsActiveRecordFactoryCall.modelStub(access) != null && params.length == 1):
+				var stub = RailsActiveRecordFactoryCall.modelStub(access);
+				compileRubyReceiverCall(target, stub.rubyName, params, RubyCallableShape.resolve(stub.field, stub.field.pos, [params[0].t]));
+			case TField(target, access) if (["create", "createBang", "build"].contains(fieldAccessRawName(access)) && params.length == 1):
 				var attrs = activeRecordCriteriaArg(params[0]);
-				var methodName = reflaxe.ruby.rails.RailsActiveRecordFactoryCall.methodName(fieldAccessRawName(access));
-				if (attrs != null) {
-					RubyCall(compileExpr(target), methodName, [RubyRawExpr(attrs)]);
-				} else if (reflaxe.ruby.rails.RailsActiveRecordFactoryCall.needsRename(methodName, target)) {
-					RubyCall(compileExpr(target), methodName, [compileExpr(params[0])]);
-				} else {
-					null;
-				}
+				attrs == null ? null : RubyCall(compileExpr(target), RailsActiveRecordFactoryCall.methodName(fieldAccessRawName(access)), [RubyRawExpr(attrs)]);
 			case TField(target, access) if ((fieldAccessRawName(access) == "findBy" || fieldAccessRawName(access) == "find_by")
 				&& params.length == 1):
 				var criteria = activeRecordCriteriaArg(params[0]);
@@ -3014,8 +3008,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				RubyCallableCall(compileExpr(target), "where", [
 					RubyKeywordArgument(RailsAssociationColumns.subqueryKey(params[0]), compileExpr(params[1]))
 				]);
-			case TField(target, access) if (fieldAccessRawName(access) == "unscope" && params.length == 1):
-				RubyCall(compileExpr(target), "unscope", [activeRecordQueryPartArg(params[0])]);
+			case TField(target, access) if (RailsQueryCalls.takesParts(access) && params.length == 1):
+				RubyCall(compileExpr(target), fieldAccessRawName(access), RailsQueryCalls.parts(params[0], compileExpr));
 			case TField(target, access) if ((fieldAccessRawName(access) == "orderSql" || fieldAccessRawName(access) == "reorderSql")
 				&& params.length == 1):
 				var methodName = fieldAccessRawName(access) == "orderSql" ? "order" : "reorder";
@@ -3030,7 +3024,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					|| fieldAccessRawName(access) == "average")
 					&& params.length == 1):
 				var fieldName = activeRecordFieldName(params[0]);
-				fieldName == null ? null : RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
+				fieldName == null ? null : RailsActiveRecordResultLowering.columnAggregate(compileExpr(target), fieldAccessRawName(access),
+					RubyNaming.toMethodName(fieldName));
 			case TField(target, access) if (fieldAccessRawName(access) == "select" && params.length == 1):
 				var fieldName = activeRecordFieldName(params[0]);
 				fieldName == null ? null : RubyCall(compileExpr(target), "select", [RubyRawExpr(":" + RubyNaming.toMethodName(fieldName))]);
@@ -3962,11 +3957,6 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	/** `:order` for `QueryPart.Order`, or a symbol of a value that is not written in the call. **/
-	static function activeRecordQueryPartArg(expr:TypedExpr):RubyExpr {
-		var value = staticString(expr);
-		return value == null ? RubyCall(compileExpr(expr), "to_sym", []) : RubySymbol(value);
-	}
-
 	static function activeRecordLockArg(expr:TypedExpr):RubyExpr {
 		var value = staticString(expr);
 		return value == null ? compileExpr(expr) : RubyString(value);
@@ -4239,13 +4229,13 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	static function compileRubyKeywordArgsFromValue(source:RubyExpr, fields:Array<RubyKeywordFieldContract>):Array<RubyCallArgument> {
 		var args:Array<RubyCallArgument> = [
 			for (field in fields)
-				if (!field.optional) RubyKeywordArgument(field.rubyName, RubyIndex(source, RubyString(field.haxeName)))
+				if (!field.optional) RubyKeywordArgument(field.rubyName, RubyKeywordRecords.stored(source, field))
 		];
 		for (field in fields) {
 			if (!field.optional) {
 				continue;
 			}
-			var value = RubyIndex(source, RubyString(field.haxeName));
+			var value = RubyKeywordRecords.stored(source, field);
 			args.push(RubyKeywordSplatArgument(RubyConditional(RubyCall(source, "key?", [RubyString(field.haxeName)]),
 				RubySymbolHash([{key: field.rubyName, value: value}]), RubySymbolHash([]))));
 		}
@@ -4425,7 +4415,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							field.expr.pos);
 						continue;
 					}
-					args.push(RubyKeywordArgument(keyword.rubyName, compileRubyKeywordArgValue(field.name, field.expr)));
+					args.push(RubyKeywordArgument(keyword.rubyName,
+						RubyKeywordRecords.literal(keyword, field.expr, value -> compileRubyKeywordArgValue(field.name, value))));
 				}
 				args;
 			case TLocal(_):
@@ -4433,12 +4424,12 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var args:Array<RubyCallArgument> = [];
 				for (keyword in schema) {
 					if (!keyword.optional) {
-						args.push(RubyKeywordArgument(keyword.rubyName, RubyIndex(sourceExpr, RubyString(keyword.haxeName))));
+						args.push(RubyKeywordArgument(keyword.rubyName, RubyKeywordRecords.stored(sourceExpr, keyword)));
 					}
 				}
 				for (keyword in schema) {
 					if (keyword.optional) {
-						var value = RubyIndex(sourceExpr, RubyString(keyword.haxeName));
+						var value = RubyKeywordRecords.stored(sourceExpr, keyword);
 						args.push(RubyKeywordSplatArgument(RubyConditional(RubyCall(sourceExpr, "key?", [RubyString(keyword.haxeName)]),
 							RubySymbolHash([{key: keyword.rubyName, value: value}]), RubySymbolHash([]))));
 					}
@@ -4454,7 +4445,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						for (keyword in schema)
 							if (!keyword.optional) {
 								key: keyword.rubyName,
-								value: RubyIndex(RubyLocal(sourceName), RubyString(keyword.haxeName))
+								value: RubyKeywordRecords.stored(RubyLocal(sourceName), keyword)
 							}
 					]))
 				];
@@ -4463,8 +4454,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 						continue;
 					}
 					body.push(RubyIfStmt(RubyCall(RubyLocal(sourceName), "key?", [RubyString(keyword.haxeName)]), [
-						RubyAssign(RubyIndex(RubyLocal(projectedName), RubySymbol(keyword.rubyName)),
-							RubyIndex(RubyLocal(sourceName), RubyString(keyword.haxeName)))
+						RubyAssign(RubyIndex(RubyLocal(projectedName), RubySymbol(keyword.rubyName)), RubyKeywordRecords.stored(RubyLocal(sourceName), keyword))
 					], null));
 				}
 				body.push(RubyExprStatement(RubyLocal(projectedName)));

@@ -11,6 +11,7 @@ class CreateBoards < ActiveRecord::Migration[7.1]
       t.references :board, foreign_key: true
       t.string :title
       t.string :state, null: false, default: "open"
+      t.string :assigned_to
     end
 
     create_table :covers do |t|

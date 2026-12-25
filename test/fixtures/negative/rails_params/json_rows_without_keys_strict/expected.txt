@@ -1,0 +1,2 @@
+compile fails
+test/fixtures/negative/rails_params/json_rows_without_keys/Main.hx : [RHX2058] Rails drops an array of objects or arrays in Card.open here. A permit list must name the keys of each object, and Array<Dynamic> has no fixed list of keys. Give the elements a structure type, for example Array<{title:String}>.

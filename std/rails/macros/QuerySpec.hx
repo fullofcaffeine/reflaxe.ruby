@@ -127,19 +127,12 @@ class QuerySpec {
 		}
 		var canBeNull = name != "count" && name != "countDistinct" && name != "sum" && (grouped == null || (join != null && join.outer));
 		var valueType = canBeNull ? QueryRefs.nullable(types.value) : name == "sum" ? QueryRefs.withoutNull(types.value) : types.value;
-		// The 1.x form: one own column groups own Int columns.
-		var plain = grouped != null
-			&& grouped.length == 1
-			&& !grouped[0].joined
-			&& join == null
-			&& column != null
-			&& TypeTools.toString(QueryRefs.resolve(column.valueType)) == "Int";
 		return {
 			key: key,
 			expr: expr,
 			column: null,
 			valueType: valueType,
-			reader: reader(name, valueType, !plain)
+			reader: reader(name, valueType)
 		};
 	}
 
@@ -150,12 +143,12 @@ class QuerySpec {
 		minimum date as text. `exact` is false for the 1.x form, which reads the
 		value as the database returns it.
 	**/
-	static function reader(name:Null<String>, type:Type, exact:Bool):String {
+	static function reader(name:Null<String>, type:Type):String {
 		var base = TypeTools.toString(QueryRefs.withoutNull(type));
 		return switch (name) {
 			case "count" | "countDistinct": "value";
-			case "sum": base == "Float" ? "float" : exact ? "int" : "value";
-			case "average": QueryRefs.isNullable(type) ? "nullableFloat" : exact ? "float" : "value";
+			case "sum": base == "Float" ? "float" : "int";
+			case "average": QueryRefs.isNullable(type) ? "nullableFloat" : "float";
 			case "minimum" | "maximum": ["Int", "Float", "String"].contains(base) ? "value" : "column";
 			case _: "value";
 		}

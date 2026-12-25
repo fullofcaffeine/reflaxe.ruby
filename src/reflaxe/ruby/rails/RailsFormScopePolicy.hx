@@ -2,8 +2,10 @@ package reflaxe.ruby.rails;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Context;
+import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.Type.TypedExpr;
+import rails.macros.RailsDiagnosticCodes;
 
 /**
 	Model that a typed `<form_with scope=...>` binds its field tags to.
@@ -15,11 +17,14 @@ typedef RailsFormScopeModel = {
 	path:String,
 
 	/**
-		True inside `<fields_for>`: the rule covers a ref of a nullable column too.
-		`<form_with>` does not check such a ref, and an app of an earlier release
-		can depend on that.
+		True inside `<fields_for>`. A wrong ref of a nullable column is an error
+		there. In `<form_with>` it is a warning, because an app of an earlier
+		release can depend on it.
 	**/
-	?checksNullable:Bool
+	?isNested:Bool,
+
+	/** Reports an input for `_destroy` that Rails ignores. Null when there is nothing to check. **/
+	?checkDestroy:Null<(pos:Position) -> Void>
 }
 
 /**
@@ -32,6 +37,10 @@ typedef RailsFormScopeModel = {
 	at runtime. `ParamsMacro.requirePermit` rejects that mismatch on the
 	controller side; this service applies the same rule on the view side.
 
+	A ref of a nullable column (`User.f.nickname`) had no check in the 1.x
+	releases. The controller can read such a parameter by hand, so the mistake is
+	warning RHX2057, and `-D reflaxe_ruby_strict_form_fields` makes it an error.
+
 	The rule needs both ends to be typed:
 
 	- The scope must be a `rails.active_record.ModelKey<TModel>` value, such
@@ -39,7 +48,8 @@ typedef RailsFormScopeModel = {
 	  (`scope="user"`) carries no model, so its fields are not checked. That
 	  keeps Rails-owned and Devise forms (`scope="user"` with
 	  `DeviseFormFields.email`) working.
-	- The field name must be a model-owned ref: `Field<TModel, TValue>`
+	- The field name must be a model-owned ref: `Field<TModel, TValue>` or
+	  `NullableField<TModel, TValue>`
 	  (`Todo.f.title`, `Todo.fields.title`, `Todo.titleField`), an Active
 	  Storage `One<TModel>`/`Many<TModel>` attachment ref, or the association
 	  ref of a `<field_errors>` tag (`Todo.a.user`). A string literal
@@ -52,6 +62,11 @@ typedef RailsFormScopeModel = {
 	The service only reports errors. It never changes the emitted ERB.
 **/
 class RailsFormScopePolicy {
+	/** Makes RHX2057 an error. **/
+	static inline final STRICT_DEFINE = "reflaxe_ruby_strict_form_fields";
+
+	static inline final NULLABLE_FIELD = "rails.active_record.NullableField";
+
 	/**
 		Model of a typed form scope expression, or null when the scope carries
 		no model (string literal, plain String constant).
@@ -70,12 +85,14 @@ class RailsFormScopePolicy {
 		if (formModel == null) {
 			return;
 		}
-		var fieldModel = ownerModel(nameExpr,
-			path -> isModelFieldRef(path) || (formModel.checksNullable == true && path == "rails.active_record.NullableField"));
+		if (fieldName == "_destroy" && formModel.checkDestroy != null) {
+			formModel.checkDestroy(nameExpr.pos);
+		}
+		var fieldModel = ownerModel(nameExpr, isModelFieldRef);
 		if (fieldModel == null || fieldModel.path == formModel.path) {
 			return;
 		}
-		Context.error('Rails form field refs must belong to the same model as the typed <form_with> scope: "'
+		var message = 'Rails form field refs must belong to the same model as the typed <form_with> scope: "'
 			+ fieldName
 			+ '" is a '
 			+ fieldModel.path
@@ -89,8 +106,15 @@ class RailsFormScopePolicy {
 			+ shortName(formModel)
 			+ ".f.<field>, or move this field into a form scoped to "
 			+ shortName(fieldModel)
-			+ ".railsParamKey.",
-			nameExpr.pos);
+			+ ".railsParamKey.";
+		if (formModel.isNested == true || ownerModel(nameExpr, path -> path == NULLABLE_FIELD) == null) {
+			Context.error(message, nameExpr.pos);
+		}
+		message = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.FORM_FIELD_MODEL) + message;
+		if (Context.defined(STRICT_DEFINE)) {
+			Context.error(message, nameExpr.pos);
+		}
+		Context.warning(message + " Define " + STRICT_DEFINE + " to make this an error.", nameExpr.pos);
 	}
 
 	/**
@@ -135,6 +159,7 @@ class RailsFormScopePolicy {
 
 	static function isModelFieldRef(abstractPath:String):Bool {
 		return abstractPath == "rails.active_record.Field"
+			|| abstractPath == NULLABLE_FIELD
 			|| abstractPath == "rails.active_record.Association"
 			|| abstractPath == "rails.active_storage.One"
 			|| abstractPath == "rails.active_storage.Many";

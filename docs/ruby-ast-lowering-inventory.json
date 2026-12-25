@@ -400,15 +400,6 @@
       "snippet": "RubyCall(compileExpr(target), methodName, [RubyRawExpr(activeRecordSqlArg(params[0]))]);"
     },
     {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::a949870f8b::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "RubyCall(compileExpr(target), methodName, [RubyRawExpr(attrs)]);"
-    },
-    {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::2ce13e05b4::1",
       "file": "src/reflaxe/ruby/RubyCompiler.hx",
       "function": "compileActiveRecordRelationCall",
@@ -443,6 +434,15 @@
       "occurrence": 1,
       "category": "validated-framework-artifact",
       "snippet": "[RubyRawExpr(associationArg)]);"
+    },
+    {
+      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::fff4be4753::1",
+      "file": "src/reflaxe/ruby/RubyCompiler.hx",
+      "function": "compileActiveRecordRelationCall",
+      "token": "RubyRawExpr",
+      "occurrence": 1,
+      "category": "validated-framework-artifact",
+      "snippet": "attrs == null ? null : RubyCall(compileExpr(target), RailsActiveRecordFactoryCall.methodName(fieldAccessRawName(access)), [RubyRawExpr(attrs)]);"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::9fe8c5bb67::1",
@@ -533,15 +533,6 @@
       "occurrence": 1,
       "category": "validated-framework-artifact",
       "snippet": "fieldName == null ? null : RubyCall(compileExpr(target), \"select\", [RubyRawExpr(\":\" + RubyNaming.toMethodName(fieldName))]);"
-    },
-    {
-      "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::RubyRawExpr::f06544aa58::1",
-      "file": "src/reflaxe/ruby/RubyCompiler.hx",
-      "function": "compileActiveRecordRelationCall",
-      "token": "RubyRawExpr",
-      "occurrence": 1,
-      "category": "validated-framework-artifact",
-      "snippet": "fieldName == null ? null : RubyCall(compileExpr(target), fieldAccessRawName(access), [RubyRawExpr(\":\" + RubyNaming.toMethodName(fieldName))]);"
     },
     {
       "id": "src/reflaxe/ruby/RubyCompiler.hx::compileActiveRecordRelationCall::printReceiver::2ce13e05b4::1",
