@@ -19,14 +19,19 @@ if ! haxelib run formatter --help >/dev/null 2>&1; then
   exit 1
 fi
 
-# Pass directories, not files: haxelib joins all arguments into one shell command,
-# and Linux limits that to 128 KB. hxformat.json excludes test/.generated.
+# Pass directories, not each file: haxelib joins all arguments into one shell
+# command, and Linux limits that to 128 KB. Leave out test/.generated here: an app
+# in it can have its own hxformat.json, which replaces the excludes of this one.
 sources=()
-for source in src std examples test; do
+for source in src std examples; do
   if [ -d "$ROOT_DIR/$source" ]; then
     sources+=("-s" "$ROOT_DIR/$source")
   fi
 done
+
+while IFS= read -r test_source; do
+  sources+=("-s" "$test_source")
+done < <(find "$ROOT_DIR/test" -mindepth 1 -maxdepth 1 -not -name .generated \( -type d -o -name '*.hx' \) | sort)
 
 if [ "${#sources[@]}" -eq 0 ]; then
   echo "[guard:hx-format] OK: no Haxe sources found."
