@@ -27,6 +27,7 @@ const allowedHelpers = new Set([
   "called_field",
   "checked_cast",
   "dynamic_add",
+  "dynamic_compare",
   "dynamic_equal?",
   "enum_eq",
   "enum_index",
@@ -34,6 +35,7 @@ const allowedHelpers = new Set([
   "enum_tag",
   // A structure field of function type: a Struct member gives its function.
   "function_field",
+  "int_key",
   "is_of_type",
   "iterator",
   "json_prepare",

@@ -251,6 +251,14 @@ which is the reference for the differential lane. Each conversion from
 `array.fetch(index, 0)`), and Ruby and Rails code that reads a generated
 object would get `0` where it expects `nil`.
 
+An `Int` can also hold a whole-number `Float`: `1.0` in JSON, an unchecked cast,
+or a quotient that went through `Dynamic`. It counts, compares, indexes, and
+prints as the `Int`. A `Map<Int, T>` gives such a key its `Integer`, so
+`names[o.id]` finds the entry of 1 when `o.id` is `1.0`. A `Float` with a fraction
+stays a key of its own; the interpreter drops the fraction. The values that
+`haxe.Json.parse` gives do not change, so a view and `Type.typeof` still see the
+`Float`. The differential fixture `json_whole_float_as_int` checks it.
+
 The exact correction is a dynamic platform configuration. It needs Haxe 5
 (`--custom-target` with `haxe.macro.Compiler.setPlatformConfiguration`), which
 this compiler does not support yet. With that configuration, Haxe 5.0.0
@@ -261,6 +269,20 @@ The differential fixture `null_basic_type_values` checks the run-time values
 against the interpreter. The fixture `target_static_define` holds the
 `#if static` line and the `inline` default, and is listed as an intentional
 difference.
+
+## Bytes And Dates
+
+`haxe.io.Bytes` has the whole Haxe API, and a position out of range gives the
+result of the interpreter in both profiles: `get` gives null, `set` does nothing,
+and `blit`, `fill`, `sub`, `getString`, and each number of more than one byte throw
+`haxe.io.Error.OutsideBounds`. `getData()` is the store itself, an `Array<Int>`.
+`Encoding.RawNative` is UTF-8, because it names the form that the platform has in
+memory. The interpreter and Python do the same; the JavaScript, Java, and C#
+targets use UTF-16 for it. The fixtures `bytes_api` and `bytes_streams` check this.
+
+A `Date` field out of its range moves the next field: `new Date(2024, 0, 32, 0, 0,
+0)` is the first of February, and `Date.fromString("2024-13-01")` is in January
+2025. The fixture `date_field_overflow` checks it.
 
 ## Text Output And Trimming
 
@@ -333,12 +355,46 @@ value through a function with a typed result first.
 The differential fixture `dynamic_add_fields` checks the rule against the
 interpreter.
 
+A parameter of a lambda is such a read too, where the lambda goes to a place
+whose parameter is `Dynamic`. In `var f:Dynamic->Dynamic = x -> x + 1` Haxe types
+`x` as `Int`, and `f("q")` is `q1`. This holds for a local, a variable of a class,
+an assignment, and an argument, and for a parameter that Haxe types as `Int`,
+`Float`, or `String`. It does not hold where the type is lost at the call: in
+`reduce(list, (a, b) -> a + b)` with `list:Array<Dynamic>` and a type parameter
+`T`, Haxe selects `Int` for `T`. Write `(a:Dynamic, b:Dynamic) -> a + b` there. A
+lambda in a `return`, an array literal, or an object literal needs that too. The
+differential fixture `dynamic_lambda_parameters` checks the rule.
+
 A String `+` has the same care. In `var user = haxe.Json.parse(text);` Haxe
 infers the type String for `user.id` from `"id: " + user.id`, and the value can
 be a number. Such an operand is `HXRuby.stringify(...)`, not the
 `(name || "null")` of a typed String. The rule covers the reads above, an
 unchecked `cast` of a Dynamic value, and `cond ? a : b` with a Dynamic branch.
 The differential fixture `dynamic_text_concat` checks it.
+
+Haxe does not define `+` for two values that are no numbers and no Strings, and
+does not define `-`, `*`, `/`, `%`, or the bit operators for a value that is no
+number. The interpreter raises, JavaScript converts, and both profiles keep the
+Ruby operator: `[1] + [2]` is `[1, 2]`, `"ab" * 2` is `"abab"`, `[1] - [1]` is
+`[]`, and `/` reads a null or a text as a number (`null / 2` is 0). Test the type
+before such an operation.
+
+## Dynamic Comparison
+
+`<`, `<=`, `>`, and `>=` with an operand that can hold any value (the same reads
+as in [Dynamic Addition](#dynamic-addition)) call `HXRuby.dynamic_compare`, in
+both profiles. Two numbers or two Strings compare as with static types. Ruby
+raises for null, a Bool, an array, a structure, and two values of different
+kinds; the interpreter finds them unordered, and each operator is false. So
+`if (d.age > 18)` does not run when `age` is null. A value is equal to itself for
+`<=` and `>=`, and false comes before true. JavaScript converts the values
+first, so `null < 1` is true there. A Ruby object with an order of its own
+(`<=>`: a `Time`, a `BigDecimal`) keeps it.
+
+A `Null<Int>` or `Null<Float>` operand keeps the plain Ruby operator, which
+raises for null: `counts[key] > 3` needs `counts.exists(key)` or
+`(counts[key] ?? 0) > 3`. The differential fixture `dynamic_ordering` checks the
+`Dynamic` rule.
 
 ## Members Of A Dynamic Value
 
@@ -370,6 +426,12 @@ meaning:
   never runs `destroy`. Where the code needs a value, an accessor gives its
   value. To read the result of any other method, call it, or give the value a
   structure type; see [Fields Of A Structure](#fields-of-a-structure).
+
+A write `d.foo = 1` on an Array or a String raises `NoMethodError`, as on the
+interpreter: neither has a field that keeps the value. `d.length = 1` on an Array
+changes its size. `Reflect.setField` on such a value stays quiet and does nothing
+that Haxe code can see, because its name can come from data. The differential
+fixture `dynamic_core_value_writes` checks the write.
 
 This applies to a `Dynamic` receiver, to a structure-typed receiver, and to a
 local with an inferred structure type such as
@@ -1013,7 +1075,9 @@ Two conversions are different between the profiles:
   set.
 - `Array.join` on an `Array<String>`, `Array<Int>`, or `Array<Bool>`: Ruby
   `Array#join` gives the Haxe text for each element that holds a value, so
-  `ruby_first` emits `array.join(separator)`. A null element is the one
+  `ruby_first` emits `array.join(separator)`. An array that is read from an
+  untyped value (`var o:{ids:Array<Int>} = Json.parse(text)`) can hold `1.0`
+  and uses `HXRuby.array_join`. A null element is the one
   difference: Ruby joins it as empty text (`[null, "a"].join("-")` is `-a`),
   and Haxe joins it as `null` (`null-a`). `portable` emits
   `HXRuby.array_join(array, separator)` and gives the Haxe text.

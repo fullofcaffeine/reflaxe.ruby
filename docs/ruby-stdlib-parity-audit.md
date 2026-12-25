@@ -46,7 +46,7 @@ Unitstd status today:
 `covered-*` means the current repository has parity evidence for that surface.
 For example, `Array`, `Date`, `EReg`, `Float`, `haxe.Int32`, `haxe.Json`,
 `haxe.ds.IntMap`, `haxe.ds.ObjectMap`, `haxe.ds.StringMap`,
-`haxe.io.FPHelper`, `Lambda`, `Map`, `Math`, `Reflect`, `Std`, `StringBuf`,
+`haxe.io.BytesBuffer`, `haxe.io.FPHelper`, `Lambda`, `Map`, `Math`, `Reflect`, `Std`, `StringBuf`,
 `StringTools`,
 `Type`, `haxe.zip.Compress`, `haxe.zip.Uncompress`, `sys.FileSystem`, and
 `sys.io.File` are Ruby-owned or compiler-lowered surfaces with upstream or
@@ -57,7 +57,7 @@ provenance-backed broader-suite coverage. `DateTools`,
 `haxe.crypto.Sha224`, `haxe.EnumFlags`, `haxe.Template`,
 `haxe.crypto.Sha256`, `haxe.ds.BalancedTree`, `haxe.ds.EnumValueMap`,
 `haxe.ds.GenericStack`, `haxe.ds.Vector`, `haxe.extern.EitherType`, `haxe.Log`,
-`haxe.io.BytesBuffer`, `haxe.io.Path`, and `haxe.rtti.Rtti` are covered while
+`haxe.io.Path`, and `haxe.rtti.Rtti` are covered while
 falling through to upstream Haxe source or using upstream source over
 lower-level Ruby-owned primitives.
 

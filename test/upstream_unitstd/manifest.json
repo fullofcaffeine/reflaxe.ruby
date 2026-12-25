@@ -1022,7 +1022,7 @@
       "source": "Unicode.unit.hx",
       "upstreamSha256": "12a097c2d90c7b2c9ece749541145fe2dbeb4a6f8cb64e1c286ac454c85edb58",
       "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "reason": "Inactive: this lane has not registered the separate Unicode capability contract."
     },
     {
       "source": "UnicodeString.unit.hx",
@@ -1064,7 +1064,7 @@
       "source": "haxe/Utf8.unit.hx",
       "upstreamSha256": "ffda924b9ec853973a1593f25fc6f5c0496723bf867e7c9080174a6febacbacb",
       "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "reason": "Inactive: this lane has not registered the separate Unicode capability contract."
     },
     {
       "source": "haxe/atomic/AtomicBool.unit.hx",
@@ -1226,13 +1226,13 @@
       "source": "haxe/iterators/StringIteratorUnicode.unit.hx",
       "upstreamSha256": "89aa8b5d7c91ecf46457262faa4e20c23d73053e8127e1d7b779af3b4728c6f7",
       "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "reason": "Inactive: this lane has not registered the separate Unicode capability contract."
     },
     {
       "source": "haxe/iterators/StringKeyValueIteratorUnicode.unit.hx",
       "upstreamSha256": "a273b8cc63331c562f34424645369bca8577a4f6da070315097b1e53efafeb20",
       "evidenceStatus": "inactive",
-      "reason": "Inactive: this lane compiles with no-utf16 and has not registered the separate Unicode capability contract."
+      "reason": "Inactive: this lane has not registered the separate Unicode capability contract."
     },
     {
       "source": "haxe/macro/ComplexTypeTools.macro.unit.hx",

@@ -199,6 +199,8 @@ class RubyStringConcatSemantics {
 	**/
 	public static function joinKeepsRubyText(array:TypedExpr):Bool {
 		return switch (TypeTools.follow(array.t)) {
+			// `var o:{ids:Array<Int>} = Json.parse(text)`: `o.ids` can hold the Float 1.0.
+			case _ if (RubyDynamicValueSemantics.isDynamic(array)): false;
 			case TInst(_.toString() => "Array", [element]): isStringType(element) || isIntOrBoolType(element);
 			case _: false;
 		}
@@ -221,7 +223,7 @@ class RubyStringConcatSemantics {
 	}
 
 	/** Reports a `String` type, also behind typedefs and `Null<String>`. **/
-	static function isStringType(type:Null<Type>):Bool {
+	public static function isStringType(type:Null<Type>):Bool {
 		if (type == null) {
 			return false;
 		}

@@ -22,7 +22,7 @@ typedef RubyArithmeticHost = {
 }
 
 /**
-	Selects the Ruby of a Haxe arithmetic, bit, or shift operator whose value
+	Selects the Ruby of a Haxe arithmetic, order, bit, or shift operator whose value
 	differs from the Ruby operator of the same spelling.
 
 	Ordinary code (`RubyCompiler.compileBinaryOp`) and the expressions of a view
@@ -37,7 +37,7 @@ typedef RubyArithmeticHost = {
 class RubyArithmeticLowering {
 	/**
 		The lowering of `lhs op rhs`, or null when the plain Ruby operator gives
-		the value of ordinary code. String `+` and equality are not arithmetic:
+		the value of ordinary code. String `+` and equality are not here:
 		the caller handles them first.
 	**/
 	public static function binary(op:Binop, lhs:TypedExpr, rhs:TypedExpr, resultType:Null<Type>, host:RubyArithmeticHost):Null<RubyExpr> {
@@ -52,6 +52,9 @@ class RubyArithmeticLowering {
 				RubyNumericLowering.remainder(host.compile(lhs), host.compile(rhs));
 			case OpAdd if (RubyDynamicValueSemantics.isDynamicOperand(lhs)
 				|| RubyDynamicValueSemantics.isDynamicOperand(rhs)): helper(RubyRuntimeHelper.DynamicAdd);
+			case OpGt | OpGte | OpLt | OpLte:
+				var comparison = comparisonHelper(lhs, rhs);
+				comparison == null ? null : RubyBinary(RubyOperators.binopToRuby(op), helper(comparison), RubyInt("0"));
 			// Haxe Int shifts use the low five count bits and a signed 32-bit left
 			// operand. Ruby accepts arbitrary counts and grows Integer precision, so
 			// direct `<<`/`>>` would silently diverge for counts such as 32 or 33.
@@ -61,6 +64,20 @@ class RubyArithmeticLowering {
 			case _ if (isInt32(resultType)): RubyInt32Lowering.clamp(RubyBinary(RubyOperators.binopToRuby(op), host.compile(lhs), host.compile(rhs)));
 			case _: null;
 		}
+	}
+
+	/**
+		The helper that orders two values for `<`, `<=`, `>`, and `>=`, or null for
+		the Ruby operator. Two numbers use the operator. Two Strings need Haxe's
+		answer for null, and an untyped operand can hold a value that Ruby
+		cannot order (docs/profiles.md, "Dynamic Comparison").
+	**/
+	static function comparisonHelper(lhs:TypedExpr, rhs:TypedExpr):Null<RubyRuntimeHelper> {
+		if (RubyDynamicValueSemantics.isDynamicOperand(lhs) || RubyDynamicValueSemantics.isDynamicOperand(rhs)) {
+			return RubyRuntimeHelper.DynamicCompare;
+		}
+		return RubyStringConcatSemantics.isStringType(lhs.t)
+			&& RubyStringConcatSemantics.isStringType(rhs.t) ? RubyRuntimeHelper.StringCompare : null;
 	}
 
 	/** Wraps `value` when `type`, the type of the place that receives it, is `haxe.Int32`. **/

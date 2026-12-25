@@ -317,6 +317,42 @@ class HXRubyRuntimeTest < Minitest::Test
     assert_equal 1.5, HXRuby.dynamic_add(1, 0.5)
   end
 
+  def test_dynamic_compare_orders_as_haxe_does
+    assert_equal(-1, HXRuby.dynamic_compare(1, 1.5))
+    assert_equal 1, HXRuby.dynamic_compare("b", "a")
+    assert_equal(-1, HXRuby.dynamic_compare(false, true))
+    assert_equal 1, HXRuby.dynamic_compare(true, false)
+    # A Ruby object keeps its own order.
+    assert_equal(-1, HXRuby.dynamic_compare(Time.at(1), Time.at(2)))
+    [nil, true, [1], { "a" => 1 }, Object.new].each { |value| assert_equal 0, HXRuby.dynamic_compare(value, value) }
+    [[nil, 1], [1, nil], ["10", 5], [5, "10"], [true, 1], [nil, false], [[1], [2]], [[1], [1]], [{}, {}],
+     [Float::NAN, 1], [Object.new, 1]].each do |left, right|
+      assert_predicate HXRuby.dynamic_compare(left, right), :nan?, "#{left.inspect} and #{right.inspect} have no order"
+    end
+  end
+
+  def test_int_key_gives_a_whole_float_its_integer
+    assert_same 1, HXRuby.int_key(1.0)
+    assert_same 0, HXRuby.int_key(-0.0)
+    assert_equal 1.5, HXRuby.int_key(1.5)
+    assert_equal Float::INFINITY, HXRuby.int_key(Float::INFINITY)
+    assert_predicate HXRuby.int_key(Float::NAN), :nan?
+  end
+
+  # The maps of grouped ActiveRecord counts, in a process of their own: they
+  # define the Haxe module.
+  def test_runtime_int_map_finds_a_whole_float_key
+    code = <<~RUBY
+      map = Haxe::Ds::IntMap.new
+      map.set(1.0, "a")
+      map.set(2, "b")
+      print [map.get(1), map.get(2.0), map.exists(2.0), map.remove(1.0), map.exists(1), map.get(nil)].inspect
+    RUBY
+    runtime = File.expand_path("../../runtime/hxruby", __dir__)
+    output = IO.popen([RbConfig.ruby, "-r", "#{runtime}/core", "-r", "#{runtime}/maps", "-e", code], &:read)
+    assert_equal '["a", "b", true, true, false, nil]', output
+  end
+
   def test_dynamic_equal_compares_reference_values_by_identity
     list = [1]
     structure = { "v" => 1 }
@@ -929,6 +965,19 @@ class HXRubyRuntimeTest < Minitest::Test
     assert HXRuby.reflect_delete_field(object, "count")
     refute HXRuby.reflect_has_field(object, "count")
     refute HXRuby.reflect_delete_field(object, "missing")
+  end
+
+  def test_set_field_refuses_a_field_of_an_array_or_a_string
+    list = [1, 2]
+    assert_equal "an Array", assert_raises(NoMethodError) { HXRuby.set_field(list, "foo", 1) }.message[/an Array/]
+    assert_match(/Cannot set field foo of a String/, assert_raises(NoMethodError) { HXRuby.set_field(+"x", "foo", 1) }.message)
+    HXRuby.set_field(list, "length", 1)
+    assert_equal [1], list
+    tagged = Class.new(Array) { attr_accessor :tag }.new
+    HXRuby.set_field(tagged, "tag", "kept")
+    assert_equal "kept", tagged.tag
+    # The name of Reflect.setField can come from data, so 1.x keeps it quiet.
+    assert_equal 1, HXRuby.reflect_set_field(list, "foo", 1)
   end
 
   def test_set_field_raises_on_nil_and_reflect_set_field_does_not

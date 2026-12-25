@@ -28,7 +28,7 @@ class Main
   end
   def self.operators(label, d)
     puts((((label || "null") + " operators: ") + HXRuby.stringify([HXRuby.dynamic_add(HXRuby.attribute_field(d, "count"), 1), (HXRuby.attribute_field(d, "count") - 1), (HXRuby.attribute_field(d, "count") * 2), HXRuby.math_divide(HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count"), 2), (-HXRuby.attribute_field(d, "count")), (HXRuby.attribute_field(d, "count") & 1), HXRuby.dynamic_add(HXRuby.attribute_field(d, "count"), HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count"))])))
-    puts((((label || "null") + " comparisons: ") + HXRuby.stringify([(HXRuby.attribute_field(d, "count") == 2), (HXRuby.attribute_field(d, "count") != 2), (HXRuby.attribute_field(d, "count") > 2), HXRuby.dynamic_equal?(HXRuby.attribute_field(d, "count"), HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count")), (HXRuby.attribute_field(d, "name") == label), (HXRuby.attribute_field(d, "unset") == nil), (HXRuby.attribute_field(d, "missing") == nil), (HXRuby.attribute_field(d, "count") == nil), (HXRuby.attribute_field(d, "handler") == nil), (!HXRuby.attribute_field(d, "flag")), (HXRuby.attribute_field(d, "flag") || (HXRuby.attribute_field(d, "count") == 2))])))
+    puts((((label || "null") + " comparisons: ") + HXRuby.stringify([(HXRuby.attribute_field(d, "count") == 2), (HXRuby.attribute_field(d, "count") != 2), (HXRuby.dynamic_compare(HXRuby.attribute_field(d, "count"), 2) > 0), HXRuby.dynamic_equal?(HXRuby.attribute_field(d, "count"), HXRuby.attribute_field(HXRuby.attribute_field(d, "inner"), "count")), (HXRuby.attribute_field(d, "name") == label), (HXRuby.attribute_field(d, "unset") == nil), (HXRuby.attribute_field(d, "missing") == nil), (HXRuby.attribute_field(d, "count") == nil), (HXRuby.attribute_field(d, "handler") == nil), (!HXRuby.attribute_field(d, "flag")), (HXRuby.attribute_field(d, "flag") || (HXRuby.attribute_field(d, "count") == 2))])))
     puts(((((((label || "null") + " text: ") + HXRuby.stringify(HXRuby.attribute_field(d, "name"))) + ((" " + HXRuby.stringify(HXRuby.attribute_field(d, "count"))) + " ")) + HXRuby.stringify(HXRuby.attribute_field(d, "items"))) + HXRuby.stringify(HXRuby.attribute_field(d, "unset"))))
     puts(HXRuby.stringify(HXRuby.attribute_field(d, "name")))
   end
@@ -80,7 +80,7 @@ class Main
       end
     end
     turns = 0
-    while (HXRuby.attribute_field(d, "count") > turns)
+    while (HXRuby.dynamic_compare(HXRuby.attribute_field(d, "count"), turns) > 0)
       turns = (turns + 1)
     end
     puts([label, "conditions:", chosen, switched, pair, HXRuby.stringify(array), turns.to_s].join(" "))
