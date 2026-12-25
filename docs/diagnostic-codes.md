@@ -214,12 +214,17 @@ the correct code for each code that one compile can show.
 | `RHX2056` | `model-nested-attributes` | Compiler or macro | A permit list, a form or test params name nested attributes that the model does not accept. -D reflaxe_ruby_strict_nested_attributes makes the warning an error. |
 | `RHX2057` | `form-field-model` | Compiler or macro | An input in <form_with> names a nullable column of another model than the form, so Rails posts it as an attribute that the model of the form does not have. -D reflaxe_ruby_strict_form_fields makes the warning an error. |
 | `RHX2058` | `params-json-rows` | Compiler or macro | Nested params permit a JSON column that holds an array of objects, and its Haxe type does not give the keys of the objects. Rails drops the array. -D reflaxe_ruby_strict_nested_json makes the warning an error. |
+| `RHX2059` | `text-misused` | Compiler or macro | A text of a locale file is not called, a level of the file is used as a value, or the values of a text are not an object literal. |
 | `RHX2060` | `migration-unique-without-index` | Compiler or macro | A model column has unique: true without index: true, a migration creates the table with models, and no migration adds a unique index. The database accepts two rows with the same value. A warning; -D reflaxe_ruby_strict_migration_models makes it an error. |
 | `RHX2061` | `migration-model-column-missing` | Compiler or macro | A migration removes or renames a column that a new database never gets, because an earlier migration creates the table with models and the model of today does not have the column. A warning; -D reflaxe_ruby_strict_migration_models makes it an error. |
 | `RHX2062` | `migration-sqlite-existence-ignored` | Compiler or macro | A migration adds a foreign key or a check constraint with ifNotExists. Rails before 8.2 ignores that option on SQLite and can add a second one. A warning; -D reflaxe_ruby_strict_sqlite_existence makes it an error, and -D reflaxe_ruby_no_sqlite_migrations turns it off. |
 | `RHX2063` | `route-param-unknown` | Compiler or macro | params().route(name) reads a segment that a route of the action does not have, or that is optional in the route. |
 | `RHX2064` | `form-choice-type` | Compiler or macro | A form choice posts a value of another type than the column holds, or a list for a column that holds one value. |
 | `RHX2065` | `form-choices-incomplete` | Compiler or macro | A <select>, <collection_radio_buttons>, or <collection_check_boxes> does not say how to make its choices from options. |
+| `RHX2066` | `text-html-in-attribute` | Compiler or macro | A text whose key ends with _html is the value of an attribute. Rails does not escape it, so a quote in it ends the attribute. |
+| `RHX2067` | `cache-key-unchanged` | Compiler or macro | The key of a <cache> is a model without updated_at, so a change of the record does not change the key. |
+| `RHX2068` | `cache-key-locale` | Compiler or macro | A <cache> has a translated text, and its key does not have the locale. |
+| `RHX2069` | `cache-value-type` | Compiler or macro | The type of a cached value does not survive the cache: a model, a class instance, a function, Dynamic, or a null value. |
 | `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
 | `RHX3002` | `route-param-missing` | Hint for a Haxe type error | A route helper call does not pass a path param. |
 | `RHX3003` | `route-helper-extra-argument` | Hint for a Haxe type error | A route helper call passes more arguments than the path has params. |
@@ -230,6 +235,9 @@ the correct code for each code that one compile can show.
 | `RHX3008` | `template-local-undeclared` | Hint for a Haxe type error | A template reads a local that its locals type does not declare. |
 | `RHX3009` | `markup-literal-unterminated` | Hint for a Haxe type error | Haxe did not find the end of the markup of a view. A self-closing outer tag with a < in an attribute, as in Template<Locals>, needs a closing tag or a fragment around it. |
 | `RHX3010` | `model-attribute-type` | Hint for a Haxe type error | An attributes object (where, create, update) gives a column a value of another type. |
+| `RHX3011` | `text-key-missing` | Hint for a Haxe type error | The code reads a key that the locale file of the default locale does not have at this level. |
+| `RHX3012` | `text-value-missing` | Hint for a Haxe type error | The call of a text does not give a value of its %{name} parts, or no count for a plural text. |
+| `RHX3013` | `text-value-unknown` | Hint for a Haxe type error | The call of a text gives a value that the text of the default locale does not have. |
 
 <!-- diagnostic-codes:end -->
 

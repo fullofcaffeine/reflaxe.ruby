@@ -35,6 +35,50 @@ class RailsDiagnosticText {
 			+ "For a field without a form builder, use a *_tag helper such as <text_field_tag>.";
 	}
 
+	/** `key` is a key of the locale file, and `isText` is false for a level that holds other keys. **/
+	public static function textNotCalled(key:String, isText:Bool):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEXT_MISUSED)
+			+ "\""
+			+ key
+			+ "\" of the locale file has no value here. "
+			+
+			(isText ? "Call the text: add `()`, or `({name: value})` when the text has values." : "It holds other keys and is no text. Call one of its texts. For a key that comes from data, write this level as the first argument of I18n.lookup.");
+	}
+
+	public static function textValuesNotLiteral():String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEXT_MISUSED)
+			+ "The values of a text must be an object literal, such as `({count: todos.length})`, because each one becomes a keyword argument of `t`.";
+	}
+
+	public static function textGroupNotNamed():String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEXT_MISUSED)
+			+
+			"I18n.lookup needs the group itself, such as `Texts.todos.statuses`, because its key becomes the `scope` of `t`. A variable does not have the key.";
+	}
+
+	public static function cacheKeyWithoutTimestamp(model:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CACHE_KEY_UNCHANGED)
+			+ "The key of a "
+			+ model
+			+ " is the same after each change, because the model has no updated_at column, so the page would show the old "
+			+ model
+			+ ". Add @:railsTimestamps and the column, or list the values that the fragment shows: `key=${[record.id, record.title]}`.";
+	}
+
+	public static function cacheKeyWithoutLocale():String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.CACHE_KEY_LOCALE)
+			+
+			"This text depends on the locale, and the key of the <cache> around it does not, so every visitor would see the language of the first one. Add the locale: `key=${[record, I18n.locale]}`.";
+	}
+
+	public static function htmlInAttribute(name:String):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.TEXT_HTML_IN_ATTRIBUTE)
+			+ "The attribute `"
+			+ name
+			+
+			"` cannot hold SafeHtml: Rails prints it without escaping, so a quote in the text ends the attribute. Use a text whose key does not end with `_html`.";
+	}
+
 	/** `operation` is the migration operation name: `ExecuteSql` or `DataMigration`. **/
 	public static function migrationSqlNotLiteral(operation:String):String {
 		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MIGRATION_SQL_NOT_LITERAL)

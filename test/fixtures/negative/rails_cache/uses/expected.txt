@@ -1,0 +1,6 @@
+compile fails
+Main.hx:8: characters 3-45 : Null<Int> should be String
+Main.hx:9: characters 28-31 : String should be Int
+Main.hx:9: characters 28-31 : ... For function argument 'value'
+Main.hx:10: characters 20-27 : String should be rails.cache.CacheKey<Unknown<0>>
+Main.hx:10: characters 20-27 : ... For function argument 'key'

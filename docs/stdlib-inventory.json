@@ -2661,6 +2661,110 @@
       "path": "std/ruby/_std/sys/io/FileOutput.hx",
       "surface": "sys.io.FileOutput",
       "reason": "Typed Haxe Output carrier over a private native Ruby IO handle with seek, tell, flush, and binary writes."
+    },
+    {
+      "id": "std.rails.i18n",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/I18n.hx",
+      "surface": "rails.I18n",
+      "reason": "Extern of I18n for the locale of a request, dates in the language of the user, and a text whose key comes from data."
+    },
+    {
+      "id": "std.rails.rails",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/Rails.hx",
+      "surface": "rails.Rails",
+      "reason": "Extern of the Ruby module Rails with the cache store of the app."
+    },
+    {
+      "id": "std.rails.action_view_safe_html",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_view/SafeHtml.hx",
+      "surface": "rails.action_view.SafeHtml",
+      "reason": "Opaque HTML that Rails marked as safe, the type of a text whose key ends with _html; app code cannot make one."
+    },
+    {
+      "id": "std.rails.cache_cache_key",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/CacheKey.hx",
+      "surface": "rails.cache.CacheKey",
+      "reason": "Name of a cache entry with the type of its value; the macro refuses types that do not survive Marshal and adds a digest of the shape."
+    },
+    {
+      "id": "std.rails.cache_cache_options",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/CacheOptions.hx",
+      "surface": "rails.cache.CacheOptions",
+      "reason": "Typed options of Rails.cache.fetch and write."
+    },
+    {
+      "id": "std.rails.cache_cache_store",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/CacheStore.hx",
+      "surface": "rails.cache.CacheStore",
+      "reason": "Extern of ActiveSupport::Cache::Store with typed fetch, read, write, delete and exists."
+    },
+    {
+      "id": "std.rails.cache_cache_values",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/CacheValues.hx",
+      "surface": "rails.cache.CacheValues",
+      "reason": "Macro-only rule for the types that a cache entry can hold, and the digest of their shape."
+    },
+    {
+      "id": "std.rails.cache_key_part",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/cache/KeyPart.hx",
+      "surface": "rails.cache.KeyPart",
+      "reason": "Opaque part of a cache key: a model, a relation, a text, a number, a locale, or a list of parts."
+    },
+    {
+      "id": "std.rails.i18n_html_value",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/HtmlValue.hx",
+      "surface": "rails.i18n.HtmlValue",
+      "reason": "Value of an _html text, which Rails escapes unless it is SafeHtml."
+    },
+    {
+      "id": "std.rails.i18n_locale",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/Locale.hx",
+      "surface": "rails.i18n.Locale",
+      "reason": "Name of a language as a Ruby Symbol; the generated class Locales has one for each locale of the app."
+    },
+    {
+      "id": "std.rails.i18n_localize_format",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/LocalizeFormat.hx",
+      "surface": "rails.i18n.LocalizeFormat",
+      "reason": "Date or time format of I18n.l, from Rails or from the locale file of the app."
+    },
+    {
+      "id": "std.rails.i18n_text_group",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/TextGroup.hx",
+      "surface": "rails.i18n.TextGroup",
+      "reason": "Base of a generated level that has only plain texts, as I18n.lookup requires."
+    },
+    {
+      "id": "std.rails.i18n_text_value",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/i18n/TextValue.hx",
+      "surface": "rails.i18n.TextValue",
+      "reason": "Value of a plain text: a String, an Int, or a Float."
     }
   ]
 }

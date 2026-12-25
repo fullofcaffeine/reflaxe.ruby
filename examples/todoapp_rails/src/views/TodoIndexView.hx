@@ -1,5 +1,6 @@
 package views;
 
+import i18n.Texts;
 import models.ChatMessage;
 import models.Todo;
 import models.User;
@@ -37,11 +38,11 @@ class TodoIndexView {
 					<aside class="card" aria-label="Todo stats">
 						<div class="stat">
 							<strong>${todos.length}</strong>
-							<span>open tasks</span>
+							<span>${Texts.board.openTasks({count: todos.length})}</span>
 						</div>
 						<div class="stat">
 							<strong>${Todo.typedColumnCount()}</strong>
-							<span>typed columns</span>
+							<span>${Texts.board.typedColumns({count: Todo.typedColumnCount()})}</span>
 						</div>
 					</aside>
 				</section>
@@ -50,12 +51,12 @@ class TodoIndexView {
 
 				<section class="workspace">
 					<div class="card">
-						<h2>Add a task</h2>
+						<h2>${Texts.board.addTask()}</h2>
 						<partial template=${Template.of(TodoFormView)} locals=${{currentUserName: currentUser.name, todo: formTodo}} />
 					</div>
 
 					<div id=${TodoHooks.openWorkId} class="card open-work-card" tabindex="-1">
-						<h2>Open work</h2>
+						<h2>${Texts.board.openWork()}</h2>
 						<partial template=${Template.of(TodoListView)} locals=${{todos: todos}} />
 					</div>
 				</section>

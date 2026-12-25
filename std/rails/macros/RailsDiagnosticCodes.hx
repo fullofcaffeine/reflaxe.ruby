@@ -70,12 +70,17 @@ class RailsDiagnosticCodes {
 	public static inline final MODEL_NESTED_ATTRIBUTES:String = "RHX2056";
 	public static inline final FORM_FIELD_MODEL:String = "RHX2057";
 	public static inline final PARAMS_JSON_ROWS:String = "RHX2058";
+	public static inline final TEXT_MISUSED:String = "RHX2059";
 	public static inline final MIGRATION_UNIQUE_WITHOUT_INDEX:String = "RHX2060";
 	public static inline final MIGRATION_MODEL_COLUMN_MISSING:String = "RHX2061";
 	public static inline final MIGRATION_SQLITE_EXISTENCE_IGNORED:String = "RHX2062";
 	public static inline final ROUTE_PARAM_UNKNOWN:String = "RHX2063";
 	public static inline final FORM_CHOICE_TYPE:String = "RHX2064";
 	public static inline final FORM_CHOICES_INCOMPLETE:String = "RHX2065";
+	public static inline final TEXT_HTML_IN_ATTRIBUTE:String = "RHX2066";
+	public static inline final CACHE_KEY_UNCHANGED:String = "RHX2067";
+	public static inline final CACHE_KEY_LOCALE:String = "RHX2068";
+	public static inline final CACHE_VALUE_TYPE:String = "RHX2069";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

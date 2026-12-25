@@ -81,6 +81,9 @@ typedef RubySpecialCallHost = {
 	/** True under the `portable` profile. **/
 	var isPortable:() -> Bool;
 
+	/** True while a part of a view is lowered. **/
+	var inView:() -> Bool;
+
 	/** The `Kernel` names that the class being compiled shadows. **/
 	var shadowedKernelNames:() -> Array<String>;
 }
@@ -452,6 +455,8 @@ class RubySpecialCalls {
 			call([Unindexed], m.rubyExtensionExpr),
 			call([Unindexed], m.rubyPatch),
 			call([Unindexed], (callee, params) -> reflaxe.ruby.rails.RailsRoutePattern.call(callee, params, param -> host.compileParam([param], 0))),
+			call([Unindexed],
+				(callee, params) -> reflaxe.ruby.rails.RailsTranslationCalls.call(callee, params, param -> host.compileParam([param], 0), host.inView())),
 			call([Identifier("__is__")],
 				(_, params) -> host.hxrubyCall(RubyRuntimeHelper.IsOfType, [host.compileParam(params, 0), host.compileParam(params, 1)])),
 			call([Identifier("__resources__")], (_, _) -> embeddedResources()),

@@ -1028,6 +1028,33 @@ const cases = [
     ],
   },
   {
+    // Cached values and cached parts of a page. scripts/ci/rails-cache.js
+    // (test:rails-cache) runs the output in Rails.
+    name: "rails_cache",
+    sourceRoot: "test/fixtures/rails_cache/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/lib/railshx/generated/stats/board_stats.rb", "app/views/boards/_card.html.erb", "app/views/boards/index.html.erb"],
+  },
+  {
+    // The texts of two locale files: a view, a controller, one in a namespace, a
+    // mailer, and a class where `self` has no `t`. scripts/ci/rails-translations.js
+    // (test:translations) proves that `i18n/Texts.hx` is current and runs the
+    // output in Rails.
+    name: "rails_translations",
+    sourceRoot: "test/fixtures/rails_translations/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [
+      "app/controllers/admin/notes_controller.rb",
+      "app/controllers/application_controller.rb",
+      "app/controllers/notes_controller.rb",
+      "app/lib/railshx/generated/reports/note_report.rb",
+      "app/mailers/note_mailer.rb",
+      "app/views/note_mailer/created.html.erb",
+      "app/views/note_mailer/created.text.erb",
+      "app/views/notes/index.html.erb",
+    ],
+  },
+  {
     // A controller whose private Haxe methods are reached from receivers that
     // are not `self` (haxe_ruby-fj0j.41): the `private` section, and the
     // `__send__` calls of a static method, a public property with a private

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "diagnostic_codes"
+require_relative "generators/translations"
 
 module HXRuby
   # Rails-level hints for plain Haxe type errors.
@@ -54,6 +55,11 @@ module HXRuby
     # of a column: Haxe prints that for the overload that takes a predicate.
     VALUE_TYPE = /: ([\w.<>]+) should be (?!rails\.)([\w.<>]+)\z/
 
+    # The classes that `hxruby:translations` writes: `Class<i18n.Texts>` for the
+    # root, and `i18n._Texts.Texts_todos_index` for a level.
+    TEXT_MISSING = /(?:Class<(?:[\w.]+\.)?(?<root>\w+)>|(?:\A|[\s:.])_(?<module>\w+)\.\k<module>(?<level>_\w+)) has no field (?<name>\w+)/
+    TEXT_VALUES = /Not enough arguments, expected values:/
+
     # One hint: the index of the output line that it explains, the stable
     # code of its shape, the source location when one is known, and the text.
     Entry = Struct.new(:index, :code, :file, :line, :text, keyword_init: true)
@@ -100,7 +106,19 @@ module HXRuby
     end
 
     def named_hint_for(line, index, lines, root)
-      if (match = ROUTE_MISSING.match(line))
+      if (match = TEXT_MISSING.match(line)) && (file = text_file(match[:root] || match[:module], root))
+        missing_text_hint(match, file)
+      elsif TEXT_VALUES.match?(line) && text_call?(lines, index, root)
+        ["text-value-missing", "The text has values, and the call gives none. Add an object with the names that the message lists, for example `({count: 3})`."]
+      elsif TOO_MANY_ARGUMENTS.match?(line) && text_call?(lines, index, root)
+        ["text-value-unknown", "The text of the default locale has no `%{...}`, so its call takes no value."]
+      elsif (match = MISSING_FIELDS.match(line)) && argument(lines, index) == "values" && text_call?(lines, index, root)
+        names = match[1].split(",").map { |name| "`#{name.strip}`" }.join(", ")
+        ["text-value-missing", "The text has a value for #{names}, and the call does not give it."]
+      elsif (match = EXTRA_FIELD.match(line)) && argument(lines, index) == "values" && text_call?(lines, index, root)
+        ["text-value-unknown", "The text of the default locale has no value `#{match[1]}`. The message lists the values that it has. " \
+          "Remove this one, or add it to the text in the locale file."]
+      elsif (match = ROUTE_MISSING.match(line))
         ["route-helper-missing", "`#{match[1]}` is not a route helper. For a new route, add the route and run `#{ROUTES_COMMAND}` " \
           "to refresh the route externs. For a wrong name, use a helper that the route extern declares."]
       elsif (match = ROUTE_PARAM_MISSING.match(line))
@@ -131,6 +149,40 @@ module HXRuby
           "as in `Template<Locals>`, write a closing tag (`<partial ...></partial>`) or put the tag in a fragment (`<>...</>`). " \
           "`Template.of(View)` needs no `: Template<Locals>`. If not, close the outer tag."]
       end
+    end
+
+    def missing_text_hint(match, file)
+      source = File.read(file, encoding: Encoding::UTF_8)
+      name = match[:name]
+      type = "#{match[:root] || match[:module]}#{match[:level]}"
+      level = source[/^(?:private )?extern class #{Regexp.escape(type)}(?: extends TextGroup)? \{\n(.*?)^\}/m, 1].to_s
+      close = DidYouMean::SpellChecker.new(dictionary: level.scan(/(?:function|var) (\w+)\(/).flatten).correct(name).first if defined?(DidYouMean::SpellChecker)
+      # The right name at another level: a forgotten or a wrong part of the path.
+      keys = source.scan(/@:railsText\("([^"]+)"\) public (?:static )?function #{Regexp.escape(name)}\(/).flatten
+      hint = if close
+               " Did you mean `#{close}`?"
+             elsif keys.any?
+               " The locale file has it as #{keys.first(3).join(", ")}."
+             end
+      ["text-key-missing", "`#{name}` is not a key at this level of the locale file of the default locale.#{hint} " \
+        "For a new text, add it to the locale file: the next `bundle exec rake hxruby:compile`, or the running watcher, updates #{File.basename(file)}."]
+    end
+
+    # The generated file with the texts of the class `name`, or nil.
+    def text_file(name, root)
+      text_files(root).find { |path| File.basename(path, ".hx") == name }
+    end
+
+    def text_files(root)
+      HXRuby::Generators::Translations.outputs(File.expand_path(root))
+    rescue HXRuby::Generators::Error
+      []
+    end
+
+    # True when the source line calls a text.
+    def text_call?(lines, index, root)
+      names = text_files(root).map { |path| File.basename(path, ".hx") }
+      names.any? && source_line(lines, index, root)&.match?(/\b(?:#{names.join("|")})\.\w/)
     end
 
     def extra_field_hint(name, lines, index)
@@ -204,16 +256,18 @@ module HXRuby
     # `Too many arguments` names no type. The call is a route helper when the
     # source line calls the route extern.
     def route_call?(lines, index, root)
+      source_line(lines, index, root)&.match?(ROUTE_CALL)
+    end
+
+    # The source line that the message at `index` names, or nil.
+    def source_line(lines, index, root)
       location = location_before(lines, index)
-      return false if location.nil?
+      return nil if location.nil?
 
       path = File.expand_path(location[0], root)
-      return false unless File.file?(path)
-
-      source = File.foreach(path).lazy.drop(location[1].to_i - 1).first
-      !source.nil? && ROUTE_CALL.match?(source.scrub)
+      File.file?(path) ? File.foreach(path).lazy.drop(location[1].to_i - 1).first&.scrub : nil
     rescue SystemCallError, ArgumentError
-      false
+      nil
     end
 
     # The file and line of the message at `index`. The default format has them

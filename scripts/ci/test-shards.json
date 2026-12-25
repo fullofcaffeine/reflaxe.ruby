@@ -639,6 +639,18 @@
       "reason": "Runs the Ruby route-extern generator (scripts/rails/generate-routes.rb)."
     },
     {
+      "script": "test:translations",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the Ruby generator of the typed texts and its unit tests, and renders the fixture app in Rails."
+    },
+    {
+      "script": "test:rails-cache",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the generated Ruby and ERB of the cache fixture in Rails."
+    },
+    {
       "script": "test:routes-dsl",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",

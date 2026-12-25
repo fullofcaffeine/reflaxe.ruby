@@ -9,7 +9,7 @@
     {
       "output": "app/controllers/application_controller.rb",
       "source": "reflaxe.ruby:compile",
-      "sha256": "d8ede96f3dfadb57451ea8ca959fa648a6f42f4f61da08e45d29dccff403cd43",
+      "sha256": "58fdc644783e010d5b7170053e35cafb220d12c91e12435492d7a27dd895b0d4",
       "kind": "ruby_source"
     },
     {
@@ -87,7 +87,7 @@
     {
       "output": "app/views/layouts/application.html.erb",
       "source": "@:railsTemplate views.ApplicationLayoutView",
-      "sha256": "86d6531c6974ced54aff471c9291b2a79c0839c6245f1ff3a9b7f37a832ceb34",
+      "sha256": "dd446deb76ada3b0c1ed387acad6c08e596bb4ad0f0dbe1775307056aea61d17",
       "kind": "rails_template"
     },
     {
@@ -141,7 +141,7 @@
     {
       "output": "app/views/todos/index.html.erb",
       "source": "@:railsTemplate views.TodoIndexView",
-      "sha256": "2a91355ce501382e49f7f65a59021bbf9da624ef8db93c529d20b95ccf02f0f4",
+      "sha256": "69b282d2e1ec967c13e62c33cf87f1b45b91332f039d4546433c7688a8a715b7",
       "kind": "rails_template"
     },
     {

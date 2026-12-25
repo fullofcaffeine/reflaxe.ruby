@@ -1,0 +1,9 @@
+compile fails
+Main.hx:6: characters 3-65 : rails.action_view.SafeHtml should be String
+Main.hx:8: characters 3-58 : String should be rails.action_view.SafeHtml
+Main.hx:10: characters 42-84 : rails.action_view.SafeHtml should be rails.i18n.TextValue
+Main.hx:10: characters 42-84 : ... For function argument 'values'
+Main.hx:11: characters 19-23 : String should be rails.i18n.Locale
+Main.hx:11: characters 19-23 : ... For function argument 'locale'
+Main.hx:12: characters 15-26 : i18n._Texts.Texts_notes should be rails.i18n.TextGroup
+Main.hx:12: characters 15-26 : ... For function argument 'group'

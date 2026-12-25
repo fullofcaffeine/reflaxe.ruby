@@ -7,6 +7,7 @@
     "examples/.*/migrations/.*\\.hx",
     "examples/.*/src_haxe/routes/Routes\\.hx",
     "(examples|test/fixtures)/.*/views/.*\\.hx",
+    "(examples|test/fixtures)/.*/i18n/Texts\\.hx",
     "test/\\.generated",
     "test/public_install_official/official/.*\\.hx",
     "test/upstream_unitstd/upstream/haxe/Log\\.unit\\.hx",

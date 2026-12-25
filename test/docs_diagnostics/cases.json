@@ -2628,6 +2628,137 @@
         }
       ],
       "fix": "write `@:railsColumn({dbType: \"decimal\", precision: 8, scale: 2})`."
+    },
+    {
+      "id": "text-key-missing",
+      "title": "A key of the locale file has a typo.",
+      "base": "test/fixtures/rails_translations/src_haxe",
+      "code": "RHX3011",
+      "edits": [
+        {
+          "file": "views/notes/IndexView.hx",
+          "replace": "title=${Texts.notes.index.title()}",
+          "with": "title=${Texts.note.index.title()}"
+        }
+      ]
+    },
+    {
+      "id": "text-value-missing",
+      "title": "A plural text gets no count.",
+      "base": "test/fixtures/rails_translations/src_haxe",
+      "code": "RHX3012",
+      "edits": [
+        {
+          "file": "views/notes/IndexView.hx",
+          "replace": "Texts.notes.index.count({count: locals.count})",
+          "with": "Texts.notes.index.count()"
+        }
+      ]
+    },
+    {
+      "id": "text-value-left-out",
+      "title": "A text does not get the value of its `%{name}`.",
+      "base": "test/fixtures/rails_translations/src_haxe",
+      "code": "RHX3012",
+      "edits": [
+        {
+          "file": "views/notes/IndexView.hx",
+          "replace": "introHtml({name: locals.name})",
+          "with": "introHtml({})"
+        }
+      ]
+    },
+    {
+      "id": "text-value-unknown",
+      "title": "A text gets a value that the locale file does not have.",
+      "base": "test/fixtures/rails_translations/src_haxe",
+      "code": "RHX3013",
+      "edits": [
+        {
+          "file": "views/notes/IndexView.hx",
+          "replace": "Texts.notes.index.count({count: locals.count})",
+          "with": "Texts.notes.index.count({count: locals.count, nme: locals.name})"
+        }
+      ]
+    },
+    {
+      "id": "text-value-type",
+      "title": "The count of a plural text is a String.",
+      "base": "test/fixtures/rails_translations/src_haxe",
+      "edits": [
+        {
+          "file": "views/notes/IndexView.hx",
+          "replace": "Texts.notes.index.count({count: locals.count})",
+          "with": "Texts.notes.index.count({count: locals.name})"
+        }
+      ]
+    },
+    {
+      "id": "text-misused",
+      "title": "A text is used without its call.",
+      "base": "test/fixtures/rails_translations/src_haxe",
+      "code": "RHX2059",
+      "edits": [
+        {
+          "file": "views/notes/IndexView.hx",
+          "replace": "Texts.notes.index.onlyInEnglish()",
+          "with": "Texts.notes.index.onlyInEnglish"
+        }
+      ]
+    },
+    {
+      "id": "text-html-in-attribute",
+      "title": "An attribute gets a text that is HTML.",
+      "base": "test/fixtures/rails_translations/src_haxe",
+      "code": "RHX2066",
+      "edits": [
+        {
+          "file": "views/notes/IndexView.hx",
+          "replace": "title=${Texts.notes.index.title()}",
+          "with": "title=${Texts.notes.index.introHtml({name: locals.name})}"
+        }
+      ]
+    },
+    {
+      "id": "cache-key-unchanged",
+      "title": "The key of a `<cache>` is a model without `updated_at`.",
+      "base": "test/fixtures/rails_cache/src_haxe",
+      "code": "RHX2067",
+      "edits": [
+        {
+          "file": "models/Board.hx",
+          "replace": "@:railsTimestamps\n",
+          "with": ""
+        }
+      ],
+      "fix": "keep `@:railsTimestamps`, or list the values that the fragment shows: `key=${[board.id, board.title]}`."
+    },
+    {
+      "id": "cache-key-locale",
+      "title": "A cached part has a translated text, and its key has no locale.",
+      "base": "test/fixtures/rails_translations/src_haxe",
+      "code": "RHX2068",
+      "edits": [
+        {
+          "file": "views/notes/IndexView.hx",
+          "replace": "<p id=\"english\">${Texts.notes.index.onlyInEnglish()}</p>",
+          "with": "<cache key=\"english\">${Texts.notes.index.onlyInEnglish()}</cache>"
+        }
+      ],
+      "fix": "write `<cache key=${[\"english\", I18n.locale]}>`."
+    },
+    {
+      "id": "cache-value-type",
+      "title": "A cached value is a model.",
+      "base": "test/fixtures/rails_cache/src_haxe",
+      "code": "RHX2069",
+      "edits": [
+        {
+          "file": "stats/BoardStats.hx",
+          "replace": "cardCount:CacheKey<Int>",
+          "with": "cardCount:CacheKey<Board>"
+        }
+      ]
     }
   ]
 }

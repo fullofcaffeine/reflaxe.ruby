@@ -129,6 +129,8 @@ enum HtmlNode {
 	FormChoices<TValue>(control:ChoiceSource.ChoiceControl, name:String, source:ChoiceSource<TValue>, attrs:Array<HtmlAttr>);
 	FormFieldErrors(name:String, attrs:Array<HtmlAttr>);
 	FormSubmit<TText>(text:TText, attrs:Array<HtmlAttr>);
+	// `<cache key=${todo}>`: Rails keeps the output until the key or the template changes.
+	Cache(key:rails.cache.KeyPart, options:Null<rails.cache.CacheOptions>, children:Array<HtmlNode>);
 	ContentFor(name:String, children:Array<HtmlNode>);
 	YieldContent(name:String);
 	Component<TLocals>(template:Template<TLocals>, locals:TLocals, slotName:String, children:Array<HtmlNode>);

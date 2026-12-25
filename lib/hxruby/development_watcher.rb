@@ -300,7 +300,7 @@ module HXRuby
     end
 
     def initialize(targets:, interval: DEFAULT_INTERVAL, debounce: DEFAULT_DEBOUNCE, out: $stdout, err: $stderr,
-      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, sleeper: ->(seconds) { sleep(seconds) })
+      clock: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, sleeper: ->(seconds) { sleep(seconds) }, refresh: nil)
       @targets = Array(targets)
       raise Error, "at least one Haxe watch target is required" if @targets.empty?
 
@@ -313,6 +313,9 @@ module HXRuby
       @err = err
       @clock = clock
       @sleeper = sleeper
+      # Called before each snapshot. It can write Haxe sources that come from
+      # other files, such as the typed texts of the locale files.
+      @refresh = refresh
       @paths = @targets.to_h { |target| [target.name, target.paths] }
       @read_directories = {}
       @snapshots = {}
@@ -347,6 +350,7 @@ module HXRuby
     # removed since then. Without a usable file the watcher cannot know what
     # changed, so it builds every target.
     def prime!(baseline: nil)
+      @refresh&.call
       handed_over = baseline && read_baseline(baseline)
       if handed_over
         @snapshots = handed_over
@@ -385,6 +389,7 @@ module HXRuby
     def poll_once(now: @clock.call)
       raise Error, "watcher must be primed before polling" unless @primed
 
+      @refresh&.call
       changed = []
       @targets.each do |target|
         current = snapshot(target)

@@ -1739,6 +1739,16 @@ private class RailsMarkupParser {
 				var slotName = requireAttrValue(attrs, "name", pos);
 				rejectAttrs(name, attrsExcept(attrs, ["name"]), pos);
 				macro @:pos(pos) rails.action_view.HtmlNode.ContentFor($slotName, ${mkArray(children, pos)});
+			case "cache":
+				var key = requireAttrValue(attrs, "key", pos);
+				var options = attrsExcept(attrs, ["key"]);
+				rejectUnknownAttrs(name, options, ["expiresIn", "raceConditionTtl"], pos);
+				var fields = [
+					for (option in options)
+						{field: option.name, expr: requireAttrValue(attrs, option.name, pos)}
+				];
+				var carrier = fields.length == 0 ? macro null : {expr: EObjectDecl(fields), pos: pos};
+				macro @:pos(pos) rails.action_view.HtmlNode.Cache($key, $carrier, ${mkArray(children, pos)});
 			case "yield_content":
 				rejectChildren(name, children, pos);
 				var slotName = requireAttrValue(attrs, "name", pos);

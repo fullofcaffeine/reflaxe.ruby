@@ -25,11 +25,11 @@
 					<aside class="card" aria-label="Todo stats">
 						<div class="stat">
 							<strong><%= todos.length %></strong>
-							<span>open tasks</span>
+							<span><%= t("board.open_tasks", count: todos.length) %></span>
 						</div>
 						<div class="stat">
 							<strong><%= 6 %></strong>
-							<span>typed columns</span>
+							<span><%= t("board.typed_columns", count: 6) %></span>
 						</div>
 					</aside>
 				</section>
@@ -38,12 +38,12 @@
 
 				<section class="workspace">
 					<div class="card">
-						<h2>Add a task</h2>
+						<h2><%= t("board.add_task") %></h2>
 						<%= render partial: "todos/typed_form", locals: {current_user_name: current_user.name, todo: form_todo} %>
 					</div>
 
 					<div id="open-work" class="card open-work-card" tabindex="-1">
-						<h2>Open work</h2>
+						<h2><%= t("board.open_work") %></h2>
 						<%= render partial: "todos/list", locals: {todos: todos} %>
 					</div>
 				</section>

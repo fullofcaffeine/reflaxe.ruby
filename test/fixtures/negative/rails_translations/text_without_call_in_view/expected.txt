@@ -1,0 +1,2 @@
+compile fails
+views/IndexView.hx:11: characters 9-32 : [RHX2059] "notes.index.title" of the locale file has no value here. Call the text: add `()`, or `({name: value})` when the text has values.

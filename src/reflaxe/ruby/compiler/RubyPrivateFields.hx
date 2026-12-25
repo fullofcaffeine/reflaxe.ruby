@@ -190,6 +190,11 @@ class RubyPrivateFields {
 		return result;
 	}
 
+	/** The class whose instance method is being lowered, or null when `self` is no instance. **/
+	public static inline function currentInstance():Null<ClassType> {
+		return instanceContext;
+	}
+
 	/**
 		The place of the instance variable that `access` reaches on `receiver`
 		(already lowered), whose Ruby name is `name`: `receiver.name`, or a

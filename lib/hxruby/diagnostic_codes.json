@@ -422,6 +422,12 @@
       "summary": "Nested params permit a JSON column that holds an array of objects, and its Haxe type does not give the keys of the objects. Rails drops the array. -D reflaxe_ruby_strict_nested_json makes the warning an error."
     },
     {
+      "code": "RHX2059",
+      "name": "text-misused",
+      "origin": "compiler",
+      "summary": "A text of a locale file is not called, a level of the file is used as a value, or the values of a text are not an object literal."
+    },
+    {
       "code": "RHX2060",
       "name": "migration-unique-without-index",
       "origin": "compiler",
@@ -456,6 +462,30 @@
       "name": "form-choices-incomplete",
       "origin": "compiler",
       "summary": "A <select>, <collection_radio_buttons>, or <collection_check_boxes> does not say how to make its choices from options."
+    },
+    {
+      "code": "RHX2066",
+      "name": "text-html-in-attribute",
+      "origin": "compiler",
+      "summary": "A text whose key ends with _html is the value of an attribute. Rails does not escape it, so a quote in it ends the attribute."
+    },
+    {
+      "code": "RHX2067",
+      "name": "cache-key-unchanged",
+      "origin": "compiler",
+      "summary": "The key of a <cache> is a model without updated_at, so a change of the record does not change the key."
+    },
+    {
+      "code": "RHX2068",
+      "name": "cache-key-locale",
+      "origin": "compiler",
+      "summary": "A <cache> has a translated text, and its key does not have the locale."
+    },
+    {
+      "code": "RHX2069",
+      "name": "cache-value-type",
+      "origin": "compiler",
+      "summary": "The type of a cached value does not survive the cache: a model, a class instance, a function, Dynamic, or a null value."
     },
     {
       "code": "RHX3001",
@@ -516,6 +546,24 @@
       "name": "model-attribute-type",
       "origin": "hint",
       "summary": "An attributes object (where, create, update) gives a column a value of another type."
+    },
+    {
+      "code": "RHX3011",
+      "name": "text-key-missing",
+      "origin": "hint",
+      "summary": "The code reads a key that the locale file of the default locale does not have at this level."
+    },
+    {
+      "code": "RHX3012",
+      "name": "text-value-missing",
+      "origin": "hint",
+      "summary": "The call of a text does not give a value of its %{name} parts, or no count for a plural text."
+    },
+    {
+      "code": "RHX3013",
+      "name": "text-value-unknown",
+      "origin": "hint",
+      "summary": "The call of a text gives a value that the text of the default locale does not have."
     }
   ]
 }

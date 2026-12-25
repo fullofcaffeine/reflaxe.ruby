@@ -1,0 +1,2 @@
+-cp test/fixtures/rails_translations/src_haxe
+-D reflaxe_ruby_rails

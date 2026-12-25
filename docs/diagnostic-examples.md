@@ -1363,6 +1363,30 @@ The message:
 
 Correct: write `@:acceptsNestedAttributes` on the association `todos` of `User`.
 
+### RHX2059: text-misused
+
+A text is used without its call.
+
+Source: `test/fixtures/rails_translations/src_haxe`
+
+The mistake, in `views/notes/IndexView.hx`:
+
+```haxe
+<p id="english">${Texts.notes.index.onlyInEnglish}</p>
+```
+
+The message:
+
+```text
+[RHX2059] "notes.index.only_in_english" of the locale file has no value here. Call the text: add `()`, or `({name: value})` when the text has values.
+```
+
+Correct:
+
+```haxe
+<p id="english">${Texts.notes.index.onlyInEnglish()}</p>
+```
+
 ### RHX2060: migration-unique-without-index
 
 `unique: true` without `index: true` makes no unique index.
@@ -1505,6 +1529,94 @@ Correct:
 
 ```haxe
 <select name=${Todo.f.priority} options=${Priority} />
+```
+
+### RHX2066: text-html-in-attribute
+
+An attribute gets a text that is HTML.
+
+Source: `test/fixtures/rails_translations/src_haxe`
+
+The mistake, in `views/notes/IndexView.hx`:
+
+```haxe
+<h1 title=${Texts.notes.index.introHtml({name: locals.name})}>${Texts.notes.index.greeting({firstName: locals.name})}</h1>
+```
+
+The message:
+
+```text
+[RHX2066] The attribute `title` cannot hold SafeHtml: Rails prints it without escaping, so a quote in the text ends the attribute. Use a text whose key does not end with `_html`.
+```
+
+Correct:
+
+```haxe
+<h1 title=${Texts.notes.index.title()}>${Texts.notes.index.greeting({firstName: locals.name})}</h1>
+```
+
+### RHX2067: cache-key-unchanged
+
+The key of a `<cache>` is a model without `updated_at`.
+
+Source: `test/fixtures/rails_cache/src_haxe`
+
+The mistake, in `models/Board.hx`:
+
+```haxe
+// (the line is missing)
+```
+
+The message:
+
+```text
+[RHX2067] The key of a Board is the same after each change, because the model has no updated_at column, so the page would show the old Board. Add @:railsTimestamps and the column, or list the values that the fragment shows: `key=${[record.id, record.title]}`.
+```
+
+Correct: keep `@:railsTimestamps`, or list the values that the fragment shows: `key=${[board.id, board.title]}`.
+
+### RHX2068: cache-key-locale
+
+A cached part has a translated text, and its key has no locale.
+
+Source: `test/fixtures/rails_translations/src_haxe`
+
+The mistake, in `views/notes/IndexView.hx`:
+
+```haxe
+<cache key="english">${Texts.notes.index.onlyInEnglish()}</cache>
+```
+
+The message:
+
+```text
+[RHX2068] This text depends on the locale, and the key of the <cache> around it does not, so every visitor would see the language of the first one. Add the locale: `key=${[record, I18n.locale]}`.
+```
+
+Correct: write `<cache key=${["english", I18n.locale]}>`.
+
+### RHX2069: cache-value-type
+
+A cached value is a model.
+
+Source: `test/fixtures/rails_cache/src_haxe`
+
+The mistake, in `stats/BoardStats.hx`:
+
+```haxe
+public static inline final cardCount:CacheKey<Board> = CacheKey.named("boards/card_count");
+```
+
+The message:
+
+```text
+[RHX2069] The value has the class Board. A class instance comes back without the changes that the class got since, and a model comes back with old columns. Cache a structure of the fields that you need, or the id.
+```
+
+Correct:
+
+```haxe
+public static inline final cardCount:CacheKey<Int> = CacheKey.named("boards/card_count");
 ```
 
 ### RHX3001: route-helper-missing
@@ -1794,6 +1906,102 @@ Correct:
 
 ```haxe
 var titles = user.todos.where({isCompleted: true}).order(Todo.f.title.asc()).pluck(Todo.f.title);
+```
+
+### RHX3011: text-key-missing
+
+A key of the locale file has a typo.
+
+Source: `test/fixtures/rails_translations/src_haxe`
+
+The mistake, in `views/notes/IndexView.hx`:
+
+```haxe
+<h1 title=${Texts.note.index.title()}>${Texts.notes.index.greeting({firstName: locals.name})}</h1>
+```
+
+The message:
+
+```text
+Class<i18n.Texts> has no field note (Suggestion: notes)
+```
+
+Correct:
+
+```haxe
+<h1 title=${Texts.notes.index.title()}>${Texts.notes.index.greeting({firstName: locals.name})}</h1>
+```
+
+### RHX3012: text-value-missing
+
+A plural text gets no count.
+
+Source: `test/fixtures/rails_translations/src_haxe`
+
+The mistake, in `views/notes/IndexView.hx`:
+
+```haxe
+<p id="count">${Texts.notes.index.count()}</p>
+```
+
+The message:
+
+```text
+Not enough arguments, expected values:{ count : Int }
+```
+
+Correct:
+
+```haxe
+<p id="count">${Texts.notes.index.count({count: locals.count})}</p>
+```
+
+A text does not get the value of its `%{name}`.
+
+Source: `test/fixtures/rails_translations/src_haxe`
+
+The mistake, in `views/notes/IndexView.hx`:
+
+```haxe
+<p id="intro">${Texts.notes.index.introHtml({})}</p>
+```
+
+The message:
+
+```text
+Object requires field name
+... For function argument 'values'
+```
+
+Correct:
+
+```haxe
+<p id="intro">${Texts.notes.index.introHtml({name: locals.name})}</p>
+```
+
+### RHX3013: text-value-unknown
+
+A text gets a value that the locale file does not have.
+
+Source: `test/fixtures/rails_translations/src_haxe`
+
+The mistake, in `views/notes/IndexView.hx`:
+
+```haxe
+<p id="count">${Texts.notes.index.count({count: locals.count, nme: locals.name})}</p>
+```
+
+The message:
+
+```text
+{ nme : String, count : Int } has extra field nme
+... For function argument 'values'
+```
+
+Correct:
+
+```haxe
+<p id="count">${Texts.notes.index.count({count: locals.count})}</p>
 ```
 
 ### Codes Without An Example
@@ -2991,4 +3199,27 @@ Correct, in `Main.hx`:
 
 ```haxe
 Sys.println([Labels.fooBar(), Labels.other(), FooBar.label, Other.label].join(" "));
+```
+
+### The count of a plural text is a String
+
+Source: `test/fixtures/rails_translations/src_haxe`
+
+The mistake, in `views/notes/IndexView.hx`:
+
+```haxe
+<p id="count">${Texts.notes.index.count({count: locals.name})}</p>
+```
+
+The message:
+
+```text
+String should be Int
+... For function argument 'values'
+```
+
+Correct:
+
+```haxe
+<p id="count">${Texts.notes.index.count({count: locals.count})}</p>
 ```
