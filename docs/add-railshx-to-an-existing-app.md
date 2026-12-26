@@ -642,7 +642,8 @@ The next compile writes those files again.
 
 `bundle exec rake hxruby:doctor` is the first command to run when the setup
 looks wrong. It also names each Haxe library that the build needs and cannot
-find, with the command that installs it. It changes nothing.
+find, with the command that installs it. After an update of the gem, it warns when
+the build still uses the compiler of another release. It changes nothing.
 
 ## Next Steps
 

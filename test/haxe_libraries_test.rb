@@ -131,7 +131,50 @@ class HaxeLibrariesTest < Minitest::Test
     )
   end
 
+  def test_a_haxelib_package_of_another_version_than_the_gem_is_reported
+    plain_haxe
+    executable("haxelib", "#!/bin/sh\necho /somewhere/src/\necho \"-D $2=1.2.3\"\n")
+
+    assert_equal(
+      "The build uses the Haxe library reflaxe.ruby 1.2.3, and the gem hxruby is 1.3.0. Use the same version of both. " \
+      "The package is the release file reflaxe.ruby-1.3.0.zip. In the application root, run: " \
+      "haxelib install ./reflaxe.ruby-1.3.0.zip --skip-dependencies",
+      mismatch("1.3.0")
+    )
+    assert_nil mismatch("1.2.3")
+    assert_nil mismatch("0.0.0")
+  end
+
+  def test_a_lix_resolver_file_of_another_version_than_the_gem_is_reported
+    lix_shim
+    FileUtils.mkdir_p(File.join(@root, ".haxelib"))
+
+    assert_equal(
+      "The build uses the Haxe library reflaxe.ruby 1.2.3, and the gem hxruby is 1.3.0. Use the same version of both. " \
+      "The package is the release file reflaxe.ruby-1.3.0.zip. In the application root, run: " \
+      "haxelib install ./reflaxe.ruby-1.3.0.zip --skip-dependencies && bin/rails generate hxruby:install",
+      mismatch("1.3.0")
+    )
+    assert_nil mismatch("1.2.3")
+    write("haxe_libraries/reflaxe.ruby.hxml", "-cp /checkout/src\n-D reflaxe.ruby=0.0.0\n")
+    assert_nil mismatch("1.3.0")
+  end
+
+  def test_the_version_is_not_reported_without_a_library_to_compare
+    assert_nil mismatch("1.3.0")
+    plain_haxe
+    executable("haxelib", "#!/bin/sh\nexit 1\n")
+    assert_nil mismatch("1.3.0")
+    write("build.hxml", "-cp src\n-main Main\n")
+    executable("haxelib", "#!/bin/sh\necho \"-D $2=1.2.3\"\n")
+    assert_nil mismatch("1.3.0")
+  end
+
   private
+
+  def mismatch(gem_version)
+    HXRuby::HaxeLibraries.version_mismatch_help("build.hxml", root: @root, environment: @environment, gem_version: gem_version)
+  end
 
   def arguments(hxml)
     HXRuby::HaxeLibraries.arguments(hxml, root: @root, environment: @environment)
