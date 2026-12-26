@@ -2,6 +2,7 @@ package models;
 
 import rails.ActiveRecord.HasMany;
 import rails.ActiveRecord.HasOne;
+import rails.ActiveStorage.One;
 
 @:railsModel("authors")
 extern class Author extends rails.active_record.Base<Author> {
@@ -34,5 +35,5 @@ extern class Author extends rails.active_record.Base<Author> {
 	public var firstBook:HasOne<Book>;
 
 	@:hasOneAttached
-	public var portrait:rails.ActiveStorage.One<Author>;
+	public var portrait:One<Author>;
 }
