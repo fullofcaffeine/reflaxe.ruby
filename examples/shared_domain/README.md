@@ -47,6 +47,7 @@ writer is one-way and typed: it serializes the closed result model, while
 parsing untrusted transport input remains a target-specific boundary.
 
 The canonical Rails todoapp separately proves that a browser loads the Genes
-modules through the importmap, and that Rails, Turbo, and Playwright work. This example does not claim arbitrary
+modules through the importmap, and that Rails, Turbo, and Playwright work in
+development and production. This example does not claim arbitrary
 Ruby/JavaScript code is isomorphic or that framework code belongs in shared
 modules.

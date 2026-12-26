@@ -202,6 +202,7 @@ for (const [path, ...shards] of [
   ["test/generators/field_test.rb", "scaffold-generators"],
   ["scripts/ci/scaffold-cli-smoke.js", "scaffold-generators"],
   ["scripts/ci/scaffold-browser.js", "examples", "rails-runtime", "rails-browser"],
+  ["scripts/ci/todoapp-production-browser.js", "examples", "rails-runtime", "rails-browser"],
 ]) {
   const selection = selectForPaths(manifest, [path]);
   assert(!selection.fullFallback, `${path} has no owner`);
