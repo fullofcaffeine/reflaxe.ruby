@@ -273,6 +273,14 @@ proves that each shard runs on the Ruby branches its coverage names: every
 support-matrix CI branch, or one primary branch. To add a lane, add it to
 `npm test` and add its entry at the same position in the manifest.
 
+The job for the Rails runtime lanes runs `npm run test:rails-runtime:parallel`
+(`scripts/ci/run-rails-runtime.js`). It reads the lanes from
+`test:rails-runtime` in `package.json` and runs three at a time. The first lane
+installs the Rails gems, so it runs alone, and the lanes that share the generated
+todoapp run in order. The job goes through every lane, also after a failure, and
+prints the output of each lane in one piece. A new lane needs a directory of its
+own under `test/.generated`; if it must share one, add it to the list in the script.
+
 ## Compiler Messages In The Docs
 
 README.md, `docs/**` and `examples/**/README.md` show mistakes together with the
