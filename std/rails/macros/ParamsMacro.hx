@@ -326,7 +326,7 @@ class ParamsMacro {
 	static function permitFilters(spec:PermitSpec, owner:Null<ClassType>, siblings:Array<PermitSpec>):Array<Expr> {
 		var name = RailsStrongParams.keyName(spec.name);
 		if (spec.children != null) {
-			return [nestedFilter(name, spec.children)];
+			return [chosenFilter(spec, owner)];
 		}
 		var scalar = macro rails.action_controller.PermitSpec.field($v{name});
 		var model = owner ?? spec.owner;
@@ -343,6 +343,43 @@ class ParamsMacro {
 					nestedFilter(name, [])
 				]);
 		}
+	}
+
+	/**
+		The filter for a name with a list of keys. In a JSON column these are keys of
+		the value, which have the names of its Haxe type: `prefs: ["fontSize"]` is
+		`{prefs: [:fontSize]}`. In nested attributes they are columns of the other model.
+	**/
+	static function chosenFilter(spec:PermitSpec, model:Null<ClassType>):Expr {
+		var name = RailsStrongParams.keyName(spec.name);
+		var related:Null<ClassType> = null;
+		if (model != null) {
+			var column = columnOf(model, spec);
+			if (column != null && columnShape(model, spec, []) == Json) {
+				return macro rails.action_controller.PermitSpec.nested($v{name}, $a{chosenKeys(spec.children, column.type)});
+			}
+			var association = NestedAttributes.associationOf(model, spec.name);
+			related = association == null ? null : QueryRefs.associationModel(association);
+		}
+		var filters = [
+			for (child in spec.children)
+				for (filter in (child.children == null ? permitFilters(child, null, spec.children) : [chosenFilter(child, related)]))
+					filter
+		];
+		return macro rails.action_controller.PermitSpec.nested($v{name}, $a{filters});
+	}
+
+	/** The keys of a JSON value of the type `type`. A key that the type does not have gets the usual Ruby spelling, as each key of a `Dynamic` value does. **/
+	static function chosenKeys(specs:Array<PermitSpec>, type:Null<haxe.macro.Type>):Array<Expr> {
+		return [
+			for (spec in specs) {
+				var value = type == null ? null : JsonPermit.valueType(type, spec.name);
+				var name = value == null ? RailsStrongParams.keyName(spec.name) : spec.name;
+				var exact = value == null ? macro false : macro true;
+				spec.children == null ? macro rails.action_controller.PermitSpec.field($v{name},
+					$exact) : macro rails.action_controller.PermitSpec.nested($v{name}, $a{chosenKeys(spec.children, value)}, $exact);
+			}
+		];
 	}
 
 	static function nestedFilter(name:String, children:Array<PermitSpec>):Expr {

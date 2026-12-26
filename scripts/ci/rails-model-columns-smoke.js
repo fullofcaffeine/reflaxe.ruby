@@ -47,7 +47,7 @@ for (const line of [
   if (!controller.includes(line)) fail(`the controller must contain ${line}:\n${controller}`);
 }
 
-const checks = runWithActiveRecord({ workRoot, args: [join(fixtureRoot, "runtime.rb"), out], expectedChecks: 23, fail, rails: true });
+const checks = runWithActiveRecord({ workRoot, args: [join(fixtureRoot, "runtime.rb"), out], expectedChecks: 25, fail, rails: true });
 console.log(`[rails-model-columns] OK (${checks === null ? "runtime skipped: set REQUIRE_RAILS=1 to require it" : `${checks} runtime checks`})`);
 
 function fail(message) {

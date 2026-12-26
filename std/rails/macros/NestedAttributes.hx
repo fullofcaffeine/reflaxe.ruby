@@ -201,6 +201,13 @@ class NestedAttributes {
 		};
 	}
 
+	/** The association whose nested attributes have the request key `key`: `cards` for `cardsAttributes`. **/
+	public static function associationOf(model:ClassType, key:String):Null<ClassField> {
+		return Lambda.find(model.fields.get(),
+			field -> QueryRefs.associationModel(field) != null
+				&& RubyNaming.toMethodName(field.name + "Attributes") == RubyNaming.toMethodName(key));
+	}
+
 	/**
 		Warns when `key` names the nested attributes of an association that does
 		not accept them, or `_destroy` when the association does not allow it. Rails
@@ -212,9 +219,7 @@ class NestedAttributes {
 		if (model == null || model.isExtern || Lambda.exists(RUBY_CODE, model.meta.has)) {
 			return false;
 		}
-		var association = Lambda.find(model.fields.get(),
-			field -> QueryRefs.associationModel(field) != null
-				&& RubyNaming.toMethodName(field.name + "Attributes") == RubyNaming.toMethodName(key));
+		var association = associationOf(model, key);
 		if (association == null) {
 			return false;
 		}

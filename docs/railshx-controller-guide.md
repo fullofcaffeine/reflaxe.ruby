@@ -346,6 +346,11 @@ The keys in `prefs` come from the request. To accept only some of them, name
 them in the fourth argument of `ParamsMacro.requirePermit`. Then only these
 keys arrive.
 
+Write such a key as the type of the column has it. A JSON value keeps the Haxe
+names of its keys, so `{prefs: ["fontSize"]}` permits `:fontSize`. In a column
+without a list of keys, such as `Dynamic`, the name gets the Ruby spelling
+`:font_size`.
+
 A JSON column inside nested params takes a plain value, an object, or an array
 of plain values. For an array of objects, Rails needs the keys, and RailsHx
 takes them from the type of the column. A column `steps` with the type

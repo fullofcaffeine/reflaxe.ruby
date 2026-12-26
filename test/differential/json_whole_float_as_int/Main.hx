@@ -60,5 +60,10 @@ class Main {
 		check("join local", () -> copied.join("-"));
 		check("text", () -> "" + o.id);
 		check("json", () -> haxe.Json.stringify(o.xs));
+
+		var text = new StringBuf();
+		text.addChar(haxe.Json.parse("65.0"));
+		text.addChar(0x20AC);
+		Sys.println(text.toString());
 	}
 }

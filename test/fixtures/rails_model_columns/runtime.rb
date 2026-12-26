@@ -75,6 +75,14 @@ check("each other JSON value of the column arrives as before", [card.([1, "x"]),
 check("a JSON value from Haxe code keeps the names of its keys", attributes(:written, {}), [12, 12])
 
 check("chosen keys stay the only keys", attributes(:chosen_keys, "prefs" => PREFS).to_h, { "prefs" => { "theme" => "dark" } })
+CHOSEN_CARDS = [{ "data" => { "due_on" => "a", "dueOn" => "b" },
+  "steps" => [{ "title" => "T", "dueOn" => "2026-12-25", "parts" => [{ "partName" => "P", "count" => 1 }] }] }]
+check("chosen keys of a typed JSON value keep their Haxe names",
+  attributes(:chosen_keys_of_several_words, "prefs" => { "fontSize" => 12, "theme" => "dark" }, "cards_attributes" => CHOSEN_CARDS).to_h,
+  { "prefs" => { "fontSize" => 12 }, "cards_attributes" => [{ "data" => { "due_on" => "a" }, "steps" => [{ "dueOn" => "2026-12-25" }] }] })
+check("chosen keys inside a list of a typed JSON value keep their Haxe names",
+  attributes(:chosen_keys_of_parts, "cards_attributes" => CHOSEN_CARDS).to_h,
+  { "cards_attributes" => [{ "steps" => [{ "parts" => [{ "partName" => "P" }] }] }] })
 check("chosen keys have the name of the column in each spelling",
   attributes(:chosen_keys_in_ruby_spelling, "view_state" => PREFS).to_h, { "view_state" => { "theme" => "dark" } })
 check("a list without JSON is the plain Rails call", attributes(:plain, HOSTILE.merge("title" => "T", "prefs" => PREFS)).to_h, { "title" => "T" })
