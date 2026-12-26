@@ -439,6 +439,19 @@ Implemented:
 - the route manifest records every target in the absolute form that
   `rails routes` reports: a typed target as it is, an `externalTo` literal
   with the enclosing module path in front (`admin/legacy/posts#show`)
+- redirects through `redirect("stories/:id", "/articles/%{id}")`, with the options
+  `status` (301 without it) and `asName`. A `%{name}` must be a required segment of
+  the path. It needs fixed text before it: Rails decodes a segment, so in plain Rails
+  `redirect("/%{slug}")` sends `/go/%2Fevil.com` to another site
+- shallow resources through `resources(..., {shallow: true})`: the routes with an id
+  leave out the parents (`/pages/:id`, not `/books/:book_id/pages/:id`), also for the
+  resources inside
+- route concerns through `concern("commentable", { ... })` at the top level, and
+  `concerns("commentable")` or the option `{concerns: ["commentable"]}` where a
+  resource repeats them. An unknown name does not compile. All uses of a concern must
+  be in the same Rails module, because Rails reads its controllers relative to that
+  module and would look for `Admin::CommentsController` in `namespace :admin`. A
+  resource named by a model of a namespace prints its whole route key in a concern
 - route manifest emission under `.railshx/routes.haxe.json`
 - generated artifact ownership entries for `config/routes.rb` and the route manifest
 - `hxruby:routes MODE=rails-owned|haxe-owned|auto` route extern sync
@@ -451,10 +464,9 @@ Defer:
 - action-only shorthand inside resource/member/collection blocks
 - action-only shorthand inside controller blocks
 - route helper parity checks beyond the implemented manifest comparison slice
-- `concern`/`concerns`
-- `shallow`, `shallowPath`, and `shallowPrefix`
+- `shallowPath` and `shallowPrefix`
 - `drawExternal(...)` route files
-- `redirect`, `direct`, and `resolve`
+- redirects that run Ruby code, `direct`, and `resolve`
 - Unicode route literals
 - polymorphic helper extern generation beyond `RouteParam.model(...)`
 - gem-specific macros such as `devise_for`
@@ -464,7 +476,7 @@ Known deferred DSL calls should fail with RailsHx-specific diagnostics, not
 generic Haxe name-resolution errors. The public `RoutesDsl` intentionally
 defines unsupported macro entry points for deferred Rails concepts (tracked in
 `haxe_ruby-5ef1.43`) such as
-`concern`, `shallow`, `drawExternal`, `redirect`, `direct`, `resolve`, and
+`shallowPath`, `drawExternal`, `direct`, `resolve`, and
 Devise-style route macros so users get an actionable message and a clear typed
 escape/adoption path.
 

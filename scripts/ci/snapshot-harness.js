@@ -1028,6 +1028,14 @@ const cases = [
     ],
   },
   {
+    // `redirect`, `shallow` and `concern`. scripts/ci/rails-route-forms.js
+    // (test:rails-route-forms) runs the output in Rails.
+    name: "rails_route_forms",
+    sourceRoot: "test/fixtures/rails_route_forms/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["config/routes.rb", ".railshx/routes.haxe.json"],
+  },
+  {
     // Cached values and cached parts of a page. scripts/ci/rails-cache.js
     // (test:rails-cache) runs the output in Rails.
     name: "rails_cache",

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 38-41 : redirect status must be 301, 302, 303, 307 or 308.

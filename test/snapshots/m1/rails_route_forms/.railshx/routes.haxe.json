@@ -1,0 +1,210 @@
+{
+  "output": "config/routes.rb",
+  "declarations": [
+    {
+      "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:274-287",
+      "path": "stories/:id",
+      "kind": "redirect",
+      "destination": "/books/%{id}",
+      "status": 301
+    },
+    {
+      "name": "start",
+      "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:317-324",
+      "path": "start",
+      "kind": "redirect",
+      "destination": "/books?from=start",
+      "status": 302
+    },
+    {
+      "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:402-415",
+      "path": "help/*topic",
+      "kind": "redirect",
+      "destination": "https://example.com/help/%{topic}",
+      "status": 301
+    },
+    {
+      "name": "commentable",
+      "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:465-478",
+      "kind": "concern",
+      "children": [
+        {
+          "name": "comments",
+          "only": [
+            "index"
+          ],
+          "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:495-519",
+          "controller": "comments",
+          "kind": "resources"
+        },
+        {
+          "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:569-628",
+          "kind": "member",
+          "children": [
+            {
+              "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:579-588",
+              "target": "comments#history",
+              "path": "history",
+              "kind": "verb",
+              "verb": "get"
+            }
+          ]
+        },
+        {
+          "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:645-702",
+          "kind": "collection",
+          "children": [
+            {
+              "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:655-663",
+              "target": "comments#recent",
+              "path": "recent",
+              "kind": "verb",
+              "verb": "get"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "books",
+      "only": [
+        "index",
+        "show"
+      ],
+      "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:793-814",
+      "controller": "books",
+      "kind": "resources",
+      "children": [
+        {
+          "name": "commentable",
+          "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:881-894",
+          "kind": "concerns",
+          "children": [
+            {
+              "name": "comments",
+              "only": [
+                "index"
+              ],
+              "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:495-519",
+              "controller": "comments",
+              "kind": "resources"
+            },
+            {
+              "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:569-628",
+              "kind": "member",
+              "children": [
+                {
+                  "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:579-588",
+                  "target": "comments#history",
+                  "path": "history",
+                  "kind": "verb",
+                  "verb": "get"
+                }
+              ]
+            },
+            {
+              "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:645-702",
+              "kind": "collection",
+              "children": [
+                {
+                  "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:655-663",
+                  "target": "comments#recent",
+                  "path": "recent",
+                  "kind": "verb",
+                  "verb": "get"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pages",
+          "only": [
+            "index",
+            "show"
+          ],
+          "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:913-934",
+          "controller": "pages",
+          "kind": "resources",
+          "children": [
+            {
+              "name": "commentable",
+              "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:991-1004",
+              "kind": "concerns",
+              "children": [
+                {
+                  "name": "comments",
+                  "only": [
+                    "index"
+                  ],
+                  "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:495-519",
+                  "controller": "comments",
+                  "kind": "resources"
+                },
+                {
+                  "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:569-628",
+                  "kind": "member",
+                  "children": [
+                    {
+                      "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:579-588",
+                      "target": "comments#history",
+                      "path": "history",
+                      "kind": "verb",
+                      "verb": "get"
+                    }
+                  ]
+                },
+                {
+                  "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:645-702",
+                  "kind": "collection",
+                  "children": [
+                    {
+                      "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:655-663",
+                      "target": "comments#recent",
+                      "path": "recent",
+                      "kind": "verb",
+                      "verb": "get"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "shallow": true
+    },
+    {
+      "name": "admin",
+      "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:1032-1039",
+      "kind": "namespace",
+      "children": [
+        {
+          "name": "books",
+          "only": [
+            "index"
+          ],
+          "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:1056-1077",
+          "controller": "admin/shelves",
+          "kind": "resources",
+          "children": [
+            {
+              "name": "shelves",
+              "only": [
+                "show",
+                "edit"
+              ],
+              "position": "test/fixtures/rails_route_forms/src_haxe/routes/AppRoutes.hx:1146-1169",
+              "controller": "admin/shelves",
+              "kind": "resources"
+            }
+          ],
+          "shallow": true
+        }
+      ]
+    }
+  ],
+  "source": "routes.AppRoutes",
+  "version": 1,
+  "class": "routes.AppRoutes"
+}

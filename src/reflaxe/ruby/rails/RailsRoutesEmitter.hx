@@ -58,6 +58,20 @@ class RailsRoutesEmitter {
 						"match " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.path) + ", " + parts.join(", ")
 					];
 				}
+			case "redirect":
+				var to = "redirect(" + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.destination);
+				if (decl.status != 301) {
+					to += ", status: " + decl.status;
+				}
+				var parts = ["get " + reflaxe.ruby.ast.RubyStringLiteral.quote(decl.path), "to: " + to + ")"];
+				if (decl.name != "") {
+					parts.push("as: " + rubySymbolLiteral(decl.name));
+				}
+				[parts.join(", ")];
+			case "concern":
+				renderBlock("concern " + rubySymbolLiteral(decl.name), renderChildren(decl.children, decl.moduleName));
+			case "concerns":
+				["concerns " + rubySymbolLiteral(decl.name)];
 			case "resources":
 				renderResourceDecl(decl, "resources", module);
 			case "resource":
@@ -126,6 +140,9 @@ class RailsRoutesEmitter {
 		}
 		if (decl.param != "") {
 			parts.push("param: " + rubySymbolLiteral(decl.param));
+		}
+		if (decl.shallow == true) {
+			parts.push("shallow: true");
 		}
 		var head = parts.join(", ");
 		if (decl.children.length == 0) {
