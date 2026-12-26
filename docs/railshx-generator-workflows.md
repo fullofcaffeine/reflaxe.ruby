@@ -66,6 +66,11 @@ All generators follow manifest/header-backed ownership. They refuse to overwrite
 Rails-owned files unless the file is already RailsHx-owned or the command uses
 an explicit documented force/repair path.
 
+The scaffold replaces a controller or a view that `hxruby:controller` wrote and
+nobody edited. The other direction needs `--force`: `hxruby:controller` and
+`hxruby:test` stop at a file of the scaffold, because they write only a starting
+point. With `--skip`, `bin/rails generate` keeps each file that exists.
+
 - Each command lists its files, as Rails does: `create`, `identical` for a file
   that is already the same, and `force` for a RailsHx file that it replaces.
 - `--pretend` makes the same checks and prints the same list, and changes no file.

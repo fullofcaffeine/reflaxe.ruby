@@ -21,6 +21,9 @@ module HXRuby
       # run, so the file is not a user-owned starting point.
       REGENERATED_SOURCES = ["hxruby:routes", "hxruby:translations"].freeze
       GENERATOR_SOURCE_PREFIX = "hxruby:"
+      # Generators that write a starting point for a file that the scaffold
+      # writes in full: seven actions, or the tests of the model.
+      PARTS_OF_SCAFFOLD = ["hxruby:controller", "hxruby:test"].freeze
       # The two entries that a migration ownership transfer records (see
       # `transferred_migration_outputs`). They must stay equal to the
       # `TRANSFER_*` constants of `src/reflaxe/ruby/rails/RailsOwnershipManifest.hx`.
@@ -33,13 +36,15 @@ module HXRuby
       # Runs a generator for the Rails command line. `report` gets the status and
       # the path of each file, for the `create` lines that Rails prints. With
       # `pretend`, the checks and the report are the same and no file changes.
-      def with_report(report, pretend: false)
-        previous = [@report, @pretend]
+      # With `skip`, a file that exists stays as it is.
+      def with_report(report, pretend: false, skip: false)
+        previous = [@report, @pretend, @skip]
         @report = report
         @pretend = pretend
+        @skip = skip
         yield
       ensure
-        @report, @pretend = previous
+        @report, @pretend, @skip = previous
       end
 
       def pretend?
@@ -58,6 +63,11 @@ module HXRuby
       def write_file(path, content, force: false, executable: false, root: nil, kind: "file", source: nil, header: false)
         absolute_path = File.expand_path(path)
         absolute_root = root ? File.expand_path(root) : nil
+        if @skip && File.exist?(absolute_path)
+          @report&.call(:skip, absolute_root ? relative_path(absolute_root, absolute_path) : path)
+          return
+        end
+
         manifest = nil
         if absolute_root
           assert_no_pending_migration_transfer!(absolute_root)
@@ -80,6 +90,9 @@ module HXRuby
           end
           unless generated_header?(absolute_path) || entry
             raise Error, "Refusing to overwrite non-RailsHx-owned file #{absolute_path}. Re-run with --force (FORCE=1 for a Rake task) only if you intend to take ownership."
+          end
+          if entry && entry["source"] == "hxruby:scaffold" && PARTS_OF_SCAFFOLD.include?(source) && File.binread(absolute_path) != body.b
+            raise Error, "Refusing to replace #{absolute_path}: hxruby:scaffold wrote it, and #{source} would write a smaller file. Edit the file, or re-run with --force (FORCE=1 for a Rake task) to replace it."
           end
         end
 

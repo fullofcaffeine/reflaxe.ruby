@@ -29,7 +29,7 @@ module Hxruby
     def hxruby_generate(&block)
       hxruby_refuse_destroy!
       report = ->(status, path) { say_status(status, path, HXRUBY_STATUS_COLORS.fetch(status)) } if respond_to?(:say_status, true)
-      HXRuby::Generators::Common.with_report(report, pretend: hxruby_flag?(:pretend), &block)
+      HXRuby::Generators::Common.with_report(report, pretend: hxruby_flag?(:pretend), skip: hxruby_flag?(:skip), &block)
       say "No file changed, because of --pretend." if hxruby_flag?(:pretend) && respond_to?(:say, true)
     rescue HXRuby::Generators::Error => error
       raise error unless defined?(Thor::Error)
@@ -37,7 +37,7 @@ module Hxruby
       raise Thor::Error, error.message
     end
 
-    HXRUBY_STATUS_COLORS = { create: :green, identical: :blue, force: :yellow }.freeze
+    HXRUBY_STATUS_COLORS = { create: :green, identical: :blue, force: :yellow, skip: :yellow }.freeze
 
     # `bin/rails destroy` runs the same method as `generate`. Without this check
     # it would write the files again.
