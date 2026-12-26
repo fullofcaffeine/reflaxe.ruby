@@ -318,8 +318,8 @@ Rules of the mode:
   again with `--force` after a schema change, then add your hand-written
   associations and method signatures again.
 - Declare existing associations with `@:belongsTo`, `@:hasMany`, or `@:hasOne`
-  to get `Post.a.*` refs and typed readers. RailsHx does not read
-  `app/models/post.rb`, so the Ruby class must declare the same association.
+  to get `Post.a.*` refs and typed readers. The Ruby class must declare the
+  same association: see [Check The Contracts](#check-the-contracts).
 - Declare a Ruby-defined method as a signature without a body.
 - A method body, a field initial value, a callback (`@:beforeSave`,
   `@:railsCallback`, ...), `@:validates`, `@:railsEnum`, `@:railsScope`, and
@@ -341,6 +341,38 @@ Rules of the mode:
 
 `@:rubyNoEmit` is not the right tool here: it marks a type that has no Ruby
 constant at all, and the compiler rejects it together with `@:railsModel`.
+
+#### Check The Contracts
+
+Haxe trusts the contract. When somebody renames an association in
+`app/models/post.rb` or drops a column, the Haxe code still compiles, and it fails
+in Rails. This task compares each contract with the running app:
+
+```bash
+bundle exec rake hxruby:models            # prints the report
+STRICT=1 bundle exec rake hxruby:models   # fails when it finds a problem, for CI
+```
+
+```text
+[hxruby:models] note: Book: Haxe does not name these associations: loans
+[hxruby:models] Book.subtitle: the column can be NULL, and the Haxe type is not Null<...>
+[hxruby:models] Book.editor: the class is Author, and Haxe has Shelf
+[hxruby:models] Book.chapters: the model has no such association
+[hxruby:models] 3 problems
+```
+
+The task compiles the Haxe code, starts the app, and asks Rails for its models. So
+it also sees an association from a concern or a gem. It needs a database with the
+current schema, and it changes no source file.
+
+- For a model: the class and the table.
+- For a column: that it exists, and that a column with NULL has a `Null<...>` type.
+- For an association: its kind, its class, `optional`, `polymorphic`, and the options
+  `foreignKey`, `primaryKey`, `as` and `through` when the contract names them.
+- What only Ruby declares is a note, because a contract can be a part of the model.
+
+The task does not compare the type of a column or the signature of a method. The
+compiler writes the contracts to `.railshx/models.haxe.json` for it.
 
 Historical migrations can be inventoried without translation:
 

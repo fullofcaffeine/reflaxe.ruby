@@ -409,6 +409,8 @@
       ],
       "sourceRoots": [
         "lib/hxruby/generators",
+        "lib/hxruby/model_contracts.rb",
+        "src/reflaxe/ruby/rails/RailsModelContracts.hx",
         "std/rails/test",
         "examples/rails_interop_app",
         "examples/rails_test_adapters"
@@ -423,6 +425,7 @@
       ],
       "evidence": [
         { "kind": "compile", "command": "test:rails-app-generator", "lane": "full" },
+        { "kind": "runtime", "command": "test:rails-owned-models", "lane": "rails-runtime" },
         { "kind": "compile", "command": "test:scaffold-cli", "lane": "full" },
         { "kind": "compile", "command": "test:rails-adopt-generator", "lane": "full" },
         { "kind": "negative", "command": "test:generator-common", "lane": "full" },

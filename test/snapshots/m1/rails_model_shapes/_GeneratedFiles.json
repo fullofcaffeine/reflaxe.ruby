@@ -9,6 +9,7 @@
 		"app/lib/railshx/generated/main.rb",
 		"run.rb",
 		"app/lib/railshx/runtime/hxruby/core.rb",
+		".railshx/models.haxe.json",
 		".railshx/manifest.json"
 	],
 	"id": 1,
