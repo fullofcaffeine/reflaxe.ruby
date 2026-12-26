@@ -5,6 +5,7 @@ require "ripper"
 require_relative "common"
 require_relative "model_names"
 require_relative "field"
+require_relative "ruby_source"
 require_relative "migration_adoption_dry_run"
 require_relative "migration_inventory"
 require_relative "migration_ownership_transfer"
@@ -447,8 +448,9 @@ module HXRuby
         ]
         if contract
           contract.fetch(:constructors).each { |method| lines.concat(render_service_method(method, :constructor)) }
-          contract.fetch(:instance).each { |method| lines.concat(render_service_method(method, :instance)) }
-          contract.fetch(:class_methods).each { |method| lines.concat(render_service_method(method, :class_method)) }
+          instance, class_methods = with_haxe_names(contract.fetch(:instance), contract.fetch(:class_methods))
+          instance.each { |method| lines.concat(render_service_method(method, :instance)) }
+          class_methods.each { |method| lines.concat(render_service_method(method, :class_method)) }
         end
         lines += [
           "}",
@@ -578,9 +580,38 @@ module HXRuby
         "Review: the Ruby source gives no type for #{list}. Read #{method.fetch(:ruby_name)} and replace Dynamic."
       end
 
+      def haxe_method_identifier(ruby_name)
+        Common.haxe_identifier(Common.haxe_method_name(ruby_name))
+      end
+
+      # The methods of one Haxe class, where a method that Haxe cannot declare has
+      # a `skip_reason`: an operator, or a second method with the same Haxe name,
+      # such as `name=` after `name`, or a class method beside an instance method.
+      def with_haxe_names(*groups)
+        taken = {}
+        groups.map do |methods|
+          methods.map do |method|
+            next method if method[:skip_reason] || method.fetch(:complex)
+
+            ruby_name = method.fetch(:ruby_name)
+            haxe_name = haxe_method_identifier(ruby_name)
+            if !ruby_name.match?(/\A[A-Za-z_]\w*[!?=]?\z/)
+              method.merge(skip_reason: "Haxe has no method with this name.")
+            elsif taken.key?(haxe_name)
+              other = taken.fetch(haxe_name)
+              reason = other == ruby_name ? "an instance method already has the Haxe name #{haxe_name}." : "the Haxe name #{haxe_name} is already used for the Ruby method #{other}."
+              method.merge(skip_reason: reason)
+            else
+              taken[haxe_name] = ruby_name
+              method
+            end
+          end
+        end
+      end
+
       def inferred_function_lines(method, access, args)
         ruby_name = method.fetch(:ruby_name)
-        haxe_name = Common.haxe_method_name(ruby_name)
+        haxe_name = haxe_method_identifier(ruby_name)
         return_type = method.fetch(:return_type, "Dynamic")
         lines = [
           "\t// #{method.fetch(:comment) { untyped_review_note(method) || "Inferred from Ruby source; check the types after review." }}",
@@ -2129,49 +2160,10 @@ module HXRuby
         end
 
         def constants
-          sexp = Ripper.sexp(@source)
-          raise Error, "Unable to parse gem source: #{@path}" unless sexp
+          constants = RubySource.constants(@source)
+          raise Error, "Unable to parse gem source: #{@path}" unless constants
 
-          collect_constants(sexp)
-        rescue Errno::ENOENT
-          raise Error, "Gem source disappeared while reading #{@path}"
-        end
-
-        private
-
-        def collect_constants(node, namespace = [])
-          return [] unless node.is_a?(Array)
-
-          out = []
-          if node[0] == :class || node[0] == :module
-            constant_name = const_name(node[1], namespace)
-            out << constant_name unless constant_name.empty?
-            body_node = node[0] == :class ? node[3] : node[2]
-            body_statements(body_node).each do |statement|
-              out.concat(collect_constants(statement, constant_name.split("::")))
-            end
-            return out
-          end
-
-          node.each { |child| out.concat(collect_constants(child, namespace)) if child.is_a?(Array) }
-          out
-        end
-
-        def const_name(node, namespace)
-          case node&.[](0)
-          when :const_ref
-            [*namespace, node[1][1]].join("::")
-          when :const_path_ref
-            [const_name(node[1], namespace), node[2][1]].reject(&:empty?).join("::")
-          else
-            ""
-          end
-        end
-
-        def body_statements(node)
-          return [] unless node&.[](0) == :bodystmt
-
-          node[1].is_a?(Array) ? node[1].compact.reject { |item| item == :void_stmt || item&.[](0) == :void_stmt } : []
+          constants.map(&:name)
         end
       end
 
@@ -2187,7 +2179,7 @@ module HXRuby
           "@:rubyMixin({module: #{Common.haxe_string(module_name)}})",
           "extern #{type_kind} #{haxe_class} {",
         ]
-        methods.each do |method|
+        with_haxe_names(methods).first.each do |method|
           lines.concat(render_extension_method(method, kind))
         end
         lines += [
@@ -2198,6 +2190,10 @@ module HXRuby
       end
 
       def render_extension_method(method, kind)
+        if method[:skip_reason]
+          return ["\t// Review required: skipped #{method.fetch(:ruby_name)}: #{method.fetch(:skip_reason)}"]
+        end
+
         if method.fetch(:complex)
           return [
             "\t// Skipped #{method.fetch(:ruby_name)}: splat, keyword, block, or post arguments need manual typing.",
@@ -2205,7 +2201,7 @@ module HXRuby
         end
 
         ruby_name = method.fetch(:ruby_name)
-        haxe_name = Common.haxe_method_name(ruby_name)
+        haxe_name = haxe_method_identifier(ruby_name)
         args = method.fetch(:args).map do |arg|
           prefix = arg.fetch(:optional) ? "?" : ""
           "#{prefix}#{Common.haxe_identifier(Common.haxe_method_name(arg.fetch(:name)), fallback: "arg")}:Dynamic"
@@ -2228,116 +2224,34 @@ module HXRuby
         end
 
         def contracts
-          sexp = Ripper.sexp(@source)
-          raise Error, "Unable to parse #{parser_source_name}: #{@path}" unless sexp
+          constants = RubySource.constants(@source)
+          raise Error, "Unable to parse #{parser_source_name}: #{@path}" unless constants
 
-          out = []
-          collect_constants(sexp).each do |contract|
-            next if contract.fetch(:constructors).empty? && contract.fetch(:instance).empty? && contract.fetch(:class_methods).empty?
-
-            out << contract
+          constants.filter_map do |constant|
+            contract = {
+              constant_name: constant.name,
+              source_label: @source_label,
+              constructors: [constant.constructor].compact.map { |node| method_info(node) },
+              # With `extend self` a method is both; callers use the module.
+              instance: (constant.methods - constant.singleton_methods).map { |node| method_info(node) },
+              class_methods: constant.singleton_methods.map { |node| method_info(node) },
+            }.merge(contract_metadata)
+            contract if %i[constructors instance class_methods].any? { |kind| contract.fetch(kind).any? }
           end
-          out
         end
 
         private
 
-        def collect_constants(node, namespace = [])
-          return [] unless node.is_a?(Array)
-
-          out = []
-          if node[0] == :class || node[0] == :module
-            constant_name = const_name(node[1], namespace)
-            body_node = node[0] == :class ? node[3] : node[2]
-            body = body_statements(body_node)
-            contract = {
-              constant_name: constant_name,
-              source_label: @source_label,
-              constructors: [],
-              instance: [],
-              class_methods: [],
-            }.merge(contract_metadata)
-            body.each do |statement|
-              case statement&.[](0)
-              when :def
-                method = method_info(statement)
-                if method.fetch(:ruby_name) == "initialize"
-                  contract[:constructors] << method
-                else
-                  contract[:instance] << method
-                end
-              when :defs
-                method = singleton_method_info(statement)
-                contract[:class_methods] << method if method
-              when :class, :module
-                # `constant_name` is already fully qualified. Reusing its
-                # absolute parts avoids duplicating parent namespaces at three
-                # or more levels (for example Commerce::Billing::Formatter).
-                out.concat(collect_constants(statement, constant_name.split("::")))
-              end
-            end
-            out << contract
-            return out
-          end
-
-          node.each { |child| out.concat(collect_constants(child, namespace)) if child.is_a?(Array) }
-          out
-        end
-
-        def const_name(node, namespace)
-          case node&.[](0)
-          when :const_ref
-            [*namespace, node[1][1]].join("::")
-          when :const_path_ref
-            [const_name(node[1], namespace), node[2][1]].reject(&:empty?).join("::")
-          else
-            ""
-          end
-        end
-
-        def body_statements(node)
-          return [] unless node&.[](0) == :bodystmt
-
-          node[1].is_a?(Array) ? node[1].compact.reject { |item| item == :void_stmt || item&.[](0) == :void_stmt } : []
-        end
-
         def method_info(node)
-          {
-            ruby_name: node[1][1],
-            return_type: "Dynamic",
-            **params_info(node[2]),
-          }
-        end
-
-        def singleton_method_info(node)
-          target = node[1]
-          return nil unless target&.[](0) == :var_ref && target[1]&.[](1) == "self"
-
-          {
-            ruby_name: node[3][1],
-            return_type: "Dynamic",
-            **params_info(node[4]),
-          }
+          { ruby_name: RubySource.method_name(node), return_type: "Dynamic", **params_info(node) }
         end
 
         def params_info(node)
-          params = node
-          params = node[1] if node&.[](0) == :paren
-          return { args: [], complex: false } unless params&.[](0) == :params
-
-          required = params[1] || []
-          optional = params[2] || []
-          rest = params[3]
-          post = params[4]
-          keywords = params[5]
-          keyword_rest = params[6]
-          block = params[7]
-          args = required.map { |arg| { name: arg[1], optional: false, type: "Dynamic" } }
-          args += optional.map do |arg|
-            { name: arg[0][1], optional: true, type: inferred_default_type(arg[1]) }
+          params = RubySource.params(node)
+          args = params.fetch(:args).map do |arg|
+            { name: arg.fetch(:name), optional: arg.fetch(:optional), type: inferred_default_type(arg.fetch(:default)) }
           end
-          complex = !!rest || !!post || !!keywords || !!keyword_rest || !!block
-          { args: args, complex: complex }
+          { args: args, complex: params.fetch(:complex) }
         end
 
         def inferred_default_type(node)
@@ -2421,18 +2335,11 @@ module HXRuby
         end
 
         def method_info(node)
-          yard_method_info(node[1][1], node[2], node[1][2][0])
+          yard_method_info(RubySource.method_name(node), node, RubySource.method_line(node))
         end
 
-        def singleton_method_info(node)
-          target = node[1]
-          return nil unless target&.[](0) == :var_ref && target[1]&.[](1) == "self"
-
-          yard_method_info(node[3][1], node[4], node[3][2][0])
-        end
-
-        def yard_method_info(ruby_name, params_node, line_number)
-          signature = params_info(params_node)
+        def yard_method_info(ruby_name, node, line_number)
+          signature = params_info(node)
           tags = yard_tags_for(line_number)
           if signature.fetch(:complex)
             return {
@@ -2654,108 +2561,30 @@ module HXRuby
         end
 
         def contracts
-          sexp = Ripper.sexp(@source)
-          raise Error, "Unable to parse Ruby extension source: #{@path}" unless sexp
+          constants = RubySource.constants(@source)
+          raise Error, "Unable to parse Ruby extension source: #{@path}" unless constants
 
-          out = []
-          collect_modules(sexp).each do |contract|
-            next if contract.fetch(:instance).empty? && contract.fetch(:class_methods).empty?
+          modules = constants.select(&:module?)
+          modules.filter_map do |constant|
+            # ActiveSupport::Concern extends the class with this nested module.
+            next if constant.name.end_with?("::ClassMethods")
 
-            out << contract
+            class_methods = modules.find { |nested| nested.name == "#{constant.name}::ClassMethods" }&.methods || []
+            contract = {
+              module_name: constant.name,
+              instance: constant.methods.map { |node| method_info(node) },
+              class_methods: (constant.singleton_methods + class_methods).map { |node| method_info(node) },
+            }
+            contract if contract.fetch(:instance).any? || contract.fetch(:class_methods).any?
           end
-          out
         end
 
         private
 
-        def collect_modules(node, namespace = [])
-          return [] unless node.is_a?(Array)
-
-          out = []
-          if node[0] == :module
-            module_name = const_name(node[1], namespace)
-            body = body_statements(node[2])
-            contract = {
-              module_name: module_name,
-              instance: [],
-              class_methods: [],
-            }
-            body.each do |statement|
-              case statement&.[](0)
-              when :def
-                contract[:instance] << method_info(statement)
-              when :defs
-                method = singleton_method_info(statement)
-                contract[:class_methods] << method if method
-              when :module
-                nested_name = const_name(statement[1], namespace + module_name.split("::"))
-                if nested_name == "#{module_name}::ClassMethods"
-                  body_statements(statement[2]).each do |nested_statement|
-                    contract[:class_methods] << method_info(nested_statement) if nested_statement&.[](0) == :def
-                  end
-                else
-                  out.concat(collect_modules(statement, namespace + module_name.split("::")))
-                end
-              end
-            end
-            out << contract
-            return out
-          end
-
-          node.each { |child| out.concat(collect_modules(child, namespace)) if child.is_a?(Array) }
-          out
-        end
-
-        def const_name(node, namespace)
-          case node&.[](0)
-          when :const_ref
-            [*namespace, node[1][1]].join("::")
-          when :const_path_ref
-            [const_name(node[1], namespace), node[2][1]].reject(&:empty?).join("::")
-          else
-            ""
-          end
-        end
-
-        def body_statements(node)
-          return [] unless node&.[](0) == :bodystmt
-
-          node[1].is_a?(Array) ? node[1].compact.reject { |item| item == :void_stmt || item&.[](0) == :void_stmt } : []
-        end
-
         def method_info(node)
-          {
-            ruby_name: node[1][1],
-            **params_info(node[2]),
-          }
-        end
-
-        def singleton_method_info(node)
-          target = node[1]
-          return nil unless target&.[](0) == :var_ref && target[1]&.[](1) == "self"
-
-          {
-            ruby_name: node[3][1],
-            **params_info(node[4]),
-          }
-        end
-
-        def params_info(node)
-          params = node
-          params = node[1] if node&.[](0) == :paren
-          return { args: [], complex: false } unless params&.[](0) == :params
-
-          required = params[1] || []
-          optional = params[2] || []
-          rest = params[3]
-          post = params[4]
-          keywords = params[5]
-          keyword_rest = params[6]
-          block = params[7]
-          args = required.map { |arg| { name: arg[1], optional: false } }
-          args += optional.map { |arg| { name: arg[0][1], optional: true } }
-          complex = !!rest || !!post || !!keywords || !!keyword_rest || !!block
-          { args: args, complex: complex }
+          params = RubySource.params(node)
+          args = params.fetch(:args).map { |arg| arg.slice(:name, :optional) }
+          { ruby_name: RubySource.method_name(node), args: args, complex: params.fetch(:complex) }
         end
       end
     end
