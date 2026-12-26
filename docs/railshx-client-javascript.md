@@ -216,11 +216,13 @@ rake todoapp:production
 What these prove, and what they do not:
 
 - `rake todoapp:playwright` runs `npm run test:todoapp-playwright`: Chromium
-  against the reference app in development mode.
+  against the reference app in development mode. Then
+  `npm run test:todoapp-production-browser` starts the same app in production
+  mode, and Chromium loads its digested modules from the importmap.
 - `rake todoapp:production` precompiles the assets in production mode and
   checks the file list of the release archive. It does not run a browser.
-- `npm run test:full-stack-shared-behavior` uses the stock Haxe JavaScript
-  emitter under Node, not Genes.
+- `npm run test:full-stack-shared-behavior` runs shared code under Node, from the
+  stock Haxe JavaScript emitter and from Genes. It does not run a browser.
 - The typed ActionCable client is compile-checked by `npm run test:action-cable`, and
   `npm run test:action-cable-browser` runs it against its channel in Chromium.
 

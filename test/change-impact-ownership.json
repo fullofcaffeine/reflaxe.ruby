@@ -248,7 +248,7 @@
       "owners": ["todoapp-browser-contract"],
       "surfaces": ["examples-downstream"],
       "reason": "The change touches the browser-observed contract of the Todoapp or of the ActionCable browser example.",
-      "prefixes": ["examples/todoapp_rails/src/client/", "examples/todoapp_rails/src/e2e/", "examples/todoapp_rails/src/e2e_haxe/", "scripts/ci/haxe-playwright", "scripts/ci/todoapp-playwright", "scripts/ci/action-cable-browser", "scripts/ci/scaffold-browser", "scripts/ci/lib/rails-browser-server", "examples/action_cable_browser/"],
+      "prefixes": ["examples/todoapp_rails/src/client/", "examples/todoapp_rails/src/e2e/", "examples/todoapp_rails/src/e2e_haxe/", "scripts/ci/haxe-playwright", "scripts/ci/todoapp-playwright", "scripts/ci/todoapp-production-browser", "scripts/ci/action-cable-browser", "scripts/ci/scaffold-browser", "scripts/ci/lib/rails-browser-server", "examples/action_cable_browser/"],
       "select": ["examples", "rails-runtime", "rails-browser"]
     },
     {

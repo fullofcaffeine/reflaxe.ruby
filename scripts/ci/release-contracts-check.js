@@ -40,6 +40,7 @@
 const { spawnSync } = require("node:child_process");
 const { existsSync, readFileSync, readdirSync } = require("node:fs");
 const yaml = require("js-yaml");
+const { brokenLinks, trackedMarkdown } = require("./lib/docs-links");
 
 function fail(message) {
   console.error(`[release-contracts] ERROR: ${message}`);
@@ -636,6 +637,8 @@ function npmRunTargets(command) {
     if (!releaseContracts.has(gate)) fail(`package.json scripts.ci:release-contracts must run npm run ${gate}`);
   }
 }
+// A moved document or a renamed heading must not leave a dead link behind.
+for (const problem of brokenLinks(".", trackedMarkdown("."))) fail(problem);
 // `test:rails-runtime` is the CI Rails runtime lane. Each part must require a
 // real Rails boot rather than skip when Rails is missing. The install generator
 // proves zeitwerk:check in an existing Rails app only with a real Rails boot.

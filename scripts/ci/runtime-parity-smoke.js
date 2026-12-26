@@ -11,17 +11,12 @@
 const { existsSync, readFileSync, rmSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { reflaxeCandidates } = require("./lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const fixtureDir = join(root, "test", "runtime_parity");
 const sourceDir = join(fixtureDir, "src_haxe");
 const expected = readFileSync(join(fixtureDir, "expected.stdout"), "utf8");
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 function run(command, args, cwd) {
   return spawnSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
