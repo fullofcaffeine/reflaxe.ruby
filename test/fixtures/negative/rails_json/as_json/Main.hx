@@ -46,6 +46,7 @@ class Note extends rails.active_record.Base<Note> {
 }
 
 typedef Misspelled = {nmae:String}
+typedef WithoutKey = {id:Int}
 typedef WithArgument = {older:Int}
 typedef OfRails = {save:Bool}
 typedef OfPrivate = {secret:String}
@@ -67,6 +68,7 @@ class Main {
 		var user = User.first();
 		var users = User.all();
 		trace(asJson(user, Misspelled));
+		trace(asJson(user, WithoutKey));
 		trace(asJson(user, WithArgument));
 		trace(asJson(user, OfRails));
 		trace(asJson(user, OfPrivate));
