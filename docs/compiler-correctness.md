@@ -146,6 +146,12 @@ name: a method with a name that Ruby cannot give to a variable (`save!`,
 `ready?`), and a variable or `dynamic` method that holds a function.
 `test/fixtures/ruby_interop/native_member_reflection` checks these rules.
 
+Haxe does not specify the order of `Reflect.fields`. For a structure, Ruby gives
+the order in which the fields were set, as JavaScript does and as
+`haxe.Json.stringify` writes them. `haxe.Serializer` writes the same order. The
+interpreter gives another order. The names of a class or an instance come in
+alphabetical order. Sort the list when the order matters.
+
 A `static inline var` has no Ruby member, because the compiler writes its value
 at each use. `Type.getClassFields` and `Reflect.fields` list it, as on other
 targets, and `Reflect.field` reads its value from the `inline` part of
