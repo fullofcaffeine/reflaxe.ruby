@@ -14,6 +14,14 @@ extern class RouteDecl {
 
 	public static function match(path:String, target:RouteTarget, verbs:Array<String>, name:String):RouteDecl;
 
+	/** `status` is 301 when the author gave none. **/
+	public static function redirect(path:String, destination:String, status:Int, name:String):RouteDecl;
+
+	/** Named routes that `concerns` repeats in a resource. **/
+	public static function concern(name:String, children:Array<RouteDecl>):RouteDecl;
+
+	public static function concerns(name:String):RouteDecl;
+
 	/**
 		`modelNamespace` is the Rails namespace key of the model that `name`
 		comes from (`billing` for `models.billing.Invoice`). The compiler drops
@@ -21,7 +29,7 @@ extern class RouteDecl {
 		keys expect. It is optional so that older marker calls still compile.
 	**/
 	public static function resources(name:String, controller:String, only:Array<String>, except:Array<String>, param:String, children:Array<RouteDecl>,
-		?modelNamespace:String):RouteDecl;
+		?modelNamespace:String, ?shallow:Bool):RouteDecl;
 
 	/** The singular form of `resources`, with the same `modelNamespace` rule. **/
 	public static function resource(name:String, controller:String, only:Array<String>, except:Array<String>, param:String, children:Array<RouteDecl>,

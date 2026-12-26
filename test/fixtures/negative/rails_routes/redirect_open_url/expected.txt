@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 24-42 : redirect destination needs fixed text before %{host}, such as "/articles/%{id}". The value comes from the request, and without that text it can send the browser to another site.

@@ -103,7 +103,7 @@ class ParityCore {
 
 	static function supportedDeclarationKind(kind:Null<String>):Bool {
 		return switch kind {
-			case "collection" | "constraints" | "controller" | "defaults" | "deviseFor" | "match" | "member" | "mount" | "namespace" | "rawRuby" | "resource" | "resources" | "root" | "scope" | "verb": true;
+			case "collection" | "concern" | "concerns" | "constraints" | "controller" | "defaults" | "deviseFor" | "match" | "member" | "mount" | "namespace" | "rawRuby" | "redirect" | "resource" | "resources" | "root" | "scope" | "verb": true;
 			case _: false;
 		}
 	}
@@ -208,11 +208,8 @@ class ParityCore {
 		}
 
 		var rawPrefix = tokens.slice(0, verbIndex).join("_");
+		// The first routes of the file can have no name.
 		var prefix = rawPrefix == "" ? previousPrefix : rawPrefix;
-		if (prefix == null || prefix == "") {
-			return [];
-		}
-
 		var routes:Array<RailsRoute> = [];
 		for (verb in tokens[verbIndex].split("|")) {
 			routes.push(new RailsRoute(prefix, verb.toLowerCase(), normalizeRailsUri(uri), target));
@@ -301,6 +298,9 @@ class ParityCore {
 				hashArray(decl, "verbs").map(function(verb) {
 					return expectedRoute(decl, nullableName(decl), cast verb, joinedPath(prefix, hashString(decl, "path")), hashString(decl, "target"));
 				});
+			case "redirect":
+				// Rails lists `redirect(301, ...)` as the target, and that text is not one word.
+				[expectedRoute(decl, nullableName(decl), "get", joinedPath(prefix, hashString(decl, "path")), null)];
 			case "mount":
 				[expectedRoute(decl, nullableName(decl), null, joinedPath(prefix, hashString(decl, "path")), null)];
 			case "rawRuby":
@@ -311,9 +311,9 @@ class ParityCore {
 				flattenManifest(childrenOf(decl), joinedPath(prefix, hashString(decl, "path")));
 			case "namespace":
 				flattenManifest(childrenOf(decl), joinedPath(prefix, hashString(decl, "name")));
-			case "defaults" | "constraints" | "controller":
+			case "defaults" | "constraints" | "controller" | "concerns":
 				flattenManifest(childrenOf(decl), prefix);
-			case "resources" | "resource" | "collection" | "member":
+			case "resources" | "resource" | "collection" | "member" | "concern":
 				[];
 			case _:
 				[];

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:14: characters 80-92 : @:railsRoutes has no concern "comentable" before this line. Did you mean "commentable"?
