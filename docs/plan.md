@@ -6,10 +6,9 @@ assignees, acceptance, dependencies, and evidence. This file lists only epic
 IDs and the few child IDs needed to explain sequencing. When the order or
 scope changes, update this file in the same change that updates the epics.
 
-Last revised 2026-12-22, after v1.43.3: 94 beads closed since 2026-12-09
-(v1.33.0), CI runs as shards, and every remaining item in the correctness
-epic is P3. The earlier reasons are in the
-[full repository review](reviews/2026-11-29-full-review.md).
+Last revised 2026-12-26, after v1.60.0: 329 child beads of the epics below are
+closed and 68 are open. All but a few open ones are P3. The earlier reasons are
+in the [full repository review](reviews/2026-11-29-full-review.md).
 
 ## Where The Project Stands
 
@@ -25,21 +24,18 @@ Rails artifacts, and CI health the bottlenecks. Since then:
 
 - **Correctness.** The differential lane compares Ruby output with
   `haxe --interp`. Its known-bug list went from 82 entries to none; what
-  remains is documented intentional differences (`test/differential/known-differences.json`).
-  Wrong-code reports still arrive from audits and stay P0/P1 in `jlqg`. Since
-  2026-12-09, 26 `jlqg` beads closed, among them used-value pushes
-  (`jlqg.86`), String `toString` and core method values (`jlqg.89`,
-  `jlqg.90`), and null String and Array receivers (`jlqg.91` to `jlqg.93`).
+  remains is documented intentional differences
+  (`test/differential/known-differences.json`). The compiler now finds a Rails
+  call or type by its owner, not by its name.
 - **Emitted-artifact safety.** Literal escaping, output ownership and
   containment, and the HHX URL, style, script and asset sinks fail closed.
   Private methods and instance variables of controllers, mailers and channels
   are no longer public Rails actions (`fj0j.41`, `fj0j.43`). Remaining `fj0j`
   items are P3: narrower holes and diagnostics.
-- **CI.** `main` is green. Since #212 the `npm test` lanes run as seven shard
-  legs (`scripts/ci/test-shards.json`): lanes that run Ruby on Ruby 3.3, 3.4
-  and 4.0, lanes that only compile or compare once on Ruby 3.4. The slowest
-  leg took 9.4 minutes on its first hosted run, down from 16 to 24. Each slice
-  lands through its own pull request once its CI is green.
+- **CI.** The `npm test` lanes run as seven shard legs
+  (`scripts/ci/test-shards.json`), and the Rails runtime lanes run three at a
+  time (`99t1.30`), after that job reached its 20-minute limit. Each slice lands
+  through its own pull request once its CI is green.
 - **Adoption.** A real trial on 2026-12-04 could not add RailsHx to a default
   Rails 8.1 app from the release files. Since v1.28.2, `hxruby:install`
   completes in an existing app without replacing Rails-owned files, both
@@ -48,7 +44,7 @@ Rails artifacts, and CI health the bottlenecks. Since then:
   output. Rails-owned migrations can move to Haxe ownership with a
   digest-bound journal, and the compiler stops on drift instead of
   overwriting them (`zsf.8`, `w7fn.2`, `w7fn.3`).
-- **Compiler size.** `RubyCompiler.hx` went from 14,485 to 8,714 lines as
+- **Compiler size.** `RubyCompiler.hx` went from 14,485 to under 7,900 lines as
   migrations, routes, declarations, the controller lifecycle, Rails tests,
   mailer lifecycle and action visibility moved to their own modules. The
   ceilings in `scripts/ci/ruby-compiler-decomposition-check.js` only go down.
@@ -63,6 +59,9 @@ Rails artifacts, and CI health the bottlenecks. Since then:
   test ran. The first real runs found and fixed bugs in mail templates, the
   mailer generator, runtime `Status` values, channel tests, support-class
   requires (#130) and `DeserializationError` (#133).
+- **Rails breadth.** Since v1.43: Haxe lines in Ruby errors, typed JSON
+  responses and request bodies, translations, a typed cache, form choices,
+  nested writes, and completion of tags and attributes in HHX.
 
 On 2026-12-03 the owner set three product goals that now shape the order below:
 
@@ -92,74 +91,56 @@ On 2026-12-03 the owner set three product goals that now shape the order below:
 
 ## Now
 
-Landed from 2026-12-09 to 2026-12-22 in v1.33.0 to v1.43.3 (beads closed
-after green main CI). The larger changes: namespaced Rails apps (`5ef1.8`,
-`5ef1.9`), migration ownership transfer and its drift stop (`zsf.8`,
-`w7fn.2`, `w7fn.3`), private Rails artifact members kept out of actions
-(`fj0j.41`, `fj0j.43`), `Dynamic` removed from app-facing RailsHx std
-(`fj0j.8`, `fj0j.39`), opt-in pruning of reflection metadata and one runtime
-per output (`xq5l.3`, `xq5l.7`), typed mailer lifecycle and Rails test
-helpers (`5ef1.49`, `5ef1.48`), the special-call dispatch table and
-declaration AST nodes (`0yfx.3`, `0yfx.2`), the AGENTS.md split (`z3lb.3`),
-the correctness fixes listed above, and CI shards (`99t1.8`).
-
 In flight (each with its bead; merge as CI turns green):
 
 | Area | Work | Beads |
 | --- | --- | --- |
-| Correctness | Erased classes in runtime positions; null String padding and compare | `jlqg.70`, `jlqg.94` |
-| Docs | This plan refresh | `z3lb.7` |
+| Routes | `redirect`, `shallow` and `concern` in the typed DSL | `5ef1.43` |
+| Views | Warnings for dropped markup; number values in a `<select>` list | `5ef1.81`, `5ef1.82` |
+| Std | `Reflect.fields` keeps the order of a structure | `jlqg.73` |
+| Generators | Text defaults of adopted columns; no half-written files | `fj0j.11` |
+
+`jlqg.70` (erased classes in runtime positions) is paused. Its work is not on
+`main`.
 
 ## Next
 
 In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
 
 1. **Compiler correctness `haxe_ruby-jlqg` (P0 epic).** New wrong-code reports
-   first, and keep the differential known-bug list at zero. Every open item is
-   P3. After the in-flight pair: static-init cycles and their dependency
-   search (`jlqg.69`, `jlqg.44`), runtime requires for the remaining output
-   kinds (`jlqg.76`), then the reflection and Dynamic-call gaps (`jlqg.39`,
-   `jlqg.119`).
-2. **Compiler speed `haxe_ruby-o91i` (P1, owner goal).** Typing is no longer
-   the bottleneck, and the warm rebuild hotspots are done (`o91i.19`; see
-   Stage Attribution in `docs/performance.md`). Next: the managed-server
-   follow-ups (`o91i.13`: a lane for the Node watch path, cleanup after a killed watcher, the Genes client
-   through the server after `o91i.9`), then `o91i.14`, `o91i.16`, `o91i.17`,
-   `o91i.6`. Guard regressions with counters and broad caps, not tight
+   first, and keep the differential known-bug list at zero. Then the rest of the
+   nullable and Dynamic number cases (`jlqg.122`) and the entry of pure-Ruby
+   output (`jlqg.53`).
+2. **RailsHx breadth `haxe_ruby-5ef1` (P3, owner goal: a better way to write
+   Rails).** Typed factories for tests (`5ef1.79`), typed JSON leftovers
+   (`5ef1.80`), the ActionCable client in an importmap app (`5ef1.75`), more
+   routes (`5ef1.43`), then DeviseHx and gem contracts (`5ef1.45`, `5ef1.44`).
+3. **Compiler speed `haxe_ruby-o91i` (P1, owner goal).** The large costs are
+   gone (`docs/performance.md`). Left: manifest hashing in server compiles
+   (`o91i.14`), array guards (`o91i.8`), build macros outside their scope
+   (`o91i.6`), and an error of a warm client compile that was seen once
+   (`o91i.23`). Guard regressions with counters and broad caps, not tight
    timing gates.
-3. **Examples and docs `haxe_ruby-z3lb` (P1-P2, owner goal).** The Gemfile
-   line for release consumers (`z3lb.16`), the diagnostic catalogue with a doc
-   check (`z3lb.10`), example follow-ups (`z3lb.15`), and the docs index
-   (`z3lb.5`). The licence (`z3lb.8`) waits for the owner.
 4. **CI and dependency health `haxe_ruby-99t1` (P0 epic, P2-P3 items).**
-   Table-driven smoke batteries (`99t1.9`), then browser coverage
-   (`99t1.15`), release-consumer follow-ups (`99t1.19`), the npm audit policy
-   (`99t1.10`) and compile hermeticity (`99t1.12`).
-5. **Migration adoption `haxe_ruby-w7fn` (P1).** Qualify adoption on
-   PostgreSQL and MySQL (`zsf.9`, scope waits on `99t1.25`), gate its security
-   and support claims (`zsf.10`), then `w7fn.1`.
-6. **RailsHx artifact safety `haxe_ruby-fj0j` (P0 epic, P3 items).** Output
-   containment and manifest checks (`fj0j.23`, `fj0j.17`, `fj0j.24`,
-   `fj0j.25`), HHX URL sinks (`fj0j.28`, `fj0j.29`, `fj0j.30`), and static
-   text neutralization inside script and style (`fj0j.14`, `fj0j.22`).
-7. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The expression-coupled
-   Rails slices (`0yfx.7`), a lowering context instead of static compiler
-   state (`0yfx.5`), a precedence-aware printer (`0yfx.9`), and fresh
-   decomposition numbers (`0yfx.6`).
-8. **Adoption and authoring quality `haxe_ruby-5ef1` (P3).** Rails-owned model
-   follow-ups (`5ef1.32`), `form_with model=` follow-ups (`5ef1.33`), then
-   the breadth items under "Later".
-9. **Toolchain lifecycle 2027 `haxe_ruby-9rea` (P1, dated).** Remove Ruby 3.3
+   Hermetic compiles (`99t1.12`), browser coverage (`99t1.15`), and the npm audit
+   policy (`99t1.10`).
+5. **RailsHx artifact safety `haxe_ruby-fj0j` (P0 epic, P3 items).** The gap
+   between check and write in the compiler output (`fj0j.23`), generator
+   leftovers (`fj0j.57`), and unit tests for `adopt.rb` (`fj0j.10`).
+6. **Toolchain lifecycle 2027 `haxe_ruby-9rea` (P1, dated).** Remove Ruby 3.3
    by 2027-03-31 and move the release toolchain to Node 24 before 2027-04-30;
    schedule both no later than February 2027. Qualify the next Rails line
    (`9rea.3`).
-10. **Runtime and std `haxe_ruby-d4ue` (P1 epic, P3 items).** Position reads
-    outside character loops (`d4ue.11`), the rest of `haxe.io.Bytes`
-    (`d4ue.6`), and a JSON surrogate edge (`d4ue.10`).
-11. **Generated Ruby shape `haxe_ruby-xq5l` (P1 epic, P3 items).** Cosmetic
-    shape (`xq5l.11`), a versioned runtime copy (`xq5l.4`), the client and
-    Turbo facade (`xq5l.8`). Making the namespace root and shell pruning the
-    default needs a major release (`xq5l.17`).
+7. **Migration adoption `haxe_ruby-w7fn` (P1).** Qualify adoption on
+   PostgreSQL and MySQL (`zsf.9`). A draft lane is ready; the owner decides
+   whether the project promises these databases (`99t1.25`).
+8. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The expression-coupled
+   Rails slices (`0yfx.7`), a lowering context instead of static compiler
+   state (`0yfx.5`), a precedence-aware printer (`0yfx.9`), and fresh
+   decomposition numbers (`0yfx.6`).
+9. **Runtime, shape and docs (P3).** Position reads outside character loops
+   (`d4ue.11`), cosmetic shape (`xq5l.11`), a versioned runtime copy
+   (`xq5l.4`), and the docs index (`z3lb.5`).
 
 ## Decisions For The Owner
 
@@ -181,9 +162,8 @@ owner. Each has a bead with the options.
 
 ## Later
 
-- **RailsHx breadth `haxe_ruby-5ef1` (P3).** I18n, caching, JSON API rendering,
-  nested attributes, the deferred mailer, storage,
-  Turbo and engine follow-ups, and the Genes upgrade.
+- **Deferred Rails surfaces** (`5ef1.6`): mailer, storage, Turbo and engine
+  follow-ups, and the Genes upgrade (`5ef1.7`).
 - **Shared warm server in CI** (`o91i.4`), after warm-server correctness.
 
 ## Lifecycle Calendar
