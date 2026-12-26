@@ -369,8 +369,8 @@ class H {
 		return macro rails.action_view.HtmlNode.FormFieldsFor($association, $record, $children);
 	}
 
-	public static macro function hiddenField(name:Expr, value:Expr):Expr {
-		return macro rails.action_view.HtmlNode.FormHiddenField($name, $value);
+	public static macro function hiddenField(name:Expr, value:Expr, ?attrs:Expr):Expr {
+		return macro rails.action_view.HtmlNode.FormHiddenField($name, $value, $attrs);
 	}
 
 	public static macro function label(name:Expr, text:Expr):Expr {

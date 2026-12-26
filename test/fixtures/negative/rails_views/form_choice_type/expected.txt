@@ -7,3 +7,4 @@ Main.hx:15: characters 44-58 : [RHX2064] <select> posts a value of the type Stri
 Main.hx:16: characters 19-32 : [RHX2064] <select> posts a list of values, but the column holds one Int. Rails would store no value. Use a <select> without multiple, or <collection_radio_buttons>.
 Main.hx:17: characters 60-66 : [RHX2064] <collection_radio_buttons> posts a value of the type models.Rating, but the column holds models.Pace. Rails would store another value, or show no choice as selected. Choose a value of the type models.Pace.
 Main.hx:18: characters 35-48 : [RHX2064] <collection_check_boxes> posts a list of values, but the column holds one Int. Rails would store no value. Use a <select> without multiple, or <collection_radio_buttons>.
+Main.hx:19: characters 42-68 : [RHX2064] <select> posts a value of the type Int, but the column holds String. Rails would store another value, or show no choice as selected. Choose a value of the type String.

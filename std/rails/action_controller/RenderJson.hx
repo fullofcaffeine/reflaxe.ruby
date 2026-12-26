@@ -35,6 +35,7 @@ abstract RenderJson(Dynamic) {
 	public static macro function of(payload:Expr):Expr {
 		if (!EditorRequest.active()) {
 			JsonValues.check(Context.typeof(payload), payload.pos);
+			JsonValues.checkText(payload);
 		}
 		return macro @:pos(payload.pos) rails.action_controller.RenderJson.unchecked($payload);
 	}

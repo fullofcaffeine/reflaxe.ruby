@@ -4,4 +4,6 @@
 			<%= form.grouped_collection_select :note, regions, :cities, :name, :id, :name %>
 			<%= form.collection_select :pace, ["slow", "fast"], :itself, ->(pace) { Models::Pace::PaceImpl.describe(pace) } %>
 			<%= form.collection_radio_buttons :size, [["Small", "S"], ["Large <L>", "L"]], :last, :first, {checked: "L"} %>
+			<%= form.select :nights, [["Weekend", 2], ["Week", 7]] %>
+			<%= form.select :open, [["Yes", true], ["No", false]] %>
 		<% end %>

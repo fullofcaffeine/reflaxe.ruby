@@ -62,6 +62,8 @@ class ReportsController extends rails.action_controller.Base {
 		render({json: {read: () -> 1}});
 		render({json: Bytes.ofString("a")});
 		render({json: ([] : Array<Int64>)});
+		render({json: "saved"});
+		render({json: "{a: 1}"});
 		// Without the strict define, nothing says that these are wrong.
 		var any:Dynamic = {name: "Ada"};
 		render({json: any});

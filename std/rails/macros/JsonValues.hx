@@ -8,6 +8,8 @@ import haxe.macro.TypeTools;
 import reflaxe.macros.TypingWarnings;
 import reflaxe.ruby.naming.RubyNaming;
 
+using StringTools;
+
 /**
 	Which Haxe types a client gets back from `render({json: value})`.
 
@@ -33,9 +35,36 @@ class JsonValues {
 	public static function check(type:Type, pos:Position):Void {
 		var strict = Context.defined(STRICT_DEFINE);
 		var found = problem(type, strict);
-		if (found == null) {
-			return;
+		if (found != null) {
+			report(found, strict, pos);
 		}
+	}
+
+	/**
+		Reports a text such as `render({json: "saved"})`. Rails sends a `String` as
+		it is, so the client cannot parse it. Only a text in the code is known here.
+	**/
+	public static function checkText(payload:Expr):Void {
+		switch (payload.expr) {
+			case EConst(CString(text, kind)) if (kind != SingleQuotes || !text.contains("$")):
+				if (!isJson(text)) {
+					report(useless("", "a text that is not JSON. Rails sends it as it is, and the client cannot parse it",
+						'Use a structure, such as {message: "..."}, or render({plain: "..."}).'),
+						Context.defined(STRICT_DEFINE), payload.pos);
+				}
+			case _:
+		}
+	}
+
+	static function isJson(text:String):Bool {
+		return try {
+			haxe.Json.parse(text);
+			true;
+		} catch (_:haxe.Exception)
+			false;
+	}
+
+	static function report(found:String, strict:Bool, pos:Position):Void {
 		if (strict) {
 			Context.error(found, pos);
 		}

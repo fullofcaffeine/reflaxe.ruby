@@ -1,0 +1,2 @@
+compile fails
+Main.hx:21: characters 59-71 : [RHX2074] The page does not get the attribute "class" of <partial>. Write it on an element in the partial, or on an element around this tag.

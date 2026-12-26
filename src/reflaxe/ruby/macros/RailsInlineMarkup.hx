@@ -6,7 +6,9 @@ import haxe.macro.Compiler;
 import haxe.macro.Context;
 import haxe.macro.Expr;
 import haxe.macro.Type;
+import rails.macros.RailsDiagnosticCodes;
 import reflaxe.macros.EditorRequest;
+import reflaxe.macros.TypingWarnings;
 import reflaxe.macros.StaticStrings;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.compiler.RubyStageTimes;
@@ -1072,7 +1074,7 @@ private class RailsMarkupParser {
 		try {
 			lowerTag(tag, nowhere, written, [], nowhere);
 		} catch (_:haxe.macro.Expr.Error) {}
-		var names = refusesOthers || IGNORES_OTHERS.contains(tag) ? attributesRead : attributesRead.concat(RailsMarkupAttributes.of(tag));
+		var names = refusesOthers ? attributesRead : attributesRead.concat(RailsMarkupAttributes.of(tag));
 
 		var fields:Array<UnfinishedName> = [];
 		for (name in names) {
@@ -1084,9 +1086,6 @@ private class RailsMarkupParser {
 		var owner = EditorRequest.unfinishedNames(fields);
 		return {expr: EDisplay(macro @:pos(at) (null : $owner), DKDot), pos: at};
 	}
-
-	/** The tags that read their own attributes and leave out any other one without an error. **/
-	static final IGNORES_OTHERS = ["hidden_field", "partial"];
 
 	function parseAttr():RailsParsedAttr {
 		var attrStart = i;
@@ -1190,7 +1189,9 @@ private class RailsMarkupParser {
 			case "hidden_field":
 				var fieldName = requireAttrValue(attrs, "name", pos);
 				var value = requireAttrValue(attrs, "value", pos);
-				macro @:pos(pos) rails.action_view.HtmlNode.FormHiddenField($fieldName, $value);
+				warnIgnored(name, [], children);
+				var hiddenAttrs = attrsExcept(attrs, ["name", "value"]);
+				macro @:pos(pos) rails.action_view.HtmlNode.FormHiddenField($fieldName, $value, ${mkArray(hiddenAttrs.map(mkAttr), pos)});
 			case "field_label":
 				var labelName = requireAttrValue(attrs, "name", pos);
 				var text = attrValueOrTextChildren(attrs, children, "field_label", pos);
@@ -1199,13 +1200,16 @@ private class RailsMarkupParser {
 			case input if (RailsFormInputs.nodeOf(input) != null):
 				var node = RailsFormInputs.nodeOf(input);
 				var fieldName = requireAttrValue(attrs, "name", pos);
+				warnIgnored(name, [], children);
 				var fieldAttrs = attrsExcept(attrs, ["name"]);
 				macro @:pos(pos) rails.action_view.HtmlNode.$node($fieldName, ${mkArray(fieldAttrs.map(mkAttr), pos)});
 			case "select":
 				rejectChildren(name, children, pos);
 				var selectName = requireAttrValue(attrs, "name", pos);
 				var selectOptions = requireAttrValue(attrs, "options", pos);
-				if (isPairList(selectOptions)) {
+				if (isTextList(selectOptions)
+					|| isPairList(selectOptions)
+					&& Lambda.exists(CHOICE_PARTS, part -> attrValue(attrs, part) != null)) {
 					var selectAttrs = attrsExcept(attrs, ["name", "options"]);
 					macro @:pos(pos) rails.action_view.HtmlNode.FormSelect($selectName, $selectOptions, ${mkArray(selectAttrs.map(mkAttr), pos)});
 				} else {
@@ -1779,6 +1783,8 @@ private class RailsMarkupParser {
 				var ofView = macro rails.action_view.Template.ofView;
 				var template = isTypePath(view) ? {expr: ECall(ofView, [view]), pos: view.pos} : view;
 				var locals = requireAttrValue(attrs, "locals", pos);
+				refusesOthers = true;
+				warnIgnored(name, attrsExcept(attrs, ["template", "locals"]), children);
 				macro @:pos(pos) rails.action_view.HtmlNode.Partial($template, $locals);
 			case "component":
 				var component = attrValue(attrs, "component");
@@ -1844,6 +1850,33 @@ private class RailsMarkupParser {
 				macro @:pos(pos) rails.action_view.HtmlNode.YieldContent($slotName);
 			default:
 				mkElement(name, namePos, attrs.map(mkAttr), children, pos);
+		}
+	}
+
+	/** Makes RHX2074 an error. **/
+	static inline final STRICT_MARKUP = "reflaxe_ruby_strict_markup";
+
+	/**
+		Reports the attributes and the children that `tag` has and the page will
+		not have. A warning in 1.x, because such a view compiled without a message.
+	**/
+	function warnIgnored(tag:String, attrs:Array<RailsParsedAttr>, children:Array<Expr>):Void {
+		if (attributesRead != null) {
+			return;
+		}
+		function report(what:String, advice:String, pos:Position):Void {
+			var text = RailsDiagnosticCodes.tag(RailsDiagnosticCodes.MARKUP_IGNORED) + "The page does not get " + what + ". " + advice;
+			if (Context.defined(STRICT_MARKUP)) {
+				UserCode.fail(text, pos);
+			}
+			TypingWarnings.warn(text + " Define " + STRICT_MARKUP + " to make this an error.", pos);
+		}
+		for (attr in attrs) {
+			report('the attribute "${attr.name}" of <$tag>', "Write it on an element in the partial, or on an element around this tag.", attr.pos);
+		}
+		if (children.length > 0) {
+			var advice = tag == "partial" ? "Pass it in locals, or use <component>, which has a slot." : "Rails prints this tag without content.";
+			report('the content of <$tag>', advice, children[0].pos);
 		}
 	}
 
@@ -1925,6 +1958,23 @@ private class RailsMarkupParser {
 	static function isPairList(options:Expr):Bool {
 		return switch (options.expr) {
 			case EArrayDecl(values): !Lambda.exists(values, value -> !value.expr.match(EObjectDecl(_)));
+			case _: false;
+		}
+	}
+
+	/** A pair list that is empty or names a text as a value, so no value can be a number. The other lists need `FormChoicesMacro`. **/
+	static function isTextList(options:Expr):Bool {
+		return switch (options.expr) {
+			case EArrayDecl([]): true;
+			case EArrayDecl(values): isPairList(options) && Lambda.exists(values, namesText);
+			case _: false;
+		}
+	}
+
+	static function namesText(pair:Expr):Bool {
+		return switch (pair.expr) {
+			case EObjectDecl(fields): Lambda.exists(fields, field -> field.field == "value"
+					&& field.expr.expr.match(EConst(CString(_, _))));
 			case _: false;
 		}
 	}
