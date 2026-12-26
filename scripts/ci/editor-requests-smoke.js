@@ -9,7 +9,7 @@
 // every request in every file. An ordinary compile does not show that. The rule
 // for macros is in "Macro Diagnostics" of `std/AGENTS.md`.
 //
-// `npm run test:warm-server-parity -- editor` tests the positions in markup.
+// `npm run test:warm-server-parity -- --only editor` tests the positions in markup.
 //
 // For one build, and for the requests with a text in their label:
 //   node scripts/ci/editor-requests-smoke.js "todoapp server" "an attribute"
