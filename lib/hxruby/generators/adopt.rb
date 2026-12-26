@@ -1245,119 +1245,71 @@ module HXRuby
         end
       end
 
-      # Devise route declarations are Ruby DSL calls, so this uses Ripper tokens
-      # rather than regex. The MVP deliberately authorizes only plain top-level
-      # `devise_for :users` / `devise_for "users"`; richer Rails-owned route
-      # shapes still generate typed auth contracts but cannot be re-emitted by
-      # Haxe-owned routes until DeviseHx supports that exact semantic subset.
+      # Reads the `devise_for` calls from the syntax tree. The MVP deliberately
+      # authorizes only plain `devise_for :users` / `devise_for "users"` lines
+      # directly in `Rails.application.routes.draw`. Richer Rails-owned route
+      # shapes, also one in an `if`, still generate typed auth contracts, but
+      # Haxe-owned routes cannot write them again until DeviseHx supports that
+      # exact semantic subset.
       def extract_devise_route_declarations(content, routes_path)
         sexp = Ripper.sexp(content)
         raise Error, "Cannot adopt Devise: #{relative_output_path(routes_path)} is not parseable Ruby." unless sexp
 
-        declarations = []
-        depth = 0
-        draw_depth = nil
-        ripper_tokens_by_line(content).sort.each do |_line, tokens|
-          line_depth = depth
-          draw_depth ||= line_depth + 1 if rails_routes_draw_line?(tokens) && token_count(tokens, :on_kw, "do").positive?
-
-          tokens.each_with_index do |token, index|
-            next unless token.fetch(:type) == :on_ident && token.fetch(:text) == "devise_for"
-
-            parsed = parse_devise_for_tokens(tokens, index)
-            next unless parsed
-
-            reason = nil
-            if draw_depth.nil?
-              reason = "existing devise_for is outside Rails.application.routes.draw; keep this route Rails-owned"
-            elsif line_depth != draw_depth
-              reason = "existing devise_for is nested in another routes block or scope; keep this route Rails-owned"
-            elsif parsed.fetch(:has_block)
-              reason = "existing devise_for uses a block; keep this route Rails-owned"
-            elsif parsed.fetch(:has_options)
-              reason = "existing devise_for uses unsupported options; keep this route Rails-owned"
-            end
-
-            declarations << {
-              resource: parsed.fetch(:resource),
-              route_authorable: reason.nil?,
-              route_authorability_reason: reason || "",
-            }
-          end
-
-          depth += token_count(tokens, :on_kw, "do")
-          depth += token_count(tokens, :on_lbrace, "{")
-          depth -= token_count(tokens, :on_kw, "end")
-          depth -= token_count(tokens, :on_rbrace, "}")
-          depth = 0 if depth.negative?
-        end
-        declarations
+        devise_route_declarations(sexp, :outside)
       end
 
-      def ripper_tokens_by_line(content)
-        Ripper.lex(content).each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |((line, column), type, text, _state), by_line|
-          next if %i[on_sp on_ignored_sp on_nl on_ignored_nl on_comment].include?(type)
+      # `place` is `:outside` of the draw block, `:top` for a statement of that
+      # block, or `:nested` for a node in such a statement.
+      def devise_route_declarations(node, place)
+        return [] unless node.is_a?(Array)
 
-          by_line[line] << { type: type, text: text, column: column }
+        call = node[0] == :method_add_block ? node[1] : node
+        resource, has_options = devise_for_arguments(call)
+        if resource
+          reason = devise_for_reason(place, has_block: !call.equal?(node), has_options: has_options)
+          return [{ resource: resource, route_authorable: reason.nil?, route_authorability_reason: reason || "" }]
+        end
+
+        if place == :outside && node[0] == :method_add_block && routes_draw?(node[1])
+          body = node[2].last
+          statements = body[0] == :bodystmt ? body[1] : body
+          return statements.flat_map { |statement| devise_route_declarations(statement, :top) }
+        end
+
+        place = :nested if place == :top
+        node.flat_map { |child| devise_route_declarations(child, place) }
+      end
+
+      def devise_for_reason(place, has_block:, has_options:)
+        if place == :outside
+          "existing devise_for is outside Rails.application.routes.draw; keep this route Rails-owned"
+        elsif place == :nested
+          "existing devise_for is nested in another routes block or scope; keep this route Rails-owned"
+        elsif has_block
+          "existing devise_for uses a block; keep this route Rails-owned"
+        elsif has_options
+          "existing devise_for uses unsupported options; keep this route Rails-owned"
         end
       end
 
-      def rails_routes_draw_line?(tokens)
-        tokens.map { |token| token.fetch(:text) }.join.include?("Rails.application.routes.draw")
+      def routes_draw?(node)
+        node[0] == :call && node[3][1] == "draw" && node[1][0] == :call && node[1][3][1] == "routes"
       end
 
-      def token_count(tokens, type, text)
-        tokens.count { |token| token.fetch(:type) == type && token.fetch(:text) == text }
-      end
-
-      def parse_devise_for_tokens(tokens, index)
-        cursor = index + 1
-        cursor += 1 if tokens[cursor]&.fetch(:type) == :on_lparen
-        resource, resource_end = parse_devise_resource(tokens, cursor)
-        return nil unless resource
-
-        remaining = tokens[(resource_end + 1)..] || []
-        remaining = remaining.reject { |token| token.fetch(:type) == :on_rparen }
-        has_block = remaining.any? do |token|
-          token.fetch(:type) == :on_kw && token.fetch(:text) == "do"
+      # The literal resource of a `devise_for` call, and if the call has other
+      # arguments. Nil for another call and for a name that is not a literal.
+      def devise_for_arguments(node)
+        list = case node
+        in [:command, [:@ident, "devise_for", _], [:args_add_block, Array => arguments, _]] then arguments
+        in [:method_add_arg, [:fcall, [:@ident, "devise_for", _]], [:arg_paren, [:args_add_block, Array => arguments, _]]] then arguments
+        else return nil
         end
-        has_options = remaining.any? do |token|
-          next false if token.fetch(:type) == :on_kw && %w[do end].include?(token.fetch(:text))
-          next false if %i[on_lbrace on_rbrace].include?(token.fetch(:type))
-
-          true
+        resource = case list[0]
+        in [:symbol_literal, [:symbol, [:@ident | :@const, name, _]]] then name
+        in [:string_literal, [:string_content, [:@tstring_content, name, _]]] then name
+        else return nil
         end
-        {
-          resource: resource,
-          has_block: has_block,
-          has_options: has_options,
-        }
-      end
-
-      def parse_devise_resource(tokens, cursor)
-        token = tokens[cursor]
-        return [nil, cursor] unless token
-
-        if token.fetch(:type) == :on_symbeg && token.fetch(:text) == ":"
-          name = tokens[cursor + 1]
-          return [nil, cursor] unless name && %i[on_ident on_const].include?(name.fetch(:type))
-          return [name.fetch(:text), cursor + 1]
-        end
-
-        if token.fetch(:type) == :on_tstring_beg
-          pieces = []
-          index = cursor + 1
-          while tokens[index] && tokens[index].fetch(:type) != :on_tstring_end
-            return [nil, cursor] unless tokens[index].fetch(:type) == :on_tstring_content
-
-            pieces << tokens[index].fetch(:text)
-            index += 1
-          end
-          return [nil, cursor] unless tokens[index]
-          return [pieces.join, index]
-        end
-
-        [nil, cursor]
+        [resource, list.length > 1]
       end
 
       def parse_devise_modules(model_name)
@@ -1951,10 +1903,11 @@ module HXRuby
         # `id: :uuid`, or `id: { type: :string, limit: 36 }`. A key without a Haxe
         # type gives nil too: it must not stop the adoption of the other tables.
         def primary_key(options)
-          return nil if options.match?(/\bid:\s*false\b/) || options.match?(/\bprimary_key:\s*\[/)
+          flags = flags(options)
+          return nil if flags.match?(/\bid:\s*false\b/) || flags.match?(/\bprimary_key:\s*\[/)
 
           name = options[/\bprimary_key:\s*["']([^"']+)["']/, 1] || "id"
-          rails_type = options[/\bid:\s*(?:\{\s*type:\s*)?:(\w+)/, 1] || "bigint"
+          rails_type = flags[/\bid:\s*(?:\{\s*type:\s*)?:(\w+)/, 1] || "bigint"
           rails_type = KEY_TYPES.fetch(rails_type, rails_type)
           return nil unless name.match?(SAFE_RAILS_IDENTIFIER) && (@allow_dynamic || COLUMN_TYPE_MAP.key?(rails_type))
 
@@ -1982,7 +1935,15 @@ module HXRuby
           end
         end
 
+        # The options of one line without the text of its strings, at the same
+        # positions. A comment or a default can contain `null: false` as text.
+        def flags(options)
+          options.gsub(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/) { |text| "#{text[0]}#{" " * (text.length - 2)}#{text[0]}" }
+        end
+
         def scalar_column(name, rails_type, options, indexes)
+          default_haxe = default_literal(options)
+          options = flags(options)
           nullable = !options.match?(/\bnull:\s*false\b/)
           # `t.virtual "full_name", type: :string, as: "..."`: the database computes the value.
           computed = rails_type == "virtual"
@@ -1991,7 +1952,7 @@ module HXRuby
           # `--allow-dynamic` keeps its result of earlier releases.
           json = Field.new(name, rails_type, required: !nullable, modifiers: []) if %w[json jsonb].include?(rails_type) && !@allow_dynamic
           type = json ? { db_type: true } : haxe_type(rails_type)
-          default_haxe = default_literal(options)
+          default_haxe = numeric_default(default_haxe) if type[:haxe] == "Float"
           single_column_indexes = indexes.select { |index| index.fetch(:columns) == [name] }
           precision = rails_type == "decimal" ? int_option(options, "precision") : nil
           scale = rails_type == "decimal" ? int_option(options, "scale") : nil
@@ -2019,6 +1980,7 @@ module HXRuby
         end
 
         def reference_column(name, rails_type, options, indexes)
+          options = flags(options)
           column_name = name.end_with?("_id") ? name : "#{name}_id"
           nullable = !options.match?(/\bnull:\s*false\b/)
           single_column_indexes = indexes.select { |index| index.fetch(:columns) == [column_name] }
@@ -2054,9 +2016,11 @@ module HXRuby
             next if columns.empty?
             columns.each { |column| assert_safe_schema_identifier!(column, "schema index column name") }
 
+            options = flags(match[2])
             {
               columns: columns,
-              unique: match[2].match?(/\bunique:\s*true\b/),
+              # With `where:` only some of the rows have a unique value.
+              unique: options.match?(/\bunique:\s*true\b/) && !options.match?(/\bwhere:/),
             }
           end
         end
@@ -2084,16 +2048,25 @@ module HXRuby
         # The default of a column as Haxe source, or nil for a default that is no
         # text, number, or Bool. Rails writes a text as Ruby `inspect` gives it.
         def default_literal(options)
-          text = options[/\bdefault:\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/, 1]
+          start = flags(options).index(/\bdefault:/)
+          return nil unless start
+
+          options = options[start..]
+          text = options[/\Adefault:\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/, 1]
           return ruby_text(text)&.then { |value| Common.haxe_string(value) } if text
 
-          raw = options[/\bdefault:\s+([^,]+)(?:,|\z)/, 1]&.strip
+          raw = options[/\Adefault:\s+([^,]+)(?:,|\z)/, 1]&.strip
           return nil unless raw
           return nil if raw.start_with?("->")
           return raw if %w[true false].include?(raw)
           return raw if raw.match?(/\A-?[0-9]+(?:[.][0-9]+)?\z/)
 
           nil
+        end
+
+        # Rails writes the default of a decimal column as text: `default: "0.0"`.
+        def numeric_default(literal)
+          literal&.delete('"')&.then { |number| number if number.match?(/\A-?[0-9]+(?:[.][0-9]+)?\z/) }
         end
 
         # The value of a Ruby string literal. `undump` reads each escape that
