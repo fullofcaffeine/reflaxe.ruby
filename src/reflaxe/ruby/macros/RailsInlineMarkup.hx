@@ -426,6 +426,15 @@ private typedef RailsParsedAttr = {
 	var pos:Position;
 }
 
+/** Ends the parse of a template: an editor asks for the attributes of the tag at the cursor, and `answer` has them. **/
+private class RailsAttributeRequest {
+	public final answer:Expr;
+
+	public function new(answer:Expr) {
+		this.answer = answer;
+	}
+}
+
 /** The text between the braces of `${...}`. `end` is the offset after the closing brace. **/
 private typedef RailsCurlyContent = {
 	var text:String;
@@ -459,7 +468,7 @@ private typedef RailsPlacedArg = FunctionArg & {
 private class RailsMarkupParser {
 	public static function parseRoot(template:String, templatePos:Position):Expr {
 		var parser = new RailsMarkupParser(template, templatePos);
-		var nodes = parser.parseNodesUntil(null);
+		var nodes = try parser.parseNodesUntil(null) catch (request:RailsAttributeRequest) return request.answer;
 		if (!parser.eof()) {
 			parser.failHere("Unexpected trailing input in Rails HHX template");
 		}
@@ -479,6 +488,12 @@ private class RailsMarkupParser {
 	final cursor:Int;
 
 	var i:Int = 0;
+
+	/** The attributes that a tag reads, while `lowerTag` runs only to find them. Null otherwise. **/
+	var attributesRead:Null<Array<String>> = null;
+
+	/** True when the tag of `attributesRead` accepts no other attribute. **/
+	var refusesOthers:Bool = false;
 
 	/** True inside `<script>` and `<style>`; see `startsMarkup`. **/
 	var inCode:Bool = false;
@@ -589,13 +604,21 @@ private class RailsMarkupParser {
 		i += s.length;
 	}
 
+	static function isNameCharacter(c:String):Bool {
+		return (c >= "a" && c <= "z")
+			|| (c >= "A" && c <= "Z")
+			|| (c >= "0" && c <= "9")
+			|| c == "_"
+			|| c == "-"
+			|| c == ":"
+			|| c == ".";
+	}
+
 	function readName():String {
 		skipWs();
 		var start = i;
 		while (!eof()) {
-			var c = ch(i);
-			var ok = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c == "_" || c == "-" || c == ":" || c == ".";
-			if (!ok) {
+			if (!isNameCharacter(ch(i))) {
 				break;
 			}
 			i++;
@@ -977,7 +1000,11 @@ private class RailsMarkupParser {
 		var attrs:Array<RailsParsedAttr> = [];
 		var selfClosing = false;
 		while (!eof()) {
+			var gap = i;
 			skipWs();
+			if (completesAttributeAfter(gap)) {
+				throw new RailsAttributeRequest(attributesAtCursor(name, attrs));
+			}
 			if (startsWith("/>")) {
 				selfClosing = true;
 				i += 2;
@@ -999,6 +1026,67 @@ private class RailsMarkupParser {
 		}
 		return placeCallee(lowerTag(name, namePos, attrs, children, makeSubPos(tagStart, i)), namePos);
 	}
+
+	/**
+		True for a completion request at an attribute name: in the white space that
+		starts at `gap`, or in the name after it.
+	**/
+	function completesAttributeAfter(gap:Int):Bool {
+		if (cursor <= gap || i == gap || !Context.getDisplayMode().match(Default)) {
+			return false;
+		}
+		var end = i;
+		while (end < src.length && isNameCharacter(ch(end))) {
+			end++;
+		}
+		return cursor <= end;
+	}
+
+	/**
+		An object with the attributes that `tag` can still have as its fields, with
+		the cursor behind its dot. Haxe answers a completion request with these
+		names. The rest of the template is not read: it is often unfinished.
+
+		`lowerTag` runs for its questions only. So the names are those that the tag
+		reads, and there is no second list to keep.
+	**/
+	function attributesAtCursor(tag:String, attrs:Array<RailsParsedAttr>):Expr {
+		var written = attrs.copy();
+		try {
+			if (cursor > i) {
+				// The name that the user is writing.
+				parseAttr();
+			}
+			while (!eof()) {
+				skipWs();
+				if (startsWith("/") || startsWith(">")) {
+					break;
+				}
+				written.push(parseAttr());
+			}
+		} catch (_:haxe.macro.Expr.Error) {}
+
+		attributesRead = [];
+		refusesOthers = false;
+		// A tag without its text or its children stops here, after its questions.
+		try {
+			lowerTag(tag, nowhere, written, [], nowhere);
+		} catch (_:haxe.macro.Expr.Error) {}
+		var names = refusesOthers || IGNORES_OTHERS.contains(tag) ? attributesRead : attributesRead.concat(RailsMarkupAttributes.of(tag));
+
+		var fields:Array<UnfinishedName> = [];
+		for (name in names) {
+			if (!Lambda.exists(written, attr -> attr.name == name) && !Lambda.exists(fields, field -> field.name == name)) {
+				fields.push({name: name, type: macro :rails.action_view.HtmlAttr, pos: nowhere});
+			}
+		}
+		var at = makeSubPos(cursor, cursor);
+		var owner = EditorRequest.unfinishedNames(fields);
+		return {expr: EDisplay(macro @:pos(at) (null : $owner), DKDot), pos: at};
+	}
+
+	/** The tags that read their own attributes and leave out any other one without an error. **/
+	static final IGNORES_OTHERS = ["hidden_field", "partial"];
 
 	function parseAttr():RailsParsedAttr {
 		var attrStart = i;
@@ -1760,12 +1848,18 @@ private class RailsMarkupParser {
 	}
 
 	function rejectAttrs(tagName:String, attrs:Array<RailsParsedAttr>, pos:Position):Void {
+		refusesOthers = true;
 		if (attrs.length > 0) {
 			UserCode.fail('Rails HHX <' + tagName + '> does not accept attributes yet.', pos);
 		}
 	}
 
 	function rejectUnknownAttrs(tagName:String, attrs:Array<RailsParsedAttr>, allowed:Array<String>, pos:Position):Void {
+		refusesOthers = true;
+		if (attributesRead != null) {
+			// `<cache>` reads its options only when the tag has them.
+			attributesRead = attributesRead.concat(allowed);
+		}
 		var known = new Map<String, Bool>();
 		for (name in allowed) {
 			known.set(name, true);
@@ -1849,11 +1943,15 @@ private class RailsMarkupParser {
 		if (found != null) {
 			return found;
 		}
+		if (attributesRead != null) {
+			return absent;
+		}
 		UserCode.fail('Rails HHX <' + name + '> attribute is required here.', pos);
 		return macro null;
 	}
 
 	function attrValue(attrs:Array<RailsParsedAttr>, name:String):Null<Expr> {
+		attributesRead?.push(name);
 		for (attr in attrs) {
 			if (attr.name == name) {
 				return attrValueExpr(attr);
@@ -1863,10 +1961,9 @@ private class RailsMarkupParser {
 	}
 
 	function attrValueOrTextChildren(attrs:Array<RailsParsedAttr>, children:Array<Expr>, tagName:String, pos:Position):Expr {
-		for (attr in attrs) {
-			if (attr.name == "text") {
-				return attrValueExpr(attr);
-			}
+		var text = attrValue(attrs, "text");
+		if (text != null) {
+			return text;
 		}
 		var childValue = textChildExpr(children, pos);
 		if (childValue != null) {

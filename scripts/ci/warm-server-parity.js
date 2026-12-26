@@ -212,6 +212,9 @@ const editorRequests = [
   hover("Slot.content()}}>${locals.ti|tle}", "String", "locals.title"),
   // A tag name stands for the constructor that the tag compiles to.
   definition("<lin|k_to url", "HtmlNode.hx", "LinkTo"),
+  // Attribute names: of an HTML tag, and of a Rails tag that already has some.
+  unsaved(completion("<section | id=", "aria-label"), "<section id=", "<section  id="),
+  unsaved(completion("<link_to | url", "text"), "<link_to url", "<link_to  url"),
   // Completion directly before a name that is there already.
   completion("title=${locals.|title}", "stops"),
   completion("anchor(locals.|title, 2)}", "stops"),

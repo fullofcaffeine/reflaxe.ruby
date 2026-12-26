@@ -996,6 +996,11 @@ haxe build.hxml --no-output
 It reports each error and warning of an ordinary compile, and it fails when an
 ordinary compile fails.
 
+In a view, completion also works between the attributes of a tag. For
+`<link_to |>` it lists `url`, `text`, and the attributes of a link, and for
+`<partial |/>` only `template` and `locals`. The list is a help and not a rule:
+an HTML tag accepts other names too, such as your own `data-` attributes.
+
 Other editors need the same two things: the `.hxml` file of the build, and
 `HXRUBY_GEM_ROOT` in the environment.
 

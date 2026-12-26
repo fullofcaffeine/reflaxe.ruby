@@ -477,6 +477,7 @@ HHX provides several related advantages:
   field, and composition mistakes fail before a request renders the template.
 - **Editor tooling.** Locals, model values, helpers, components, route refs, and
   shared hooks participate in completion, go-to-definition, and typed renames.
+  Between the attributes of a tag, completion lists the attributes of that tag.
 - **Typed component composition.** Partial locals and captured ActionView slots
   have explicit contracts instead of relying only on runtime hash keys.
 - **Safer refactoring.** Moving or renaming a typed view, field, helper, or

@@ -139,6 +139,7 @@ for (const required of [
   "src/reflaxe/ruby/rails/RailsActiveRecordResultLowering.hx",
   "src/reflaxe/ruby/rails/RailsCallArgumentPlan.hx",
   "src/reflaxe/ruby/macros/RailsAttributeName.hx",
+  "src/reflaxe/ruby/macros/RailsMarkupAttributes.hx",
   "src/reflaxe/ruby/macros/RailsInlineMarkup.hx",
   "src/reflaxe/ruby/macros/RubyExtensionMacro.hx",
   "src/Std.cross.hx",
