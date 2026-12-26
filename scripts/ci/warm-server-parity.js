@@ -1276,7 +1276,9 @@ async function displayProblems(scenario, project, step, request, warmOut, connec
   }
   // An error answer can contain the expected text in a file name.
   if (/"error":/.test(result.stderr) || !request.expect.test(result.stderr)) {
-    problems.push(`${name} did not answer with ${request.expect}:\n${result.stdout}${result.stderr}`.slice(0, 2000));
+    // An empty answer says nothing without the way that the process ended.
+    const ending = `exit status ${result.status}, signal ${result.signal}, ${result.ms} ms`;
+    problems.push(`${name} did not answer with ${request.expect} (${ending}):\n${result.stdout}${result.stderr}`.slice(0, 2000));
   } else if (request.covers != null) {
     const covered = coveredText(result.stderr, file, contents);
     if (covered !== request.covers) problems.push(`${name} answered for \`${covered}\`, not for \`${request.covers}\``);
