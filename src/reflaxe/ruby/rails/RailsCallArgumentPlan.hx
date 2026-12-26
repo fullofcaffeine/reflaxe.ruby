@@ -5,6 +5,7 @@ import haxe.macro.Type.ClassType;
 import haxe.macro.Type.TypedExpr;
 import haxe.macro.TypeTools;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.isAbstract;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr as unwrap;
 
 /** One source field retained for a Rails `locals:` object literal. **/
@@ -189,8 +190,7 @@ class RailsCallArgumentPlan {
 	static function isTurboRefreshRequestConversion(callee:TypedExpr):Bool {
 		return switch (unwrap(callee).expr) {
 			case TField(_, FStatic(classRef, fieldRef)): var owner = fullTypeName(classRef.get()); fieldRef.get()
-					.name == "fromRequestId" && (owner == "rails.turbo.TurboRefreshOptions_Impl_"
-					|| StringTools.endsWith(owner, ".TurboRefreshOptions_Impl_"));
+					.name == "fromRequestId" && isAbstract(owner, "rails.turbo.TurboRefreshOptions");
 			case _:
 				false;
 		}

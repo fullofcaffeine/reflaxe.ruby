@@ -82,6 +82,7 @@ import reflaxe.ruby.compiler.RubyMetadataLiterals.hasMeta;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringParam;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metaStringValue;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.metadataStringLiteral;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.isAbstract;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.typedStringLiteral;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.unwrapTypedExpr;
@@ -2641,10 +2642,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 			|| isActionCableConnectionParamOwner(owner)
 			|| isActionMailerParamOwner(owner)
 			|| owner == "rails.active_support.EventName"
-			|| owner == "rails.turbo.StreamTarget"
-			|| StringTools.endsWith(owner, ".StreamTarget_Impl_")
-			|| owner == "rails.turbo.StreamName"
-			|| StringTools.endsWith(owner, ".StreamName_Impl_");
+			|| isAbstract(owner, "rails.turbo.StreamTarget")
+			|| isAbstract(owner, "rails.turbo.StreamName");
 	}
 
 	static function findStaticField(type:haxe.macro.Type, name:String):Null<ClassField> {
@@ -3200,11 +3199,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActiveStorageAttachableOwner(owner:String):Bool {
-		return owner == "rails.active_storage.Attachable" || StringTools.endsWith(owner, ".Attachable_Impl_");
+		return isAbstract(owner, "rails.active_storage.Attachable");
 	}
 
 	static function isActiveStorageAttachablesOwner(owner:String):Bool {
-		return owner == "rails.active_storage.Attachables" || StringTools.endsWith(owner, ".Attachables_Impl_");
+		return isAbstract(owner, "rails.active_storage.Attachables");
 	}
 
 	/**
@@ -3408,14 +3407,11 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActionMailerAttachmentsOwner(owner:String):Bool {
-		return owner == "rails.action_mailer.Attachments"
-			|| owner == "rails.action_mailer.Attachments.AttachmentsImpl"
-			|| StringTools.endsWith(owner, ".Attachments_Impl_")
-			|| StringTools.endsWith(owner, ".Attachments.AttachmentsImpl");
+		return isAbstract(owner, "rails.action_mailer.Attachments") || owner == "rails.action_mailer.Attachments.AttachmentsImpl";
 	}
 
 	static function isActionMailerAttachmentValueOwner(owner:String):Bool {
-		return owner == "rails.action_mailer.AttachmentValue" || StringTools.endsWith(owner, ".AttachmentValue_Impl_");
+		return isAbstract(owner, "rails.action_mailer.AttachmentValue");
 	}
 
 	static function actionMailerParamKey(expr:TypedExpr):String {
@@ -3488,7 +3484,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActionMailerParamOwner(owner:String):Bool {
-		return owner == "rails.action_mailer.MailParam" || StringTools.endsWith(owner, ".MailParam_Impl_");
+		return isAbstract(owner, "rails.action_mailer.MailParam");
 	}
 
 	static function isActionMailerBaseType(type:haxe.macro.Type):Bool {
@@ -3501,19 +3497,19 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActionCableStreamOwner(owner:String):Bool {
-		return owner == "rails.action_cable.Stream" || StringTools.endsWith(owner, ".Stream_Impl_");
+		return isAbstract(owner, "rails.action_cable.Stream");
 	}
 
 	static function isActionCableSubscriptionParamOwner(owner:String):Bool {
-		return owner == "rails.action_cable.SubscriptionParam" || StringTools.endsWith(owner, ".SubscriptionParam_Impl_");
+		return isAbstract(owner, "rails.action_cable.SubscriptionParam");
 	}
 
 	static function isActionCableConnectionIdentifierOwner(owner:String):Bool {
-		return owner == "rails.action_cable.ConnectionIdentifier" || StringTools.endsWith(owner, ".ConnectionIdentifier_Impl_");
+		return isAbstract(owner, "rails.action_cable.ConnectionIdentifier");
 	}
 
 	static function isActionCableConnectionParamOwner(owner:String):Bool {
-		return owner == "rails.action_cable.ConnectionParam" || StringTools.endsWith(owner, ".ConnectionParam_Impl_");
+		return isAbstract(owner, "rails.action_cable.ConnectionParam");
 	}
 
 	static function isActionCableConnectionIdentifierType(type:haxe.macro.Type):Bool {
@@ -3527,12 +3523,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static function compileTurboStreamsCall(info:{owner:String, name:String}, params:Array<TypedExpr>):Null<RubyExpr> {
 		if (info.name == "named"
-			&& (info.owner == "rails.turbo.StreamTarget"
-				|| StringTools.endsWith(info.owner, ".StreamTarget_Impl_")
-				|| info.owner == "rails.turbo.StreamName"
-				|| StringTools.endsWith(info.owner, ".StreamName_Impl_")
-				|| info.owner == "rails.turbo.TurboRequestId"
-				|| StringTools.endsWith(info.owner, ".TurboRequestId_Impl_"))
+			&& (isAbstract(info.owner, "rails.turbo.StreamTarget")
+				|| isAbstract(info.owner, "rails.turbo.StreamName")
+				|| isAbstract(info.owner, "rails.turbo.TurboRequestId"))
 			&& params.length == 1) {
 			return compileExpr(params[0]);
 		}
@@ -3874,7 +3867,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function isActiveRecordSqlOwner(owner:String):Bool {
-		return owner == "rails.active_record.Sql" || StringTools.endsWith(owner, ".Sql_Impl_");
+		return isAbstract(owner, "rails.active_record.Sql");
 	}
 
 	static function isActiveRecordSqlUnsafeCall(name:String):Bool {

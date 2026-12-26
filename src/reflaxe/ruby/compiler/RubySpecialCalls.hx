@@ -15,6 +15,7 @@ import reflaxe.ruby.ast.RubyPrecedence;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fieldAccessRawName;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.fullTypeName;
+import reflaxe.ruby.compiler.RubyMetadataLiterals.isAbstract;
 import reflaxe.ruby.compiler.RubyMetadataLiterals.staticCallInfo;
 import reflaxe.ruby.compiler.RubyStageTimes;
 
@@ -580,7 +581,7 @@ class RubySpecialCalls {
 		casts arrive here as the same calls as the explicit `Symbol.of(...)`/`toString()`.
 	**/
 	function compileRubySymbolStaticCall(info:RubyStaticCallInfo, params:Array<TypedExpr>):Null<RubyExpr> {
-		if (info.owner != "ruby.Symbol" && !StringTools.endsWith(info.owner, ".Symbol_Impl_")) {
+		if (!isAbstract(info.owner, "ruby.Symbol")) {
 			return null;
 		}
 		if (info.name == "of") {
