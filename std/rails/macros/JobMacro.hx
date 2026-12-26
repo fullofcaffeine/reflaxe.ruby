@@ -15,6 +15,11 @@ class JobMacro {
 		var fields = Context.getBuildFields();
 		var pos = Context.currentPos();
 		var perform = findPerform(fields);
+		var meta = Context.getLocalClass().get().meta;
+		if (perform == null && (!meta.has(":railsJob") || meta.has(":railsSharedParent"))) {
+			// A parent that jobs share: Rails does not run it (`RailsSharedParents`).
+			return fields;
+		}
 		if (perform == null) {
 			UserCode.fail("@:railsJob classes must define an instance perform(...) method. Add `public function perform(...):Void` to this class.",
 				Context.getLocalClass().get().pos);

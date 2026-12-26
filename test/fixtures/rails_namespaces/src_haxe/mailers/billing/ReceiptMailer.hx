@@ -14,11 +14,11 @@ typedef ReceiptParams = {
 **/
 @:railsMailer
 @:railsMailerParams(ReceiptParams)
-class ReceiptMailer extends rails.action_mailer.Base {
+class ReceiptMailer extends mailers.ApplicationMailer {
 	public function paid():MessageDelivery {
 		return mail({
 			to: param(p.email),
-			from: "billing@example.test",
+			from: sender(),
 			subject: "Paid",
 			layout: MailLayout.none()
 		});

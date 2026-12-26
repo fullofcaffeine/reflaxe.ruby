@@ -17,6 +17,7 @@ import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.naming.RubyNativePath;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
+import reflaxe.ruby.rails.RailsSharedParents;
 
 class RubyExtensionMacro {
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
@@ -55,6 +56,7 @@ class RubyExtensionMacro {
 			return null;
 		}
 		var cls = localClass.get();
+		RailsSharedParents.mark(cls);
 		RubyNativePath.apply(cls, () -> railsRoot(cls));
 		for (name in CLASS_NAME_METADATA) {
 			if (hasTypeMeta(cls.meta, name)) {
@@ -76,13 +78,7 @@ class RubyExtensionMacro {
 	/** The preview is not in `rootOf`, because its file goes to `test/`. **/
 	static function railsRoot(cls:ClassType):Null<String> {
 		return cls.meta.has(":railsMailerPreview") ? "previews" : RubyBuildContextResolver.resolve()
-			.usesRailsNativeLayout() ? RailsArtifactNamespace.rootOf(cls, isMailer) : null;
-	}
-
-	static function isMailer(cls:ClassType):Bool {
-		return cls.meta.has(":railsMailer")
-			|| cls.meta.has(":railsMailerSuperclass")
-			|| (cls.superClass != null && isMailer(cls.superClass.t.get()));
+			.usesRailsNativeLayout() ? RailsArtifactNamespace.rootOf(cls) : null;
 	}
 
 	static function validateRubyPatch(fields:Array<Field>, cls:ClassType):Void {

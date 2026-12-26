@@ -9,4 +9,9 @@ class Reporting::ExportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "queued", response.body
   end
+
+  test "a job runs the method of its Haxe parent" do
+    assert_equal Reporting::ApplicationJob, Reporting::ExportJob.superclass
+    assert_equal "exported invoices", Reporting::ExportJob.perform_now("invoices")
+  end
 end

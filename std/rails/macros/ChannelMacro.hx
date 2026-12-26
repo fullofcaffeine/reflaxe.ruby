@@ -29,7 +29,10 @@ class ChannelMacro {
 		if (classType.name == "Channel" && classType.pack.join(".") == "rails.action_cable") {
 			return fields;
 		}
-		if (classType.meta.has(":railsChannel") && !EditorRequest.active() && findInstanceMethod(fields, "subscribed") == null) {
+		if (classType.meta.has(":railsChannel")
+			&& !classType.meta.has(":railsSharedParent")
+			&& !EditorRequest.active()
+			&& findInstanceMethod(fields, "subscribed") == null) {
 			UserCode.fail("@:railsChannel classes must define an instance subscribed() method. Add `public function subscribed():Void` to this class.",
 				classType.pos);
 		}

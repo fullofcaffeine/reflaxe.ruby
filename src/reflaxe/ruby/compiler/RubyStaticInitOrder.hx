@@ -211,6 +211,9 @@ class RubyStaticInitOrder {
 	/** Rails mode: the classes in `outputPaths` that Zeitwerk autoloads from a Rails-native path. **/
 	static var autoloaded:Map<String, Bool> = [];
 
+	/** The key of the Haxe parent for the output path of a Rails class. `run.rb` has no autoloader. **/
+	static var railsParents:Map<String, String> = [];
+
 	/** Rails mode: the calls of the deferred initializers of the std files that this build writes. **/
 	static var stdCalls:Array<String> = [];
 
@@ -235,6 +238,7 @@ class RubyStaticInitOrder {
 		handOvers = [];
 		outputPaths = [];
 		autoloaded = [];
+		railsParents = [];
 		stdCalls = [];
 		created = [];
 	}
@@ -278,7 +282,31 @@ class RubyStaticInitOrder {
 		outputPaths.set(typeKey(type.pack, type.name), path);
 		if (railsNative) {
 			autoloaded.set(typeKey(type.pack, type.name), true);
+			if (type.superClass != null) {
+				var parent = RubyTypeSnapshots.classOf(type.superClass.t);
+				railsParents.set(path, typeKey(parent.pack, parent.name));
+			}
 		}
+	}
+
+	/** `paths` in the same order, except that the parent of a Rails class is before it. **/
+	static function parentsFirst(paths:Array<String>):Array<String> {
+		var waiting = [for (path in paths) path => true];
+		var ordered = [];
+		function add(path:String):Void {
+			if (!waiting.remove(path)) {
+				return;
+			}
+			var parent = railsParents.get(path);
+			if (parent != null && outputPaths.exists(parent)) {
+				add(outputPaths.get(parent));
+			}
+			ordered.push(path);
+		}
+		for (path in paths) {
+			add(path);
+		}
+		return ordered;
 	}
 
 	/** True when `deferPrelude` writes the requires of `type` from its typed initializers. **/
@@ -775,13 +803,13 @@ class RubyStaticInitOrder {
 		initializers can reach is loaded. The file of a deferred class is
 		skipped when Ruby is already requiring it: that file has required the
 		loader (see `LOADING_LOCAL`). Rails output keeps the earlier alphabetical list
-		with `main.rb` last.
+		with `main.rb` last, but a Rails class such as a job loads after its parent.
 	**/
 	static function runnerLines(emittedPaths:Array<String>, pureRuby:Bool, quote:String->String):Array<String> {
 		var remaining = emittedPaths.copy();
 		remaining.sort((a, b) -> a == "main.rb" ? 1 : b == "main.rb" ? -1 : Reflect.compare(a, b));
 		if (!pureRuby) {
-			return [for (path in remaining) requireLine(path, quote)];
+			return [for (path in parentsFirst(remaining)) requireLine(path, quote)];
 		}
 		var known = plan(pureRuby);
 		// A nested enum or abstract shell loads right after its owner class.

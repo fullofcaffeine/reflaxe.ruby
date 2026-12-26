@@ -56,6 +56,7 @@ const namespacedConstants = [
   "Billing::SettleInvoiceJob",
   "Billing::ReceiptMailer",
   "Reporting::ExportsController",
+  "Reporting::ApplicationJob",
   "Reporting::ExportJob",
 ];
 let currentStage = "startup";

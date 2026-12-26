@@ -52,8 +52,8 @@ class ModelMacro {
 			ModelDeclarationChecks.check(cls, fields);
 		});
 		// A name such as `@:native("Bill")` keeps the key of the Haxe name, as it always did. A namespace changes the key in Rails too.
-		var ruby = RubyNativePath.identity(cls, "models");
-		var paramKeyOwner:{pack:Array<String>, name:String} = ruby.pack.length > 0 ? ruby : cls;
+		var rubyPath = RubyNativePath.identity(cls, "models");
+		var paramKeyOwner:{pack:Array<String>, name:String} = rubyPath.pack.length > 0 ? rubyPath : cls;
 		addModelFieldRefs(fields, selfType, paramKeyOwner.pack, paramKeyOwner.name, pos);
 		addModelAssociationRefs(fields, selfType, pos);
 		addModelAttachmentRefs(fields, selfType, pos);

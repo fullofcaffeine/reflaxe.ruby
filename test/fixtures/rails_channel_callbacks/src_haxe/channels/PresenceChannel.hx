@@ -1,6 +1,5 @@
 package channels;
 
-import rails.action_cable.Channel;
 import rails.action_cable.Stream;
 
 typedef PresenceParams = {}
@@ -24,7 +23,7 @@ typedef PresenceEvent = {
 // to `channel.__send__(:subscribed)`.
 
 @:railsChannel
-class PresenceChannel extends Channel<PresenceParams, PresenceEvent> {
+class PresenceChannel extends ApplicationChannel {
 	public function subscribed():Void {
 		streamFrom(Stream.named("presence"));
 		transmit({event: "joined"});
@@ -36,7 +35,7 @@ class PresenceChannel extends Channel<PresenceParams, PresenceEvent> {
 	}
 
 	public function appear():Void {
-		transmit({event: "appeared"});
+		announce("appeared");
 	}
 
 	public static function replay(channel:PresenceChannel):Void {

@@ -167,6 +167,11 @@ if (!/\n  def appear\(\)[\s\S]*\n  private\n/.test(callbacksRuby)) {
   fail("PresenceChannel lost its public action appear.");
 }
 
+const roomRuby = readFileSync(join(callbacksOutputDir, "app", "channels", "room_presence_channel.rb"), "utf8");
+if (!roomRuby.includes("class RoomPresenceChannel < PresenceChannel\n")) {
+  fail("A channel that extends another channel lost its parent.");
+}
+
 assertNamespacedChannelNameParity();
 assertNamespacedChannelNameParity("Watch::LogChannel");
 
@@ -1259,6 +1264,7 @@ end
   // when Rails subscribes and unsubscribes, a client cannot perform them, and
   // the Haxe call on another receiver reaches the private method.
   writeFile("test/channels/presence_channel_test.rb", `require "test_helper"
+require Rails.root.join("app/channels/application_channel")
 require Rails.root.join("app/channels/presence_channel")
 
 class PresenceChannelTest < ActionCable::Channel::TestCase
@@ -1291,6 +1297,28 @@ class PresenceChannelTest < ActionCable::Channel::TestCase
 
     assert_equal [{"event" => "joined"}, {"event" => "joined"}], transmissions
     assert_raises(NoMethodError) { subscription.subscribed }
+  end
+end
+`);
+
+  // The parent of RoomPresenceChannel is a channel, and the parent of
+  // PresenceChannel is a class without @:railsChannel.
+  writeFile("test/channels/room_presence_channel_test.rb", `require "test_helper"
+require Rails.root.join("app/channels/application_channel")
+require Rails.root.join("app/channels/presence_channel")
+require Rails.root.join("app/channels/room_presence_channel")
+
+class RoomPresenceChannelTest < ActionCable::Channel::TestCase
+  tests RoomPresenceChannel
+
+  test "a channel runs the methods of its Haxe parents" do
+    subscribe
+
+    assert_equal [{"event" => "joined"}, {"event" => "room"}], transmissions
+    assert_equal ["appear"], RoomPresenceChannel.action_methods.to_a
+
+    perform :appear
+    assert_equal({"event" => "appeared"}, transmissions.last)
   end
 end
 `);

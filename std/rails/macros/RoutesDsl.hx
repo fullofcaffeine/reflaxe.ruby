@@ -1033,9 +1033,9 @@ class RoutesDsl {
 		// Same package rule as the compiler's output path and constant, so the
 		// target names the class Rails loads: `controllers.admin.PostsController`
 		// is `Admin::PostsController`, addressed by routes as `admin/posts`.
-		var ruby = RubyNativePath.identity(classType, "controllers");
-		var path = RailsArtifactNamespace.relativePath(ruby.pack, "controllers", ruby.name);
-		var constant = RailsArtifactNamespace.constantPath(ruby.pack, "controllers", ruby.name);
+		var rubyPath = RubyNativePath.identity(classType, "controllers");
+		var path = RailsArtifactNamespace.relativePath(rubyPath.pack, "controllers", rubyPath.name);
+		var constant = RailsArtifactNamespace.constantPath(rubyPath.pack, "controllers", rubyPath.name);
 		if (RailsArtifactNamespace.plainName(constant) != constant) {
 			TypingWarnings.warn("Rails cannot dispatch a request to controllers."
 				+ classType.pack.slice(classType.pack.indexOf("controllers") + 1).concat([classType.name]).join(".")
