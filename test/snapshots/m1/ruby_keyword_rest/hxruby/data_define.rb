@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 fullofcaffeine and the reflaxe.ruby contributors.
+# Licence text: https://github.com/fullofcaffeine/reflaxe.ruby/blob/main/LICENSE-OUTPUT.md
+
 class Data; end unless defined?(Data)
 
 unless Data.respond_to?(:define)

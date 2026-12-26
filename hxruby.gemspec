@@ -20,6 +20,8 @@ Gem::Specification.new do |spec|
   spec.files = [
     "haxelib.json",
     "LICENSE",
+    "LICENSE-OUTPUT.md",
+    "THIRD_PARTY_NOTICES.md",
     "README.md",
     "hxruby.gemspec",
     *Dir["release-provenance.json"],

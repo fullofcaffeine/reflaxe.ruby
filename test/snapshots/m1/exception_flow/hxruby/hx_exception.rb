@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 fullofcaffeine and the reflaxe.ruby contributors.
+# Licence text: https://github.com/fullofcaffeine/reflaxe.ruby/blob/main/LICENSE-OUTPUT.md
+
 # One Ruby process can load two copies of this file, as of hxruby/core.rb:
 # the copy stops here when the class in use came from a file with the same
 # text, and warns once and replaces it when the text differs. See "Two

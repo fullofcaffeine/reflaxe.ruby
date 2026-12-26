@@ -872,9 +872,9 @@ facts.
 - **Distribution and ecosystem.** Packages are GitHub Release assets only.
   They are not on RubyGems.org or the Haxelib registry. The project has one
   maintainer. Haxe has far fewer libraries and answered questions than Ruby.
-- **Licence.** The compiler is GPL-3.0-only. The licence terms for generated
-  output and for the `hxruby` runtime files copied into it are not yet stated
-  (`haxe_ruby-z3lb.8`). If that question matters to you, wait for the answer.
+- **Licence.** The compiler is GPL-3.0-only. Generated code and the `hxruby`
+  runtime files copied into it are MIT, so your product can have any licence.
+  See [Licence Of Generated Code And The Runtime](../LICENSE-OUTPUT.md).
 
 The project does not promise that every Haxe library is Ruby-compatible, that
 every Ruby or Rails API already has a typed facade, that every shared function
@@ -889,8 +889,7 @@ or stay outside the documented contract.
 - the code is mostly glue over dynamic gems that have no typed contract;
 - you depend on changing code live in the console;
 - you need a platform or database that the matrix does not verify, and you
-  cannot verify it yourself;
-- the open licence question blocks you.
+  cannot verify it yourself.
 
 RubyHx and RailsHx pay off when:
 
@@ -931,7 +930,7 @@ RubyHx and RailsHx pay off when:
 | You need signatures on a large existing Ruby codebase | Typed Ruby (Sorbet or RBS) is the closer fit. |
 | Large single-page browser application | Keep TypeScript. RailsHx browser code targets Hotwire-style enhancement. |
 | You need Haxe 5, Windows, or a registry install | Not yet. |
-| You must know the licence of generated code now | Not yet (`haxe_ruby-z3lb.8`). |
+| Your product is closed source | Yes. Generated code and its runtime are [MIT](../LICENSE-OUTPUT.md). |
 
 ## Sibling Projects
 

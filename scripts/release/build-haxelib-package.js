@@ -44,6 +44,9 @@ const extraPrefixes = [
   "examples/",
 ];
 const extraFiles = new Set([
+  // The Reflaxe build copies only the files of `workFiles` that it knows.
+  "LICENSE-OUTPUT.md",
+  "THIRD_PARTY_NOTICES.md",
   "hxruby.gemspec",
   "CHANGELOG.md",
   "vendor/genes/haxelib.json",
@@ -94,6 +97,8 @@ const requiredFiles = [
   "extraParams.hxml",
   "README.md",
   "LICENSE",
+  "LICENSE-OUTPUT.md",
+  "THIRD_PARTY_NOTICES.md",
   "docs/ruby-ast-and-semantic-lowering.md",
   "docs/ruby-ast-lowering-inventory.json",
   "docs/railshx-development-loop.md",

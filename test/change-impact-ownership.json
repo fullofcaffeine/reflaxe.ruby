@@ -404,7 +404,7 @@
       "owners": ["documentation-and-issue-tracking"],
       "surfaces": [],
       "reason": "Issue-tracking changes and the remaining top-level prose retain central sentinels without borrowing a behavior claim.",
-      "prefixes": [".beads/", "CONTRIBUTING", "LICENSE"],
+      "prefixes": [".beads/", "CONTRIBUTING", "LICENSE", "THIRD_PARTY_NOTICES"],
       "select": []
     }
   ]
