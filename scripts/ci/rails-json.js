@@ -2,8 +2,9 @@
 "use strict";
 
 // Typed JSON responses in Rails: the exact bytes, the number of queries, and the
-// statuses. Typed request bodies: the values, and status 400 for each wrong one. A client in JavaScript, compiled from Haxe with the same typedefs,
-// then reads the bodies that Rails sent.
+// statuses. Typed request bodies: the values, and status 400 for each wrong one. A
+// client in JavaScript, compiled from Haxe with the same typedefs, then reads the
+// bodies that Rails sent. Another one sends the requests of a `JsonApi`.
 //
 // test/snapshots/m1/rails_json shows the Ruby.
 
@@ -15,6 +16,24 @@ const fixture = join(root, "test", "fixtures", "rails_json");
 const app = lane.stage("compile and build the app", () => createApp(lane, { fixture, name: "rails_json" }));
 const client = join(app, "project_client.js");
 lane.stage("compile the client", () => lane.run("haxe", ["-cp", join(fixture, "src_haxe"), "-main", "client.ProjectClient", "-js", client]));
+lane.stage("the client sends the requests", () => {
+  const requests = join(app, "request_client.js");
+  lane.run("haxe", ["-cp", join(root, "std"), "-cp", join(fixture, "src_haxe"), "-main", "client.RequestClient", "-js", requests]);
+  const sent = lane.run("node", ["--require", join(fixture, "client", "window.js"), requests]).stdout;
+  const token = "x-csrf-token: the token";
+  const expected = [
+    "GET /projects.json?search=a%26b%20c [accept: application/json]",
+    "7",
+    `POST /orders [accept: application/json, content-type: application/json, ${token}] {"customer":"Ada","stage":"open","lines":[{"sku":"K1","count":2}],"express":false}`,
+    "2",
+    `DELETE /projects/a%2Fb [accept: application/json, ${token}]`,
+    `DELETE /projects/5 [accept: application/json, ${token}]`,
+    "GET /projects/4 [accept: application/json]",
+    "failed with 404",
+    "",
+  ].join("\n");
+  if (sent !== expected) lane.fail(`the client sent\n${sent}\nand not\n${expected}`);
+});
 if (railsAvailable(lane, app)) {
   lane.stage("rails tests", () => runRailsTests(lane, app));
   lane.stage("the client reads the responses", () => {

@@ -1741,6 +1741,44 @@ The message:
 
 Correct: put the class on an element: `<div class="wide"><partial template=${Template.of(NoteView)} locals=${{note: note}} /></div>`.
 
+### RHX2075: json-api
+
+A request of the browser has no route.
+
+Source: `test/fixtures/rails_json/src_haxe`
+
+The mistake, in `shared/ProjectApi.hx`:
+
+```haxe
+@:post("/order")
+```
+
+The message:
+
+```text
+[RHX2075] ProjectApi.order: no route of the app answers POST /order.
+```
+
+Correct: write `@:post("/orders")`, the path of the route.
+
+The browser reads another type than the action sends.
+
+Source: `test/fixtures/rails_json/src_haxe`
+
+The mistake, in `shared/ProjectApi.hx`:
+
+```haxe
+static function show(id:Int):StepJson;
+```
+
+The message:
+
+```text
+[RHX2075] projects#show renders shared.ProjectJson, and ProjectApi.show gives the client shared.StepJson. Give both the type shared.StepJson.
+```
+
+Correct: write `ProjectJson`, the type in the `asJson` call of the action.
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.

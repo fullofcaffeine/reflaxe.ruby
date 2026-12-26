@@ -3,8 +3,8 @@ package shared;
 import models.Priority;
 
 /**
-	One todo of `GET /todos.json`. A Haxe client can read the response with this
-	type too: `var todos:Array<TodoJson> = haxe.Json.parse(text)`.
+	One todo of `GET /todos.json`. The controller sends this type, and the browser
+	gets it from `TodoApi.open()`.
 **/
 typedef TodoJson = {
 	var id:Int;

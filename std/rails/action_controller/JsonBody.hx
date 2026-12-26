@@ -132,3 +132,11 @@ class JsonBody {
 		return new BadRequest(value == null ? place + " is missing: it must be " + expected : place + " must be " + expected);
 	}
 }
+
+/**
+	The body that `jsonBody(T)` reads. Haxe splits the structure of the result into
+	single locals, so only the type of the `body` local still names `T`.
+	`RailsJsonApis` compares it with what the client sends.
+**/
+@:noCompletion
+typedef JsonBodyOf<T> = JsonBody;

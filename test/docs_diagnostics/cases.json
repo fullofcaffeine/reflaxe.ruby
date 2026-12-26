@@ -2856,6 +2856,34 @@
       "code": "RHX2073",
       "edits": [{"file": "shared/OrderRequest.hx", "replace": "var ?note:String;", "with": "var ?note:Date;"}],
       "fix": "write `var ?note:String;`, and convert the text in the action."
+    },
+    {
+      "id": "json-api",
+      "title": "A request of the browser has no route.",
+      "base": "test/fixtures/rails_json/src_haxe",
+      "code": "RHX2075",
+      "edits": [{"file": "shared/ProjectApi.hx", "replace": "@:post(\"/orders\")", "with": "@:post(\"/order\")"}],
+      "fix": "write `@:post(\"/orders\")`, the path of the route."
+    },
+    {
+      "id": "json-api-todoapp",
+      "base": "examples/todoapp_rails/src",
+      "code": "RHX2075",
+      "tryIt": [
+        {
+          "file": "examples/todoapp_rails/src/shared/TodoApi.hx",
+          "text": "no route of the app answers GET /todo.json"
+        }
+      ],
+      "edits": [{"file": "shared/TodoApi.hx", "replace": "@:get(\"/todos.json\")", "with": "@:get(\"/todo.json\")"}]
+    },
+    {
+      "id": "json-api-type",
+      "title": "The browser reads another type than the action sends.",
+      "base": "test/fixtures/rails_json/src_haxe",
+      "code": "RHX2075",
+      "edits": [{"file": "shared/ProjectApi.hx", "replace": "function show(id:Int):ProjectJson;", "with": "function show(id:Int):StepJson;"}],
+      "fix": "write `ProjectJson`, the type in the `asJson` call of the action."
     }
   ]
 }

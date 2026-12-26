@@ -1,4 +1,5 @@
 import {TodoRules} from "railshx/shared/TodoRules"
+import {TodoApi} from "railshx/shared/TodoApi"
 import {Async} from "railshx/reflaxe/js/Async"
 import {Turbo} from "railshx/rails/turbo/Turbo"
 import {TextAreaComposer} from "railshx/rails/hotwire/TextAreaComposer"
@@ -70,7 +71,7 @@ class TodoClient {
 			TodoClient.take("railshx.todo.just_added");
 			TodoClient.take("railshx.todo.submit_scroll_y");
 		} else if (form.classList.contains("todo-form")) {
-			TodoClient.flash("Task added to open work");
+			TodoClient.announceTask();
 		} else if (form.getAttribute("data-railshx-session") == "true") {
 			TodoClient.flash("Session updated");
 		} else if (form.classList.contains("chat-form")) {
@@ -84,7 +85,7 @@ class TodoClient {
 			if (scroll != null) {
 				window.scrollTo(0, parseFloat(scroll));
 			};
-			TodoClient.flash("Task added to open work");
+			TodoClient.announceTask();
 		};
 		if (TodoClient.take("railshx.todo.session_changed") != null) {
 			TodoClient.flash("Session updated");
@@ -92,6 +93,12 @@ class TodoClient {
 		if (TodoClient.take("railshx.todo.chat_posted") != null) {
 			TodoClient.announceChat();
 		};
+	}
+	static announceTask() {
+		TodoClient.flash("Task added to open work");
+		TodoApi.open().then(function (todos) {
+			TodoClient.flash("Task added. Open tasks: " + todos.length);
+		});
 	}
 	static announceChat() {
 		TodoClient.flash("Room note posted");

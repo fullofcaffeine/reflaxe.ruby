@@ -1,0 +1,9 @@
+compile fails
+Main.hx:4: characters 2-7 : noArgument: the path has :id, and no argument has this name.
+Main.hx:8: characters 2-59 : twoBodies: a POST has one body. Put title and note in one structure.
+Main.hx:10: characters 2-7 : otherHost: get needs a path of this app as a literal, such as "/projects/:id", without a query.
+Main.hx:13: characters 2-7 : withQuery: get needs a path of this app as a literal, such as "/projects/:id", without a query.
+Main.hx:16: characters 2-33 : noMethod: a JsonApi has only functions such as `@:get("/projects/:id") static function show(id:Int):ProjectJson;`, with one method, a result type, and no body.
+Main.hx:19: lines 19-21 : withCode: a JsonApi has only functions such as `@:get("/projects/:id") static function show(id:Int):ProjectJson;`, with one method, a result type, and no body.
+Main.hx:24: characters 2-29 : noResult: a JsonApi has only functions such as `@:get("/projects/:id") static function show(id:Int):ProjectJson;`, with one method, a result type, and no body.
+Main.hx:27: characters 2-27 : notStatic: a JsonApi has only functions such as `@:get("/projects/:id") static function show(id:Int):ProjectJson;`, with one method, a result type, and no body.

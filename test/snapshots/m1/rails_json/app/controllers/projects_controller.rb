@@ -26,6 +26,10 @@ class ProjectsController < ApplicationController
     end
     self.respond({"id" => project.id}, "created")
   end
+  def destroy()
+    Project.find(self.params()[:id]).destroy()
+    self.head(:no_content)
+  end
   def rows()
     self.render(json: Project.order(title: :asc).to_a().map { |project| {"title" => project.title, "due_on" => project.due_on&.iso8601} })
   end

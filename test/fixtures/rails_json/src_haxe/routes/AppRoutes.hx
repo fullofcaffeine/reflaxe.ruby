@@ -14,6 +14,6 @@ class AppRoutes {
 		post("orders/rename", to(OrdersController, rename));
 		get("rows", to(ProjectsController, rows));
 		get("latest", to(ProjectsController, latest));
-		resources(Project, ProjectsController, {only: [index, show, create]});
+		resources(Project, ProjectsController, {only: [index, show, create, destroy]});
 	};
 }

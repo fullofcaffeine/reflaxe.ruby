@@ -522,6 +522,27 @@
       ]
     },
     {
+      "id": "typed-json-client",
+      "scope": "JsonApi: requests of a browser, compared with the routes, the rendered type, and the body type of the app.",
+      "claimMarkers": [
+        { "path": "docs/compatibility-matrix.md", "contains": "Typed JSON client" }
+      ],
+      "sourceRoots": [
+        "std/rails/macros/JsonApiMacro.hx",
+        "std/rails/routing/JsonApi.hx",
+        "std/rails/routing/JsonFailure.hx",
+        "std/rails/routing/JsonRequest.hx",
+        "src/reflaxe/ruby/rails/RailsJsonApis.hx"
+      ],
+      "targetDependencies": ["Rails csrf_meta_tags 8.1", "Fetch API of the browser"],
+      "evidence": [
+        { "kind": "compile", "command": "test:snapshots", "lane": "full" },
+        { "kind": "negative", "command": "test:negative", "lane": "full" },
+        { "kind": "runtime", "command": "test:rails-json", "lane": "rails-runtime" },
+        { "kind": "browser", "command": "test:todoapp-playwright", "lane": "browser" }
+      ]
+    },
+    {
       "id": "typed-json-requests",
       "scope": "jsonBody from the JSON body of a request to a structure, with BadRequest for a wrong value.",
       "claimMarkers": [

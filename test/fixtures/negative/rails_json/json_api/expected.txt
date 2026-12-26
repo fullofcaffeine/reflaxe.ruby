@@ -1,0 +1,7 @@
+compile fails
+Main.hx:77: characters 2-49 : [RHX2075] WrongApi.noRouteForTheMethod: no route of the app answers GET /cards. This path has POST.
+Main.hx:80: characters 2-43 : [RHX2075] WrongApi.noRoute: no route of the app answers GET /card/:id.
+Main.hx:24: characters 17-21 : [RHX2075] cards#show renders CardJson, and WrongApi.otherResult gives the client Renamed. Give both the type Renamed.
+Main.hx:14: characters 17-59 : [RHX2075] cards#index renders { total : Int, cards : Array<{ title : String, id : Int }> }, and WrongApi.listOfAnotherType gives the client Array<CardJson>. Give both the type Array<CardJson>.
+Main.hx:89: characters 2-57 : [RHX2075] cards#create reads CardRequest, and WrongApi.otherBody sends { name : String }. Give both the type CardRequest.
+Main.hx:92: characters 2-50 : [RHX2071] The JSON value has a Map, and the client gets an object with the Ruby fields of the map. Use haxe.DynamicAccess, which is an object in JSON.

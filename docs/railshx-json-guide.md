@@ -229,20 +229,67 @@ self.head(:no_content)
 
 ## The Client
 
-```haxe
-import js.Browser.window;
-import shared.TodoJson;
+Declare the requests of the browser once, in a class that both builds have:
 
-window.fetch("/todos.json").then(response -> response.json()).then((todos:Array<TodoJson>) -> {
+```haxe
+// shared/TodoApi.hx
+import rails.routing.JsonApi;
+
+class TodoApi implements JsonApi {
+	@:get("/todos.json")
+	static function index(?page:Int):Array<TodoJson>;
+
+	@:get("/todos/:id.json")
+	static function show(id:Int):TodoJson;
+
+	@:post("/orders")
+	static function order(order:OrderRequest):OrderReceipt;
+
+	@:delete("/todos/:id.json")
+	static function remove(id:Int):Void;
+}
+```
+
+The browser calls a function and gets a `Promise` of its result:
+
+```haxe
+TodoApi.index(2).then(todos -> {
 	for (todo in todos) {
 		trace(todo.title);
 	}
 });
 ```
 
-A renamed field in `TodoJson` is now a compile error in the controller and in the
-client. `Json.parse` and `response.json()` do not check the text, so use this for your
-own server and its current version. Haxe does not connect the URL to the typedef.
+- An argument with the name of a segment fills it: `projectId` fills `:project_id`.
+- The other arguments of `@:get` and `@:delete` are the query. A null value is left out.
+- `@:post`, `@:put` and `@:patch` take one more argument, the body. It is sent as JSON.
+- The result is a type that JSON can hold, or `Void` for `head(Status.noContent)`.
+- Each request that is no GET sends the CSRF token of the page. The layout needs
+  `csrf_meta_tags`, as for Turbo.
+- For a status that is no success, the promise fails with a `rails.routing.JsonFailure`,
+  which has the `status` and the `response`.
+- The Ruby build must see the class. `AppSources.include` does this for `src/shared`.
+
+### A Wrong Request
+
+With `fetch("/todos.json")`, a changed route gives a 404 in the browser, and a changed
+field gives `undefined`. Here the Ruby build finds both. It compares each function with
+the routes, the value that the action renders, and the type that the action reads with
+`jsonBody`:
+
+<!-- error: json-api json-api-type -->
+```text
+[RHX2075] ProjectApi.order: no route of the app answers POST /order.
+[RHX2075] projects#show renders shared.ProjectJson, and ProjectApi.show gives the client shared.StepJson. Give both the type shared.StepJson.
+```
+
+The Ruby build compares the `render({json: ...})` calls in the method of the action. It
+does not compare a `render` with the status of an error, or one in another method. It
+does not report a missing route below the path of an engine or of `devise_for`, or in an
+app with a raw route line. The browser does not check the text of an answer, so a page
+that was open during a deploy can still get a new shape.
+
+For a server of someone else, use `window.fetch` and check the fields yourself.
 
 A typedef for both sides has no `ruby.Date` and no model in it. Use `String` for a date.
 

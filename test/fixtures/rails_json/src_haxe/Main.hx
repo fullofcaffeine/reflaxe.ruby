@@ -6,6 +6,7 @@ import models.Project;
 import models.Task;
 import reports.ProjectReport;
 import routes.AppRoutes;
+import shared.ProjectApi;
 
 // A JSON API whose responses are typedefs. `scripts/ci/rails-json.js` runs it in
 // Rails, and `client/ProjectClient.hx` reads the responses with the same typedefs.
@@ -19,7 +20,8 @@ class Main {
 			Profile,
 			Project,
 			Task,
-			ProjectReport
+			ProjectReport,
+			ProjectApi
 		];
 		Sys.println(kept.length);
 		var routes:Class<AppRoutes> = null;
