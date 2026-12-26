@@ -1,0 +1,2 @@
+compile fails
+Main.hx:16: characters 81-89 : @:railsRoutes concern "listed" is used in the module "admin" and at the top level. Rails reads its controllers relative to that place, so declare one concern for each.

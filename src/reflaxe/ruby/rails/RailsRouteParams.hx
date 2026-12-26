@@ -35,6 +35,22 @@ private typedef ControllerReads = {
 	final lifecycle:RailsControllerLifecycleDecl;
 }
 
+/** Where Rails puts the routes of a block. **/
+private typedef RoutePlace = {
+	/** The path before each route. **/
+	final path:String;
+
+	/** The path of one record of the enclosing `resources`. **/
+	final member:String;
+
+	final module:String;
+
+	/** The path of the `scope` and `namespace` blocks alone, without a resource. A shallow route starts with it. **/
+	final outer:String;
+
+	var shallow:Bool;
+}
+
 /**
 	Checks each `params().route("name")` call against the routes of the app.
 
@@ -106,56 +122,94 @@ class RailsRouteParams {
 
 	/** Records the path of each route of the app. **/
 	public function routes(decls:Array<RailsRouteDecl>):Void {
-		addRoutes(decls, "", "", "");
+		addRoutes(decls, {
+			path: "",
+			member: "",
+			module: "",
+			outer: "",
+			shallow: false
+		});
 	}
 
 	/**
-		`path` is the path that Rails puts before the routes of a block.
-		`member` is the path of one record of the enclosing `resources`, which a
-		`member` block uses. A route directly in the `resources` block has the key
-		of the record under another name (`:todo_id`), as in Rails.
+		Adds the routes of one block. In a `resources` block, `member` routes have the
+		path of one record. A route directly in it has the key of the record under
+		another name (`:todo_id`), as in Rails.
 	**/
-	function addRoutes(decls:Array<RailsRouteDecl>, path:String, member:String, module:String):Void {
+	function addRoutes(decls:Array<RailsRouteDecl>, place:RoutePlace):Void {
 		for (decl in decls) {
 			switch (decl.kind) {
 				case "root":
-					add(RailsRoutesEmitter.absoluteTarget(decl.target, module), path == "" ? "/" : path);
+					add(RailsRoutesEmitter.absoluteTarget(decl.target, place.module), place.path == "" ? "/" : place.path);
 				case "verb" | "match":
-					add(RailsRoutesEmitter.absoluteTarget(decl.target, module), join(path, decl.path));
+					add(RailsRoutesEmitter.absoluteTarget(decl.target, place.module), join(place.path, decl.path));
 				case "resources":
-					var collection = join(path, decl.name);
-					var param = decl.param == "" ? "id" : decl.param;
-					for (action in resourceActions(decl, RESOURCES_ACTIONS)) {
-						add(decl.controller + "#" + action, switch (action) {
-							case "new": collection + "/new";
-							case "edit": collection + "/:" + param + "/edit";
-							case _: COLLECTION_ACTIONS.contains(action) ? collection : collection + "/:" + param;
-						});
-					}
-					var record = collection + "/:" + param;
-					var parent = collection + "/:" + RailsInflections.singularize(decl.name) + "_" + param;
-					for (child in decl.children) {
-						switch (child.kind) {
-							case "collection": addRoutes(child.children, collection, record, module);
-							case _: addRoutes([child], parent, record, module);
-						}
-					}
+					addResources(decl, place);
 				case "resource":
-					var own = join(path, decl.name);
+					var own = join(place.path, decl.name);
 					for (action in resourceActions(decl, RESOURCES_ACTIONS.slice(1))) {
 						add(decl.controller + "#" + action, own + (action == "new" || action == "edit" ? "/" + action : ""));
 					}
-					addRoutes(decl.children, own, own, module);
+					addRoutes(decl.children, within(place, own, own));
 				case "member":
-					addRoutes(decl.children, member, member, module);
-				case "namespace":
-					addRoutes(decl.children, join(path, decl.name), "", RailsRoutesEmitter.childModule(decl, module));
-				case "scope":
-					addRoutes(decl.children, join(path, decl.path), "", RailsRoutesEmitter.childModule(decl, module));
+					addRoutes(decl.children, within(place, place.member, place.member));
+				case "namespace" | "scope":
+					var part = decl.kind == "scope" ? decl.path : decl.name;
+					addRoutes(decl.children, {
+						path: join(place.path, part),
+						member: "",
+						module: RailsRoutesEmitter.childModule(decl, place.module),
+						outer: join(place.outer, part),
+						shallow: place.shallow
+					});
+				case "concern":
+					// Its routes exist only where `concerns` uses it.
 				case _:
-					addRoutes(decl.children, path, member, module);
+					addRoutes(decl.children, place);
 			}
 		}
+	}
+
+	/** With `shallow`, a route that has the id of a record leaves out the parents of the record. **/
+	function addResources(decl:RailsRouteDecl, place:RoutePlace):Void {
+		var shallow = place.shallow || decl.shallow == true;
+		var collection = join(place.path, decl.name);
+		var records = shallow ? join(place.outer, decl.name) : collection;
+		var param = decl.param == "" ? "id" : decl.param;
+		var record = records + "/:" + param;
+		for (action in resourceActions(decl, RESOURCES_ACTIONS)) {
+			add(decl.controller + "#" + action, switch (action) {
+				case "new": collection + "/new";
+				case "edit": record + "/edit";
+				case _: COLLECTION_ACTIONS.contains(action) ? collection : record;
+			});
+		}
+		var nested = within(place, records + "/:" + RailsInflections.singularize(decl.name) + "_" + param, record);
+		nested.shallow = shallow;
+		addResourceChildren(decl.children, collection, nested);
+	}
+
+	function addResourceChildren(children:Array<RailsRouteDecl>, collection:String, nested:RoutePlace):Void {
+		for (child in children) {
+			switch (child.kind) {
+				case "collection":
+					addRoutes(child.children, within(nested, collection, nested.member));
+				case "concerns":
+					addResourceChildren(child.children, collection, nested);
+				case _:
+					addRoutes([child], nested);
+			}
+		}
+	}
+
+	static function within(place:RoutePlace, path:String, member:String):RoutePlace {
+		return {
+			path: path,
+			member: member,
+			module: place.module,
+			outer: place.outer,
+			shallow: place.shallow
+		};
 	}
 
 	static function resourceActions(decl:RailsRouteDecl, all:Array<String>):Array<String> {

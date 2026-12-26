@@ -4,6 +4,12 @@ package reflaxe.ruby.rails;
 import haxe.macro.Expr.Position;
 
 typedef RailsRouteDecl = {
+	/** The path or URL of a `redirect`, with `%{name}` for a segment. **/
+	?destination:String,
+	/** The HTTP status of a `redirect`. **/
+	?status:Int,
+	/** True for `resources(..., {shallow: true})`. **/
+	?shallow:Bool,
 	kind:String,
 	target:Null<RailsRouteTarget>,
 	extension:Null<RailsRouteExtensionDecl>,

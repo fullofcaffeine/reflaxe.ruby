@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 19-26 : redirect destination must be a path such as "/articles" or a URL such as "https://example.com/articles".

@@ -64,7 +64,7 @@ module Hxruby
         end
         def self.supported_declaration_kind(kind)
           return ((kind == nil) ? false : case kind
-          when "collection", "constraints", "controller", "defaults", "deviseFor", "match", "member", "mount", "namespace", "rawRuby", "resource", "resources", "root", "scope", "verb"
+          when "collection", "concern", "concerns", "constraints", "controller", "defaults", "deviseFor", "match", "member", "mount", "namespace", "rawRuby", "redirect", "resource", "resources", "root", "scope", "verb"
             true
           else
             false
@@ -154,9 +154,6 @@ module Hxruby
           end
           raw_prefix = HXRuby.array_slice(tokens, 0, verb_index).join("_")
           prefix = ((raw_prefix == "") ? previous_prefix : raw_prefix)
-          if ((prefix == nil) || (prefix == ""))
-            return []
-          end
           routes = HXRuby.string_split(tokens[verb_index], "|").map { |verb| Hxruby::Generators::Routes::RailsRoute.new(prefix, verb.downcase(), Hxruby::Generators::Routes::ParityCore.normalize_rails_uri(uri), target) }
           return routes
         end
@@ -224,7 +221,9 @@ module Hxruby
         def self.flatten_decl(decl, prefix)
           kind = Hxruby::Generators::Routes::ParityCore.hash_string(decl, "kind")
           return ((kind == nil) ? [] : case kind
-          when "constraints", "controller", "defaults"
+          when "collection", "concern", "member", "resource", "resources"
+            []
+          when "concerns", "constraints", "controller", "defaults"
             Hxruby::Generators::Routes::ParityCore.flatten_manifest(Hxruby::Generators::Routes::ParityCore.children_of(decl), prefix)
           when "deviseFor"
             []
@@ -232,14 +231,14 @@ module Hxruby
             this = Hxruby::Generators::Routes::ParityCore.hash_array(decl, "verbs")
             g = this.map { |v| Hxruby::Generators::Routes::ParityCore.expected_route(decl, Hxruby::Generators::Routes::ParityCore.nullable_name(decl), v, Hxruby::Generators::Routes::ParityCore.joined_path(prefix, Hxruby::Generators::Routes::ParityCore.hash_string(decl, "path")), Hxruby::Generators::Routes::ParityCore.hash_string(decl, "target")) }
             g
-          when "collection", "member", "resource", "resources"
-            []
           when "mount"
             [Hxruby::Generators::Routes::ParityCore.expected_route(decl, Hxruby::Generators::Routes::ParityCore.nullable_name(decl), nil, Hxruby::Generators::Routes::ParityCore.joined_path(prefix, Hxruby::Generators::Routes::ParityCore.hash_string(decl, "path")), nil)]
           when "namespace"
             Hxruby::Generators::Routes::ParityCore.flatten_manifest(Hxruby::Generators::Routes::ParityCore.children_of(decl), Hxruby::Generators::Routes::ParityCore.joined_path(prefix, Hxruby::Generators::Routes::ParityCore.hash_string(decl, "name")))
           when "rawRuby"
             [Hxruby::Generators::Routes::ManifestRoute.new(nil, nil, "", nil, Hxruby::Generators::Routes::ParityCore.hash_string(decl, "position"), true)]
+          when "redirect"
+            [Hxruby::Generators::Routes::ParityCore.expected_route(decl, Hxruby::Generators::Routes::ParityCore.nullable_name(decl), "get", Hxruby::Generators::Routes::ParityCore.joined_path(prefix, Hxruby::Generators::Routes::ParityCore.hash_string(decl, "path")), nil)]
           when "root"
             [Hxruby::Generators::Routes::ParityCore.expected_route(decl, "root", "get", "/", Hxruby::Generators::Routes::ParityCore.hash_string(decl, "target"))]
           when "scope"

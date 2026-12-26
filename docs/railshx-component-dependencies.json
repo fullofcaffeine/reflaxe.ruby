@@ -130,6 +130,7 @@
         { "kind": "negative", "command": "test:action-controller-params", "lane": "full" },
         { "kind": "negative", "command": "test:routes-generator", "lane": "full" },
         { "kind": "runtime", "command": "test:action-controller-params", "lane": "rails-runtime" },
+        { "kind": "runtime", "command": "test:rails-route-forms", "lane": "rails-runtime" },
         { "kind": "runtime", "command": "test:rails-integration", "lane": "rails-runtime" }
       ]
     },

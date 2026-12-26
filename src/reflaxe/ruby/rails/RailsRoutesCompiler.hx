@@ -152,6 +152,7 @@ class RailsRoutesCompiler {
 		for (entry in entries) {
 			decls.push(railsRouteDecl(entry, ""));
 		}
+		RailsRoutesExtractor.resolveConcerns(decls);
 		RailsRoutesExtractor.validateTopLevel(decls);
 		return decls;
 	}
@@ -221,7 +222,26 @@ class RailsRoutesCompiler {
 								children: [],
 								pos: expr.pos
 							};
-						case "resources" if (params.length == 6 || params.length == 7):
+						case "redirect" if (params.length == 4):
+							var decl = invalidRailsRouteDecl(expr.pos);
+							decl.kind = "redirect";
+							decl.path = railsRouteString(params[0], "redirect path");
+							decl.destination = railsRouteString(params[1], "redirect destination");
+							decl.status = railsRouteInt(params[2], "redirect status");
+							decl.name = railsRouteStringAllowEmpty(params[3], "redirect name");
+							decl;
+						case "concern" if (params.length == 2):
+							var decl = invalidRailsRouteDecl(expr.pos);
+							decl.kind = "concern";
+							decl.name = railsRouteString(params[0], "concern name");
+							decl.children = railsRouteChildren(params[1], "concern children", "");
+							decl;
+						case "concerns" if (params.length == 1):
+							var decl = invalidRailsRouteDecl(expr.pos);
+							decl.kind = "concerns";
+							decl.name = railsRouteString(params[0], "concerns name");
+							decl;
+						case "resources" if (params.length >= 6 && params.length <= 8):
 							{
 								kind: "resources",
 								target: null,
@@ -237,6 +257,7 @@ class RailsRoutesCompiler {
 								param: railsRouteStringAllowEmpty(params[4], "resources param"),
 								options: [],
 								children: railsRouteChildren(params[5], "resources children", scopeAs),
+								shallow: params.length > 7 && railsRouteOptionalBool(params[7], "resources shallow"),
 								pos: expr.pos
 							};
 						case "resource" if (params.length == 6 || params.length == 7):
@@ -547,6 +568,23 @@ class RailsRoutesCompiler {
 	/** Rails' `merge_as_scope`: nested `as:` names join with `_`. **/
 	static function joinScopeAs(parent:String, child:String):String {
 		return child == "" ? parent : (parent == "" ? child : parent + "_" + child);
+	}
+
+	static function railsRouteInt(expr:TypedExpr, label:String):Int {
+		return switch (unwrapTypedExpr(expr).expr) {
+			case TConst(TInt(value)): value;
+			case _:
+				Context.error('@:railsRoutes $label must be an Int literal marker value.', expr.pos);
+				0;
+		}
+	}
+
+	/** An older marker call has no such argument, and Haxe passes null for it. **/
+	static function railsRouteOptionalBool(expr:TypedExpr, label:String):Bool {
+		return switch (unwrapTypedExpr(expr).expr) {
+			case TConst(TNull): false;
+			case _: railsRouteBool(expr, label);
+		}
 	}
 
 	static function railsRouteString(expr:TypedExpr, label:String):String {
