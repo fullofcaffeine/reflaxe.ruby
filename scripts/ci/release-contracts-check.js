@@ -37,6 +37,7 @@
  * give the reason. A fact that a machine source owns belongs in sections 1-9.
  */
 
+const { spawnSync } = require("node:child_process");
 const { existsSync, readFileSync, readdirSync } = require("node:fs");
 const yaml = require("js-yaml");
 
@@ -660,6 +661,13 @@ function npmRunTargets(command) {
     "test:scaffold-cli",
   ]) {
     if (!requiredRailsLanes.has(lane)) fail(`package.json scripts.test:rails-runtime must run REQUIRE_RAILS=1 npm run ${lane}`);
+  }
+  // The job runs the same list with several lanes at a time. The script refuses a list that it cannot read.
+  const order = spawnSync(process.execPath, ["scripts/ci/run-rails-runtime.js", "--dry-run"], { encoding: "utf8" });
+  if (order.status !== 0) fail(order.stderr.trim());
+  const ordered = order.stdout.split(/\n|, then /).filter((lane) => lane !== "");
+  if (ordered.length !== requiredRailsLanes.size || !ordered.every((lane) => requiredRailsLanes.has(lane))) {
+    fail("scripts/ci/run-rails-runtime.js must run each lane of package.json scripts.test:rails-runtime once");
   }
 }
 // Each named script must keep invoking the file that implements it.
