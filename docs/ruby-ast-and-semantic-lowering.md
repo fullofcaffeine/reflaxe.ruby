@@ -106,16 +106,12 @@ At this slice:
   per method.
 - `RailsCallArgumentPlan` records the narrow status/locals source facts shared
   by structural callable calls and remaining validated Rails text boundaries.
-- `RubyRuntimePlan` closes the 50 compiler-selected hxruby helpers and gives
+- `RubyRuntimePlan` closes the compiler-selected hxruby helpers and gives
   each emitted use a semantic intent.
-- The checked inventory currently classifies 206 raw or print-reembed source
-  sites: 85 print-reembed, 87 validated-framework, 14 compatibility-boundary,
-  10 AST-infrastructure, 5 explicit raw, 3 core-lowering, 1
-  target-declaration, and the one final output boundary. It held 265 before
-  the declaration nodes of `haxe_ruby-0yfx.2` and 208 before the
-  `class_methods` block and the dynamic-method accessors of
-  `haxe_ruby-0yfx.8`. The count is planning evidence, not a product-quality
-  score.
+- The checked inventory (`docs/ruby-ast-lowering-inventory.json`) gives each raw
+  or print-reembed source site a category and an owner.
+  `npm run test:ruby-ast-inventory` prints the current count. The count is
+  planning evidence, not a product-quality score.
 
 The root compiler ceiling moved down with the extraction. The narrow Rails
 call-argument plan follows the same one-way service boundary; broader

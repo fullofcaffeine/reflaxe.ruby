@@ -17,6 +17,7 @@ const { captureTrackedSchema, requireTrackedSchemaUnchanged } = require("../ci/l
 const { sourceMapProblems } = require("../ci/lib/source-map-evidence");
 const { dependencyDumpArgs, diffSnapshots, inside, readBaseline, readDependencyDump, rebuildReason, saveBaseline } = require("./lib/watch-targets");
 const { todoappSourcesArgs } = require("./lib/todoapp-sources");
+const { reflaxeCandidates } = require("../ci/lib/haxe-compile");
 
 const root = resolve(__dirname, "..", "..");
 const supportMatrix = JSON.parse(readFileSync(join(root, "lib", "hxruby", "support_matrix.json"), "utf8"));
@@ -42,12 +43,6 @@ const appDir = join(buildDir, "rails");
 const releaseArchive = join(buildDir, "release", "todoapp_rails_release.tgz");
 const port = process.env.PORT ?? "3000";
 const bind = process.env.BIND ?? "127.0.0.1";
-const reflaxeCandidates = [
-  join(root, "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.elixir.codex", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "wt-c07bfa5c", "vendor", "reflaxe", "src"),
-  resolve(root, "..", "haxe.rust", "vendor", "reflaxe", "src"),
-];
 
 // The files that each target can read, for the watcher's target rule (see
 // scripts/rails/lib/watch-targets.js). They follow the classpaths of the two

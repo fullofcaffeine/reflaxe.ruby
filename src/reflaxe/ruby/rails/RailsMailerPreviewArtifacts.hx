@@ -67,6 +67,10 @@ class RailsMailerPreviewArtifacts {
 	**/
 	static function mailerNamespace(classType:ClassType):Array<String> {
 		var namespace = RailsArtifactNamespace.segments(classType.pack, "previews");
+		if (namespace.length > 0 && classType.meta.has(":native")) {
+			// The author gave the namespace (`RubyNativePath`).
+			return namespace;
+		}
 		if (namespace.length == 0 || !StringTools.endsWith(classType.name, "Preview")) {
 			return [];
 		}

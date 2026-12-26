@@ -286,6 +286,11 @@ same check. It applies to column refs (`Todo.f.title`, `Todo.fields.title`,
 checked too. A nested `<form_with>` uses its own scope, and
 [`<fields_for>`](#fields-of-an-association) uses the model of its association.
 
+A `<hidden_field>` also takes other attributes, such as `id` and `data-role`. A
+form field has no content, and a `<partial>` has no attributes except `template` and
+`locals`. Rails cannot print the rest, so the compiler reports it with warning
+`RHX2074`. `-D reflaxe_ruby_strict_markup` makes it an error.
+
 ### Forms Bound To A Record
 
 Add `model=${record}` to bind the form to a record, as in Rails `form_with
@@ -439,7 +444,7 @@ and escapes each label:
 | Rows of a relation or an array | `options=${cities} value=${City.f.id} label=${City.f.name}` | `collection_select` |
 | Each value of an `enum abstract` | `options=${Priority}` | `select` |
 | Texts or numbers | `options=${["S", "M", "L"]}` | `select` |
-| `{label, value}` pairs | `options=${sizes}` | `select` or `collection_select` |
+| `{label, value}` pairs | `options=${sizes}` or `options=${[{label: "Week", value: 7}]}` | `select` or `collection_select` |
 | Rows in groups | `options=${regions} group=${Region.a.cities} group_label=${Region.f.name} value=${City.f.id} label=${City.f.name}` | `grouped_collection_select` |
 
 - `value`, `label`, `group`, and `group_label` take a column ref or a function of the

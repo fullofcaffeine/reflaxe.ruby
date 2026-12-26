@@ -11,7 +11,10 @@ type or field to an existing Ruby constant or method name. On methods, RubyHx
 accepts normal identifiers, predicate/bang/writer suffixes, and supported Ruby
 operators. On fields inside a `@:rubyKwargs` carrier, the value must be a plain
 Ruby keyword identifier because it also becomes a local binding in Haxe-owned
-definitions. RubyHx does not
+definitions. On a class, an
+interface, or an enum that is not `extern`, `@:native("Billing::Invoice")` says
+where Ruby defines the type: the class `Invoice` in the module `Billing`, in the
+file `billing/invoice.rb`. RubyHx does not
 define a separate `@:rubyName` alias. Other Haxe-owned metadata such as
 `@:build`, `@:autoBuild`, `@:from`, and `@:to` keeps its normal Haxe meaning;
 this reference covers the target-specific `@:ruby*` and `@:rails*` contracts.
@@ -135,7 +138,7 @@ than Haxe runtime shells.
 | `@:railsMailerParams(ParamsType)` | `@:railsMailer` class; one non-empty typedef/anonymous object type. | Generates typed parameter accessors and validates params usage; duplicate or non-type arguments fail compilation. |
 | `@:railsMailerPreview` | Preview class; no arguments. | Emits a Rails mailer preview artifact at the conventional test path. The preview of a mailer in a namespace has the same namespace. |
 | `@:railsMailerSuperclass("Ruby::Mailer")` | Typed companion/extern mailer contract; one literal Ruby superclass. | Reuses an existing framework/gem-owned mailer superclass without core package-name special cases. |
-| `@:railsJob` | ActiveJob class with an instance `perform(...)` method. | Emits an ActiveJob subclass and validates/lower typed retry/discard lifecycle declarations. Missing `perform` is rejected. |
+| `@:railsJob` | ActiveJob class with an instance `perform(...)` method. | Emits an ActiveJob subclass and validates/lower typed retry/discard lifecycle declarations. Missing `perform` is rejected. A class without this metadata that extends `rails.active_job.Base` is a parent for other jobs and needs no `perform`. |
 | `@:railsChannel` | ActionCable channel class with `subscribed()`. | Emits an ActionCable channel and lowers typed params/stream contracts. Missing required lifecycle methods are rejected. |
 | `@:hotwireContract` | Concrete declaration class with private static final `stream`, `target`, and explicitly typed `row:Template<TLocals>` fields. | Consumes those declaration-only fields and generates inline `streamName():StreamName<TLocals>`, `streamTarget():StreamTarget`, and `rowTemplate():Template<TLocals>` accessors. Haxe `Dynamic`/`Any` sources or locals, missing fields, incompatible types, and generated-name collisions fail closed; locals mapping stays explicit, while the owning HHX/ERB view proves target existence separately. |
 | `@:hotwireHooks` | Browser-safe concrete declaration class with explicitly typed private static final `stream`, `target`, and `ready` compile-time String tokens. | Generates typed inline `streamName()`, `targetId()`, `targetSelector()`, and `readySelector()` accessors for client code and Playwright exports. Readiness stays explicit because it cannot be inferred from a stream name or DOM target; target ids must use the selector-safe identifier subset, and missing, imprecise, dynamic, or colliding declarations fail closed. |
@@ -181,6 +184,7 @@ documentation coverage gate remains complete.
 | `@:railsActionCableConnectionParam` | Connection macro handoff for a checked connection param accessor. |
 | `@:railsActionCableConnectionAssign` | Connection macro handoff for a typed connection assignment. |
 | `@:railsActionCableConnectionAccess` | Channel macro handoff for a typed identifier exposed by the connection. |
+| `@:railsSharedParent` | The build macro marks a class without Rails metadata that extends a job, channel, or mailer. It is written as a Rails class, and it needs no `perform` or `subscribed`. |
 | `@:railsNoEmit` | Legacy/internal Rails erasure marker; new cross-layer compile-time-only types use `@:rubyNoEmit`. |
 | `@:rails_hxx_inline_markup` / `@:rails_hxx_no_inline_markup` | Rails inline-markup parser sentinels that prevent duplicate HHX rewriting; never an app-facing API. |
 

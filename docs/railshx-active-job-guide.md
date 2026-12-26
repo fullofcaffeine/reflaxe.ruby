@@ -49,6 +49,27 @@ class SendWelcomeEmailJob < ActiveJob::Base
 end
 ```
 
+### A Parent That Jobs Share
+
+Put what your jobs share in a class without `@:railsJob`:
+
+```haxe
+class ApplicationJob extends rails.active_job.Base {
+	function report(name:String):Void {}
+}
+
+@:railsJob
+class ExportJob extends ApplicationJob {
+	public function perform(name:String):Void {
+		report(name);
+	}
+}
+```
+
+Ruby gets `class ExportJob < ApplicationJob` and
+`class ApplicationJob < ActiveJob::Base`. The parent needs no `perform`. The
+same works for a mailer, and for a channel, whose parent needs no `subscribed`.
+
 ## Typed Enqueue Helpers
 
 `rails.macros.JobMacro` derives static enqueue helpers from the `perform`

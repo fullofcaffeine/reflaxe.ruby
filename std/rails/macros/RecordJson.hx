@@ -265,6 +265,14 @@ class RecordJson {
 			member -> member.name == field.name) ?? Lambda.find(members, member -> RubyNaming.toMethodName(member.name) == field.name);
 		if (found == null) {
 			var names = [for (member in members) if (!member.kind.match(FMethod(_))) member.name];
+			if (field.name == "id") {
+				// Rails has this column, but only the app knows its type.
+				fail(target.name
+					+ ".id: "
+					+ model.name
+					+ " does not declare its primary key. Add it to the model: @:railsColumn({primaryKey: true, dbType: \"bigint\"}) public var id:Int;",
+					pos);
+			}
 			fail(target.name
 				+ "."
 				+ field.name

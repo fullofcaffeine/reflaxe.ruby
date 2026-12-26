@@ -105,6 +105,8 @@ design records.
 - [ActiveStorage Guide](railshx-active-storage-guide.md)
 - [Instrumentation Guide](railshx-instrumentation-guide.md)
 - [Engines And Plugins Guide](railshx-engines-plugins-guide.md)
+- [Exact Migration Removals](railshx-exact-migration-removals.md): index and foreign-key removals that Rails can reverse.
+- [Migration Adoption Authority](railshx-migration-adoption-authority.md): how an existing Rails migration moves to RailsHx ownership.
 - [SQL String Policy](railshx-sql-string-policy.md)
 - [Escape Hatch Security Audit](railshx-escape-hatch-security-audit.md)
 
@@ -175,6 +177,8 @@ design records.
 - [Testing Strategy And Agent Feedback Loops](testing-strategy.md): independent
   evidence axes, measured feedback rings, fast canary usage, stopping rules,
   current qualification gaps, and staged impact selection.
+- [Change-Impact Test Recommendations](change-impact-test-selection.md): how
+  a changed path selects its test commands.
 - [Testing Scorecards](testing-scorecards.md): independent compiler, runtime,
   Ruby-native/package, upstream-provenance, and example/downstream claims.
 - [Testing Strategy Convergence Review](testing-strategy-review-2026-08-01.md):
@@ -193,11 +197,18 @@ plan. Use [Current Plan](plan.md) for what happens next.
 
 - [RailsHx Roadmap](railshx-roadmap.md): historical Rails plan and
   sequencing, kept for rationale.
+- [RailsHx Post-Core Roadmap](railshx-post-core-roadmap.md): historical plan
+  for the surfaces after the CRUD core.
+- [RubyCompiler Rails Module Extraction](ruby-compiler-rails-module-extraction.md):
+  how the Rails code moved out of the root compiler file.
 - [Generators And Tasks](railshx-generators-and-tasks-design.md): Rails-native generator/task ownership, generated starter skeleton, and `hxruby:start` workflows.
 - [Query Expression Design](railshx-query-expression-design.md)
 - [Projection And Grouping Design](railshx-projections-grouping-design.md)
 - [Routing Design](railshx-routing-design.md)
 - [Full-Stack Hotwire Design](railshx-full-stack-hotwire-design.md)
+- [Haxe-Level Hotwire Layer](railshx-hotwire-haxe-layer-design.md): the Turbo, DOM and Hotwire packages, and the job of each.
+- [View-Local Helpers](railshx-view-local-helpers-design.md): small pure helpers beside the HHX markup that uses them.
+- [DSL Ergonomics Audit](railshx-dsl-ergonomics-audit.md): the authoring shape of each RailsHx DSL.
 - [DeviseHx Design](railshx-devisehx-design.md): folded GPT 5.5 Pro review, API shape, extraction strategy, escape hatches, tests, and rollout plan.
 - [DeviseHx GPT 5.5 Pro Prompt](railshx-devisehx-gpt55-prompt.md): historical,
   advisory design review packet for the Devise companion layer. It is a

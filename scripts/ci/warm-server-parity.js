@@ -654,6 +654,14 @@ const scenarios = [
         expectFiles: ["app/controllers/tags_controller.rb"],
       },
       {
+        // The next steps use the class from the memory of the server, where
+        // Haxe has already changed its package and its name.
+        label: "put the controller in a Rails namespace with @:native",
+        edit: (src) => src.replace("controllers/TagsController.hx", "@:railsController\n", "@:railsController\n@:native(\"Office::TagsController\")\n"),
+        expectFiles: ["app/controllers/office/tags_controller.rb"],
+        expectNoFiles: ["app/controllers/tags_controller.rb"],
+      },
+      {
         label: "add a model",
         edit: (src) => {
           src.write("models/Tag.hx", "package models;\n\n@:railsModel(\"tags\")\nclass Tag extends rails.active_record.Base<Tag> {\n\t@:railsColumn({primaryKey: true, dbType: \"bigint\"})\n\tpublic var id:Int;\n\n\t@:railsColumn\n\tpublic var name:String;\n}\n");
@@ -679,7 +687,7 @@ const scenarios = [
           src.remove("controllers/TagsController.hx");
           src.write("Main.hx", railsMain(["controllers.NotesController", "models.Note", "models.Tag", "views.NoteView"]));
         },
-        expectNoFiles: ["app/controllers/tags_controller.rb"],
+        expectNoFiles: ["app/controllers/office/tags_controller.rb"],
       },
       {
         label: "delete a model",
@@ -1276,7 +1284,9 @@ async function displayProblems(scenario, project, step, request, warmOut, connec
   }
   // An error answer can contain the expected text in a file name.
   if (/"error":/.test(result.stderr) || !request.expect.test(result.stderr)) {
-    problems.push(`${name} did not answer with ${request.expect}:\n${result.stdout}${result.stderr}`.slice(0, 2000));
+    // An empty answer says nothing without the way that the process ended.
+    const ending = `exit status ${result.status}, signal ${result.signal}, ${result.ms} ms`;
+    problems.push(`${name} did not answer with ${request.expect} (${ending}):\n${result.stdout}${result.stderr}`.slice(0, 2000));
   } else if (request.covers != null) {
     const covered = coveredText(result.stderr, file, contents);
     if (covered !== request.covers) problems.push(`${name} answered for \`${covered}\`, not for \`${request.covers}\``);

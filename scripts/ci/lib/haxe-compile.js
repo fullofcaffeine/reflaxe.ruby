@@ -63,12 +63,34 @@ function spawnSyncBounded(command, args, options = {}) {
   const timeout = haxeTimeoutMs();
   const result = spawnSync(command, args, { ...options, timeout, killSignal: "SIGKILL" });
   if (result.error?.code === "ETIMEDOUT") {
+    stopOrphanedCompilers();
     reportHaxeFailure(result);
     console.error(`[haxe-compile] haxe did not finish within ${timeout / 1000}s and was stopped: haxe ${(args ?? []).join(" ")}`);
     console.error(`[haxe-compile] Set ${haxeTimeoutEnv} to change the limit.`);
     process.exit(timeoutExitStatus);
   }
   return result;
+}
+
+// `haxe` is the lix shim, a process that starts the real compiler. The timeout of `spawnSync` stops only
+// the shim, and the compiler goes on without a parent. A process group of its own would need no search,
+// but then Ctrl-C in a terminal would not reach the compiler. So this stops each `haxe` that has lost its
+// parent and is still in the process group of this script. A compile of another terminal has another group.
+function stopOrphanedCompilers() {
+  if (process.platform === "win32") return;
+  const table = spawnSync("ps", ["-axo", "pid=,ppid=,pgid=,comm="], { encoding: "utf8" }).stdout ?? "";
+  const processes = table.split("\n").map((line) => line.trim().split(/\s+/)).map(([pid, parent, group, ...name]) => (
+    { pid: Number(pid), parent: Number(parent), group: Number(group), name: basename(name.join(" ")) }
+  ));
+  const own = processes.find((entry) => entry.pid === process.pid);
+  for (const { pid, parent, group, name } of processes) {
+    if (own == null || parent !== 1 || group !== own.group || name !== "haxe") continue;
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch (_error) {
+      // It ended between the two calls.
+    }
+  }
 }
 
 // The processes that `spawnBounded` started and that still run.

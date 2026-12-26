@@ -130,6 +130,15 @@ class RailsArtifactNamespace {
 
 	#if (macro || reflaxe_runtime)
 	/**
+		The `app/<root>` directory that owns a Rails-native class, or null.
+	**/
+	public static function rootOf(classType:ClassType):Null<String> {
+		var meta = classType.meta;
+		return meta.has(":railsModel") ? "models" : meta.has(":railsController")
+			|| meta.has(":railsApplicationController") ? "controllers" : meta.has(":railsMailer") ? "mailers" : meta.has(":railsJob") ? "jobs" : meta.has(":railsChannel") ? "channels" : null;
+	}
+
+	/**
 		The `class_name:` an ActiveRecord association needs, or null.
 
 		Rails infers the target class from the association name (`has_many :invoices`

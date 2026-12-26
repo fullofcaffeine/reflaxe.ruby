@@ -5,6 +5,8 @@
 -D js-es=6
 --macro genes.Generator.use()
 -D reflaxe_ruby_strict_types
+# The importmap has the module @rails/actioncable. It sets no global.
+-D reflaxe_ruby_actioncable_import
 -main client.RoomClient
 -js test/.generated/action_cable_browser/app/javascript/room/client.js
 --dce=full
