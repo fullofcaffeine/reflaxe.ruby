@@ -113,6 +113,8 @@ const cases = {
     write("complete the type of asJson", controller, save, "asJson(todo, |);", ["TodoJson"]),
     write("complete a field of the result of asJson", controller, save, "asJson(todo, TodoJson).|\n", ["title", "priorityLabel"]),
     write("complete a JSON value", controller, save, "render({json: todo.|});", ["user", "title"]),
+    write("complete the type of jsonBody", controller, save, "jsonBody(|);", ["TodoJson"]),
+    write("complete a field of the result of jsonBody", controller, save, "jsonBody(TodoJson).|\n", ["title", "priorityLabel"]),
     write("complete the actions of a filter", controller, "\t\tbeforeAction(", "beforeAction(UserAuth.authenticate, {only: [|]});", ["index", "create"]),
     write("complete the controller of a route", "routes/AppRoutes.hx", "\t\troot(", "root(to(|));", ["TodosController"]),
     write("complete the model of resources", "routes/AppRoutes.hx", "\t\troot(", "resources(|);", ["Todo"]),

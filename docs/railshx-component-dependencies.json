@@ -521,6 +521,24 @@
       ]
     },
     {
+      "id": "typed-json-requests",
+      "scope": "jsonBody from the JSON body of a request to a structure, with BadRequest for a wrong value.",
+      "claimMarkers": [
+        { "path": "docs/compatibility-matrix.md", "contains": "Typed JSON request bodies" }
+      ],
+      "sourceRoots": [
+        "std/rails/macros/RequestJson.hx",
+        "std/rails/action_controller/JsonBody.hx",
+        "std/rails/action_controller/BadRequest.hx"
+      ],
+      "targetDependencies": ["Rails ActionDispatch request parameters 8.1", "ActionController::BadRequest 8.1"],
+      "evidence": [
+        { "kind": "compile", "command": "test:snapshots", "lane": "full" },
+        { "kind": "negative", "command": "test:negative", "lane": "full" },
+        { "kind": "runtime", "command": "test:rails-json", "lane": "rails-runtime" }
+      ]
+    },
+    {
       "id": "typed-json-responses",
       "scope": "render({json: ...}) with checked value types, and asJson from a record to a structure.",
       "claimMarkers": [

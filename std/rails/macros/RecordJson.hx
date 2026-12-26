@@ -63,7 +63,7 @@ class RecordJson {
 
 	static function expand(source:Expr, type:Expr):Expr {
 		var sourceType = UserCode.typeof(source);
-		var written = typePath(type);
+		var written = typePath(type, "asJson", "asJson(todo, TodoJson)");
 		var target = try Context.typeof(macro(null : $written)) catch (error:haxe.macro.Expr.Error) Context.error(error.message, type.pos);
 		var pos = type.pos;
 		var record = modelOf(sourceType);
@@ -304,14 +304,19 @@ class RecordJson {
 		return member.meta.has(":hasMany");
 	}
 
+	/** The fields in the order of the typedef. Haxe gives them in another one. **/
+	public static function inSourceOrder(fields:Array<ClassField>):Array<ClassField> {
+		var ordered = [for (field in fields) {field: field, place: Context.getPosInfos(field.pos)}];
+		ordered.sort((left, right) -> left.place.file == right.place.file ? left.place.min
+			- right.place.min : Reflect.compare(left.place.file, right.place.file));
+		return [for (entry in ordered) entry.field];
+	}
+
 	/** The fields in the order of their declaration. Haxe does not keep that order. **/
 	static function fieldsOf(target:JsonTarget, pos:Position):Array<ClassField> {
 		return switch (Context.follow(target.type)) {
 			case TAnonymous(_.get().fields => fields):
-				var ordered = [for (field in fields) {field: field, place: Context.getPosInfos(field.pos)}];
-				ordered.sort((left, right) -> left.place.file == right.place.file ? left.place.min
-					- right.place.min : Reflect.compare(left.place.file, right.place.file));
-				[for (entry in ordered) entry.field];
+				inSourceOrder(fields);
 			case _:
 				fail(target.name + " is not a structure. Write a typedef with the fields that the client needs.", pos);
 		}
@@ -331,11 +336,11 @@ class RecordJson {
 		}
 	}
 
-	/** The type that `TodoJson` or `shared.TodoJson` names. **/
-	static function typePath(type:Expr):ComplexType {
+	/** The type that `TodoJson` or `shared.TodoJson` names. `caller` and `example` are for the message. **/
+	public static function typePath(type:Expr, caller:String, example:String):ComplexType {
 		var path = TypeNames.pathOf(type);
 		if (path == null) {
-			Context.error("asJson takes the name of a structure type, for example asJson(todo, TodoJson).", type.pos);
+			Context.error(caller + " takes the name of a structure type, for example " + example + ".", type.pos);
 		}
 		var parts = path.split(".");
 		var name = parts.pop();

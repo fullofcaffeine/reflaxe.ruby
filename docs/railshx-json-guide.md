@@ -1,7 +1,8 @@
 # RailsHx JSON API Guide
 
 A JSON response is a Haxe typedef. The typedef is the list of the fields that the
-client gets, and a client in Haxe reads the response with the same typedef.
+client gets, and a client in Haxe reads the response with the same typedef. The
+[body of a request](#a-request-body) can have a typedef too.
 
 ## A Record
 
@@ -137,6 +138,70 @@ function respond(body:RenderJson, status:Status):Void {
 Rails sends a `String` as it is, because it expects JSON text. `render({json: "saved"})`
 is not JSON. Write `render({json: {message: "saved"}})`.
 
+## A Request Body
+
+`jsonBody` reads the JSON body of a request as a value of a typedef. It is for a body
+that is not the columns of one model. For those, use `permit`
+([Strong Params](railshx-controller-guide.md#strong-params)).
+
+```haxe
+// shared/OrderRequest.hx: the browser can send the same type.
+typedef OrderRequest = {
+	var customer:String;
+	var lines:Array<{sku:String, count:Int}>;
+	var ?note:String;
+}
+```
+
+```haxe
+public function create():Void {
+	var order = jsonBody(OrderRequest);
+	for (line in order.lines) {
+		reserve(line.sku, line.count);
+	}
+	head(Status.created);
+}
+```
+
+In plain Rails, `params[:lines][0][:count]` can be a number, a text, a list, or missing,
+and the action fails later or saves a wrong value. Here each value has its type when the
+action uses it. For another body, `jsonBody` throws `BadRequest`, and Rails answers with
+the status 400. The message names the place and never has the value, because a body can
+hold a password:
+
+```text
+lines[1].count must be a whole number
+```
+
+Rails does not send this message in production. To send it, write a handler:
+
+```haxe
+static final lifecycle = {
+	rescueFrom(BadRequest, wrongBody);
+}
+
+function wrongBody(error:BadRequest):Void {
+	render({json: {error: error.message()}, status: Status.badRequest});
+}
+```
+
+- `?note:String` allows null and a missing key. Each other field must be there.
+- A key that the typedef does not have is ignored, so a request cannot add a value that
+  you did not name.
+- `Int` takes `2` and `2.0`, and not `"2"`. An enum abstract takes only its own values.
+- A field can be a structure, `String`, a number, `Bool`, an enum abstract, `Array`, or
+  `haxe.DynamicAccess`. Another type does not compile (`RHX2073`). Send a date as a
+  `String`, and convert it in the action.
+- A list is a body too, with `typedef Lines = Array<OrderLine>`, and so is one value. Rails removes each null
+  from a list.
+- Only a body with a JSON content type counts. A form gives `BadRequest`, also when all
+  its fields are texts, because another site can send a form with the cookies of the user.
+- You get what the client sent. `params` can also have a copy of the body under the name
+  of the controller (`wrap_parameters` of Rails), and `jsonBody` does not read that copy.
+
+The type says nothing about the rules of your app. Check a limit, or the owner of a
+record, in the action or the model.
+
 ## Errors And Statuses
 
 ```haxe
@@ -182,8 +247,7 @@ A typedef for both sides has no `ruby.Date` and no model in it. Use `String` for
 
 ## Limits
 
-There is no typed form for these: a request body with another shape than the params of
-a model, a pagination helper, JSON:API links, `jbuilder`, and a cache of each row
+There is no typed form for these: a pagination helper, JSON:API links, `jbuilder`, and a cache of each row
 (`Rails.cache` can hold the structures; see the [Cache Guide](railshx-cache-guide.md)).
 `asJson` reads whole rows. It does not add `select`, because a method of the model can
 use another column. A method that runs a query, such as a `count`, still runs it for

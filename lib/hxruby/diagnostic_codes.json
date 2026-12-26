@@ -506,6 +506,12 @@
       "summary": "A field of the structure in asJson(record, Type) is not a column, association or method of the model, has another type, or cannot be null."
     },
     {
+      "code": "RHX2073",
+      "name": "json-body",
+      "origin": "compiler",
+      "summary": "The type in jsonBody(Type) has a field that the JSON body of a request cannot give: a Date, a Map, a class, Dynamic, a list with null, or a structure that contains itself."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",
