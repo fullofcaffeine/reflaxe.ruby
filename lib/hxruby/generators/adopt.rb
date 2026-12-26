@@ -2050,15 +2050,28 @@ module HXRuby
           raise Error, "Unsupported schema column type #{rails_type.inspect} in #{@path}; pass --allow-dynamic to generate reviewed Dynamic fields."
         end
 
+        # The default of a column as Haxe source, or nil for a default that is no
+        # text, number, or Bool. Rails writes a text as Ruby `inspect` gives it.
         def default_literal(options)
+          text = options[/\bdefault:\s+("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/, 1]
+          return ruby_text(text)&.then { |value| Common.haxe_string(value) } if text
+
           raw = options[/\bdefault:\s+([^,]+)(?:,|\z)/, 1]&.strip
           return nil unless raw
           return nil if raw.start_with?("->")
-          return raw if %w[true false nil].include?(raw)
+          return raw if %w[true false].include?(raw)
           return raw if raw.match?(/\A-?[0-9]+(?:[.][0-9]+)?\z/)
-          string = raw[/\A["'](.*)["']\z/, 1]
-          return JSON.generate(string) if string
 
+          nil
+        end
+
+        # The value of a Ruby string literal. `undump` reads each escape that
+        # `inspect` writes, but it accepts only ASCII.
+        def ruby_text(literal)
+          return literal[1..-2].gsub(/\\([\\'])/) { Regexp.last_match(1) } if literal.start_with?("'")
+
+          literal.gsub(/[^\x00-\x7F]+/) { |characters| characters.dump[1..-2] }.undump
+        rescue RuntimeError
           nil
         end
 
