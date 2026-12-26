@@ -1165,13 +1165,13 @@
       "snippet": "return RubyRawExpr(\"(\" + RubyPrecedence.groupText(operands.print(target), Primary) + \".reverse!; nil)\");"
     },
     {
-      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::lowerStringStatic::RubyRawExpr::b8ed05f653::1",
+      "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::lowerStringStatic::RubyRawExpr::2e4833eb37::1",
       "file": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx",
       "function": "lowerStringStatic",
       "token": "RubyRawExpr",
       "occurrence": 1,
       "category": "compatibility-semantic-boundary",
-      "snippet": "RubyRawExpr(\"(\" + operands.print(params[0]) + \").chr(Encoding::UTF_8)\");"
+      "snippet": "RubyRawExpr((RubyDynamicValueSemantics.isDynamic(params[0]) ? \"Integer(\" + code + \")\" : \"(\" + code + \")\") + \".chr(Encoding::UTF_8)\");"
     },
     {
       "id": "src/reflaxe/ruby/compiler/RubySpecialCalls.hx::new::printInlineExpr::ba3df78b1e::1",

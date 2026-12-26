@@ -80,6 +80,18 @@ class RubyMetadataLiterals {
 		return pack.concat([name]).join(".");
 	}
 
+	/**
+		Whether `owner`, a name of `staticCallInfo`, is the abstract `path` or the
+		class that Haxe makes for its functions: `rails.active_record._Sql.Sql_Impl_`
+		for `rails.active_record.Sql`. An app can have its own abstract `Sql`, so
+		the package counts and not only the name.
+	**/
+	public static function isAbstract(owner:String, path:String):Bool {
+		var dot = path.lastIndexOf(".") + 1;
+		return owner == path
+			|| (StringTools.startsWith(owner, path.substr(0, dot)) && StringTools.endsWith(owner, "." + path.substr(dot) + "_Impl_"));
+	}
+
 	/** The owner type and field name of a static-function callee, or null for any other callee. **/
 	public static function staticCallInfo(callee:TypedExpr):Null<{owner:String, name:String}> {
 		return switch (callee.expr) {
