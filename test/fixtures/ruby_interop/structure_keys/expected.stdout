@@ -8,7 +8,7 @@ both: written!/4/5 :title=written!,title=written!,priority=5
 subclass: written!/6/7 title=written!,priority=7
 nested: nested inside :title=nested inside,:priority=1,title=nested inside
 frozen: FrozenError
-untyped: locked,owner,priority,title :title=symbol untyped,:priority=3,:locked=true,title=symbol untyped,priority=3,owner=nobody
+untyped: title,priority,locked,owner :title=symbol untyped,:priority=3,:locked=true,title=symbol untyped,priority=3,owner=nobody
 assign: true false true :title=symbol untyped,:priority=3,:locked=true,title=in+,priority=3,owner=nobody,isLocked=in+
 text: {title: t, priority: 1} {"title":"t","priority":1} copy
 delete: true false :priority=3,:locked=true,priority=3,owner=nobody,isLocked=in+

@@ -955,7 +955,7 @@ class HXRubyRuntimeTest < Minitest::Test
 
     HXRuby.reflect_set_field(object, "name", "haxe")
     assert_equal "haxe", HXRuby.reflect_field(object, "name")
-    assert_equal %w[count name], HXRuby.reflect_fields(object)
+    assert_equal %w[name count], HXRuby.reflect_fields(object)
 
     copy = HXRuby.reflect_copy(object)
     HXRuby.reflect_set_field(copy, "name", "ruby")
@@ -1338,7 +1338,7 @@ class HXRubyRuntimeTest < Minitest::Test
       end
       assert_equal 0, symbols[:other]
       refute symbols.key?("other")
-      assert_equal %w[other title], HXRuby.reflect_fields(symbols), label
+      assert_equal %w[title other], HXRuby.reflect_fields(symbols), label
 
       strings = {"title" => 1}
       write.call(strings)

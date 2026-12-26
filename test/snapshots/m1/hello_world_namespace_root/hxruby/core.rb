@@ -1546,7 +1546,9 @@ module HXRuby
 
   def reflect_fields(object)
     return [] if object.nil?
-    return object.keys.map(&:to_s).uniq.sort if object.is_a?(Hash)
+    # A structure keeps the order in which its fields were set, as in JavaScript,
+    # so shared code reads the same order in the browser and on the server.
+    return object.keys.map(&:to_s).uniq if object.is_a?(Hash)
     # A compiled class lists its static members by Haxe name. Its Ruby methods
     # would add `new`, `superclass`, and each method of a reopened Ruby module.
     return type_class_fields(object).sort if object.is_a?(Module) && haxe_type_field_metadata?(object)
