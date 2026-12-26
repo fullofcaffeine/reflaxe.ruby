@@ -269,7 +269,7 @@ class RubySourceMap {
 			var text = render(planned);
 			if (!exists || File.getContent(path) != text) {
 				FileSystem.createDirectory(Path.directory(path));
-				File.saveContent(path, text);
+				reflaxe.output.AtomicFile.save(path, haxe.io.Bytes.ofString(text));
 			}
 		} catch (_:haxe.Exception) {}
 	}

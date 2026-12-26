@@ -4,7 +4,7 @@ This directory contains a vendored copy of Reflaxe framework v4.0.0-beta. It
 retains the inherited reflaxe.elixir fixes documented below and carries the
 RubyHx-specific upstream patch whose provenance is recorded in patch 4, plus
 the local performance patch recorded in patch 5 and the local field-cache fix
-recorded in patch 6.
+recorded in patch 6, and the one-step file write recorded in patch 7.
 
 ## Applied Patches
 
@@ -539,9 +539,41 @@ Keep this local patch until the pinned Reflaxe release keys its field caches
 so that a renamed field cannot collide with another field. Then remove the
 local delta and keep the regression.
 
+### 7. Output Files Are Written In One Step
+
+**Files:**
+
+- `src/reflaxe/output/AtomicFile.hx` (new)
+- `src/reflaxe/output/StringOrBytes.hx` (`save`)
+- `src/reflaxe/output/OutputManager.hx` (`recordAllOutputMetadata`)
+
+**Upstream provenance:**
+
+- Local RubyHx patch. It is not submitted upstream yet.
+
+**Reason:**
+
+`File.saveContent` empties the old file and then writes into it. A Rails server
+that reloads during a compile could read half a class. The call also follows a
+symbolic link that appears after the check of the output paths.
+
+**Fix and boundary:**
+
+The bytes go to a new file with a random name in the same directory, and a rename
+puts it in place. The mode of the old file stays. It costs about 0.7 ms for each
+changed file. A file with equal content is still not written.
+
+**Regression ownership:**
+
+`node scripts/ci/plain-output-ownership-smoke.js`, case 9.
+
+**Removal rule:**
+
+Keep this patch until the pinned Reflaxe release writes its output in one step.
+
 ---
 
-**Last Updated:** 2026-12-10
+**Last Updated:** 2026-12-26
 
 **Reflaxe Version:** 4.0.0-beta
 

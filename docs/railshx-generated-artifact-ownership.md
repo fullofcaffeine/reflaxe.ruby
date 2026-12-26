@@ -248,9 +248,13 @@ may be a symbolic link; it is resolved once, and only links inside it matter.
 Links at paths that the compiler does not emit (for example a shared `log`
 directory) are not checked. Pure Ruby output has the same containment check.
 
-The check runs before the writes, and Reflaxe then writes with ordinary
-link-following calls. It does not protect against a link that another process
-creates between the check and the write, and it cannot see hard links.
+Each write goes to a new file in the same directory, which then takes the place
+of the old one. A Rails server that reloads during a compile sees the old file or
+the new one, never half of one. A link that another process puts at the path
+after the check is replaced, not followed, and a file with a second name (a hard
+link) keeps its bytes under that name. The mode of the old file stays. One gap is
+left: a parent directory that another process replaces with a link between the
+check and the write is followed.
 
 The compiler does not use the checksum rule that the generators use (rule 5 in
 [Write Policy](#write-policy)). Compiled Ruby and ERB are disposable output of

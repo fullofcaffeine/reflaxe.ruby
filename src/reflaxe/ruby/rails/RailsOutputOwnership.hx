@@ -91,10 +91,10 @@ private typedef PreviousFiles = {
 	never transferred keep the ordinary rewrite rule.
 
 	Ownership is not containment, so `enforceContainment` runs first and the
-	force define does not bypass it. Reflaxe writes and deletes with calls that
-	follow symbolic links. A link at an emitted path, or at one of its parent
-	directories, would send the write outside the output root, and a generated
-	header in the link target would even prove "ownership". The check is the
+	force define does not bypass it. A link at a parent directory of an
+	emitted path would send the write outside the output root, and a generated
+	header in the target of a link would even prove "ownership". (The write
+	itself replaces a link and does not follow it: `AtomicFile`.) The check is the
 	compiler counterpart of `assert_canonical_inside_root!` in
 	`lib/hxruby/generators/common.rb`. Pure Ruby output uses the same check.
 
