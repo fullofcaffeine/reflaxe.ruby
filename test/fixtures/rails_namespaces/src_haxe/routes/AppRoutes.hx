@@ -2,6 +2,7 @@ package routes;
 
 import controllers.admin.ReportsController as AdminReportsController;
 import controllers.billing.InvoicesController as BillingInvoicesController;
+import exports.ExportsController;
 import models.billing.Invoice;
 import rails.macros.RoutesDsl.*;
 
@@ -22,6 +23,7 @@ import rails.macros.RoutesDsl.*;
 @:railsRoutes
 class AppRoutes {
 	static final routes = {
+		post("exports", to(ExportsController, create));
 		namespace("admin", {
 			resources(resourceName("reports"), AdminReportsController, {only: [index]});
 		});

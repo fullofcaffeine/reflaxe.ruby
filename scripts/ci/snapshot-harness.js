@@ -1013,6 +1013,8 @@ const cases = [
     files: [
       "app/controllers/admin/reports_controller.rb",
       "app/controllers/billing/invoices_controller.rb",
+      "app/controllers/reporting/exports_controller.rb",
+      "app/jobs/reporting/export_job.rb",
       "app/models/billing/invoice.rb",
       "app/jobs/billing/settle_invoice_job.rb",
       "app/views/billing/invoices/index.html.erb",

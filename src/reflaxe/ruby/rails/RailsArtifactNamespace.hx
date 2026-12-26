@@ -130,6 +130,17 @@ class RailsArtifactNamespace {
 
 	#if (macro || reflaxe_runtime)
 	/**
+		The `app/<root>` directory that owns a Rails-native class, or null. The
+		compiler and the build macro read the superclasses in different ways, so
+		each one gives its own `isMailer`.
+	**/
+	public static function rootOf(classType:ClassType, isMailer:ClassType->Bool):Null<String> {
+		var meta = classType.meta;
+		return meta.has(":railsModel") ? "models" : meta.has(":railsController")
+			|| meta.has(":railsApplicationController") ? "controllers" : isMailer(classType) ? "mailers" : meta.has(":railsJob") ? "jobs" : meta.has(":railsChannel") ? "channels" : null;
+	}
+
+	/**
 		The `class_name:` an ActiveRecord association needs, or null.
 
 		Rails infers the target class from the association name (`has_many :invoices`

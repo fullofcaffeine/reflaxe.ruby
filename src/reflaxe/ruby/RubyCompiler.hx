@@ -7389,22 +7389,18 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return rubyNativeName(enumType.meta) ?? rubyConstantPath(enumType.pack, enumType.name);
 	}
 
-	/**
-		The `app/<root>` directory that owns a Rails-native class, or null.
-		`RailsArtifactNamespace` turns the packages below it into the Rails namespace.
-	**/
 	static function railsNativeRoot(classType:ClassType):Null<String> {
-		return hasMeta(classType.meta,
-			":railsModel") ? "models" : isRailsControllerType(classType) ? "controllers" : isRailsMailerType(classType) ? "mailers" : hasMeta(classType.meta,
-				":railsJob") ? "jobs" : hasMeta(classType.meta, ":railsChannel") ? "channels" : null;
+		return RailsArtifactNamespace.rootOf(classType, isRailsMailerType);
 	}
 
 	static function rubyFieldName(name:String, meta:Null<haxe.macro.Type.MetaAccess>, ?owner:ClassType):String {
-		return RubyMemberNames.lookup(owner, name) ?? rubyNativeName(meta) ?? RubyNaming.toMethodName(name);
+		return RubyMemberNames.lookup(owner, name) ?? RubyMemberNames.nativeNameOf(meta) ?? RubyNaming.toMethodName(name);
 	}
 
+	/** The `@:native` name of a type. Null for a dotted one: Haxe has put it in the package and the name (`RubyNativePath`). **/
 	static function rubyNativeName(meta:Null<haxe.macro.Type.MetaAccess>):Null<String> {
-		return RubyMemberNames.nativeNameOf(meta);
+		var native = RubyMemberNames.nativeNameOf(meta);
+		return native == null || native.indexOf(".") >= 0 ? null : native;
 	}
 
 	static function hasRubyNoEmit(meta:Null<haxe.macro.Type.MetaAccess>):Bool {

@@ -11,6 +11,7 @@ import reflaxe.macros.UserCode;
 import reflaxe.ruby.compiler.RubyStageTimes;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.naming.RubyNativePath;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import sys.FileSystem;
 import sys.io.File;
@@ -50,7 +51,10 @@ class ModelMacro {
 			validateModelMetadata(fields);
 			ModelDeclarationChecks.check(cls, fields);
 		});
-		addModelFieldRefs(fields, selfType, cls.pack, cls.name, pos);
+		// A name such as `@:native("Bill")` keeps the key of the Haxe name, as it always did. A namespace changes the key in Rails too.
+		var ruby = RubyNativePath.identity(cls, "models");
+		var paramKeyOwner:{pack:Array<String>, name:String} = ruby.pack.length > 0 ? ruby : cls;
+		addModelFieldRefs(fields, selfType, paramKeyOwner.pack, paramKeyOwner.name, pos);
 		addModelAssociationRefs(fields, selfType, pos);
 		addModelAttachmentRefs(fields, selfType, pos);
 		addCriteriaOrPredicateStub(fields, "where", criteriaType, selfType, relationComplexType(selfType, criteriaType, pos), pos);

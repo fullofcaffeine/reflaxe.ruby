@@ -11,6 +11,7 @@ import reflaxe.macros.TypingWarnings;
 import reflaxe.macros.UserCode;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.naming.RubyNativePath;
 import reflaxe.ruby.rails.RailsArtifactNamespace;
 import reflaxe.ruby.rails.RailsDiagnosticText;
 import reflaxe.ruby.rails.RailsInflections;
@@ -590,7 +591,7 @@ class RoutesDsl {
 		var classType = modelClass(expr, context);
 		return {
 			name: singular ? modelSingularRouteName(classType, expr.pos) : modelRouteName(classType),
-			modelNamespace: RailsArtifactNamespace.modelKeyPrefix(classType.pack)
+			modelNamespace: RailsArtifactNamespace.modelKeyPrefix(RubyNativePath.identity(classType, "models").pack)
 		};
 	}
 
@@ -1032,8 +1033,9 @@ class RoutesDsl {
 		// Same package rule as the compiler's output path and constant, so the
 		// target names the class Rails loads: `controllers.admin.PostsController`
 		// is `Admin::PostsController`, addressed by routes as `admin/posts`.
-		var path = RailsArtifactNamespace.relativePath(classType.pack, "controllers", classType.name);
-		var constant = RailsArtifactNamespace.constantPath(classType.pack, "controllers", classType.name);
+		var ruby = RubyNativePath.identity(classType, "controllers");
+		var path = RailsArtifactNamespace.relativePath(ruby.pack, "controllers", ruby.name);
+		var constant = RailsArtifactNamespace.constantPath(ruby.pack, "controllers", ruby.name);
 		if (RailsArtifactNamespace.plainName(constant) != constant) {
 			TypingWarnings.warn("Rails cannot dispatch a request to controllers."
 				+ classType.pack.slice(classType.pack.indexOf("controllers") + 1).concat([classType.name]).join(".")

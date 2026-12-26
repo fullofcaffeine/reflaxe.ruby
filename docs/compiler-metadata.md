@@ -11,7 +11,10 @@ type or field to an existing Ruby constant or method name. On methods, RubyHx
 accepts normal identifiers, predicate/bang/writer suffixes, and supported Ruby
 operators. On fields inside a `@:rubyKwargs` carrier, the value must be a plain
 Ruby keyword identifier because it also becomes a local binding in Haxe-owned
-definitions. RubyHx does not
+definitions. On a class, an
+interface, or an enum that is not `extern`, `@:native("Billing::Invoice")` says
+where Ruby defines the type: the class `Invoice` in the module `Billing`, in the
+file `billing/invoice.rb`. RubyHx does not
 define a separate `@:rubyName` alias. Other Haxe-owned metadata such as
 `@:build`, `@:autoBuild`, `@:from`, and `@:to` keeps its normal Haxe meaning;
 this reference covers the target-specific `@:ruby*` and `@:rails*` contracts.

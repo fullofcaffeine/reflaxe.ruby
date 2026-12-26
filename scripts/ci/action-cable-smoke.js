@@ -168,6 +168,7 @@ if (!/\n  def appear\(\)[\s\S]*\n  private\n/.test(callbacksRuby)) {
 }
 
 assertNamespacedChannelNameParity();
+assertNamespacedChannelNameParity("Watch::LogChannel");
 
 const mainRuby = readFileSync(join(outputDir, "app", "lib", "railshx", "generated", "main.rb"), "utf8");
 if (!/TodosChannel\.announce\("open", "Typed cable payload"\)/.test(mainRuby)) {
@@ -532,8 +533,10 @@ console.log("[action-cable] OK");
 // comes from a copy of that rule in rails.macros.ChannelMacro, because client
 // builds do not load the Ruby compiler classpath. A subscription only reaches
 // the channel when both agree, so one namespaced channel is compiled both ways.
-function assertNamespacedChannelNameParity() {
+function assertNamespacedChannelNameParity(native = null) {
   const sourceDir = join(jsWorkDir, "namespaced_channel_src");
+  const expected = native ?? "AdminArea::AuditChannel";
+  const file = native === null ? "admin_area/audit_channel.rb" : "watch/log_channel.rb";
   const rubyOut = join(jsWorkDir, "namespaced_channel_ruby");
   const jsOut = join(jsWorkDir, "namespaced_channel.js");
   mkdirSync(join(sourceDir, "channels", "admin_area"), { recursive: true });
@@ -551,6 +554,7 @@ function assertNamespacedChannelNameParity() {
     "}",
     "",
     "@:railsChannel",
+    ...(native === null ? [] : [`@:native("${native}")`]),
     "class AuditChannel extends Channel<AuditParams, AuditBroadcast> {",
     "\tpublic function subscribed():Void {}",
     "}",
@@ -582,13 +586,13 @@ function assertNamespacedChannelNameParity() {
     "",
   ].join("\n"));
   compileActionCable(rubyOut, { classPath: sourceDir, main: "NamespacedServerMain" });
-  const channelPath = join(rubyOut, "app", "channels", "admin_area", "audit_channel.rb");
+  const channelPath = join(rubyOut, "app", "channels", file);
   if (!existsSync(channelPath)) {
-    fail("Namespaced ActionCable channel was not written to app/channels/admin_area/audit_channel.rb.");
+    fail(`Namespaced ActionCable channel was not written to app/channels/${file}.`);
   }
   const constant = /^class (\S+) < ActionCable::Channel::Base$/m.exec(readFileSync(channelPath, "utf8"))?.[1];
-  if (constant !== "AdminArea::AuditChannel") {
-    fail(`Namespaced ActionCable channel declared ${constant}, expected AdminArea::AuditChannel.`);
+  if (constant !== expected) {
+    fail(`Namespaced ActionCable channel declared ${constant}, expected ${expected}.`);
   }
   run("haxe", ["-cp", join(root, "std"), "-cp", sourceDir, "-main", "NamespacedClientMain", "-js", jsOut, "--dce=full"]);
   if (!readFileSync(jsOut, "utf8").includes(`channel : "${constant}"`)) {
