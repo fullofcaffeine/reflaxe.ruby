@@ -69,9 +69,12 @@ class RubyValueReads {
 		reads = new ObjectMap();
 	}
 
-	/** Finds the reads in the methods of one class. Call it before the class is lowered. **/
+	/** Finds the reads in the methods of one class, and the untyped parameters of the function literals that they return. Call it before the class is lowered. **/
 	public static function observeMethods(methods:Array<ClassFuncData>):Void {
 		for (method in methods) {
+			if (method.expr != null) {
+				RubyDynamicValueSemantics.declareReturned(method.ret, method.expr);
+			}
 			if (method.expr != null && hasUntypedRead(method.expr)) {
 				visit(method.expr, Kept, method.ret);
 			}

@@ -51,14 +51,14 @@ class Main
     curried = ->(a) { ->(b, c) { ((((("curried " + HXRuby.stringify(a)) + " ") + HXRuby.stringify(b)) + " ") + HXRuby.stringify(c)) } }
     Main.t("curried", ->() { HXRuby.callable(HXRuby.callable(curried, 1).call(1), 1).call(2) })
     sum = nil
-    sum = ->(n, total) { ((n == 0) ? total : HXRuby.callable(sum, 2).call((n - 1), (begin
+    sum = ->(n, total) { ((n == 0) ? total : HXRuby.callable(sum, 2).call((n - 1), HXRuby.dynamic_add(begin
       tmp = total
       if (tmp != nil)
         tmp
       else
         0
       end
-    end + n))) }
+    end, n))) }
     Main.t("recursion", ->() { HXRuby.callable(sum, 1).call(4) })
     values = HXRuby.reflect_make_var_args(->(args) { args.length })
     Main.t("var args", ->() { [HXRuby.callable(values, 0).call(), HXRuby.callable(values, 2).call(1, 2)] })

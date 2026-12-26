@@ -356,14 +356,16 @@ The differential fixture `dynamic_add_fields` checks the rule against the
 interpreter.
 
 A parameter of a lambda is such a read too, where the lambda goes to a place
-whose parameter is `Dynamic`. In `var f:Dynamic->Dynamic = x -> x + 1` Haxe types
-`x` as `Int`, and `f("q")` is `q1`. This holds for a local, a variable of a class,
-an assignment, and an argument, and for a parameter that Haxe types as `Int`,
-`Float`, or `String`. It does not hold where the type is lost at the call: in
-`reduce(list, (a, b) -> a + b)` with `list:Array<Dynamic>` and a type parameter
-`T`, Haxe selects `Int` for `T`. Write `(a:Dynamic, b:Dynamic) -> a + b` there. A
-lambda in a `return`, an array literal, or an object literal needs that too. The
-differential fixture `dynamic_lambda_parameters` checks the rule.
+whose parameter is `Dynamic`, or to a place that is `Dynamic` itself. In
+`var f:Dynamic->Dynamic = x -> x + 1` Haxe types `x` as `Int`, and `f("q")` is
+`q1`. This holds for a local, a variable of a class, an assignment, an argument,
+a `return`, a map value, and a part of an array or object literal, and for a
+parameter that Haxe types as `Int`, `Float`, or `String`. In
+`reduce(list, (a, b) -> a + b)` with `list:Array<Dynamic>`, Haxe selects `Int` for
+the type parameter `T`, and the compiler uses the type of `list`. The result of
+that call keeps its static type `Int`: for `reduce(...) + 1`, declare
+`var total:Dynamic = reduce(...)` first. The differential fixtures
+`dynamic_lambda_parameters` and `dynamic_lambda_places` check the rule.
 
 A String `+` has the same care. In `var user = haxe.Json.parse(text);` Haxe
 infers the type String for `user.id` from `"id: " + user.id`, and the value can
