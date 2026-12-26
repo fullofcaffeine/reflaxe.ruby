@@ -50,8 +50,8 @@ class FormChoicesMacro {
 			return unfinished(field, options, read, attrs);
 		}
 		return UserCode.expand(() -> {
-			var choices = choicesOf(tag, options, read);
-			if (choices.source == null) {
+			var choices = tag == "select" && isListOfTexts(options) ? null : choicesOf(tag, options, read);
+			if (choices?.source == null) {
 				return macro @:pos(options.pos) rails.action_view.HtmlNode.FormSelect($field, $options, $attrs);
 			}
 			var value = choices.value ?? switch (UserCode.typeof(choices.source)) {
@@ -100,9 +100,12 @@ class FormChoicesMacro {
 		}
 		if (read.value == null && read.label == null && isLabelledPair(row)) {
 			var isLiteral = isArrayLiteral(typed);
+			if (isLiteral) {
+				var isFormSelect = tag == "select" && !postsNumberOrBool(row);
+				return {source: isFormSelect ? null : macro @:pos(pos) rails.action_view.ChoiceSource.Listed($options), value: null};
+			}
 			return {
-				source: if (tag == "select" && isLiteral) null else if (isLiteral) macro @:pos(pos) rails.action_view.ChoiceSource.Listed($options) else
-					macro @:pos(pos) rails.action_view.ChoiceSource.Rows($options, rails.action_view.ChoiceSource.RowRead.Read(choice -> choice.value),
+				source: macro @:pos(pos) rails.action_view.ChoiceSource.Rows($options, rails.action_view.ChoiceSource.RowRead.Read(choice -> choice.value),
 					rails.action_view.ChoiceSource.RowRead.Read(choice -> choice.label)),
 				value: null
 			};
@@ -312,6 +315,40 @@ class FormChoicesMacro {
 					field -> field.name == "label") && Lambda.exists(fields, field -> field.name == "value");
 			case _: false;
 		}
+	}
+
+	/**
+		True for a literal list that fits `HtmlNode.FormSelect`. Haxe can convert each
+		value to String there, also when the values have different types.
+	**/
+	static function isListOfTexts(options:Expr):Bool {
+		if (!options.expr.match(EArrayDecl(_))) {
+			return false;
+		}
+		try {
+			UserCode.typeof(macro($options : Array<{label:String, value:String}>));
+		} catch (_:UserCodeError) {
+			return false;
+		}
+		return true;
+	}
+
+	/**
+		True when the values of a `{label, value}` list are numbers or `Bool`, which
+		`HtmlNode.FormSelect` cannot hold. A value that Haxe converts to String stays
+		in the 1.x list.
+	**/
+	static function postsNumberOrBool(pair:Type):Bool {
+		var field = switch (Context.follow(pair)) {
+			case TAnonymous(_.get().fields => fields): Lambda.find(fields, field -> field.name == "value");
+			case _: null;
+		}
+		if (field == null) {
+			return false;
+		}
+		var value = withoutNull(field.type);
+		var plain = Context.followWithAbstracts(value);
+		return plain.match(TAbstract(_.toString() => "Int" | "Float" | "Bool", _)) && !Context.unify(value, Context.getType("String"));
 	}
 
 	static function isArrayLiteral(options:TypedExpr):Bool {

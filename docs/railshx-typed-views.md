@@ -444,7 +444,7 @@ and escapes each label:
 | Rows of a relation or an array | `options=${cities} value=${City.f.id} label=${City.f.name}` | `collection_select` |
 | Each value of an `enum abstract` | `options=${Priority}` | `select` |
 | Texts or numbers | `options=${["S", "M", "L"]}` | `select` |
-| `{label, value}` pairs | `options=${sizes}` | `select` or `collection_select` |
+| `{label, value}` pairs | `options=${sizes}` or `options=${[{label: "Week", value: 7}]}` | `select` or `collection_select` |
 | Rows in groups | `options=${regions} group=${Region.a.cities} group_label=${Region.f.name} value=${City.f.id} label=${City.f.name}` | `grouped_collection_select` |
 
 - `value`, `label`, `group`, and `group_label` take a column ref or a function of the

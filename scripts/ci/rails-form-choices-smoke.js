@@ -17,7 +17,7 @@ const root = resolve(__dirname, "..", "..");
 const fixtureRoot = join(root, "test", "fixtures", "rails_form_choices");
 const workRoot = join(root, "test", ".generated", "rails_form_choices");
 // The number of `check` calls in runtime.rb.
-const expectedRuntimeChecks = 22;
+const expectedRuntimeChecks = 24;
 
 rmSync(workRoot, { force: true, recursive: true });
 const reflaxeSrc = reflaxeCandidates.find((path) => existsSync(join(path, "reflaxe", "ReflectCompiler.hx")));

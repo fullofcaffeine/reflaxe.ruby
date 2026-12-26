@@ -173,8 +173,12 @@ andes.update!(city_ids: [1])
 def andes.note = 2
 def andes.pace = "fast"
 def andes.size = nil
+def andes.nights = 7
+def andes.open = false
 list = form("regions/list", region: andes, regions: Region.order(:id), cities: cities)
 check("a select of more than one value", options(list, "region[city_ids][]"), [["QUITO", "1", true], ["LIMA <B>", "2", false]])
 check("methods of an enum", options(list, "region[pace]"), [["Take your time", "slow", false], ["Hurry", "fast", true]])
 check("checked radio button", radios(list, "region[size]"), [["Small", "S", false], ["Large <L>", "L", true]])
+check("a named list of numbers", options(list, "region[nights]"), [["Weekend", "2", false], ["Week", "7", true]])
+check("a named list of Bool", options(list, "region[open]"), [["Yes", "true", false], ["No", "false", true]])
 check("the posted list", post_back(list, "region[city_ids][]" => ["QUITO", "LIMA <B>"]), [1, 2])

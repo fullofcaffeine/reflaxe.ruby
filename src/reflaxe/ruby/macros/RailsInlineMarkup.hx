@@ -1207,7 +1207,9 @@ private class RailsMarkupParser {
 				rejectChildren(name, children, pos);
 				var selectName = requireAttrValue(attrs, "name", pos);
 				var selectOptions = requireAttrValue(attrs, "options", pos);
-				if (isPairList(selectOptions)) {
+				if (isTextList(selectOptions)
+					|| isPairList(selectOptions)
+					&& Lambda.exists(CHOICE_PARTS, part -> attrValue(attrs, part) != null)) {
 					var selectAttrs = attrsExcept(attrs, ["name", "options"]);
 					macro @:pos(pos) rails.action_view.HtmlNode.FormSelect($selectName, $selectOptions, ${mkArray(selectAttrs.map(mkAttr), pos)});
 				} else {
@@ -1956,6 +1958,23 @@ private class RailsMarkupParser {
 	static function isPairList(options:Expr):Bool {
 		return switch (options.expr) {
 			case EArrayDecl(values): !Lambda.exists(values, value -> !value.expr.match(EObjectDecl(_)));
+			case _: false;
+		}
+	}
+
+	/** A pair list that is empty or names a text as a value, so no value can be a number. The other lists need `FormChoicesMacro`. **/
+	static function isTextList(options:Expr):Bool {
+		return switch (options.expr) {
+			case EArrayDecl([]): true;
+			case EArrayDecl(values): isPairList(options) && Lambda.exists(values, namesText);
+			case _: false;
+		}
+	}
+
+	static function namesText(pair:Expr):Bool {
+		return switch (pair.expr) {
+			case EObjectDecl(fields): Lambda.exists(fields, field -> field.field == "value"
+					&& field.expr.expr.match(EConst(CString(_, _))));
 			case _: false;
 		}
 	}
