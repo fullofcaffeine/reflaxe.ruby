@@ -637,6 +637,13 @@ function npmRunTargets(command) {
     if (!releaseContracts.has(gate)) fail(`package.json scripts.ci:release-contracts must run npm run ${gate}`);
   }
 }
+// The todoapp commits its generated Rails output, with its copy of the runtime.
+{
+  const copy = "examples/todoapp_rails/build/rails/app/lib/railshx/runtime/hxruby/core.rb";
+  if (read(copy) !== read("runtime/hxruby/core.rb")) {
+    fail(`${copy} is not the current runtime/hxruby/core.rb: run \`npm run todoapp:compile\` and commit the result`);
+  }
+}
 // A moved document or a renamed heading must not leave a dead link behind.
 for (const problem of brokenLinks(".", trackedMarkdown("."))) fail(problem);
 // `test:rails-runtime` is the CI Rails runtime lane. Each part must require a
