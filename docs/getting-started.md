@@ -493,6 +493,8 @@ With `reflaxe_ruby_namespace_root=MyLib`:
   `require "std"` or `require "report"` of the host. It puts the directory
   last when a generated file has the path of a Ruby library file, such as
   `net/http.rb` for a class `net.Http`.
+- Require the loader, not one class file. A class file does not load the types
+  that only its method bodies use, so a call can raise `uninitialized constant`.
 - Haxe names do not change. `Type.getClassName` still answers `"app.Report"`,
   and `Type.resolveClass("app.Report")` finds `MyLib::App::Report`.
   Ruby's own reflection shows the Ruby name: `Module#name` answers

@@ -330,6 +330,10 @@ Entry files of pure Ruby output:
   order. What two outputs share is in
   [Two Outputs In One Process](getting-started.md#two-outputs-in-one-process).
   A program without deferred initializers has none of these lines.
+- **Another class file on its own** is not an entry file. It requires the types
+  that its class body needs, not the types that only its method bodies use. A
+  later call, or a static initializer that makes such a call, can then raise
+  `uninitialized constant`. Require `hx_loader.rb`, which loads every file.
 - **Reserved names.** A Haxe type cannot compile to `hx_loader.rb`, or to
   `run.rb` in a build with `Main.main`. The compile stops and names the type
   (for example a root class `HxLoader` or `Run`). Rename the type or use
