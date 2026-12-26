@@ -51,6 +51,18 @@ class JsonPermit {
 		return [];
 	}
 
+	/**
+		The type of the value of `key` in `type`, an object or an array of objects,
+		or null when no key has exactly this name. `font_size` is not `fontSize`: it
+		is another key of the JSON value.
+	**/
+	public static function valueType(type:Type, key:String):Null<Type> {
+		return switch (Context.followWithAbstracts(elementOf(type) ?? type)) {
+			case TAnonymous(_.get().fields => fields): Lambda.find(fields, field -> field.name == key)?.type;
+			case _: null;
+		}
+	}
+
 	/** The filters for the keys of an object, or null when the type does not list them. `outer` has the types around it. **/
 	static function objectKeys(type:Type, outer:Array<String>):Null<Array<Expr>> {
 		var name = TypeTools.toString(type);
