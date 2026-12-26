@@ -2,7 +2,7 @@
 "use strict";
 
 // Typed JSON responses in Rails: the exact bytes, the number of queries, and the
-// statuses. A client in JavaScript, compiled from Haxe with the same typedefs,
+// statuses. Typed request bodies: the values, and status 400 for each wrong one. A client in JavaScript, compiled from Haxe with the same typedefs,
 // then reads the bodies that Rails sent.
 //
 // test/snapshots/m1/rails_json shows the Ruby.

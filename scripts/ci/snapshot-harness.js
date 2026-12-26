@@ -1036,12 +1036,17 @@ const cases = [
     files: ["app/lib/railshx/generated/stats/board_stats.rb", "app/views/boards/_card.html.erb", "app/views/boards/index.html.erb"],
   },
   {
-    // JSON responses whose shape is a typedef. scripts/ci/rails-json.js
+    // JSON responses and request bodies whose shape is a typedef. scripts/ci/rails-json.js
     // (test:rails-json) runs the output in Rails, and gives it to a Haxe client.
     name: "rails_json",
     sourceRoot: "test/fixtures/rails_json/src_haxe",
     defines: ["reflaxe_ruby_rails"],
-    files: ["app/controllers/projects_controller.rb", "app/lib/railshx/generated/reports/project_report.rb"],
+    files: [
+      "app/controllers/orders_controller.rb",
+      "app/controllers/projects_controller.rb",
+      "app/lib/railshx/generated/rails_hx_json_body.rb",
+      "app/lib/railshx/generated/reports/project_report.rb",
+    ],
   },
   {
     // The texts of two locale files: a view, a controller, one in a namespace, a

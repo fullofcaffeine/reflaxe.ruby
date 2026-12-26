@@ -151,6 +151,19 @@ class ControllerDsl {
 		return RecordJson.asJson(source, type);
 	}
 
+	/**
+		The JSON body of the request as a value of a structure type:
+		`var order = jsonBody(OrderRequest)`, where `OrderRequest` is
+		`{customer:String, lines:Array<{sku:String, count:Int}>, ?note:String}`.
+
+		A missing field or a wrong type throws `BadRequest`, and Rails answers with
+		the status 400. A key that the type does not have is ignored. For the columns
+		of a model, use `permit`.
+	**/
+	public static macro function jsonBody(?type:Expr):Expr {
+		return RequestJson.read(type);
+	}
+
 	#if macro
 	static function filter(kind:String, handler:Expr, options:Null<Expr>):Expr {
 		var method = authFilterReference(handler);

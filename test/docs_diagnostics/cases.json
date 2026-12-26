@@ -2833,6 +2833,14 @@
         }
       ],
       "fix": "remove `.toArray()`."
+    },
+    {
+      "id": "json-body",
+      "title": "A field of a request body has a type that JSON does not have.",
+      "base": "test/fixtures/rails_json/src_haxe",
+      "code": "RHX2073",
+      "edits": [{"file": "shared/OrderRequest.hx", "replace": "var ?note:String;", "with": "var ?note:Date;"}],
+      "fix": "write `var ?note:String;`, and convert the text in the action."
     }
   ]
 }
