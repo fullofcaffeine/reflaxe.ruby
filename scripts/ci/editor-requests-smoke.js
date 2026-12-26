@@ -9,7 +9,10 @@
 // every request in every file. An ordinary compile does not show that. The rule
 // for macros is in "Macro Diagnostics" of `std/AGENTS.md`.
 //
-// `npm run test:warm-server-parity -- editor` tests the positions in markup.
+// `npm run test:warm-server-parity -- --only editor` tests the positions in markup.
+//
+// For one build, and for the requests with a text in their label:
+//   node scripts/ci/editor-requests-smoke.js "todoapp server" "an attribute"
 
 const { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const net = require("node:net");
@@ -50,7 +53,7 @@ const builds = {
 // cursor, before an existing text, as an unsaved edit does.
 const request = (method, label, file, at, expect, more = {}) => ({ method, label, file, at, expect, ...more });
 const complete = (label, file, at, names, more) => request("completion", label, file, at, names, more);
-const write = (label, file, before, text, names, method = "completion") => request(method, label, file, text, names, { before });
+const write = (label, file, before, text, names, method = "completion", without = []) => request(method, label, file, text, names, { before, without });
 
 const controller = "controllers/TodosController.hx";
 const save = "\t\tif (!todo.save()) {";
@@ -154,6 +157,18 @@ const cases = {
     write("complete a field in unclosed code at the end of markup", "views/TodoIndexView.hx", "\t\t\t</main></>;", "<p>${currentUser.|</p>", ["name", "canManageUsers"]),
     write("complete a field in an unclosed attribute", "views/TodoIndexView.hx", "\t\t\t</main></>;", "<p title=${currentUser.|></p>", ["name", "canManageUsers"]),
     write("complete a field in markup", "views/TodoIndexView.hx", "\t\t\t<main ", "<p title=${currentUser.|}></p>", ["name", "canManageUsers"]),
+    // The attributes of a tag. A name that is on the tag already is not offered again.
+    write("complete an attribute", "views/TodoIndexView.hx", "\t\t\t<main ", "<p |></p>", ["id", "class", "aria-label"]),
+    write("complete an attribute between two others", "views/TodoIndexView.hx", "\t\t\t<main ", "<input type=\"text\" | name=\"q\" />", ["placeholder", "class"], "completion", ["type", "name"]),
+    write("complete an attribute with its first letters", "views/TodoIndexView.hx", "\t\t\t<main ", "<a hr|></a>", ["href", "target"]),
+    write("complete an attribute of an unclosed tag", "views/TodoIndexView.hx", "\t\t\t<main ", "<img |", ["src", "alt"]),
+    write("complete an attribute of a Rails tag", "views/TodoIndexView.hx", "\t\t\t<main ", "<link_to url=${routes.Routes.todosPath()} |>All</link_to>", ["text", "class", "data-turbo-method"], "completion", ["url", "href"]),
+    write("complete an attribute of a tag with a fixed list", "views/TodoIndexView.hx", "\t\t\t<main ", "<truncate |/>", ["text", "length", "omission"], "completion", ["class"]),
+    write("complete an attribute of a partial", "views/TodoIndexView.hx", "\t\t\t<main ", "<partial |/>", ["template", "locals"], "completion", ["class"]),
+    write("complete an attribute of a component", "views/TodoIndexView.hx", "\t\t\t<main ", "<component |></component>", ["component", "template", "locals", "slot"], "completion", ["class"]),
+    write("complete the locals of a partial", "views/TodoIndexView.hx", "\t\t\t<main ", "<partial template=${TodoListView} locals=${{|}} />", ["todos"]),
+    write("complete an attribute of a form field", "views/TodoFormView.hx", "\t\t\t<submit ", "<text_field |/>", ["name", "placeholder"], "completion", ["type"]),
+    write("complete an attribute of a select over rows", "views/TodoFormView.hx", "\t\t\t<submit ", "<select name=${Todo.f.userId} options=${[todo.user]} |/>", ["value", "label", "group", "required"], "completion", ["options"]),
     write("complete the rows of a new select", "views/TodoFormView.hx", "\t\t\t<submit ", "<select name=${Todo.f.userId} options=${todo.|} />", ["title", "user"]),
     write("complete the value of a select over rows", "views/TodoFormView.hx", "\t\t\t<submit ", "<select name=${Todo.f.userId} options=${[todo.user]} value=${models.User.f.|} />", ["id", "name"]),
     write("complete the label of a select over rows", "views/TodoFormView.hx", "\t\t\t<submit ", "<select name=${Todo.f.userId} options=${[todo]} value=${Todo.f.id} label=${row -> row.|} />", ["title", "priority"]),
@@ -263,8 +278,11 @@ async function runBuild(name) {
     // that needs it again, and runs the macros of that class in the request.
     for (const file of ["models/Role.hx", "models/Todo.hx", "shared/TodoHooks.hx"]) await invalidate(server, file);
   }
-  for (const item of cases[name]) await check(server, "", item);
-  if (name !== "todoapp server") return;
+  const chosen = process.argv[3];
+  for (const item of cases[name]) {
+    if (chosen == null || item.label.includes(chosen)) await check(server, "", item);
+  }
+  if (name !== "todoapp server" || chosen != null) return;
 
   for (const { file, from, to } of faults) {
     const path = join(build.src, file);
@@ -341,7 +359,9 @@ function problemOf(item, output, src) {
       return file === wantedFile && text.includes(wantedText);
     });
   }
-  return missing(item.expect, result.items.map(({ args }) => args?.field?.name ?? args?.name ?? args?.path?.typeName));
+  const names = result.items.map(({ args }) => args?.field?.name ?? args?.name ?? args?.path?.typeName);
+  const unwanted = (item.without ?? []).filter((name) => names.includes(name));
+  return missing(item.expect, names) ?? (unwanted.length === 0 ? null : `${unwanted.join(", ")} must not be offered`);
 }
 
 function missing(expected, found, matches = (wanted, name) => wanted === name) {

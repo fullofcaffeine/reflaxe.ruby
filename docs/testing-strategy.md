@@ -436,7 +436,8 @@ cursor, and with faults in other files. It also checks that each fault is shown
 in its own file.
 
 Add a request to the table when you add a build macro or a DSL. Give the name of
-a build to run one build: `npm run test:editor-requests -- "starter client"`.
+a build to run one build: `npm run test:editor-requests -- "starter client"`. A
+second argument selects the requests with that text in their label.
 The `editor` scenario of the warm-server gate owns the exact positions in
 markup.
 
