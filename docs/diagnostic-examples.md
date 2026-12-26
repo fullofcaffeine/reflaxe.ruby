@@ -1701,6 +1701,26 @@ The message:
 
 Correct: remove `.toArray()`.
 
+### RHX2073: json-body
+
+A field of a request body has a type that JSON does not have.
+
+Source: `test/fixtures/rails_json/src_haxe`
+
+The mistake, in `shared/OrderRequest.hx`:
+
+```haxe
+var ?note:Date;
+```
+
+The message:
+
+```text
+[RHX2073] jsonBody cannot read this type. The field `note` has the type Date, which JSON does not have. Use a structure, String, a number, Bool, an enum abstract, Array or haxe.DynamicAccess, and convert the value in the action.
+```
+
+Correct: write `var ?note:String;`, and convert the text in the action.
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.

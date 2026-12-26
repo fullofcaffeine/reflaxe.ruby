@@ -84,6 +84,7 @@ class RailsDiagnosticCodes {
 	public static inline final JSON_RECORD:String = "RHX2070";
 	public static inline final JSON_VALUE:String = "RHX2071";
 	public static inline final JSON_FIELD:String = "RHX2072";
+	public static inline final JSON_BODY:String = "RHX2073";
 
 	/** The text that starts a coded message. **/
 	public static function tag(code:String):String {

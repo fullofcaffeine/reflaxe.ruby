@@ -1703,6 +1703,30 @@
       "reason": "Macro-only rule for the types that a client gets back from render json, with the warnings for a model and for a value that Rails encodes to text of no use."
     },
     {
+      "id": "std.rails.request_json",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/RequestJson.hx",
+      "surface": "rails.macros.RequestJson",
+      "reason": "Macro-only expansion of jsonBody: one checked read for each field of a structure type."
+    },
+    {
+      "id": "std.rails.action_controller_json_body",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/JsonBody.hx",
+      "surface": "rails.action_controller.JsonBody",
+      "reason": "One value of a JSON request body with its place. Its Dynamic value is private, and each method checks it before other code gets it."
+    },
+    {
+      "id": "std.rails.action_controller_bad_request",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/action_controller/BadRequest.hx",
+      "surface": "rails.action_controller.BadRequest",
+      "reason": "Typed extern of ActionController::BadRequest, which Rails answers with status 400."
+    },
+    {
       "id": "std.rails.record_json",
       "owner": "std",
       "status": "implemented",

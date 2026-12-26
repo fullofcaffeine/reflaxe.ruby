@@ -283,6 +283,9 @@ namespace from these names only when the module calls `isolate_namespace`
 
 ## Strong Params
 
+For a JSON body that is not the columns of one model, use `jsonBody`
+([JSON API Guide](railshx-json-guide.md#a-request-body)).
+
 `permit` of `rails.macros.ControllerDsl` names the model and its attributes:
 
 ```haxe
