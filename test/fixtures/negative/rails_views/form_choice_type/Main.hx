@@ -16,6 +16,7 @@ class BadTypesView {
 			<select name=${Trip.f.cityId} options=${cities} value=${City.f.id} label=${City.f.name} multiple />
 			<collection_radio_buttons name=${Trip.f.pace} options=${Rating} />
 			<collection_check_boxes name=${Trip.f.cityId} options=${cities} value=${City.f.id} label=${City.f.name} />
+			<select name=${Trip.f.size} options=${[{label: "Two", value: 2}]} />
 		</form_with>;
 	}
 }

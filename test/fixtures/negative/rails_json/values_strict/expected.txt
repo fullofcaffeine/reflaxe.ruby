@@ -12,5 +12,7 @@ test/fixtures/negative/rails_json/values/Main.hx : [RHX2071] The JSON value has 
 test/fixtures/negative/rails_json/values/Main.hx : [RHX2071] The JSON field `read` has a function, and the client gets an empty object. Call it, or remove it.
 test/fixtures/negative/rails_json/values/Main.hx : [RHX2071] The JSON value has Bytes, and the client gets the Ruby fields of its object. Use a String: Base64.encode(bytes).
 test/fixtures/negative/rails_json/values/Main.hx : [RHX2071] The JSON value has an Int64, and the client gets its two halves. Use a String: Int64.toStr(value).
+test/fixtures/negative/rails_json/values/Main.hx : [RHX2071] The JSON value has a text that is not JSON. Rails sends it as it is, and the client cannot parse it. Use a structure, such as {message: "..."}, or render({plain: "..."}).
+test/fixtures/negative/rails_json/values/Main.hx : [RHX2071] The JSON value has a text that is not JSON. Rails sends it as it is, and the client cannot parse it. Use a structure, such as {message: "..."}, or render({plain: "..."}).
 test/fixtures/negative/rails_json/values/Main.hx : [RHX2071] The JSON value has Dynamic, and nothing says what the client gets. Give it a structure type.
 test/fixtures/negative/rails_json/values/Main.hx : [RHX2071] The JSON value has a type parameter, and nothing says what the client gets. Declare the parameter of the method as RenderJson. Haxe then checks each call of it.

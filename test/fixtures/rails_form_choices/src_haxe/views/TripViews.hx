@@ -5,6 +5,7 @@ import models.Pace;
 import models.Rating;
 import models.Region;
 import models.Trip;
+import rails.action_view.H;
 import rails.action_view.HtmlNode;
 
 typedef SizeChoice = {
@@ -52,6 +53,8 @@ class TripDetailsView {
 class TripInputsView {
 	public static function render(trip:Trip):HtmlNode {
 		return <form_with model=${trip} url="/trips" local>
+			<hidden_field name="source" value="web" id="trip-source" data-role="source" />
+			${H.hiddenField("note", "plain")}
 			<number_field name=${Trip.f.nights} min=${1} />
 			<date_field name="starts_on" />
 			<datetime_field name="leaves_at" />
@@ -88,6 +91,8 @@ class RegionListView {
 			<select name="note" options=${regions} group=${region -> region.cities} group_label=${region -> region.name} value=${city -> city.id} label=${city -> city.name} />
 			<select name="pace" options=${[Pace.Slow, Pace.Fast]} label=${pace -> pace.describe()} />
 			<collection_radio_buttons name="size" options=${[{label: "Small", value: "S"}, {label: "Large <L>", value: "L"}]} checked="L" />
+			<select name="nights" options=${[{label: "Weekend", value: 2}, {label: "Week", value: 7}]} />
+			<select name="open" options=${[{label: "Yes", value: true}, {label: "No", value: false}]} />
 		</form_with>;
 	}
 }

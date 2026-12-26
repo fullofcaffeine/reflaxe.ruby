@@ -111,7 +111,7 @@ enum HtmlNode {
 	// `<fields_for name=${Board.a.cards}>`: the inputs of the records of an
 	// association. `record` is null, or the one record that Rails shows instead.
 	FormFieldsFor<TOwner, TModel>(association:rails.active_record.Association<TOwner, TModel>, record:Null<TModel>, children:Array<HtmlNode>);
-	FormHiddenField<TValue>(name:String, value:TValue);
+	FormHiddenField<TValue>(name:String, value:TValue, ?attrs:Array<HtmlAttr>);
 	FormLabel<TText>(name:String, text:TText, attrs:Array<HtmlAttr>);
 	FormTextField(name:String, attrs:Array<HtmlAttr>);
 	FormSearchField(name:String, attrs:Array<HtmlAttr>);

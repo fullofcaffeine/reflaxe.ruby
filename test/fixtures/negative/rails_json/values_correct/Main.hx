@@ -57,6 +57,9 @@ class ReportsController extends rails.action_controller.Base {
 		render({json: ([] : Array<{rows:Array<DynamicAccess<Int>>}>)});
 		render({json: {at: at, on: ruby.Date.today()}});
 		render({json: haxe.Json.stringify({a: 1})});
+		render({json: '{"a": [1]}'});
+		render({json: '{"a": ${tree.children.length}}'});
+		render({json: tree.label});
 		render({json: null});
 		render({json: []});
 		render({json: permitted});

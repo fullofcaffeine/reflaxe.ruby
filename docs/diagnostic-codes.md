@@ -229,6 +229,7 @@ the correct code for each code that one compile can show.
 | `RHX2071` | `json-value` | Compiler or macro | render({json: ...}) gets a Map, an enum, a Haxe Date, a class instance, or another value that a JSON client cannot use. -D reflaxe_ruby_strict_json makes the warning an error, and also refuses Dynamic. |
 | `RHX2072` | `json-field` | Compiler or macro | A field of the structure in asJson(record, Type) is not a column, association or method of the model, has another type, or cannot be null. |
 | `RHX2073` | `json-body` | Compiler or macro | The type in jsonBody(Type) has a field that the JSON body of a request cannot give: a Date, a Map, a class, Dynamic, a list with null, or a structure that contains itself. |
+| `RHX2074` | `markup-ignored` | Compiler or macro | A tag in a view has an attribute or content that Rails cannot print for it, such as a class on <partial>. -D reflaxe_ruby_strict_markup makes the warning an error. |
 | `RHX3001` | `route-helper-missing` | Hint for a Haxe type error | Routes has no such helper. Add the route and run hxruby:gen:routes, or correct the name. |
 | `RHX3002` | `route-param-missing` | Hint for a Haxe type error | A route helper call does not pass a path param. |
 | `RHX3003` | `route-helper-extra-argument` | Hint for a Haxe type error | A route helper call passes more arguments than the path has params. |
