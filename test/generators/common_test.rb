@@ -28,6 +28,73 @@ class HXRubyGeneratorCommonTest < Minitest::Test
     FileUtils.rm_rf(@tmp)
   end
 
+  # A write that fails must leave the old file, and no other file next to it.
+  def test_a_failed_write_keeps_the_old_file
+    path = File.join(@root, "todo.hx")
+    File.write(path, "old")
+    broken = Object.new
+    def broken.to_s = raise(IOError, "disk full")
+
+    assert_raises(IOError) { HXRuby::Generators::Common.write_without_following_symlinks(path, broken) }
+    assert_equal "old", File.read(path)
+    assert_equal ["todo.hx"], Dir.children(@root)
+  end
+
+  def test_a_write_keeps_the_mode_of_the_file
+    path = File.join(@root, "todo.hx")
+    File.write(path, "old")
+    File.chmod(0o640, path)
+    HXRuby::Generators::Common.write_without_following_symlinks(path, "new")
+    assert_equal ["new", 0o640], [File.read(path), File.stat(path).mode & 0o777]
+
+    HXRuby::Generators::Common.write_without_following_symlinks(path, "new", executable: true)
+    assert_equal 0o755, File.stat(path).mode & 0o777
+    fresh = File.join(@root, "fresh.hx")
+    HXRuby::Generators::Common.write_without_following_symlinks(fresh, "new")
+    assert_equal 0o666 & ~File.umask, File.stat(fresh).mode & 0o777
+    assert_equal %w[fresh.hx todo.hx], Dir.children(@root).sort
+  end
+
+  def test_a_write_refuses_a_symlink
+    target = File.join(@tmp, "target")
+    File.write(target, "old")
+    link = File.join(@root, "link")
+    File.symlink(target, link)
+    assert_raises(HXRuby::Generators::Error) { HXRuby::Generators::Common.write_without_following_symlinks(link, "new") }
+    assert_equal "old", File.read(target)
+  end
+
+  # Haxe refuses the JSON escapes `\b` and `\f`.
+  def test_haxe_string_writes_escapes_that_haxe_has
+    assert_equal '"a\\u0008\\u000c\\n\\\\b\\"é"', HXRuby::Generators::Common.haxe_string("a\b\f\n\\b\"é")
+  end
+
+  def test_schema_defaults_are_the_values_of_the_column
+    texts = ["Hello, world", 'say "hi"', "it's", 'a\\b', "line\nend", "\#{x}", "é \u{1F600}", "", "null: false"]
+    columns = texts.each_with_index.map { |text, index| "    t.string \"text_#{index}\", default: #{text.inspect}, null: false" }
+    columns << "    t.integer \"count\", default: -3" << "    t.boolean \"done\", default: false, null: false"
+    columns << "    t.datetime \"at\", default: -> { \"now(), 1\" }" << "    t.string \"none\""
+    schema = File.join(@root, "schema.rb")
+    File.write(schema, "ActiveRecord::Schema[8.1].define(version: 1) do\n  create_table \"notes\" do |t|\n#{columns.join("\n")}\n  end\nend\n")
+
+    table = HXRuby::Generators::Adopt::SchemaParser.new(schema, allow_dynamic: false).inventory.fetch(:tables).first
+    defaults = table.fetch(:columns).reject { |column| column[:primary_key] }.map { |column| column.fetch(:default_haxe) }
+    assert_equal texts.map { |text| HXRuby::Generators::Common.haxe_string(text) } + ["-3", "false", nil, nil], defaults
+  end
+
+  # `RAILS` is one program, whose path can contain a space, or a command.
+  def test_the_rails_command_can_have_arguments
+    old = ENV["RAILS"]
+    program = File.join(@root, "my rails")
+    File.write(program, "")
+    { program => program.shellescape, "bundle exec rails" => "bundle exec rails", "bin/rails; id" => "bin/rails\\; id" }.each do |given, shell|
+      ENV["RAILS"] = given
+      assert_equal shell, HXRuby::Tasks.send(:rails_shell_command)
+    end
+  ensure
+    ENV["RAILS"] = old
+  end
+
   # Rails' `next_migration_number`: the current UTC time, or the highest
   # existing version plus one when that is not lower.
   def test_next_migration_timestamp_is_the_current_time_in_an_app_without_migrations

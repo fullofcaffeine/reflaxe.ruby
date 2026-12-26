@@ -3,6 +3,7 @@
 require "fileutils"
 require "digest"
 require "json"
+require "securerandom"
 
 module HXRuby
   module Generators
@@ -448,7 +449,7 @@ module HXRuby
           File.delete(list_path)
         else
           list["filesGenerated"] = kept
-          File.write(list_path, "#{JSON.pretty_generate(list)}\n")
+          write_without_following_symlinks(list_path, "#{JSON.pretty_generate(list)}\n")
         end
       rescue JSON::ParserError
         nil
@@ -516,19 +517,28 @@ module HXRuby
         raise Error, "Unsafe RailsHx generated path #{expanded_path}: #{error.message}"
       end
 
+      # Writes a new file next to `path` and renames it. A generator that stops in
+      # the middle, or a full disk, then leaves the old file whole. A rename also
+      # replaces a symlink and does not write through it.
       def write_without_following_symlinks(path, content, executable: false)
         if File.symlink?(path)
           raise Error, "RailsHx generated path #{path} must not be a symlink"
         end
 
-        flags = File::WRONLY | File::CREAT | File::TRUNC
-        flags |= File::NOFOLLOW if File.const_defined?(:NOFOLLOW)
-        File.open(path, flags, 0o666) do |file|
-          file.write(content)
-          file.chmod(0o755) if executable
+        temporary = File.join(File.dirname(path), ".#{File.basename(path)}.#{Process.pid}.#{SecureRandom.hex(4)}.tmp")
+        begin
+          File.open(temporary, File::WRONLY | File::CREAT | File::EXCL, 0o666) do |file|
+            file.write(content)
+            if executable
+              file.chmod(0o755)
+            elsif File.exist?(path)
+              file.chmod(File.stat(path).mode & 0o7777)
+            end
+          end
+          File.rename(temporary, path)
+        ensure
+          FileUtils.rm_f(temporary)
         end
-      rescue Errno::ELOOP => error
-        raise Error, "RailsHx generated path #{path} must not be a symlink: #{error.message}"
       end
 
       def write_manifest(root, manifest)
@@ -575,8 +585,9 @@ module HXRuby
         candidates.max
       end
 
+      # Haxe has the escapes of JSON except `\b` and `\f`.
       def haxe_string(value)
-        JSON.generate(value.to_s)
+        JSON.generate(value.to_s).gsub(/\\./) { |escape| { "\\b" => "\\u0008", "\\f" => "\\u000c" }.fetch(escape, escape) }
       end
 
       def haxe_method_name(ruby_name)
