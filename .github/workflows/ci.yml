@@ -288,7 +288,7 @@ jobs:
         run: node scripts/ci/install-haxe.js "${{ env.HAXE_VERSION }}"
 
       - name: Run mandatory Rails runtime lanes
-        run: npm run test:rails-runtime
+        run: npm run test:rails-runtime:parallel
 
   rails-production:
     name: RailsHx production dogfood
