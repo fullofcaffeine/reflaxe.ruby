@@ -27,6 +27,9 @@ private typedef RouteManifestDeclPayload = {
 	@:optional var except:Array<String>;
 	@:optional var param:String;
 	@:optional var options:Array<String>;
+	@:optional var destination:String;
+	@:optional var status:Int;
+	@:optional var shallow:Bool;
 	@:optional var opaque:Bool;
 	@:optional var lineSha256:String;
 	@:optional var children:Array<RouteManifestDeclPayload>;
@@ -92,12 +95,17 @@ class RailsRouteManifest {
 		if (decl.options.length > 0) {
 			out.options = decl.options;
 		}
+		out.destination = decl.destination;
+		out.status = decl.status;
+		if (decl.shallow == true) {
+			out.shallow = true;
+		}
 		if (decl.kind == "rawRuby") {
 			out.opaque = true;
 			out.lineSha256 = haxe.crypto.Sha256.encode(decl.controller);
 		}
 		if (decl.children.length > 0) {
-			var childModule = RailsRoutesEmitter.childModule(decl, module);
+			var childModule = decl.kind == "concern" ? decl.moduleName : RailsRoutesEmitter.childModule(decl, module);
 			out.children = [for (child in decl.children) routeDecl(child, childModule)];
 		}
 		return out;
@@ -159,6 +167,15 @@ class RailsRouteManifest {
 		}
 		if (decl.param != null) {
 			fields.push(jsonField("param", stringJson(decl.param), fieldIndent));
+		}
+		if (decl.destination != null) {
+			fields.push(jsonField("destination", stringJson(decl.destination), fieldIndent));
+		}
+		if (decl.status != null) {
+			fields.push(jsonField("status", intJson(decl.status), fieldIndent));
+		}
+		if (decl.shallow != null) {
+			fields.push(jsonField("shallow", boolJson(decl.shallow), fieldIndent));
 		}
 		if (decl.opaque != null) {
 			fields.push(jsonField("opaque", boolJson(decl.opaque), fieldIndent));

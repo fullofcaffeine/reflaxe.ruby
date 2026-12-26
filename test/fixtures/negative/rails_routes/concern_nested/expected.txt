@@ -1,0 +1,2 @@
+compile fails
+Main.hx:12: characters 12-20 : @:railsRoutes concern "listed" must be declared at the top level.

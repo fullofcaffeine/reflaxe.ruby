@@ -657,6 +657,12 @@
       "reason": "Runs the generated Ruby of the JSON fixture in Rails, and gives the responses to its Haxe client."
     },
     {
+      "script": "test:rails-route-forms",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the redirect, shallow and concern routes of the route fixture in Rails, and compares the route manifest with rails routes."
+    },
+    {
       "script": "test:source-map",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",
