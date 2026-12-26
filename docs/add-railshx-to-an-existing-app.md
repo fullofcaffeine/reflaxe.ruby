@@ -641,7 +641,8 @@ The next compile writes those files again.
 | A Rails error or backtrace in a generated `.rb` or `.erb` file | The Haxe line comes after the Ruby line. Correct it there. See [Debugging Generated Applications](debugging.md). |
 
 `bundle exec rake hxruby:doctor` is the first command to run when the setup
-looks wrong. It changes nothing.
+looks wrong. It also names each Haxe library that the build needs and cannot
+find, with the command that installs it. It changes nothing.
 
 ## Next Steps
 

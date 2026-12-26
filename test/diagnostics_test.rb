@@ -431,6 +431,29 @@ class DiagnosticsTest < Minitest::Test
     assert_kind_of(Integer, found.first["line"])
   end
 
+  # One process checks all files, so the output has no line for each of them.
+  def test_check_runs_no_code_and_prints_one_line_for_all_files
+    haxe = "#!/bin/sh\nmkdir -p out\nprintf 'raise \"it ran\"\n' > out/one.rb\nprintf 'puts 1\n' > 'out/two words.rb'\n"
+    status, out, err = rake("hxruby:check", haxe, format: "text")
+    assert_equal [0, 1], [status, out.lines.grep(/ruby -c/).length], out + err
+    assert_includes out, "ruby -c checked 2 generated Ruby files"
+    refute_includes out + err, "Syntax OK"
+  end
+
+  # Before, the doctor said OK and the next compile failed.
+  def test_doctor_names_a_missing_haxe_library
+    hxml = "-lib no.such.library\n-D ruby_output=out\n-main Main\n"
+    status, _out, err = rake("hxruby:doctor", PASSING_HAXE, format: "text", hxml: hxml)
+    assert_equal 1, status
+    assert_match(/ERROR: .*no\.such\.library/, err)
+  end
+
+  def test_a_generator_task_prints_its_files
+    status, out, err = rake("hxruby:gen:template", PASSING_HAXE, format: "text", arguments: ["PATH=posts/row"])
+    assert_equal 0, status, err
+    assert_includes out, "create  src_haxe/views/posts/RowView.hx"
+  end
+
   def test_compile_json_and_text_format
     status, out, = rake("hxruby:compile", FAILING_HAXE)
     assert_equal([1, "hxruby:compile", false], [status, *document(out).values_at("task", "ok")])
@@ -495,13 +518,13 @@ class DiagnosticsTest < Minitest::Test
   end
 
   # Runs a Rake task in the app directory with `haxe` replaced by `script`.
-  def rake(task, script, format: "json", hxml: "-D ruby_output=out\n-cp src_haxe\n-main Main\n", env: {})
+  def rake(task, script, format: "json", hxml: "-D ruby_output=out\n-cp src_haxe\n-main Main\n", env: {}, arguments: [])
     write("bin/haxe", script)
     FileUtils.chmod(0o755, File.join(@root, "bin/haxe"))
     write("Rakefile", "require \"hxruby/tasks\"\n")
     write("build.hxml", hxml) if hxml
     env = { "PATH" => "#{File.join(@root, 'bin')}#{File::PATH_SEPARATOR}#{ENV.fetch('PATH')}", "FORMAT" => format }.merge(env)
-    out, err, status = Open3.capture3(env, RbConfig.ruby, "-I", File.join(ROOT, "lib"), "-S", "rake", task, chdir: @root)
+    out, err, status = Open3.capture3(env, RbConfig.ruby, "-I", File.join(ROOT, "lib"), "-S", "rake", task, *arguments, chdir: @root)
     [status.exitstatus, out, err]
   end
 end

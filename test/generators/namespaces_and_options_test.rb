@@ -44,6 +44,35 @@ class NamespacesAndOptionsTest < Minitest::Test
     assert_equal 'The namespace "class" of PostsController cannot be a Haxe package. Use another name.', error.message
   end
 
+  # The scaffold writes seven actions and real tests. The other generators would put a starting point there.
+  def test_a_file_of_the_scaffold_is_not_replaced_by_a_smaller_one
+    generate(:Scaffold, "--model", "Admin::Post", "--controller", "title:string!")
+    before = files
+    [[:Test, "models/admin/post"], [:Controller, "Admin::Posts", "index"]].each do |arguments|
+      error = assert_raises(Error) { generate(*arguments) }
+      assert_includes error.message, "hxruby:scaffold wrote it"
+      assert_equal before, files
+    end
+    generate(:Test, "models/admin/post", "--force")
+    refute_equal before, files
+  end
+
+  def test_the_scaffold_replaces_the_unedited_files_of_the_controller_generator
+    generate(:Controller, "Posts", "index")
+    generate(:Scaffold, "--model", "Post", "--controller", "title:string")
+    assert_includes read("src_haxe/controllers/PostsController.hx"), "function destroy"
+  end
+
+  def test_skip_keeps_each_file_that_exists
+    write("src_haxe/controllers/PostsController.hx", "// mine\n")
+    lines = []
+    HXRuby::Generators::Common.with_report(->(status, path) { lines << [status, path] }, skip: true) do
+      generate(:Controller, "Posts", "index", "--templates")
+    end
+    assert_equal [[:skip, "src_haxe/controllers/PostsController.hx"], [:create, "src_haxe/views/posts/IndexView.hx"]], lines
+    assert_equal "// mine\n", read("src_haxe/controllers/PostsController.hx")
+  end
+
   def test_a_controller_prints_the_routes_for_the_owner_of_the_route_file
     output = generate(:Controller, "Admin::Posts", "index", "new", "--templates")
     assert_includes output, "to config/routes.rb"
@@ -138,6 +167,8 @@ class NamespacesAndOptionsTest < Minitest::Test
     generate(:Scaffold, "--model", "Admin::Post", "title:string!", "--controller")
     scaffold = files.keys.grep(/HaxeTest\.hx\z/)
     assert_includes scaffold, "test_haxe/models/admin/AdminPostHaxeTest.hx"
+    teardown
+    setup
     {
       "models/post" => "models/PostHaxeTest",
       "models/admin/post" => "models/admin/AdminPostHaxeTest",

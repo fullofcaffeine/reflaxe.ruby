@@ -178,7 +178,7 @@ module HXRuby
             args += ["--rails-output-root", ENV["RAILS_OUTPUT_ROOT"]] if ENV["RAILS_OUTPUT_ROOT"]
             args += ["--output", ENV["OUTPUT"]] if ENV["OUTPUT"]
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::App.run(args)
+            generate { HXRuby::Generators::App.run(args) }
           end
 
           desc "Generate Haxe route externs from Rails routes"
@@ -187,7 +187,7 @@ module HXRuby
             package_name = ENV.fetch("PACKAGE", "routes")
             class_name = ENV.fetch("CLASS", "Routes")
             routes = capture_rails_routes
-            HXRuby::Generators::Routes.run(route_generator_args(output, package_name, class_name), input: routes)
+            generate { HXRuby::Generators::Routes.run(route_generator_args(output, package_name, class_name), input: routes) }
           end
 
           desc "Generate typed Haxe texts from config/locales. LOCALE=de GEMS=devise,rails-i18n for more"
@@ -197,7 +197,7 @@ module HXRuby
               args += [option, ENV[name]] if ENV[name]
             end
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Translations.run(args)
+            generate { HXRuby::Generators::Translations.run(args) }
           end
 
           desc "Generate a typed RailsHx controller and optional HHX views"
@@ -214,7 +214,7 @@ module HXRuby
             args << "--templates" if truthy?(ENV["TEMPLATES"])
             args << "--rails-views" if truthy?(ENV["RAILS_VIEWS"])
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Controller.run(args)
+            generate { HXRuby::Generators::Controller.run(args) }
           end
 
           desc "Generate a typed RailsHx ActionMailer, HHX templates, preview, and test"
@@ -236,7 +236,7 @@ module HXRuby
             args << "--rails-views" if truthy?(ENV["RAILS_VIEWS"])
             args << "--skip-test" if truthy?(ENV["SKIP_TEST"])
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Mailer.run(args)
+            generate { HXRuby::Generators::Mailer.run(args) }
           end
 
           desc "Generate a typed RailsHx HHX template or partial"
@@ -250,7 +250,7 @@ module HXRuby
             args += ["--package", ENV["PACKAGE"]] if ENV["PACKAGE"]
             args += ["--locals", ENV["LOCALS"]] if ENV["LOCALS"]
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Template.run(args)
+            generate { HXRuby::Generators::Template.run(args) }
           end
 
           desc "Generate a Haxe-authored Rails test source"
@@ -264,7 +264,7 @@ module HXRuby
             args += ["--description", ENV["DESCRIPTION"]] if ENV["DESCRIPTION"]
             args += ["--adapter", ENV["ADAPTER"]] if ENV["ADAPTER"]
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Test.run(args)
+            generate { HXRuby::Generators::Test.run(args) }
           end
 
           desc "Generate a Rails-oriented Haxe model/controller scaffold"
@@ -279,7 +279,7 @@ module HXRuby
             args << (truthy?(ENV["CONTROLLER"]) ? "--controller" : "--skip-controller")
             args << "--skip-tests" if truthy?(ENV["SKIP_TESTS"])
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Scaffold.run(args)
+            generate { HXRuby::Generators::Scaffold.run(args) }
           end
 
           desc "Adopt Rails boundaries, review one migration through a no-write compiler dry-run, transfer a reviewed migration, or review a rewrite of a transferred migration"
@@ -312,12 +312,17 @@ module HXRuby
             args += ["--generated-ruby-sha256", ENV["GENERATED_RUBY_SHA256"]] if ENV["GENERATED_RUBY_SHA256"]
             args += ["--locals", ENV["LOCALS"]] if ENV["LOCALS"]
             args << "--force" if truthy?(ENV["FORCE"])
-            HXRuby::Generators::Adopt.run(args)
+            generate { HXRuby::Generators::Adopt.run(args) }
           end
         end
       end
 
       @installed = true
+    end
+
+    # Runs a generator and prints one line for each file, as `bin/rails generate` does.
+    def generate(&block)
+      HXRuby::Generators::Common.with_report(->(status, path) { puts "#{status.to_s.rjust(12)}  #{path}" }, &block)
     end
 
     def gem_root
@@ -767,6 +772,7 @@ module HXRuby
       warnings << diagnose_json_rails_compatibility
       info << "Rails #{rails_version}" if rails_version
       errors << "server Haxe build file is missing: #{hxml}" unless File.file?(hxml)
+      errors.concat([hxml, client_hxml].flat_map { |file| missing_haxe_library_messages(file, nil) }.uniq)
       warnings << "client Haxe build file is missing: #{client_hxml}" unless File.file?(client_hxml)
       warnings << "Rails command is missing: #{rails_command}" unless File.executable?(rails_command) || executable_available?(rails_command)
       errors.concat(validate_json_file(ENV.fetch("HXRUBY_ROUTES_MANIFEST", ".railshx/routes.haxe.json"), required: false))
@@ -1276,18 +1282,24 @@ module HXRuby
       expanded == "/" || expanded == Dir.home || !expanded.start_with?(Dir.pwd)
     end
 
-    def syntax_check_generated_ruby(roots)
-      checked = 0
-      roots.each do |root|
-        next unless File.directory?(root)
+    # Compiles each file whose path is on standard input, and runs none of them.
+    SYNTAX_CHECK_SCRIPT = 'STDIN.read.split("\0").each { |path| RubyVM::InstructionSequence.compile_file(path) }'
 
-        Dir.glob(File.join(root, "**", "*.rb")).sort.each do |path|
+    # One Ruby process checks all files, because the start of a process takes
+    # most of the time of `ruby -c`. Only when a file fails does `ruby -c` run
+    # for each one, for its message.
+    def syntax_check_generated_ruby(roots)
+      paths = roots.select { |root| File.directory?(root) }.flat_map { |root| Dir.glob(File.join(root, "**", "*.rb")).sort }
+      output, status = Open3.capture2e("ruby", "-e", SYNTAX_CHECK_SCRIPT, stdin_data: paths.join("\0"))
+      if status.success?
+        $stderr.write(output)
+      else
+        paths.each do |path|
           command = ["ruby", "-c", path].map(&:shellescape).join(" ")
           @diagnostic_report ? syntax_check_for_report(path, command) : sh(command)
-          checked += 1
         end
       end
-      puts "[hxruby:check] ruby -c checked #{checked} generated Ruby files"
+      puts "[hxruby:check] ruby -c checked #{paths.length} generated Ruby files"
     end
 
     # The `FORMAT=json` form of one `ruby -c` run: a failure becomes a
