@@ -13,7 +13,11 @@ import haxe.macro.Type.MetaAccess;
 import reflaxe.macros.EditorRequest;
 import reflaxe.macros.TypeNames;
 import reflaxe.macros.UserCode;
+import reflaxe.ruby.compiler.RubyBuildContextResolver;
 import reflaxe.ruby.compiler.RubyStageTimes;
+import reflaxe.ruby.naming.RubyNativePath;
+import reflaxe.ruby.rails.RailsArtifactNamespace;
+import reflaxe.ruby.rails.RailsSharedParents;
 
 class RubyExtensionMacro {
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
@@ -44,9 +48,16 @@ class RubyExtensionMacro {
 	static function buildFields():Null<Array<Field>> {
 		var localClass = Context.getLocalClass();
 		if (localClass == null) {
+			switch (Context.getLocalType()) {
+				case TEnum(ref, _):
+					RubyNativePath.apply(ref.get(), () -> null);
+				case _:
+			}
 			return null;
 		}
 		var cls = localClass.get();
+		RailsSharedParents.mark(cls);
+		RubyNativePath.apply(cls, () -> railsRoot(cls));
 		for (name in CLASS_NAME_METADATA) {
 			if (hasTypeMeta(cls.meta, name)) {
 				TypeNames.qualify(cls, name);
@@ -62,6 +73,12 @@ class RubyExtensionMacro {
 		applyContracts(fields, cls, extractMeta(cls.meta, ":rubyExtend"), true, cls.isExtern, pos);
 		validateRubyPatch(fields, cls);
 		return fields;
+	}
+
+	/** The preview is not in `rootOf`, because its file goes to `test/`. **/
+	static function railsRoot(cls:ClassType):Null<String> {
+		return cls.meta.has(":railsMailerPreview") ? "previews" : RubyBuildContextResolver.resolve()
+			.usesRailsNativeLayout() ? RailsArtifactNamespace.rootOf(cls) : null;
 	}
 
 	static function validateRubyPatch(fields:Array<Field>, cls:ClassType):Void {

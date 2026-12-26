@@ -51,8 +51,7 @@ module HXRuby
       end
 
       def owned_source?(path, source)
-        first_line = source.each_line.first.to_s.strip
-        first_line.start_with?(Common::GENERATED_HEADER) || Common.manifest_owned?(@output_dir, path)
+        Common.generated_line?(source.each_line.first) || Common.manifest_owned?(@output_dir, path)
       end
 
       def collisions(entries, field)

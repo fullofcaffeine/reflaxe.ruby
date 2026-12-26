@@ -512,6 +512,10 @@ module HXRuby
       []
     end
 
+    def haxe_library_version_warning(hxml)
+      HXRuby::HaxeLibraries.version_mismatch_help(hxml, root: Dir.pwd, environment: ENV.to_h.merge("HXRUBY_GEM_ROOT" => gem_root))
+    end
+
     # The compile server of the watch/dev commands for one target, `:server`
     # (Ruby) or `:client`. One-shot tasks never call this: they stay direct
     # `haxe` runs. A session id in the environment lets `hxruby:dev` hand the
@@ -779,6 +783,7 @@ module HXRuby
       info << "Rails #{rails_version}" if rails_version
       errors << "server Haxe build file is missing: #{hxml}" unless File.file?(hxml)
       errors.concat([hxml, client_hxml].flat_map { |file| missing_haxe_library_messages(file, nil) }.uniq)
+      warnings << haxe_library_version_warning(hxml)
       warnings << "client Haxe build file is missing: #{client_hxml}" unless File.file?(client_hxml)
       rails_program = Shellwords.split(rails_shell_command).first.to_s
       warnings << "Rails command is missing: #{rails_command}" unless File.executable?(rails_program) || executable_available?(rails_program)

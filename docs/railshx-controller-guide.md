@@ -251,6 +251,21 @@ under `app/views/admin/posts/`. Models, mailers, jobs, and channels follow
 the same rule below `models`, `mailers`, `jobs`, and `channels`; an
 association to a namespaced model gets its `class_name:` from the field type.
 
+When your packages have another layout, `@:native` gives the Rails name:
+
+```haxe
+package exports;
+
+@:railsController
+@:native("Reporting::ExportsController")
+class ExportsController extends controllers.ApplicationController {}
+```
+
+The class is `Reporting::ExportsController` in
+`app/controllers/reporting/exports_controller.rb`, and a typed route to it is
+`reporting/exports#create`. This works for models, mailers, jobs, and channels
+too. The key of a model form has the namespace, as in Rails.
+
 Packages above the root do not namespace. Two classes that map to one Rails
 file (`shop.controllers.PostsController` and `blog.controllers.PostsController`)
 stop the compile.

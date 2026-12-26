@@ -1087,6 +1087,12 @@ for (const path of currentDocs) {
   }
 }
 
+// Every current guide has a link in the index, or a reader cannot find it.
+const docsIndex = read("docs/README.md");
+for (const path of currentDocs.filter((doc) => /^docs\/(?!README|AGENTS)[^/]+\.md$/.test(doc))) {
+  expectIncludes(docsIndex, `](${path.slice("docs/".length)})`, "docs/README.md index");
+}
+
 // A workflow file that a current doc names must exist, so security and release
 // docs cannot point at a removed workflow.
 for (const path of ["AGENTS.md", ...currentDocs]) {

@@ -1,6 +1,7 @@
 import controllers.ApplicationController;
 import controllers.admin.ReportsController;
 import controllers.billing.InvoicesController;
+import exports.ExportsController;
 import jobs.billing.SettleInvoiceJob;
 import mailers.billing.ReceiptMailer;
 import migrations.CreateInvoices;
@@ -44,6 +45,7 @@ class Main {
 		var applicationController:ApplicationController = null;
 		var reports:ReportsController = null;
 		var invoices:InvoicesController = null;
+		var exports:ExportsController = null;
 		var invoice:Invoice = null;
 		var job:Class<SettleInvoiceJob> = SettleInvoiceJob;
 		var migration:Class<CreateInvoices> = CreateInvoices;
@@ -57,6 +59,7 @@ class Main {
 		Sys.println(applicationController == null);
 		Sys.println(reports == null);
 		Sys.println(invoices == null);
+		Sys.println(exports == null);
 		Sys.println(invoice == null);
 		Sys.println(job != null);
 		Sys.println(migration != null);

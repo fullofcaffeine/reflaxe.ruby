@@ -1013,6 +1013,9 @@ const cases = [
     files: [
       "app/controllers/admin/reports_controller.rb",
       "app/controllers/billing/invoices_controller.rb",
+      "app/controllers/reporting/exports_controller.rb",
+      "app/jobs/reporting/application_job.rb",
+      "app/jobs/reporting/export_job.rb",
       "app/models/billing/invoice.rb",
       "app/jobs/billing/settle_invoice_job.rb",
       "app/views/billing/invoices/index.html.erb",
@@ -1122,7 +1125,7 @@ const cases = [
     name: "rails_channel_callbacks",
     sourceRoot: "test/fixtures/rails_channel_callbacks/src_haxe",
     defines: ["reflaxe_ruby_rails"],
-    files: ["app/channels/presence_channel.rb"],
+    files: ["app/channels/application_channel.rb", "app/channels/room_presence_channel.rb", "app/channels/presence_channel.rb"],
   },
   {
     // The private Haxe instance variables of a channel, a controller, and a

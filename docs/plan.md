@@ -95,10 +95,10 @@ In flight (each with its bead; merge as CI turns green):
 
 | Area | Work | Beads |
 | --- | --- | --- |
-| Routes | `redirect`, `shallow` and `concern` in the typed DSL | `5ef1.43` |
-| Views | Warnings for dropped markup; number values in a `<select>` list | `5ef1.81`, `5ef1.82` |
-| Std | `Reflect.fields` keeps the order of a structure | `jlqg.73` |
-| Generators | Text defaults of adopted columns; no half-written files | `fj0j.11` |
+| Names | `@:native("Billing::X")` decides module, file, route and param key | `5ef1.12` |
+| Rails | A job, channel or mailer keeps its Haxe parent class | `5ef1.83` |
+| Speed | Plain array reads in reverse loops | `o91i.8` |
+| Licence | MIT for the runtime and the generated code; the owner merges it | `z3lb.8` |
 
 `jlqg.70` (erased classes in runtime positions) is paused. Its work is not on
 `main`.
@@ -109,21 +109,17 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
 
 1. **Compiler correctness `haxe_ruby-jlqg` (P0 epic).** New wrong-code reports
    first, and keep the differential known-bug list at zero. Then the rest of the
-   nullable and Dynamic number cases (`jlqg.122`) and the entry of pure-Ruby
-   output (`jlqg.53`).
+   nullable and Dynamic number cases (`jlqg.122`).
 2. **RailsHx breadth `haxe_ruby-5ef1` (P3, owner goal: a better way to write
    Rails).** Typed factories for tests (`5ef1.79`), typed JSON leftovers
-   (`5ef1.80`), the ActionCable client in an importmap app (`5ef1.75`), more
-   routes (`5ef1.43`), then DeviseHx and gem contracts (`5ef1.45`, `5ef1.44`).
+   (`5ef1.80`), more routes (`5ef1.43`), then DeviseHx and gem contracts (`5ef1.45`, `5ef1.44`).
 3. **Compiler speed `haxe_ruby-o91i` (P1, owner goal).** The large costs are
    gone (`docs/performance.md`). Left: manifest hashing in server compiles
-   (`o91i.14`), array guards (`o91i.8`), build macros outside their scope
-   (`o91i.6`), and an error of a warm client compile that was seen once
+   (`o91i.14`), and an error of a warm client compile that was seen once
    (`o91i.23`). Guard regressions with counters and broad caps, not tight
    timing gates.
 4. **CI and dependency health `haxe_ruby-99t1` (P0 epic, P2-P3 items).**
-   Hermetic compiles (`99t1.12`), browser coverage (`99t1.15`), and the npm audit
-   policy (`99t1.10`).
+   The npm audit policy (`99t1.10`).
 5. **RailsHx artifact safety `haxe_ruby-fj0j` (P0 epic, P3 items).** The gap
    between check and write in the compiler output (`fj0j.23`), generator
    leftovers (`fj0j.57`), and unit tests for `adopt.rb` (`fj0j.10`).
@@ -136,8 +132,7 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    whether the project promises these databases (`99t1.25`).
 8. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The expression-coupled
    Rails slices (`0yfx.7`), a lowering context instead of static compiler
-   state (`0yfx.5`), a precedence-aware printer (`0yfx.9`), and fresh
-   decomposition numbers (`0yfx.6`).
+   state (`0yfx.5`), and a precedence-aware printer (`0yfx.9`).
 9. **Runtime, shape and docs (P3).** Position reads outside character loops
    (`d4ue.11`), cosmetic shape (`xq5l.11`), a versioned runtime copy
    (`xq5l.4`), and the docs index (`z3lb.5`).
@@ -147,8 +142,6 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
 These change what ships or what the project promises, so they wait for the
 owner. Each has a bead with the options.
 
-- The licence of generated output and of the copied `hxruby` runtime
-  (`z3lb.8`, P1).
 - Whether to claim the `hxruby` name on RubyGems.org (`z3lb.16`).
 - Whether to vendor `helder.set` so plain-Haxe client builds need no registry
   download (`99t1.19`).

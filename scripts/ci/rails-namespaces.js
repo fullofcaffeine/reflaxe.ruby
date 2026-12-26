@@ -55,6 +55,9 @@ const namespacedConstants = [
   "Billing::Invoice",
   "Billing::SettleInvoiceJob",
   "Billing::ReceiptMailer",
+  "Reporting::ExportsController",
+  "Reporting::ApplicationJob",
+  "Reporting::ExportJob",
 ];
 let currentStage = "startup";
 
@@ -64,6 +67,8 @@ stage("ruby syntax", () => {
   for (const file of [
     "app/controllers/admin/reports_controller.rb",
     "app/controllers/billing/invoices_controller.rb",
+    "app/controllers/reporting/exports_controller.rb",
+    "app/jobs/reporting/export_job.rb",
     "app/models/billing/invoice.rb",
     "app/jobs/billing/settle_invoice_job.rb",
     "app/mailers/billing/receipt_mailer.rb",

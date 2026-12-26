@@ -1,0 +1,2 @@
+compile fails
+Main.hx:4: lines 4-6 : @:native("billing::Invoice") cannot name this type: Ruby would get `Billing::Invoice`. Start each part with a capital letter, write it without `_`, and do not use a name of Ruby itself.
