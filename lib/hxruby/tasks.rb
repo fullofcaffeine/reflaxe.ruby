@@ -333,6 +333,12 @@ module HXRuby
       ENV.fetch("RAILS", "bin/rails")
     end
 
+    # `RAILS` is the path of one program, which can contain a space, or a command
+    # with arguments such as `bundle exec rails`.
+    def rails_shell_command
+      File.file?(rails_command) ? rails_command.shellescape : Shellwords.split(rails_command).shelljoin
+    end
+
     # Runs a task body in the output format that `FORMAT` names.
     #
     # `FORMAT=text` (the default) changes nothing. With `FORMAT=json`, standard
@@ -677,7 +683,7 @@ module HXRuby
     end
 
     def capture_rails_stdout(command_suffix, description)
-      stdout, stderr, status = Open3.capture3("#{rails_command} #{command_suffix}")
+      stdout, stderr, status = Open3.capture3("#{rails_shell_command} #{command_suffix}")
       return stdout if status.success?
 
       abort("#{description} failed with status #{status.exitstatus}:\n#{stderr.empty? ? stdout : stderr}")
@@ -774,7 +780,8 @@ module HXRuby
       errors << "server Haxe build file is missing: #{hxml}" unless File.file?(hxml)
       errors.concat([hxml, client_hxml].flat_map { |file| missing_haxe_library_messages(file, nil) }.uniq)
       warnings << "client Haxe build file is missing: #{client_hxml}" unless File.file?(client_hxml)
-      warnings << "Rails command is missing: #{rails_command}" unless File.executable?(rails_command) || executable_available?(rails_command)
+      rails_program = Shellwords.split(rails_shell_command).first.to_s
+      warnings << "Rails command is missing: #{rails_command}" unless File.executable?(rails_program) || executable_available?(rails_program)
       errors.concat(validate_json_file(ENV.fetch("HXRUBY_ROUTES_MANIFEST", ".railshx/routes.haxe.json"), required: false))
       scaffold_notes = []
       manifest_errors, manifest_warnings = diagnose_manifest_outputs(".railshx/manifest.json", notes: scaffold_notes, harmless: warnings)
@@ -841,7 +848,7 @@ module HXRuby
     end
 
     def rails(args, env: {})
-      sh(env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat([rails_command.shellescape, *args.map(&:shellescape)]).join(" "))
+      sh(env.map { |key, value| "#{key}=#{value.to_s.shellescape}" }.concat([rails_shell_command, *args.map(&:shellescape)]).join(" "))
     end
 
     def rspec(args)
@@ -871,7 +878,7 @@ module HXRuby
       watcher.build(verb: "built")
       puts "[hxruby] Starting Rails and the change-aware RailsHx watcher. Press Ctrl-C to stop both."
       pids = [
-        spawn_shell([rails_command, "server"].map(&:shellescape).join(" ")),
+        spawn_shell("#{rails_shell_command} server"),
         spawn_shell("HXRUBY_WATCH_SKIP_INITIAL=1 #{rake_command} hxruby:watch:all"),
       ]
       wait_for_processes(pids)

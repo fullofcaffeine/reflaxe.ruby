@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require_relative "../generators/common"
 
 module HXRuby
   module Rbs
@@ -215,7 +215,7 @@ module HXRuby
       end
 
       def haxe_string(value)
-        JSON.generate(value.to_s)
+        Generators::Common.haxe_string(value)
       end
 
       def haxe_method_name(ruby_name)
