@@ -1721,6 +1721,26 @@ The message:
 
 Correct: write `var ?note:String;`, and convert the text in the action.
 
+### RHX2074: markup-ignored
+
+A `<partial>` has a class.
+
+Source: `test/fixtures/rails_source_map/src_haxe`. This is a warning.
+
+The mistake, in `views/NotesView.hx`:
+
+```haxe
+<partial template=${Template.of(NoteView)} locals=${{note: note}} class="wide" />
+```
+
+The message:
+
+```text
+[RHX2074] The page does not get the attribute "class" of <partial>. Write it on an element in the partial, or on an element around this tag. Define reflaxe_ruby_strict_markup to make this an error.
+```
+
+Correct: put the class on an element: `<div class="wide"><partial template=${Template.of(NoteView)} locals=${{note: note}} /></div>`.
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.

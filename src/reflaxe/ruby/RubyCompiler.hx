@@ -5618,12 +5618,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					case "FormFieldsFor" if (params.length == 3):
 						lowerTemplateFormFieldsFor(params[0], params[1], params[2], scope);
 					case "FormHiddenField":
-						if (params.length != 2) {
-							Context.error("HtmlNode.FormHiddenField expects name and value arguments.", node.pos);
-							"";
-						} else {
-							lowerTemplateFormHiddenField(params[0], params[1], scope);
-						}
+						lowerTemplateFormHiddenField(params[0], params[1], params[2], scope);
 					case "FormLabel":
 						if (params.length != 3) {
 							Context.error("HtmlNode.FormLabel expects name, text, and attrs arguments.", node.pos);
@@ -5830,15 +5825,14 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return out + "<% end %>";
 	}
 
-	static function lowerTemplateFormHiddenField(name:TypedExpr, value:TypedExpr, scope:RailsTemplateScope):String {
+	static function lowerTemplateFormHiddenField(name:TypedExpr, value:TypedExpr, attrs:Null<TypedExpr>, scope:RailsTemplateScope):String {
 		var form = requireFormBuilder(scope, name);
+		var others = attrs == null || unwrapTypedExpr(attrs).expr.match(TConst(TNull)) ? [] : lowerTemplateHelperAttrs(attrs, scope);
 		return "<%= "
 			+ form
 			+ ".hidden_field "
 			+ rubySymbolLiteral(expectTemplateFormFieldName(name, scope, "H.hiddenField name must be a string literal or RailsHx model field ref."))
-			+ ", value: "
-			+ printTemplateExpr(value, scope)
-			+ " %>";
+			+ [", value: " + printTemplateExpr(value, scope)].concat(others).join(", ") + " %>";
 	}
 
 	static function lowerTemplateFormLabel(name:TypedExpr, text:TypedExpr, attrs:TypedExpr, scope:RailsTemplateScope):String {

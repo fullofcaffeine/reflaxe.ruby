@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const { existsSync, readFileSync, rmSync } = require("node:fs");
+const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, reportHaxeFailure, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
 const { checkNegativeFixtures } = require("./lib/negative-fixtures");
@@ -17,6 +17,9 @@ const outputRoot = join(root, "test", ".generated", "full_stack_shared_behavior"
 const rubyProfiles = ["ruby_first", "portable"];
 const rubyOutputDirFor = (profile) => join(outputRoot, "ruby", profile);
 const javascriptOutput = join(outputRoot, "javascript", "main.js");
+// Genes writes the JavaScript of every RailsHx client, as ES modules.
+const genesDir = join(outputRoot, "genes");
+const genesOutput = join(genesDir, "main.js");
 const expectedOutput = readFileSync(join(exampleDir, "expected.jsonl"), "utf8");
 
 function run(command, args, options = {}) {
@@ -76,6 +79,26 @@ function compileRubyOnce(mainClass, rubyOutputDir, profile) {
 
 function compileJavaScript() {
   run("haxe", javaScriptArgs("JavaScriptMain", javascriptOutput));
+}
+
+// The Genes options of examples/todoapp_rails/build-client.hxml that change the emitted code.
+// The package.json makes Node read the `.js` files as ES modules, as a browser does.
+function compileGenes() {
+  mkdirSync(genesDir, { recursive: true });
+  writeFileSync(join(genesDir, "package.json"), `${JSON.stringify({ type: "module" })}\n`);
+  run("haxe", [
+    "-lib",
+    "genes",
+    "--macro",
+    "genes.Generator.use()",
+    "--macro",
+    "addMetadata('@:genes.disableNativeAccessors', 'haxe.Exception')",
+    "-D",
+    "js-unflatten",
+    ...javaScriptArgs("JavaScriptMain", genesOutput),
+  ]);
+  if (!existsSync(genesOutput)) fail("Genes output is missing main.js.");
+  if (!/^import .* from /m.test(readFileSync(genesOutput, "utf8"))) fail("Genes output is not an ES module.");
 }
 
 function javaScriptArgs(mainClass, output) {
@@ -152,6 +175,9 @@ if (!existsSync(javascriptOutput)) {
 }
 const javascriptOutputText = run("node", [javascriptOutput]).stdout;
 assertOutput("JavaScript", javascriptOutputText);
+
+compileGenes();
+assertOutput("JavaScript (Genes)", run("node", [genesOutput]).stdout);
 
 for (const profile of rubyProfiles) {
   compileRuby(profile);

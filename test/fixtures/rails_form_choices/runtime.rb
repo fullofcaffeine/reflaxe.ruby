@@ -156,6 +156,13 @@ check("a list from the controller", options(details, "trip[size]"), [["Small", "
 saved = post_back(details, "trip[return_city_id]" => "Quito ()", "trip[pace]" => "Fast")
 check("the posted radio buttons", saved.values_at("return_city_id", "pace"), [quito.id, "fast"])
 
+inputs = form("trips/inputs", trip: trip)
+hidden = inputs.css("input[type=hidden]").map { |input| input.to_h.slice("name", "value", "id", "data-role") }
+check("hidden fields with other attributes", hidden.last(2), [
+  { "name" => "trip[source]", "value" => "web", "id" => "trip-source", "data-role" => "source" },
+  { "name" => "trip[note]", "value" => "plain" },
+])
+
 region = form("regions/form", region: coast, cities: cities)
 checked = region.css("input[type=checkbox]").map { |input| [input["value"], input.key?("checked")] }
 check("check boxes", checked, [["1", false], ["2", true]])
@@ -166,8 +173,12 @@ andes.update!(city_ids: [1])
 def andes.note = 2
 def andes.pace = "fast"
 def andes.size = nil
+def andes.nights = 7
+def andes.open = false
 list = form("regions/list", region: andes, regions: Region.order(:id), cities: cities)
 check("a select of more than one value", options(list, "region[city_ids][]"), [["QUITO", "1", true], ["LIMA <B>", "2", false]])
 check("methods of an enum", options(list, "region[pace]"), [["Take your time", "slow", false], ["Hurry", "fast", true]])
 check("checked radio button", radios(list, "region[size]"), [["Small", "S", false], ["Large <L>", "L", true]])
+check("a named list of numbers", options(list, "region[nights]"), [["Weekend", "2", false], ["Week", "7", true]])
+check("a named list of Bool", options(list, "region[open]"), [["Yes", "true", false], ["No", "false", true]])
 check("the posted list", post_back(list, "region[city_ids][]" => ["QUITO", "LIMA <B>"]), [1, 2])

@@ -2804,6 +2804,21 @@
       ]
     },
     {
+      "id": "markup-ignored",
+      "title": "A `<partial>` has a class.",
+      "warning": true,
+      "base": "test/fixtures/rails_source_map/src_haxe",
+      "code": "RHX2074",
+      "edits": [
+        {
+          "file": "views/NotesView.hx",
+          "replace": "locals=${{note: note}} />",
+          "with": "locals=${{note: note}} class=\"wide\" />"
+        }
+      ],
+      "fix": "put the class on an element: `<div class=\"wide\"><partial template=${Template.of(NoteView)} locals=${{note: note}} /></div>`."
+    },
+    {
       "id": "todo-json-typo",
       "base": "examples/todoapp_rails/src",
       "edits": [

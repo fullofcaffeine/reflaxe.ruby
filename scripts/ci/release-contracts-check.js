@@ -40,6 +40,7 @@
 const { spawnSync } = require("node:child_process");
 const { existsSync, readFileSync, readdirSync } = require("node:fs");
 const yaml = require("js-yaml");
+const { brokenLinks, trackedMarkdown } = require("./lib/docs-links");
 
 function fail(message) {
   console.error(`[release-contracts] ERROR: ${message}`);
@@ -636,6 +637,15 @@ function npmRunTargets(command) {
     if (!releaseContracts.has(gate)) fail(`package.json scripts.ci:release-contracts must run npm run ${gate}`);
   }
 }
+// The todoapp commits its generated Rails output, with its copy of the runtime.
+{
+  const copy = "examples/todoapp_rails/build/rails/app/lib/railshx/runtime/hxruby/core.rb";
+  if (read(copy) !== read("runtime/hxruby/core.rb")) {
+    fail(`${copy} is not the current runtime/hxruby/core.rb: run \`npm run todoapp:compile\` and commit the result`);
+  }
+}
+// A moved document or a renamed heading must not leave a dead link behind.
+for (const problem of brokenLinks(".", trackedMarkdown("."))) fail(problem);
 // `test:rails-runtime` is the CI Rails runtime lane. Each part must require a
 // real Rails boot rather than skip when Rails is missing. The install generator
 // proves zeitwerk:check in an existing Rails app only with a real Rails boot.

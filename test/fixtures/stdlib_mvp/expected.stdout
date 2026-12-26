@@ -74,7 +74,7 @@ TEnum
 true
 ruby
 3
-count|name
+name|count
 ruby:haxe
 true
 false

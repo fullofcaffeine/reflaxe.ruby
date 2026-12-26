@@ -158,7 +158,7 @@ class StrictTypes {
 			for (param in parent.params) {
 				var part = untypedPart(param);
 				if (part != null) {
-					add(place, "parent", '${type.name} gives ${parent.t.get().name} the type parameter ${show(param)}. $ADVICE_TYPE');
+					add(place, "parent", type.name + ' gives ' + parent.t.get().name + ' the type parameter ' + show(param) + '. $ADVICE_TYPE');
 				}
 			}
 		}
@@ -217,13 +217,13 @@ class StrictTypes {
 							continue;
 						}
 						var name = sources.find(place, new EReg("(?<=[(,?\\s])" + EReg.escape(arg.name) + "(?=\\s*[:=,)])", ""));
-						add(name ?? nameIn(place, field.name), "type", '${arg.name} has the type ${show(arg.t)}. $ADVICE_TYPE');
+						add(name ?? nameIn(place, field.name), "type", arg.name + ' has the type ' + show(arg.t) + '. $ADVICE_TYPE');
 						if (method != null) {
 							reportedLocals.set(method.args[index].v.id, true);
 						}
 					}
 					if (untypedPart(result) != null) {
-						add(nameIn(place, field.name), "type", '${field.name} returns ${show(result)}. $ADVICE_TYPE');
+						add(nameIn(place, field.name), "type", field.name + ' returns ' + show(result) + '. $ADVICE_TYPE');
 					}
 					return;
 				case _:
@@ -237,7 +237,7 @@ class StrictTypes {
 		if (untypedPart(type) == null || allows(meta)) {
 			return false;
 		}
-		add(nameIn(placeOf(pos), name), "type", '$name has the type ${show(type)}. $ADVICE_TYPE');
+		add(nameIn(placeOf(pos), name), "type", '$name has the type ' + show(type) + '. $ADVICE_TYPE');
 		return true;
 	}
 
@@ -349,7 +349,7 @@ class StrictTypes {
 				}
 				visit(operand, place, true, true);
 			case TParenthesis(operand) if (outermost && isUntyped(expr.t) && !isUntyped(withoutConversions(operand).t)):
-				add(place, "type", 'This expression gives a typed value the type ${show(expr.t)}. $ADVICE_TYPE');
+				add(place, "type", 'This expression gives a typed value the type ' + show(expr.t) + '. $ADVICE_TYPE');
 				visit(operand, place, true, true);
 			case TCast(operand, null) | TMeta(_, operand) | TParenthesis(operand):
 				var reported = checkResult(expr, place, outermost, used, accounted);
@@ -386,7 +386,12 @@ class StrictTypes {
 					// The first untyped value of a chain is the cause. A local
 					// variable of the user is reported where it is declared.
 					if (!accounted && isUnreportedLocal(base) && access.match(FDynamic(_)) && names(place, access)) {
-						add(place, "value", 'Haxe does not know the field ${fieldName(access)}, because the value has the type ${show(base.t)}. $ADVICE_VALUE');
+						add(place, "value",
+							'Haxe does not know the field '
+							+ fieldName(access)
+							+ ', because the value has the type '
+							+ show(base.t)
+							+ '. $ADVICE_VALUE');
 						reported = true;
 					}
 				} else if (used && !accounted && !isReportedLocal(base) && holdsUntyped(expr.t) && names(place, access) && !isDeclaredInApp(expr)) {
@@ -472,7 +477,11 @@ class StrictTypes {
 					for (position => own in f.args) {
 						if (position < given.length && isUntyped(given[position].t) && !holdsUntyped(own.v.t) && declaresArgument(own.v, place)) {
 							add(nameIn(place, own.v.name), "type",
-								'The library gives ${own.v.name} a value of the type ${show(given[position].t)}, so Haxe does not check its use. $ADVICE_VALUE');
+								'The library gives '
+								+ own.v.name
+								+ ' a value of the type '
+								+ show(given[position].t)
+								+ ', so Haxe does not check its use. $ADVICE_VALUE');
 							reportedLocals.set(own.v.id, true);
 						}
 					}
@@ -498,7 +507,7 @@ class StrictTypes {
 		var written = isArgument ? declaresArgument(variable,
 			place) : sources.startsWith(place, new EReg("^((static|inline|var|final)\\b|" + name + "\\b)", ""));
 		if (written) {
-			add(nameIn(place, variable.name), "type", '${variable.name} has the type ${show(variable.t)}. $ADVICE_TYPE');
+			add(nameIn(place, variable.name), "type", variable.name + ' has the type ' + show(variable.t) + '. $ADVICE_TYPE');
 			reportedLocals.set(variable.id, true);
 		}
 	}
@@ -506,7 +515,11 @@ class StrictTypes {
 	function checkCatch(variable:TVar, place:Place):Void {
 		var clause = new EReg("\\bcatch\\s*\\(\\s*" + EReg.escape(variable.name) + "\\b", "");
 		if (untypedPart(variable.t) != null && sources.contains(place, clause)) {
-			add(sources.find(place, clause), "type", '${variable.name} has the type ${show(variable.t)}. Catch haxe.Exception, or the class of the error.');
+			add(sources.find(place, clause), "type",
+				variable.name
+				+ ' has the type '
+				+ show(variable.t)
+				+ '. Catch haxe.Exception, or the class of the error.');
 			reportedLocals.set(variable.id, true);
 		}
 	}
@@ -532,7 +545,7 @@ class StrictTypes {
 	static inline final ADVICE_REFLECT = 'Use a typedef with the fields, haxe.DynamicAccess<T> for a record of one value type, or a Map. $ALLOW';
 
 	function addValue(expr:TypedExpr, place:Place):Void {
-		add(place, "value", 'This value has the type ${show(expr.t)}, so Haxe does not check its use. $ADVICE_VALUE');
+		add(place, "value", 'This value has the type ' + show(expr.t) + ', so Haxe does not check its use. $ADVICE_VALUE');
 	}
 
 	function addReflect(place:Place):Void {
@@ -541,7 +554,7 @@ class StrictTypes {
 
 	function add(place:Place, kind:String, message:String):Void {
 		// A generic class, or a function that Haxe inlined, has the same source more than once.
-		var key = '$kind:${place.file}:${place.min}';
+		var key = '$kind:' + place.file + ':' + place.min;
 		if (!keys.exists(key)) {
 			keys.set(key, true);
 			findings.push({place: place, kind: kind, message: message});

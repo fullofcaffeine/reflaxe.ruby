@@ -721,7 +721,14 @@ function compileClient(options = {}) {
     `require(${JSON.stringify(outFile)});`,
   ].join("\n");
   run("node", ["-e", nodeProbe]);
-  compileGenesClient(srcDir);
+  // An importmap sets no global, so an app with one lets the client import the module of Rails.
+  const cableImport = 'import * as ActionCableRuntime from "@rails/actioncable"';
+  if (compileGenesClient(srcDir).includes("@rails/actioncable")) {
+    fail("ActionCable Genes client must use the global ActionCable without -D reflaxe_ruby_actioncable_import.");
+  }
+  if (!compileGenesClient(srcDir, ["-D", "reflaxe_ruby_actioncable_import"]).includes(cableImport)) {
+    fail(`ActionCable Genes client must write ${cableImport} with -D reflaxe_ruby_actioncable_import.`);
+  }
   checkParamKeys();
   return result;
 }
@@ -746,7 +753,8 @@ function checkParamKeys() {
   run("node", [join(jsWorkDir, "param_keys.js")]);
 }
 
-function compileGenesClient(srcDir) {
+/** Returns the JavaScript of `rails.action_cable.Consumer`. **/
+function compileGenesClient(srcDir, defines = []) {
   const outDir = join(jsWorkDir, "genes");
   const outFile = join(outDir, "_cable_client_tmp.js");
   mkdirSync(outDir, { recursive: true });
@@ -759,6 +767,7 @@ function compileGenesClient(srcDir) {
     "js-es=6",
     "--macro",
     "genes.Generator.use()",
+    ...defines,
     "-cp",
     join(root, "examples", "action_cable"),
     "-cp",
@@ -782,6 +791,7 @@ function compileGenesClient(srcDir) {
   if (existsSync(join(outDir, "channels", "TodosChannel.js")) || js.includes("ChannelRef")) {
     fail("ActionCable Genes client emitted the server channel or a ChannelRef runtime wrapper.");
   }
+  return readFileSync(join(outDir, "rails", "action_cable", "Consumer.js"), "utf8");
 }
 
 function compileGenericChannelClient() {
