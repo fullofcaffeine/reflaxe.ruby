@@ -286,6 +286,11 @@ same check. It applies to column refs (`Todo.f.title`, `Todo.fields.title`,
 checked too. A nested `<form_with>` uses its own scope, and
 [`<fields_for>`](#fields-of-an-association) uses the model of its association.
 
+A `<hidden_field>` also takes other attributes, such as `id` and `data-role`. A
+form field has no content, and a `<partial>` has no attributes except `template` and
+`locals`. Rails cannot print the rest, so the compiler reports it with warning
+`RHX2074`. `-D reflaxe_ruby_strict_markup` makes it an error.
+
 ### Forms Bound To A Record
 
 Add `model=${record}` to bind the form to a record, as in Rails `form_with

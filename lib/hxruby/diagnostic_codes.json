@@ -512,6 +512,12 @@
       "summary": "The type in jsonBody(Type) has a field that the JSON body of a request cannot give: a Date, a Map, a class, Dynamic, a list with null, or a structure that contains itself."
     },
     {
+      "code": "RHX2074",
+      "name": "markup-ignored",
+      "origin": "compiler",
+      "summary": "A tag in a view has an attribute or content that Rails cannot print for it, such as a class on <partial>. -D reflaxe_ruby_strict_markup makes the warning an error."
+    },
+    {
       "code": "RHX3001",
       "name": "route-helper-missing",
       "origin": "hint",

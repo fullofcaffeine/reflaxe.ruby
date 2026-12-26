@@ -156,6 +156,13 @@ check("a list from the controller", options(details, "trip[size]"), [["Small", "
 saved = post_back(details, "trip[return_city_id]" => "Quito ()", "trip[pace]" => "Fast")
 check("the posted radio buttons", saved.values_at("return_city_id", "pace"), [quito.id, "fast"])
 
+inputs = form("trips/inputs", trip: trip)
+hidden = inputs.css("input[type=hidden]").map { |input| input.to_h.slice("name", "value", "id", "data-role") }
+check("hidden fields with other attributes", hidden.last(2), [
+  { "name" => "trip[source]", "value" => "web", "id" => "trip-source", "data-role" => "source" },
+  { "name" => "trip[note]", "value" => "plain" },
+])
+
 region = form("regions/form", region: coast, cities: cities)
 checked = region.css("input[type=checkbox]").map { |input| [input["value"], input.key?("checked")] }
 check("check boxes", checked, [["1", false], ["2", true]])

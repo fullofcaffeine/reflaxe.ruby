@@ -5,6 +5,7 @@ import models.Pace;
 import models.Rating;
 import models.Region;
 import models.Trip;
+import rails.action_view.H;
 import rails.action_view.HtmlNode;
 
 typedef SizeChoice = {
@@ -52,6 +53,8 @@ class TripDetailsView {
 class TripInputsView {
 	public static function render(trip:Trip):HtmlNode {
 		return <form_with model=${trip} url="/trips" local>
+			<hidden_field name="source" value="web" id="trip-source" data-role="source" />
+			${H.hiddenField("note", "plain")}
 			<number_field name=${Trip.f.nights} min=${1} />
 			<date_field name="starts_on" />
 			<datetime_field name="leaves_at" />

@@ -1,0 +1,6 @@
+compile passes
+Main.hx:21: characters 59-71 : Warning : [RHX2074] The page does not get the attribute "class" of <partial>. Write it on an element in the partial, or on an element around this tag. Define reflaxe_ruby_strict_markup to make this an error.
+Main.hx:22: characters 59-63 : Warning : [RHX2074] The page does not get the content of <partial>. Pass it in locals, or use <component>, which has a slot. Define reflaxe_ruby_strict_markup to make this an error.
+Main.hx:23: lines 23-24 : Warning : [RHX2074] The page does not get the content of <partial>. Pass it in locals, or use <component>, which has a slot. Define reflaxe_ruby_strict_markup to make this an error.
+Main.hx:26: characters 51-55 : Warning : [RHX2074] The page does not get the content of <hidden_field>. Rails prints this tag without content. Define reflaxe_ruby_strict_markup to make this an error.
+Main.hx:27: characters 43-47 : Warning : [RHX2074] The page does not get the content of <text_field>. Rails prints this tag without content. Define reflaxe_ruby_strict_markup to make this an error.

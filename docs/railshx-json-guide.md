@@ -117,6 +117,7 @@ These compile with a warning, because the client gets something else:
 | `haxe.io.Bytes`, `haxe.Int64` | The parts of the object | A `String` |
 | A class instance | Ruby names: `open_count` for `openCount` | A structure |
 | A function | `{}` | Its result |
+| A text in the code, such as `"saved"` | `saved`, which is not JSON | `{message: "saved"}` |
 
 `-D reflaxe_ruby_strict_json` makes the warnings errors, and also refuses `Dynamic` and a
 type parameter. We recommend it for a new API.
