@@ -41,9 +41,13 @@ class Consumer {
 }
 
 // The part of the `@rails/actioncable` client that this class uses. The page
-// provides the global `ActionCable`.
-
+// provides the global `ActionCable`, or `-D reflaxe_ruby_actioncable_import`
+// makes the compiled module import the client.
+#if reflaxe_ruby_actioncable_import
+@:jsRequire("@rails/actioncable")
+#else
 @:native("ActionCable")
+#end
 private extern class ActionCableRuntime {
 	static function createConsumer(?url:String):Consumer;
 }

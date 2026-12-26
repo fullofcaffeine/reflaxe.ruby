@@ -16,16 +16,17 @@ the types of the messages.
 The browser sends the param `roomId` as `room_id`, which is the name that the channel
 reads. The fields of action data and payloads keep their Haxe names on both sides.
 
-## The Global `ActionCable`
+## The ActionCable Module
 
-`Consumer.create()` uses the global `ActionCable`. An importmap loads a module, which
-does not set it. So `rails/app/javascript/application.js` does:
+The importmap pins the client of Rails:
 
-```js
-import * as ActionCable from "@rails/actioncable"
-
-window.ActionCable = ActionCable
+```ruby
+pin "@rails/actioncable", to: "actioncable.esm.js"
 ```
+
+`-D reflaxe_ruby_actioncable_import` in `build-client.hxml` makes the compiled
+client import that module. Without the define, `Consumer.create()` uses a global
+`ActionCable`, which an importmap does not set.
 
 ## Run It
 

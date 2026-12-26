@@ -263,15 +263,24 @@ action data and of payloads keep their Haxe names on both sides.
 `Consumer.subscribeExternal(...)` sends its params as written.
 
 `Consumer.create()` returns a typed `Consumer` handle and lowers to
-`ActionCable.createConsumer()`. It uses the global `ActionCable`. With an importmap,
-set it in `application.js` before the Haxe client loads:
+`ActionCable.createConsumer()`. It uses the global `ActionCable`. An importmap sets
+no global. For an app with an importmap, let the compiled client import the module of
+Rails. Add this to `build-client.hxml`:
 
-```js
-import * as ActionCable from "@rails/actioncable"
-window.ActionCable = ActionCable
+```hxml
+-D reflaxe_ruby_actioncable_import
 ```
 
- On JavaScript builds, the `@:railsChannel` build
+and pin the module in `config/importmap.rb`:
+
+```ruby
+pin "@rails/actioncable", to: "actioncable.esm.js"
+```
+
+`bin/rails generate channel` adds the same pin. The define also works with a
+JavaScript bundler that finds the npm package `@rails/actioncable`.
+
+On JavaScript builds, the `@:railsChannel` build
 macro adds `TodosChannel.client:ChannelRef<TodoSubscriptionParams,
 TodoBroadcast>`. The reference derives the exact top-level Rails channel
 constant and both generic contracts from the server class, so app code does not
