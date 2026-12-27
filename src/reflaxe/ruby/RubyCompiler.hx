@@ -100,6 +100,7 @@ import reflaxe.ruby.compiler.RubyWritePlan;
 import reflaxe.ruby.compiler.RubyWritePlan.RailsOutputDetail;
 import reflaxe.ruby.naming.RubyMemberNames;
 import reflaxe.ruby.naming.RubyNaming;
+import reflaxe.ruby.naming.RubyNativePath;
 import reflaxe.ruby.rails.RailsActiveJobErrorLowering;
 import reflaxe.ruby.rails.RailsActiveRecordFactoryCall;
 import reflaxe.ruby.rails.RailsActiveRecordResultLowering;
@@ -920,7 +921,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (!superclass.isExtern) {
 			return null;
 		}
-		var native = rubyNativeName(superclass.meta);
+		var native = RubyNativePath.constantName(superclass);
 		if (native == null) {
 			return null;
 		}
@@ -1000,7 +1001,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (TypeNames.metadataType(path, owner)) {
 			case TInst(ref, _):
 				var contract = ref.get();
-				rubyMixinModuleName(contract.meta) ?? rubyNativeName(contract.meta) ?? rubyConstantPath(contract.pack, contract.name);
+				rubyMixinModuleName(contract.meta) ?? RubyNativePath.constantName(contract) ?? rubyConstantPath(contract.pack, contract.name);
 			case _:
 				null;
 		}
@@ -1571,7 +1572,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	function railsClassLine(classType:ClassType, railsBase:String):String {
-		var parent = RailsSharedParents.superclass(classType, railsBase, type -> rubyNativeName(type.meta) ?? rubyClassConstantPath(type));
+		var parent = RailsSharedParents.superclass(classType, railsBase, type -> RubyNativePath.constantName(type) ?? rubyClassConstantPath(type));
 		return "class " + railsArtifactClassName(classType) + " < " + parent;
 	}
 
@@ -1629,7 +1630,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		if (classType.superClass != null) {
 			var superclass = RubyTypeSnapshots.classOf(classType.superClass.t);
 			if (fullTypeName(superclass.pack, superclass.name) != "rails.action_controller.Base") {
-				return rubyNativeName(superclass.meta) ?? rubyClassConstantPath(superclass);
+				return RubyNativePath.constantName(superclass) ?? rubyClassConstantPath(superclass);
 			}
 		}
 		return buildContext.usesRailsNativeLayout() ? "ApplicationController" : "ActionController::Base";
@@ -2265,7 +2266,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var classType = RubyTypeSnapshots.classOf(classRef);
 				RailsRuntimeConstants.noteUse(classType, expr.pos);
 				var receiver = RubyReferenceLowering.resolvedOwner(coreRubyTypeName(classType.pack,
-					classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType));
+					classType.name) ?? RubyNativePath.constantName(classType) ?? rubyClassConstantPath(classType));
 				var constructor = classType.constructor == null ? null : classType.constructor.get();
 				needsHxException = needsHxException || RubyExceptionLowering.isHaxeExceptionClass(classType);
 				// Haxe represents construction as TNew rather than a normal field call,
@@ -2342,7 +2343,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				var classType = RubyTypeSnapshots.classOf(classRef);
 				var field = fieldRef.get();
 				RailsRuntimeConstants.noteUse(classType, expr.pos);
-				var owner = coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
+				var owner = coreRubyTypeName(classType.pack, classType.name) ?? RubyNativePath.constantName(classType) ?? rubyClassConstantPath(classType);
 				var ownerExpr = RubyReferenceLowering.resolvedOwner(owner);
 				var methodValueContract = isMethodField(field) ? RubyCallableShape.resolve(field, expr.pos, functionArgumentTypes(expr.t)) : null;
 				if (isDynamicMethodClassField(field)) {
@@ -2713,10 +2714,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (TypeTools.follow(type)) {
 			case TInst(classRef, _):
 				var classType = RubyTypeSnapshots.classOf(classRef);
-				coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
+				coreRubyTypeName(classType.pack, classType.name) ?? RubyNativePath.constantName(classType) ?? rubyClassConstantPath(classType);
 			case TEnum(enumRef, _):
 				var enumType = enumRef.get();
-				rubyNativeName(enumType.meta) ?? rubyConstantPath(enumType.pack, enumType.name);
+				RubyNativePath.constantName(enumType) ?? rubyConstantPath(enumType.pack, enumType.name);
 			case TType(typeRef, _):
 				var defType = typeRef.get();
 				rubyNativeName(defType.meta) ?? rubyConstantPath(defType.pack, defType.name);
@@ -2917,7 +2918,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 
 	static final RAILS_QUERY_HOST:RailsQueryExpressionHost = {
 		compile: compileExpr,
-		modelPath: model -> rubyNativeName(model.meta) ?? rubyClassConstantPath(model)
+		modelPath: model -> RubyNativePath.constantName(model) ?? rubyClassConstantPath(model)
 	};
 
 	/** Reached only for the names in `RubySpecialCalls.ACTIVE_RECORD_RELATION_METHODS`; a new case needs its name there. **/
@@ -6974,7 +6975,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 					} else {
 						var classType = RubyTypeSnapshots.classOf(classRef);
 						var args = RailsTemplateArithmetic.callArguments(classType, fieldRef.get(), params, param -> templateCode(param, scope));
-						var native = rubyNativeName(classType.meta);
+						var native = RubyNativePath.constantName(classType);
 						var receiver = native ?? rubyClassConstantPath(classType);
 						var method = rubyFieldName(fieldRef.toString(), fieldRef.get().meta, classType);
 						var hasRubyReceiver = native != null || classType.isExtern || !hasRubyNoEmit(classType.meta);
@@ -7345,10 +7346,10 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return switch (moduleType) {
 			case TClassDecl(classRef):
 				var classType = RubyTypeSnapshots.classOf(classRef);
-				coreRubyTypeName(classType.pack, classType.name) ?? rubyNativeName(classType.meta) ?? rubyClassConstantPath(classType);
+				coreRubyTypeName(classType.pack, classType.name) ?? RubyNativePath.constantName(classType) ?? rubyClassConstantPath(classType);
 			case TEnumDecl(enumRef):
 				var enumType = enumRef.get();
-				rubyNativeName(enumType.meta) ?? rubyConstantPath(enumType.pack, enumType.name);
+				RubyNativePath.constantName(enumType) ?? rubyConstantPath(enumType.pack, enumType.name);
 			case TTypeDecl(typeRef):
 				var defType = typeRef.get();
 				rubyNativeName(defType.meta) ?? rubyConstantPath(defType.pack, defType.name);
@@ -7390,7 +7391,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 	}
 
 	static function enumRubyConstantPath(enumType:EnumType):String {
-		return rubyNativeName(enumType.meta) ?? rubyConstantPath(enumType.pack, enumType.name);
+		return RubyNativePath.constantName(enumType) ?? rubyConstantPath(enumType.pack, enumType.name);
 	}
 
 	static function railsNativeRoot(classType:ClassType):Null<String> {
@@ -7401,10 +7402,9 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return RubyMemberNames.lookup(owner, name) ?? RubyMemberNames.nativeNameOf(meta) ?? RubyNaming.toMethodName(name);
 	}
 
-	/** The `@:native` name of a type. Null for a dotted one: Haxe has put it in the package and the name (`RubyNativePath`). **/
+	/** The `@:native` name of an abstract or a typedef: always an existing Ruby constant. **/
 	static function rubyNativeName(meta:Null<haxe.macro.Type.MetaAccess>):Null<String> {
-		var native = RubyMemberNames.nativeNameOf(meta);
-		return native == null || native.indexOf(".") >= 0 ? null : native;
+		return RubyNativePath.referenceName(meta);
 	}
 
 	static function hasRubyNoEmit(meta:Null<haxe.macro.Type.MetaAccess>):Bool {

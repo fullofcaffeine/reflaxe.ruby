@@ -2,6 +2,7 @@ package reflaxe.ruby.naming;
 
 #if macro
 import haxe.macro.Type.BaseType;
+import haxe.macro.Type.MetaAccess;
 import reflaxe.macros.UserCode;
 
 /**
@@ -37,6 +38,22 @@ class RubyNativePath {
 		var root = rootOf();
 		type.meta.remove(":native");
 		type.meta.add(":native", [macro $v{(root == null ? [] : [root]).concat(parts).join(".")}], type.pos);
+	}
+
+	/** The text of `@:native`. Null for a dotted name: Haxe has put it in the package and the name. **/
+	public static function referenceName(meta:Null<MetaAccess>):Null<String> {
+		var native = RubyMemberNames.nativeNameOf(meta);
+		return native == null || native.indexOf(".") >= 0 ? null : native;
+	}
+
+	/**
+		The `@:native` name of a class, interface or enum, as other code writes it.
+		For a compiled type this is the name of its definition: `Step_One` gives
+		`StepOne`, as for a type with that name in Haxe.
+	**/
+	public static function constantName(type:BaseType):Null<String> {
+		var native = referenceName(type.meta);
+		return native == null || !namesDefinition(type) || native.indexOf("::") >= 0 ? native : RubyNaming.toConstantName(native);
 	}
 
 	/** False for a type without Ruby output: its `@:native` names a constant that Ruby has already. **/
