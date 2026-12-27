@@ -5,7 +5,9 @@ import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
 import haxe.macro.TypedExprTools;
+import rails.macros.RailsDiagnosticCodes;
 import reflaxe.helpers.ModuleTypeHelper;
+import reflaxe.ruby.compiler.RubyErasedTypeUses;
 import reflaxe.ruby.compiler.RubyFieldBodies;
 import reflaxe.ruby.compiler.RubyTypeSnapshots;
 
@@ -19,7 +21,8 @@ import reflaxe.ruby.compiler.RubyTypeSnapshots;
 	   `@:railsRoutes` class becomes `config/routes.rb`, and migrations, tests,
 	   and mailer previews become files that Rails loads by path or only in
 	   the test environment. Runtime code that names such a class would raise
-	   `NameError`, so `requireConstant` reports the use at its Haxe position.
+	   `NameError`, so RHX2076 reports the use at its Haxe position. This includes
+	   type checks, checked casts and typed catches.
 	   Compile-time APIs such as `Template.of(ViewClass)` are macros: they
 	   consume the class before typing, and no use reaches this check.
 	   Inside its own test file a `@:railsTest` class is the test object,
@@ -152,33 +155,52 @@ class RailsRuntimeConstants {
 	public static function requireConstant(moduleType:ModuleType, pos:Position):Void {
 		switch (moduleType) {
 			case TClassDecl(ref):
-				var type = RubyTypeSnapshots.classOf(ref);
-				noteUse(type, pos);
-				// In its own Rails test file a test class is `self` (RailsTestHelpers).
-				if (type.isExtern || RailsTestHelpers.selfOwner(type) != null) {
-					return;
-				}
-				for (artifact in ERASED_ARTIFACTS) {
-					if (type.meta.has(artifact.meta)) {
-						var name = typeKey(type);
-						report('$name cannot be used as a runtime value: RailsHx compiles a @${artifact.meta} class to ${artifact.becomes} and emits no Ruby constant for it. '
-							+ 'For a compile-time reference, '
-							+ StringTools.replace(artifact.api, "%", name)
-							+ compileTimeReference(name),
-							pos);
-						return;
-					}
-				}
-				if (RailsTestHelpers.isTestOnlyBase(type)) {
-					var name = typeKey(type);
-					report('$name cannot be used as a runtime value: it extends a rails.test base class, so it is a Haxe base class of Rails tests. '
-						+ 'RailsHx emits each of its functions that a test reaches as a method of that Rails test and emits no Ruby constant for it. '
-						+ 'Call its functions from a test that extends it. For a compile-time reference, '
-						+ compileTimeReference(name),
-						pos);
-				}
+				requireClassConstant(RubyTypeSnapshots.classOf(ref), pos, TypeValue);
 			case _:
 		}
+	}
+
+	/** `requireConstant` for a class that the caller has already read. **/
+	public static function requireClassConstant(type:ClassType, pos:Position, use:RubyTypeUse):Void {
+		noteUse(type, pos);
+		// In its own Rails test file a test class is `self` (RailsTestHelpers).
+		if (type.isExtern || RailsTestHelpers.selfOwner(type) != null) {
+			return;
+		}
+		for (artifact in ERASED_ARTIFACTS) {
+			if (type.meta.has(artifact.meta)) {
+				var name = typeKey(type);
+				var fix = RubyErasedTypeUses.isTypeTest(use) ? typeTestFix(use) : "For a compile-time reference, "
+					+ StringTools.replace(artifact.api, "%", name)
+					+ compileTimeReference(name);
+				report(lead(name, use) + ": RailsHx compiles a @" + artifact.meta + " class to " + artifact.becomes + " and emits no Ruby constant for it. "
+					+ fix,
+					pos);
+				return;
+			}
+		}
+		if (RailsTestHelpers.isTestOnlyBase(type)) {
+			var name = typeKey(type);
+			var fix = RubyErasedTypeUses.isTypeTest(use) ? typeTestFix(use) : "Call its functions from a test that extends it. For a compile-time reference, "
+				+ compileTimeReference(name);
+			report(lead(name, use)
+				+ ": it extends a rails.test base class, so it is a Haxe base class of Rails tests. "
+				+ "RailsHx emits each of its functions that a test reaches as a method of that Rails test and emits no Ruby constant for it. "
+				+ fix,
+				pos);
+		}
+	}
+
+	/** The start of a report: the class and the kind of use. **/
+	static function lead(name:String, use:RubyTypeUse):String {
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ARTIFACT_CLASS_RUNTIME_USE) + name
+			+ (RubyErasedTypeUses.isTypeTest(use) ? " cannot be " + RubyErasedTypeUses.typeTestPhrase(use) : " cannot be used as a runtime value");
+	}
+
+	/** The fix for a type test: no runtime value has an artifact class. **/
+	static function typeTestFix(use:RubyTypeUse):String {
+		var other = use == CatchType ? "Catch a class that RailsHx emits." : "Check for a class that RailsHx emits.";
+		return "No runtime value has this class, and the generated Ruby would raise NameError at the check. " + other;
 	}
 
 	static function compileTimeReference(name:String):String {

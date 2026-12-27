@@ -13,6 +13,7 @@ import reflaxe.ruby.ast.RubyAST.RubyRescueClause;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.ast.RubyRuntimePlan;
 import reflaxe.ruby.ast.RubyRuntimePlan.RubyRuntimeHelper;
+import reflaxe.ruby.compiler.RubyErasedTypeUses;
 
 /** Structural exception output plus the exact HXRuby core-use count it owns. **/
 typedef RubyExceptionLoweringResult = {
@@ -293,8 +294,13 @@ class RubyExceptionLowering {
 		};
 	}
 
-	/** Resolves the Ruby constant a catch arm tests, or reports the arm. **/
+	/**
+		Resolves the Ruby constant a catch arm tests, or reports the arm. A type
+		without a Ruby constant is reported at the body of the arm, because the
+		typed tree keeps no position for the catch variable.
+	**/
 	static function catchTypeName(current:{v:TVar, expr:TypedExpr}, rubyTypeName:Type->Null<String>):String {
+		RubyErasedTypeUses.requireCaught(current.v.t, current.expr.pos);
 		var name = rubyTypeName(current.v.t);
 		if (name == null) {
 			Context.error("RubyHx cannot resolve catch type `" + TypeTools.toString(current.v.t) + "` to a Ruby runtime type.", current.expr.pos);

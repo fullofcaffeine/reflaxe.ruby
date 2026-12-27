@@ -206,7 +206,9 @@ source-checkout classpaths and macro wiring. See
 - `reflaxe_ruby_strict_policy=auto|on|off`: controls the strict boundary policy.
 - `reflaxe_ruby_strict_erased_values`: in Rails mode, makes a runtime use of a
   class that has no Ruby constant (a view, routes, migration, test, or mailer
-  preview class) a compile error. The same rule covers a class under `rails.*`:
+  preview class) a compile error. The default warning `RHX2076` also covers
+  `Std.isOfType`, checked casts and typed catches that need such a class.
+  The same define covers a class under `rails.*` when Ruby would name it.
   RailsHx writes none of them, so an application class in such a package, or a
   RailsHx function that is stored and not called, has no Ruby constant. A class
   with `@:native` or an extern class names real Ruby code and is not reported.

@@ -1,0 +1,2 @@
+compile fails
+Main.hx:3: characters 15-27 : Marker cannot be the owner of a static field or method value at runtime. @:rubyNoEmit makes it compile-time-only, so it has no Ruby constant. Use a type that the compiler emits or remove its erasure metadata.

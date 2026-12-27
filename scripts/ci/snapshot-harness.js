@@ -265,6 +265,18 @@ const cases = [
     files: ["main.rb"],
   },
   {
+    // Compile-time-only types (`@:rubyNoEmit`) in the positions that need no
+    // Ruby constant (haxe_ruby-jlqg.70): type annotations, typed null class
+    // and enum references, unchecked casts, a checked cast that the static
+    // type proves, inline members, and a macro. The Ruby names none of them.
+    // test/fixtures/negative/erased_types owns the runtime
+    // uses, which are compile errors. The source is the differential fixture,
+    // so the interpreter checks the same program.
+    name: "compile_time_only_type_uses",
+    sourceRoot: "test/differential/compile_time_only_type_uses",
+    files: ["main.rb"],
+  },
+  {
     // Method values of core members (haxe_ruby-jlqg.90): a member whose call
     // is one Ruby method on the receiver is that method bound to the receiver
     // (`s.method(:upcase)`, `a.method(:include?)`, and `a.method(:join)` in

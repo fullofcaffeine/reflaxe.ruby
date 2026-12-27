@@ -1,0 +1,2 @@
+compile fails
+Main.hx:3: characters 15-26 : Token cannot supply an enum constructor at runtime. @:railsNoEmit makes it compile-time-only, so it has no Ruby constant. Use a type that the compiler emits or remove its erasure metadata.

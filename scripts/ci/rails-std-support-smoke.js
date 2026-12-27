@@ -174,7 +174,7 @@ const templateWarning = compile(invalidOutputDir, {
   allowFailure: true,
 });
 const templateWarningText =
-  /InvalidTemplateValueMain\.hx:11: characters 40-58 : Warning : views\.ErasedTemplateView cannot be used as a runtime value: .*This becomes a compile error in the next major release; define reflaxe_ruby_strict_erased_values to make it an error now\./;
+  /InvalidTemplateValueMain\.hx:11: characters 40-58 : Warning : \[RHX2076\] views\.ErasedTemplateView cannot be used as a runtime value: .*This becomes a compile error in the next major release; define reflaxe_ruby_strict_erased_values to make it an error now\./;
 if (templateWarning.status !== 0 || !templateWarningText.test(templateWarning.stderr + templateWarning.stdout)) {
   process.stdout.write(templateWarning.stdout);
   process.stderr.write(templateWarning.stderr);
@@ -191,7 +191,7 @@ if (templateValue.status === 0) {
   fail("Expected a template class used as a runtime value to fail compilation with reflaxe_ruby_strict_erased_values.");
 }
 const templateDiagnostic =
-  /InvalidTemplateValueMain\.hx:11: characters 40-58 : views\.ErasedTemplateView cannot be used as a runtime value: RailsHx compiles a @:railsTemplate class to an ERB template under app\/views and emits no Ruby constant for it\. For a compile-time reference, pass the class to a typed API such as Template\.of\(views\.ErasedTemplateView\), or declare a typed null local/;
+  /InvalidTemplateValueMain\.hx:11: characters 40-58 : \[RHX2076\] views\.ErasedTemplateView cannot be used as a runtime value: RailsHx compiles a @:railsTemplate class to an ERB template under app\/views and emits no Ruby constant for it\. For a compile-time reference, pass the class to a typed API such as Template\.of\(views\.ErasedTemplateView\), or declare a typed null local/;
 if (/Warning/.test(templateValue.stderr + templateValue.stdout) || !templateDiagnostic.test(templateValue.stderr + templateValue.stdout)) {
   process.stdout.write(templateValue.stdout);
   process.stderr.write(templateValue.stderr);
