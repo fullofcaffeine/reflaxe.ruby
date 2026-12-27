@@ -20,6 +20,7 @@ const jobShardMap = Object.freeze({
   differential: "differential",
   "rails-browser": "rails-browser",
   "rails-runtime": "rails-runtime",
+  "migration-databases": "migration-databases",
   "rails-production": "rails-production",
   "release-contracts": "release-contracts",
 });

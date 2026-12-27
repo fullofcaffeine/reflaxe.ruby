@@ -127,15 +127,13 @@ In priority order. Pick the first epic with ready beads unless a P0 bug arrives.
    by 2027-03-31 and move the release toolchain to Node 24 before 2027-04-30;
    schedule both no later than February 2027. Qualify the next Rails line
    (`9rea.3`).
-7. **Migration adoption `haxe_ruby-w7fn` (P1).** Qualify adoption on
-   PostgreSQL and MySQL (`zsf.9`). A draft lane is ready; the owner decides
-   whether the project promises these databases (`99t1.25`).
+7. **Migration adoption `haxe_ruby-w7fn` (P1).** Migrations are
+   verified on PostgreSQL 17 and MySQL 8.4 (`zsf.9`). Left: the security and
+   support claims of adoption (`zsf.10`).
 8. **Compiler decomposition `haxe_ruby-0yfx` (P2).** The expression-coupled
    Rails slices (`0yfx.7`), a lowering context instead of static compiler
    state (`0yfx.5`), and a precedence-aware printer (`0yfx.9`).
-9. **Runtime, shape and docs (P3).** Position reads outside character loops
-   (`d4ue.11`), cosmetic shape (`xq5l.11`), a versioned runtime copy
-   (`xq5l.4`), and the docs index (`z3lb.5`).
+9. **Shape (P3).** Cosmetic generated shape (`xq5l.11`).
 
 ## Decisions For The Owner
 
@@ -151,7 +149,8 @@ owner. Each has a bead with the options.
   type-shell pruning the default (`xq5l.17`).
 - Whether CI should block on affected-only lane selection from the
   change-impact observations (`99t1.24`).
-- Whether to qualify PostgreSQL and MySQL at runtime, and how far (`99t1.25`).
+- Whether to qualify PostgreSQL and MySQL at runtime beyond migrations, and how
+  far (`99t1.25`).
 
 ## Later
 
