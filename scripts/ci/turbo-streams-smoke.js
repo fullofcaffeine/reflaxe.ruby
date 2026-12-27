@@ -3,11 +3,13 @@
 const { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { dirname, join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
+const { writeRailsHostFiles, writeRuntimeFile } = require("./lib/rails-host-app");
 const { requireRailsRanTests, writeRailsCommandFiles } = require("./lib/rails-test-evidence");
 
 const root = resolve(__dirname, "..", "..");
 const outputDir = join(root, "test", ".generated", "turbo_streams");
 const runtimeAppDir = join(root, "test", ".generated", "turbo_streams_runtime");
+const modelsAppDir = join(root, "test", ".generated", "turbo_streams_models");
 const invalidSourceDir = join(root, "test", ".generated", "turbo_streams_invalid_src");
 const invalidOutputDir = join(root, "test", ".generated", "turbo_streams_invalid_out");
 const templateOfSourceDir = join(root, "test", ".generated", "turbo_streams_template_of_src");
@@ -27,6 +29,7 @@ const turboRailsVersion = "2.0.23";
 
 rmSync(outputDir, { force: true, recursive: true });
 rmSync(runtimeAppDir, { force: true, recursive: true });
+rmSync(modelsAppDir, { force: true, recursive: true });
 rmSync(invalidSourceDir, { force: true, recursive: true });
 rmSync(invalidOutputDir, { force: true, recursive: true });
 rmSync(invalidStringTargetSourceDir, { force: true, recursive: true });
@@ -424,6 +427,9 @@ const railsTests = run("bundle", ["exec", "rails", "test", "-v"], {
 requireRailsRanTests({ label: "turbo-streams", appDir: runtimeAppDir, output: `${railsTests.stdout}${railsTests.stderr}` });
 console.log("[turbo-streams] Rails refresh and delayed render broadcast runtime OK");
 
+runModelBroadcasts();
+console.log("[turbo-streams] Model broadcasts reach the streams of the page OK");
+
 console.log("[turbo-streams] OK");
 
 function compileTurboStreams(targetDir, options = {}) {
@@ -439,8 +445,8 @@ function compileTurboStreams(targetDir, options = {}) {
     join(root, "src"),
     "-cp",
     options.classPath ?? join(root, "examples", "turbo_streams"),
-    "-cp",
-    join(root, "examples", "turbo_streams"),
+    // The last class path wins, so a program with its own Main leaves the example out.
+    ...(options.withExample === false ? [] : ["-cp", join(root, "examples", "turbo_streams")]),
     "-cp",
     reflaxeSrc,
     "--macro",
@@ -858,6 +864,86 @@ class TurboRefreshTest < ActiveSupport::TestCase
   end
 end
 `);
+}
+
+// test/fixtures/rails_model_broadcasts: models with `@:broadcastsRefreshes` and a
+// page with `<turbo_stream_from>`. The test reads the stream names from the page
+// and never writes one, so a difference between the two sides fails.
+function runModelBroadcasts() {
+  compileTurboStreams(modelsAppDir, {
+    classPath: join(root, "test", "fixtures", "rails_model_broadcasts", "src_haxe"),
+    withExample: false,
+  });
+  writeRailsHostFiles(modelsAppDir, { railties: ["active_job/railtie", "action_cable/engine", "turbo-rails"] });
+  writeRuntimeFile(modelsAppDir, "Gemfile", `${readFileSync(join(modelsAppDir, "Gemfile"), "utf8")}gem "turbo-rails", "${turboRailsVersion}"\n`);
+  writeRuntimeFile(modelsAppDir, "config/cable.yml", "test:\n  adapter: test\n");
+  writeRuntimeFile(modelsAppDir, "test/model_broadcasts_test.rb", `require "test_helper"
+
+class ModelBroadcastsTest < ActiveSupport::TestCase
+  include ActionCable::TestHelper
+  include ActiveJob::TestHelper
+
+  setup do
+    @board = Board.create!(title: "Plan")
+    @notice = Notice.create!(text: "Hello")
+    page = ApplicationController.render(template: "boards/show", locals: { board: @board, notice: @notice })
+    signed = Nokogiri::HTML5.fragment(page).css("turbo-cable-stream-source").map { |source| source["signed-stream-name"] }
+    @board_page, @board_comments, @notice_page = signed.map { |name| Turbo::StreamsChannel.verified_stream_name(name) }
+  end
+
+  test "the page has the stream names of turbo-rails" do
+    names = [[@board], [@board, :comments], [@notice]].map do |streamables|
+      Turbo::StreamsChannel.verified_stream_name(Turbo::StreamsChannel.signed_stream_name(streamables))
+    end
+    assert_equal names, [@board_page, @board_comments, @notice_page]
+  end
+
+  test "an association sends each change of a record to the other record" do
+    card = nil
+    assert_refresh(@board_page) { card = Card.create!(title: "Draw", board: @board) }
+    assert_refresh(@board_page) { card.update!(title: "Paint") }
+    assert_refresh(@board_page) { card.destroy! }
+  end
+
+  # turbo-rails still enqueues its job, and the job broadcasts nothing.
+  test "a record without the association reaches no page" do
+    assert_silent { Card.create!(title: "Free") }
+  end
+
+  test "a method chooses the stream" do
+    card = Card.create!(title: "Draw", board: @board)
+    assert_refresh(@board_comments) { Comment.create!(body: "Nice", card: card) }
+    free = Card.create!(title: "Free")
+    assert_silent { Comment.create!(body: "Nobody", card: free) }
+  end
+
+  test "a class sends new records to the list and changes to the record" do
+    assert_refresh("notices") { Notice.create!(text: "New") }
+    assert_refresh(@notice_page) { @notice.update!(text: "Changed") }
+    assert_refresh(@notice_page) { @notice.destroy! }
+  end
+
+  private
+
+  def assert_silent(&change)
+    before = [@board_page, @board_comments, @notice_page].map { |stream| broadcasts(stream).size }
+    perform_enqueued_jobs(&change)
+    assert_equal before, [@board_page, @board_comments, @notice_page].map { |stream| broadcasts(stream).size }
+  end
+
+  def assert_refresh(stream, &change)
+    assert_broadcasts(stream, 1) { perform_enqueued_jobs(&change) }
+    assert_match(/<turbo-stream[^>]* action="refresh"/, ActiveSupport::JSON.decode(broadcasts(stream).last))
+  end
+end
+`);
+  const env = { ...process.env, RAILS_ENV: "test" };
+  if (run("bundle", ["check"], { cwd: modelsAppDir, allowFailure: true }).status !== 0) {
+    run("bundle", ["install"], { cwd: modelsAppDir });
+  }
+  run("bundle", ["exec", "ruby", "bin/rails", "db:migrate"], { cwd: modelsAppDir, env });
+  const tests = run("bundle", ["exec", "ruby", "bin/rails", "test", "-v"], { cwd: modelsAppDir, allowFailure: true, env });
+  requireRailsRanTests({ label: "turbo-streams models", appDir: modelsAppDir, output: `${tests.stdout}${tests.stderr}` });
 }
 
 function copyFile(source, relativeTarget) {

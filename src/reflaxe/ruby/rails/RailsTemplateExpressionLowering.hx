@@ -226,6 +226,14 @@ class RailsTemplateExpressionLowering {
 		return owner.toString() == "Std" && field.get().name == "string";
 	}
 
+	/** True for `StreamName.named(text)` and `StreamTarget.named(text)`. Both types are the text itself in Ruby. **/
+	public static function isTurboName(owner:Ref<ClassType>, field:Ref<ClassField>):Bool {
+		return field.toString() == "named" && [
+			"rails.turbo._StreamName.StreamName_Impl_",
+			"rails.turbo._StreamTarget.StreamTarget_Impl_"
+		].contains(owner.toString());
+	}
+
 	/** `Date.now()`, which a template prints as `Time.now`: the Rails date helpers want a Ruby time. **/
 	public static function isDateNow(owner:Ref<ClassType>, field:Ref<ClassField>):Bool {
 		return owner.toString() == "Date" && field.get().name == "now";

@@ -1,0 +1,13 @@
+compile fails
+OnClass.hx:4: characters 23-31 : @:broadcastsRefreshes takes no arguments. Its place names the stream: the model, an association, or a method that returns a StreamName.
+OnHasMany.hx:10: characters 2-23 : @:broadcastsRefreshes cannot stand on @:hasMany, because a list of records is not one stream. Put it on the @:belongsTo field of the other model.
+OnColumn.hx:7: characters 2-23 : @:broadcastsRefreshes belongs on the model, on a @:belongsTo or @:hasOne field, or on a method that returns a StreamName.
+WithArgument.hx:10: characters 24-31 : @:broadcastsRefreshes takes no arguments. Its place names the stream: the model, an association, or a method that returns a StreamName.
+OnStatic.hx:8: characters 2-23 : @:broadcastsRefreshes needs an instance method. Rails calls it for the record that was saved.
+MethodArgument.hx:8: characters 2-23 : @:broadcastsRefreshes methods must not declare arguments. Rails calls the method without arguments.
+OwnedOnClass.hx:6: lines 6-8 : @:broadcastsRefreshes has no effect on the Rails-owned model OwnedOnClass, because RailsHx writes no Ruby for it. Write broadcasts_refreshes in the Ruby class.
+Main.hx:13: characters 21-27 : String should be rails.active_record.Base<String>
+Main.hx:13: characters 21-27 : ... For function argument 'name'
+Main.hx:14: characters 3-71 : error: Board should be Card
+Main.hx:14: characters 3-71 : ... have: rails.turbo.StreamName<Board>
+Main.hx:14: characters 3-71 : ... want: rails.turbo.StreamName<Card>

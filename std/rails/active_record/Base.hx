@@ -16,6 +16,15 @@ class Base<T> {
 		return false;
 	}
 
+	/**
+		The text that names this record in the whole app (`to_gid_param`). It needs
+		a saved record. Turbo names the stream of a record with it.
+	**/
+	@:rubyExternStub
+	public function toGidParam():String {
+		return "";
+	}
+
 	@:rubyExternStub
 	public function save():Bool {
 		return false;

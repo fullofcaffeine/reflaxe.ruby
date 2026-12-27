@@ -1175,6 +1175,14 @@
       "reason": "Build-macro helper for the association options counterCache, touch, primaryKey, polymorphic, and as: checks the literal, the association kinds that Rails accepts it on, and the combinations that have no meaning."
     },
     {
+      "id": "std.rails.model_broadcasts",
+      "owner": "std",
+      "status": "implemented",
+      "path": "std/rails/macros/ModelBroadcasts.hx",
+      "surface": "rails.macros.ModelBroadcasts",
+      "reason": "Checks and lowers @:broadcastsRefreshes to the broadcasts_refreshes macros of turbo-rails."
+    },
+    {
       "id": "std.rails.macros_nested_attributes",
       "owner": "std",
       "status": "implemented",
