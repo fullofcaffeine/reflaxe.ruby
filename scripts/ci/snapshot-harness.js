@@ -1176,6 +1176,14 @@ const cases = [
     files: ["app/mailers/alert_mailer.rb", "app/mailers/digest_mailer.rb", "test/generated/mailers/alert_mailer_haxe_test.rb"],
   },
   {
+    // Models that send a Turbo page refresh after a commit, and a page that
+    // listens to the same streams. test:turbo-streams runs both in Rails.
+    name: "rails_model_broadcasts",
+    sourceRoot: "test/fixtures/rails_model_broadcasts/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: ["app/models/card.rb", "app/models/comment.rb", "app/models/notice.rb", "app/views/boards/show.html.erb"],
+  },
+  {
     // The test helpers in Minitest and in RSpec, from one set of checks.
     // test:rails-test-helpers runs both files in Rails.
     name: "rails_test_helpers",

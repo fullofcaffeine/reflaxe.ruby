@@ -1982,6 +1982,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				body.push("validates :" + validationTargetName(field) + suffix);
 			}
 		}
+		body = body.concat(rails.macros.ModelBroadcasts.lines(classType,
+			[for (field in varFields) field.field].concat([for (field in funcFields) field.field]), RubyNaming.toMethodName));
 		for (field in funcFields) {
 			var callbacks = railsCallbackNames(field.field.meta);
 			for (callback in callbacks) {
@@ -5585,7 +5587,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 							Context.error("HtmlNode.TurboStreamFrom expects one stream argument.", node.pos);
 							"";
 						} else {
-							lowerTemplateTurboStreamFrom(params[0]);
+							lowerTemplateTurboStreamFrom(params[0], scope);
 						}
 					case "TurboFrame":
 						if (params.length != 3) {
@@ -6525,8 +6527,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		return "<%= stylesheet_link_tag " + args.join(", ") + " %>";
 	}
 
-	static function lowerTemplateTurboStreamFrom(stream:TypedExpr):String {
-		return "<%= turbo_stream_from " + printParam([stream], 0) + " %>";
+	static function lowerTemplateTurboStreamFrom(stream:TypedExpr, scope:RailsTemplateScope):String {
+		return "<%= turbo_stream_from " + printTemplateExpr(stream, scope) + " %>";
 	}
 
 	static function lowerTemplateTurboFrame(id:TypedExpr, attrs:TypedExpr, childrenExpr:TypedExpr, scope:RailsTemplateScope):String {
@@ -6941,6 +6943,8 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 				[]) if (RailsTemplateExpressionLowering.isDateNow(classRef, fieldRef)): primary("Time.now");
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [value]) if (RailsTemplateExpressionLowering.isStdString(classRef, fieldRef)):
 				RailsTemplateExpressionLowering.shown(value, templateCode(value, scope), hxrubyCall).toText();
+			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, [name]) if (RailsTemplateExpressionLowering.isTurboName(classRef, fieldRef)):
+				templateCode(name, scope);
 			case TCall({expr: TField(_, FStatic(classRef, fieldRef))}, []) if (classRef.toString() == "rails.action_view.FlashMessages"):
 				RailsTemplateExpressionLowering.flash(classRef.toString(), fieldRef.toString());
 			case TCall({expr: TField(_, FEnum(enumRef, ctor))}, _) | TField(_, FEnum(enumRef, ctor))

@@ -37,8 +37,7 @@ class ModelMacro {
 		its macro returns. The second model reads them here.
 
 		`build` removes the entry of a finished model. After an error it stays, and
-		Haxe starts each compile with an empty map, also in the compile server. No
-		`catch` here: Haxe ends a macro with an exception to answer an editor.
+		Haxe starts each compile with an empty map, also in the compile server.
 	**/
 	static final unfinished:Map<String, UnfinishedModel> = [];
 
@@ -49,6 +48,7 @@ class ModelMacro {
 	static function buildFields():Array<Field> {
 		var fields = Context.getBuildFields();
 		var cls = Context.getLocalClass().get();
+		ModelBroadcasts.validateClass(cls);
 		inferUntypedColumnTypes(fields);
 		unfinished.set(typePath(cls), {fields: fields.copy(), scope: localTypeScope(cls)});
 		var pos = Context.currentPos();
@@ -168,6 +168,7 @@ class ModelMacro {
 		":validate" => "a validation",
 		":railsEnum" => "an enum declaration",
 		":acceptsNestedAttributes" => "nested attributes",
+		":broadcastsRefreshes" => "a broadcast",
 		":railsScope" => "a scope",
 		":railsDefaultScope" => "a default scope",
 		":railsCallback" => "a callback",
@@ -525,6 +526,8 @@ class ModelMacro {
 						validateAssociationOptions(field, meta, fields);
 					case NestedAttributes.META:
 						NestedAttributes.validate(field, meta, associationMetaName(field), isPolymorphicBelongsTo(field), fields, associationTargetType(field));
+					case ModelBroadcasts.META:
+						ModelBroadcasts.validateField(field, meta, associationMetaName(field));
 					case ":hasOneAttached" | ":hasManyAttached":
 						if (!isVarField(field)) {
 							UserCode.fail("@" + meta.name + " can only be used on model fields. Move it to a `public var` field.", meta.pos);

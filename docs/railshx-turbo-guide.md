@@ -379,6 +379,64 @@ a markup `String` in `render({turboStream: ...})`, and a `TurboStream` action
 used as a `String` (turbo-rails returns an `ActiveSupport::SafeBuffer`).
 `-D reflaxe_ruby_strict_turbo_streams` makes both compile errors.
 
+## Page Refreshes From A Model
+
+A page can show each change of its records without code in the controller. Put
+`@:broadcastsRefreshes` on the association that leads to the record of the page:
+
+<!-- source: test/fixtures/rails_model_broadcasts/src_haxe/models/Card.hx -->
+```haxe
+@:belongsTo({optional: true})
+@:broadcastsRefreshes
+public var board:BelongsTo<Board>;
+```
+
+The page listens to the stream of the same record:
+
+<!-- source: test/fixtures/rails_model_broadcasts/src_haxe/views/BoardView.hx -->
+```haxe
+<turbo_stream_from stream=${StreamName.record(locals.board)} />
+```
+
+RailsHx writes the two lines that a Rails developer writes:
+
+```ruby
+broadcasts_refreshes_to :board
+```
+
+```erb
+<%= turbo_stream_from board.to_gid_param() %>
+```
+
+After each commit of a card, Turbo loads the open board pages again.
+`StreamName.record(board)` is the name that `turbo_stream_from @board` uses, so a
+Ruby view and a Haxe model share the stream. The record must be saved.
+
+The place of `@:broadcastsRefreshes` names the stream:
+
+| Place | Ruby | Stream |
+| --- | --- | --- |
+| `@:belongsTo` or `@:hasOne` | `broadcasts_refreshes_to :board` | the other record |
+| a method that returns a `StreamName` | `broadcasts_refreshes_to :board_comments` | the returned name; nothing is sent for `null` |
+| the model | `broadcasts_refreshes` | changes: the record; new records: the plural model name, such as `StreamName.named("notices")` |
+
+Use a method when the record of the page is further away, or when the page has a
+stream for one part:
+
+<!-- source: test/fixtures/rails_model_broadcasts/src_haxe/models/Comment.hx -->
+```haxe
+@:broadcastsRefreshes
+function boardComments():Null<StreamName<Board>> {
+	var board = card.board;
+	return board == null ? null : StreamName.recordPart(board, "comments");
+}
+```
+
+The app needs the `turbo-rails` gem, which `rails new` adds, and Active Job. To
+keep the scroll position and to change only the parts of the page that differ,
+add `<% turbo_refreshes_with method: :morph, scroll: :preserve %>` to the ERB
+layout, before its `<%= yield :head %>`.
+
 ## Rails Workflow
 
 In RailsHx apps, Haxe-authored JS compiles into importmap-friendly assets under
