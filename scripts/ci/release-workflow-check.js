@@ -26,6 +26,7 @@ const gateNeeds = [
   "test",
   "rails-browser",
   "rails-runtime",
+  "migration-databases",
   "rails-production",
   "release-contracts",
   "differential",

@@ -258,7 +258,7 @@ source-checkout classpaths and macro wiring. See
   column (`RHX2036`), which leaves the column without a default, and
   `StringDefault("{}")` on a JSON column (`RHX2042`), which stores a JSON string.
   Without the define the compiler prints a warning. See
-  [Defaults](railshx-generator-workflows.md#defaults-and-a-check-on-other-databases).
+  [Defaults](railshx-generator-workflows.md#defaults).
 - `reflaxe_ruby_strict_migration_keys`: in Rails mode, makes a migration that
   leaves the column or the table of a foreign key to Rails, when Rails derives
   the wrong one, a compile error (`RHX2047`). Without the define it prints a

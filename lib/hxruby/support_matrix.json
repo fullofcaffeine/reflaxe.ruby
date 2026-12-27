@@ -124,10 +124,10 @@
       "verified": [
         "sqlite3"
       ],
-      "compileOnly": [
-        "postgresql",
-        "mysql"
-      ]
+      "migrationsOnly": {
+        "postgresql": "17",
+        "mysql": "8.4"
+      }
     },
     "browsers": {
       "verified": [
