@@ -25,6 +25,7 @@ require "hxruby/generators/template"
 require "hxruby/generators/test"
 require "hxruby/generators/test_adapter"
 require "hxruby/importmap_imports"
+require "hxruby/model_contracts"
 require "hxruby/support_matrix"
 require "hxruby/version"
 
@@ -138,6 +139,11 @@ module HXRuby
         desc "Compare the locale files with each other: missing keys, plural forms and values. STRICT=1 fails when it finds something"
         task :translations do
           check_translations
+        end
+
+        desc "Compare the extern models of the Haxe code with the models of the app. STRICT=1 fails when it finds something"
+        task :models do
+          check_models
         end
 
         desc "Check RailsHx local environment, build files, manifests, and configured output roots"
@@ -452,6 +458,18 @@ module HXRuby
       abort("[hxruby:translations] #{problems.length} #{problems.length == 1 ? "problem" : "problems"}") if truthy?(ENV["STRICT"])
     rescue HXRuby::Generators::Error, HXRuby::LocaleFiles::Error => error
       abort("[hxruby:translations] #{error.message}")
+    end
+
+    # The report of `hxruby:models`. The app answers the questions about its
+    # models, so the comparison runs in `rails runner`.
+    def check_models
+      compile_haxe(ENV.fetch("HXRUBY_HXML", "build.hxml"))
+      path = File.expand_path(ModelContracts::PATH)
+      return puts("[hxruby:models] OK: the Haxe code has no extern model") unless File.file?(path)
+
+      library = File.expand_path("model_contracts.rb", __dir__)
+      code = "require #{library.dump}; exit HXRuby::ModelContracts.report(#{path.dump}, strict: #{truthy?(ENV["STRICT"])})"
+      exit(1) unless system("#{rails_shell_command} runner #{code.shellescape}")
     end
 
     # Runs a command and returns its exit status and its error output. The

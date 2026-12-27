@@ -339,8 +339,30 @@ decision removed. Generated Strings are not frozen, so a cache of frozen
 Strings only would rarely apply. A shared cache would also need care with the
 threads of a Rails server and would keep the last String and its index alive.
 
-`npm run test:runtime-scaling` limits the growth of the character loops, and
-of a loop that reads by position through the helpers.
+### A parser of long text
+
+When a parser keeps its own position and the text can be long, read the codes once
+and let the parser use the Array:
+
+```haxe
+var codes = [for (i in 0...text.length) StringTools.fastCodeAt(text, i)];
+var pos = 0;
+while (pos < codes.length) {
+	var code = codes[pos++];
+	// ...
+}
+```
+
+```ruby
+text.each_char { |char| g.push(char.ord) }
+```
+
+The position means the same as in the String, and each read takes constant time. For
+60,000 characters with some `é`, a loop over the text took about 2600 ms and this
+form about 11 ms. For short or ASCII text, `text.charCodeAt(pos)` is as good.
+
+`npm run test:runtime-scaling` limits the growth of the character loops, of a
+loop that reads by position through the helpers, and of this form.
 
 ## Tests
 

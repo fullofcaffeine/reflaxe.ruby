@@ -657,6 +657,12 @@
       "reason": "Runs the generated Ruby of the JSON fixture in Rails, and gives the responses to its Haxe client."
     },
     {
+      "script": "test:rails-owned-models",
+      "sensitivity": "sensitive",
+      "shard": "ruby-rails",
+      "reason": "Runs the task hxruby:models in Rails, which compares extern models with the models of the app."
+    },
+    {
       "script": "test:rails-route-forms",
       "sensitivity": "sensitive",
       "shard": "ruby-rails",

@@ -85,7 +85,7 @@ entry comes from its `source`, the lane that wrote it:
 | Scaffold | `hxruby:*`, except `hxruby:routes` and `hxruby:translations` | Haxe/HHX sources from `hxruby:install`, `hxruby:scaffold`, `hxruby:adopt`, and the other generators; `build.hxml`, `build-client.hxml`, `.haxerc`, `hxformat.json`, `haxe_libraries/*.hxml`; `AGENTS.md`, `CLAUDE.md`, `docs/railshx/**`; starter `config/importmap.rb`, `bin/railshx-*`, `lib/tasks/hxruby.rake` | Not checked. One `INFO` line gives the number of edited and removed files. | Kept, with its manifest entry |
 | Generated source | `hxruby:routes` (kind `route_extern`) | `src_haxe/routes/Routes.hx` after `hxruby:routes` wrote it | Drift or a missing file is an error | Kept, because the next compile reads it |
 | Generated source | `hxruby:translations` (kind `translation_extern`) | `src_haxe/i18n/Texts.hx`. A compile and the watcher write it again when a key of a locale file changes; an edited file gives a warning and stays | Drift or a missing file is an error | Kept, because the next compile reads it |
-| Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
+| Generated output | `reflaxe.ruby:compile` and `@:rails...` | Compiled Ruby, ERB, migrations, generated tests, `config/routes.rb`, `.railshx/routes.haxe.json`, `.railshx/models.haxe.json`, `app/lib/railshx/**` | Drift or a missing file is an error | Removed, and its manifest entry is dropped |
 
 One file of a compile is not in the manifest: `tmp/hxruby/source_map.json`, the
 [map to the Haxe lines](debugging.md#haxe-lines-in-ruby-errors). Git ignores

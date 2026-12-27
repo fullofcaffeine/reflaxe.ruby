@@ -1047,6 +1047,14 @@ const cases = [
     files: ["app/lib/railshx/generated/stats/board_stats.rb", "app/views/boards/_card.html.erb", "app/views/boards/index.html.erb"],
   },
   {
+    // The list of the extern models that the task hxruby:models compares with the app.
+    // scripts/ci/rails-owned-models.js (test:rails-owned-models) runs the task.
+    name: "rails_owned_models",
+    sourceRoot: "test/fixtures/rails_owned_models/src_haxe",
+    defines: ["reflaxe_ruby_rails"],
+    files: [".railshx/models.haxe.json"],
+  },
+  {
     // JSON responses and request bodies whose shape is a typedef. scripts/ci/rails-json.js
     // (test:rails-json) runs the output in Rails, and gives it to a Haxe client.
     name: "rails_json",
