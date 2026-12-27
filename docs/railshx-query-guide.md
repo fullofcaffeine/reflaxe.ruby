@@ -189,10 +189,17 @@ the action permits the names:
 <!-- source: test/fixtures/rails_test_helpers/src_haxe/controllers/BoardsController.hx -->
 ```haxe
 Board.find(params().route("id")).update(ParamsMacro.requirePermit(params(), Board.railsParamKey, [Board.f.title], {
-	cardsAttributes: [Card.f.id, Card.f.title, "_destroy"],
+	cardsAttributes: [
+		Card.f.id,
+		Card.f.title,
+		"_destroy",
+		{stepsAttributes: [Step.f.id, Step.f.title, "_destroy"]}
+	],
 	coverAttributes: [Cover.f.color]
 }));
 ```
+
+In the form, put a `<fields_for>` inside another one for the records of a record.
 
 A form, a permit list or test params for an association that does not accept the
 attributes give a warning. So does `_destroy` without `allowDestroy`:
@@ -223,9 +230,25 @@ var board = Board.create({
 Board.create(title: "Plan", cards_attributes: [{title: "One", assigned_to: "Ada"}, {title: "Two", state: "done"}], cover_attributes: {color: "red"})
 ```
 
-A record can also have an `id`, and `_destroy` when the association allows it. It
-cannot have nested attributes of its own. To make the list from other values, use
-an array comprehension in the call: `[for (name in names) {title: name}]`.
+A record can also have an `id`, and `_destroy` when the association allows it. To
+make the list from other values, use an array comprehension in the call:
+`[for (name in names) {title: name}]`.
+
+When the other model accepts nested attributes too, its records take them, at each
+level. The permit list above has the same shape:
+
+<!-- source: test/fixtures/rails_test_helpers/src_haxe/test_haxe/HelperChecks.hx -->
+```haxe
+var board = Board.create({
+	title: "Plan",
+	cardsAttributes: [
+		{title: "One", stepsAttributes: [{title: "Draw", doneBy: "Ada"}, {title: "Build"}]}
+	]
+});
+```
+
+A model that is already outside the record gives only its columns there. So a card
+inside a board cannot have a board with cards.
 
 ### Polymorphic Associations
 

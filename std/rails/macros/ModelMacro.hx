@@ -19,13 +19,38 @@ import sys.io.File;
 class ModelMacro {
 	/** `-D reflaxe_ruby_stage_times` times this macro as its own section; without the define this is a plain call. **/
 	public static function build():Array<Field> {
-		return RubyStageTimes.measure(RubyStageSection.RailsModelBuild, () -> EditorRequest.declare(buildFields));
+		return RubyStageTimes.measure(RubyStageSection.RailsModelBuild, () -> {
+			var path = typePath(Context.getLocalClass().get());
+			var fields = EditorRequest.declare(buildFields);
+			unfinished.remove(path);
+			return fields;
+		});
+	}
+
+	/**
+		The models whose build macro runs at this moment, with the fields that the
+		author wrote.
+
+		Why: two models that name each other are normal in Rails (`Board` has many
+		cards, `Card` belongs to a board). The macro of the second one starts inside
+		the macro of the first one, and Haxe gives the first class no fields until
+		its macro returns. The second model reads them here.
+
+		`build` removes the entry of a finished model. After an error it stays, and
+		Haxe starts each compile with an empty map, also in the compile server. No
+		`catch` here: Haxe ends a macro with an exception to answer an editor.
+	**/
+	static final unfinished:Map<String, UnfinishedModel> = [];
+
+	static function typePath(type:haxe.macro.Type.BaseType):String {
+		return type.pack.concat([type.name]).join(".");
 	}
 
 	static function buildFields():Array<Field> {
 		var fields = Context.getBuildFields();
 		var cls = Context.getLocalClass().get();
 		inferUntypedColumnTypes(fields);
+		unfinished.set(typePath(cls), {fields: fields.copy(), scope: localTypeScope(cls)});
 		var pos = Context.currentPos();
 		var selfType:ComplexType = TPath({pack: cls.pack, name: cls.name});
 		var nullableSelf:ComplexType = TPath({pack: [], name: "Null", params: [TPType(selfType)]});
@@ -36,7 +61,7 @@ class ModelMacro {
 		// Create/build/update accept model attributes, not arbitrary Dynamic hashes.
 		// Reuse the schema-derived optional column shape without association-only
 		// query fields so @:rubyKwargs remains a truthful, toolable ABI contract.
-		var attributesType = withNestedAttributes(criteriaComplexTypeForFields(fields, false, true), fields);
+		var attributesType = withNestedAttributes(criteriaComplexTypeForFields(fields, false, true), fields, typePath(cls));
 		var hasTypedAttributes = hasTypedModelAttributes(fields);
 
 		// An `extern` model is a typed contract for a model that Rails owns: see
@@ -1556,46 +1581,117 @@ class ModelMacro {
 	}
 
 	/** `attributes` and the keywords of the associations that accept nested attributes. **/
-	static function withNestedAttributes(attributes:ComplexType, fields:Array<Field>):ComplexType {
+	static function withNestedAttributes(attributes:ComplexType, fields:Array<Field>, model:String):ComplexType {
 		return switch (attributes) {
 			case TAnonymous(own):
-				TAnonymous(own.concat(NestedAttributes.writeFields(fields, field -> [
-					for (column in associationTargetFields(field, [":railsColumn", ":railsExternalAttribute"]) ?? [])
-						keywordCarrierField(column)
-				])));
+				TAnonymous(own.concat(NestedAttributes.writeFields(fields, field -> nestedRow(field, [model]))));
 			case _: attributes;
+		}
+	}
+
+	/**
+		The columns of the associated model and its own nested attributes.
+		`owners` has the models around this row. A model that is already there gets
+		its columns only, because two models can accept the attributes of each other.
+	**/
+	static function nestedRow(field:Field, owners:Array<String>):Array<Field> {
+		var target = associationTargetClass(field);
+		if (target == null) {
+			return [];
+		}
+		var row = [
+			for (column in targetFields(target, [":railsColumn", ":railsExternalAttribute"], field.pos))
+				keywordCarrierField(column)
+		];
+		var model = typePath(target);
+		return owners.contains(model) ? row : row.concat(NestedAttributes.writeFields(acceptingAssociations(target, field.pos),
+			inner -> nestedRow(inner, owners.concat([model]))));
+	}
+
+	/** The associations of another model that accept nested attributes. The type of each field has the associated model as its parameter. **/
+	static function acceptingAssociations(model:haxe.macro.Type.ClassType, pos:Position):Array<Field> {
+		var open = unfinished.get(typePath(model));
+		var fields:Array<Field> = [];
+		if (open != null) {
+			for (field in open.fields) {
+				var target = associationMeta(field) == null ? null : qualifySourceType(associationTargetType(field), open.scope);
+				if (target != null) {
+					fields.push(associationField(field.name, target, field.meta, field.pos));
+				}
+			}
+			return NestedAttributes.accepting(fields, [for (field in open.fields) field.name]);
+		}
+		var members = model.fields.get();
+		if (members.length == 0) {
+			return NestedAttributes.acceptingFromSource(railsColumnFieldsFromSource(model, [NestedAttributes.META], pos), classSource(model));
+		}
+		for (field in members) {
+			// Only these fields: reading the type of a field can start the macro of its model.
+			var target = classFieldHasMeta(field, NestedAttributes.META) ? QueryRefs.associationModel(field) : null;
+			if (target != null) {
+				fields.push(associationField(field.name, baseTypeComplexType(target, []), field.meta.get(), field.pos));
+			}
+		}
+		return NestedAttributes.accepting(fields, [for (field in members) field.name]);
+	}
+
+	static function associationField(name:String, target:ComplexType, meta:Metadata, pos:Position):Field {
+		return {
+			name: name,
+			access: [],
+			kind: FVar(macro :Array<$target>, null),
+			meta: meta,
+			pos: pos
+		};
+	}
+
+	static function associationTargetClass(field:Field):Null<haxe.macro.Type.ClassType> {
+		return switch (associationTargetType(field)) {
+			case TPath(path) if (path.name != "Dynamic"): TypeNames.findClass(path.pack.concat(path.sub == null ? [path.name] : [path.name, path.sub])
+					.join("."));
+			case _: null;
 		}
 	}
 
 	/** The fields of the associated model with one of the metadata names, or null when the target is no class. **/
 	static function associationTargetFields(field:Field, metadata:Array<String>):Null<Array<Field>> {
-		return switch (associationTargetType(field)) {
-			case TPath(path) if (path.name != "Dynamic"):
-				var fullName = path.pack.concat([path.name]).join(".");
-				switch (TypeNames.findClass(fullName)) {
-					case null:
-						null;
-					case target:
-						var targetFields:Array<Field> = [];
-						for (classField in target.fields.get()) {
-							if (Lambda.exists(metadata, name -> classFieldHasMeta(classField, name))) {
-								targetFields.push({
-									name: classField.name,
-									access: [],
-									kind: FVar(portableComplexType(classField.type), null),
-									meta: classField.meta.extract(":native"),
-									pos: classField.pos
-								});
-							}
-						}
-						if (targetFields.length == 0) {
-							targetFields = railsColumnFieldsFromSource(target, metadata, field.pos);
-						}
-						targetFields;
+		var target = associationTargetClass(field);
+		return target == null ? null : targetFields(target, metadata, field.pos);
+	}
+
+	static function targetFields(target:haxe.macro.Type.ClassType, metadata:Array<String>, pos:Position):Array<Field> {
+		var typed:Array<Field> = [
+			for (field in target.fields.get())
+				if (Lambda.exists(metadata, name -> classFieldHasMeta(field, name))) {
+					name: field.name,
+					access: [],
+					kind: FVar(portableComplexType(field.type), null),
+					meta: field.meta.extract(":native"),
+					pos: field.pos
 				}
-			case _:
-				null;
+		];
+		if (typed.length > 0) {
+			return typed;
 		}
+		var open = unfinished.get(typePath(target));
+		if (open == null) {
+			return railsColumnFieldsFromSource(target, metadata, pos);
+		}
+		return [
+			for (field in open.fields)
+				if (Lambda.exists(field.meta ?? [], entry -> metadata.contains(entry.name))) {
+					var type = fieldValueType(field);
+					{
+						name: field.name,
+						access: [],
+						kind: FVar(scopedColumnType(type, new haxe.macro.Printer().printComplexType(type), open.scope, target.name + "." + field.name,
+							field.pos),
+							null),
+						meta: field.meta.filter(entry -> entry.name == ":native"),
+						pos: field.pos
+					};
+				}
+		];
 	}
 
 	static function criteriaColumnsComplexType(columnFields:Array<Field>):ComplexType {
@@ -1647,9 +1743,10 @@ class ModelMacro {
 		from its source file, for the nested criteria of an association
 		(`where({user: {...}})`) and for its nested attributes.
 
-		Why from source: the associated model may still be inside its own build
-		macro (two models that name each other), and Haxe gives its class no
-		fields until that build returns. The column types are then source text
+		Why from source: the macro of the associated model may not have started. An
+		interface of a model can have a build macro of its own, such as
+		`DeviseResource`, which runs first and can lead to this model. Haxe then gives
+		the class no fields, and `unfinished` has none. The column types are then source text
 		in the scope of that file, so `sourceColumnType` resolves each one the
 		way that file sees it before the type is used in this model.
 	**/
@@ -1659,16 +1756,15 @@ class ModelMacro {
 			UserCode.fail("RailsHx nested criteria could not inspect target model source for " + classType.name + ".", pos);
 			return [];
 		}
-		var content = File.getContent(source);
-		var scope = sourceTypeScope(classType, content);
+		var scope = sourceTypeScope(classType, File.getContent(source));
 		var out:Array<Field> = [];
 		var pendingColumn = false;
 		// `@:native` can stand before or after the other metadata of the field.
 		var nativePattern = ~/@:native\("([^"]+)"\)/;
 		var native:Null<String> = null;
 		var varPattern = ~/public\s+var\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^;]+)\s*;/;
-		var lineStart = 0;
-		for (line in content.split("\n")) {
+		var lineStart = Context.getPosInfos(classType.pos).min;
+		for (line in classSource(classType).split("\n")) {
 			var written = Lambda.find(metadata, name -> line.indexOf("@" + name) >= 0);
 			var columnMeta = written == null ? -1 : line.indexOf("@" + written);
 			// The declaration may follow the metadata on the same line.
@@ -1707,6 +1803,12 @@ class ModelMacro {
 		return out;
 	}
 
+	/** The text of one class. Its file can have other models. **/
+	static function classSource(type:haxe.macro.Type.ClassType):String {
+		var range = Context.getPosInfos(type.pos);
+		return File.getBytes(range.file).getString(range.min, range.max - range.min);
+	}
+
 	/** Turns warning RHX2016 (an unresolved column type in nested criteria) into a compile error. **/
 	public static inline final STRICT_COLUMN_TYPES_DEFINE = "reflaxe_ruby_strict_model_column_types";
 
@@ -1739,7 +1841,12 @@ class ModelMacro {
 		} catch (error:haxe.Exception) {
 			null;
 		}
-		var resolved = parsed == null ? null : qualifySourceType(parsed, scope);
+		return scopedColumnType(parsed, text, scope, column, pos);
+	}
+
+	/** `type` as the model file sees it, or `Dynamic` with warning RHX2016. `text` is the type for the message. **/
+	static function scopedColumnType(type:Null<ComplexType>, text:String, scope:SourceTypeScope, column:String, pos:Position):ComplexType {
+		var resolved = type == null ? null : qualifySourceType(type, scope);
 		if (resolved != null) {
 			return resolved;
 		}
@@ -1793,6 +1900,29 @@ class ModelMacro {
 		} else {
 			TypingWarnings.warn(message + " Define " + STRICT_COLUMN_TYPES_DEFINE + " to make this an error.", pos);
 		}
+	}
+
+	/** The scope of the model whose macro runs now. **/
+	static function localTypeScope(cls:haxe.macro.Type.ClassType):SourceTypeScope {
+		var imports = new Map<String, String>();
+		var wildcards:Array<String> = [];
+		for (entry in Context.getLocalImports()) {
+			var names = [for (part in entry.path) part.name];
+			switch (entry.mode) {
+				case INormal:
+					imports.set(names[names.length - 1], names.join("."));
+				case IAsName(alias):
+					imports.set(alias, names.join("."));
+				case IAll:
+					wildcards.push(names.join("."));
+			}
+		}
+		return {
+			pack: cls.pack,
+			module: cls.module,
+			imports: imports,
+			wildcards: wildcards
+		};
 	}
 
 	/** The source scope that names in a model file resolve against. **/
@@ -2913,6 +3043,12 @@ class ModelMacro {
 }
 
 /** What names in a model source file resolve against (`ModelMacro.sourceTypeScope`). **/
+/** A model whose build macro runs now: its fields as written, and the scope of their types. **/
+private typedef UnfinishedModel = {
+	final fields:Array<Field>;
+	final scope:SourceTypeScope;
+}
+
 private typedef SourceTypeScope = {
 	var pack:Array<String>;
 	var module:String;

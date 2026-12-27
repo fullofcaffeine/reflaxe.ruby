@@ -3,7 +3,7 @@
 require "action_controller/railtie"
 class BoardsController < ApplicationController
   def create()
-    board = Board.create(self.params().require("board").permit([:title, {cards_attributes: [:title, :state]}, {cover_attributes: [:color]}]))
+    board = Board.create(self.params().require("board").permit([:title, {cards_attributes: [:title, :state, {steps_attributes: [:title, :done_by]}]}, {cover_attributes: [:color]}]))
     CountCardsJob.perform_later(board.id)
     BoardMailer.with(title: board.title).created().deliver_later()
     self.session()[:last_board_id] = board.id
@@ -19,7 +19,7 @@ class BoardsController < ApplicationController
     self.render(template: "boards/edit", locals: {board: Board.find(self.params()[:id]), new_card: Card.new()})
   end
   def update()
-    Board.find(self.params()[:id]).update(self.params().require("board").permit([:title, {cards_attributes: [:id, :title, :_destroy]}, {cover_attributes: [:color]}]))
+    Board.find(self.params()[:id]).update(self.params().require("board").permit([:title, {cards_attributes: [:id, :title, :_destroy, {steps_attributes: [:id, :title, :_destroy]}]}, {cover_attributes: [:color]}]))
     self.session().delete(:recent_titles)
     self.cookies().delete(:last_title)
     self.flash()[:alert] = "Board changed"

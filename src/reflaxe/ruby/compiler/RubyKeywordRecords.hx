@@ -51,23 +51,57 @@ class RubyKeywordRecords {
 				RubySymbolHash([
 					for (value in values) {
 						var field = Lambda.find(records.fields, field -> field.haxeName == value.name);
-						{key: field == null ? value.name : field.rubyName, value: compile(value.expr)};
+						field == null ? {key: value.name, value: compile(value.expr)} : {key: field.rubyName, value: literal(field, value.expr, compile)};
 					}
 				]);
 			case _: renamed(compile(row), records, false);
 		}
 	}
 
-	static function renamed(value:RubyExpr, records:RubyKeywordRecordContract, list:Bool):RubyExpr {
+	/**
+		`depth` is 0 for the outer records and one more for the records inside them.
+		These get their names first, and only when the record has them:
+		`record.merge(record.slice("stepsAttributes").transform_values { ... })`.
+	**/
+	static function renamed(value:RubyExpr, records:RubyKeywordRecordContract, list:Bool, depth:Int = 0):RubyExpr {
+		var suffix = depth == 0 ? "" : "_" + (depth + 1);
 		var names = [
 			for (field in records.fields)
 				if (field.haxeName != field.rubyName) {key: field.haxeName, value: RubyString(field.rubyName)}
 		];
-		if (names.length == 0) {
+		var inner = records.fields.filter(field -> field.records != null && needsNames(field.records));
+		if (names.length == 0 && inner.length == 0) {
 			return value;
 		}
-		var rename = (record:RubyExpr) -> RubyCall(record, "transform_keys", [RubyHash(names)]);
-		return list ? RubyCallableCall(value, "map", [], {args: [RECORD], body: [RubyExprStatement(rename(RubyLocal(RECORD)))]}) : rename(value);
+		var rename = (record:RubyExpr) -> {
+			var renamedInside = [
+				for (field in inner) {
+					var rows = "value" + suffix;
+					RubyCallableCall(RubyCall(record, "slice", [RubyString(field.haxeName)]), "transform_values", [], {
+						args: [rows],
+						body: [
+							RubyExprStatement(renamed(RubyLocal(rows), field.records, field.records.list, depth + 1))
+						]
+					});
+				}
+			];
+			var merged = inner.length == 0 ? record : RubyCall(record, "merge", renamedInside);
+			return names.length == 0 ? merged : RubyCall(merged, "transform_keys", [RubyHash(names)]);
+		};
+		if (!list) {
+			// The names of the inner records read the value again, so it needs a name.
+			return inner.length == 0 ? rename(value) : RubyCallableCall(value, "then", [], {
+				args: [RECORD + suffix],
+				body: [RubyExprStatement(rename(RubyLocal(RECORD + suffix)))]
+			});
+		}
+		return RubyCallableCall(value, "map", [], {args: [RECORD + suffix], body: [RubyExprStatement(rename(RubyLocal(RECORD + suffix)))]});
+	}
+
+	/** True when a key of the records, or of the records inside them, has another name in Ruby. **/
+	static function needsNames(records:RubyKeywordRecordContract):Bool {
+		return Lambda.exists(records.fields, field -> field.haxeName != field.rubyName
+			|| (field.records != null && needsNames(field.records)));
 	}
 }
 #end

@@ -168,9 +168,9 @@ function checkNestedCriteriaColumnTypes() {
   const warningOutput = `${warning.stdout}\n${warning.stderr}`;
   const warningLine = warningOutput.split("\n").find((line) => line.includes("[RHX2016]"));
   if (warning.status !== 0 || warningLine == null || !warningLine.includes("Warning") || !warningLine.includes("column Item.mood")
-    || !warningLine.includes(join("unresolved_type", "catalog", "Item.hx") + ":21:")) {
+    || !warningLine.includes(join("unresolved_type", "catalog", "Item.hx") + ":22:")) {
     process.stderr.write(warningOutput);
-    fail("A column type that only an import.hx names should compile with warning RHX2016 at the column.");
+    fail("A column type that only an import.hx names, in a model that is read from its source, should compile with warning RHX2016 at the column.");
   }
 
   const strict = compile(join(workRoot, "nested_unresolved_strict"), unresolvedDirs, nestedSource, ["reflaxe_ruby_strict_model_column_types"]);

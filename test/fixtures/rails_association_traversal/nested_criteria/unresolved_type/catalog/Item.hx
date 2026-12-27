@@ -3,11 +3,12 @@ package catalog;
 import accounts.Owner;
 
 // Warning RHX2016: `mood` has a type that only `catalog/import.hx` names. The
-// file itself does not show where `Mood` comes from, so `accounts.Owner`
-// cannot resolve it from this source, and the nested criteria column stays
-// unchecked. -D reflaxe_ruby_strict_model_column_types makes it an error.
+// build macro of `ReadsOwner` runs before the model macro and leads to
+// `accounts.Owner`, which then reads this file. The file does not show where
+// `Mood` comes from, so the nested criteria column stays unchecked.
+// -D reflaxe_ruby_strict_model_column_types makes it an error.
 @:railsModel("items")
-class Item extends rails.active_record.Base<Item> {
+class Item extends rails.active_record.Base<Item> implements ReadsOwner {
 	@:railsColumn({primaryKey: true, dbType: "bigint"})
 	public var id:Int;
 
