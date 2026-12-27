@@ -695,6 +695,7 @@ that Rails or the database stops both files with an error.
 | Operation | SQLite | PostgreSQL | MySQL |
 | --- | --- | --- | --- |
 | Column types, limits, precision, literal defaults, comments on columns, `bigint` (`limit: 8` or a model `dbType`) | Proven, without comments | Proven | Proven |
+| `defaultSql`; `ChangeDefault` with `SqlDefault` | Proven; `AddColumn` with `defaultSql` is refused | Proven | Proven |
 | `JsonColumn` | Proven | Proven | Proven without a default; a literal default is refused |
 | `JsonbColumn` | Refused in `CreateTable`; `AddColumn` runs | Proven | Refused |
 | UUID primary key and reference | Proven | Proven | Refused |
