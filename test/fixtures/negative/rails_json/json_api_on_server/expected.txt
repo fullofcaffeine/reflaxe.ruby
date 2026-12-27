@@ -1,0 +1,2 @@
+compile fails
+Main.hx:11: characters 11-15 : Cannot access private field show

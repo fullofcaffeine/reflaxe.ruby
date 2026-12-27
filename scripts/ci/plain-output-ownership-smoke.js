@@ -26,9 +26,11 @@
 //      itself, and two Rails artifacts cannot share a path (RHX2039). The
 //      loader and `run.rb` cases are in `ruby-loader-smoke.js`.
 //   8. The same results on one `haxe --wait` server, compile after compile.
+//   9. A new file takes the place of the old one in one step, so a program that
+//      reads the output never sees half a file.
 
 const { spawn } = require("node:child_process");
-const { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
+const { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } = require("node:fs");
 const { createServer, connect } = require("node:net");
 const { dirname, join, relative, resolve } = require("node:path");
 const { killProcessGroup, reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
@@ -72,6 +74,27 @@ seed(own, "hxruby/core.rb", "# frozen_string_literal: true\n\nmodule HXRuby\n  #
 expectSilent("changed output below its header", compile(own, plain, [strictDefine]));
 expectFile(own, "main.rb", generatedMain);
 expectFile(own, "hxruby/core.rb", generatedCore);
+
+// 9. A second name for the old file keeps the old bytes: nothing wrote into it.
+const inOneStep = output("in_one_step");
+compile(inOneStep, plain);
+const oldMain = `${header}puts "an older compile"\n`;
+seed(inOneStep, "main.rb", oldMain);
+chmodSync(join(inOneStep, "main.rb"), 0o755);
+const secondName = join(workRoot, "second_name.rb");
+linkSync(join(inOneStep, "main.rb"), secondName);
+expectSilent("a file with a second name", compile(inOneStep, plain));
+expectFile(inOneStep, "main.rb", generatedMain);
+if (readFileSync(secondName, "utf8") !== oldMain) {
+  fail("The compiler wrote into the old main.rb. A reader can see half a file.");
+}
+if ((lstatSync(join(inOneStep, "main.rb")).mode & 0o777) !== 0o755) {
+  fail("The new main.rb lost the mode of the old one.");
+}
+const temporaryFiles = readdirSync(inOneStep, { recursive: true }).filter((path) => path.endsWith(".tmp"));
+if (temporaryFiles.length > 0) {
+  fail(`The compile left temporary files: ${temporaryFiles.join(", ")}`);
+}
 
 rmSync(join(own, listFile));
 seed(own, "main.rb", `# frozen_string_literal: true\n\n${header}puts "a formatter added a magic comment"\n`);

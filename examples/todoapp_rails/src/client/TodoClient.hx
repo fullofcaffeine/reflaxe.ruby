@@ -12,6 +12,7 @@ import rails.turbo.Turbo;
 import rails.turbo.TurboSubmitEvent;
 import reflaxe.js.Async;
 import reflaxe.js.Async.await;
+import shared.TodoApi;
 import shared.TodoHooks;
 import shared.TodoRules;
 
@@ -73,7 +74,7 @@ class TodoClient {
 			take(TodoHooks.submitStorageKey);
 			take(TodoHooks.submitScrollStorageKey);
 		} else if (form.classList.contains(TodoHooks.formClass)) {
-			flash("Task added to open work");
+			announceTask();
 		} else if (form.getAttribute(TodoHooks.sessionAttr) == "true") {
 			flash("Session updated");
 		} else if (form.classList.contains(TodoHooks.chatFormClass)) {
@@ -88,7 +89,7 @@ class TodoClient {
 			if (scroll != null) {
 				Browser.window.scrollTo(0, Std.parseFloat(scroll));
 			}
-			flash("Task added to open work");
+			announceTask();
 		}
 		if (take(TodoHooks.sessionStorageKey) != null) {
 			flash("Session updated");
@@ -96,6 +97,12 @@ class TodoClient {
 		if (take(TodoHooks.chatStorageKey) != null) {
 			announceChat();
 		}
+	}
+
+	// The second text needs an answer of the server, so the first one does not wait for it.
+	static function announceTask():Void {
+		flash("Task added to open work");
+		TodoApi.open().then(todos -> flash('Task added. Open tasks: ${todos.length}'));
 	}
 
 	static function announceChat():Void {

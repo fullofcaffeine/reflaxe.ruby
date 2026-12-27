@@ -317,12 +317,13 @@ test('handles importmap-backed Rails form flows', async ({ page }) => {
   await page.getByLabel('Why does it matter?').fill(notes)
   await page.getByRole('button', { name: 'Add task' }).click()
 
+  // The number comes from GET /todos.json, through shared/TodoApi.hx.
+  await expect(page.getByText(/Task added\. Open tasks: [1-9]/)).toBeVisible({ timeout: 20_000 })
   await expect(page.locator(hooks.selectors.items).filter({ hasText: title }).first()).toBeVisible({ timeout: 20_000 })
   await expect(page.locator(hooks.selectors.items).filter({ hasText: notes }).first()).toContainText('Urgent')
   await expect.poll(async () => page.locator(hooks.selectors.listItems).count()).toBeGreaterThanOrEqual(beforeCount)
   await page.waitForLoadState('networkidle')
 
-  await expect(page.getByText('Task added')).toBeVisible()
   await expect(page.locator('.session-chip').getByText('Guest Workspace', { exact: true })).toBeVisible()
   await page.waitForLoadState('networkidle')
 })

@@ -494,6 +494,7 @@ class RubyCompiler extends GenericCompiler<RubyFile, RubyFile, RubyExpr, RubyFil
 		}
 		reflaxe.ruby.compiler.RubyArrayIndexLowering.observeClass(varFields, funcFields, allocateSyntheticLocalName);
 		RubyValueReads.observeMethods(funcFields);
+		railsRoutes.params.jsonApis.collectApi(classType);
 		if (isMacroOnlyRuntimeType(classType.pack)) {
 			return null;
 		}

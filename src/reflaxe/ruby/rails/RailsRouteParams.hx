@@ -15,6 +15,7 @@ import reflaxe.ruby.compiler.RubyMethodFields;
 import reflaxe.ruby.naming.RubyNameSuggestions;
 import reflaxe.ruby.naming.RubyNaming;
 import reflaxe.ruby.rails.RailsControllerLifecycle.RailsControllerLifecycleDecl;
+import reflaxe.ruby.rails.RailsJsonApis.RailsActionRoute;
 
 /** One `params().route("name")` call. **/
 private typedef RouteParamRead = {
@@ -71,9 +72,14 @@ private typedef RoutePlace = {
 class RailsRouteParams {
 	static final RESOURCES_ACTIONS = ["index", "create", "new", "edit", "show", "update", "destroy"];
 	static final COLLECTION_ACTIONS = ["index", "create", "new"];
+	static final ACTION_VERBS = ["create" => ["POST"], "update" => ["PATCH", "PUT"], "destroy" => ["DELETE"]];
+	static final EVERY_VERB = ["GET", "POST", "PATCH", "PUT", "DELETE"];
 
 	final controllers:Map<String, ControllerReads> = [];
-	final paths:Map<String, Array<String>> = [];
+	final paths:Map<String, Array<RailsActionRoute>> = [];
+
+	/** The check of the `JsonApi` classes, which needs the same routes and controllers. **/
+	public final jsonApis = new RailsJsonApis();
 
 	public function new() {}
 
@@ -87,6 +93,7 @@ class RailsRouteParams {
 
 	/** Records the route params that the methods of one `@:railsController` class read. **/
 	public function collect(classType:ClassType, lifecycle:RailsControllerLifecycleDecl, funcFields:Array<ClassFuncData>):Void {
+		jsonApis.collectActions(RoutesDsl.controllerPath(classType), RubyMethodFields.railsArtifactMethods(funcFields));
 		var methods:Map<String, ControllerMethod> = [];
 		var found = false;
 		for (field in RubyMethodFields.railsArtifactMethods(funcFields)) {
@@ -140,15 +147,20 @@ class RailsRouteParams {
 		for (decl in decls) {
 			switch (decl.kind) {
 				case "root":
-					add(RailsRoutesEmitter.absoluteTarget(decl.target, place.module), place.path == "" ? "/" : place.path);
+					add(RailsRoutesEmitter.absoluteTarget(decl.target, place.module), place.path == "" ? "/" : place.path, ["GET"]);
 				case "verb" | "match":
-					add(RailsRoutesEmitter.absoluteTarget(decl.target, place.module), join(place.path, decl.path));
+					var verbs = (decl.kind == "verb" ? [decl.verb] : decl.verbs).map(verb -> verb.toUpperCase());
+					add(RailsRoutesEmitter.absoluteTarget(decl.target, place.module), join(place.path, decl.path), verbs.contains("ALL") ? EVERY_VERB : verbs);
+				case "rawRuby":
+					jsonApis.unseen.push("/");
+				case "extension" | "mount":
+					jsonApis.unseen.push(decl.extension == null ? decl.path : decl.extension.line);
 				case "resources":
 					addResources(decl, place);
 				case "resource":
 					var own = join(place.path, decl.name);
 					for (action in resourceActions(decl, RESOURCES_ACTIONS.slice(1))) {
-						add(decl.controller + "#" + action, own + (action == "new" || action == "edit" ? "/" + action : ""));
+						add(decl.controller + "#" + action, own + (action == "new" || action == "edit" ? "/" + action : ""), verbsOf(action));
 					}
 					addRoutes(decl.children, within(place, own, own));
 				case "member":
@@ -182,7 +194,7 @@ class RailsRouteParams {
 				case "new": collection + "/new";
 				case "edit": record + "/edit";
 				case _: COLLECTION_ACTIONS.contains(action) ? collection : record;
-			});
+			}, verbsOf(action));
 		}
 		var nested = within(place, records + "/:" + RailsInflections.singularize(decl.name) + "_" + param, record);
 		nested.shallow = shallow;
@@ -222,17 +234,23 @@ class RailsRouteParams {
 		return path + (separate ? "" : "/") + child;
 	}
 
-	function add(target:String, path:String):Void {
+	static function verbsOf(action:String):Array<String> {
+		return ACTION_VERBS.get(action) ?? ["GET"];
+	}
+
+	function add(target:String, path:String, verbs:Array<String>):Void {
+		var route:RailsActionRoute = {verbs: verbs, path: path};
 		var known = paths.get(target);
 		if (known == null) {
-			paths.set(target, [path]);
+			paths.set(target, [route]);
 		} else {
-			known.push(path);
+			known.push(route);
 		}
 	}
 
 	/** Reports each read of a segment that a route of the action does not have. Call it after all classes. **/
 	public function finish():Void {
+		jsonApis.finish(paths);
 		var names = [for (name in controllers.keys()) name];
 		names.sort(Reflect.compare);
 		for (name in names) {
@@ -241,9 +259,9 @@ class RailsRouteParams {
 			var actions = [for (action in controller.methods.keys()) action];
 			actions.sort(Reflect.compare);
 			for (action in actions) {
-				for (path in paths.get(name + "#" + action) ?? []) {
+				for (route in paths.get(name + "#" + action) ?? []) {
 					for (read in reached(controller, action)) {
-						checkRead(read, controller.className + "." + action, path, reported);
+						checkRead(read, controller.className + "." + action, route.path, reported);
 					}
 				}
 			}

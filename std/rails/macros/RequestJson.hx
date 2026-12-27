@@ -52,7 +52,7 @@ class RequestJson {
 			}
 			// Each field reads the body, so it needs a name.
 			return macro @:pos(pos) {
-				final body = rails.action_controller.JsonBody.of(this.request);
+				final body:rails.action_controller.JsonBody.JsonBodyOf<$written> = rails.action_controller.JsonBody.of(this.request);
 				(${value(macro @:pos(pos) body, target, "", [], pos)} : $written);
 			};
 		} catch (error:haxe.macro.Expr.Error) {
