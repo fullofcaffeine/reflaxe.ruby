@@ -8,7 +8,7 @@ remain in [RailsHx Testing Strategy](railshx-testing-strategy.md).
 The five claim-bearing surfaces and their independent status, owners,
 commands, examples, and residual risks live in
 [RubyHx testing scorecards](testing-scorecards.md). The
-[2026-08-01 convergence review](testing-strategy-review-2026-08-01.md) records
+[2026-08-01 convergence review](reviews/testing-strategy-review-2026-08-01.md) records
 the incremental audit, red-state proof, oracle, tracer bullet, timings, and
 deferred Beads. Do not replace those scorecards with one aggregate pass rate.
 

@@ -1,3 +1,9 @@
+# Original Product Brief
+
+This is the planning conversation that started the project, kept as history. It
+does not describe what works today: read the [README](../../README.md), the
+[current plan](../plan.md) and the [guides](../README.md) for that.
+
 Haxe macros vs Ruby metaprogramming (and “stricter?”)
 
 They’re cousins, but they live on different planes of reality:

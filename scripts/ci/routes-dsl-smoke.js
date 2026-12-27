@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+const { createHash } = require("node:crypto");
 const { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require("node:fs");
 const { join, resolve } = require("node:path");
 const { reflaxeCandidates, spawnSyncBounded: spawnSync } = require("./lib/haxe-compile");
@@ -611,7 +612,7 @@ expectInvalidRouteDslFailure("unchecked raw route without define", [
   "@:railsRoutes",
   "class AppRoutes {",
   "\tstatic final routes = {",
-  "\t\tuncheckedRubyRoute(\"get \\\"legacy/*path\\\", to: \\\"legacy#show\\\"\");",
+  "\t\tuncheckedRubyRoute(\"get \\\"legacy/café/*path\\\", to: \\\"legacy#show\\\"\");",
   "\t};",
   "}",
   "",
@@ -828,13 +829,19 @@ compileWithFirstAvailableReflaxe(uncheckedSourceDir, uncheckedOutputDir, "Unchec
 const uncheckedRoutes = readFileSync(join(uncheckedOutputDir, "config", "routes.rb"), "utf8");
 const uncheckedRouteManifest = JSON.parse(readFileSync(join(uncheckedOutputDir, ".railshx", "routes.haxe.json"), "utf8"));
 run("ruby", ["-c", join(uncheckedOutputDir, "config", "routes.rb")]);
-if (!uncheckedRoutes.includes('get "legacy/*path", to: "legacy#show"')) {
+if (!uncheckedRoutes.includes('get "legacy/café/*path", to: "legacy#show"')) {
   console.error("[routes-dsl] unchecked raw route output missing expected raw Rails line.");
   process.exit(1);
 }
 const opaqueRawRoute = uncheckedRouteManifest.declarations.find((decl) => decl.kind === "rawRuby");
 if (!opaqueRawRoute || opaqueRawRoute.opaque !== true || !opaqueRawRoute.lineSha256) {
   console.error("[routes-dsl] unchecked raw route was not marked opaque in the route manifest.");
+  process.exit(1);
+}
+// The digest is that of the UTF-8 text, so another tool can compute it.
+const rawLine = uncheckedRoutes.split("\n").find((line) => line.includes("legacy/café")).trim();
+if (opaqueRawRoute.lineSha256 !== createHash("sha256").update(rawLine, "utf8").digest("hex")) {
+  console.error(`[routes-dsl] lineSha256 is not the SHA-256 of: ${rawLine}`);
   process.exit(1);
 }
 
@@ -1002,7 +1009,7 @@ function writeUncheckedFixture() {
     "@:railsRoutes",
     "class AppRoutes {",
     "\tstatic final routes = {",
-    "\t\tuncheckedRubyRoute(\"get \\\"legacy/*path\\\", to: \\\"legacy#show\\\"\");",
+    "\t\tuncheckedRubyRoute(\"get \\\"legacy/café/*path\\\", to: \\\"legacy#show\\\"\");",
     "\t};",
     "}",
     "",
