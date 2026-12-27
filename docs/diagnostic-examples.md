@@ -1779,6 +1779,26 @@ The message:
 
 Correct: write `ProjectJson`, the type in the `asJson` call of the action.
 
+### RHX2076: artifact-class-runtime-use
+
+A type check names a view that compiles to an ERB template.
+
+Source: `test/docs_diagnostics/app`. This is a warning.
+
+The mistake, in `Main.hx`:
+
+```haxe
+Sys.println(Std.isOfType(42, BadgeView));
+```
+
+The message:
+
+```text
+[RHX2076] views.BadgeView cannot be the type of a runtime type check (Std.isOfType): RailsHx compiles a @:railsTemplate class to an ERB template under app/views and emits no Ruby constant for it. No runtime value has this class, and the generated Ruby would raise NameError at the check. Check for a class that RailsHx emits. This becomes a compile error in the next major release; define reflaxe_ruby_strict_erased_values to make it an error now.
+```
+
+Correct: check for a type that has a runtime value, such as `Std.isOfType(42, Int)`.
+
 ### RHX3001: route-helper-missing
 
 A view uses a route helper that does not exist.
