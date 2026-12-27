@@ -57,7 +57,7 @@ dependency-closure clarification was implemented and confirmed by exact-SHA
 canonical CI in RHX-1.0-010. See the current addendum in
 [RubyHx/RailsHx Stable 1.0 Readiness Review](reviews/rubyhx-railshx-1.0-readiness-review.md)
 and its reproducible prompt in
-[RubyHx/RailsHx GPT 5.6 Pro 1.0 Review](rubyhx-railshx-gpt56-1.0-review.md).
+[RubyHx/RailsHx GPT 5.6 Pro 1.0 Review](reviews/rubyhx-railshx-gpt56-1.0-review.md).
 The release policy records `approvedStableMajors: [1]`; later stable majors
 still require separate approval and regression evidence. The exact-tested-SHA
 canonical workflow passed all required jobs and published immutable

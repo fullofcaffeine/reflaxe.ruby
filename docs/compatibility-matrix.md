@@ -140,7 +140,7 @@ Retire each entry in one pull request before its end date. The steps are:
 5. In `test/support_matrix_test.rb`, update the Ruby branch list and the
    minimum-version cases.
 6. Update the Ruby rows and paragraphs in this document, `README.md` (text and
-   badge), `prd.md`, `docs/getting-started.md`,
+   badge), `docs/getting-started.md`,
    `docs/railshx-production-readiness.md`, and
    `docs/release-publication-workflow.md`.
 7. Keep `migrationParser.rubySyntaxVersion` at `3.3`. It is the Prism syntax
@@ -169,7 +169,7 @@ Node 24. Do it early enough to watch one release publish from the new pins.
    in `scripts/ci/gem-package-check.js`.
 6. In `test/support_matrix_test.rb`, update the Node.js cases.
 7. Update the Node.js and npm rows in this document, the toolchain table in
-   `docs/release-publication-workflow.md`, `README.md`, `prd.md`,
+   `docs/release-publication-workflow.md`, `README.md`,
    `docs/getting-started.md`, and `docs/railshx-production-readiness.md`.
 
 Add the next Node.js LTS line as a compatibility lane before the remaining line

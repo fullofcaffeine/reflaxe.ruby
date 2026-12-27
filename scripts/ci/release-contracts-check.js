@@ -1063,7 +1063,7 @@ for (const [path, required, forbidden = []] of SOURCE_CONTRACTS) {
 // ---------------------------------------------------------------------------
 
 // The verified Rails version that a doc states must be the locked one.
-for (const path of ["README.md", "prd.md", "docs/getting-started.md", "docs/compatibility-matrix.md", "docs/railshx-production-readiness.md"]) {
+for (const path of ["README.md", "docs/getting-started.md", "docs/compatibility-matrix.md", "docs/railshx-production-readiness.md"]) {
   for (const [, stated] of read(path).matchAll(/Rails `(\d+(?:\.\d+){2,3})`/g)) {
     if (stated !== railsVersion) {
       fail(`${path} states Rails ${stated}, but the verified locked Rails is ${railsVersion}`);
@@ -1072,7 +1072,7 @@ for (const path of ["README.md", "prd.md", "docs/getting-started.md", "docs/comp
 }
 
 const reviewRecordPrefix = "docs/reviews/";
-const currentDocs = ["README.md", "prd.md", "SECURITY.md", "SUPPORT.md", ...markdownFilesUnder("docs")].filter(
+const currentDocs = ["README.md", "SECURITY.md", "SUPPORT.md", ...markdownFilesUnder("docs")].filter(
   (path) => !path.startsWith(reviewRecordPrefix)
 );
 
@@ -1267,7 +1267,7 @@ for (const pin of PROSE_PINS) {
 
 {
   const emDash = String.fromCodePoint(0x2014);
-  for (const path of ["README.md", "prd.md", ...markdownFilesUnder("docs")]) {
+  for (const path of ["README.md", ...markdownFilesUnder("docs")]) {
     expectExcludes(read(path), emDash, `${path} prose style`);
   }
 }

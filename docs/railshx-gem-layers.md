@@ -110,7 +110,7 @@ is complete. It covered reusable package boundaries, deterministic metadata
 inputs, typed model/controller/route APIs, current-user typing, escape-hatch
 policy, tests, docs, and bead mutations. The prompt that was used is kept as a
 historical record in
-[`railshx-devisehx-gpt55-prompt.md`](railshx-devisehx-gpt55-prompt.md); it is
+[`railshx-devisehx-gpt55-prompt.md`](reviews/railshx-devisehx-gpt55-prompt.md); it is
 not a step in the workflow, and no particular model is required.
 
 The folded design review lives in
