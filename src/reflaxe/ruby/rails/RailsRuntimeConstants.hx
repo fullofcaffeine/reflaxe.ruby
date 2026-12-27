@@ -4,9 +4,9 @@ package reflaxe.ruby.rails;
 import haxe.macro.Context;
 import haxe.macro.Expr.Position;
 import haxe.macro.Type;
+import reflaxe.ruby.naming.RubyNativePath;
 import haxe.macro.TypedExprTools;
 import rails.macros.RailsDiagnosticCodes;
-import reflaxe.helpers.ModuleTypeHelper;
 import reflaxe.ruby.compiler.RubyErasedTypeUses;
 import reflaxe.ruby.compiler.RubyFieldBodies;
 import reflaxe.ruby.compiler.RubyTypeSnapshots;
@@ -164,7 +164,7 @@ class RailsRuntimeConstants {
 	public static function requireClassConstant(type:ClassType, pos:Position, use:RubyTypeUse):Void {
 		noteUse(type, pos);
 		// In its own Rails test file a test class is `self` (RailsTestHelpers).
-		if (type.isExtern || RailsTestHelpers.selfOwner(type) != null) {
+		if (type.isExtern || (use.match(TypeValue | StaticMember) && RailsTestHelpers.selfOwner(type) != null)) {
 			return;
 		}
 		for (artifact in ERASED_ARTIFACTS) {
@@ -193,7 +193,8 @@ class RailsRuntimeConstants {
 
 	/** The start of a report: the class and the kind of use. **/
 	static function lead(name:String, use:RubyTypeUse):String {
-		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ARTIFACT_CLASS_RUNTIME_USE) + name
+		return RailsDiagnosticCodes.tag(RailsDiagnosticCodes.ARTIFACT_CLASS_RUNTIME_USE)
+			+ name
 			+ (RubyErasedTypeUses.isTypeTest(use) ? " cannot be " + RubyErasedTypeUses.typeTestPhrase(use) : " cannot be used as a runtime value");
 	}
 
@@ -235,20 +236,31 @@ class RailsRuntimeConstants {
 					var owner = RubyTypeSnapshots.classOf(ref);
 					// Extern classes have no code. Compiler source (`reflaxe.*`)
 					// is typed in a `reflaxe_runtime` build but never emitted.
-					if (owner.isExtern || RailsStdSupport.isCompilerInternalType(owner.pack)) {
+					if (!RubyNativePath.namesDefinition(owner) || RailsStdSupport.isCompilerInternalType(owner.pack)) {
 						continue;
 					}
 					var ownerKey = typeKey(owner);
+					// Cast targets, typed catches and the hierarchy are not TTypeExpr
+					// children, but Ruby needs the same constants for them.
+					function remember(target:Ref<ClassType>):Void {
+						var key = typeKey(RubyTypeSnapshots.classOf(target));
+						if (key != ownerKey)
+							found.set(key, true);
+					}
+					if (owner.superClass != null)
+						remember(owner.superClass.t);
+					for (implemented in owner.interfaces)
+						remember(implemented.t);
 					function visit(expr:TypedExpr):Void {
 						switch (expr.expr) {
-							case TTypeExpr(TClassDecl(target)):
-								// The per-build memo of `getCommonData` reads each
-								// declaration once; `target.get()` encoded it again
-								// for every use.
-								var key = typeKey(ModuleTypeHelper.getCommonData(TClassDecl(target)));
-								// A class that only names itself is still unused.
-								if (key != ownerKey) {
-									found.set(key, true);
+							case TTypeExpr(TClassDecl(target)) | TCast(_, TClassDecl(target)):
+								remember(target);
+							case TTry(_, catches):
+								for (arm in catches) {
+									switch (haxe.macro.TypeTools.follow(arm.v.t)) {
+										case TInst(target, _): remember(target);
+										case _:
+									}
 								}
 							case _:
 						}

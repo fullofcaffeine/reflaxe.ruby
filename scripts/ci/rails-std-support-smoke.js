@@ -324,7 +324,7 @@ function verifyRuntimeReach() {
   if (unreachable.length > 0) {
     fail(`Generated files use the hxruby runtime, and nothing loads it first:\n${unreachable.join("\n")}`);
   }
-  const kinds = { preview: "note null 1.5-2 [1.5,2]\n", test: "passed\n", exception: "no\n", enum: "n\n" };
+  const kinds = { preview: "note null 1.5-2 [1.5,2]\n", test: "passed\n", exception: "no\nClass cast error\n", enum: "n\n" };
   for (const mode of ["eager", "autoload"]) {
     for (const [kind, output] of Object.entries(kinds)) {
       verifyWithRails(runtimeReachOutputDir, [mode, kind], "verify_runtime_reach.rb", output);

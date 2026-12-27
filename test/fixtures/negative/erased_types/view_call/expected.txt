@@ -1,0 +1,2 @@
+compile passes
+Main.hx:18: characters 17-34 : Warning : [RHX2076] OtherView cannot be used as a runtime value: RailsHx compiles a @:railsTemplate class to an ERB template under app/views and emits no Ruby constant for it. For a compile-time reference, pass the class to a typed API such as Template.of(OtherView), or declare a typed null local (var ref:Class<OtherView> = null). Runtime code belongs in a class that RailsHx emits. This becomes a compile error in the next major release; define reflaxe_ruby_strict_erased_values to make it an error now.

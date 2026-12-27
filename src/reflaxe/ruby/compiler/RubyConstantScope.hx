@@ -2,6 +2,7 @@ package reflaxe.ruby.compiler;
 
 #if (macro || reflaxe_runtime)
 import haxe.macro.Type;
+import reflaxe.ruby.naming.RubyNativePath;
 import reflaxe.ruby.ast.RubyAST.RubyExpr;
 import reflaxe.ruby.ast.RubyAST.RubyStatement;
 import reflaxe.ruby.ast.RubyASTChildren;
@@ -175,14 +176,10 @@ class RubyConstantScope {
 		members = [];
 		for (type in types) {
 			switch (type) {
-				case TClassDecl(RubyTypeSnapshots.classOf(_) => found) if (found.isExtern):
-					addExtern(RubyMemberNames.nativeNameOf(found.meta) ?? names.ofClass(found));
-				case TClassDecl(RubyTypeSnapshots.classOf(_) => found) if (isWritten(found.meta)):
-					add(names.ofClass(found));
-				case TEnumDecl(_.get() => found) if (found.isExtern):
-					addExtern(names.ofEnum(found));
-				case TEnumDecl(_.get() => found) if (isWritten(found.meta)):
-					add(names.ofEnum(found));
+				case TClassDecl(RubyTypeSnapshots.classOf(_) => found):
+					indexType(found, () -> names.ofClass(found));
+				case TEnumDecl(RubyTypeSnapshots.enumOf(_) => found):
+					indexType(found, () -> names.ofEnum(found));
 				case TAbstract(_.get() => found) if (names.ofShell(found) != null):
 					add(names.ofShell(found));
 				case _:
@@ -190,9 +187,15 @@ class RubyConstantScope {
 		}
 	}
 
-	/** False for a type that has no Ruby constant: it hides nothing. **/
-	static function isWritten(meta:MetaAccess):Bool {
-		return !meta.has(":rubyNoEmit") && !meta.has(":railsTemplate") && !meta.has(":railsRoutes") && !meta.has(":railsMigration");
+	/** Erased native types refer to Ruby roots but do not define members in the current module. **/
+	static function indexType(type:BaseType, path:() -> String):Void {
+		if (RubyErasedTypeUses.isCompileTimeOnly(type))
+			return;
+		if (!RubyNativePath.namesDefinition(type)) {
+			addExtern(RubyMemberNames.nativeNameOf(type.meta) ?? path());
+		} else if (!type.meta.has(":railsTemplate") && !type.meta.has(":railsRoutes") && !type.meta.has(":railsMigration")) {
+			add(path());
+		}
 	}
 
 	static function addExtern(path:String):Void {

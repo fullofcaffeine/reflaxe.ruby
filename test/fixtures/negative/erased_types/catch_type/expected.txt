@@ -1,2 +1,2 @@
 compile fails
-Main.hx:3: characters 48-66 : Marker cannot be the type of a catch clause. @:rubyNoEmit makes it compile-time-only, so it has no Ruby constant. Catch a type that has a Ruby constant.
+Main.hx:6: characters 4-22 : Marker cannot be the type of a catch clause. @:rubyNoEmit makes it compile-time-only, so it has no Ruby constant. Catch a type that has a Ruby constant.

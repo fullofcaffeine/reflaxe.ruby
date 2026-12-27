@@ -45,9 +45,7 @@ class RubyCastLowering {
 
 	static function isErasedAbstract(target:ModuleType):Bool {
 		return switch (target) {
-			case TAbstract(ref):
-				var meta = ref.get().meta;
-				meta.has(":rubyNoEmit") || meta.has(":railsNoEmit");
+			case TAbstract(ref): var meta = ref.get().meta; meta.has(":rubyNoEmit") || meta.has(":railsNoEmit");
 			case _: false;
 		}
 	}
@@ -64,6 +62,17 @@ class RubyCastLowering {
 	static function inherits(classType:ClassType, target:ClassType):Bool {
 		if (isSameType(classType, target)) {
 			return true;
+		}
+		// A generic constraint proves the same upcast as a concrete superclass.
+		switch (classType.kind) {
+			case KTypeParameter(constraints):
+				for (constraint in constraints) {
+					switch (Context.follow(constraint)) {
+						case TInst(ref, _) if (inherits(RubyTypeSnapshots.classOf(ref), target)): return true;
+						case _:
+					}
+				}
+			case _:
 		}
 		for (implemented in classType.interfaces) {
 			if (inherits(implemented.t.get(), target)) {

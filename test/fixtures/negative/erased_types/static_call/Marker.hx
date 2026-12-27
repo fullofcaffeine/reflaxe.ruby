@@ -2,6 +2,9 @@
 @:rubyNoEmit
 class Marker {
 	public static var count:Int = 0;
-	public static function label():String return "marker";
+
+	public static function label():String
+		return "marker";
+
 	public function new() {}
 }

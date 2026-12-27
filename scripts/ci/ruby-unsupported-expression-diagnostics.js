@@ -124,7 +124,7 @@ if (native.status !== 0) {
   process.exit(1);
 }
 const nativeRun = spawnSync("ruby", [join(nativeOutput, "run.rb")], { cwd: root, encoding: "utf8" });
-if (nativeRun.status !== 0 || nativeRun.stdout !== "true\ntrue\nClass cast error\n") {
+if (nativeRun.status !== 0 || nativeRun.stdout !== "true\ntrue\ntrue\nClass cast error\n") {
   console.error("Expected the native String check and cast to succeed and the integer cast to throw.");
   console.error(nativeRun.stdout, nativeRun.stderr);
   process.exit(1);

@@ -48,6 +48,7 @@ when "test"
   puts result.passed? ? "passed" : result.failures.map { |failure| failure.message.lines.first }.join
 when "exception"
   puts Services::KindText.refused("no")
+  puts Services::KindText.checked_label("no")
 when "enum"
   puts Services::KindText.of(Models::NoteKind.named("n"))
 else

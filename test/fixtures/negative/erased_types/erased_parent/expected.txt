@@ -1,0 +1,2 @@
+compile fails
+Main.hx:3: lines 3-7 : Parent cannot be a Ruby superclass. @:rubyNoEmit makes it compile-time-only, so it has no Ruby constant. Use a type that the compiler emits or remove its erasure metadata.

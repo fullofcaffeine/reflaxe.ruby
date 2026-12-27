@@ -22,6 +22,11 @@ enum RubyTypeUse {
 	/** An enum constructor: `Token.Open`. **/
 	EnumConstructor;
 
+	/** A superclass or a Ruby mixin must exist when Ruby loads the declaration. **/
+	ParentClass;
+
+	Mixin;
+
 	/** The type argument of `Std.isOfType` or `Std.is`. **/
 	TypeCheck;
 
@@ -44,14 +49,14 @@ enum RubyTypeUse {
 
 	- the type as a value, which includes the owner of a static call or write;
 	- a static variable read or a static method value;
-	- `new` and an enum constructor;
+	- `new`, an enum constructor, a superclass or an explicit mixin;
 	- the type of `Std.isOfType`, of a checked cast, and of a `catch` clause.
 
 	Such a use of a compile-time-only type is a compile error in every mode,
 	because the generated Ruby would raise `NameError` or, for a checked cast,
-	skip the check that Haxe makes. An extern type and a type
-	with `@:native` name a constant that Ruby code defines, so they are not
-	compile-time-only. A call that the compiler lowers specially (`Reflect`,
+	skip the check that Haxe makes. An extern normally names an existing Ruby constant.
+	An explicitly erased extern can instead carry compiler substitutions, so
+	it needs a native name for any surviving reference. A call that the compiler lowers specially (`Reflect`,
 	a `@:rubyExtensionExpr` carrier, a macro) writes no constant and never
 	reaches these checks. The body of a type that the compiler does not emit is
 	never lowered, so a compile sentinel that is itself `@:rubyNoEmit` (the
@@ -77,17 +82,31 @@ class RubyErasedTypeUses {
 				requireClass(RubyTypeSnapshots.classOf(ref), use, pos);
 			case TEnumDecl(ref):
 				var type = RubyTypeSnapshots.enumOf(ref);
-				if (isCompileTimeOnly(type)) Context.error(message(type, use, false), pos);
+				if (isCompileTimeOnly(type))
+					Context.error(message(type, use, false), pos);
 			case _:
 		}
 	}
 
 	/** Static references and constructors already have the class snapshot. */
 	public static function requireClass(type:ClassType, use:RubyTypeUse, pos:Position):Void {
+		// Rails route DSLs may use self as a receiver. It is not a class
+		// constant and cannot stand in for one in a runtime type test.
+		if ((isTypeTest(use) || use.match(Construction | ParentClass)) && RubyMemberNames.nativeNameOf(type.meta) == "self") {
+			Context.error('@:native("self") names a receiver. Use a Ruby class constant here.', pos);
+		}
 		if (isCompileTimeOnly(type)) {
 			Context.error(message(type, use, true), pos);
 		} else if (railsMode) {
 			RailsRuntimeConstants.requireClassConstant(type, pos, use);
+		}
+	}
+
+	/** Check only emitted subclasses. Framework marker interfaces are erased separately. **/
+	public static function requireParent(owner:ClassType):Void {
+		if (owner.superClass != null) {
+			var parent = RubyTypeSnapshots.classOf(owner.superClass.t);
+			requireClass(parent, ParentClass, owner.pos);
 		}
 	}
 
@@ -109,10 +128,14 @@ class RubyErasedTypeUses {
 	}
 
 	/** True when the type is `@:rubyNoEmit` and no Ruby code defines its constant. **/
-	static function isCompileTimeOnly(type:BaseType):Bool {
-		return !type.isExtern
-			&& (type.meta.has(":rubyNoEmit") || type.meta.has(":railsNoEmit"))
-			&& RubyMemberNames.nativeNameOf(type.meta) == null;
+	public static function isCompileTimeOnly(type:BaseType):Bool {
+		return (type.meta.has(":rubyNoEmit") || type.meta.has(":railsNoEmit")) && RubyMemberNames.nativeNameOf(type.meta) == null;
+	}
+
+	/** A named Ruby mixin can be supplied by a gem. Otherwise the Haxe declaration owns it. **/
+	public static function mixin(type:ClassType, pos:Position, path:String):String {
+		requireClass(type, Mixin, pos);
+		return path;
 	}
 
 	/** True for a use that tests the runtime type of a value. **/
@@ -139,6 +162,8 @@ class RubyErasedTypeUses {
 			case TypeValue: "cannot be used as a runtime value or as the owner of a static member";
 			case StaticMember: "cannot be the owner of a static field or method value at runtime";
 			case Construction: "cannot be constructed at runtime";
+			case ParentClass: "cannot be a Ruby superclass";
+			case Mixin: "cannot be a Ruby mixin";
 			case EnumConstructor: "cannot supply an enum constructor at runtime";
 			case TypeCheck | CheckedCast | CatchType: "cannot be " + typeTestPhrase(use);
 		}
