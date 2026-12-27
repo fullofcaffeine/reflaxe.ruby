@@ -523,7 +523,7 @@ trimmed):
 class ChatRoomHooks {
 	static final stream:ChatRoomStream = "todoapp:chat";
 	static final target:DomId = TodoHooks.chatListId;
-	static final ready:Selector = "turbo-cable-stream-source[connected]";
+	static final ready:Selector = ".chat-panel turbo-cable-stream-source[connected]";
 }
 ```
 
@@ -551,7 +551,7 @@ Turbo::StreamsChannel.broadcast_prepend_to("todoapp:chat", target: "railshx-chat
 ```
 
 ```javascript
-page.locator("turbo-cable-stream-source[connected]")
+page.locator(".chat-panel turbo-cable-stream-source[connected]")
 ```
 
 | Concern | Rails + TypeScript (general knowledge) | RailsHx + Genes | Evidence |

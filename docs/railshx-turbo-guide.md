@@ -435,7 +435,20 @@ function boardComments():Null<StreamName<Board>> {
 The app needs the `turbo-rails` gem, which `rails new` adds, and Active Job. To
 keep the scroll position and to change only the parts of the page that differ,
 add `<% turbo_refreshes_with method: :morph, scroll: :preserve %>` to the ERB
-layout, before its `<%= yield :head %>`.
+layout, before its `<%= yield :head %>`. An HHX layout or view writes the two
+`<meta>` tags itself:
+
+<!-- source: examples/todoapp_rails/src/views/TodoIndexView.hx -->
+```haxe
+<meta name="turbo-refresh-method" content="morph" />
+<meta name="turbo-refresh-scroll" content="preserve" />
+```
+
+A refresh also renders the forms of the page again and removes text that the user
+has not sent. Set `data-turbo-permanent` on a form when the user starts to type,
+and remove it when the form is sent, because the answer can be the same form with
+its errors.
+The todoapp does this in `client/TodoClient.hx`, and its browser test checks it.
 
 ## Rails Workflow
 

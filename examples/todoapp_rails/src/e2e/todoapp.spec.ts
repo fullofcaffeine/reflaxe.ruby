@@ -471,6 +471,29 @@ test('broadcasts typed Turbo Stream room notes to another browser session', asyn
   }
 })
 
+test('shows a new todo on the other open board of the same user', async ({ browser }) => {
+  const sender = await browser.newPage()
+  const receiver = await browser.newPage()
+  try {
+    await gotoAuthenticatedTodos(sender)
+    await gotoAuthenticatedTodos(receiver)
+    // The chat and the board of the user.
+    await expect(receiver.locator(hooks.selectors.connectedStream)).toHaveCount(2)
+    const draft = 'A half-written task'
+    await receiver.getByLabel('What should ship next?').fill(draft)
+
+    const title = `Live task ${Date.now()}`
+    await sender.getByLabel('What should ship next?').fill(title)
+    await sender.getByRole('button', { name: 'Add task' }).click()
+
+    await expect(receiver.locator(hooks.selectors.items).filter({ hasText: title }).first()).toBeVisible({ timeout: 20_000 })
+    await expect(receiver.getByLabel('What should ship next?')).toHaveValue(draft)
+  } finally {
+    await sender.close()
+    await receiver.close()
+  }
+})
+
 test('renders missed room notes from Rails state on reload', async ({ page }) => {
   await gotoAuthenticatedTodos(page)
 

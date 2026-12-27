@@ -2493,6 +2493,29 @@ Correct:
 @:belongsTo({optional: false, foreignKey: "userId", inverseOf: "todos"})
 ```
 
+### A page refresh is declared on a column, which is no stream
+
+Source: `examples/todoapp_rails/src`
+
+The mistake, in `models/Todo.hx`:
+
+```haxe
+@:broadcastsRefreshes
+public var title:String;
+```
+
+The message:
+
+```text
+@:broadcastsRefreshes belongs on the model, on a @:belongsTo or @:hasOne field, or on a method that returns a StreamName.
+```
+
+Correct, in `models/Todo.hx`:
+
+```haxe
+public var title:String;
+```
+
 ### A function that makes locals returns a wrong field name
 
 Source: `examples/todoapp_rails/src`

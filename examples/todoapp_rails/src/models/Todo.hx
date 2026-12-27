@@ -30,7 +30,13 @@ class Todo extends rails.active_record.Base<Todo> {
 	@:railsColumn({index: true})
 	public var userId:Int;
 
+	// Each open board of the user shows a change at once, without code in a controller.
+	//
+	// Try it: add `@:broadcastsRefreshes` to `title`. Haxe stops with
+	// "@:broadcastsRefreshes belongs on the model, on a @:belongsTo or @:hasOne
+	// field, or on a method that returns a StreamName".
 	@:belongsTo({optional: false, foreignKey: "userId", inverseOf: "todos"})
+	@:broadcastsRefreshes
 	public var user:rails.ActiveRecord.BelongsTo<User>;
 
 	@:validates({length: {maximum: 500}, allowBlank: true})
